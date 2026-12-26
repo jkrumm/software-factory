@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { createPortal } from 'react-dom'
+
 import { Markdown } from 'basalt-ui/content'
 import { Prose } from 'basalt-ui/page'
 import { remarkDetails } from '@/lib/markdown-details'
@@ -35,6 +35,8 @@ import { keepPlace, placeOf } from '@/lib/tabs'
 import { currentTheme, onThemeChange } from '@/lib/theme'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
+import { type Pin, Pins } from '@/components/marks-margin/pins'
+import type { NumberedAnchor } from '@/lib/doc-marks'
 import { Photo } from 'basalt-ui/ui/photo'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table } from 'basalt-ui/ui/table'
@@ -44,7 +46,9 @@ import {
   paintActive,
   paintHighlights,
   paintPending,
+  passageEnds,
   quoteAt,
+  reveal,
   scrollToQuote,
   selectionIn,
 } from '@/lib/highlight'
@@ -80,10 +84,19 @@ export interface ContentProps {
   pictures?: ReadonlyArray<{ hash: string; path: string | null }>
   /** the primary revision: its selections can be commented on and its annotations are highlighted */
   primary: boolean
-  /** the passages of the anchored annotations to paint */
-  quotes: readonly PaintAnchor[]
+  /** the passages of the anchored annotations to paint, each with the number that stands at it */
+  quotes: readonly NumberedAnchor[]
   /** the passage to paint as the comment in focus; `tick` makes the same passage scroll twice; `scroll: false` paints without scrolling */
-  focus: (PaintAnchor & { tick: number; scroll?: boolean; image?: { spot: boolean } }) | null
+  focus:
+    | (PaintAnchor & { tick: number; scroll?: boolean; block?: 'upper' | 'center'; image?: { spot: boolean } })
+    | null
+  /**
+   * the height of each mark's place, from the top of the document: of its scroll area's marks column in Markdown (the
+   * nearest `data-marks-origin`), of the frame's own document in HTML
+   */
+  onPlaces?: (places: ReadonlyMap<string, number>) => void
+  /** an HTML artifact's frame scrolled or grew: what a column beside it follows */
+  onView?: (view: { top: number; height: number }) => void
   /** the comments on pictures to mark: a badge on the picture, pins and a list in the HTML viewer */
   images: readonly ImageComment[]
   onSelect: (selected: Selected) => void
@@ -219,7 +232,6 @@ function MarkdownImage({
           </Button>
         </span>
       ) : null}
-      <span data-md-badge-slot="" className="contents" />
     </span>
   )
 }
@@ -275,22 +287,58 @@ function markdownPictures(root: HTMLElement): {
   return { elements, refs: elements.map((el) => ({ hash: el.dataset.hash ?? '', label: el.dataset.label ?? '' })) }
 }
 
-/** A comment's count on a picture; a click brings that comment's card up. */
-function ImageBadge({ count, onClick }: { count: number; onClick: () => void }) {
-  return (
-    <span className="absolute top-5 left-2">
-      <Button
-        type="button"
-        variant="secondary"
-        shape="round"
-        size="sm"
-        aria-label={`${count} comment${count === 1 ? '' : 's'} on this image`}
-        onClick={onClick}
-      >
-        {count}
-      </Button>
-    </span>
-  )
+/** Two numbers closer than this would lie on each other. */
+const PIN_ROOM = 22
+
+/** Moves a number to the left of the ones already where it would stand, and a row down where the left edge is reached. */
+function clearOf(pins: readonly Pin[], pin: Pin): Pin {
+  let { left, top } = pin
+  while (pins.some((other) => Math.abs(other.top - top) < PIN_ROOM && Math.abs(other.left - left) < PIN_ROOM)) {
+    if (left >= PIN_ROOM) left -= PIN_ROOM
+    else [left, top] = [pin.left, top + PIN_ROOM]
+  }
+  return { ...pin, left, top }
+}
+
+/**
+ * Where the numbers of a rendered Markdown document stand, at the end of each passage and on each picture, and how far
+ * down each mark's place is from the column's top.
+ */
+function measureMarks(
+  root: HTMLElement,
+  quotes: readonly NumberedAnchor[],
+  images: readonly ImageComment[],
+): { pins: Pin[]; places: Map<string, number> } {
+  const box = root.getBoundingClientRect()
+  const origin = (root.closest('[data-marks-origin]') ?? root).getBoundingClientRect()
+  const places = new Map<string, number>()
+  const wanted: Pin[] = []
+  const numbers = new Map(quotes.map((quote) => [quote.id, quote.n]))
+  for (const { id, end } of passageEnds(root, quotes)) {
+    places.set(id, end.top - origin.top)
+    const n = numbers.get(id)
+    if (n !== undefined)
+      // above the line: the number must not lie on the words
+      wanted.push({ id, n, top: end.top - box.top - 17, left: Math.min(end.right - box.left - 6, box.width - 24) })
+  }
+  const { elements, refs } = markdownPictures(root)
+  for (const image of images) {
+    const picture = elements[resolveImage(refs, image)]
+    if (!picture || !picture.checkVisibility()) continue
+    const at = (picture.querySelector('img') ?? picture).getBoundingClientRect()
+    const top = at.top + (image.y ?? 0) * at.height
+    places.set(image.id, top - origin.top)
+    if (image.n !== undefined)
+      wanted.push({
+        id: image.id,
+        n: image.n,
+        top: top - box.top + (image.y === null ? 4 : -12),
+        left: at.left - box.left + (image.x === null ? 4 : image.x * at.width - 12),
+      })
+  }
+  const pins: Pin[] = []
+  for (const pin of wanted.toSorted((a, b) => a.n - b.n)) pins.push(clearOf(pins, pin))
+  return { pins, places }
 }
 
 /**
@@ -312,11 +360,11 @@ function MarkdownContent({
   reading,
   imageHosts,
   pictures,
+  onPlaces,
 }: Omit<ContentProps, 'format'>) {
   const root = useRef<HTMLDivElement>(null)
   const hover = useRef(0)
-  /** where a badge goes: the slot of a picture that has comments, and how many */
-  const [placed, setPlaced] = useState<Array<{ slot: Element; count: number; id: string }>>([])
+  const [pins, setPins] = useState<readonly Pin[]>([])
 
   // A selection is committed when the drag ends (mouse up, touch end, key up), or after it has rested for a moment (touch
   // handles end no event); never while the button is still down, so the composer does not take focus mid-drag.
@@ -378,32 +426,37 @@ function MarkdownContent({
     for (const folded of root.current.querySelectorAll<HTMLDetailsElement>('details:not([open])')) {
       if (normalizeQuote(folded.textContent ?? '').includes(wanted)) folded.open = true
     }
-    scrollToQuote(root.current, focus)
+    scrollToQuote(root.current, focus, focus.block)
   }, [primary, focus])
   // the passage in focus is painted again whenever the text or the comments change under it, without scrolling to it
   useEffect(() => {
     if (primary && root.current) paintActive(root.current, focus?.image ? null : focus)
   }, [primary, focus, content, quotes])
 
-  // The pictures that have comments get their badge (in a slot the picture's markup holds); a card's click scrolls to its picture.
+  // The numbers follow the text: measured again whenever it or the column around it changes its size.
+  const report = useEffectEvent((places: ReadonlyMap<string, number>) => onPlaces?.(places))
   useEffect(() => {
-    if (!primary || !root.current) {
-      setPlaced([])
-      return
+    const element = root.current
+    if (!primary || !element) return
+    let frame = 0
+    const measure = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const next = measureMarks(element, quotes, images)
+        setPins(next.pins)
+        report(next.places)
+      })
     }
-    const { elements, refs } = markdownPictures(root.current)
-    const byPicture = new Map<number, string[]>()
-    for (const image of images) {
-      const at = resolveImage(refs, image)
-      if (at !== -1) byPicture.set(at, [...(byPicture.get(at) ?? []), image.id])
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    const origin = element.closest('[data-marks-origin]')
+    if (origin) observer.observe(origin)
+    measure()
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
     }
-    setPlaced(
-      [...byPicture].flatMap(([at, ids]) => {
-        const slot = elements[at]?.querySelector('[data-md-badge-slot]')
-        return slot ? [{ slot, count: ids.length, id: ids[0] ?? '' }] : []
-      }),
-    )
-  }, [primary, images, content])
+  }, [primary, quotes, images, content, reading])
   // the comments on pictures are read when the focus moves, not followed: a new comment does not scroll the page back
   const pictureOf = useEffectEvent((id: string | undefined, within: HTMLElement) => {
     const image = images.find((candidate) => candidate.id === id)
@@ -414,7 +467,7 @@ function MarkdownContent({
     if (!primary || !focus?.image || focus.scroll === false || !root.current) return
     const picture = pictureOf(focus.id, root.current)
     if (!picture) return
-    picture.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    reveal(picture, focus.block)
     picture.setAttribute('data-focused', '')
     const timer = setTimeout(() => picture.removeAttribute('data-focused'), 2400)
     return () => {
@@ -479,49 +532,49 @@ function MarkdownContent({
       : null
 
   return (
-    // the click on a painted passage is a pointer shortcut; the keyboard opens the same comment from its card in the list
-    <div
-      ref={root}
-      role="presentation"
-      style={{ '--reading-size': `${READING_PX[reading]}px` } as React.CSSProperties}
-      onClick={(event) => {
-        const add = primary ? (event.target as Element).closest('[data-md-comment]') : null
-        if (add) {
-          commentOnPicture(add)
-          return
-        }
-        // a drag that ends on a highlight selects text; only a plain click opens the comment
-        if (window.getSelection()?.isCollapsed === false) return
-        const found = passageAt(event)
-        if (found) onOpen(found.quote, found.id)
-      }}
-      onMouseMove={(event) => {
-        const { clientX, clientY, target } = event
-        cancelAnimationFrame(hover.current)
-        hover.current = requestAnimationFrame(() => {
-          if (!root.current) return
-          const over =
-            primary && !(target as Element).closest('a') && quoteAt(root.current, quotes, clientX, clientY) !== null
-          root.current.style.cursor = over ? 'pointer' : ''
-        })
-      }}
-    >
-      {/* basalt's reading typography; `artifact-prose` adds the reader's size and the line length */}
-      <Prose measure={false} className="artifact-prose">
-        <CopiesContext value={new Map(pictures?.flatMap(({ hash, path }) => (path ? [[hash, path]] : [])))}>
-          <Markdown
-            contentTrust="untrusted"
-            images={{ hosts: imageHosts }}
-            remarkPlugins={REMARK_PLUGINS}
-            components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
-          >
-            {content}
-          </Markdown>
-        </CopiesContext>
-      </Prose>
-      {placed.map(({ slot, count, id }) =>
-        createPortal(<ImageBadge count={count} onClick={() => onOpen('', id)} />, slot, id),
-      )}
+    <div className="relative">
+      {/* the click on a painted passage is a pointer shortcut; the keyboard opens the same comment from its number */}
+      <div
+        ref={root}
+        role="presentation"
+        style={{ '--reading-size': `${READING_PX[reading]}px` } as React.CSSProperties}
+        onClick={(event) => {
+          const add = primary ? (event.target as Element).closest('[data-md-comment]') : null
+          if (add) {
+            commentOnPicture(add)
+            return
+          }
+          // a drag that ends on a highlight selects text; only a plain click opens the comment
+          if (window.getSelection()?.isCollapsed === false) return
+          const found = passageAt(event)
+          if (found) onOpen(found.quote, found.id)
+        }}
+        onMouseMove={(event) => {
+          const { clientX, clientY, target } = event
+          cancelAnimationFrame(hover.current)
+          hover.current = requestAnimationFrame(() => {
+            if (!root.current) return
+            const over =
+              primary && !(target as Element).closest('a') && quoteAt(root.current, quotes, clientX, clientY) !== null
+            root.current.style.cursor = over ? 'pointer' : ''
+          })
+        }}
+      >
+        {/* basalt's reading typography; `artifact-prose` adds the reader's size and the line length */}
+        <Prose measure={false} className="artifact-prose">
+          <CopiesContext value={new Map(pictures?.flatMap(({ hash, path }) => (path ? [[hash, path]] : [])))}>
+            <Markdown
+              contentTrust="untrusted"
+              images={{ hosts: imageHosts }}
+              remarkPlugins={REMARK_PLUGINS}
+              components={primary ? MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS_PLAIN}
+            >
+              {content}
+            </Markdown>
+          </CopiesContext>
+        </Prose>
+      </div>
+      {primary ? <Pins pins={pins} onOpen={(id) => onOpen('', id)} /> : null}
     </div>
   )
 }
@@ -551,6 +604,8 @@ function HtmlContent({
   jump,
   reading,
   place,
+  onPlaces,
+  onView,
 }: Omit<ContentProps, 'format'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const size = useRef(reading)
@@ -560,13 +615,15 @@ function HtmlContent({
   const latestImages = useRef(images)
   /** the frame names a heading by its index; the page's table of contents by an id */
   const headings = useRef<TocItem[]>([])
-  const handlers = useRef({ onOpen, onHeadings, onSection })
+  const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView })
+  /** the frame's two scripts each report their own places: the passages' and the pictures' */
+  const places = useRef({ text: new Map<string, number>(), picture: new Map<string, number>() })
   // the frame's messages and its load read the latest values, which change without building the listener anew
   useLayoutEffect(() => {
     size.current = reading
     latest.current = quotes
     latestImages.current = images
-    handlers.current = { onOpen, onHeadings, onSection }
+    handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView }
   })
 
   const send = (message: unknown) => frame.current?.contentWindow?.postMessage(message, '*')
@@ -581,6 +638,11 @@ function HtmlContent({
         if (primary) send({ type: 'factory.images', items: latestImages.current })
       }
       if (message?.type === 'scrolled' && primary && place) keepPlace(place, message.top)
+      if (message?.type === 'places' && primary) {
+        places.current[message.of] = new Map(message.places.map(({ id, top }) => [id, top]))
+        handlers.current.onPlaces?.(new Map([...places.current.text, ...places.current.picture]))
+      }
+      if (message?.type === 'view' && primary) handlers.current.onView?.({ top: message.top, height: message.height })
       if (message?.type === 'image' && primary) {
         // the frame's rect is relative to its own viewport
         const origin = frame.current?.getBoundingClientRect()
@@ -647,13 +709,21 @@ function HtmlContent({
     if (!primary || !ready.current) return
     if (focus?.image) {
       // a card's click goes to its picture (into the viewer when the comment marks a spot); a click on the picture's own marker is already there
-      if (focus.scroll !== false) send({ type: 'factory.image-focus', id: focus.id, open: focus.image.spot })
+      // a narrow document keeps the picture in view above the card, not in the frame's viewer
+      if (focus.scroll !== false)
+        send({ type: 'factory.image-focus', id: focus.id, open: focus.image.spot && focus.block !== 'upper' })
       send({ type: 'factory.deactivate' })
       return
     }
     send(
       focus
-        ? { type: 'factory.scroll', quote: focus.quote, anchor: hintOf(focus), center: focus.scroll !== false }
+        ? {
+            type: 'factory.scroll',
+            quote: focus.quote,
+            anchor: hintOf(focus),
+            center: focus.scroll !== false,
+            upper: focus.block === 'upper',
+          }
         : { type: 'factory.deactivate' },
     )
   }, [primary, focus])

@@ -80,7 +80,7 @@ part the Console already uses (`apps/console/src/components/view/`, one file per
 
 A block that did not resolve (`degraded`) is drawn as the plain table the server sent, under its title, with one line per binding that
 failed and why; nothing is drawn from what did not resolve. A block of status `ok` that arrives without its own fields is treated the same way.
-The page keeps the header, the revision links and the comments pane of every artifact. Only the latest revision is a view: an older
+The page keeps the header, the revision links and the comments of every artifact. Only the latest revision is a view: an older
 revision, or one set beside another, shows its spec as JSON. The figures are read again every 15 seconds the page is open; the
 server serves one reading for 60 seconds.
 

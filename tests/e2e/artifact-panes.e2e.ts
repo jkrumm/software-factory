@@ -14,7 +14,7 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 
 const comments = (page: Page) => page.getByRole('complementary', { name: 'Comments' })
 const contents = (page: Page) => page.getByRole('navigation', { name: 'Contents' })
-const handle = (page: Page, name: 'Resize Contents' | 'Resize Comments') => page.getByRole('separator', { name })
+const handle = (page: Page, name: 'Resize Contents') => page.getByRole('separator', { name })
 const readingGroup = async (page: Page) => {
   const group = page.getByRole('group', { name: 'Reading size' })
   if (!(await group.isVisible())) await page.getByRole('button', { name: 'Reading options' }).click()
@@ -42,7 +42,7 @@ async function readyFrame(page: Page): Promise<Frame> {
 }
 
 /** Drags a separator by `by` px along x, in steps. */
-async function drag(page: Page, name: 'Resize Contents' | 'Resize Comments', by: number) {
+async function drag(page: Page, name: 'Resize Contents', by: number) {
   const box = await handle(page, name).boundingBox()
   if (!box) throw new Error(`no ${name} handle`)
   const x = box.x + box.width / 2
@@ -83,16 +83,14 @@ for (const viewport of [
     await expect(comments(page)).toBeVisible()
     expect(await page.evaluate(BROKEN_WORDS)).toEqual([])
 
-    // the contents pane is dense (200 px by default, 160 at the least), the comments pane wide enough for a comment line
+    // the contents pane is dense (200 px by default, 160 at the least), the margin of marks wide enough for a comment line
     expect(await widthOf(contents(page))).toBeGreaterThanOrEqual(160)
     expect(await widthOf(comments(page))).toBeGreaterThanOrEqual(288)
 
-    // centred in the room the document scrolls in: on a system with classic scrollbars the scroll area keeps a stable gutter
+    // centred in the room left of the margin
     const prose = await page.locator('.artifact-prose').boundingBox()
-    const room = await page
-      .locator('[data-scroll-restoration-id="artifact-document"]')
-      .evaluate((el) => ({ x: el.getBoundingClientRect().left + el.clientLeft, width: el.clientWidth }))
-    if (!prose) throw new Error('no box')
+    const room = await page.getByRole('region', { name: 'Revision 1' }).boundingBox()
+    if (!prose || !room) throw new Error('no box')
     expect(Math.abs(prose.x + prose.width / 2 - (room.x + room.width / 2))).toBeLessThanOrEqual(2)
     await expect(page.locator('.artifact-prose')).toHaveCSS('font-size', '18px')
     await page.screenshot({ path: join(OUT, `artifact-panes-markdown-${viewport.width}.png`) })
@@ -152,13 +150,9 @@ test('Contents is dense: 22 px entries that never wrap, a level-3 entry only und
   await expect(entry('Build')).toHaveAttribute('aria-current', 'location')
   await expect(entry('Fixtures')).toHaveCount(0)
 
-  // the comments pane stands beside the document and folds to its rail
+  // the marks stand beside the document, in no pane of their own
   await expect(comments(page)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Fold Comments away' })).toBeVisible()
-  await page.getByRole('button', { name: 'Fold Comments away' }).click()
-  await expect(page.getByRole('button', { name: 'Show Comments' })).toBeVisible()
-  await page.getByRole('button', { name: 'Show Comments' }).click()
-  await expect(comments(page)).toBeVisible()
+  await expect(page.getByRole('separator', { name: 'Resize Comments' })).toHaveCount(0)
 })
 
 for (const viewport of [
@@ -189,52 +183,27 @@ for (const viewport of [
   })
 }
 
-test('dragging a handle resizes the panes, and a reload keeps the sizes', async ({ page }) => {
+test('dragging the Contents handle resizes it, a reload keeps the size, and it folds to a rail', async ({ page }) => {
   const { review } = seeded()
   await page.goto(`/artifacts/${review}`)
-  await expect(comments(page)).toBeVisible()
-  // a handle moves the two panes beside it: the Comments handle trades room with Contents, the Contents handle with the document
-  const comments0 = await widthOf(comments(page))
-  await drag(page, 'Resize Comments', -50)
-  await expect.poll(() => widthOf(comments(page))).toBeGreaterThan(comments0 + 30)
-  const comments1 = await widthOf(comments(page))
-  const contents0 = await widthOf(contents(page))
-  expect(contents0).toBeLessThan(comments1)
+  await expect(contents(page)).toBeVisible()
+  const before = await widthOf(contents(page))
   await drag(page, 'Resize Contents', -40)
-  await expect.poll(() => widthOf(contents(page))).toBeGreaterThan(contents0 + 30)
-  const contents1 = await widthOf(contents(page))
+  await expect.poll(() => widthOf(contents(page))).toBeGreaterThan(before + 30)
+  const dragged = await widthOf(contents(page))
 
   await page.reload()
-  await expect(comments(page)).toBeVisible()
-  expect(Math.abs((await widthOf(comments(page))) - comments1)).toBeLessThanOrEqual(4)
-  expect(Math.abs((await widthOf(contents(page))) - contents1)).toBeLessThanOrEqual(4)
+  await expect(contents(page)).toBeVisible()
+  expect(Math.abs((await widthOf(contents(page))) - dragged)).toBeLessThanOrEqual(4)
 
-  // below its minimum a pane folds to its rail: Comments is never a sliver
-  await drag(page, 'Resize Comments', 600)
-  await expect(page.getByRole('button', { name: 'Show Comments' })).toBeVisible()
-  expect(await widthOf(page.getByRole('button', { name: 'Show Comments' }))).toBeLessThanOrEqual(44)
-})
-
-test('a pane folds to a rail and opens again, and stays folded after a reload', async ({ page }) => {
-  const { review } = seeded()
-  await page.goto(`/artifacts/${review}`)
-  await expect(comments(page)).toBeVisible()
-  await page.getByRole('button', { name: 'Fold Comments away' }).click()
-  const rail = page.getByRole('button', { name: 'Show Comments' })
+  await page.getByRole('button', { name: 'Fold Contents away' }).click()
+  const rail = page.getByRole('button', { name: 'Show Contents' })
   await expect(rail).toBeVisible()
   expect(await widthOf(rail)).toBeLessThanOrEqual(44)
-  await page.getByRole('button', { name: 'Fold Contents away' }).click()
-  await expect(page.getByRole('button', { name: 'Show Contents' })).toBeVisible()
-  // the document takes the room
-  const prose = await page.locator('.artifact-prose').boundingBox()
-  expect(prose?.width ?? 0).toBeGreaterThan(700)
-
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Show Comments' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Show Contents' })).toBeVisible()
-  await page.getByRole('button', { name: 'Show Comments' }).click()
-  await expect(page.getByRole('button', { name: 'Fold Comments away' })).toBeVisible()
-  expect(await widthOf(comments(page))).toBeGreaterThanOrEqual(288)
+  await expect(rail).toBeVisible()
+  await rail.click()
+  await expect(contents(page)).toBeVisible()
 })
 
 test('the size control changes the reading size in Markdown and in an HTML artifact, and a reload keeps it', async ({

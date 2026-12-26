@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ArtifactDetail } from '@software-factory/contract'
+import { markState } from '../src/lib/doc-marks.ts'
 import { type Delivery, highlightAnchors, imageComments, reviewItems } from '../src/lib/review.ts'
 
 type Annotation = ArtifactDetail['annotations'][number]
@@ -75,5 +76,25 @@ describe('comments on pictures in the review', () => {
   test('a long comment is cut for the frame', () => {
     const [item] = reviewItems(detail([{ ...base, comment: 'x'.repeat(900) }]), [])
     expect(imageComments(item ? [item] : [])[0]?.text).toHaveLength(500)
+  })
+})
+
+describe('the state a card says', () => {
+  const of = (more: Partial<Parameters<typeof markState>[0]>) =>
+    markState({ author: 'owner', disposition: null, state: null, delivery: null, ...more })
+  const answered = (disposition: 'applied' | 'deferred' | 'declined') => ({
+    disposition: { disposition, note: '', at: '2026-12-01T10:00:00Z' },
+  })
+
+  test('one word from the write, the answer and what the server serves', () => {
+    expect(of({ delivery: { state: 'sending' } as Delivery })).toBe('Sending')
+    expect(of({ delivery: { state: 'failed' } as Delivery })).toBeNull()
+    expect(of({})).toBe('Sent')
+    expect(of({ state: 'sent' })).toBe('Sent')
+    expect(of({ state: 'reading' })).toBe('Being read')
+    expect(of({ state: 'answered', ...answered('applied') })).toBe('In the text')
+    expect(of(answered('deferred'))).toBe('Later')
+    expect(of(answered('declined'))).toBe('No')
+    expect(of({ author: 'lead' })).toBeNull()
   })
 })

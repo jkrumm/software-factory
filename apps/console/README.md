@@ -323,8 +323,9 @@ document's pictures (the lightbox's list), the hash of its `src` as written (`sr
 FNV-1a, eight hex digits), its caption or alt text, and optionally a spot on it (`x`, `y`, 0..1). The API derives the quote
 from it (`Image 2: Queue screen · spot 42% / 63%`), so the lead reads and answers it as any comment. A later revision finds the
 picture by the same hash, else the same label, else (only for a picture that had neither) its place (`resolveImage`, mirrored
-between `image:begin` and `image:end` in `frame/lightbox.js`, both run by `test/image-anchor.test.ts`); a replaced picture goes
-"Unanchored" rather than moving its comment onto another one. The server sorts Anchored from Unanchored by reading the
+between `image:begin` and `image:end` in `frame/lightbox.js`, both run by `test/image-anchor.test.ts`); a replaced picture leaves
+its comment without a place (at the end of the comments, under no number) rather than moving it onto another one. The server
+tells which comments still have a place by reading the
 pictures from the source text (`imageRefs`), which cannot see sizes or links, so it is approximate; the frame and the page place
 the marker exactly. In an HTML artifact the lightbox script, once the page has sent `factory.images`, shows a comment button on a
 hovered or focused picture (`C` on a focused one), a count badge on a commented one, and in the viewer a "Comment" and a "Mark a
@@ -332,7 +333,7 @@ spot" button (the next click drops a pin), numbered pins and the picture's comme
 `factory.image` (open the comment box here) and `factory.image-open` (a badge or pin was clicked) and takes
 `factory.image-focus` (a card was clicked: scroll to the picture, or open the viewer with its pin when it marks a spot). All of it
 is built outside `<body>`, so the annotator's text index is untouched. A Markdown image has the same button and badge
-(whole-picture comments only: Markdown has no viewer, so no spot); a card in the Comments pane shows the picture's thumbnail
+(whole-picture comments only: Markdown has no viewer, so no spot); a card in the margin shows the picture's thumbnail
 where the page can load it (`pictureSources`).
 
 **Reviewing** (`lib/review.ts`, `components/artifact-comments.tsx`, `artifact-toc.tsx`). A comment, an edit and a delete show
@@ -340,13 +341,12 @@ at once and are sent in the background: each write is kept in local state, marke
 the artifact has been read back; a failed one stays on its card with the error, Retry and Discard (Undo, Keep), the text never
 lost. A click on a highlighted passage (Markdown directly; the frame posts `factory.open` with the quote) opens its card in
 edit mode when the comment is the owner's and scrolls the card into view; a click on a card scrolls the document to its passage.
-The sidebar lists the comments of the revision shown; the rest fold under "Previous revision (N)" (or "Later revision"), each
-marked "carried" (its quote is still in the text, still highlighted) or "resolved by revision". A card leaves the document's own
-name off its heading path. Links: `#anchor` scrolls inside the document, an `http(s)` link opens a new tab (the frame posts
+Comments stand in the document's margin from 900 px of its width, each card at the height of its place, and below that as
+numbers in the text whose card opens from below (`components/marks-margin/`, `lib/doc-marks.ts`; the rules are
+`DESIGN.md` "The marks"). Links: `#anchor` scrolls inside the document, an `http(s)` link opens a new tab (the frame posts
 `factory.link`; the page opens it with `noopener`), a link to an Issue or an artifact opens that page, anything else is plain
 text with its target in the tooltip. The table of contents is the document's headings (the frame posts `factory.headings`
-and `factory.section`, and takes `factory.goto`): where Reading's pane is 1100 px or wider the contents are a pane between the document and the
-comments, the section in view marked as the document scrolls (the last headings at the end of the document count as in view);
+and `factory.section`, and takes `factory.goto`): where Reading's pane is 1100 px or wider the contents are a pane beside the document, the section in view marked as the document scrolls (the last headings at the end of the document count as in view);
 narrower, a collapsible "Contents" bar under the header. The owner gives one of three verdicts: Looks good (with an optional note; the lead applies the note and every open comment),
 Changes (needs a note) and No longer applies. Each verdict button carries its consequence (`VERDICT_CONSEQUENCES`) in a tooltip and as its
 accessible description (`VerdictButton`); nothing is printed under the buttons. The API and the CLI still accept `with_notes`

@@ -1,8 +1,8 @@
 import type { ArtifactDetail } from '@software-factory/contract'
-import { ArrowLeftIcon, ChatCircleTextIcon, ListBulletsIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, ListBulletsIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Annotations, type Focus } from '@/components/artifact-comments'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type Focus, MarginMarks, type MarkContext, MarkSheet, TopMarks } from '@/components/artifact-comments'
 import { CollapseButton, PANE, PANES_KEY, Rail, ReadingSizeControl } from '@/components/artifact-panes'
 import { Composer, VerdictControl } from '@/components/artifact-panel'
 import { TocBar, TocColumn } from '@/components/artifact-toc'
@@ -19,7 +19,6 @@ import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
-import { Card } from 'basalt-ui/ui/card'
 import { RichTooltip } from 'basalt-ui/ui/tooltip'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import {
@@ -31,6 +30,8 @@ import {
   usePanelRef,
 } from 'basalt-ui/ui/resizable'
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
+import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks } from '@/lib/doc-marks'
+import { scrollParentOf } from '@/lib/toc'
 import { createDrafts } from '@/lib/drafts'
 import { useKeptPlace } from '@/lib/kept-place'
 import { placeKey } from '@/lib/tabs'
@@ -179,12 +180,41 @@ export function ArtifactView(props: ArtifactViewProps) {
   return <ArtifactViewOf key={props.id} {...props} />
 }
 
-/** The pane widths (px) from which the document and the comments sit side by side, and Contents joins them. */
+/**
+ * The widths (px): from `PANE_PANED` of the reader the document scrolls on its own under its header, from `PANE_TOC`
+ * Contents stands beside it, and from `PANE_MARGIN` of the document's own width the marks stand at its right.
+ */
 const PANE_PANED = 860
 const PANE_TOC = 1100
+const PANE_MARGIN = 900
+
+const NO_PLACES: ReadonlyMap<string, number> = new Map()
+
+/** Whether two sets of places are the same to the pixel. */
+const samePlaces = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
+  a.size === b.size && [...a].every(([id, top]) => Math.abs((b.get(id) ?? Number.NaN) - top) < 1)
+
+/**
+ * The margin beside a frame: it scrolls with the frame's document, and on its own for a card pushed past the frame's end.
+ */
+function FrameMargin({ top, children }: { top: number; children: React.ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const area = inner.current && scrollParentOf(inner.current)
+    if (area) area.scrollTop = top
+  }, [top])
+  return (
+    <div className="flex min-h-0 w-76 shrink-0 flex-col">
+      <ScrollArea aria-label="Comments in the margin" className="max-h-full">
+        <div ref={inner}>{children}</div>
+      </ScrollArea>
+    </div>
+  )
+}
 
 function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: ArtifactViewProps) {
-  const primary = useArtifact(id, revision)
+  // read anew on every visit: the saved copy of the page says nothing of when he last looked
+  const primary = useArtifact(id, revision, true, true)
   const planState = useArtifactPlans(id)
   const screen = useScreen(primary)
   // opening an artifact is the owner's look at it (a peek and a pre-chosen item are a glance): the revision shown is marked seen, and the lists refresh
@@ -222,25 +252,40 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   const [jump, setJump] = useState<{ id: string; tick: number } | null>(null)
   const paned = !peek && width >= PANE_PANED
   const tocSide = paned && width >= PANE_TOC
-  // the document and the comments scroll apart only where they sit side by side
+  // the document scrolls on its own only where the reader is wide enough
   const stacked = !paned
   const reading = useReadingSize()
   // the panes' sizes are kept per browser, in one layout for three panes and one for two
-  const panelIds = tocSide ? ['document', 'contents', 'comments'] : ['document', 'comments']
+  const panelIds = tocSide ? ['document', 'contents'] : ['document']
   const layout = useDefaultLayout({
     id: `${PANES_KEY}-${panelIds.length}`,
     panelIds,
     storage: window.localStorage,
   })
   const contentsPane = usePanelRef()
-  const commentsPane = usePanelRef()
-  const [folded, setFolded] = useState({ contents: false, comments: false })
-  const track = (pane: 'contents' | 'comments') => (size: PanelSize) => {
-    const now = size.inPixels <= PANE.rail + 1
-    setFolded((was) => (was[pane] === now ? was : { ...was, [pane]: now }))
-  }
+  const [contentsFolded, setContentsFolded] = useState(false)
+  const trackContents = (size: PanelSize) => setContentsFolded(size.inPixels <= PANE.rail + 1)
+  // the document's own width decides where the marks stand
+  const [documentColumn, setDocumentColumn] = useState<HTMLDivElement | null>(null)
+  const documentWidth = useWidth(documentColumn)
+  const margin = paned && compare === undefined && documentWidth >= PANE_MARGIN
+  // null until the page has said where its marks are
+  const [places, setPlaces] = useState<ReadonlyMap<string, number> | null>(null)
+  const onPlaces = useCallback(
+    (next: ReadonlyMap<string, number>) => setPlaces((was) => (was && samePlaces(was, next) ? was : next)),
+    [],
+  )
+  // a drawn view paints no numbers and reports nothing: every mark on it stands as a card
+  const shownPlaces = drawn ? NO_PLACES : places
+  const [frameView, setFrameView] = useState({ top: 0, height: 0 })
+  const [unfolded, setUnfolded] = useState(false)
+  // when he last opened this page before this visit (a list's "mark read" is no look): an older answer is one he has
+  // seen. Taken once, from the first read of this visit, before the visit's own mark reaches the answer.
+  const [seenAt, setSeenAt] = useState<{ at: string | null } | null>(null)
+  if (seenAt === null && primary.data && primary.isFetchedAfterMount) setSeenAt({ at: primary.data.artifact.openedAt })
   const onJump = useCallback((to: string) => setJump((was) => ({ id: to, tick: (was?.tick ?? 0) + 1 })), [])
-  // a click on a card brings its passage into view in the document
+  // a click on a card brings its passage into view in the document; below a narrow one's middle the card stands
+  const block = margin ? 'center' : 'upper'
   const onFocus = useCallback(
     (item: ReviewItem) =>
       setFocus((was) => ({
@@ -248,37 +293,71 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
         id: item.id,
         tick: (was?.tick ?? 0) + 1,
         scroll: true,
+        block,
         edit: false,
         ...(item.image ? { image: { spot: item.image.x !== null } } : {}),
       })),
-    [],
+    [block],
   )
 
   const detail = primary.data
   const items = useMemo(() => (detail ? reviewItems(detail, review.pending) : []), [detail, review.pending])
-  const quotes = useMemo(() => highlightAnchors(items), [items])
-  const images = useMemo(() => imageComments(items), [items])
+  const numbers = useMemo(() => numberMarks(items), [items])
+  const quotes = useMemo(() => {
+    const painted = new Set(highlightAnchors(items).map((anchor) => anchor.id))
+    return items.filter((item) => painted.has(item.id)).map((item) => numberedAnchor(item, numbers))
+  }, [items, numbers])
+  const images = useMemo(() => imageComments(items, numbers), [items, numbers])
   // the sources of the artifact's pictures by hash: what a picture comment's card shows as its thumbnail
   const sources = useMemo(
     () =>
       detail ? pictureSources(detail.content, detail.artifact.format, detail.pictures) : new Map<string, string>(),
     [detail],
   )
+  // the margin gives way to the card from below: an edit left open in it comes along, or its words would be out of sight
+  const [wasMargin, setWasMargin] = useState(margin)
+  if (wasMargin !== margin) {
+    setWasMargin(margin)
+    const editing = margin ? undefined : items.find((i) => hasPlace(i) && drafts.get(`edit:${i.id}`) !== undefined)
+    if (editing)
+      setFocus((was) => ({
+        ...paintAnchorOf(editing),
+        id: editing.id,
+        tick: (was?.tick ?? 0) + 1,
+        edit: false,
+        scroll: false,
+      }))
+  }
   // a click on a highlighted passage opens its comment: for the owner's own, in edit mode; the passage is already in view
   const onOpen = useCallback(
     (quote: string, id?: string) => {
       // as on the cards, only a stored comment takes the focus: a `pending:` id is gone once the server's is read back
       const stored = items.filter((i) => !i.id.startsWith('pending:'))
+      // the card from below opens to be read: no box takes the focus and no keyboard comes up until Edit is pressed
+      const opened = (item: ReviewItem) => ({
+        edit: margin && item.author === 'owner',
+        scroll: !margin,
+        block: margin ? ('center' as const) : ('upper' as const),
+      })
+      // a number names its comment
+      const numbered = id && quote === '' ? stored.find((i) => i.id === id && !i.image && hasPlace(i)) : undefined
+      if (numbered) {
+        setFocus((was) => ({
+          ...paintAnchorOf(numbered),
+          id: numbered.id,
+          tick: (was?.tick ?? 0) + 1,
+          ...opened(numbered),
+        }))
+        return
+      }
       // a badge or a pin on a picture names its comment
       const picture = id ? stored.find((i) => i.id === id && i.image && i.anchored) : undefined
       if (picture?.image) {
-        const edit = picture.author === 'owner'
         setFocus((was) => ({
           ...paintAnchorOf(picture),
           id: picture.id,
           tick: (was?.tick ?? 0) + 1,
-          scroll: false,
-          edit,
+          ...opened(picture),
           image: { spot: picture.image?.x !== null },
         }))
         return
@@ -287,10 +366,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       // the passage clicked names its comment; with equal quotes the owner's own comes first
       const item = found.find((i) => i.id === id) ?? found.find((i) => i.author === 'owner') ?? found[0]
       if (!item) return
-      const edit = item.author === 'owner'
-      setFocus((was) => ({ ...paintAnchorOf(item), id: item.id, tick: (was?.tick ?? 0) + 1, scroll: false, edit }))
+      setFocus((was) => ({ ...paintAnchorOf(item), id: item.id, tick: (was?.tick ?? 0) + 1, ...opened(item) }))
     },
-    [items],
+    [items, margin],
   )
 
   if (!detail) {
@@ -331,6 +409,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       imageHosts={detail.imageHosts}
       pictures={detail.pictures}
       primary
+      onPlaces={onPlaces}
+      onView={setFrameView}
       // the frame's own key: on a narrow pane it sits in a scroll area that keeps a place of its own
       place={place ? `${place}:frame` : undefined}
       quotes={quotes}
@@ -346,6 +426,15 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       reading={reading}
     />
   )
+  const folded = unfolded ? [] : items.filter((i) => i.id !== focus?.id && isSeenAnswer(i, seenAt?.at ?? null))
+  const shownMarks = folded.length === 0 ? items : items.filter((i) => !folded.includes(i))
+  const context: MarkContext = { focus, review, drafts, numbers, sources, onFocus }
+  const marks = { detail, context, items: shownMarks, folded, onUnfold: () => setUnfolded(true) }
+  const steps = items.filter(hasPlace).toSorted((a, b) => (numbers.get(a.id) ?? 0) - (numbers.get(b.id) ?? 0))
+  const open = !margin && focus ? steps.find((step) => step.id === focus.id) : undefined
+  const sheet = open ? (
+    <MarkSheet item={open} context={context} steps={steps} onStep={onFocus} onClose={() => setFocus(null)} />
+  ) : null
   const primaryContent = drawn ? (
     resolved.data ? (
       <ViewDocument view={resolved.data} />
@@ -401,8 +490,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
     </section>
   )
 
+  const top = margin || documentWidth === 0 ? null : <TopMarks {...marks} tops={shownPlaces} />
   const docColumn = (
-    <div className={cn('@container flex min-w-0 flex-col', paned && 'h-full min-h-0')}>
+    <div ref={setDocumentColumn} className={cn('@container flex min-w-0 flex-col', paned && 'h-full min-h-0')}>
       <header
         data-shot="artifact-header"
         className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}
@@ -449,12 +539,36 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       </header>
 
       {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}
+      {/* above the document and scrolling with it; a frame scrolls itself, so there the block has its own bounded area */}
+      {!top || (paned && !fills) ? null : fills ? (
+        <ScrollArea aria-label="Comments above the artifact" className="max-h-48 shrink-0">
+          {top}
+        </ScrollArea>
+      ) : (
+        top
+      )}
       {fills ? (
-        <div className="flex min-h-0 flex-1 flex-col">{documents}</div>
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{documents}</div>
+          {margin ? (
+            <FrameMargin top={frameView.top}>
+              <MarginMarks {...marks} tops={shownPlaces ?? NO_PLACES} minHeight={frameView.height} />
+            </FrameMargin>
+          ) : null}
+        </div>
       ) : paned ? (
         <div className="min-h-0 flex-1">
           <ScrollArea aria-label="Artifact" data-scroll-restoration-id="artifact-document" className="max-h-full">
-            {documents}
+            {top}
+            {/* the same boxes with and without a margin: the document keeps its opened blocks and its place across 900 px */}
+            <div className="flex items-start" data-marks-origin="">
+              <div className="flex min-w-0 flex-1 flex-col">{documents}</div>
+              {margin ? (
+                <div className="w-76 shrink-0">
+                  <MarginMarks {...marks} tops={shownPlaces ?? NO_PLACES} />
+                </div>
+              ) : null}
+            </div>
           </ScrollArea>
         </div>
       ) : (
@@ -462,26 +576,6 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       )}
     </div>
   )
-  const commentsBody = (
-    <Annotations
-      detail={detail}
-      drafts={drafts}
-      items={items}
-      review={review}
-      focus={focus}
-      now={now}
-      sources={sources}
-      onFocus={onFocus}
-      scrollId={paned ? 'artifact-comments' : undefined}
-      action={
-        paned ? (
-          <CollapseButton label="Fold Comments away" side="right" onClick={() => commentsPane.current?.collapse()} />
-        ) : undefined
-      }
-    />
-  )
-  const commentCount = items.filter((i) => i.revision === detail.revision).length
-
   const body = (
     <div className={cn('w-full', paned ? 'h-full' : 'grid grid-cols-[minmax(0,1fr)]')}>
       {paned ? (
@@ -505,10 +599,10 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                 collapsible
                 collapsedSize={PANE.rail}
                 groupResizeBehavior="preserve-pixel-size"
-                onResize={track('contents')}
+                onResize={trackContents}
                 className="flex min-h-0 flex-col"
               >
-                {folded.contents ? (
+                {contentsFolded ? (
                   <Rail
                     label="Contents"
                     icon={<ListBulletsIcon aria-hidden="true" className="size-4" />}
@@ -531,37 +625,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               </ResizablePanel>
             </>
           ) : null}
-          <ResizableHandle aria-label="Resize Comments" />
-          <ResizablePanel
-            id="comments"
-            panelRef={commentsPane}
-            defaultSize={PANE.commentsDefault}
-            minSize={PANE.commentsMin}
-            collapsible
-            collapsedSize={PANE.rail}
-            groupResizeBehavior="preserve-pixel-size"
-            onResize={track('comments')}
-            className="flex min-h-0 flex-col"
-          >
-            <CommentsPane>
-              {folded.comments ? (
-                <Rail
-                  label="Comments"
-                  count={commentCount}
-                  icon={<ChatCircleTextIcon aria-hidden="true" className="size-4" />}
-                  onExpand={() => commentsPane.current?.expand()}
-                />
-              ) : (
-                commentsBody
-              )}
-            </CommentsPane>
-          </ResizablePanel>
         </ResizablePanelGroup>
       ) : (
-        <>
-          {docColumn}
-          <CommentsPane>{commentsBody}</CommentsPane>
-        </>
+        docColumn
       )}
     </div>
   )
@@ -584,30 +650,26 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
     return (
       <>
         {body}
+        {sheet ? <div className="sticky bottom-0">{sheet}</div> : null}
         {composer}
       </>
     )
   // the pane is measured before anything is drawn in it, so the document is mounted once; a pane that stacks scrolls as one
   return (
-    <div ref={setFrame} className="h-full">
-      {width === 0 ? null : stacked ? (
-        <ScrollArea aria-label={artifact.title} className="max-h-full" data-scroll-restoration-id="artifact-document">
-          {body}
-        </ScrollArea>
-      ) : (
-        body
-      )}
+    <div ref={setFrame} className="flex h-full flex-col">
+      {/* the card from below takes its own room, so a passage at the document's end still scrolls above it */}
+      <div className="min-h-0 flex-1">
+        {width === 0 ? null : stacked ? (
+          <ScrollArea aria-label={artifact.title} className="max-h-full" data-scroll-restoration-id="artifact-document">
+            {body}
+          </ScrollArea>
+        ) : (
+          body
+        )}
+      </div>
+      {sheet}
       {composer}
     </div>
-  )
-}
-
-/** The comments beside the document or under it, on the card surface that sets them apart from the page. */
-function CommentsPane({ children }: { children: React.ReactNode }) {
-  return (
-    <Card pane flush className="min-w-0" render={<aside aria-label="Comments" />}>
-      {children}
-    </Card>
   )
 }
 

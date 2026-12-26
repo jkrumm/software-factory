@@ -1579,6 +1579,31 @@
           "error"
         ]
       }
+    },
+    {
+      "files": [
+        "apps/console/src/components/marks-margin/**"
+      ],
+      "rules": {
+        "basalt/import-boundary": [
+          "error",
+          {
+            "formsOff": [
+              "rival-chart"
+            ]
+          }
+        ],
+        "basalt/primitive-bypass": [
+          "error",
+          {
+            "formsOff": [
+              "svg-data-marks",
+              "html-data-marks"
+            ]
+          }
+        ],
+        "shadcn/require-static-classes": "off"
+      }
     }
   ]
 }

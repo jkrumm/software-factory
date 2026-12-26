@@ -97,11 +97,8 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Say why not Redis.')
   await composer.getByRole('button', { name: 'Add comment' }).click()
 
-  const listed = region(page, 'On the text')
+  const listed = page.getByRole('complementary', { name: 'Comments' })
   await expect(listed).toContainText('Say why not Redis.')
-  // the document's own name is not repeated on the card
-  await expect(listed).toContainText('Options > Cost')
-  await expect(listed).not.toContainText('Queue storage >')
   await expect(composer).toBeHidden()
   await expect
     .poll(() => page.evaluate("[...(CSS.highlights.get('annotation') ?? [])].map((range) => range.toString())"))
@@ -171,9 +168,13 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
 
   await page.getByRole('textbox', { name: 'General comment' }).fill('Overall: good direction.')
   await page.getByRole('button', { name: 'Add general comment' }).click()
-  await expect(region(page, 'General')).toContainText('Overall: good direction.')
+  await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Overall: good direction.')
   // sent in the background like the others, and the verdict below must not overtake it: a stored comment can be deleted
-  await expect(region(page, 'General').getByRole('button', { name: 'Delete comment' })).toHaveCount(1)
+  const general = page
+    .getByRole('complementary', { name: 'Comments' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Overall: good direction.' })
+  await expect(general.getByRole('button', { name: 'Delete comment' })).toHaveCount(1)
 
   // The verdict is given from the header, in a popover.
   await page.getByRole('button', { name: 'Give your verdict' }).click()
@@ -245,7 +246,7 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   })
   await page.reload()
   const replied = page.getByRole('listitem').filter({ hasText: 'Say why not Redis, with the cost.' })
-  await expect(replied.getByTestId('disposition')).toContainText('Declined')
+  await expect(replied.getByTestId('mark-state')).toHaveText('No')
   await expect(replied.getByTestId('disposition')).toContainText('Redis adds a second store to run.')
   await expect(page.getByTestId('disposition')).toHaveCount(1)
 })
@@ -357,11 +358,14 @@ test.describe('an HTML artifact', () => {
     await expect(composer).toContainText(claim)
     await composer.getByRole('textbox', { name: 'Comment' }).fill('Who pays on Saturday?')
     await composer.getByRole('button', { name: 'Add comment' }).click()
-    await expect(region(page, 'On the text')).toContainText('Who pays on Saturday?')
+    await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Who pays on Saturday?')
     await expect.poll(() => frame.evaluate("CSS.highlights.get('factory')?.size ?? 0")).toBe(1)
 
     // clicking the comment brings its passage into view and paints it as the one in focus, inside the frame too
-    const card = region(page, 'On the text').getByRole('listitem').filter({ hasText: 'Who pays on Saturday?' })
+    const card = page
+      .getByRole('complementary', { name: 'Comments' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Who pays on Saturday?' })
     await card.getByRole('button').first().click()
     await expect(card).toHaveAttribute('aria-current', 'true')
     await expect
@@ -383,8 +387,7 @@ test.describe('an HTML artifact', () => {
     await expect(composer).toContainText(markup)
     await composer.getByRole('textbox', { name: 'Comment' }).fill('Which target?')
     await composer.getByRole('button', { name: 'Add comment' }).click()
-    await expect(region(page, 'On the text')).toContainText('Which target?')
-    await expect(region(page, 'Unanchored')).toHaveCount(0)
+    await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Which target?')
     await expect.poll(() => frame.evaluate("CSS.highlights.get('factory')?.size ?? 0")).toBe(2)
     // the comment shows at once, before its write lands: read the stored side by polling
     await expect.poll(async () => (await detail(apiUrl, report)).annotations.map((a) => a.quote)).toContain(markup)
@@ -424,16 +427,13 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
   expect(shown.unanchored).toEqual([])
 
   await page.goto(`/artifacts/${revised}?revision=2`)
-  // both comments were made on revision 1: they fold under "Previous revision", marked by what the new text did to them
-  await expect(region(page, 'On the text')).toHaveCount(0)
-  const previous = region(page, 'Previous revision')
-  await expect(previous).toBeHidden()
-  await page.getByRole('button', { name: /^Previous revision/ }).click()
-  await expect(previous.getByRole('listitem').filter({ hasText: 'Name the lock.' })).toContainText('carried')
-  await expect(previous.getByRole('listitem').filter({ hasText: 'Why a minute?' })).toContainText(
-    'resolved by revision',
-  )
-  await expect(previous.getByRole('listitem').filter({ hasText: 'Why a minute?' })).toContainText('About here')
+  // both comments were made on revision 1: each stands where the new text has its place, with no group of its own
+  const column = page.getByRole('complementary', { name: 'Comments' })
+  const moved = column.getByRole('listitem').filter({ hasText: 'Why a minute?' })
+  await expect(column.getByRole('listitem').filter({ hasText: 'Name the lock.' })).toBeVisible()
+  // the words he marked are gone: they are quoted on the card, which says that only the heading was found
+  await expect(moved).toContainText('About here')
+  await expect(moved).toContainText(DROPPED)
   await expect
     .poll(() => page.evaluate("[...(CSS.highlights.get('annotation') ?? [])].map((range) => range.toString())"))
     .toEqual([KEPT, 'Risk'])
@@ -441,7 +441,7 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
   await expect(region(page, 'Revision 2')).not.toContainText(DROPPED)
 
   await page.goto(`/artifacts/${revised}?revision=1`)
-  await expect(region(page, 'On the text')).toContainText('Why a minute?')
+  await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Why a minute?')
   await expect(region(page, 'Revision 1')).toContainText(DROPPED)
 
   await page.goto(`/artifacts/${revised}?revision=2&compare=1`)

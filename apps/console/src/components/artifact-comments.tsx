@@ -1,30 +1,21 @@
 import { useFormat } from 'basalt-ui'
-import { ChatCircleTextIcon, ImageIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react'
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { CaretLeftIcon, CaretRightIcon, ImageIcon, PencilSimpleIcon, TrashIcon, XIcon } from '@phosphor-icons/react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
-import { Ago } from '@/components/issue/ago'
-import { Fold } from '@/components/kit/fold'
-import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TINT } from '@/components/kit/tone'
-import { paneControls } from '@/components/artifact-panes'
-import { Section } from 'basalt-ui/page'
+import { MarkColumn, type Placed } from '@/components/marks-margin/column'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Photo } from 'basalt-ui/ui/photo'
+import { Card } from 'basalt-ui/ui/card'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { Status } from 'basalt-ui/ui/status'
 import { Textarea } from 'basalt-ui/ui/textarea'
-import {
-  DISPOSITION_TONE,
-  DISPOSITION_WORDS,
-  displayPath,
-  firstH1,
-  GLOBAL_PATH,
-  normalizeQuote,
-  type PaintAnchor,
-  splitByRevision,
-} from '@/lib/artifact'
+import { GLOBAL_PATH, normalizeQuote, type PaintAnchor } from '@/lib/artifact'
+import { foldWords, hasPlace, tapOpens, markState } from '@/lib/doc-marks'
 import { type Drafts, useDraft } from '@/lib/drafts'
 import type { Review, ReviewItem } from '@/lib/review'
+import { scrollParentOf } from '@/lib/toc'
 import { cn } from 'basalt-ui/core/cn'
 
 /** The comment the owner is on: which card is open and which passage to bring into view (`tick` repeats a click). */
@@ -33,6 +24,8 @@ export interface Focus extends PaintAnchor {
   tick: number
   /** the passage is scrolled to (a click on the card); a click on the passage itself is already there */
   scroll: boolean
+  /** where it is scrolled to: `upper` leaves the passage above a card that opens from below */
+  block?: 'upper' | 'center'
   /** the card opens for editing (a click on the passage, the owner's own comment) */
   edit: boolean
   /** a comment on a picture: its viewer opens on it when it marks a spot */
@@ -89,52 +82,71 @@ function Delivery({ item, review }: { item: ReviewItem; review: Review }) {
   )
 }
 
-/**
- * One comment as a card: who and when, the passage it quotes, the comment, where in the document. The card is a button
- * that brings its passage into view and paints it; edit (the owner's own) and delete (any) are its siblings, shown on
- * the open card, on hover and on focus, and work in place. A write that has not landed says so on the card.
- */
-function AnnotationItem({
-  item,
-  active,
-  focus,
-  review,
-  drafts,
-  now,
-  names,
-  mark,
-  thumbnail,
-  onFocus,
-}: {
-  item: ReviewItem
-  active: boolean
+/** The number a mark has on its card and at its place. */
+function MarkNumber({ n }: { n: number }) {
+  return (
+    <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary font-mono text-micro font-semibold text-primary-foreground">
+      {n}
+    </span>
+  )
+}
+
+/** What every card of one view shares. */
+export interface MarkContext {
   focus: Focus | null
   review: Review
   drafts: Drafts
-  now: number
-  /** the document's own names, left off the front of the heading path */
-  names: readonly string[]
-  /** what became of a comment from an earlier revision */
-  mark?: 'carried' | 'resolved by revision'
-  /** the source of the picture a comment on a picture hangs on, where the page can load it */
-  thumbnail?: string
-  onFocus?: (item: ReviewItem) => void
+  numbers: ReadonlyMap<string, number>
+  /** the artifact's pictures by hash, for the thumbnail of a comment on a picture */
+  sources: ReadonlyMap<string, string>
+  onFocus: (item: ReviewItem) => void
+}
+
+/**
+ * One mark as a card: its number, the words, the state, and below it the answer. The card is a button that brings its
+ * place into view and paints it; edit (the owner's own) and delete (any) are its siblings, shown on the open card, on
+ * hover and on focus, and work in place. A write that has not landed says so on the card.
+ */
+function MarkCard({
+  item,
+  context,
+  cardRef,
+  style,
+  className,
+  compact,
+}: {
+  item: ReviewItem
+  context: MarkContext
+  /** above a narrow document: two lines until it is pressed, or the text would start below the screen */
+  compact?: boolean
+  cardRef?: Placed['ref']
+  style?: Placed['style']
+  className?: string
 }) {
+  const { focus, review, drafts, numbers, sources, onFocus } = context
   const f = useFormat()
+  const active = focus?.id === item.id
+  const [full, setFull] = useState(false)
+  const clamp = active || full ? undefined : compact ? 'line-clamp-2' : 'line-clamp-6'
   const [confirming, setConfirming] = useState(false)
   // the words of an edit in progress live in `drafts` (present = editing), so a layout switch that remounts the card keeps them
   const [draft, setDraft] = useDraft(drafts, `edit:${item.id}`)
   const [opened, setOpened] = useDraft(drafts, `opened:${item.id}`)
   const editing = draft !== undefined
-  const card = useRef<HTMLLIElement>(null)
+  const card = useRef<HTMLLIElement | null>(null)
   const editBox = useRef<HTMLTextAreaElement>(null)
   const keep = useRef<HTMLButtonElement>(null)
   const isGeneral = item.path === GLOBAL_PATH
   const mine = item.author === 'owner'
+  const state = markState(item)
+  // where it was said: the heading above the passage, as the drawing names each card
+  const section = isGeneral ? 'Whole artifact' : item.path?.split(' > ').at(-1)
+  const n = numbers.get(item.id)
   // a comment that is on its way (or never arrived) has no server id to edit or delete yet
   const stored = !item.id.startsWith('pending:')
   const editable = mine && stored && item.delivery?.state !== 'failed'
-  const path = item.path && !isGeneral ? displayPath(item.path, names) : ''
+  // his old words are quoted only where the text beside the card no longer says them
+  const gone = isGeneral ? null : (item.was ?? (item.anchored ? null : item.quote))
 
   // A click on the passage in the document opens its card here: in view, and for the owner's own comment, in edit mode.
   const tick = active ? focus?.tick : undefined
@@ -152,7 +164,7 @@ function AnnotationItem({
   }, [tick])
   // the box that opens takes the focus: the edit's words, or Keep when a delete asks first
   useEffect(() => {
-    if (editing) editBox.current?.focus()
+    if (editing) editBox.current?.focus({ preventScroll: true })
   }, [editing])
   useEffect(() => {
     if (confirming) keep.current?.focus()
@@ -164,119 +176,142 @@ function AnnotationItem({
     setConfirming(false)
     setDraft(undefined)
   }
-  const surface = cn(
-    'group/item relative flex flex-col gap-2 rounded-lg bg-background p-3 transition-shadow',
-    active && 'bg-muted shadow-sm',
-    item.delivery?.state === 'sending' && 'opacity-70',
-  )
-
-  const who = (
-    <span className="flex items-center gap-2 pr-16">
-      <span
-        aria-hidden="true"
+  const attach = (element: HTMLLIElement | null) => {
+    card.current = element
+    cardRef?.(element)
+  }
+  // the card's surface is basalt's; which one is open and how it moves is `[data-mark-card]` in styles/index.css
+  const frame = (children: React.ReactNode, props: { current?: boolean } = {}) => (
+    <Card
+      flush
+      fill={false}
+      className={className}
+      render={
+        <li
+          ref={attach}
+          style={style}
+          aria-current={props.current ? 'true' : undefined}
+          data-annotation={item.id}
+          data-mark-card=""
+        />
+      }
+    >
+      <div
         className={cn(
-          'flex size-5 shrink-0 items-center justify-center rounded-full text-micro font-semibold text-muted-foreground',
-          TONE_TINT.neutral,
+          'group/item relative flex flex-col gap-2 p-3',
+          item.delivery?.state === 'sending' && 'opacity-70',
         )}
       >
-        {mine ? 'Y' : 'L'}
+        {children}
+      </div>
+    </Card>
+  )
+
+  const top = (
+    <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      {n === undefined ? null : <MarkNumber n={n} />}
+      {mine ? null : <span className="font-semibold text-foreground">The lead</span>}
+      <span
+        className={cn(
+          'truncate',
+          // the edit and delete buttons take the name's place while they show
+          stored &&
+            !item.delivery &&
+            'group-focus-within/item:invisible group-hover/item:invisible pointer-coarse:visible',
+          stored && !item.delivery && active && 'invisible',
+        )}
+        title={f.dateTime(new Date(item.at), 'long')}
+      >
+        {section}
       </span>
-      <span className="text-sm font-semibold">{mine ? 'You' : 'The lead'}</span>
-      <Ago iso={item.at} now={now} className="font-mono text-xs whitespace-nowrap text-muted-foreground" />
       {item.editedAt ? (
-        <span
-          className="text-xs whitespace-nowrap text-muted-foreground"
-          title={f.dateTime(new Date(item.editedAt), 'long')}
-        >
+        <span className="whitespace-nowrap" title={f.dateTime(new Date(item.editedAt), 'long')}>
           · edited
         </span>
+      ) : null}
+      {state ? (
+        <Status
+          tone={state === 'In the text' ? 'good' : 'neutral'}
+          className="ml-auto shrink-0"
+          data-testid="mark-state"
+        >
+          {state}
+        </Status>
       ) : null}
     </span>
   )
 
   if (editing)
-    return (
-      <li ref={card} className={surface} data-annotation={item.id}>
-        <form
-          aria-label="Edit comment"
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const next = draft.trim()
-            if (next === '' || next === item.comment) return
-            setDraft(undefined)
-            review.edit(item.id, next)
-          }}
-        >
-          {who}
-          <Textarea
-            ref={editBox}
-            aria-label="Comment"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+    return frame(
+      <form
+        aria-label="Edit comment"
+        className="flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const next = draft.trim()
+          if (next === '' || next === item.comment) return
+          setDraft(undefined)
+          review.edit(item.id, next)
+        }}
+      >
+        {top}
+        <Textarea
+          ref={editBox}
+          aria-label="Comment"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={leave}
+        />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onKeyDown={leave} onClick={() => setDraft(undefined)}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
             onKeyDown={leave}
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onKeyDown={leave} onClick={() => setDraft(undefined)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              onKeyDown={leave}
-              disabled={draft.trim() === '' || draft.trim() === item.comment}
-            >
-              Save
-            </Button>
-          </div>
-        </form>
-      </li>
+            disabled={draft.trim() === '' || draft.trim() === item.comment}
+          >
+            Save
+          </Button>
+        </div>
+      </form>,
     )
 
   const body = (
     <>
-      {who}
-      {isGeneral ? null : item.image ? (
-        <ImageQuote image={item.image} thumbnail={thumbnail} />
-      ) : (
-        <span className={cn('line-clamp-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground', TONE_TINT.neutral)}>
-          “{item.quote}”
-        </span>
-      )}
-      {item.now?.how === 'heading' ? <span className="text-xs text-muted-foreground">About here</span> : null}
-      <span className="text-sm leading-5 whitespace-pre-wrap wrap-anywhere">{item.comment}</span>
-      {item.disposition ? (
-        <span className="flex flex-col gap-1 border-l-2 border-border pl-2" data-testid="disposition">
-          <span className="flex items-center gap-2">
-            <Lozenge tone={DISPOSITION_TONE[item.disposition.disposition]}>
-              {DISPOSITION_WORDS[item.disposition.disposition]}
-            </Lozenge>
-            <Ago iso={item.disposition.at} now={now} className="font-mono text-xs text-muted-foreground" />
-          </span>
-          {item.disposition.note ? (
-            <span className="text-sm leading-5 whitespace-pre-wrap wrap-anywhere">{item.disposition.note}</span>
-          ) : null}
+      {top}
+      {item.image ? (
+        <ImageQuote image={item.image} thumbnail={sources.get(item.image.srcHash)} />
+      ) : gone ? (
+        <span className={cn('line-clamp-3 rounded-md px-2 py-1.5 text-xs text-muted-foreground', TONE_TINT.neutral)}>
+          “{gone}”
         </span>
       ) : null}
-      {mark || path || isGeneral ? (
-        <span className="flex min-w-0 items-center gap-2 font-mono text-micro text-muted-foreground">
-          {mark ? <span className="shrink-0 rounded-sm px-1.5 py-0.5 font-sans text-xs">{mark}</span> : null}
-          <span className="truncate" title={path || undefined}>
-            {isGeneral ? 'On the whole artifact' : path}
-          </span>
+      {item.now?.how === 'heading' ? <span className="text-xs text-muted-foreground">About here</span> : null}
+      <span className={cn('text-sm leading-5 whitespace-pre-wrap wrap-anywhere', clamp)}>{item.comment}</span>
+      {item.disposition?.note ? (
+        <span
+          className={cn(
+            'border-t border-border pt-2 text-sm leading-5 whitespace-pre-wrap text-muted-foreground wrap-anywhere',
+            clamp,
+          )}
+          data-testid="disposition"
+        >
+          {item.disposition.note}
         </span>
       ) : null}
     </>
   )
   const text = 'flex w-full min-w-0 flex-col gap-2 text-left'
   // only a stored comment takes the focus: it holds the id, and the server's own replaces a `pending:` one when read back
-  const clickable = onFocus && stored && item.anchored && !isGeneral
+  const clickable = stored && hasPlace(item)
 
-  return (
-    <li ref={card} className={surface} aria-current={active ? 'true' : undefined} data-annotation={item.id}>
-      {clickable ? (
-        <Pressable type="button" className="w-full" onClick={() => onFocus(item)}>
+  return frame(
+    <>
+      {clickable || (compact && stored) ? (
+        <Pressable type="button" className="w-full" onClick={() => (clickable ? onFocus(item) : setFull(!full))}>
           <span className={text}>{body}</span>
         </Pressable>
       ) : (
@@ -310,9 +345,11 @@ function AnnotationItem({
           </Button>
         </div>
       ) : stored && !item.delivery ? (
+        // over the section's name while the card is hovered or has the focus, never over the state; a finger gets them as a
+        // line of their own
         <div
           data-shown={active ? '' : undefined}
-          className="absolute top-2.5 right-2 flex opacity-0 transition-opacity group-hover/item:opacity-100 group-focus-within/item:opacity-100 pointer-coarse:opacity-100 data-shown:opacity-100"
+          className="absolute top-1.5 left-10 flex rounded-md bg-popover opacity-0 transition-opacity group-hover/item:opacity-100 group-focus-within/item:opacity-100 data-shown:opacity-100 pointer-coarse:static pointer-coarse:self-end pointer-coarse:opacity-100"
         >
           {editable ? (
             <Button
@@ -338,71 +375,8 @@ function AnnotationItem({
           </Button>
         </div>
       ) : null}
-    </li>
-  )
-}
-
-function Group({
-  title,
-  items,
-  heading,
-  focus,
-  review,
-  drafts,
-  now,
-  names,
-  marks,
-  sources,
-  onFocus,
-}: {
-  title: string
-  items: readonly ReviewItem[]
-  /** the group's heading shows only where there is more than one group to tell apart */
-  heading: boolean
-  focus: Focus | null
-  review: Review
-  drafts: Drafts
-  now: number
-  names: readonly string[]
-  marks?: boolean
-  sources: ReadonlyMap<string, string>
-  onFocus?: (item: ReviewItem) => void
-}) {
-  if (items.length === 0) return null
-  const list = (
-    <ul className="flex flex-col gap-2">
-      {items.map((item) => (
-        <AnnotationItem
-          key={item.id}
-          item={item}
-          active={focus?.id === item.id}
-          focus={focus}
-          review={review}
-          drafts={drafts}
-          now={now}
-          names={names}
-          mark={
-            marks
-              ? (item.anchored && item.now?.how !== 'heading') || item.path === GLOBAL_PATH
-                ? 'carried'
-                : 'resolved by revision'
-              : undefined
-          }
-          thumbnail={item.image ? sources.get(item.image.srcHash) : undefined}
-          onFocus={onFocus}
-        />
-      ))}
-    </ul>
-  )
-  // a lone group needs no title on screen: its region keeps the name
-  return heading ? (
-    <Section title={title} headingLevel={3}>
-      {list}
-    </Section>
-  ) : (
-    <section aria-label={title} className="flex flex-col gap-2">
-      {list}
-    </section>
+    </>,
+    { current: active },
   )
 }
 
@@ -413,7 +387,7 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
   return (
     <form
       aria-label="General comment"
-      className="flex flex-col gap-2 pb-3"
+      className="flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         if (comment.trim() === '') return
@@ -431,118 +405,229 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
         value={comment}
         onChange={(event) => setComment(event.target.value === '' ? undefined : event.target.value)}
         placeholder="A comment on the whole artifact"
-        rows={2}
+        rows={1}
       />
-      <Button type="submit" variant="primary" size="sm" className="self-end" disabled={comment.trim() === ''}>
-        Add general comment
-      </Button>
+      {draft === undefined ? null : (
+        <Button type="submit" variant="primary" size="sm" className="self-end" disabled={comment.trim() === ''}>
+          Add general comment
+        </Button>
+      )}
     </form>
   )
 }
 
-/**
- * The comments column: the revision shown's comments in their groups, scrolling on their own, the comments of other
- * revisions folded away below (each says whether its passage is still in the text), the general comment at the foot.
- */
-export function Annotations({
-  detail,
-  items,
-  review,
-  drafts,
-  focus,
-  now,
-  sources,
-  onFocus,
-  scrollId,
-  action,
-}: {
-  detail: ArtifactDetail
-  items: readonly ReviewItem[]
-  review: Review
-  /** the words still being written (an edit, the general comment), kept when the pane is built anew */
-  drafts: Drafts
-  focus: Focus | null
-  now: number
-  /** the artifact's pictures by hash, for the thumbnail of a comment on a picture */
-  sources: ReadonlyMap<string, string>
-  onFocus: (item: ReviewItem) => void
-  /** names the pane's scroller for `scroll-keep.ts` and the router; only the page's own pane has one (a peek stacks) */
-  scrollId?: string
-  /** the pane's own control (fold it away), at the end of its header */
-  action?: ReactNode
-}) {
-  const { current, previous, later } = splitByRevision(items, detail.revision)
-  const general = current.filter((i) => i.path === GLOBAL_PATH)
-  const onText = current.filter((i) => i.path !== GLOBAL_PATH)
-  const several = general.length > 0 && onText.length > 0
-  const names = [
-    detail.artifact.title,
-    ...(detail.artifact.format === 'markdown' ? [firstH1(detail.content) ?? ''] : []),
-  ]
-  const shared = { focus, review, drafts, now, names, sources }
-  const [opened, setOpened] = useState({ previous: false, later: false })
-  const [seen, setSeen] = useState<string | null>(null)
-  // a click on the passage of a carried comment opens its card, so the fold it is in opens with it
-  const focusedIn =
-    focus === null
-      ? null
-      : previous.some((i) => i.id === focus.id)
-        ? 'previous'
-        : later.some((i) => i.id === focus.id)
-          ? 'later'
-          : null
-  // set while rendering, not in an effect: the fold is open in the same paint that brings the card into view
-  const arrived = focusedIn === null ? null : `${focusedIn}:${focus?.tick}`
-  if (arrived !== seen) {
-    setSeen(arrived)
-    if (focusedIn) setOpened((was) => ({ ...was, [focusedIn]: true }))
-  }
-  const folded = (which: 'previous' | 'later', title: string, list: readonly ReviewItem[]) =>
-    list.length === 0 ? null : (
-      <Fold
-        key={which}
-        title={title}
-        count={list.length}
-        open={opened[which]}
-        onOpenChange={(open) => setOpened((was) => ({ ...was, [which]: open }))}
-      >
-        <Group title={title} items={list} heading={false} marks onFocus={onFocus} {...shared} />
-      </Fold>
-    )
-  const body = (
-    <div className="flex flex-col gap-5 pb-4">
-      {current.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg bg-background px-4 py-8 text-center text-sm text-muted-foreground">
-          <ChatCircleTextIcon aria-hidden="true" className="size-6" />
-          <p>No comments yet.</p>
-        </div>
-      ) : null}
-      <Group title="General" items={general} heading={several} {...shared} />
-      <Group title="On the text" items={onText} heading={several} onFocus={onFocus} {...shared} />
-      {folded('previous', 'Previous revision', previous)}
-      {folded('later', 'Later revision', later)}
-    </div>
-  )
+/** The answered marks he has seen, held back at the end of the column; one press shows them at their places. */
+function SeenFold({ folded, onUnfold }: { folded: readonly ReviewItem[]; onUnfold: () => void }) {
   return (
-    // a grid of one row stretches the Section to the pane's height, so the list scrolls between the title and the box
-    <div className="grid min-h-0 flex-1 grid-rows-1 px-4 pt-4">
-      <Section title="Comments" summary={String(current.length)} controls={paneControls(action)}>
-        <p className="text-xs text-muted-foreground">Select text in the artifact to comment on it.</p>
-        {scrollId === undefined ? (
-          body
-        ) : (
-          <div className="min-h-0 flex-1">
-            <ScrollArea
-              aria-label="Comments of this revision"
-              data-scroll-restoration-id={scrollId}
-              className="max-h-full"
-            >
-              {body}
-            </ScrollArea>
-          </div>
-        )}
-        <GeneralComment detail={detail} review={review} drafts={drafts} />
-      </Section>
-    </div>
+    <Button type="button" variant="ghost" size="sm" className="w-full" onClick={onUnfold}>
+      {foldWords(folded)}
+    </Button>
+  )
+}
+
+export interface ColumnProps {
+  detail: ArtifactDetail
+  context: MarkContext
+  /** the marks shown, the folded ones not among them */
+  items: readonly ReviewItem[]
+  folded: readonly ReviewItem[]
+  onUnfold: () => void
+}
+
+/** The id the general comment's box takes in the stack of the margin: it stands on top, like a comment on the whole. */
+const FORM = 'general-form'
+/** A card not yet measured. */
+const CARD_HEIGHT = 96
+
+/**
+ * The margin of a wide document: each mark's card at the height of its place (`tops`, from the column's own top), pushed
+ * down where two would touch; the one the owner is on keeps its height. A comment on the whole stands on top, a mark
+ * with no place at the end.
+ */
+export function MarginMarks({
+  detail,
+  context,
+  items,
+  folded,
+  onUnfold,
+  tops,
+  minHeight,
+}: ColumnProps & {
+  tops: ReadonlyMap<string, number>
+  minHeight?: number
+}) {
+  const whole = items.filter((item) => item.path === GLOBAL_PATH)
+  const placed = items
+    .filter((item) => hasPlace(item) && tops.has(item.id))
+    .toSorted(
+      (a, b) =>
+        (tops.get(a.id) ?? 0) - (tops.get(b.id) ?? 0) ||
+        (context.numbers.get(a.id) ?? 0) - (context.numbers.get(b.id) ?? 0),
+    )
+  // those whose words are gone, or stand where nothing shows them, come last: on top they would push every other down
+  const rest = items.filter((item) => item.path !== GLOBAL_PATH && !(hasPlace(item) && tops.has(item.id)))
+  const last = Math.max(0, ...placed.map((item) => tops.get(item.id) ?? 0))
+  const cards = [...whole, ...placed, ...rest]
+  const wantOf = (item: ReviewItem) =>
+    item.path === GLOBAL_PATH ? 0 : hasPlace(item) ? (tops.get(item.id) ?? last) : last
+  return (
+    <aside aria-label="Comments" className="min-w-0">
+      <MarkColumn
+        held={context.focus?.id ?? null}
+        minHeight={minHeight}
+        head={{
+          id: FORM,
+          want: 0,
+          height: 40,
+          render: ({ ref, style, className }) => (
+            <div key={FORM} ref={ref} style={style} className={className} data-stack={FORM}>
+              <GeneralComment detail={detail} review={context.review} drafts={context.drafts} />
+            </div>
+          ),
+        }}
+        cards={cards.map((item) => ({
+          id: item.id,
+          want: wantOf(item),
+          height: CARD_HEIGHT,
+          render: ({ ref, style, className }) => (
+            <MarkCard key={item.id} item={item} context={context} cardRef={ref} style={style} className={className} />
+          ),
+        }))}
+        tail={
+          folded.length > 0 ? (
+            <SeenFold folded={folded} onUnfold={onUnfold} />
+          ) : cards.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Mark a sentence or a picture to say something about it.</p>
+          ) : null
+        }
+      />
+    </aside>
+  )
+}
+
+/**
+ * Above a narrow document: the general comment and every mark no number in the text opens (`tapOpens`); the answered ones
+ * with no place wait behind one line, or they would push the document off the screen. The others are numbers in the
+ * text, each opening its card from below.
+ */
+export function TopMarks({
+  detail,
+  context,
+  items,
+  folded,
+  onUnfold,
+  tops,
+}: ColumnProps & { tops: ReadonlyMap<string, number> | null }) {
+  const [shown, setShown] = useState(false)
+  const listed = items.filter((item) => !tapOpens(item, tops))
+  const gone = listed.filter((item) => !hasPlace(item) && item.path !== GLOBAL_PATH && item.disposition)
+  const cards = shown ? listed : listed.filter((item) => !gone.includes(item))
+  const unseen = folded.filter((item) => !tapOpens(item, tops))
+  return (
+    <aside aria-label="Comments" className="flex flex-col gap-2 px-4 pt-4">
+      <GeneralComment detail={detail} review={context.review} drafts={context.drafts} />
+      {cards.length === 0 ? null : (
+        <ul className="flex flex-col gap-2">
+          {cards.map((item) => (
+            <MarkCard key={item.id} item={item} context={context} className="relative" compact />
+          ))}
+        </ul>
+      )}
+      {shown || gone.length === 0 ? null : (
+        <Button type="button" variant="ghost" size="sm" className="w-full" onClick={() => setShown(true)}>
+          {gone.length} answered on words since changed
+        </Button>
+      )}
+      {unseen.length === 0 ? null : <SeenFold folded={unseen} onUnfold={onUnfold} />}
+    </aside>
+  )
+}
+
+/**
+ * The card that opens from below on a narrow document, the passage still in view above it; it steps to the mark before
+ * and after by their numbers. It is no modal: the document stays usable.
+ */
+export function MarkSheet({
+  item,
+  context,
+  steps,
+  onStep,
+  onClose,
+  className,
+}: {
+  item: ReviewItem
+  context: MarkContext
+  /** every placed mark, by number */
+  steps: readonly ReviewItem[]
+  onStep: (next: ReviewItem) => void
+  onClose: () => void
+  className?: string
+}) {
+  const at = steps.findIndex((step) => step.id === item.id)
+  const previous = steps[at - 1]
+  const next = steps[at + 1]
+  const sheet = useRef<HTMLDialogElement>(null)
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) onClose()
+  })
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => escape(event)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [])
+  // the passage is scrolled above the card: its own scroll area is left where it was put
+  useEffect(() => {
+    const area = sheet.current && scrollParentOf(sheet.current)
+    if (area) area.style.scrollPaddingBottom = `${sheet.current?.offsetHeight ?? 0}px`
+    return () => {
+      if (area) area.style.scrollPaddingBottom = ''
+    }
+  }, [item.id])
+  return (
+    <dialog
+      ref={sheet}
+      open
+      aria-modal="false"
+      aria-label="Comment"
+      data-mark-sheet=""
+      className={cn(
+        'relative z-panel m-0 flex h-auto max-h-96 shrink-0 w-full max-w-none flex-col gap-1 rounded-t-xl border-0 bg-popover p-3 text-foreground shadow-lg',
+        className,
+      )}
+    >
+      <div className="flex items-center gap-1">
+        <span className="mr-auto pl-1 text-xs text-muted-foreground tabular-nums">
+          {at + 1} of {steps.length}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          shape="icon"
+          aria-label="Previous comment"
+          disabled={!previous}
+          onClick={() => previous && onStep(previous)}
+        >
+          <CaretLeftIcon />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          shape="icon"
+          aria-label="Next comment"
+          disabled={!next}
+          onClick={() => next && onStep(next)}
+        >
+          <CaretRightIcon />
+        </Button>
+        <Button type="button" variant="ghost" shape="icon" aria-label="Close comment" onClick={onClose}>
+          <XIcon />
+        </Button>
+      </div>
+      <ScrollArea className="max-h-72">
+        <ul className="pt-3">
+          <MarkCard key={item.id} item={item} context={context} className="relative" />
+        </ul>
+      </ScrollArea>
+    </dialog>
   )
 }

@@ -5,7 +5,7 @@ import { api } from './seed.ts'
 
 /**
  * A comment hangs on a picture: the second of three screenshots is commented inline, the third at a spot in the lightbox.
- * Both persist with their image anchor, show a badge or a pin, list in the Comments pane with a thumbnail, and find their
+ * Both persist with their image anchor, show their number or a pin, stand in the margin with a thumbnail, and find their
  * picture again after a reload and after a revision that reorders the pictures.
  */
 test.describe.configure({ mode: 'serial' })
@@ -49,7 +49,7 @@ async function artifactFrame(page: Page): Promise<Frame> {
 }
 
 const card = (page: Page, text: string) =>
-  page.getByRole('region', { name: 'On the text', exact: true }).getByRole('listitem').filter({ hasText: text })
+  page.getByRole('complementary', { name: 'Comments' }).getByRole('listitem').filter({ hasText: text })
 
 /** The text of the badge on a picture ('' for none): markers are drawn for the pictures in view, so it is brought into view first. */
 const badgeOn = (frame: Frame, id: string) =>
@@ -146,7 +146,7 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
   const again = await artifactFrame(page)
   await expect(card(page, 'This toggle should be a switch.')).toBeVisible()
   await expect.poll(() => badgeOn(again, 'queue')).toBe('1')
-  await expect.poll(() => badgeOn(again, 'settings')).toBe('1')
+  await expect.poll(() => badgeOn(again, 'settings')).toBe('2')
   expect(await badgeOn(again, 'home')).toBe('')
   await card(page, 'The queue column is too narrow here.').getByRole('button').first().click()
   await expect(again.locator('#queue')).toHaveAttribute('data-factory-comment-focus', '')
@@ -168,7 +168,7 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
     .poll(() => revised.evaluate<number>("document.getElementById('queue')?.naturalWidth ?? 0"))
     .toBeGreaterThan(0)
   await expect.poll(() => badgeOn(revised, 'queue')).toBe('1')
-  await expect.poll(() => badgeOn(revised, 'settings')).toBe('1')
+  await expect.poll(() => badgeOn(revised, 'settings')).toBe('2')
   expect(await badgeOn(revised, 'home')).toBe('')
   // the pictures are in a new order: the third is now first
   expect(await revised.evaluate<string[]>("[...document.querySelectorAll('img')].map((img) => img.id)")).toEqual([

@@ -14,7 +14,6 @@ import {
   pictureSources,
   quoteOfImage,
   slugOf,
-  splitByRevision,
   tocShown,
 } from '../src/lib/artifact.ts'
 
@@ -179,17 +178,6 @@ describe('linkTarget', () => {
       SCRIPT_URL,
     ])
       expect(linkTarget(href, origin)).toEqual({ kind: 'none' })
-  })
-})
-
-describe('splitByRevision', () => {
-  test('the shown revision, the earlier ones and the later ones', () => {
-    const at = (revision: number) => ({ revision })
-    expect(splitByRevision([at(1), at(2), at(3), at(2)], 2)).toEqual({
-      current: [at(2), at(2)],
-      previous: [at(1)],
-      later: [at(3)],
-    })
   })
 })
 

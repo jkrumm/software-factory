@@ -86,15 +86,9 @@ export function screenshotSuite(variantName: VariantName) {
         await page.goto(path)
         await shellReady(page)
         await networkQuiet(page)
-        // the owner is on the edited comment: its card is open with edit and delete, its passage painted in focus
+        // the owner is on a comment: its card is open (beside the passage, or from below), its passage painted in focus
         if (name === 'artifact-report') {
-          await page
-            .getByRole('region', { name: 'On the text' })
-            .getByRole('listitem')
-            .nth(2)
-            .getByRole('button')
-            .first()
-            .click()
+          await page.frameLocator('iframe[title="Artifact"]').locator('#factory-number-layer button').first().click()
           // the frame paints the passage in focus once the message has arrived
           const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
           if (!frame) throw new Error('no frame')
@@ -252,9 +246,8 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-chain-issue')
       await open(`/needs-you?peek=artifacts/${shotSpec}`)
       await shotFull('peek-needs-artifact')
-      // the comments sit under the document: scroll the panel to them
+      // the comments on the whole stand on top of the document
       await page.getByRole('complementary', { name: 'Comments' }).scrollIntoViewIfNeeded()
-      await page.getByRole('complementary', { name: 'Comments' }).getByText('Select text').scrollIntoViewIfNeeded()
       await shotFull('peek-needs-artifact-comments')
     })
 

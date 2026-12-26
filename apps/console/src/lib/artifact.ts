@@ -89,6 +89,18 @@ const FrameHeadings = z.object({
     .max(MAX_HEADINGS),
 })
 const FrameScrolled = z.object({ type: z.literal('factory.scrolled'), top: z.number().min(0) })
+/** Where the numbers of a frame's script stand, in the frame's document coordinates; `of` says which script. */
+const FramePlaces = z.object({
+  type: z.literal('factory.places'),
+  of: z.enum(['text', 'picture']),
+  places: z.array(z.object({ id: z.string().min(1).max(200), top: z.number().finite() })).max(2000),
+})
+/** How far the frame is scrolled and how tall its document is, as it moves: the margin beside it follows. */
+const FrameView = z.object({
+  type: z.literal('factory.view'),
+  top: z.number().finite().min(0),
+  height: z.number().finite().min(0),
+})
 const FrameSection = z.object({ type: z.literal('factory.section'), index: z.number().int().min(-1).max(MAX_HEADINGS) })
 
 /** Where a selection sits: top, bottom and left edges, in the coordinates of the viewport the rect is relative to. */
@@ -110,6 +122,8 @@ export type FrameMessage =
   | { type: 'ready' }
   /** how far down the frame's document the owner is */
   | { type: 'scrolled'; top: number }
+  | { type: 'places'; of: 'text' | 'picture'; places: ReadonlyArray<{ id: string; top: number }> }
+  | { type: 'view'; top: number; height: number }
   /** the owner asked to comment on a picture (and a spot on it): where, and which one */
   | { type: 'image'; image: ImageTarget; path: string; rect: SelectionRect }
   /** a click on a picture's badge or a pin in the viewer: the comment it stands for */
@@ -154,6 +168,10 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
     }
   const scrolled = FrameScrolled.safeParse(data)
   if (scrolled.success) return { type: 'scrolled', top: scrolled.data.top }
+  const places = FramePlaces.safeParse(data)
+  if (places.success) return { type: 'places', of: places.data.of, places: places.data.places }
+  const view = FrameView.safeParse(data)
+  if (view.success) return { type: 'view', top: view.data.top, height: view.data.height }
   const section = FrameSection.safeParse(data)
   if (section.success) return { type: 'section', index: section.data.index }
   const parsed = FrameSelect.safeParse(data)
@@ -372,9 +390,6 @@ export function pictureSources(
 }
 
 export const KIND_WORDS = { concept: 'Concept', spec: 'Spec', decision: 'Decision', report: 'Report' } as const
-/** How the lead handled a comment: the word, and the tone the owner reads it in (a decline is not an error, so it is not red). */
-export const DISPOSITION_WORDS = { applied: 'Applied', deferred: 'Deferred', declined: 'Declined' } as const
-export const DISPOSITION_TONE = { applied: 'good', deferred: 'warn', declined: 'neutral' } as const
 export const VERDICT_WORDS = {
   looks_good: 'Looks good',
   /** only ever read: the server stores a With notes verdict as Looks good, so none reaches the screen */
@@ -498,25 +513,6 @@ export function linkTarget(href: string | undefined, origin: string): LinkTarget
   if (url.origin === origin && CONSOLE_PAGE.test(url.pathname))
     return { kind: 'route', path: `${url.pathname}${url.search}` }
   return { kind: 'external', url: url.href }
-}
-
-export interface RevisionOf {
-  revision: number
-}
-
-/**
- * The comments of the revision shown, and the others: earlier revisions' first (a comment from before the text changed),
- * then later ones (the owner is looking at an older revision).
- */
-export function splitByRevision<T extends RevisionOf>(
-  items: readonly T[],
-  shown: number,
-): { current: T[]; previous: T[]; later: T[] } {
-  return {
-    current: items.filter((item) => item.revision === shown),
-    previous: items.filter((item) => item.revision < shown),
-    later: items.filter((item) => item.revision > shown),
-  }
 }
 
 /** What each verdict does to the lead, in the words of the button's tooltip and its accessible description. */
