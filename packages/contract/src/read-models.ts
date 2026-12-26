@@ -436,7 +436,7 @@ export const FlowMapModel = z
         actsOn: z.string().nullable(),
         state: z.enum(['awake', 'asleep', 'paused', 'off']),
         reason: z.string().nullable(),
-        /** null before the first; `text` null where it names a work repo */
+        /** null before the first; `text` null where the loop said nothing since its start, or names a work repo */
         lastLine: z.strictObject({ at: z.string(), text: z.string().nullable() }).nullable(),
         /** null: it is woken by events, or it is off */
         nextAt: z.string().nullable(),

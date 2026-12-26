@@ -129,6 +129,12 @@ beforeAll(async () => {
   for (const by of ['judge', 'owner'])
     await sql`INSERT INTO factory.errands (id, key, issue_id, attempt, summary, raised_at, done_at, closed_kind, closed_by)
       VALUES (${`errand_${by}`}, ${`er_${by}`}, 'issue_7', 1, 's', ${ago(50)}, ${ago(40)}, 'not_needed', ${by})`
+  await sql`INSERT INTO factory.mark_sessions (id, repo, origin, pathname, url, created_at)
+    VALUES ('m1', 'app', 'http://x', '/', 'http://x/', ${ago(50)})`
+  for (const pathname of ['/', '/factory-mark-probe'])
+    await sql`INSERT INTO factory.marks
+        (key, session_id, repo, url, pathname, comment, element, element_path, payload, created_at, sent_at)
+      VALUES (${`mark_${pathname}`}, 'm1', 'app', 'http://x', ${pathname}, 'c', 'e', 'p', '{}'::jsonb, ${ago(40)}, ${ago(40)})`
   await teamEvent('queue-manager', 'shift_logged', { shift: 'x', endState: 'acted', line: 'moved secret along' })
 })
 afterAll(() => db.stop())
@@ -161,6 +167,8 @@ describe('flow map', () => {
     expect(of.get('upkeep')).toEqual([2, 2, 0, 0])
     expect(of.get('alerts')).toEqual([3, 1, 1, 1])
     expect(of.get('agents')).toEqual([1, 1, 0, 0])
+    // the doctor's probe mark is no input
+    expect(of.get('marks')).toEqual([1, 0, 0, 1])
     expect(sources.reduce((total, s) => total + s.came, 0)).toBe(cameIn)
     for (const s of sources) expect(s.came).toBe(s.became + s.without + s.waiting)
     expect(back.repairs).toBe(1)

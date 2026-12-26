@@ -50,6 +50,9 @@ const SOURCE_NAMES: Record<FlowSourceKey, string> = {
   other: 'Other',
 }
 
+/** Where `factory mark doctor` puts its probe marks (`apps/cli/src/mark-doctor.ts`): no input of anyone's. */
+const MARK_PROBE_PATH = '/factory-mark-probe'
+
 const OWNERS: ReadonlySet<string> = new Set(['owner', 'orchestrator', 'owner:hermes'])
 
 const Flag = z.boolean()
@@ -157,7 +160,9 @@ async function readCame(tx: SQL, from: Date): Promise<Came[]> {
   const batches: unknown[] = await tx`
     SELECT max(issue_id) AS issue_id, bool_or(holder IS NOT NULL OR thread IS NOT NULL) AS taken,
       bool_and(disposition IS NOT DISTINCT FROM 'declined') AS declined
-    FROM factory.marks WHERE sent_at >= ${from} GROUP BY coalesce(batch, n::text)`
+    FROM factory.marks
+    WHERE sent_at >= ${from} AND pathname <> ${MARK_PROBE_PATH}
+    GROUP BY coalesce(batch, n::text)`
   return [
     ...signals.map((raw) => signalCame(SignalRow.parse(raw))),
     ...direct.map((raw): Came => {
