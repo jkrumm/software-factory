@@ -11,9 +11,10 @@ import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_SUMMARY, REDACTED
 
 /**
  * What is open for the owner to read: the Reports no Issue owns that ask something of him or that he commented on, and the
- * collections holding one (`addressedToOwner`), as far as he has not read them, has comments the lead has not answered, or they changed since he looked. A lead's evidence, a
- * finished Spec and what waits for his verdict (Needs you) are not here. A page of a collection is read through its
- * collection, never listed beside it.
+ * collections with a lead page holding one (`addressedToOwner`), as far as he has not read them, has comments the lead has not answered, or they changed since he looked. A lead's evidence, a
+ * finished Spec and what waits for his verdict (Needs you) are not here. A page of a collection with a lead page is read
+ * through its collection, never listed beside it; a lead-less collection folds nothing (the library's rule), so each of its
+ * pages is listed for itself.
  */
 
 const Row = z.object({
@@ -144,17 +145,21 @@ export async function readOpenForYou(sql: SQL, options: { now: Date; redact: boo
     sql`
       SELECT c.id, c.title, c.repo, c.created_at, s.seen_at
       FROM factory.artifact_collections c
-      LEFT JOIN factory.artifact_seen s ON s.subject_id = c.id` as Promise<unknown[]>,
+      LEFT JOIN factory.artifact_seen s ON s.subject_id = c.id
+      WHERE c.lead_artifact_id IS NOT NULL` as Promise<unknown[]>,
     loadOpenProjects(sql),
   ])
   // every Report that could be addressed to him: a collection counts all of them, asking or not
   const pages = rawPages.map((raw) => Row.parse(raw)).filter((page) => addressedToOwner(addressOf(page, true)))
   const scoped: Scoped[] = []
-  for (const page of pages.filter((p) => p.collection_id === null && addressedToOwner(addressOf(p)))) {
+  const collections = rawCollections.map((raw) => Collection.parse(raw))
+  const folding = new Set(collections.map((collection) => collection.id))
+  const alone = (page: Page): boolean => page.collection_id === null || !folding.has(page.collection_id)
+  for (const page of pages.filter((p) => alone(p) && addressedToOwner(addressOf(p)))) {
     const item = artifactItem(page)
     if (item) scoped.push({ item, work: isWorkRepo(page.repo, open) })
   }
-  for (const collection of rawCollections.map((raw) => Collection.parse(raw))) {
+  for (const collection of collections) {
     const members = pages.filter((p) => p.collection_id === collection.id)
     if (!addressedToOwner({ members: members.map((page) => addressOf(page)) })) continue
     const item = collectionItem(collection, members)
