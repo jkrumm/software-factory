@@ -160,7 +160,13 @@ export function postgresQualityStore(tx: SQL): QualityStore {
     async refusedShips(issueId, attempt) {
       const [row] = await tx`
         SELECT count(*) AS n FROM factory.quality_ships
-        WHERE issue_id = ${issueId} AND attempt = ${attempt} AND result = 'refused'`
+        WHERE issue_id = ${issueId} AND attempt = ${attempt} AND result = 'refused'
+          -- an ordering slip (not deployed yet, shipped twice, a Decision still open) moves no lead up
+          AND NOT coalesce(
+            (starts_with(detail, 'ship refused: deployed ') AND strpos(detail, ' does not hold ') > 0)
+              OR starts_with(detail, 'it shipped: the watch is on')
+              OR starts_with(detail, 'it waits for the answer to a Decision'),
+            false)`
       return z.object({ n: z.coerce.number().int() }).parse(row).n
     },
 
