@@ -1,0 +1,6 @@
+title: Put check one
+facts:
+  why: a live check of the folder put
+  what: docs/plan/put-check
+  change: nothing is built
+  acceptance: the row is landed
