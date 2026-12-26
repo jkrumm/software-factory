@@ -121,7 +121,8 @@ let deps: CheckpointLoopDeps & PageDeps & AwayLetterDeps
 let record: Away | null
 let sent: { key: string; kind: string; body: string; title: string }[]
 let failSends: number
-let seed: Required<Pick<AwayLetterFacts, 'shipped' | 'logins' | 'incidents' | 'credit' | 'drains'>>
+type Read = 'logins' | 'incidents' | 'credit' | 'drains'
+let seed: Pick<AwayLetterFacts, 'shipped'> & { [K in Read]: Awaited<ReturnType<AwayLetterSources[K]>> }
 
 const awayFrom = (from: Date, days: number, patch: Partial<Away> = {}): Away => ({
   from,
