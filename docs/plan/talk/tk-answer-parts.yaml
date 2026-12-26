@@ -1,0 +1,24 @@
+title: "What the agent of a chat says while work still runs is kept, and does not count as the answer"
+kind: bug
+prio: 67
+seat: { role: lead, moveUp: true }
+facts:
+  why: |-
+    The charter asks for a word at once when the work takes over two minutes. While helpers or a background command run, such a word is dropped when it has no block, and with a block it closes his message: the page says "answered" and the real result later belongs to nothing.
+  what: |-
+    apps/server/src/domains/threads/thread.ts (answerBlocks, readClosing), apps/server/src/app/thread-hooks.ts (close, SAME_STOP_MS), apps/server/src/adapters/postgres/thread-store.ts (said, movedAt), apps/cli/src/hook.ts (CLOSING_TEXT_MAX), packages/contract/src/leads.ts (StopCheckBody), config/thread/charter.md, docs/architecture.md "Conversations", apps/server/test/threads.test.ts.
+  change: |-
+    - A line `[#12 goes on]` is an interim word: stored as `news` with `to` 12, and message 12 stays open. `[#12]` closes it, as today. The charter says when to use which, in one line.
+    - Background work runs and the text has no block: stored as `news`, with `to` when exactly one message is open. Never dropped.
+    - A block for a message of this chat that already has its answer: `news` with `to` that message, without the line `[#12]` in its text.
+    - After a send-back a text without a block answers the oldest message left. The others stay open and are pointed at again; today each gets the same text.
+    - Two stops with the same words are one stop only when no message was taken between them. Today a second "Done." within 60 seconds is dropped.
+    - A closing text over 16,000 characters is cut by the hook: the hook says so, and the stored text ends with "The rest was too long and is not here."
+    - A new comment gives a stuck chat fresh starts, as a message does (`movedAt`).
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/cli/test/hook.test.ts --bail`: background and no block; background with each form of block; the result after it names the message; two open messages and one text without a block; "Done." twice in 20 seconds for two messages; 17,000 characters; a comment on a stuck chat.
+    - An answer of a chat in the store before this change reads as it did.
+  decided: |-
+    The agent says which of the two it is. Background work alone does not tell: a watcher may run for days. This plan's.
+  not: |-
+    Showing it: tk-talk-page puts news with `to` under its message.

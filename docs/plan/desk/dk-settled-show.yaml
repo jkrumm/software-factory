@@ -13,7 +13,7 @@ facts:
   what: |-
     - New apps/server/src/read/settled.ts and apps/server/test/read-models/settled.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts (`POST /v1/errands/:id/return` takes `console`), packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts. Sources: factory.errands (closed_kind, closed_by, check_note, done_note), factory.decisions (settled_by, changed_to), readNeeds' `defaulted` (gates), factory.plan_events, factory.queue_next with `auto` (ov-next-cure), factory.machine_changes of kind `order` (ov-next-place), factory.thread_acts without a message (tk-thread-acts).
     - New apps/console/src/components/yours/settled.tsx, new apps/console/src/queries/settled.ts, apps/console/src/routes/yours.tsx, apps/console/src/components/needs/defaulted.tsx (goes into it), apps/console/src/components/overview (ov-page-top), tests/e2e/yours.e2e.ts.
-    Drawing: scenes 1 and 10 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p05/yours-1800.png (lower left). The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scenes 1 and 10 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p05/yours-1800.png (lower left). The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     The read
     1. `GET /v1/settled?days=7` (`factory read settled`): entries, newest first, at most 100 and the number left out. Policy as for `GET /v1/errands`.

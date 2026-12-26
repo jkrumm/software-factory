@@ -13,7 +13,7 @@ facts:
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
     - New apps/server/src/read/faults.ts and apps/server/test/read-models/faults.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts; new apps/console/src/components/overview/faults.tsx, apps/console/src/routes/projects.$name.tsx, tests/e2e/overview.e2e.ts. basalt-ui StepRail for the strip with times.
-    - Drawing: scene 13 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/13c-down.png, d2/shots/13-argo-down.png for the strip. It decides the look, this row the content.
+    - Drawing: scene 13 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/13c-down.png, d2/shots/13-argo-down.png for the strip. It decides the look, this row the content.
   change: |-
     The read
     1. New read/faults.ts, GET /v1/faults (`factory read faults`, SHARED, before `GET /v1/*`): one entry per event, never one per alert or repo it hits.

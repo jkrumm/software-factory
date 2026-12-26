@@ -18,7 +18,7 @@ facts:
   what: |-
     - apps/console/src/routes/projects.$name.*.tsx, components/project/* (overview, activity, health, setup, chrome), lib/project.ts.
     - config/products.json and read/products.ts: a product and its repos. GET /v1/now (its row), /v1/at-work, /v1/way, /v1/products/live, /v1/plan-roadmap, /v1/shipped, /v1/queue?product=, with build-next.tsx (ov-limit-queue).
-    - Drawing: scene 9 and 5, a product of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/04-product.png and d1/shots/09a-insight.png. It decides the look, this row the content.
+    - Drawing: scene 9 and 5, a product of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/04-product.png and d1/shots/09a-insight.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

@@ -12,7 +12,7 @@ facts:
     "the artifacts are so hard to find and not linked well etc." (the owner, 2026-12-25). The agent writes Reports and plan pages; today he reads them on another screen and loses the talk they belong to.
   what: |-
     apps/server/src/api/checkpoints.ts (`GET /artifacts`), its use case in apps/server/src/app/checkpoints.ts and store query, apps/server/test/checkpoints, apps/console/src/components/artifact-view.tsx (props `id`, `peek`, `revision`, `compare`), new apps/console/src/components/talk/docs-tab.tsx, apps/console/src/lib/talk.ts, apps/console/src/lib/api.ts, tests/e2e/talk.e2e.ts.
-    Drawing: scene 3 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/03-five-comments.png and 03-five-answers.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 3 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/03-five-comments.png and 03-five-answers.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - `GET /v1/artifacts` takes `thread=<n>`: documents its sessions wrote, those of its plans and those named in a message, in the query before the limit.
     - Tab Documents with the number he has not opened or that changed. The list: title, kind, date, open comments; at most 30, then "All documents".

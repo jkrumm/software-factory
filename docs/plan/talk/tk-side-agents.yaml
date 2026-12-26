@@ -13,12 +13,13 @@ facts:
   what: |-
     New apps/console/src/components/agent/story.tsx and apps/console/src/routes/agents.$id.tsx, apps/console/src/lib/api.ts, new apps/console/src/queries/story.ts, apps/console/src/lib/policy.ts, new tests/e2e/agent.e2e.ts.
     StepRail and EventList of basalt-ui/cards; `GET /v1/sessions` and the story of tk-agent-events, `issue spans` of sg-spans for the waits.
-    Drawing: scene 6 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/06-agent-at-work.png and 06-agent-afterwards.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 6 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/06-agent-at-work.png and 06-agent-afterwards.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    The lines of the story are one part with the talk: components/agent/work-lines.tsx (tk-talk-work). Whichever row comes first makes it.
   change: |-
     - /agents/<id> stands alone, for every building agent, before any chat exists. An Issue at work links to it, and so do the belt and the list of ov-work-list through `agentHref` in lib/rooms.ts where that is live.
     - Largest the present step in words ("Landing: waits for CI", since 16:01); above it the steps as one bar, what is still to come in outline, waiting hatched; below its sentences with one grey line for what lay between ("29 edits in 15 files"), which opens its names.
     - Beside it: plan and step, helpers, account, machine, time, cost. For a chat's agent also the agents before it with why each ended.
-    - In place of the sentence where true: "Writing the change, 4 minutes"; "Asleep until the release is live. It wakes by itself"; "Last heard at 15:49" with what the server does about it.
+    - In place of the sentence where true: "Writing the change, 4 minutes"; "Asleep until the release is live. It wakes by itself"; "Last heard at 15:49" with what the server does about it. Helpers have a title and times and no words of their own: none are recorded.
     - Afterwards the same page: the closing sentence first, then the result, then the story.
     - The raw terminal is one click deeper, the text of `Terminals.screen` at that moment with its time and "Again"; no stream.
   acceptance: |-

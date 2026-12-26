@@ -14,7 +14,7 @@ facts:
     - What exists: read/plan-closing.ts (the five parts of a plan that is over), look, live, tried and picture of a ship, factory.artifact_plans, the pull request of a landing (deploy and ship events).
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
     - New apps/console/src/components/library/left-card.tsx, new apps/console/src/queries/left.ts, apps/console/src/components/pulse/plan-detail.tsx (DonePlan) or its successor, apps/console/src/components/issue/evidence.tsx, tests/e2e/issue.e2e.ts. Photo and Lightbox of basalt-ui/ui.
-    Drawing: scenes 5, 6 and 14, the card "What it left" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p09/run.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scenes 5, 6 and 14, the card "What it left" of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/sketch/p09/run.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     The read
     1. `GET /v1/left?plan=<project>/<plan>`, `?issue=<n>` (`factory read left`): one shape for both: pictures (at most 6, newest first, each with its Issue and time), pages (addresses to open, without repeats, "live" or "tested"), documents (title, kind, minutes), plan (name, state, figures met or missed), pulls (number and address), rest (what is left for him, as in the closing card).

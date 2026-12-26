@@ -10,7 +10,7 @@ facts:
     A plan that starts without a tap must be easy to see and easy to stop. As text it scrolls away, and stopping it takes a second message and a turn of the agent.
   what: |-
     apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/plan-card.tsx, apps/console/src/lib/api.ts, apps/console/src/queries/threads.ts, apps/server/src/app/threads.ts, packages/contract/src/threads.ts, apps/server/src/api/policy.ts, apps/server/test/policy.test.ts, AGENTS.md and docs/operations.md ("The Console listener"), tests/e2e/talk.e2e.ts.
-    Drawing: scene 4, "It runs already" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 4, "It runs already" of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-the-plan-runs.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - The read of a chat gives with each act `plan.landed` the plan's name, outcome, `now` sentence, built and total.
     - Under a message stand its acts (tk-thread-acts), a line each with a link; what the agent did on its own stands under "Its own idea" at its time.
@@ -26,4 +26,4 @@ facts:
   decided: |-
     "autonomy maximum" (the owner, 2026-12-25): the plan runs, Stop stands there. This plan's reading.
   not: |-
-    Editing steps on the card: he says it.
+    Editing steps on the card: he says it. Stop of the chat's own agent: tk-chat-stop.

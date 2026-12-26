@@ -11,7 +11,7 @@ facts:
     - apps/server/src/app/loops/desk.ts (the push of one command through PushPort), apps/server/src/api/loops.ts and api/policy.ts (`/v1/desk/push` is OWNER, so the page's own button is refused by the listener).
     - apps/server/test/loops/desk.test.ts, apps/server/test/console.test.ts, tests/e2e/yours.e2e.ts.
     - For the pages: apps/server/src/app/checkpoints-errands.ts (133, planPage), apps/server/src/app/checkpoints-loop.ts (191), apps/server/src/domains/checkpoints/page.ts, apps/server/src/domains/errands/desk.ts (hasUnpushed, isReturn), docs/checkpoints.md. The dialogs may stop only once the sitting can open them, so both are one row; about fourteen files.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 11; it decides the look. For what it does not show: design/d1/shots/11-macbook.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scene 11; it decides the look. For what it does not show: design/d1/shots/11-macbook.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. "Do them now" opens `/yours/sitting`: one matter alone on the page, above it one bar per matter as wide as its minutes, "1 of 3, 8 minutes left". Only matters of the group macbook, in the read's order.

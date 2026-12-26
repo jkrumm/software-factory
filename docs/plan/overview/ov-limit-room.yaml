@@ -12,7 +12,7 @@ facts:
     - GET /v1/limit and /v1/limits (kind, proof, parts, second), GET /v1/changes with `limit_kind`, factory.limit_cures (ov-next-cure).
     - GET /v1/throughput and /v1/machine-use: cores by kind of work, checks that stayed on the mini with their reason. apps/console/src/components/capacity/detail.tsx (768 lines) draws part of it today.
     - components/overview head (ov-page-top), build-next.tsx (ov-limit-queue), GET /v1/limit with the cure (ov-next-cure); new C/routes/limit.tsx, new C/components/overview/limit.tsx, lib/rooms.ts, new tests/e2e/limit.e2e.ts.
-    - Drawing: scene 2 and its Why of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02b-why.png; for the merge line "today and with the cure" of d2/shots/02-the-limit-why-and-cure.png. It decides the look, this row the content.
+    - Drawing: scene 2 and its Why of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/02b-why.png; for the merge line "today and with the cure" of d2/shots/02-the-limit-why-and-cure.png. It decides the look, this row the content.
   change: |-
     Beside the limit
     1. One line under the head of the Overview: "Its cure is built next" (Undo, Why) or "Its cure is being built since 15:10" or "Its cure went live at 14:20, the figure is read tomorrow" or "No repair is written yet; the throughput agent is on it". Undo takes the place back at once and says what goes first now; "Build it next" (build-next.tsx) then stands there. No amber: the factory handles it.

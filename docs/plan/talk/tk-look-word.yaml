@@ -15,7 +15,7 @@ facts:
   why: |-
     He judges with his eyes and has the prototype before him. The pages of the chats, the Overview, Yours and the documents follow his comments; everything without a look is built meanwhile. This row is the one edge between the two, for the plans talk, overview and desk alike.
   what: |-
-    apps/console/DESIGN.md (new sections "The chat", "The Overview", "Yours", "Documents"). Read: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, ONE.md two folders up ("Frame", "Chats", "Documents", "Grammar", "Truth"), his comments on the published prototype (`factory artifact show <id> --format json`, found with `factory artifact list`).
+    apps/console/DESIGN.md (new sections "The chat", "The Overview", "Yours", "Documents"). Read: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, ONE.md two folders up ("Frame", "Chats", "Documents", "Grammar", "Truth"), his comments on the published prototype (`factory artifact show <id> --format json`, found with `factory artifact list`).
   change: |-
     - Write the four sections into DESIGN.md, at most 100 lines together: the parts of each page at 1800 and at 390, what the rail shows and in which order, ring, dot and sentence, which colour means what, how an old and a missing figure look, what stands beside a talk and how it folds away.
     - Each comment of his becomes one rule there; where it goes against the drawing, his comment wins and the line says so.

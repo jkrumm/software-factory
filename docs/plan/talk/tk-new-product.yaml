@@ -11,7 +11,7 @@ facts:
     All three designs offered only products that exist and would have filed the wish under Factory or Argo. A new thing begins with an idea, not with a repo.
   what: |-
     packages/contract/src/threads.ts, apps/server/src/app/threads.ts, apps/server/src/api/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, a migration (threads.new_product), config/thread/charter.md, apps/console/src/routes/chats.index.tsx, apps/console/src/components/talk/for-picker.tsx (tk-for-list), apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts. Read: docs/project.md "A new repo's file".
-    Drawing: scene 4, "For" of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 4, "For" of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/04-something-new.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - "For" takes a product, several products, or a name nobody has: "New: Garden". The agent may also choose from the sentence and says so; Move puts it right.
     - A chat with `new_product` has no repo: its agent starts in this repo's checkout as one over several products does. In the rail the name stands as a product with "no repo yet".

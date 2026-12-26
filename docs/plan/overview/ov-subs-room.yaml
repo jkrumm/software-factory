@@ -10,7 +10,7 @@ facts:
   what: |-
     - sg-pool-forecast: `pool` in AccountsView: per day low, usual, high, what expires, when it runs out, the share of a week the usual pace needs.
     - apps/console/src/components/capacity/subscriptions.tsx, account-detail.tsx (the sheet), steer.tsx (Fill first, Hold, Pause with an end), lib/accounts.ts.
-    - basalt-ui recipe forecast-segment; Meter. Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/08a-before.png and d2/shots/08-on-4-january.png. It decides the look, this row the content.
+    - basalt-ui recipe forecast-segment; Meter. Drawing: scene 8 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/08a-before.png and d2/shots/08-on-4-january.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

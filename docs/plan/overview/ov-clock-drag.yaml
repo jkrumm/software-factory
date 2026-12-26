@@ -10,7 +10,7 @@ facts:
     "we need to really see how and where what happens". He sees a dip at 23:00 and has no way to ask the page what went on in those two hours.
   what: |-
     - components/overview; GET /v1/now (window), GET /v1/done?from=&to= (apps/server/src/read/done.ts), GET /v1/limits, GET /v1/changes.
-    - The drag of ov-bui-drag. Drawing: scene 2, after a drag of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/02a-slower.png for the page around it. It decides the look, this row the content.
+    - The drag of ov-bui-drag. Drawing: scene 2, after a drag of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d1/shots/02a-slower.png for the page around it. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

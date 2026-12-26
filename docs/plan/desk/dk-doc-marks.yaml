@@ -11,7 +11,7 @@ facts:
     - apps/console/src/components/artifact-comments.tsx (Annotations, Group, AnnotationItem), artifact-view.tsx (the panes), artifact-panel.tsx, lib/review.ts, lib/artifact.ts (splitByRevision, DISPOSITION_WORDS), public/frame/annotator.js (positions in an HTML document).
     - The Documents tab of a chat (tk-side-docs) shows this same reader in a narrow pane: the width is the pane's, not the window's.
     - tests/e2e/artifact-review.e2e.ts, artifact-marks.e2e.ts, artifact-panes.e2e.ts; apps/console/test/review.test.ts.
-    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html, scene 3; it decides the look. For what it does not show: design/d2/shots/03-five-answers.png, sketch/p06/beside-1800.png under the same deep folder.
+    Drawing: ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html, scene 3; it decides the look. For what it does not show: design/d2/shots/03-five-answers.png, sketch/p06/beside-1800.png under the same deep folder.
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
     1. From 900 px of the document's own width the marks stand at the right, each at the height of its passage, pushed down where two would touch; the one he is on keeps its height. A number stands at the passage or on the picture and on the card.

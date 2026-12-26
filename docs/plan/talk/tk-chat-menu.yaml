@@ -11,14 +11,14 @@ facts:
   why: |-
     The server can end, join and split a chat; he needs it where he sees that a talk is in the wrong place. An address of an ended chat must open on what came out, not on nothing.
   what: |-
-    New apps/console/src/components/talk/chat-menu.tsx, apps/console/src/components/talk/chat-rail.tsx, apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/ending.tsx, apps/console/src/lib/api.ts, apps/server/src/api/policy.ts (the Console's writes), apps/server/test/console.test.ts, AGENTS.md ("The Console listener"), tests/e2e/talk.e2e.ts.
-    Drawing: scene 14 (a chat ends itself) and the menu of a chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/index.html, the "..." of a chat in the rail. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    New apps/console/src/components/talk/chat-menu.tsx, apps/console/src/components/talk/chat-rail.tsx, apps/console/src/components/talk/conversation.tsx, new apps/console/src/components/talk/ending.tsx, apps/console/src/lib/api.ts, apps/server/test/console.test.ts, AGENTS.md ("The Console listener"), tests/e2e/talk.e2e.ts.
+    Drawing: scene 14 (a chat ends itself) and the menu of a chat of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/index.html, the "..." of a chat in the rail. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - Menu (Menu, and ContextMenu on the row): Continue in its own chat (on a message), Join with (a search over open chats), Move (a product), Pin, End. No question before any of them: a toast says what happened, with Undo where the server has one.
     - The ending stands as the last entry of the talk: three lines with their names (What came out, What waits for a date, Left for you), below them the card "What it left" (dk-left-card). The box below says "Write, and it opens again".
     - An ended chat he has not opened stays in the rail with a blue dot and its first line; opened, it leaves with the next change of the list. /chats has "Ended" with search and the ending's first line.
     - A joined chat opens on "Went on in <title>", a passed message shows "Passed to <title>" with a link.
-    - The new writes name `console` in policy.ts and stand in the test's list and in AGENTS.md.
+    - End, split, join, undo, move, pass, pin and unpin name `console` in policy.ts already: check the test's list and AGENTS.md, nothing else.
   acceptance: |-
     - `make e2e E2E_FILES="talk shell phone-fit"`: End with a plan at work, the chat ends and the plan goes on; a cold link to an ended chat on a phone, Back leads to the list; writing opens it again; join, undo; a split begins with its message; a passed message.
     - `bun test apps/server/test/console.test.ts apps/server/test/policy.test.ts --bail` with the new writes.

@@ -1,0 +1,26 @@
+title: "A question of the agent stands in the chat with its answers to tap"
+kind: feature
+prio: 54
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+facts:
+  why: |-
+    The drawing has "Shall I switch?" with three answers, each with what it means. The record has only the text of a question, so on the phone he would have to type what one tap could say.
+  what: |-
+    packages/contract/src/threads.ts (ThreadSayBody, ThreadMessageView), apps/cli/src/thread.ts and packages/contract/src/verb-docs-lead.ts (`thread say`), apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, apps/server/src/adapters/postgres/thread-store.ts, a migration (thread_messages.options), config/thread/charter.md, apps/console/src/components/talk/conversation.tsx, apps/server/test/threads.test.ts, tests/e2e/talk.e2e.ts.
+    Drawing: the `ask` card of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/app.js, seen in the chat of Planning Poker. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+  change: |-
+    - `factory thread say --kind question --option "<answer> | <what it means>"`, two to four times. Without `--option` it is a plain question as today.
+    - The card: the question, the answers as buttons with their number. A tap or the number key (with no field focused) sends the answer's words as his message, with `answers` the number of the question; the card then shows which one, and his message stands below it.
+    - He can write in place of tapping: that message closes the question too. A second tap sends nothing.
+    - The newest open question also stands directly over the box when it is scrolled out of view, one line, a tap goes to it.
+    - The charter: a question with a few possible answers gives them, the one the agent would take first.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/cli/test/verb-docs.test.ts --bail`: one option and five are refused with the number; a tap and a written answer each close it once; the take shows the agent which question was answered.
+    - `make e2e E2E_FILES="talk phone-fit"`: tap, number key, written answer, two taps are one message; at 390 each answer is at least 44 px high.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with an open and an answered question of three answers, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+  decided: |-
+    Not Claude Code's own question tool: it opens a dialog in the terminal, and all factory accounts refuse it for that reason. This plan's.
+  not: |-
+    Several questions in one card. Questions of a building agent: they are matters in Yours.

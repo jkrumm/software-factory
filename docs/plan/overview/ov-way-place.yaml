@@ -11,7 +11,7 @@ facts:
     - GET /v1/places, GET /v1/machine-use?hours=24, factory.host_samples, factory.github_budget (used per hour, by caller).
     - apps/server/src/adapters/remote/runner-mode.ts: asks the MacBook over ssh `runner-mode status`; the repo dotfiles describes it under "Runner mode" of its MacBook page: `on`, `off` (ends 06:00), `auto`.
     - apps/server/src/api/policy.ts, api/console.ts; docs/operations.md "The Console listener".
-    - Drawing: scene 14 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: shots/p02 and sketch/p02/p02-way-1800.png. It decides the look, this row the content.
+    - Drawing: scene 14 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: shots/p02 and sketch/p02/p02-way-1800.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

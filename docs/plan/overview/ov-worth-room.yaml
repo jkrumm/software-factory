@@ -10,7 +10,7 @@ facts:
     "have a really good dashboard to see like insights and data". Of 2,572 changes in a week a person can see about one in five, and no page says whether the work was any good.
   what: |-
     - GET /v1/ship-split?days= (seenBy per product), GET /v1/insights, GET /v1/decision-results, GET /v1/fix-follow, GET /v1/week-spend for the share of the week, GET /v1/shipped?seenBy= for the changes behind a part, GET /v1/finders for what each loop moved.
-    - apps/console/src/components/factory/targets.tsx, agents.tsx, team.tsx: today's tables. Drawing: scene 9 of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/09-worth.png and d1/shots/09a-insight.png. It decides the look, this row the content.
+    - apps/console/src/components/factory/targets.tsx, agents.tsx, team.tsx: today's tables. Drawing: scene 9 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, under ~/.local/state/lenses-factory-next-2026-12/deep: design/d3/shots/09-worth.png and d1/shots/09a-insight.png. It decides the look, this row the content.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-

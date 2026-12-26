@@ -12,7 +12,7 @@ facts:
   what: |-
     apps/console/src/components/shell.tsx, new apps/console/src/components/talk/chat-rail.tsx, apps/console/src/lib/nav.ts, apps/console/src/lib/screens.ts, apps/console/src/lib/shortcuts.ts, apps/console/src/queries/threads.ts, apps/console/test/screens.test.ts, tests/e2e/shell.e2e.ts, apps/console/DESIGN.md ("The frame"), apps/console/package.json (basalt-ui).
     AppShell of basalt-ui/shell: `nav` is fixed at load, `blocks` (RailBlock, kind `custom`, `placement`, `collapsed`) takes what comes from data.
-    Drawing: the rail in every scene of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/02-the-limit.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: the rail in every scene of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d2/shots/02-the-limit.png. The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     - From the top, 240 to 280 px wide: the places as they stand (Factory, Yours, Documents; under their old names until ov-page-top, dk-yours-page and dk-lib-page are live), New chat (N), Find (Mod+K), then the chats as a custom RailBlock with `placement: 'nav'`, the one part that scrolls. The Factory card of ov-page-card has its own place at the top. This row waits for none of the four.
     - A chat: a ring for steps built of all, a dot (blue: new for you, green: an agent works), title, and its sentence on a second line, at most two. An outage of a product marks the product once and never each chat.

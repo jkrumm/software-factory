@@ -13,7 +13,7 @@ facts:
   what: |-
     - New apps/server/src/read/look-at.ts and apps/server/test/read-models/look-at.test.ts, a migration (factory.looked) with new apps/server/src/adapters/postgres/looked-store.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts. What exists: apps/server/src/read/plan-closing.ts (tg-closing), the ship's picture and address, opened_at of a document, marks and annotations with their answers.
     - New apps/console/src/components/yours/look-at.tsx, new apps/console/src/routes/look.tsx, new apps/console/src/queries/look-at.ts, apps/console/src/components/overview (ov-page-top), lib/rooms.ts, tests/e2e/overview.e2e.ts. Photo of basalt-ui/ui.
-    Drawing: scene 15, scene 1 and the page Look at of ~/.local/state/lenses-factory-next-2026-12/deep/design/one/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/01-morning.png (Came out while you slept). The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
+    Drawing: scene 15, scene 1 and the page Look at of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html; where it lacks this, ~/.local/state/lenses-factory-next-2026-12/deep/design/d1/shots/01-morning.png (Came out while you slept). The drawing decides the look, the lines below the content. Read apps/console/DESIGN.md first.
   change: |-
     The read
     1. `GET /v1/look-at` (`factory read look-at`): at most five entries and how many more. An entry: id, kind, product, plan, title, line (what is new), picture or null, at, address, minutes.
