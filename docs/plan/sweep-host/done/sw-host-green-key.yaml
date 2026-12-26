@@ -1,6 +1,8 @@
 title: "A new session can use an earlier green run of the same command"
 kind: bug
 prio: 0
+issue: 10730
+outcome: done
 facts:
   why: |-
     commandKeyOf hashes the whole environment except a list (green.ts:10-22). The list misses FNM_MULTISHELL_PATH, STARSHIP_SESSION_KEY and OSC7577_TOKEN, and PATH holds a directory that is new in every login shell. So a second session in the same worktree never matches an earlier green run on the same tree. At most 2.5 hours of step time a week outside shutterflow and basalt-native-lab (0.54 h in 35.5 h, an upper bound).

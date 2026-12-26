@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
 import { GreenStep, type MakeCall } from '@software-factory/contract'
@@ -8,12 +8,39 @@ import { GreenStep, type MakeCall } from '@software-factory/contract'
  * session's own variables, and the factory's. Every other variable is part of the call, so an unknown one only costs a run.
  */
 const VOLATILE =
-  /^(_|PWD|OLDPWD|SHLVL|MAKELEVEL|TMPDIR|COLUMNS|LINES|COLORTERM|AI_AGENT|SECURITYSESSIONID|(TERM|CLAUDE|CLAUDECODE|HERDR|HC|OPENCODE|SSH|TMUX|ITERM|XPC|FACTORY)(_.*)?|LaunchInstanceID)$/
+  /^(_|PWD|OLDPWD|SHLVL|MAKELEVEL|TMPDIR|COLUMNS|LINES|COLORTERM|AI_AGENT|SECURITYSESSIONID|(TERM|CLAUDE|CLAUDECODE|HERDR|HC|OPENCODE|SSH|TMUX|ITERM|XPC|FACTORY)(_.*)?|LaunchInstanceID|FNM_MULTISHELL_PATH|STARSHIP_SESSION_KEY|OSC7577_TOKEN)$/
+
+/** An fnm shell's directory on PATH: a link to the Node version it uses, the same in every shell that uses that version. */
+const FNM_SHELL = /\/fnm_multishells\//
+/** An account's rm-guard directory on PATH: each account has its own config directory, so one entry per account. */
+const RM_GUARD = /(^|\/)\.claude[^/]*\/rm-guard(\/|$)/
+
+function resolvedOr(entry: string): string {
+  try {
+    return realpathSync(entry)
+  } catch {
+    return entry
+  }
+}
+
+/**
+ * PATH as a call is compared by: an fnm shell's entry is the Node version it links to, an account's rm-guard entry is
+ * none, and every other entry keeps its place and its count.
+ */
+function pathKeyOf(path: string): string {
+  return path
+    .split(':')
+    .filter((entry) => !RM_GUARD.test(entry))
+    .map((entry) => (FNM_SHELL.test(entry) ? resolvedOr(entry) : entry))
+    .join(':')
+}
 
 /** The command as a later call is compared by: its arguments and the variables it sees, hashed (no value leaves this host). */
 export function commandKeyOf(command: readonly string[], env: Readonly<Record<string, string | undefined>>): string {
   const seen = Object.entries(env)
-    .filter(([name, value]) => value !== undefined && !VOLATILE.test(name))
+    .flatMap(([name, value]): [string, string][] =>
+      value === undefined || VOLATILE.test(name) ? [] : [[name, name === 'PATH' ? pathKeyOf(value) : value]],
+    )
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return new Bun.CryptoHasher('sha256').update(JSON.stringify([command, seen])).digest('hex')
 }

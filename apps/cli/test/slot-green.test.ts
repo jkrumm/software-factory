@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { GreenStepBody, type StepCost, StepCost as Cost } from '@software-factory/contract'
@@ -148,5 +148,60 @@ describe('factory slot run on a tree already green', () => {
     rmSync(join(repo, 'out.txt'))
     await slotRun()
     expect(runs()).toBe(2)
+  })
+})
+
+describe('the same command from another login shell or account', () => {
+  beforeEach(() => {
+    for (const version of ['node-v20', 'node-v22']) mkdirSync(join(dir, 'fnm', version, 'bin'), { recursive: true })
+    mkdirSync(join(dir, 'fnm_multishells'))
+    for (const [name, version] of [
+      ['1', 'node-v20'],
+      ['2', 'node-v20'],
+      ['3', 'node-v22'],
+    ] as const) {
+      symlinkSync(join(dir, 'fnm', version), join(dir, 'fnm_multishells', name))
+    }
+    for (const account of ['.claude-one', '.claude-two']) {
+      mkdirSync(join(dir, account, 'rm-guard', 'bin'), { recursive: true })
+    }
+    mkdirSync(join(dir, 'other', 'bin'), { recursive: true })
+  })
+
+  /** PATH as a login shell builds it: the given entries, then the ones this test run has */
+  const pathWith = (...entries: string[]) => [...entries, process.env.PATH].join(':')
+  const shell = (name: string) => join(dir, 'fnm_multishells', name, 'bin')
+  const guard = (account: string) => join(dir, account, 'rm-guard', 'bin')
+
+  test('another fnm shell, prompt session and account on the same Node version is answered by the earlier green', async () => {
+    await slotRun(undefined, [], {
+      PATH: pathWith(shell('1'), guard('.claude-one')),
+      FNM_MULTISHELL_PATH: join(dir, 'fnm_multishells', '1'),
+      STARSHIP_SESSION_KEY: 'session-1',
+      OSC7577_TOKEN: 'token-1',
+    })
+    const again = await slotRun(undefined, [], {
+      PATH: pathWith(shell('2'), guard('.claude-two')),
+      FNM_MULTISHELL_PATH: join(dir, 'fnm_multishells', '2'),
+      STARSHIP_SESSION_KEY: 'session-2',
+      OSC7577_TOKEN: 'token-2',
+    })
+    expect(again.stderr).toContain('already ran green on this tree (run 1, 2026-12-23T09:00:00.000Z')
+    expect(runs()).toBe(1)
+    expect(answered).toEqual([1])
+  })
+
+  test('an fnm shell linked to another Node version runs', async () => {
+    await slotRun(undefined, [], { PATH: pathWith(shell('1'), guard('.claude-one')) })
+    await slotRun(undefined, [], { PATH: pathWith(shell('3'), guard('.claude-one')) })
+    expect(runs()).toBe(2)
+    expect(answered).toEqual([])
+  })
+
+  test('another real PATH entry runs', async () => {
+    await slotRun(undefined, [], { PATH: pathWith(shell('1'), guard('.claude-one')) })
+    await slotRun(undefined, [], { PATH: pathWith(shell('2'), guard('.claude-one'), join(dir, 'other', 'bin')) })
+    expect(runs()).toBe(2)
+    expect(answered).toEqual([])
   })
 })
