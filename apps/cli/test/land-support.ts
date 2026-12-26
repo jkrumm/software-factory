@@ -104,7 +104,10 @@ case "$1 $2" in
   "api -i") printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
   "api "*)
     case "$*" in
-      *actions/jobs/*/logs*) cat "$S/job-log" 2>/dev/null || echo "2026-01-01T00:00:00.0000000Z ##[error]Process completed with exit code 1."; exit 0 ;;
+      *actions/jobs/*/logs*)
+        # gh refuses a log holding terminal escape sequences unless asked to print them
+        case "$*" in *--allow-escape-sequences*) ;; *) if grep -q "$(printf '\\033')" "$S/job-log" 2>/dev/null; then echo "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway" >&2; exit 1; fi ;; esac
+        cat "$S/job-log" 2>/dev/null || echo "2026-01-01T00:00:00.0000000Z ##[error]Process completed with exit code 1."; exit 0 ;;
       *actions/runs/*)
         # a run read by id: the head as the branch has it now, so the answer is always this head's
         id=""
