@@ -98,7 +98,7 @@ test('asleep says until what, and that it wakes by itself', async ({ page }) => 
     ...body,
     state: 'waiting',
     reason: 'dependency',
-    sessions: (body.sessions as object[]).map((one) => ({ ...one, state: 'dead' })),
+    sessions: (body as unknown as { sessions: object[] }).sessions.map((one) => ({ ...one, state: 'dead' })),
   }))
   await page.goto(`/agents/${session()}`)
   await expect(now(page)).toContainText('Asleep until what it waits on is done. It wakes by itself')
