@@ -26,6 +26,7 @@ import {
   couldNotStart,
   looksLikeHostsRed,
   ranOutOfDisk,
+  ranOutOfSpawnMemory,
   offlineLine,
   redOf,
   hostLabel,
@@ -1020,11 +1021,12 @@ async function slotRun(
         )
         return 'fault'
       }
-      if (result.hostFailed && !limited && !stopped) {
+      const noMemory = ranOutOfSpawnMemory(result)
+      if ((result.hostFailed || noMemory) && !limited && !stopped) {
         // a step whose files the caller reads is not sent to another host: the mini writes them where they belong
         const stays = result.stayHome === true || (input.grant.returns ?? []).length > 0
         io.err(
-          `factory: ${label} failed the step (${result.why ?? 'unknown'}); ${stays ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
+          `factory: ${label} failed the step (${result.why ?? (noMemory ? 'a process could not be spawned for want of memory' : 'unknown')}); ${stays ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
         )
         return stays ? 'home' : 'lost'
       }

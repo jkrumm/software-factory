@@ -519,6 +519,28 @@ const saysDiskFull = (line: string): boolean => {
 export const ranOutOfDisk = (run: { exitCode: number; output: readonly string[]; full?: boolean }): boolean =>
   run.exitCode !== 0 && (run.full === true || run.output.some(saysDiskFull))
 
+/**
+ * A process the step could not start for want of memory (ENOMEM), as oxlint, node, bun and Go word it: the host's fault.
+ * The step's own heap or ceiling running out is not this: it ends in a kill, never in a spawn that fails.
+ */
+const SPAWN_NO_MEMORY =
+  /(?:spawn|fork\/exec)[^\n]*(?:\bENOMEM\b|cannot allocate memory)|(?:\bENOMEM\b|cannot allocate memory)[^\n]*(?:spawn|fork)/i
+
+const saysSpawnNoMemory = (line: string): boolean => {
+  const plain = Bun.stripANSI(line)
+  return SPAWN_NO_MEMORY.test(plain) && !TEST_LINE.test(plain)
+}
+
+/** What `tee` saw of the host's faults anywhere in a run's stream. */
+export type HostFaultsSeen = { full: boolean; noMemory: boolean }
+
+/** Whether a red off the mini says a process could not be spawned for want of memory (`noMemory`: seen by `tee`). */
+export const ranOutOfSpawnMemory = (run: {
+  exitCode: number
+  output: readonly string[]
+  noMemory?: boolean
+}): boolean => run.exitCode !== 0 && (run.noMemory === true || run.output.some(saysSpawnNoMemory))
+
 /** Exit codes that are the host's failure, not the step's: ssh's own (255) and docker's or the setup's (125 to 127). */
 export const isHostFailure = (code: number): boolean => code === 255 || (code >= 125 && code <= 127)
 
@@ -928,6 +950,8 @@ export interface RemoteRun {
   phases?: StepPhases
   /** the files the step wrote in its worktree (`MAX_WROTE` at most), which a step host does not return; absent: none */
   wrote?: string[]
+  /** `tee` saw a spawn fail for want of memory (`ranOutOfSpawnMemory`) */
+  noMemory?: boolean
   /** the memory ceiling killed a process of the step, whatever exit code it ended with */
   oomKilled?: boolean
   /** `tree` without the step's `returns` (`treeWithout`) */
@@ -1150,7 +1174,7 @@ export async function tee(
   sink: (chunk: Uint8Array) => void,
   lines: string[],
   failedFiles: Set<string>,
-  disk: { full: boolean } = { full: false },
+  seen: HostFaultsSeen = { full: false, noMemory: false },
 ): Promise<void> {
   if (stream === undefined) return
   const decoder = new TextDecoder()
@@ -1158,7 +1182,8 @@ export async function tee(
   // every line, since the one that says it may be long gone from the lines kept
   const scan = (line: string): void => {
     files(line)
-    disk.full ||= saysDiskFull(line)
+    seen.full ||= saysDiskFull(line)
+    seen.noMemory ||= saysSpawnNoMemory(line)
   }
   let pending = ''
   for await (const chunk of stream) {
@@ -1382,7 +1407,7 @@ export async function runRemoteStep(input: {
   // the output reaches the caller as it comes; the last lines are kept to say what a red run failed on
   const output: string[] = []
   const failedFiles = new Set<string>()
-  const disk = { full: false }
+  const disk = { full: false, noMemory: false }
   // opened after the snapshot: the file is no part of what travelled
   const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
   let startedAt: number | undefined
@@ -1441,6 +1466,7 @@ export async function runRemoteStep(input: {
     output: output.slice(-OUTPUT_KEPT_LINES),
     failedFiles: [...failedFiles],
     full: disk.full,
+    noMemory: disk.noMemory,
     wrote: parseWrote(wroteRaw),
     ...(Number(oom) > 0 ? { oomKilled: true } : {}),
   }

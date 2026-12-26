@@ -329,7 +329,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   let held: HeldRun | undefined
   const output: string[] = []
   const failedFiles = new Set<string>()
-  const disk = { full: false }
+  const disk = { full: false, noMemory: false }
   let noJunit = false
   let startedAt: number | undefined
   // one reader for the line from the stream and from the kept file: a run that wrote nothing has no second word
@@ -444,6 +444,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       output: output.slice(-OUTPUT_KEPT_LINES),
       failedFiles: [...failedFiles],
       full: disk.full || end.reason === 'disk',
+      noMemory: disk.noMemory,
       ...(end.reason === 'memory' ? { oomKilled: true } : {}),
     }
     if (end.reason === 'agent_gone' || isHostFailure(exitCode))
@@ -464,8 +465,9 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       measured,
     })
     // an ended run, or one a full disk or a lost return made no result: nothing of its other files is taken
-    // the disk words alone are no fault of a green run; a red one on a full disk runs again on the mini
-    if (back.hostFailed || back.refused === true || (disk.full && exitCode !== 0) || !input.finished()) return back
+    // the fault words alone are no fault of a green run; a red one for a full disk or no memory is run again elsewhere
+    const hostsFault = (disk.full || disk.noMemory) && exitCode !== 0
+    if (back.hostFailed || back.refused === true || hostsFault || !input.finished()) return back
     const done = await copyChanged({
       ...input,
       ssh,
