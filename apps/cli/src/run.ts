@@ -552,6 +552,36 @@ function bareFlagsIn(op: Operation, argv: readonly string[]): string[] {
   return out
 }
 
+/**
+ * Rewrites `--flag -value` into `--flag=-value` for a string flag, which parseArgs refuses as ambiguous. A word that is
+ * itself a flag of the verb stays one, so a forgotten value is still refused.
+ */
+function dashValuesIn(op: Operation, argv: readonly string[]): string[] {
+  const options = optionsOf(op)
+  const isFlag = (word: string) =>
+    word === '--' ||
+    word === '-h' ||
+    (word.startsWith('--') && Object.hasOwn(options, word.slice(2).split('=')[0] ?? ''))
+  const out: string[] = []
+  for (let i = 0; i < argv.length; i++) {
+    const word = argv[i] ?? ''
+    if (word === '--') {
+      out.push(...argv.slice(i))
+      break
+    }
+    const next = argv[i + 1]
+    const name = word.slice(2)
+    const takesText = word.startsWith('--') && Object.hasOwn(options, name) && options[name]?.type === 'string'
+    if (takesText && next !== undefined && next.startsWith('-') && next !== '-' && !isFlag(next)) {
+      out.push(`${word}=${next}`)
+      i++
+    } else {
+      out.push(word)
+    }
+  }
+  return out
+}
+
 /** Stands before a word that starts with one dash while parseArgs reads it: no argument can hold a NUL. */
 const EXCLUDED = /^\0/
 
@@ -573,7 +603,7 @@ function excludedWordsIn(op: Operation, argv: readonly string[]): string[] {
 export function parseOperation(op: Operation, argv: readonly string[]) {
   try {
     const parsed = parseArgs({
-      args: excludedWordsIn(op, bareFlagsIn(op, argv)),
+      args: excludedWordsIn(op, dashValuesIn(op, bareFlagsIn(op, argv))),
       options: optionsOf(op),
       allowPositionals: true,
       strict: true,

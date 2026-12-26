@@ -742,11 +742,13 @@ describe('errands', () => {
     for (const need of ['hands', 'secret']) {
       expect(refused({ need })[0]).toContain("--cmd '<command>' --host macbook")
       expect(refused({ need, host: 'macbook' })).toHaveLength(1)
-      expect(refused({ need, host: 'any' })).toHaveLength(1)
       expect(refused({ need, cmd: 'make secrets-seed', host: 'macbook' })).toEqual([])
       expect(refused({ need, host: 'portal' })).toEqual([])
       expect(refused({ need, host: 'iphone' })).toEqual([])
     }
+    // a step done by hand has no command to give; a secret always does
+    expect(refused({ need: 'hands', host: 'any' })).toEqual([])
+    expect(refused({ need: 'secret', host: 'any' })[0]).toContain('--need hands --host any')
     // a place Errand is held by its own rule, not by this one
     expect(refused({ need: 'place' })).toEqual([])
   })

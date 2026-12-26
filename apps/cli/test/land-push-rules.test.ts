@@ -72,6 +72,28 @@ describe('factory land', () => {
     expect(result.err).not.toContain('no pull request for')
   })
 
+  test('a first read that fails on the network is tried again and the land merges', async () => {
+    await writeFile(join(state, 'blip-first'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
+  test('a 401 is no passing failure: refused at once, with no second read', async () => {
+    await writeFile(join(state, 'unauthorized'), '')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('HTTP 401: Bad credentials')
+    expect((await calls()).split('\n').filter((line) => line.startsWith('gh pr view'))).toHaveLength(1)
+  })
+
+  test('a merge GitHub answers with 502, and did not make, is asked once more', async () => {
+    await writeFile(join(state, 'merge-blip'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('by squash, on a second try')
+  })
+
   test('a gh failure while CI is polled is named once, the poll goes on and the land merges', async () => {
     await writeFile(join(state, 'blip'), '')
     const result = await land().done

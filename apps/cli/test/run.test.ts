@@ -478,6 +478,30 @@ describe('the command line of a generated command', () => {
       expect(sent().acceptance).toEqual(['met: a', 'met: b', 'met: c', 'not met: d', 'not met: e'])
     })
 
+    test('an empty --not-met, --idea or --decided is left out; an empty --met is refused', async () => {
+      answer = { status: 200, body: shipAnswer() }
+      const result = await cli([...ship, '--met', 'a', '--not-met', '', '--idea', '', '--decided=', '--decided', 'x'])
+      expect(result.code).toBe(0)
+      expect(sent()).toMatchObject({ acceptance: ['met: a'], decided: ['x'] })
+      expect(sent().idea).toBeUndefined()
+      seen = undefined
+      expect((await cli([...ship, '--met', ''])).code).toBe(2)
+      expect(seen).toBeUndefined()
+    })
+
+    test('a string flag takes a value that starts with a dash, unless it is a flag of the verb', async () => {
+      answer = { status: 200, body: shipAnswer() }
+      const result = await cli([...ship, '--met', '- the row holds', '--idea', '--force is unused. Why: -1 callers'])
+      expect(result.code).toBe(0)
+      expect(sent()).toMatchObject({
+        acceptance: ['met: - the row holds'],
+        idea: ['--force is unused. Why: -1 callers'],
+      })
+      seen = undefined
+      expect((await cli([...ship, '--met', '--not-met', 'b'])).code).toBe(2)
+      expect(seen).toBeUndefined()
+    })
+
     test('an --acceptance line with no status is refused beside --met or --not-met, and nothing is sent', async () => {
       seen = undefined
       const result = await cli([...ship, '--met', 'a', '--acceptance', 'Check passed'])

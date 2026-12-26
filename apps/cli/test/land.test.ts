@@ -193,11 +193,20 @@ describe('factory land', () => {
   })
 
   test('a failed read with budget left keeps its own words and next command', async () => {
+    await writeFile(join(state, 'repo-view-fails'), 'GraphQL: something failed\n')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('the merge methods the repo allows cannot be read: GraphQL: something failed')
+    expect(result.err).toContain('land: next: factory land --method squash|rebase|merge')
+    expect(result.err).not.toContain('rate limit')
+  })
+
+  test('a network failure that stays is tried three times, and the next step is another land', async () => {
     await writeFile(join(state, 'repo-view-fails'), 'dial tcp: i/o timeout\n')
     const result = await land().done
     expect(result.code).toBe(1)
     expect(result.err).toContain('the merge methods the repo allows cannot be read: dial tcp: i/o timeout')
-    expect(result.err).toContain('land: next: factory land --method squash|rebase|merge')
-    expect(result.err).not.toContain('rate limit')
+    expect(result.err).toContain('land: next: factory land again')
+    expect((await calls()).split('\n').filter((line) => line.startsWith('gh repo view'))).toHaveLength(3)
   })
 })
