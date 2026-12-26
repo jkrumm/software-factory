@@ -548,6 +548,10 @@ describe('the trim of a host with volumes', () => {
       true,
     ])
     expect(result.out).toContain('trim: removed 2 copies for the disk line, the disk is at 70 percent')
+    // what the summary holds is what is left: three volumes of 1.5 GB
+    const [, held, share] = /holds (\d+) KiB of \d+ KiB, (\d+) KiB of it in copy volumes/.exec(result.out) ?? []
+    expect(Number(share)).toBe(3 * 1_464_843)
+    expect(Number(held)).toBeGreaterThanOrEqual(Number(share))
   })
 
   test('once the other rules bring the disk under the line, no copy goes for it', () => {
@@ -578,7 +582,7 @@ describe('the trim of a host with volumes', () => {
     // 1.5 GB a volume: two are 2.8 GiB, over a ceiling the folder alone is far under
     const result = trimmed({ rootCapGib: 2 })
     expect([existsSync(older), existsSync(newer), volume('basalt-ui', 1)]).toEqual([false, true, false])
-    expect(result.out).toMatch(/holds \d+ KiB of 2097152 KiB, 2929686 KiB of it in copy volumes/)
+    expect(result.out).toMatch(/holds \d+ KiB of 2097152 KiB, 1464843 KiB of it in copy volumes/)
   })
 })
 

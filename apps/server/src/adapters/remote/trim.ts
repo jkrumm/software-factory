@@ -173,7 +173,8 @@ const dfLine = (volumes: boolean): string =>
   `used=$(${volumes ? 'colima ssh -p steps -- df -Pk /var/lib/docker 2>/dev/null' : 'df -Pk .'} | awk 'NR==2 { sub("%", "", $5); print $5 }')`
 
 /**
- * Adds what each slot copy's `node_modules` volumes take to `$sizes`, under the copy's path, and their sum to `$shared`.
+ * Adds what each slot copy's `node_modules` volumes take to `$sizes`, under the copy's path, and their sum to `$volkib`
+ * (empty: not readable).
  * A warm box's volume is not a copy's: the box reaper ends it.
  */
 function volumeSizeLines(root: string): string[] {
@@ -190,11 +191,23 @@ function volumeSizeLines(root: string): string[] {
     `if listed=$(docker system df -v --format ${shq(format)}); then`,
     `  shares=$(printf '%s\\n' "$listed" | awk -v root=${shq(root)} ${shq(toKib)})`,
     `  sizes=$(printf '%s\\n%s\\n' "$sizes" "$shares")`,
-    `  shared="$(printf '%s\\n' "$shares" | awk '{ sum += $1 } END { print sum + 0 }') KiB of it in copy volumes"`,
+    `  volkib=$(printf '%s\\n' "$shares" | awk '{ sum += $1 } END { print sum + 0 }')`,
     'else',
     '  echo "trim: the volume sizes were not readable, the cap counts the folder alone"',
-    '  shared="its copy volumes not counted"',
+    '  shares=; volkib=',
     'fi',
+  ]
+}
+
+/** `forget <run>` takes a removed copy out of what the host holds, and its volumes out of their share. */
+function forgetLines(volumes: boolean): string[] {
+  const of = (sizes: string): string =>
+    `$(printf '%s\\n' "${sizes}" | awk -F '\\t' -v copy="\${1%.run}" -v run="$1" '$2 == copy || $2 == run { sum += $1 } END { print sum + 0 }')`
+  return [
+    'forget() {',
+    `  held=$((held - ${of('$sizes')}))`,
+    ...(volumes ? [`  [ -z "$volkib" ] || volkib=$((volkib - ${of('$shares')}))`] : []),
+    '}',
   ]
 }
 
@@ -208,6 +221,7 @@ function pressureLines(input: { root: string; diskPct: number }): string[] {
     `  [ -n "$used" ] && [ "$used" -gt ${input.diskPct} ] || break`,
     '  spare "$run" || continue',
     '  drop "$run" || continue',
+    '  forget "$run"',
     '  pressed=$((pressed + 1))',
     `  ${dfLine(true)}`,
     '  [ -n "$used" ] || echo "trim: the docker disk\'s use was not readable, no further copy removed"',
@@ -442,16 +456,19 @@ export function trimScript(input: {
     `sizes=$(du -sk "$@" ${root}/*.git 2>/dev/null)`,
     ...(volumes ? volumeSizeLines(root) : []),
     `held=$(printf '%s\\n' "$sizes" | awk '{ sum += $1 } END { print sum + 0 }')`,
+    ...forgetLines(volumes),
     // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
     `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
     `  [ "$held" -gt ${rootCapKib} ] || break`,
     '  spare "$run" || continue',
-    `  size=$(printf '%s\\n' "$sizes" | awk -F '\\t' -v copy="\${run%.run}" -v run="$run" '$2 == copy || $2 == run { sum += $1 } END { print sum + 0 }')`,
     '  drop "$run" || continue',
-    '  held=$((held - size))',
+    '  forget "$run"',
     'done',
     ...imageLines(root),
     ...(volumes ? pressureLines({ root, diskPct }) : []),
+    ...(volumes
+      ? [`shared="\${volkib:+$volkib KiB of it in copy volumes}"; shared="\${shared:-its copy volumes not counted}"`]
+      : []),
     `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB${volumes ? ', $shared' : ''}"`,
     // last: the longest part, and nothing above depends on it. A running step reads the packs
     'if [ "$beside" = 0 ]; then',
