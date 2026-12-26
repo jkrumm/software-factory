@@ -110,6 +110,20 @@
 }
 
 /* The rendered Markdown of an artifact. */
+/* a mark's card beside its passage (components/artifact-comments.tsx): it moves to its height, and the open one stands out */
+[data-mark-card] {
+  transition: top var(--basalt-dur-base) var(--basalt-ease-enter);
+}
+[data-mark-card][aria-current='true'] {
+  outline: 2px solid var(--basalt-brand);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-mark-card] {
+    transition: none;
+  }
+}
+
 .artifact-prose {
   @apply wrap-break-word;
   /* the reader's size (smaller, default, larger) arrives as --reading-size; the line length is held near 76 characters */

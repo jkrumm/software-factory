@@ -9,6 +9,7 @@ import {
   type PaintAnchor,
   type SelectionRect,
 } from './artifact.ts'
+import { scrollParentOf } from './toc.ts'
 
 /** The DOM side of marking in the Console's own page (Markdown): selection to quote and path, quotes to highlights. */
 
@@ -67,11 +68,40 @@ export function clearHighlights(): void {
   if (typeof Highlight !== 'undefined') CSS.highlights.delete(HIGHLIGHT)
 }
 
-/** Brings the place a comment's passage is shown in `root` to the middle of the screen. */
-export function scrollToQuote(root: Element, anchor: PaintAnchor): void {
+/** Where each passage that is shown ends on screen: its last line's box, which a number stands at. */
+export function passageEnds(root: Element, anchors: readonly PaintAnchor[]): { id: string; end: DOMRect }[] {
+  return rangesOf(root, anchors).flatMap(({ id, range }) => {
+    const end = [...range.getClientRects()].at(-1)
+    // text in a closed block still has a box in Chromium: a number there would stand on nothing
+    return id === undefined || !end || range.startContainer.parentElement?.checkVisibility?.() === false
+      ? []
+      : [{ id, end }]
+  })
+}
+
+/** How far down its scroll area an `upper` passage comes: the rest is for the card that opens from below. */
+const UPPER = 0.2
+
+/** Brings an element into view: to the middle of the screen, or near the top of what scrolls it. */
+export function reveal(element: Element, block: 'upper' | 'center' = 'center'): void {
+  if (block === 'center') {
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    return
+  }
+  // every area that scrolls the element brings it to its top first, then the nearest one gives it some room above
+  element.scrollIntoView({ block: 'start', behavior: 'instant' })
+  const area = scrollParentOf(element)
+  // measured again, not a fixed step back: at the document's end the first scroll stops short, and stepping back from
+  // there would push the element under the card
+  const [top, height] = area ? [area.getBoundingClientRect().top, area.clientHeight] : [0, window.innerHeight]
+  ;(area ?? window).scrollBy({ top: element.getBoundingClientRect().top - top - height * UPPER })
+}
+
+/** Brings the place a comment's passage is shown in `root` into view. */
+export function scrollToQuote(root: Element, anchor: PaintAnchor, block?: 'upper' | 'center'): void {
   const found = rangesOf(root, [anchor])[0]
   const element = found?.range.startContainer.parentElement
-  element?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  if (element) reveal(element, block)
 }
 
 /** The caret position under a point, in whichever form the browser offers it. */

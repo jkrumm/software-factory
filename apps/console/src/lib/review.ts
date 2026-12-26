@@ -128,12 +128,17 @@ export interface ImageComment {
   y: number | null
   author: 'owner' | 'lead'
   text: string
+  /** the number on its card */
+  n?: number
 }
 
 const MAX_IMAGE_COMMENT = 500
 
 /** The comments to draw on the pictures of the document: every one whose picture is still in the revision shown. */
-export function imageComments(items: readonly ReviewItem[]): ImageComment[] {
+export function imageComments(
+  items: readonly ReviewItem[],
+  numbers: ReadonlyMap<string, number> = new Map(),
+): ImageComment[] {
   return items.flatMap((item) =>
     item.anchored && item.image
       ? [
@@ -146,6 +151,7 @@ export function imageComments(items: readonly ReviewItem[]): ImageComment[] {
             y: item.image.y,
             author: item.author,
             text: item.comment.slice(0, MAX_IMAGE_COMMENT),
+            ...(numbers.has(item.id) ? { n: numbers.get(item.id) } : {}),
           },
         ]
       : [],

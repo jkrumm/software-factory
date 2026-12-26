@@ -148,6 +148,7 @@
       occurrence: Number.isInteger(item.occurrence) ? item.occurrence : undefined,
       prefix: typeof item.prefix === 'string' ? item.prefix : undefined,
       suffix: typeof item.suffix === 'string' ? item.suffix : undefined,
+      n: Number.isInteger(item.n) ? item.n : undefined,
     }
   }
 
@@ -173,10 +174,87 @@
     painted = items.flatMap((item) => {
       const anchor = anchorOfMessage(item)
       const range = anchor ? rangeOf(idx, anchor) : null
-      return range ? [{ id: anchor.id, quote: norm(anchor.quote).slice(0, MAX_QUOTE), range }] : []
+      return range ? [{ id: anchor.id, n: anchor.n, quote: norm(anchor.quote).slice(0, MAX_QUOTE), range }] : []
     })
     CSS.highlights.set('factory', new Highlight(...painted.map((found) => found.range)))
+    placeNumbers()
   }
+
+  /** The numbers at the ends of the passages, drawn outside <body> (the text index never sees them), and where they stand. */
+  let numberLayer = null
+  let numberFrame = 0
+  let reported = ''
+  function placeNumbers() {
+    cancelAnimationFrame(numberFrame)
+    numberFrame = requestAnimationFrame(() => {
+      if (!numberLayer) {
+        const sheet = document.createElement('style')
+        sheet.textContent =
+          '#factory-number-layer{position:absolute;top:0;left:0;width:0;height:0;z-index:2147482000}' +
+          '#factory-number-layer button{position:absolute;appearance:none;display:flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 4px;border:0;border-radius:9px;background:var(--basalt-brand,#3b82f6);color:#fff;font:600 11px/1 system-ui,sans-serif;cursor:pointer}' +
+          // small on the eye, so it clips no letter; the finger still has its room
+          '#factory-number-layer button::after{content:"";position:absolute;inset:-6px}' +
+          '@media (pointer:coarse){#factory-number-layer button::after{inset:-13px}}'
+        document.head.appendChild(sheet)
+        numberLayer = document.createElement('div')
+        numberLayer.id = 'factory-number-layer'
+        document.documentElement.appendChild(numberLayer)
+        for (const type of ['click', 'mousemove', 'mouseup', 'touchend'])
+          numberLayer.addEventListener(type, (event) => event.stopPropagation())
+      }
+      const places = []
+      const taken = []
+      const buttons = []
+      for (const found of painted) {
+        const rects = found.range.getClientRects()
+        const end = rects[rects.length - 1]
+        // text in a closed block still has a box in Chromium: a number there would stand on nothing
+        if (!end || !found.id || found.range.startContainer.parentElement?.checkVisibility?.() === false) continue
+        places.push({ id: found.id, top: end.top + window.scrollY })
+        if (found.n === undefined) continue
+        // above the line: the number must not lie on the words
+        let top = end.top + window.scrollY - 13
+        const at = Math.min(end.right + window.scrollX - 6, document.documentElement.clientWidth - 30)
+        let left = at
+        // left of the numbers already there, and a row down where the left edge is reached
+        while (taken.some((pin) => Math.abs(pin.top - top) < 22 && Math.abs(pin.left - left) < 22)) {
+          if (left >= 22) left -= 22
+          else [left, top] = [at, top + 22]
+        }
+        taken.push({ top, left })
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = String(found.n)
+        button.setAttribute('aria-label', `Comment ${found.n}`)
+        button.style.top = `${top}px`
+        button.style.left = `${left}px`
+        button.addEventListener('click', () =>
+          parent.postMessage({ type: 'factory.open', quote: found.quote, id: found.id }, '*'),
+        )
+        buttons.push(button)
+      }
+      numberLayer.replaceChildren(...buttons)
+      const key = JSON.stringify(places)
+      if (key !== reported) {
+        reported = key
+        parent.postMessage({ type: 'factory.places', of: 'text', places }, '*')
+      }
+      reportView()
+    })
+  }
+
+  let lastView = ''
+  function reportView() {
+    const view = { top: Math.max(0, window.scrollY), height: document.documentElement.scrollHeight }
+    const key = `${view.top} ${view.height}`
+    if (key === lastView) return
+    lastView = key
+    parent.postMessage({ type: 'factory.view', ...view }, '*')
+  }
+  window.addEventListener('scroll', reportView, { passive: true })
+  window.addEventListener('resize', placeNumbers)
+  // the text moves under its numbers when a picture loads, a block opens or the size changes
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(placeNumbers).observe(document.body)
 
   function caretAt(x, y) {
     if (document.caretPositionFromPoint) {
@@ -325,8 +403,15 @@
     if (data.type === 'factory.deactivate' && window.CSS && CSS.highlights) CSS.highlights.delete('factory-active')
     if (data.type === 'factory.scroll' && typeof data.quote === 'string') {
       const range = rangeOf(index(), anchorOfMessage(data.anchor) || { quote: data.quote })
-      if (data.center !== false)
-        range?.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      if (data.center !== false) {
+        const passage = range?.startContainer.parentElement
+        if (passage && data.upper) {
+          // measured again after the first scroll: at the document's end it stops short, and a fixed step back would
+          // push the passage under the card
+          passage.scrollIntoView({ block: 'start', behavior: 'instant' })
+          window.scrollBy({ top: passage.getBoundingClientRect().top - window.innerHeight * 0.2, behavior: 'instant' })
+        } else passage?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
       if (window.CSS && CSS.highlights && typeof Highlight !== 'undefined') {
         if (range) CSS.highlights.set('factory-active', new Highlight(range))
         else CSS.highlights.delete('factory-active')

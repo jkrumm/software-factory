@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - dk-doc-place
   - tk-look-word
+issue: 11893
+outcome: done
 facts:
   why: |-
     On 25 December he wrote five comments and then told a terminal that he had. A mark shows neither whether anyone read it nor, after a rewrite, where its answer stands.

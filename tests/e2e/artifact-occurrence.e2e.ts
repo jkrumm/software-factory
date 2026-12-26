@@ -96,8 +96,8 @@ async function stillInView(measure: () => Promise<Spot>, centered = false): Prom
 /** A line that makes a fixture new on every run: filing the same content again is a replay onto the same artifact. */
 const unique = () => `Run ${Date.now()}-${Math.random().toString(36).slice(2, 8)}.`
 
-const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-const card = (page: Page, text: string) => region(page, 'On the text').getByRole('listitem').filter({ hasText: text })
+const card = (page: Page, text: string) =>
+  page.getByRole('complementary', { name: 'Comments' }).getByRole('listitem').filter({ hasText: text })
 
 interface Detail {
   annotations: {

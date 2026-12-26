@@ -83,6 +83,9 @@
       "from": "reading"
     }
   },
+  "bespoke": [
+    "apps/console/src/components/marks-margin"
+  ],
   "harnesses": [
     "claude-code"
   ],

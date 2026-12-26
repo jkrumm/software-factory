@@ -278,8 +278,9 @@ test('a general comment, an inline edit and a verdict note survive the pane swit
   ]) {
     await page.setViewportSize(size)
     await expect(page.getByRole('textbox', { name: 'General comment' })).toHaveValue('A general draft, not sent.')
+    // in the margin, or on the card from below where the document is too narrow for one
     await expect(
-      comments(page).getByRole('form', { name: 'Edit comment' }).getByRole('textbox', { name: 'Comment' }),
+      page.getByRole('form', { name: 'Edit comment' }).getByRole('textbox', { name: 'Comment' }),
     ).toHaveValue('An edit, not saved.')
     await expect(page.getByRole('textbox', { name: 'Verdict note' })).toHaveValue('A note, not sent.')
   }
@@ -428,11 +429,10 @@ test('the contents list the headings, mark the section in view while scrolling, 
   const current = nav.locator('[aria-current="location"]')
   await expect(current).toHaveText('Weather rollout')
 
-  // beside Reading's list, Contents sits against the comments, which are the wider of the two
+  // beside Reading's list, Contents stands at the far right, past the comments in the document's margin
   const [t, c] = [await nav.boundingBox(), await comments(page).boundingBox()]
   if (!t || !c) throw new Error('no boxes')
-  expect(c.width).toBeGreaterThan(t.width)
-  expect(Math.abs(t.x + t.width - c.x)).toBeLessThanOrEqual(1)
+  expect(t.x).toBeGreaterThanOrEqual(c.x + c.width - 1)
 
   // scrolling the document moves the mark
   await page.evaluate(
@@ -466,19 +466,34 @@ test('the contents of an HTML artifact follow the frame, and jump in it', async 
   await expect(current).toHaveText('Link report')
 })
 
-test('in a pane too narrow for three, the comments keep their pane and the contents fold into a bar', async ({
+test('in a pane under 900 px the passage carries its number, its card comes from below, and the contents fold into a bar', async ({
   page,
+  apiUrl,
 }) => {
   const { review } = seeded()
+  await annotations(apiUrl, review, [
+    ['Paragraph 1 on the options', 'Said in a narrow pane.', 'Weather rollout > Options'],
+  ])
   await page.setViewportSize({ width: 1500, height: 900 })
   await page.goto(`/artifacts/${review}`)
   const bar = page.getByRole('button', { name: /^Contents/ })
   await expect(bar).toBeVisible()
   await expect(bar).toHaveAttribute('aria-expanded', 'false')
-  await expect(comments(page)).toBeVisible()
-  const box = await comments(page).boundingBox()
-  expect(box?.width).toBeGreaterThanOrEqual(288)
-  expect(box?.width).toBeLessThanOrEqual(400)
+  // no margin: the number stands at the passage, and the card opens under it
+  const sheet = page.getByRole('dialog', { name: 'Comment', exact: true })
+  await expect(sheet).toBeHidden()
+  // numbers follow writing order, and this comment is the newest
+  const pins = page.getByRole('button', { name: /^Comment \d+$/ })
+  await expect(pins.first()).toBeVisible()
+  const newest = Math.max(...(await pins.allTextContents()).flatMap((text) => text.split(/\D+/).map(Number)))
+  await page.getByRole('button', { name: `Comment ${newest}`, exact: true }).click()
+  await expect(sheet).toContainText('Said in a narrow pane.')
+  await sheet.getByRole('button', { name: 'Close comment' }).click()
+  await expect(sheet).toBeHidden()
+  // the block above the document scrolls with it, so it never takes the document's room
+  await expect(
+    page.locator('[data-scroll-restoration-id="artifact-document"]').getByRole('complementary'),
+  ).toBeVisible()
   await bar.click()
   await contents(page).getByRole('button', { name: 'Proof', exact: true }).click()
   await expect(page.locator('h2#proof')).toBeInViewport()

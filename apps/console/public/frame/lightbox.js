@@ -276,8 +276,24 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
         y: x !== null && y !== null ? y : null,
         author: author === 'lead' ? 'lead' : 'owner',
         text: text.slice(0, 500),
+        n: Number.isInteger(item.n) ? item.n : null,
       },
     ]
+  }
+
+  /** How far down the document each comment's picture (and spot) is: the page sets its card beside it. */
+  let reportedPlaces = ''
+  function reportPlaces() {
+    const places = placed().flatMap((comment) => {
+      const box = comment.el.getBoundingClientRect()
+      return box.height === 0 || comment.el.checkVisibility?.() === false
+        ? []
+        : [{ id: comment.id, top: box.top + window.scrollY + (comment.y ?? 0) * box.height }]
+    })
+    const key = JSON.stringify(places)
+    if (key === reportedPlaces) return
+    reportedPlaces = key
+    post({ type: 'factory.places', of: 'picture', places })
   }
 
   const rectOf = (el) => {
@@ -305,7 +321,10 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
   let markerFrame = 0
   const schedule = () => {
     cancelAnimationFrame(markerFrame)
-    markerFrame = requestAnimationFrame(paintMarkers)
+    markerFrame = requestAnimationFrame(() => {
+      paintMarkers()
+      reportPlaces()
+    })
   }
 
   function paintMarkers() {
@@ -364,7 +383,9 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
       el.style.left = `${spec.left}px`
       const index = spec.index
       if (spec.kind === 'badge') {
-        el.textContent = String(spec.mine.length)
+        // the numbers their cards have; a comment with none yet (on its way) counts as one more
+        const numbers = spec.mine.flatMap((comment) => (comment.n === null ? [] : [comment.n]))
+        el.textContent = numbers.length === spec.mine.length ? numbers.join(' ') : String(spec.mine.length)
         el.setAttribute(
           'aria-label',
           `${spec.mine.length} comment${spec.mine.length === 1 ? '' : 's'} on picture ${index + 1}`,
@@ -448,6 +469,8 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
     if (data.type === 'factory.images' && Array.isArray(data.items)) {
       comments = data.items.slice(0, 500).flatMap(readComment)
       schedule()
+      // a picture that arrives late moves the ones under it
+      document.addEventListener('load', schedule, true)
       if (dialog?.open) renderExtras()
     }
     if (data.type === 'factory.image-focus') focusComment(data.id, data.open === true)
