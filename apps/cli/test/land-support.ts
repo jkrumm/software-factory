@@ -158,12 +158,27 @@ export const COVERED = '{"covered":true,"commits":[],"uncovered":[],"state":"cov
 /** A commit origin has not seen: the branch's content is not the one CI was green on, so the head is proven before the line. */
 export const notPushedYet = () => commitFile('more.txt', 'feat: more, not on origin yet')
 
+/**
+ * Git's detached background maintenance holds `objects/maintenance.lock` while it runs, and `copyRepos` copies the repo under it
+ * (Issue 10928). Off before the first commit or push, so no lock appears while the repos are made or copied.
+ */
+async function noBackground(repo: string): Promise<void> {
+  const settings: [string, string][] = [
+    ['gc.auto', '0'],
+    ['maintenance.auto', 'false'],
+    ['receive.autogc', 'false'],
+  ]
+  for (const [key, value] of settings) await git(repo, 'config', '--local', key, value)
+}
+
 /** The scratch repo of every test as it starts: a bare origin, the lead's clone on its branch, and another clone master moved from. */
 async function makeRepos(root: string): Promise<void> {
   const origin = join(root, 'origin.git')
   const work = join(root, 'work')
   await git(root, 'init', '--quiet', '--bare', '--initial-branch=master', origin)
+  await noBackground(origin)
   await git(root, 'clone', '--quiet', origin, work)
+  await noBackground(work)
   await git(work, 'checkout', '--quiet', '-B', 'master')
   await writeFile(join(work, 'project.yaml'), 'name: app\nship:\n  - { via: pr }\n')
   await writeFile(join(work, 'README.md'), 'app\n')
@@ -181,6 +196,7 @@ async function makeRepos(root: string): Promise<void> {
   // master moves after the branch was cut, so the land rebases
   const other = join(root, 'other')
   await git(root, 'clone', '--quiet', origin, other)
+  await noBackground(other)
   await writeFile(join(other, 'other.txt'), 'other\n')
   await git(other, 'add', '.')
   await git(other, 'commit', '--quiet', '-m', 'chore: someone else')
