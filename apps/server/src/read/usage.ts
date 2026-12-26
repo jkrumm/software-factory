@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { boundedRead } from './bounded.ts'
+import { reportCauseOnce } from './report-cause.ts'
 
 /**
  * What the usage schema (another component's, in this database) says an Issue's sessions used. A lead attempt's sessions
@@ -188,7 +189,8 @@ export async function loadUsage(
         .map((id): SessionRow => ({ id, claude: id.slice(UNLINKED.length), issue: null, sub: false }))
       return { sessions, unlinked, sums, shares: present.shares }
     })
-  } catch {
+  } catch (error) {
+    reportCauseOnce('usage.issues', error, { 'limit.ms': timeoutMs })
     return null
   }
   if (!found) return null
@@ -209,7 +211,8 @@ export async function loadUsage(
         )
         return new Map(rows.map((r) => [r.session, r.points]))
       })
-    } catch {
+    } catch (error) {
+      reportCauseOnce('usage.points', error, { 'limit.ms': timeoutMs })
       points = null
     }
   }
@@ -279,7 +282,8 @@ export async function loadRoleSpend(
         return { today: mine.reduce((n, s) => n + s.today, 0), week: mine.reduce((n, s) => n + s.week, 0) }
       })
     })
-  } catch {
+  } catch (error) {
+    reportCauseOnce('usage.role_spend', error, { 'limit.ms': input.timeoutMs ?? USAGE_TIMEOUT_MS })
     return null
   }
 }

@@ -4,7 +4,8 @@ import type { KpiPart } from '@software-factory/contract'
 import { boundedRead } from './bounded.ts'
 import { costOfIssueAttempts, type Fact, factsOf, seatGroups } from './kpis-seats.ts'
 import { MIN_SAMPLES, percentile } from './stats.ts'
-import { readAccount } from './throughput-account.ts'
+import { ciRunsByRepo, closedIssuesByRepo } from './ci-scorecard.ts'
+import { reportCauseOnce } from './report-cause.ts'
 import { USAGE_TIMEOUT_MS } from './usage.ts'
 
 interface Window {
@@ -135,37 +136,40 @@ async function costParts(sql: SQL, w: Window, input: { now: Date; usageTimeoutMs
 }
 
 /**
- * CI runs and failed runs per closed Issue, per repo, from the project scorecards of the throughput read (`readAccount`): the
- * window is counted from its own start, so no earlier window is read. Nothing when the CI ledger cannot be read.
+ * CI runs and failed runs per closed Issue, per repo, by the reads the project scorecards of the throughput account take
+ * theirs from. Nothing when the CI ledger cannot be read.
  */
 async function ciParts(sql: SQL, w: Window): Promise<KpiPart[]> {
   try {
-    const hours = (w.to.getTime() - w.from.getTime()) / 3_600_000
-    const { project } = await boundedRead(sql, CI_TIMEOUT_MS, (tx) =>
-      readAccount(tx, w.from, w.to, { hours, epoch: w.from }),
-    )
-    return project
-      .filter((row) => row.closedIssues > 0 && row.ci.runs > 0)
-      .toSorted((a, b) => b.ci.runs / b.closedIssues - a.ci.runs / a.closedIssues || a.repo.localeCompare(b.repo))
+    const rows = await boundedRead(sql, CI_TIMEOUT_MS, async (tx) => {
+      const closed = await closedIssuesByRepo(tx, w)
+      return [...(await ciRunsByRepo(tx, w)).values()].flatMap((ci) => {
+        const issues = closed.get(ci.repo) ?? 0
+        return issues > 0 && ci.runs > 0 ? [{ ...ci, issues }] : []
+      })
+    })
+    return rows
+      .toSorted((a, b) => b.runs / b.issues - a.runs / a.issues || a.repo.localeCompare(b.repo))
       .flatMap((row): KpiPart[] => [
         {
           key: `ci_runs:${row.repo}`,
           label: `CI runs per closed Issue: ${row.repo}`,
-          value: row.ci.runs / row.closedIssues,
+          value: row.runs / row.issues,
           unit: 'per_issue',
-          count: row.ci.runs,
-          n: row.closedIssues,
+          count: row.runs,
+          n: row.issues,
         },
         {
           key: `ci_failed:${row.repo}`,
           label: `Failed CI runs per closed Issue: ${row.repo}`,
-          value: row.ci.failedRuns / row.closedIssues,
+          value: row.failed_runs / row.issues,
           unit: 'per_issue',
-          count: row.ci.failedRuns,
-          n: row.closedIssues,
+          count: row.failed_runs,
+          n: row.issues,
         },
       ])
-  } catch {
+  } catch (error) {
+    reportCauseOnce('kpis.ci_parts', error, { 'limit.ms': CI_TIMEOUT_MS })
     return []
   }
 }

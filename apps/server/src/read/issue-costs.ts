@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { boundedRead } from './bounded.ts'
+import { reportCauseOnce } from './report-cause.ts'
 import { recordsOfSessions, spawnSessionIds, USAGE_TIMEOUT_MS } from './usage.ts'
 
 const Reported = z.array(z.object({ issue_id: z.string(), claude: z.string() }))
@@ -116,7 +117,8 @@ export function issueCosts(sql: SQL, timeoutMs = USAGE_TIMEOUT_MS): IssueCosts {
           await tx`SELECT to_regclass('usage.sessions') IS NOT NULL AND to_regclass('usage.records_unique') IS NOT NULL AS present`
         return z.object({ present: z.boolean() }).parse(row).present ? await fn(tx) : null
       })
-    } catch {
+    } catch (error) {
+      reportCauseOnce('issue.costs', error, { 'limit.ms': timeoutMs })
       return null
     }
   }

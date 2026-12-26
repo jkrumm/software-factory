@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { LeadSplit, ThroughputModel } from '@software-factory/contract'
 import { COUNTED_RUN, newestAttempt } from './ci-attempts.ts'
+import { ciRunsByRepo, closedIssuesByRepo } from './ci-scorecard.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 import { NO_MERGE_LOCK, readMergeLock } from './throughput-merge-lock.ts'
 import { NO_HEADS_OR_CHECKS, readHeadsAndChecks, type Window, windowsOf } from './throughput-heads.ts'
@@ -54,21 +55,9 @@ const PeakRow = z.object({
   at: z.coerce.date(),
 })
 const TierRow = z.object({ repo: z.string(), tier: z.string(), runs: num, p50: num, p90: num, total: num })
-const CiRow = z.object({
-  repo: z.string(),
-  runs: num,
-  minutes: num,
-  queue_minutes: num,
-  p50: nullNum,
-  p90: nullNum,
-  failed_runs: num,
-  failed_minutes: num,
-})
 const WaitRow = z.object({ wait_p50: nullNum, wait_p90: nullNum })
 const RunnerRow = WaitRow.extend({ repo: z.string(), stood_in: num, read: num, job_minutes: num })
 const SpanRow = z.object({ run: z.string(), s: z.coerce.date(), e: z.coerce.date() })
-const ClosedRow = z.object({ repo: z.string(), closed: num })
-
 const zeroSplit = (): LeadSplit => ({
   ownerSeconds: 0,
   stepSeconds: 0,
@@ -321,14 +310,9 @@ export async function readAccount(
 
   // closed Issues, one check and one head's CI, for the asked window and the ones before it
   const readWindow = async (window: Window) => {
-    const closedRows: unknown[] = await tx`
-      SELECT i.repo, count(DISTINCT e.issue_id) AS closed
-      FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
-      WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.at >= ${window.from} AND e.at < ${window.to}
-      GROUP BY i.repo`
     return {
       window,
-      closed: new Map(closedRows.map((raw) => ClosedRow.parse(raw)).map((r) => [r.repo, r.closed])),
+      closed: await closedIssuesByRepo(tx, window),
       spans: await readHeadsAndChecks(tx, window, { until: to, counted: COUNTED_RUN, floor: options.epoch }),
     }
   }
@@ -356,21 +340,7 @@ export async function readAccount(
       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS p50,
       percentile_cont(0.9) WITHIN GROUP (ORDER BY duration_ms)::float8 AS p90, sum(duration_ms)::float8 AS total
     FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to} GROUP BY 1, 2`
-  const ciRows: unknown[] = await tx`
-    WITH counted AS (
-      SELECT repo, conclusion, extract(epoch FROM finished_at - started_at) AS secs,
-        extract(epoch FROM started_at - queued_at) AS queue_secs, ${tx.unsafe(newestAttempt('ci_runs'))} AS newest
-      FROM factory.ci_runs
-      WHERE ${tx.unsafe(COUNTED_RUN)} AND finished_at >= ${from} AND finished_at < ${to})
-    -- a run counts once, as its newest attempt, for its number and duration; every failed attempt counts as a failure
-    SELECT repo, count(*) FILTER (WHERE newest) AS runs,
-      coalesce(sum(secs) FILTER (WHERE newest), 0)::float8 / 60 AS minutes,
-      coalesce(sum(queue_secs) FILTER (WHERE newest), 0)::float8 / 60 AS queue_minutes,
-      percentile_cont(0.5) WITHIN GROUP (ORDER BY secs / 60) FILTER (WHERE newest)::float8 AS p50,
-      percentile_cont(0.9) WITHIN GROUP (ORDER BY secs / 60) FILTER (WHERE newest)::float8 AS p90,
-      count(*) FILTER (WHERE conclusion <> 'success') AS failed_runs,
-      coalesce(sum(secs) FILTER (WHERE conclusion <> 'success'), 0)::float8 / 60 AS failed_minutes
-    FROM counted GROUP BY repo`
+  const ci = await ciRunsByRepo(tx, { from, to })
   // what the runs' jobs say: the stand-ins, the job minutes, and the longest wait of a hosted run (hosted only: a self-hosted
   // runner has no shared limit to wait for); every figure is over the runs whose jobs were read
   const runnerRows: unknown[] = await tx`
@@ -399,7 +369,6 @@ export async function readAccount(
   const { closed } = current
   const steps = new Map(stepRows.map((raw) => ProjectStepRow.parse(raw)).map((r) => [r.repo, r]))
   const peaks = new Map(peakRows.map((raw) => PeakRow.parse(raw)).map((r) => [r.repo, r]))
-  const ci = new Map(ciRows.map((raw) => CiRow.parse(raw)).map((r) => [r.repo, r]))
   const runnerOf = new Map(runnerRows.map((raw) => RunnerRow.parse(raw)).map((r) => [r.repo, r]))
   const tiers = new Map<string, z.infer<typeof TierRow>[]>()
   for (const raw of tierRows) {

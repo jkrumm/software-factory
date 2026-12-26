@@ -44,6 +44,32 @@ export async function queuedHours(sql: SQL, w: QueueSpan): Promise<QueuedHours[]
   })
 }
 
+export interface QueuedDayHours {
+  kind: string
+  /** the UTC date, `YYYY-MM-DD` */
+  day: string
+  hours: number
+}
+
+const DayRow = z.object({ kind: z.string(), day: z.string(), hours: z.coerce.number() })
+
+/** `queuedHours` split at UTC midnight and summed per reason and day, clipped to the window the same way. */
+export async function queuedHoursByDay(sql: SQL, w: QueueSpan): Promise<QueuedDayHours[]> {
+  const rows: unknown[] = await sql`
+    SELECT q.kind, to_char(d.day, 'YYYY-MM-DD') AS day,
+      sum(extract(epoch FROM
+        least(q.to_at, ${w.to}::timestamptz, (d.day + interval '1 day') AT TIME ZONE 'UTC')
+        - greatest(q.from_at, ${w.from}::timestamptz, d.day AT TIME ZONE 'UTC')))::float8 / 3600 AS hours
+    FROM factory.queue_intervals q
+    CROSS JOIN LATERAL generate_series(
+      date_trunc('day', greatest(q.from_at, ${w.from}::timestamptz) AT TIME ZONE 'UTC'),
+      date_trunc('day', least(q.to_at, ${w.to}::timestamptz) AT TIME ZONE 'UTC'),
+      interval '1 day') AS d(day)
+    WHERE q.from_at < ${w.to}::timestamptz AND coalesce(q.to_at, ${w.to}::timestamptz) > ${w.from}::timestamptz
+    GROUP BY 1, 2`
+  return rows.map((raw) => DayRow.parse(raw))
+}
+
 /**
  * Whether queued time is a wait: an Issue held for its filed date (`issue new --not-before`, kind `date`) is queued for as
  * long as its filer asked, one held by a gate (kind `gate`: a date or a pull request outside the chain) waits for the

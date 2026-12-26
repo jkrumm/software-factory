@@ -34,6 +34,7 @@ import type { SeatTable } from './seats.ts'
 import { isProductEntry, type ProductProject, type Products, productOfStored, productsOf } from './products.ts'
 import { type OwnerGateWait, plural, productRootsOf, SWITCHES } from './roadmap-roots.ts'
 import { readShipSplit } from './ship-split.ts'
+import { reportCauseOnce } from './report-cause.ts'
 
 /**
  * The roadmap (`GET /v1/roadmap`): one row per product with the strip of its plan rows, its horizon (`horizon.ts`), its
@@ -602,7 +603,10 @@ export async function readRoadmap(
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
   const chain = options.chain ?? (await readChain(sql, now, { queue: options.queue ?? undefined }))
   const [plans, issues, drains, gates, split, horizonRead, agentPauses] = await Promise.all([
-    options.plans().catch(() => []),
+    options.plans().catch((error: unknown) => {
+      reportCauseOnce('roadmap.plans', error)
+      return []
+    }),
     readOpenIssueRows(sql),
     readDrains(sql, now),
     readOwnerGates(sql),

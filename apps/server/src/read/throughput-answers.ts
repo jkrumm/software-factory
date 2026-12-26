@@ -8,9 +8,9 @@ import {
 } from '@software-factory/contract'
 import { OWNED_ELSEWHERE_KINDS } from '../kernel/throughput-limits.ts'
 import type { QueueReasons } from './flow.ts'
+import { type QueuedDayHours, type QueuedHours, queuedHours, queuedHoursByDay } from './queue-time.ts'
 
-const HOUR_MS = 3_600_000
-const DAY_MS = 24 * HOUR_MS
+const DAY_MS = 24 * 3_600_000
 
 const round = (value: number, decimals = 1) => Math.round(value * 10 ** decimals) / 10 ** decimals
 const gib = (mib: number): string => `${round(mib / 1024)} GiB`
@@ -37,34 +37,22 @@ function utcDays(from: Date, to: Date): string[] {
   return days
 }
 
-interface Interval {
-  kind: string
-  issue: string
-  from: Date
-  to: Date | null
-}
-
-/** The hours queued per reason (and the Issues that waited), and the binding reason's hours per UTC day, clipped to `[from, to)`. */
-function queueHours(
-  intervals: readonly Interval[],
+/** The hours queued per reason (and the Issues that waited), and the binding reason's hours per UTC day. */
+function queueByReason(
+  queued: readonly QueuedHours[],
+  days: readonly QueuedDayHours[],
   window: { from: Date; to: Date },
 ): {
   byReason: ThroughputAnswers['queue']['byReason']
   perDay: (kind: string) => ThroughputAnswers['queue']['perDay']
 } {
-  const clipped = (iv: Interval, start: number, end: number): number => {
-    const a = Math.max(iv.from.getTime(), start, window.from.getTime())
-    const b = Math.min((iv.to ?? window.to).getTime(), end, window.to.getTime())
-    return Math.max(0, b - a) / HOUR_MS
-  }
   const total = new Map<string, { hours: number; issues: Set<string> }>()
-  for (const iv of intervals) {
-    const kind = reasonOf(iv.kind)
-    const hours = clipped(iv, -Infinity, Infinity)
-    if (hours <= 0) continue
+  for (const span of queued) {
+    if (span.hours <= 0) continue
+    const kind = reasonOf(span.kind)
     const row = total.get(kind) ?? { hours: 0, issues: new Set<string>() }
-    row.hours += hours
-    row.issues.add(iv.issue)
+    row.hours += span.hours
+    row.issues.add(span.issue)
     total.set(kind, row)
   }
   const byReason = [...total]
@@ -72,10 +60,9 @@ function queueHours(
     .toSorted((a, b) => b.hours - a.hours || a.kind.localeCompare(b.kind))
   const perDay = (kind: string) =>
     utcDays(window.from, window.to).map((day) => {
-      const start = Date.parse(`${day}T00:00:00Z`)
-      const hours = intervals
-        .filter((iv) => reasonOf(iv.kind) === kind)
-        .reduce((sum, iv) => sum + clipped(iv, start, start + DAY_MS), 0)
+      const hours = days
+        .filter((d) => d.day === day && reasonOf(d.kind) === kind)
+        .reduce((sum, d) => sum + d.hours, 0)
       return { day, hours: round(hours, 2) }
     })
   return { byReason, perDay }
@@ -100,7 +87,8 @@ export interface AnswerFacts {
   tenant: { budgetMib: number; footprintMib: number; over: boolean }
   /** the tenant class's mean MiB per UTC day (complete hours only) */
   tenantDays: { day: string; mib: number }[]
-  intervals: readonly Interval[]
+  queued: readonly QueuedHours[]
+  queuedDays: readonly QueuedDayHours[]
   findings: Findings
   queue: QueueReasons | null
 }
@@ -152,8 +140,10 @@ export function answersOf(facts: AnswerFacts): ThroughputAnswers {
     waitingText: waiting?.message ?? null,
   })
 
-  const { byReason, perDay } = queueHours(
-    facts.intervals.filter((iv) => !(OWNED_ELSEWHERE_KINDS as readonly string[]).includes(iv.kind)),
+  const counted = (row: { kind: string }) => !(OWNED_ELSEWHERE_KINDS as readonly string[]).includes(row.kind)
+  const { byReason, perDay } = queueByReason(
+    facts.queued.filter(counted),
+    facts.queuedDays.filter(counted),
     facts.window,
   )
   const top = byReason[0] ?? null
@@ -230,27 +220,18 @@ const Newest = z.object({
   swap: z.coerce.number().nullable(),
   memory: z.coerce.number().nullable(),
 })
-const IntervalRow = z.object({
-  kind: z.string(),
-  issue_id: z.string(),
-  from_at: z.coerce.date(),
-  to_at: z.coerce.date().nullable(),
-})
 const DayRow = z.object({ day: z.string(), hours: z.coerce.number(), mib_minutes: z.coerce.number() })
 
-/** What the answers read besides the model's own figures: the newest host minute, the queue intervals and the tenant class per day. */
+/** What the answers read besides the model's own figures: the newest host minute, the queue time and the tenant class per day. */
 export async function readAnswerFacts(
   tx: SQL,
   window: { from: Date; to: Date },
-): Promise<Pick<AnswerFacts, 'newest' | 'intervals' | 'tenantDays'>> {
+): Promise<Pick<AnswerFacts, 'newest' | 'queued' | 'queuedDays' | 'tenantDays'>> {
   const { from, to } = window
   const [newestRow] = await tx`
     SELECT pressure_level AS level, factory.share_pct(swap_used_bytes, ram_bytes) AS swap,
       factory.share_pct(memory_used_bytes, ram_bytes) AS memory
     FROM factory.host_samples WHERE at >= ${from} AND at < ${to} ORDER BY at DESC LIMIT 1`
-  const intervalRows: unknown[] = await tx`
-    SELECT kind, issue_id, from_at, to_at FROM factory.queue_intervals
-    WHERE from_at < ${to} AND coalesce(to_at, ${to}) > ${from} ORDER BY from_at LIMIT 20000`
   const dayRows: unknown[] = await tx`
     SELECT to_char(hour AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(DISTINCT hour) AS hours,
       coalesce(sum(mib_minutes) FILTER (WHERE class = 'tenant'), 0)::float8 AS mib_minutes
@@ -258,9 +239,8 @@ export async function readAnswerFacts(
   const newest = newestRow ? Newest.parse(newestRow) : null
   return {
     newest: newest && { level: newest.level, swapUsedPct: newest.swap, memoryUsedPct: newest.memory },
-    intervals: intervalRows
-      .map((raw) => IntervalRow.parse(raw))
-      .map((r) => ({ kind: r.kind, issue: r.issue_id, from: r.from_at, to: r.to_at })),
+    queued: await queuedHours(tx, window),
+    queuedDays: await queuedHoursByDay(tx, window),
     tenantDays: dayRows
       .map((raw) => DayRow.parse(raw))
       .map((r) => ({ day: r.day, mib: r.hours === 0 ? 0 : Math.round(r.mib_minutes / (r.hours * 60)) })),
