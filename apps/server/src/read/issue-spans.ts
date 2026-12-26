@@ -476,7 +476,7 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
       cause: 'ci',
       window: false,
       step: false,
-      red: run.conclusion === 'failure',
+      red: conclusionVerdict(run.conclusion) === 'red',
     })),
     ...rows.windows.flatMap((window): LostRun[] =>
       window.acquired_at && window.exit_code !== null
