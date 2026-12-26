@@ -14,6 +14,7 @@ import {
 import { letterPageKey, redact } from '../domains/checkpoints/page.ts'
 import { OWNER_DAY_HOUR } from '../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import type { CheckpointDeps } from './checkpoints.ts'
 import { awayParked, awayRecord } from './checkpoints-away.ts'
 
@@ -55,7 +56,15 @@ export const awayDrains = (pauses: readonly QueuePause[]): LetterDrain[] =>
     .filter((pause) => pause.reason?.startsWith(AWAY_REASON_PREFIX) === true)
     .map((pause) => ({ project: pause.project ?? 'the whole queue', reason: pause.reason }))
 
-const settled = async <T>(read: Promise<T>, fallback: T): Promise<T> => read.catch(() => fallback)
+/** A read of the letter's that fails says so in its section (`unread`) and in the log; the letter still goes. */
+const settled = async <T, U>(what: string, read: () => Promise<T>, unread: U): Promise<T | U> => {
+  try {
+    return await read()
+  } catch (cause) {
+    reportLine('warn', `away letter: ${what} could not be read: ${String(cause)}`, 'away_letter.read_failed')
+    return unread
+  }
+}
 
 /** The facts of the letter at `now`: the park query, and the reads of `deps.letter`, each read once, side by side. */
 async function awayLetterFacts(deps: AwayLetterDeps, now: Date): Promise<Result<AwayLetterFacts, PortError>> {
@@ -64,11 +73,11 @@ async function awayLetterFacts(deps: AwayLetterDeps, now: Date): Promise<Result<
   const { letter } = deps
   const since = new Date(now.getTime() - LETTER_SINCE_MS)
   const [shipped, logins, incidents, credit, drains] = await Promise.all([
-    settled(letter.shipped(now), null),
-    settled(letter.logins(now), []),
-    settled(letter.incidents({ since, now }), []),
-    settled(letter.credit(now), null),
-    settled(letter.drains(now), []),
+    settled('shipped', () => letter.shipped(now), null),
+    settled('logins', () => letter.logins(now), null),
+    settled('incidents', () => letter.incidents({ since, now }), null),
+    settled('credit', () => letter.credit(now), 'unread' as const),
+    settled('drains', () => letter.drains(now), null),
   ])
   const waiting: LetterParked[] = [
     ...parked.value.decisions.map((d) => ({ class: 'Decision' as const, issue: d.issue, ageMinutes: d.ageMinutes })),
@@ -83,9 +92,6 @@ async function awayLetterFacts(deps: AwayLetterDeps, now: Date): Promise<Result<
     now,
     shipped,
     parked: [...waiting, ...hands.map((e) => ({ class: 'Errand' as const, issue: e.issue, ageMinutes: e.ageMinutes }))],
-    defaults: parked.value.defaultsTaken
-      .filter((d) => d.ageMinutes * 60_000 < LETTER_SINCE_MS)
-      .map((d) => ({ issue: d.issue, decision: d.decision, answer: d.answer, ageMinutes: d.ageMinutes })),
     errands: hands,
     logins,
     incidents,

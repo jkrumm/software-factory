@@ -30,10 +30,11 @@ export async function readLetterShipped(
   return { last24h: days[0] ?? 0, medianDay: median(days), ready, queued: ready + held }
 }
 
-/** Every login the accounts' health rows say ends, once per account, the earliest end of it. */
+/** Every login the accounts' health rows say ends, once per account, the earliest end of it. Throws with no health rows. */
 export const loginEnds = (view: AccountsView): LetterLogin[] => {
   const ends = new Map<string, Date>()
-  for (const row of view.health?.rows ?? []) {
+  if (!view.health) throw new Error('the accounts have no login health yet')
+  for (const row of view.health.rows) {
     if (row.check !== 'login' || row.ends_at === undefined) continue
     const endsAt = new Date(row.ends_at)
     const known = ends.get(row.id)

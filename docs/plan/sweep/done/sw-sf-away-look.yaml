@@ -3,6 +3,8 @@ kind: chore
 prio: 0
 after:
   - sw-sf-signed-errands
+issue: 11049
+outcome: done
 facts:
   why: |-
     Questions of class "look" are refused since the class was retired. The away mode still has a timed answer for them, a section in the daily letter and tests that make such a question with an SQL update. About 200 lines.

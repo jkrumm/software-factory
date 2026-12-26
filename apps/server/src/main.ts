@@ -496,7 +496,7 @@ async function serve(booted: Booted): Promise<void> {
     // any other MacBook command that needs no human is the lead's own, over this alias
     macbookSsh: loopSettings.askHumanHost,
     recheckAfterMs: loopSettings.recheckAfterMs,
-    // the owner's away record: no page but an incident's, look defaults after a day, signed Errands run
+    // the owner's away record: no page but an incident's, signed Errands run
     awayRead: () => postgresCapacityStore(sql).away(),
     // the one text while he is away (`app/away-letter.ts`): each figure is a read the factory has, cut to the letter's line
     letter: {
@@ -507,12 +507,14 @@ async function serve(booted: Booted): Promise<void> {
         }),
       logins: async () => {
         const view = await planning.capacity.accounts()
-        return view.ok ? loginEnds(view.value) : []
+        if (!view.ok) throw new Error(view.error.detail)
+        return loginEnds(view.value)
       },
       incidents: (input: { since: Date; now: Date }) => readLetterIncidents(sql, input),
       credit: async () => {
         const read = await planning.capacity.away({ log: false })
-        return read.ok ? letterCredit(read.value.credit) : null
+        if (!read.ok) throw new Error(read.error.detail)
+        return letterCredit(read.value.credit)
       },
       drains: async (now: Date) => awayDrains(await readQueuePauses(sql, now)),
     },

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { PageList } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
@@ -36,7 +36,6 @@ const facts = (patch: Partial<AwayLetterFacts> = {}): AwayLetterFacts => ({
   now: at('2026-12-10T07:30:00Z'),
   shipped: { last24h: 4, medianDay: 3, ready: 2, queued: 5 },
   parked: [],
-  defaults: [],
   errands: [],
   logins: [],
   incidents: [],
@@ -61,7 +60,6 @@ describe('the letter text', () => {
     const text = awayLetterOf(
       facts({
         parked,
-        defaults: [{ issue: 9, decision: 'decision_9', answer: 'compact', ageMinutes: 120 }],
         errands: [{ issue: 3, summary: 'Release it', ageMinutes: 90 }],
         logins: [
           { id: 'acct-late', endsAt: at('2027-01-30T00:00:00Z') },
@@ -79,7 +77,6 @@ describe('the letter text', () => {
     expect(text.split('\n')).toEqual([
       'Shipped 4 in 24 h, median day 3; 2 ready, 5 queued',
       'Parked since yesterday: 0 Decisions, 2 gates, 1 Errand; oldest: Issue 1 Decision 3 d, Issue 2 gate 5 h, Issue 3 Errand 1 h',
-      'Default taken: Issue 9, 2 h ago. Change: factory decision change decision_9 "<option>". Holds "compact"',
       'Errands for your hands: Issue 3 (1 h): Release it',
       'Logins ending within 14 days: acct-gone expired, acct-soon in 6 d',
       'Incident: Issue 77 (example), closed healed',
@@ -88,17 +85,10 @@ describe('the letter text', () => {
     ])
   })
 
-  test('is never more than ten lines of 160 characters', () => {
-    const defaults = Array.from({ length: 8 }, (_, n) => ({
-      issue: n + 1,
-      decision: `decision_${n + 1}`,
-      answer: 'x'.repeat(300),
-      ageMinutes: 5,
-    }))
+  test('is at most nine lines of 160 characters with every section full', () => {
     const incidents = Array.from({ length: 6 }, (_, n) => ({ issue: 100 + n, repo: 'r', ended: 'still open' }))
     const text = awayLetterOf(
       facts({
-        defaults,
         incidents,
         parked: [{ class: 'Decision', issue: 1, ageMinutes: 10 }],
         errands: [{ issue: 1, summary: 'y'.repeat(300), ageMinutes: 5 }],
@@ -108,9 +98,9 @@ describe('the letter text', () => {
       }),
     )
     const lines = text.split('\n')
-    expect(lines).toHaveLength(10)
+    expect(lines).toHaveLength(9)
     expect(lines.every((line) => line.length <= 160)).toBe(true)
-    expect(lines.at(-1)).toMatch(/^\+\d+ more lines/)
+    expect(text).not.toContain('more lines')
   })
 })
 
@@ -131,7 +121,8 @@ let deps: CheckpointLoopDeps & PageDeps & AwayLetterDeps
 let record: Away | null
 let sent: { key: string; kind: string; body: string; title: string }[]
 let failSends: number
-let seed: Required<Pick<AwayLetterFacts, 'shipped' | 'logins' | 'incidents' | 'credit' | 'drains'>>
+type Read = 'logins' | 'incidents' | 'credit' | 'drains'
+let seed: Pick<AwayLetterFacts, 'shipped'> & { [K in Read]: Awaited<ReturnType<AwayLetterSources[K]>> }
 
 const awayFrom = (from: Date, days: number, patch: Partial<Away> = {}): Away => ({
   from,
@@ -232,7 +223,7 @@ async function workingIssue(): Promise<IssueId> {
 }
 
 const FORM = {
-  class: 'look',
+  class: 'spend',
   whyYours: 'What he sees on the page is his taste.',
   question: 'Which header does the page get?',
   recommendation: 'compact',
@@ -244,20 +235,9 @@ const FORM = {
   noAnswer: { consequence: 'The lead keeps the old header.' },
 }
 
-const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
-  // a look can no longer be asked: seed one as a spend Decision, then store it as the look an earlier lead raised
-  const { class: wanted = 'look', ...rest } = patch
-  const asked = value(
-    await askDecision(deps, {
-      issueId,
-      attempt: 1,
-      hold: 'held',
-      form: { ...FORM, ...rest, class: wanted === 'look' ? 'spend' : wanted },
-    }),
-  )
+const ask = async (issueId: IssueId) => {
+  const asked = value(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: FORM }))
   if (asked.decision === null) throw new Error(`expected a Decision, got: ${asked.say}`)
-  if (wanted === 'look') await db.sql`UPDATE factory.decisions SET class = 'look' WHERE id = ${asked.decision.id}`
-  return asked.decision
 }
 
 const letterPages = async () =>
@@ -268,13 +248,11 @@ const letterPages = async () =>
     sent_at: Date | null
   }[]
 
-/** What waits on the morning of 10 December: a look Decision he did not answer for a day, a spend Decision and an Errand. */
+/** What waits on the morning of 10 December: a Decision and an Errand. */
 async function seedWaits() {
-  const look = await workingIssue()
-  const lookDecision = await ask(look)
   clock.set(at('2026-12-10T04:00:00Z'))
   const spend = await workingIssue()
-  await ask(spend, { class: 'spend' })
+  await ask(spend)
   clock.set(at('2026-12-10T05:00:00Z'))
   const errand = await workingIssue()
   value(
@@ -290,12 +268,7 @@ async function seedWaits() {
     }),
   )
   value(await runCheckpointPass(deps))
-  return {
-    look: issueNumber(look),
-    lookDecision: lookDecision.id,
-    spend: issueNumber(spend),
-    errand: issueNumber(errand),
-  }
+  return { spend: issueNumber(spend), errand: issueNumber(errand) }
 }
 
 describe('the letter through the page queue', () => {
@@ -315,7 +288,6 @@ describe('the letter through the page queue', () => {
     expect(sent[0]?.body.split('\n')).toEqual([
       'Shipped 4 in 24 h, median day 3; 2 ready, 5 queued',
       `Parked since yesterday: 1 Decision, 0 gates, 1 Errand; oldest: Issue ${issues.spend} Decision 3 h, Issue ${issues.errand} Errand 2 h`,
-      `Default taken: Issue ${issues.look}, 1 h ago. Change: factory decision change ${issues.lookDecision} "<option>". Holds "compact"`,
       `Errands for your hands: Issue ${issues.errand} (2 h): Release it`,
       'Logins ending within 14 days: acct-a in 6 d',
       'Incident: Issue 77 (example), closed healed',
@@ -328,7 +300,7 @@ describe('the letter through the page queue', () => {
     value(await runCheckpointPass(deps))
     expect(sent).toHaveLength(1)
 
-    // the second morning: the default is a day old, nothing else changed; empty seeded sections are left out
+    // the second morning: empty seeded sections are left out
     seed = {
       ...seed,
       logins: [],
@@ -358,6 +330,33 @@ describe('the letter through the page queue', () => {
       'page:letter:2026-12-12',
     ])
     expect((await letterPages()).every((page) => page.issue_id === null && page.sent_at !== null)).toBe(true)
+  })
+
+  test('a failing incidents read says so in one line of the letter and one of the log', async () => {
+    clock.set(at('2026-12-10T07:30:00Z'))
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const incidents = () => Promise.reject(new Error('the incidents table is gone'))
+      const read = value(await readAwayLetter({ ...deps, letter: { ...sources, incidents } }, { date: undefined }))
+      expect(read?.text.split('\n').filter((line) => line.startsWith('Incident'))).toEqual([
+        'Incidents: could not be read',
+      ])
+      expect(warn.mock.calls.map(([line]) => String(line))).toEqual([
+        'away letter: incidents could not be read: Error: the incidents table is gone',
+      ])
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  test('every read that fails is named, and no cap stays no line', () => {
+    const lines = awayLetterOf(facts({ logins: null, incidents: null, credit: 'unread', drains: null })).split('\n')
+    expect(lines.slice(1)).toEqual([
+      'Logins: could not be read',
+      'Incidents: could not be read',
+      'Credit: could not be read',
+      'Drains held: could not be read',
+    ])
   })
 
   test('with reach none sends nothing and plans nothing', async () => {

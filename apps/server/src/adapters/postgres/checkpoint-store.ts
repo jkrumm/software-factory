@@ -564,11 +564,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (${filter.status ?? null}::text IS NULL
                OR (${filter.status ?? null} = 'answered' AND answered_at IS NOT NULL)
                OR (${filter.status ?? null} = 'withdrawn' AND withdrawn_at IS NOT NULL)
-               OR (${filter.status ?? null} = 'open' AND answered_at IS NULL AND withdrawn_at IS NULL))
-          AND (${filter.defaultsSince?.at ?? null}::timestamptz IS NULL
-               OR (settled_by = 'default' AND answered_at >= ${filter.defaultsSince?.at ?? null}
-                   AND starts_with(source, ${filter.defaultsSince?.sourcePrefix ?? ''})))
-        ORDER BY asked_at DESC, id DESC LIMIT ${filter.limit}`
+               OR (${filter.status ?? null} = 'open' AND answered_at IS NULL AND withdrawn_at IS NULL))        ORDER BY asked_at DESC, id DESC LIMIT ${filter.limit}`
       return decisionsOf(rows)
     },
 

@@ -32,7 +32,7 @@ const BODIES: Bodies = {
     },
   },
   '/v1/errands': { errands: [{ id: 'errand_a', need: 'hands', raisedAt: '2026-12-01T00:00:00Z' }] },
-  '/v1/decisions': { decisions: [{ id: 'decision_a', class: 'look' }] },
+  '/v1/decisions': { decisions: [] },
   '/v1/needs': { items: [{ kind: 'review', id: 'artifact_a', summary: 'A concept waits for your verdict.' }] },
   '/queue': {
     switches: { queue: null, projects: { weatherorb: { state: 'drain', reason: 'retired', lapsed: false } } },
@@ -135,6 +135,24 @@ describe('factory away check', () => {
     })
   })
 
+  describe('an ended absence', () => {
+    const later = new Date('2027-02-01T00:00:00Z')
+    test('is not used without dates: the lines judge against now', async () => {
+      for (const record of [
+        awayRecord({ endedAt: NOW.toISOString() }),
+        awayRecord({ from: '2026-11-01T00:00:00Z', until: '2026-11-20T00:00:00Z' }),
+      ]) {
+        const base = context({ bodies: { '/v1/away': { state: 'ended', record } } })
+        // the drill's last green is fresh for the record's from, not for a leave of now
+        const [drill] = await checkAway({ ...base, now: later, leave: undefined, until: undefined }, ['drill'])
+        expect(drill?.state).toBe('needed')
+        const [set] = await checkAway({ ...base, now: later, leave: undefined, until: undefined }, ['switch'])
+        expect(set).toMatchObject({ state: 'needed', why: 'the away record is ended' })
+        expect(set?.command).toContain(`--from ${later.toISOString()}`)
+      }
+    })
+  })
+
   describe('signed', () => {
     const errand = (need: string, raisedAt: string) => ({ errands: [{ id: 'errand_x', need, raisedAt }] })
     test('needed for a secret Errand older than 24 hours', async () => {
@@ -150,7 +168,7 @@ describe('factory away check', () => {
   })
 
   describe('gates', () => {
-    test('needed for an open Decision that is not a look', async () => {
+    test('needed for an open Decision', async () => {
       const result = await one('gates', {
         bodies: { '/v1/decisions': { decisions: [{ id: 'decision_s', class: 'security' }] } },
       })

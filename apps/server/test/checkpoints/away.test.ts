@@ -18,7 +18,6 @@ import { type PageDeps, runCheckpointPass, sendDuePages } from '../../src/app/ch
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import type { Away } from '../../src/domains/capacity/away.ts'
-import { awayLookDue, type DecisionForm } from '../../src/domains/checkpoints/decision.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { type FixedClock, fixedClock } from '../../src/kernel/clock.ts'
 import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
@@ -26,8 +25,8 @@ import { key } from '../../src/kernel/keys.ts'
 import { ok, type Result } from '../../src/kernel/result.ts'
 
 /**
- * The owner's away record acting on the checkpoints (plan row pg-away-park): pages held and cancelled, look Decisions
- * taking their recommendation after a day, signed Errands run, the rest parked and listed. Real Postgres, the test clock.
+ * The owner's away record acting on the checkpoints (plan row pg-away-park): pages held and cancelled, Decisions left
+ * open for him, signed Errands run, the rest parked and listed. Real Postgres, the test clock.
  */
 let db: TestCluster
 let blobDir: string
@@ -138,7 +137,7 @@ async function workingIssue(extra: { kind?: 'incident' } = {}): Promise<IssueId>
 }
 
 const FORM = {
-  class: 'look',
+  class: 'spend',
   whyYours: 'What he sees on the page is his taste.',
   question: 'Which header does the page get?',
   recommendation: 'compact',
@@ -151,22 +150,11 @@ const FORM = {
 }
 
 const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
-  // a look can no longer be asked: seed one as a spend Decision, then store it as the look an earlier lead raised
-  const { class: wanted = 'look', ...rest } = patch
-  const asked = value(
-    await askDecision(deps, {
-      issueId,
-      attempt: 1,
-      hold: 'held',
-      form: { ...FORM, ...rest, class: wanted === 'look' ? 'spend' : wanted },
-    }),
-  )
+  const asked = value(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { ...FORM, ...patch } }))
   if (asked.decision === null) throw new Error(`expected a Decision, got: ${asked.say}`)
-  if (wanted === 'look') await db.sql`UPDATE factory.decisions SET class = 'look' WHERE id = ${asked.decision.id}`
   return asked.decision
 }
 
-const decisionRow = async (id: string) => (await db.sql`SELECT * FROM factory.decisions WHERE id = ${id}`)[0]
 const errandRow = async (id: string) => (await db.sql`SELECT * FROM factory.errands WHERE id = ${id}`)[0]
 type PageRow = { key: string; sent_at: Date | null; cancelled_at: Date | null }
 const pageRows = async (): Promise<PageRow[]> => {
@@ -174,48 +162,8 @@ const pageRows = async (): Promise<PageRow[]> => {
   return rows
 }
 
-describe('a look Decision while he is away', () => {
-  test('takes the recommendation at 24 hours and not at 23', async () => {
-    const issueId = await workingIssue()
-    const decision = await ask(issueId)
-    clock.advance(23 * HOUR)
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open', settledBy: null })
-    clock.advance(HOUR)
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'answered', settledBy: 'default' })
-    expect(await decisionRow(decision.id)).toMatchObject({
-      answer: 'compact',
-      settled_by: 'default',
-      source: 'away: no answer within 24 hours, the recommendation taken',
-    })
-    const [note] = await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'noted'`
-    expect(JSON.stringify(note?.payload)).toContain('factory decision change decision_1')
-    // the answer's page is cancelled with it, and nothing is paged
-    expect(value(await sendDuePages(deps)).sent).toEqual([])
-  })
-
-  test('is left alone with no record, with an ended one, and when its recommendation is not reversible', async () => {
-    const issueId = await workingIssue()
-    const decision = await ask(issueId)
-    record = null
-    clock.advance(25 * HOUR)
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open' })
-    record = awayFrom(new Date(NOON.getTime() - HOUR), 1)
-    expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open' })
-
-    const second = await workingIssue()
-    const irreversible = await ask(second, {
-      recommendation: 'wide',
-      options: [
-        { label: 'compact', leadsTo: 'one line header', reversible: true, cost: 'a day' },
-        { label: 'wide', leadsTo: 'two line header', reversible: false, cost: 'gone for good' },
-      ],
-    })
-    record = awayFrom(new Date(NOON.getTime() - HOUR), 14)
-    clock.advance(DAY)
-    expect(value(await tryAnswer(deps, irreversible.id))).toMatchObject({ status: 'open' })
-  })
-
-  test('is never taken for a class that parks: spend, direction, irreversible, people, security', async () => {
+describe('a Decision while he is away', () => {
+  test('stays open for every class he is asked: spend, direction, irreversible, people, security', async () => {
     const decisions = []
     for (const decisionClass of ['spend', 'direction', 'irreversible', 'people', 'security']) {
       decisions.push(await ask(await workingIssue(), { class: decisionClass }))
@@ -225,20 +173,6 @@ describe('a look Decision while he is away', () => {
       expect(value(await tryAnswer(deps, decision.id))).toMatchObject({ status: 'open', settledBy: null })
     }
     expect(value(await tryAnswerOpen(deps)).every((outcome) => outcome.status === 'open')).toBe(true)
-  })
-
-  test('awayLookDue reads the form alone', () => {
-    const form = {
-      ...FORM,
-      exhibit: null,
-      artifact: null,
-      noAnswer: { ...FORM.noAnswer, default: null, waitMinutes: null },
-    }
-    const at = (hours: number) => new Date(NOON.getTime() + hours * HOUR)
-    expect(awayLookDue(form as unknown as DecisionForm, at(0), at(24))).toBe('compact')
-    expect(awayLookDue(form as unknown as DecisionForm, at(0), at(23))).toBeNull()
-    const own = { ...form, noAnswer: { ...form.noAnswer, default: 'wide', waitMinutes: 60 } }
-    expect(awayLookDue(own as unknown as DecisionForm, at(0), at(48))).toBeNull()
   })
 })
 
@@ -451,9 +385,8 @@ describe('pages while he is away', () => {
 })
 
 describe('what parks', () => {
-  test('is listed with its age, and so are the defaults taken', async () => {
+  test('is listed with its age', async () => {
     const parked = await ask(await workingIssue(), { class: 'spend' })
-    const look = await ask(await workingIssue(), { question: 'Which button style does the page get?' })
     const errandIssue = await workingIssue()
     const errand = value(
       await raiseErrand(deps, {
@@ -469,7 +402,5 @@ describe('what parks', () => {
     const listed = value(await awayParked(deps))
     expect(listed.decisions.map((d) => [d.decision, d.class, d.ageMinutes])).toEqual([[parked.id, 'spend', 25 * 60]])
     expect(listed.errands.map((e) => [e.errand, e.signed, e.need])).toEqual([[errand.id, false, 'approval']])
-    expect(listed.defaultsTaken.map((d) => [d.decision, d.answer])).toEqual([[look.id, 'compact']])
-    expect(listed.defaultsTaken[0]?.ageMinutes).toBe(0)
   })
 })

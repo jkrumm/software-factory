@@ -179,7 +179,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'away check <logins|signed|gates|drains|supply|switch|drill|all> [--leave <date>] [--until <date>]',
-    'the seven departure lines as read-only checks, one line each: "<line>: needed|done, why, run: the command"; exit 0 while needed, 1 when done (the errand --check convention), 2 when a read fails; the dates are the flags, else the away record, else now and 14 days after it',
+    'the seven departure lines as read-only checks, one line each: "<line>: needed|done, why, run: the command"; exit 0 while needed, 1 when done (the errand --check convention), 2 when a read fails; the dates are the flags, else the away record unless that absence has ended, else now and 14 days after it',
   ],
   [
     'mark doctor [--repo <name>] [--format json|plain]',
