@@ -11,6 +11,7 @@ import { Notices } from '@/components/notices'
 import { ConsolePalette } from '@/components/palette'
 import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
+import { YoursDrawer } from '@/components/yours/drawer'
 import { NAV } from '@/lib/nav'
 import { prefetchPalette } from '@/queries/palette'
 import { useYours } from '@/queries/yours'
@@ -88,6 +89,7 @@ export function Shell() {
       <Notices />
       <Outlet />
       <PeekSurface />
+      <YoursDrawer />
       <ConsolePalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </AppShell>
   )

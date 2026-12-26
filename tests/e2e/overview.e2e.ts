@@ -177,23 +177,29 @@ test('the phone reads the sentence, what is his, the counts and then the clock',
   expect(new Set(tops).size).toBe(4)
 })
 
-test('Yours shows the first of his matters, counts as the header does, and opens the matter on its own page', async ({
+test('Yours shows at most four matters, counts as the header does, and opens one over the Overview', async ({
   page,
   apiUrl,
 }) => {
-  const { matters, head } = await api<{ matters: { id: string; act: string }[]; head: { count: number } }>(
-    apiUrl,
-    '/v1/yours',
-  )
-  const [first] = matters
-  if (!first) throw new Error('nothing is his in the seeded world')
+  const { matters, head } = await api<{
+    matters: { id: string; act: string }[]
+    head: { count: number; sentence: string }
+  }>(apiUrl, '/v1/yours')
+  if (matters.length === 0) throw new Error('nothing is his in the seeded world')
   await page.goto('/')
   const list = part(page, 'yours')
-  const rest = head.count - Math.min(matters.length, 5)
-  if (rest > 0) await expect(list.getByRole('link').last()).toHaveText(`${rest} more on Yours`)
+  await expect(list).toContainText(`${head.sentence}.`)
+  await expect(list.getByRole('listitem')).toHaveCount(Math.min(matters.length, 4))
+  if (head.count > 4) await expect(list.getByRole('link').last()).toHaveText(`${head.count - 4} more`)
   await expect(badge(page)).toHaveText(String(head.count))
-  await list.getByRole('link').first().click()
-  await expect(page).toHaveURL((url) => url.pathname === '/yours' && url.searchParams.get('item') === first.id)
+  await list.getByRole('listitem').first().getByRole('link').click()
+  const drawer = page.getByRole('complementary', { name: 'Yours' })
+  await expect(drawer.getByTestId('matter')).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.has('yours'))
+  await drawer.getByRole('link', { name: 'Back to Yours' }).click()
+  await expect(drawer.getByTestId('yours-sentence')).toHaveText(head.sentence)
+  await list.getByRole('link', { name: 'Do them now' }).click()
+  await expect(drawer.getByTestId('matter')).toBeVisible()
 })
 
 const rows = (page: Page) => page.getByTestId('product-row')

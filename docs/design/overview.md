@@ -30,8 +30,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 | Clock: shipped per bucket as grey bars, agents at work, what is queued, each on its own scale | left | 5 | 5 |
 | Products: one row each on the clock's columns | under the clock | 6 | 6, without bars and "Lasts" |
 
-An empty slot is not drawn. Today Yours is filled, with the first five matters of `GET /v1/yours`, their
-minutes and how many more stand on its page.
+An empty slot is not drawn. Today Yours is filled: `docs/design/yours.md` "On the Overview".
 
 **Products.** A list of links with fixed column widths, not a `DataTable`: the name column is the clock's axis gutter and
 the figure columns are the room the clock leaves at its right, so a row's bars stand in the clock's own columns. All bars share

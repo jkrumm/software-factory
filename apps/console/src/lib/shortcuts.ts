@@ -18,6 +18,18 @@ export function stepChoice<T>(choices: readonly T[], value: T, step: 1 | -1): T 
   return next === undefined ? value : next
 }
 
+/** Another popup (a popover, a menu, a dialog, a comment's card from below) is open: Escape is its. */
+export const OTHER_POPUP = '[role="dialog"][data-open], [role="menu"], [role="listbox"], dialog[data-mark-sheet][open]'
+
+/** A field he types in: its first Escape leaves it, and no key acts. */
+export const isField = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+
+/** Yours over the page (`components/yours/drawer.tsx`): while it is open, `j` and `k` step through its rows. */
+export const YOURS_DRAWER =
+  '[data-slot="dock"]:has([data-yours-drawer]), [data-present="sheet"]:has([data-yours-drawer])'
+
 /** A page that is one thing (an Issue, an artifact, a project's tab, a checkpoint): Escape goes back from it. */
 const PAGE_OF_A_THING = /^\/(issues|artifacts|projects|checkpoints)\/[^/]+/
 
