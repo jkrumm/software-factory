@@ -344,12 +344,8 @@ exec "$LAND_REAL_GIT" "$@"
     })
   })
 
-  /**
-   * The repo's own `merge-disjoint` rule on master (a branch that changed the Makefile would overlap), and master moving
-   * by `file` during the CI wait, so the window rebases onto it.
-   */
-  async function movedUnderDisjointRule(moved: string): Promise<void> {
-    await notPushedYet()
+  /** The repo's own `merge-disjoint` rule on master (a branch that changed the Makefile would overlap). */
+  async function disjointRuleOnMaster(): Promise<void> {
     const guard = join(import.meta.dir, '..', '..', '..', 'scripts', 'merge-guard.ts')
     const other = join(dir, 'other')
     await writeFile(
@@ -360,11 +356,41 @@ exec "$LAND_REAL_GIT" "$@"
     await git(other, 'commit', '--quiet', '-m', 'chore: a guard')
     await git(other, 'push', '--quiet', 'origin', 'master')
     await git(work, 'pull', '--quiet', '--rebase', 'origin', 'master')
+  }
+
+  /**
+   * The repo's own `merge-disjoint` rule on master, and master moving by `file` during the CI wait, so the window
+   * rebases onto it.
+   */
+  async function movedUnderDisjointRule(moved: string): Promise<void> {
+    await notPushedYet()
+    await disjointRuleOnMaster()
     await writeFile(
       join(state, 'on-checks'),
-      `cd "${other}" && echo m > ${moved} && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+      `cd "${join(dir, 'other')}" && echo m > ${moved} && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
     )
   }
+
+  /**
+   * Master moves at the read of the checks number `read`: 1 and 2 are the two green reads before the window, 3 the window's
+   * own confirming read, and a rebased head is read twice more (4 and 5). `body` writes the file master moves by.
+   */
+  async function movedAtRead(read: 3 | 4, body: string): Promise<void> {
+    await writeFile(
+      join(state, `on-checks-${read}`),
+      `cd "${join(dir, 'other')}" && git pull -q --rebase origin master && ${body} && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+  }
+
+  /** The branch adds a line at the end of README.md, so master's line at its top rebases cleanly over the same file. */
+  async function branchEditsReadme(): Promise<void> {
+    await writeFile(join(work, 'README.md'), 'app\nfeature\n')
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'docs: a line in the readme')
+  }
+
+  const checkReads = async () => ((await calls()).match(/^gh pr checks/gm) ?? []).length
+  const TOP_OF_README = "printf 'top\\napp\\n' > README.md"
 
   /** How many CI waits ended green. */
   const ciReads = (err: string) => err.match(/land: ci: green on [0-9a-f]+ \(/g)?.length ?? 0
@@ -494,6 +520,49 @@ exec "$LAND_REAL_GIT" "$@"
     expect(result.err).not.toContain('skipped-disjoint on')
     expect(result.code).toBe(0)
     expect(ciReads(result.err)).toBe(2)
+  })
+
+  test('a default branch that gains a docs/plan commit while the window waits merges in the same window, on the disjoint check', async () => {
+    await notPushedYet()
+    await disjointRuleOnMaster()
+    await movedAtRead(3, 'mkdir -p docs/plan && echo row > docs/plan/row.yaml')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('moved under the window: the window rebases onto it')
+    expect(result.err).toContain('land: ci: skipped-disjoint on')
+    // the two reads before the window and the window's own: no CI is waited for on the rebased head
+    expect(await checkReads()).toBe(3)
+    expect(await calls()).toContain('gh pr merge')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a default branch that moves a file the branch also changes while the window waits gets one more CI wait, then merges', async () => {
+    await notPushedYet()
+    await branchEditsReadme()
+    await disjointRuleOnMaster()
+    await movedAtRead(3, TOP_OF_README)
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('moved under the window: the window rebases onto it')
+    expect(result.err).toContain('the rebase brought in files the change touches: README.md')
+    expect(result.err).not.toContain('skipped-disjoint on')
+    // the window's confirming read, then the two reads of the rebased head
+    expect(await checkReads()).toBe(5)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('a default branch that moves again in the window it moved in refuses, as before', async () => {
+    await notPushedYet()
+    await branchEditsReadme()
+    await disjointRuleOnMaster()
+    await movedAtRead(3, TOP_OF_README)
+    await movedAtRead(4, "printf 'more\\ntop\\napp\\n' > README.md")
+    const head = await git(work, 'rev-parse', 'HEAD')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('moved under the window')
+    expect(await calls()).not.toContain('gh pr merge')
+    expect(await masterOf()).not.toBe(head)
   })
 
   test('a refusal inside the window is reported with its step, the head was still entered green', async () => {
