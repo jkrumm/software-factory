@@ -41,15 +41,16 @@ test('the sentence, the groups in their order and the minutes at each row, then 
   const [first] = (await yours(apiUrl)).matters
   if (!first) throw new Error('nothing is his in the seeded world')
   const soon = new Date(Date.now() + 60 * 60_000).toISOString()
-  const matter = (id: string, act: string, group: Matter['group'], minutes: number): Matter => ({
-    ...first,
-    id,
-    ids: [id],
-    act,
-    group,
-    minutes,
-    endsAt: null,
-  }) as Matter
+  const matter = (id: string, act: string, group: Matter['group'], minutes: number): Matter =>
+    ({
+      ...first,
+      id,
+      ids: [id],
+      act,
+      group,
+      minutes,
+      endsAt: null,
+    }) as Matter
   await rewrite(page, (model) => ({
     ...model,
     intake: 3,
@@ -61,10 +62,17 @@ test('the sentence, the groups in their order and the minutes at each row, then 
     ],
   }))
   await page.goto('/yours')
-  await expect(list(page).getByRole('heading')).toContainText(['Here', 'At the MacBook, one sitting', 'With your hands'])
+  await expect(list(page).getByRole('heading')).toContainText([
+    'Here',
+    'At the MacBook, one sitting',
+    'With your hands',
+  ])
   await expect(list(page).getByText('5 min', { exact: true }).first()).toBeVisible()
   await expect(list(page).getByRole('link', { name: /Answer the here one/ })).toContainText('Ends')
-  await expect(list(page).getByRole('link', { name: '3 findings wait for a look' })).toHaveAttribute('href', '/needs-you')
+  await expect(list(page).getByRole('link', { name: '3 findings wait for a look' })).toHaveAttribute(
+    'href',
+    '/needs-you',
+  )
   await list(page).getByRole('link', { name: 'The page before this one' }).click()
   await expect(page).toHaveURL(/\/needs-you$/)
 })

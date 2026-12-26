@@ -97,9 +97,7 @@ function Yours() {
               </div>
             )
           }
-          list={() => (
-            <YoursList yours={data} openId={openId} readAt={error ? yours.dataUpdatedAt : null} now={now} />
-          )}
+          list={() => <YoursList yours={data} openId={openId} readAt={error ? yours.dataUpdatedAt : null} now={now} />}
         />
       </div>
       {sheet ? (
