@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { SQL } from 'bun'
-import type { NowModel } from '@software-factory/contract'
+import type { NowModel, PulseModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { limitFixture, nowFixture, serveNow, unknownLimitFixture } from './now-fixture.ts'
@@ -321,3 +321,96 @@ test('with the stream cut the page polls and says when it was read', async ({ pa
   await ship()
   await expect(part(page, 'shipped')).toHaveText(String(before + 1), { timeout: 25_000 })
 })
+
+const card = (page: Page) => page.getByTestId('factory-card')
+const cardLink = (page: Page) => page.locator('[data-slot="shell-rail-block-link"]')
+
+/** The open incidents as `GET /v1/pulse` says them: two products by default (the seeded world has one of its own). */
+async function serveFaults(page: Page, down: readonly string[] = ['argo', 'basalt-ui']): Promise<void> {
+  await page.route('**/v1/pulse*', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as PulseModel
+    const exceptions = down.map((project) => ({
+      kind: 'red' as const,
+      issue: null,
+      project,
+      words: `${project} has 1 open incident in production`,
+    }))
+    await route.fulfill({ response, json: { ...body, exceptions } })
+  })
+}
+
+test('the card in the rail shows the figures of the Overview, is the way there and stands on every page', async ({
+  page,
+}) => {
+  await serveNow(page, { limit: limitFixture() })
+  await serveFaults(page, [])
+  await page.goto('/')
+  await expect(part(page, 'card-shipped')).toHaveText('216')
+  for (const [mine, theirs] of [
+    ['card-shipped', 'shipped'],
+    ['card-at-work', 'at work'],
+    ['card-queued', 'queued'],
+  ] as const)
+    await expect(part(page, mine)).toHaveText(await part(page, theirs).innerText())
+  await expect(part(page, 'card-limit')).toHaveText(/Held back by\s*the merge line/)
+  await expect(card(page)).toHaveAttribute('data-tone', 'calm')
+  await expect(cardLink(page)).toHaveAttribute('aria-current', 'page')
+  // the card is always the last day, and says so beside a page that counts another window
+  await page.goto('/?window=7d')
+  await expect(part(page, 'shipped-in')).toHaveText('in 7 days')
+  await expect(part(page, 'card-shipped')).toHaveText('216')
+  await expect(card(page)).toContainText('shipped, 24 h')
+  await page.goto('/work')
+  await expect(part(page, 'card-queued')).toHaveText('212')
+  await expect(cardLink(page)).not.toHaveAttribute('aria-current', 'page')
+  await cardLink(page).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('a limit that is his own rule turns the card amber', async ({ page }) => {
+  await serveNow(page, { limit: { ...limitFixture(), kind: 'places', words: 'your rule: 2 places for argo' } })
+  await serveFaults(page, [])
+  await page.goto('/work')
+  await expect(card(page)).toHaveAttribute('data-tone', 'act')
+})
+
+test('two faults turn the card red and stand beside the limit', async ({ page }) => {
+  await serveNow(page, { limit: limitFixture() })
+  await serveFaults(page)
+  await page.goto('/work')
+  await expect(card(page)).toHaveAttribute('data-tone', 'down')
+  await expect(part(page, 'card-faults')).toHaveText('2 broken: argo, basalt-ui')
+  await expect(part(page, 'card-limit')).toContainText('the merge line')
+})
+
+test('an old reading greys the card and says when it was read', async ({ page }) => {
+  await serveNow(page, { ageMs: 2 * 3_600_000 })
+  await page.goto('/work')
+  await expect(part(page, 'card-shipped')).toHaveAttribute('data-reading', 'old')
+  await expect(card(page)).toContainText(/read .*\d\d:\d\d/)
+})
+
+test('the collapsed rail keeps an icon with the dot, and the card opens from it', async ({ page }) => {
+  await serveNow(page, { limit: limitFixture() })
+  await serveFaults(page)
+  await page.goto('/work')
+  await expect(card(page)).toBeVisible()
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect(card(page)).toBeHidden()
+  const icon = page.getByRole('button', { name: 'Factory: 2 broken: argo, basalt-ui' })
+  await expect(icon.locator('[data-slot="shell-rail-block-dot"]')).toHaveAttribute('data-tone', 'bad')
+  await icon.click()
+  await expect(page.getByRole('dialog').getByTestId('factory-card')).toContainText('the merge line')
+})
+
+for (const width of [390, 800])
+  test(`at ${width} px there is no card in the bar: the first place says what is down`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1200 })
+    await serveNow(page, { limit: limitFixture() })
+    await serveFaults(page)
+    await page.goto('/work')
+    const first = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Factory/ })
+    await expect(first).toHaveAccessibleName(/2 broken: argo, basalt-ui/)
+    await expect(card(page)).toBeHidden()
+  })

@@ -1,10 +1,14 @@
 import { NOW_WORDS, PlanRoadmapModel, type MachinesModel, type NowModel } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
+import { limitFixture, nowFixture, unknownLimitFixture } from '../../../tests/e2e/now-fixture.ts'
 import { machinesFixture } from '../../../tests/e2e/machines-fixture.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 import {
   bootWindow,
+  cardSignal,
+  dayBars,
+  faultsOf,
+  poolWords,
   type Clock,
   clockLine,
   clockTicks,
@@ -19,7 +23,7 @@ import {
 } from '../src/lib/now.ts'
 import { plansByProduct, productsTableOf, type ProductRow } from '../src/lib/now-products.ts'
 import { roadmapOf } from '../../../tests/e2e/roadmap-fixture.ts'
-import { hhmm, open, type Reading, tickWords } from '../src/lib/sealed.ts'
+import { hhmm, open, type Reading, readingOf, seal, tickWords } from '../src/lib/sealed.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
 const HOUR = 3_600_000
@@ -301,5 +305,75 @@ describe('the products under the clock', () => {
     expect(productsTableOf(model, must(clockOf(model, NOW + 2 * HOUR))).gaps).toBe(2 + 8)
     expect(read(model, NOW + 2 * HOUR).products.state).toBe('old')
     expect(read(model).products.state).toBe('live')
+  })
+})
+
+describe('the card in the rail', () => {
+  const quietPool = { state: 'live', value: { words: '', his: false } }
+  const down = (projects: string[]) =>
+    faultsOf({ exceptions: projects.map((project) => ({ kind: 'red' as const, issue: null, project, words: '' })) })
+  const signal = (limit: ReturnType<typeof limitFixture>, projects: string[] = [], age = 0) => {
+    const model = day({ limit, ageMs: age })
+    const held = read(model).held
+    return cardSignal(
+      held,
+      seal(down(projects), { at: new Date(NOW).toISOString(), old: false }),
+      seal(quietPool.value, { at: new Date(NOW).toISOString(), old: false }),
+      false,
+    )
+  }
+
+  test('is grey while the factory handles it, amber for a rule of his own, red while something is down', () => {
+    const limit = limitFixture(NOW)
+    const his = { ...limit, kind: 'places', words: 'your rule: 2 places for argo' }
+    expect(signal(limit)).toEqual({ tone: 'calm', words: 'Held back by the merge line' })
+    expect(signal(his).tone).toBe('act')
+    // an old reading asks nothing of him, and it is not calm either
+    expect(signal(his, [], 2 * HOUR).tone).toBe('unread')
+    expect(signal(his, ['argo', 'vps'])).toEqual({ tone: 'down', words: '2 broken: argo, vps' })
+    // a read that failed is not a calm factory
+    const failed = readingOf<never, never>({ data: undefined, isError: true }, NOW, () => ({ at: '', value: null }))
+    const known = seal(quietPool.value, { at: new Date(NOW).toISOString(), old: false })
+    expect(cardSignal(read(day()).held, failed, known, false).tone).toBe('unread')
+    // nor is the answer a failed refresh left behind to age
+    const aged = seal(down([]), { at: new Date(NOW - HOUR).toISOString(), old: true })
+    expect(cardSignal(read(day()).held, aged, known, false).tone).toBe('unread')
+    // a failed refresh says so at once, while its older answer still reads as live
+    const fresh = seal(down([]), { at: new Date(NOW).toISOString(), old: false })
+    expect(cardSignal(read(day()).held, fresh, known, true).tone).toBe('unread')
+    // one part of /v1/now that failed alone
+    expect(cardSignal(read(day()).held, fresh, known, false, ['live', 'failed']).tone).toBe('unread')
+  })
+
+  test('a lost login is his to act on, with or without a forecast', () => {
+    const lost = { pool: null, accounts: [{ enabled: true, auth_ok: false }] }
+    const view = lost as unknown as Parameters<typeof poolWords>[0]
+    expect(poolWords(view, new Date(NOW))).toEqual({ words: 'An account needs your login', his: true })
+  })
+
+  test('a card whose reads have not landed is not calm, and draws no mark', () => {
+    const loading = readingOf<never, never>({ data: undefined, isError: false }, NOW, () => ({ at: '', value: null }))
+    const known = seal(quietPool.value, { at: new Date(NOW).toISOString(), old: false })
+    // nor is a limit nobody stored said to be unknown before the other reads landed
+    const held = read(day()).held
+    expect(cardSignal(held, loading, known, false)).toEqual({ tone: 'loading', words: 'reading' })
+    const unknown = read(day({ limit: unknownLimitFixture(NOW) })).held
+    expect(cardSignal(unknown, loading, known, false)).toEqual({ tone: 'loading', words: 'reading' })
+  })
+
+  test('a limit nobody knows is not calm', () => {
+    const known = seal(quietPool.value, { at: new Date(NOW).toISOString(), old: false })
+    const nothing = seal(down([]), { at: new Date(NOW).toISOString(), old: false })
+    const held = read(day({ limit: unknownLimitFixture(NOW) })).held
+    expect(cardSignal(held, nothing, known, false).tone).toBe('unread')
+  })
+
+  test('draws the 24 hours that end now, with nothing where nobody read', () => {
+    const clock = must(clockOf(day(), NOW))
+    const fresh = dayBars(clock, NOW)
+    expect(fresh).toHaveLength(24)
+    expect(fresh.every((bar) => bar.value !== null)).toBe(true)
+    const later = dayBars(clock, NOW + 3 * HOUR)
+    expect(later.slice(-3).map((bar) => bar.value)).toEqual([null, null, null])
   })
 })

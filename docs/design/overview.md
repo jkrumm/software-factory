@@ -55,9 +55,21 @@ with "read 14:10"; one that was never read is a dash with "not read". The clock 
 hatched, "not known". Each part grows old on its own. Nothing here turns a missing figure into zero.
 
 **Color.** Grey is normal. No series has a color, and no legend stands where the axis names the series. Amber is kept for a
-limit beside an act that helps; no such act is on the page yet, so nothing is amber.
+limit beside an act that helps; no such act is on the page yet, so nothing on the page itself is amber.
 
-**Later rows.** A product's own page, the limit band and the marks on it, the card in the rail, and what fills the slots.
+**The card in the rail** (`components/overview/card.tsx`) stands above the places on every page and is one link to `/`. It says
+"Factory", what holds it back, the last 24 hours by the hour over a band (grey until the hours carry their limit), then shipped,
+at work and queued, from the same `GET /v1/now` as the page. It always counts the last day, whatever window the page shows,
+and says so ("shipped, 24 h"). It is grey while the factory handles it; amber when an act of his
+helps (the limit is his own rule, or an account lost its login); red with "2 broken: argo, vps" beside the limit while a product
+has an open incident (`GET /v1/pulse`, until the faults have their own read; an old one stays red until a newer read). When
+the last refresh of one of the card's reads failed, or a reading is old, and nothing red or amber is to be said, the collapsed rail shows a question mark and the
+phone a labelled dot: what was not read is never shown as calm. It speaks of the subscriptions only while
+`pool.speaks`, and of a lost login also where no forecast was read. An old reading turns grey with "read 14:10". The collapsed rail keeps an icon with its dot that opens the card, its shape naming the state (a pulse, a hand, a warning, a
+question mark);
+under 840 px the card is behind More and the first place carries a dot with a label while amber, red or unread.
+
+**Later rows.** A product's own page, the limit band and the marks on it, and what fills the slots.
 
 Pass criteria: at 1800 by 1200 and 1280 by 800 the sentence, the counts and Yours read without a scroll; at 390 the
 sentence, Yours and the counts come before the clock; no element ends past the viewport; `tests/e2e/old.e2e.ts` passes.
