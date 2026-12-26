@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-chat-trial
   - tk-talk-page
+issue: 12040
+outcome: done
 facts:
   why: |-
     tk-chat-trial shows that the chain answers. What he feels is the page over it: how long nothing happens after Send, and what stands there meanwhile.
