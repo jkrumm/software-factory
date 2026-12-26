@@ -136,11 +136,12 @@ test('a pending default stands in the row without its UTC time: `endsAt` carries
   await errand('errand_1', 'Sign in', { expiresAt: at(20) })
   const needs = await readNeeds(sql, NOW)
   const [item] = needs.items
+  if (item === undefined) throw new Error('no item')
   const decision = {
-    ...item!,
+    ...item,
     kind: 'decision' as const,
     defaultAt: at(20).toISOString(),
-    doThis: { ...item!.doThis, ends: 'The factory takes "pino" on 2026-12-25 12:20 UTC if you have not answered.' },
+    doThis: { ...item.doThis, ends: 'The factory takes "pino" on 2026-12-25 12:20 UTC if you have not answered.' },
   }
   const yours = await readYours(sql, { ...needs, items: [decision] }, undefined)
   expect(yours.matters[0]).toMatchObject({
