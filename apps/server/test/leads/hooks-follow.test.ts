@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import { followLeads, NAME_TABS_BUDGET_MS } from '../../src/app/leads-follow.ts'
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -6,9 +6,10 @@ import { join } from 'node:path'
 import { spoolFileName } from '@software-factory/contract/spool'
 import { SpoolReplayer } from '../../src/adapters/leads/spool.ts'
 import { recordHook, replayLines, stopCheck } from '../../src/app/leads-hooks.ts'
+import { noteLead } from '../../src/app/leads-note.ts'
 import { startLead } from '../../src/app/leads-start.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
-import { startLead as startEffect } from '../../src/domains/work/effects.ts'
+import { type Effect, startLead as startEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { BASE, startWorld, type World } from './world.ts'
 
@@ -366,6 +367,66 @@ describe('following the leads', () => {
     expect(w.terminals.revived[0]?.prompt).toContain(
       'account me is out until its window resets: the lead continues on account other',
     )
+  })
+
+  /** A lead on account `me` whose terminal runs a shell, its account spent and `other` open. */
+  async function shellOnSpentAccount() {
+    w.seatAccount = 'me'
+    const issue = await running()
+    await recordHook(w.deps, line('session_started', 1, { claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' }))
+    const found = await w.terminals.find('lead-1-1')
+    const terminal = found.ok ? found.value[0] : undefined
+    if (!terminal) throw new Error('the lead has no terminal')
+    w.terminals.terminals.set('lead-1-1', [{ ...terminal, agent: false }])
+    w.spentMovesTo = 'other'
+    w.windowSpent = true
+    w.clock.advance(60_000)
+    return { issue, terminal }
+  }
+
+  const accountOnRow = async (issue: string) =>
+    (await w.db.sql`SELECT account FROM factory.lead_attempts WHERE issue_id = ${issue}`)[0]?.account
+
+  test('a shell restart on a moved seat that timed out yet brought the session up is on the new account', async () => {
+    const { issue, terminal } = await shellOnSpentAccount()
+    const revive = spyOn(w.terminals, 'revive').mockImplementationOnce(async () => {
+      w.terminals.terminals.set('lead-1-1', [{ ...terminal, agent: true }])
+      return err(portError('timeout', 'hc timed out'))
+    })
+    await followLeads(w.deps)
+    revive.mockRestore()
+    expect(await accountOnRow(issue)).toBe('other')
+  })
+
+  test('a shell restart on a moved seat that timed out says the lead moved when it is tried again', async () => {
+    const { issue } = await shellOnSpentAccount()
+    w.terminals.reviveError = portError('timeout', 'hc timed out')
+    await followLeads(w.deps)
+    w.terminals.reviveError = null
+    await followLeads(w.deps)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]).toMatchObject({ account: 'other' })
+    expect(w.terminals.revived[0]?.prompt).toContain(
+      'account me is out until its window resets: the lead continues on account other',
+    )
+    expect(await accountOnRow(issue)).toBe('other')
+  })
+
+  test('a note after a shell restart on a moved seat timed out still says the lead moved', async () => {
+    const { issue } = await shellOnSpentAccount()
+    w.terminals.reviveError = portError('timeout', 'hc timed out')
+    await followLeads(w.deps)
+    w.terminals.reviveError = null
+    const noted = (await w.event(issue, 'note:1', {
+      kind: 'noted',
+      payload: { text: 'and the index' },
+      actor: 'owner',
+    })) as { effects: Effect[] }
+    const note = noted.effects.find((e) => e.kind === 'note_lead')
+    if (!note) throw new Error('no effect planned')
+    expect((await noteLead(w.deps, { ...note, issueId: issue })).ok).toBe(true)
+    expect(w.terminals.revived.at(-1)?.prompt).toContain('continues on account other')
+    expect(await accountOnRow(issue)).toBe('other')
   })
 
   test('a shell over a lead a quiet window holds is left as it is', async () => {
