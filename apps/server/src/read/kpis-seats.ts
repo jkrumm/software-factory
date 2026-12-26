@@ -252,6 +252,8 @@ const RedRunsRow = z.object({
  * attempt's branch whose CI ended failed or timed out (a cancelled or stood-in run is not one), and the steps that exited
  * non-zero on a committed tree (not dirty, not a placement fault) in the worktree or below it. A step is matched to a worktree
  * as `cwd_issue` does in `throughput-account.ts`: each parent of its directory compared by equality, never a prefix over the table.
+ * Each count is made once over all attempts and joined: a count read per Issue scanned the week's steps once an Issue (101 s on
+ * 3,309 Issues, past the statement timeout).
  */
 async function redRunsOf(sql: SQL, from: Date, issues: readonly string[]): Promise<Map<string, RedRuns>> {
   if (issues.length === 0) return new Map()
@@ -260,22 +262,24 @@ async function redRunsOf(sql: SQL, from: Date, issues: readonly string[]): Promi
       SELECT a.issue_id, a.branch, a.worktree_path, i.repo
       FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
       WHERE a.worktree_path IS NOT NULL AND a.issue_id = ANY(${sql.array([...issues], 'TEXT')})),
-    red_heads AS (
-      SELECT DISTINCT a.issue_id, r.head_sha
+    red_heads AS MATERIALIZED (
+      SELECT a.issue_id, count(DISTINCT r.head_sha) AS runs
       FROM att a JOIN factory.ci_runs r ON r.repo = a.repo AND r.head_branch = a.branch
-      WHERE r.event = 'pull_request' AND r.conclusion IN ('failure', 'timed_out') AND NOT coalesce(r.stood_in, false)),
-    red_steps AS (
-      SELECT DISTINCT a.issue_id, s.id
+      WHERE r.event = 'pull_request' AND r.conclusion IN ('failure', 'timed_out') AND NOT coalesce(r.stood_in, false)
+      GROUP BY a.issue_id),
+    red_steps AS MATERIALIZED (
+      SELECT a.issue_id, count(DISTINCT s.id) AS runs
       FROM factory.step_costs s
         CROSS JOIN LATERAL string_to_array(s.cwd, '/') AS p(parts)
         CROSS JOIN LATERAL generate_series(1, cardinality(p.parts)) AS n
         JOIN att a ON a.worktree_path = array_to_string(p.parts[1:n], '/')
       WHERE s.at >= ${from} AND s.cwd IS NOT NULL AND s.exit_code <> 0 AND s.dirty = false
-        AND s.placement_fault IS NOT TRUE)
-    SELECT n.issue_id, n.attempts,
-      (SELECT count(*) FROM red_heads h WHERE h.issue_id = n.issue_id) AS red_ci,
-      (SELECT count(*) FROM red_steps s WHERE s.issue_id = n.issue_id) AS red_gates
-    FROM (SELECT issue_id, count(*) AS attempts FROM att GROUP BY issue_id) n`
+        AND s.placement_fault IS NOT TRUE
+      GROUP BY a.issue_id)
+    SELECT n.issue_id, n.attempts, coalesce(h.runs, 0) AS red_ci, coalesce(s.runs, 0) AS red_gates
+    FROM (SELECT issue_id, count(*) AS attempts FROM att GROUP BY issue_id) n
+    LEFT JOIN red_heads h USING (issue_id)
+    LEFT JOIN red_steps s USING (issue_id)`
   return new Map(
     rows.map((row) => {
       const parsed = RedRunsRow.parse(row)
