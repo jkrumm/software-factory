@@ -3389,7 +3389,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/library',
     summary:
-      "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments without an answer, and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection is one",
+      "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments without an answer, and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
     pathParams: [],
     queryParams: ['product', 'past'],
     body: false,
