@@ -195,7 +195,7 @@ export function sshProbe(input: {
   // the docker endpoint of every call: the host's own word (the steps VM's socket) wins over the entry's
   const dockerOf = (from: RemoteProbeAnswer | null): string => dockerHostLine(from?.docker ?? input.docker)
   // the step host's retention (`trim.ts`), apart from the probe so a long walk never ages the reading past its limit; the
-  // slot and cache parts of the script do nothing while a step container runs
+  // slot and cache parts of the script do nothing while a step container runs, save on a host with volumes over its line
   const said = (line: string): void => {
     if (ORDINARY_LINE.test(line)) (input.removed ?? input.log)?.(line)
     else input.log?.(line)
@@ -287,7 +287,9 @@ export function sshProbe(input: {
     if (!over) trimmedOver = false
     const since = now().getTime() - trimmedAt
     const soon = (wanted || (over && !trimmedOver)) && since >= TRIM_SOON_MS
-    if (!trimming && parsed.steps.length === 0 && (soon || since >= TRIM_EVERY_MS)) {
+    // a host with volumes over its line is trimmed beside its steps (`trim.ts`): a busy night has no quiet moment
+    const clear = parsed.steps.length === 0 || (kind === 'runner-mode' && over)
+    if (!trimming && clear && (soon || since >= TRIM_EVERY_MS)) {
       trimming = true
       trimmedAt = now().getTime()
       trimmedOver = over
