@@ -1,0 +1,172 @@
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import type { ChangeView, ChangeWord } from '@software-factory/contract'
+import { useControl } from 'basalt-ui'
+import { cn, vars } from 'basalt-ui/core/cn'
+import { usePhone } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
+import { Fragment, type MouseEvent, type ReactNode, useState } from 'react'
+import { changeId, loudest, type Point, pointsOf, VERDICT_WORDS, whenWords } from '@/lib/changes'
+import { overviewFilters } from '@/lib/filters'
+import { useWidth } from '@/lib/width'
+
+/** Green worked, red worse, grey no effect and taken back, an outline waiting for proof, a hatched one never measured. */
+export const VERDICT_TONE: Record<ChangeWord, string> = {
+  worked: 'verdict-worked',
+  worse: 'verdict-worse',
+  'no effect': 'verdict-quiet',
+  'taken back': 'verdict-quiet',
+  waiting: 'verdict-waiting',
+  'never measured': 'verdict-unmeasured',
+}
+
+/** The least distance of two points in px. */
+const GAP_PX = 22
+
+const describe = (change: ChangeView): string =>
+  `${change.what}. ${VERDICT_WORDS[change.verdict]}, ${whenWords(change.at)}`
+
+/** A click opens the panel beside the page; the address of the change stays the link's, for a new tab and a phone. */
+function useOpenPanel() {
+  const [, setChange] = useControl(overviewFilters.field.change)
+  const navigate = useNavigate()
+  const phone = usePhone()
+  // only the Overview mounts the panel and runs the field that opens it; everywhere else the link navigates
+  const overview = useLocation({ select: (location) => location.pathname === '/' })
+  return (id: string) => (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || !overview)
+      return
+    event.preventDefault()
+    if (phone) void navigate({ to: '/changes/$id', params: { id } })
+    else setChange(id)
+  }
+}
+
+export function ChangeLink({ change, className, label }: { change: ChangeView; className: string; label?: ReactNode }) {
+  const open = useOpenPanel()
+  const id = changeId(change)
+  return (
+    <Link to="/changes/$id" params={{ id }} onClick={open(id)} aria-label={describe(change)} className={className}>
+      {label}
+    </Link>
+  )
+}
+
+/** A figure of a point; on the hatching of "never measured" it stands on a plain ground, so it reads. */
+const Count = ({ verdict, children }: { verdict: ChangeWord; children: ReactNode }) => (
+  <span className={cn('rounded-sm tabular-nums', verdict === 'never measured' && 'bg-background px-0.5')}>
+    {children}
+  </span>
+)
+
+function Merged({ point }: { point: Point }) {
+  const count = point.changes.length
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button type="button" variant="ghost" size="sm" data-testid="change-group" />}
+        aria-label={`${count} changes`}
+      >
+        {/* square, so a count never reads as a number; in the tone of the change that asks for the most */}
+        <span
+          className={cn(
+            'flex h-6 min-w-6 items-center justify-center rounded-sm border px-1 text-xs font-semibold',
+            VERDICT_TONE[loudest(point.changes)],
+          )}
+        >
+          <Count verdict={loudest(point.changes)}>×{count}</Count>
+        </span>
+      </PopoverTrigger>
+      <PopoverContent aria-label={`${count} changes`} className="w-80">
+        <ul className="flex flex-col gap-2">
+          {point.changes.map((change) => (
+            <li key={change.key}>
+              <ChangeLink
+                change={change}
+                className="block rounded-sm text-sm focus-ring hover:underline"
+                label={`${VERDICT_WORDS[change.verdict]}: ${change.what}`}
+              />
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Dot({ point, order, marked }: { point: Point; order: boolean; marked: boolean }) {
+  const [change] = point.changes
+  if (point.changes.length > 1 || !change) return <Merged point={point} />
+  return (
+    <Tooltip label={describe(change)}>
+      <ChangeLink
+        change={change}
+        // an order is a small point in a target a finger finds; a number is a circle
+        label={
+          order ? (
+            <span className="size-2 rounded-full bg-muted-foreground" />
+          ) : (
+            <Count verdict={change.verdict}>{point.number}</Count>
+          )
+        }
+        className={cn(
+          'flex size-6 items-center justify-center rounded-full text-xs font-semibold focus-ring',
+          !order && cn('border', VERDICT_TONE[change.verdict]),
+          marked && 'outline-2 outline-foreground',
+        )}
+      />
+    </Tooltip>
+  )
+}
+
+/** The changes above the bars, each where its time is: tunings as numbers, orders as small points. */
+export function ChangePoints({
+  changes,
+  clock,
+  gutter,
+  mark,
+}: {
+  changes: readonly ChangeView[]
+  clock: { start: Date; end: Date }
+  gutter: number
+  /** the change the clock stands around: it keeps its own point, ringed */
+  mark?: string | undefined
+}) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  const width = useWidth(box) - gutter
+  const { numbered, orders } = pointsOf(changes, clock, width > 0 ? GAP_PX / width : 0, mark)
+  const points = [
+    ...orders.map((point) => ({ point, order: true })),
+    ...numbered.map((point) => ({ point, order: false })),
+  ]
+  if (points.length === 0) return null
+  return (
+    <div ref={setBox} data-testid="overview-changes" className="h-12 w-full">
+      {width > 0
+        ? points.map(({ point, order }) => (
+            <Fragment key={point.changes[0]?.key}>
+              {order ? null : (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute top-12 bottom-8 left-(--x) border-l border-dashed border-border"
+                  style={vars({ '--x': `${gutter + point.at * width}px` })}
+                />
+              )}
+              <span
+                data-order={order ? '' : undefined}
+                // the orders stand on their own line under the numbers, so neither covers the other
+                className={cn(
+                  'absolute left-(--x) z-1 flex -translate-x-1/2 -translate-y-1/2',
+                  order ? 'top-9' : 'top-3',
+                )}
+                style={vars({ '--x': `${gutter + point.at * width}px` })}
+              >
+                <Dot point={point} order={order} marked={point.changes.some((change) => changeId(change) === mark)} />
+              </span>
+            </Fragment>
+          ))
+        : null}
+    </div>
+  )
+}

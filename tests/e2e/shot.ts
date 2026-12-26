@@ -9,6 +9,7 @@ import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FullConfig } from '@playwright/test'
 import { NowQuery } from '@software-factory/contract'
+import { changesFixture, limitsFixture } from './band-fixture.ts'
 import globalSetup from './global-setup.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
 import { githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
@@ -42,6 +43,9 @@ try {
             limit: process.env.SHOT_LIMIT ? limitFixture() : null,
           }),
         )
+      if (url.pathname === '/v1/limits') return Response.json(limitsFixture(Number(url.searchParams.get('hours'))))
+      if (url.pathname === '/v1/changes')
+        return Response.json({ days: Number(url.searchParams.get('days')), changes: changesFixture() })
       url.protocol = upstream.protocol
       url.host = upstream.host
       const answer = await fetch(new Request(url, request))

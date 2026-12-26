@@ -1,5 +1,5 @@
 /* @generated basalt-ui — do not edit; regenerate with the command on the next line */
-/* basalt-ui 3.59.0 — `basalt-ui tokens:css --extra <file>` */
+/* basalt-ui 3.61.0 — `basalt-ui tokens:css --extra <file>` */
 :root,
 :root[data-theme='light'] {
   --basalt-console-s1: #2a78d6;
@@ -20,6 +20,38 @@
   --basalt-console-s8-ink: #bc222c;
   --basalt-console-rule: #c3c2bd;
   --basalt-console-rule-ink: #63625d;
+  --basalt-limit-mini: #b4561f;
+  --basalt-limit-mini-ink: #a1460e;
+  --basalt-limit-memory: #a83f68;
+  --basalt-limit-memory-ink: #a43c65;
+  --basalt-limit-accounts: #2f68ad;
+  --basalt-limit-accounts-ink: #2763a7;
+  --basalt-limit-places: #6a54b8;
+  --basalt-limit-places-ink: #6751b5;
+  --basalt-limit-merge: #16766c;
+  --basalt-limit-merge-ink: #056e65;
+  --basalt-limit-ci: #6f6f1c;
+  --basalt-limit-ci-ink: #656511;
+  --basalt-limit-pace: #546070;
+  --basalt-limit-pace-ink: #546070;
+  --basalt-limit-rest: #6c6b66;
+  --basalt-limit-rest-ink: #63625d;
+  --basalt-limitQuiet-mini: #daab8f;
+  --basalt-limitQuiet-mini-ink: #805940;
+  --basalt-limitQuiet-memory: #d49fb4;
+  --basalt-limitQuiet-memory-ink: #835468;
+  --basalt-limitQuiet-accounts: #97b4d6;
+  --basalt-limitQuiet-accounts-ink: #466482;
+  --basalt-limitQuiet-places: #b5aadc;
+  --basalt-limitQuiet-places-ink: #645b88;
+  --basalt-limitQuiet-merge: #8bbbb6;
+  --basalt-limitQuiet-merge-ink: #3b6965;
+  --basalt-limitQuiet-ci: #b7b78e;
+  --basalt-limitQuiet-ci-ink: #63643f;
+  --basalt-limitQuiet-pace: #aab0b8;
+  --basalt-limitQuiet-pace-ink: #5d6269;
+  --basalt-limitQuiet-rest: #b6b5b3;
+  --basalt-limitQuiet-rest-ink: #62615f;
 }
 @media not print {
   :root[data-theme='dark'] {
@@ -41,6 +73,38 @@
     --basalt-console-s8-ink: #ff8e8a;
     --basalt-console-rule: #4a4a46;
     --basalt-console-rule-ink: #afafaa;
+    --basalt-limit-mini: #c9713f;
+    --basalt-limit-mini-ink: #f59763;
+    --basalt-limit-memory: #c4648a;
+    --basalt-limit-memory-ink: #f48fb5;
+    --basalt-limit-accounts: #5b8ccc;
+    --basalt-limit-accounts-ink: #82b0f2;
+    --basalt-limit-places: #9280cf;
+    --basalt-limit-places-ink: #b6a2f4;
+    --basalt-limit-merge: #3f9d92;
+    --basalt-limit-merge-ink: #62beb2;
+    --basalt-limit-ci: #9a9a45;
+    --basalt-limit-ci-ink: #b3b25c;
+    --basalt-limit-pace: #808b9b;
+    --basalt-limit-pace-ink: #a3afbf;
+    --basalt-limit-rest: #8b8a85;
+    --basalt-limit-rest-ink: #afaea8;
+    --basalt-limitQuiet-mini: #784c32;
+    --basalt-limitQuiet-mini-ink: #d8a385;
+    --basalt-limitQuiet-memory: #754557;
+    --basalt-limitQuiet-memory-ink: #d69fb2;
+    --basalt-limitQuiet-accounts: #415978;
+    --basalt-limitQuiet-accounts-ink: #99b0d3;
+    --basalt-limitQuiet-places: #5c537a;
+    --basalt-limitQuiet-places-ink: #b3a8d4;
+    --basalt-limitQuiet-merge: #33625b;
+    --basalt-limitQuiet-merge-ink: #87b8b0;
+    --basalt-limitQuiet-ci: #606035;
+    --basalt-limitQuiet-ci-ink: #b3b182;
+    --basalt-limitQuiet-pace: #535960;
+    --basalt-limitQuiet-pace-ink: #a8afb7;
+    --basalt-limitQuiet-rest: #595855;
+    --basalt-limitQuiet-rest-ink: #afaeab;
   }
 }
 @media not print {
@@ -64,6 +128,38 @@
       --basalt-console-s8-ink: #ff8e8a;
       --basalt-console-rule: #4a4a46;
       --basalt-console-rule-ink: #afafaa;
+      --basalt-limit-mini: #c9713f;
+      --basalt-limit-mini-ink: #f59763;
+      --basalt-limit-memory: #c4648a;
+      --basalt-limit-memory-ink: #f48fb5;
+      --basalt-limit-accounts: #5b8ccc;
+      --basalt-limit-accounts-ink: #82b0f2;
+      --basalt-limit-places: #9280cf;
+      --basalt-limit-places-ink: #b6a2f4;
+      --basalt-limit-merge: #3f9d92;
+      --basalt-limit-merge-ink: #62beb2;
+      --basalt-limit-ci: #9a9a45;
+      --basalt-limit-ci-ink: #b3b25c;
+      --basalt-limit-pace: #808b9b;
+      --basalt-limit-pace-ink: #a3afbf;
+      --basalt-limit-rest: #8b8a85;
+      --basalt-limit-rest-ink: #afaea8;
+      --basalt-limitQuiet-mini: #784c32;
+      --basalt-limitQuiet-mini-ink: #d8a385;
+      --basalt-limitQuiet-memory: #754557;
+      --basalt-limitQuiet-memory-ink: #d69fb2;
+      --basalt-limitQuiet-accounts: #415978;
+      --basalt-limitQuiet-accounts-ink: #99b0d3;
+      --basalt-limitQuiet-places: #5c537a;
+      --basalt-limitQuiet-places-ink: #b3a8d4;
+      --basalt-limitQuiet-merge: #33625b;
+      --basalt-limitQuiet-merge-ink: #87b8b0;
+      --basalt-limitQuiet-ci: #606035;
+      --basalt-limitQuiet-ci-ink: #b3b182;
+      --basalt-limitQuiet-pace: #535960;
+      --basalt-limitQuiet-pace-ink: #a8afb7;
+      --basalt-limitQuiet-rest: #595855;
+      --basalt-limitQuiet-rest-ink: #afaeab;
     }
   }
 }

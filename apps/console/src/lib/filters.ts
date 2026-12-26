@@ -1,4 +1,4 @@
-import { NEED_KINDS, NOW_WINDOWS } from '@software-factory/contract'
+import { CHANGE_WORDS, NEED_KINDS, NOW_WINDOWS } from '@software-factory/contract'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
@@ -30,6 +30,20 @@ export const overviewFilters = defineControls({
   fields: {
     window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
     at: field.string('', { history: 'push' }),
+    /** the first bucket of the band's stretch whose proof is open */
+    stretch: field.string('', { history: 'push' }),
+    /** the change to the machine whose panel is open, `act-<n>` or `loop-<n>` */
+    change: field.string('', { history: 'push' }),
+  },
+})
+
+/** The list of changes: by the limit they serve and by verdict; empty is all. */
+export const changesFilters = defineControls({
+  id: 'changes',
+  scope: 'page',
+  fields: {
+    verdict: field.enum(['', ...CHANGE_WORDS], ''),
+    limit: field.string(''),
   },
 })
 

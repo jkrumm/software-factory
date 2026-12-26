@@ -1,4 +1,6 @@
 import {
+  ChangesView,
+  LimitsView,
   AccountModeAnswer,
   AgentsModel,
   type AccountModeBody,
@@ -64,6 +66,8 @@ import {
   ShortOrderView,
   WeekSpendModel,
 } from '@software-factory/contract'
+import { z } from 'zod'
+import type { Undo } from './changes.ts'
 import type { LeftOf } from './left.ts'
 import { ARTIFACT_PAGE, artifactsAfter } from './artifacts.ts'
 import type { ImageTarget, VERDICT_WORDS } from './artifact.ts'
@@ -197,6 +201,16 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
  */
 export const fetchNow = (window: NowWindow, signal?: AbortSignal) =>
   getJson(`/v1/now?window=${window}`, NowModel, signal)
+/** The limit of each of the last `hours` hours that have ended. */
+export const fetchLimits = (hours: number, signal?: AbortSignal) =>
+  getJson(`/v1/limits?hours=${hours}`, LimitsView, signal)
+/** The changes to the machine of the last `days` days, newest first. */
+export const fetchChanges = (days: number, signal?: AbortSignal) =>
+  getJson(`/v1/changes?days=${days}`, ChangesView, signal)
+/** What an undo answers is not read: the list is read again. */
+const Accepted = z.looseObject({})
+/** Takes an order back through the verb that made it (`lib/changes.ts` says which). */
+export const sendUndo = ({ method, path, body }: Undo) => sendJson(method, path, body, Accepted)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** How long the queued work lasts, per project and in all. */

@@ -29,6 +29,8 @@ import { Route as YoursRouteImport } from './routes/yours'
 import { Route as ReadingReadingRouteImport } from './routes/_reading.reading'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
 import { Route as ArtifactsIndexRouteImport } from './routes/artifacts.index'
+import { Route as ChangesIndexRouteImport } from './routes/changes.index'
+import { Route as ChangesIdRouteImport } from './routes/changes.$id'
 import { Route as CheckpointsIdRouteImport } from './routes/checkpoints.$id'
 import { Route as IssuesIdRouteImport } from './routes/issues.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
@@ -143,6 +145,16 @@ const ArtifactsIndexRoute = ArtifactsIndexRouteImport.update({
   path: '/artifacts/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChangesIndexRoute = ChangesIndexRouteImport.update({
+  id: '/changes/',
+  path: '/changes/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangesIdRoute = ChangesIdRouteImport.update({
+  id: '/changes/$id',
+  path: '/changes/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CheckpointsIdRoute = CheckpointsIdRouteImport.update({
   id: '/checkpoints/$id',
   path: '/checkpoints/$id',
@@ -234,10 +246,12 @@ export interface FileRoutesByFullPath {
   '/yours': typeof YoursRoute
   '/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
+  '/changes/$id': typeof ChangesIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/artifacts/': typeof ArtifactsIndexRoute
+  '/changes/': typeof ChangesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
@@ -269,9 +283,11 @@ export interface FileRoutesByTo {
   '/yours': typeof YoursRoute
   '/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
+  '/changes/$id': typeof ChangesIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/artifacts': typeof ArtifactsIndexRoute
+  '/changes': typeof ChangesIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
@@ -305,10 +321,12 @@ export interface FileRoutesById {
   '/yours': typeof YoursRoute
   '/_reading/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
+  '/changes/$id': typeof ChangesIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/artifacts/': typeof ArtifactsIndexRoute
+  '/changes/': typeof ChangesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
@@ -342,10 +360,12 @@ export interface FileRouteTypes {
     | '/yours'
     | '/reading'
     | '/agents/$id'
+    | '/changes/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/projects/$name'
     | '/artifacts/'
+    | '/changes/'
     | '/projects/'
     | '/artifacts/$id'
     | '/projects/$name/health'
@@ -377,9 +397,11 @@ export interface FileRouteTypes {
     | '/yours'
     | '/reading'
     | '/agents/$id'
+    | '/changes/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/artifacts'
+    | '/changes'
     | '/projects'
     | '/artifacts/$id'
     | '/projects/$name/health'
@@ -412,10 +434,12 @@ export interface FileRouteTypes {
     | '/yours'
     | '/_reading/reading'
     | '/agents/$id'
+    | '/changes/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/projects/$name'
     | '/artifacts/'
+    | '/changes/'
     | '/projects/'
     | '/_reading/artifacts/$id'
     | '/projects/$name/health'
@@ -448,10 +472,12 @@ export interface RootRouteChildren {
   WorkRoute: typeof WorkRoute
   YoursRoute: typeof YoursRoute
   AgentsIdRoute: typeof AgentsIdRoute
+  ChangesIdRoute: typeof ChangesIdRoute
   CheckpointsIdRoute: typeof CheckpointsIdRoute
   IssuesIdRoute: typeof IssuesIdRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ArtifactsIndexRoute: typeof ArtifactsIndexRoute
+  ChangesIndexRoute: typeof ChangesIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
 
@@ -595,6 +621,20 @@ declare module '@tanstack/react-router' {
       path: '/artifacts'
       fullPath: '/artifacts/'
       preLoaderRoute: typeof ArtifactsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changes/': {
+      id: '/changes/'
+      path: '/changes'
+      fullPath: '/changes/'
+      preLoaderRoute: typeof ChangesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changes/$id': {
+      id: '/changes/$id'
+      path: '/changes/$id'
+      fullPath: '/changes/$id'
+      preLoaderRoute: typeof ChangesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/checkpoints/$id': {
@@ -758,10 +798,12 @@ const rootRouteChildren: RootRouteChildren = {
   WorkRoute: WorkRoute,
   YoursRoute: YoursRoute,
   AgentsIdRoute: AgentsIdRoute,
+  ChangesIdRoute: ChangesIdRoute,
   CheckpointsIdRoute: CheckpointsIdRoute,
   IssuesIdRoute: IssuesIdRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ArtifactsIndexRoute: ArtifactsIndexRoute,
+  ChangesIndexRoute: ChangesIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }
 export const routeTree = rootRouteImport
