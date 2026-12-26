@@ -1,3 +1,4 @@
+import { AT_ONCE_SOURCE } from '../kernel/at-once.ts'
 import { placeFiled } from './document-plans.ts'
 import { carryRest, type LaterStore } from './matters-later.ts'
 import { type CommentState, DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
@@ -43,6 +44,8 @@ import {
   yoursSay,
   refuseNoOpDefault,
   type Answerer,
+  NOT_HIS_CHOICE,
+  settlesAtOnce,
 } from '../domains/checkpoints/decision.ts'
 import { type Place, placeComment } from '../domains/checkpoints/place.ts'
 import { type PlaceAnswer, answeredPlace, readDocs, revisionsFor } from './checkpoints-places.ts'
@@ -117,7 +120,7 @@ import type {
   RevisionRecord,
   VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
-import { statusOf } from '../domains/checkpoints/ports.ts'
+import { holdingOf, notHisChoiceYet, statusOf } from '../domains/checkpoints/ports.ts'
 import type { CheckRunner, ErrandJoin, ErrandRecord, ErrandStore } from '../domains/errands/ports.ts'
 import type { IssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -355,9 +358,25 @@ export interface Raised {
   result: 'applied' | 'replayed' | 'amended'
   decision: DecisionRecord
   issue: IssueMove
-  /** with `--under none`: the standing words the Decision says do not cover it */
+  /** with `--under none`: the standing words that do not cover it; on a Decision answered at once: go on */
   say?: string
 }
+
+/** The words of an ask's reply for a Decision that was answered at once; absent for any other. */
+const atOnceSay = (decision: DecisionRecord): { say?: string } => {
+  if (decision.source !== AT_ONCE_SOURCE || decision.answer === null) return {}
+  return {
+    say: notHisChoiceYet(decision)
+      ? `Go on with ${decision.answer}. He sees it and can change it; you hear if he does. ${NOT_HIS_CHOICE}`
+      : `Go on with ${holdingOf(decision)}: he chose it.`,
+  }
+}
+
+/** Where an ask that needs no wait may be taken: the lead of this attempt at work, or in a wait that stays as it is. */
+const takesAtOnce = (issue: Issue, attempt: number): boolean =>
+  issue.attempt === attempt &&
+  (issue.state === 'working' ||
+    (issue.state === 'waiting' && (issue.wait?.reason === 'review' || issue.wait?.reason === 'timer')))
 
 /** An ask in none of the owner's classes: nothing is stored and nothing waits; `say` is what the lead does instead. */
 export interface Yours {
@@ -397,6 +416,33 @@ function answerYours(
   })
 }
 
+const HE_DECIDED_OTHERWISE = 'he answered this question otherwise before'
+
+/**
+ * Whether he answered or changed this question of the Issue to something other than what is recommended now, in any
+ * attempt: asked again, it waits for him, so his word is never replaced by a recommendation taken at once.
+ */
+async function decidedOtherwise(
+  checkpoints: CheckpointStores['checkpoints'],
+  issueId: IssueId,
+  form: DecisionForm,
+): Promise<boolean> {
+  const answered = await checkpoints.decisions({ issueId, status: 'answered', limit: 100 })
+  return answered.some(
+    (earlier) =>
+      earlier.form.question === form.question &&
+      // a default or a standing word put a recommendation there, not him
+      (earlier.changedAt !== null || (earlier.settledBy !== 'default' && earlier.settledBy !== 'permission')) &&
+      holdingOf(earlier)?.toLowerCase() !== form.recommendation.toLowerCase(),
+  )
+}
+
+/** What the reply says beside the Decision: the words that do not cover it, then that it was answered at once. */
+function sayOf(said: { say?: string }, decision: DecisionRecord): { say?: string } {
+  const say = [said.say, atOnceSay(decision).say].filter(Boolean).join(' ')
+  return say ? { say } : {}
+}
+
 /** The lead's open Decision of this attempt that its Issue waits on: the one a second ask amends. */
 async function openAskOf(
   checkpoints: CheckpointStores['checkpoints'],
@@ -421,13 +467,14 @@ async function openAskOf(
  */
 export async function askDecision(
   deps: CheckpointDeps,
-  input: { issueId: IssueId; attempt: number; form: unknown; call?: string },
+  input: { issueId: IssueId; attempt: number; form: unknown; call?: string; hold?: string },
 ): Promise<CheckpointResult<Asked>> {
+  const hold = input.hold?.trim() || null
   const say = yoursSay(input.form)
   if (say !== null) return answerYours(deps, input, say)
   const read = readDecisionForm(input.form)
   if (!read.ok) return read
-  const form = read.value
+  let form = read.value
   const linked = await checkSpec(deps, input.issueId, form)
   if (!linked.ok) return linked
   const noChoice = refuseNoOpDefault(form)
@@ -439,9 +486,15 @@ export async function askDecision(
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue' as const, issueId: input.issueId })
     const { name } = await checkpoints.permissions.projectOf(issue.repo)
-    return ok({ project: name, words: await checkpoints.permissions.openAnswers(name, decisionClass) })
+    return ok({
+      project: name,
+      words: await checkpoints.permissions.openAnswers(name, decisionClass),
+      otherwise: await decidedOtherwise(checkpoints, input.issueId, form),
+    })
   })
   if (!seen.ok) return seen
+  // what waits for him takes no default either, or a timer would put the recommendation over his word
+  if (seen.value.otherwise) form = { ...form, noAnswer: { ...form.noAnswer, default: null, waitMinutes: null } }
   const unfit = under === 'none' && seen.value.words.length > 0 ? notFitting(seen.value.words) : null
   const rendered = renderDecisionForm(form)
   const blob = await deps.blobs.put(unfit === null ? rendered : `${rendered}\n\n${unfit}`)
@@ -450,9 +503,26 @@ export async function askDecision(
   // The same ask again is the same Decision. A `call` names the call: the same one again is, whatever its words.
   const hash = digest(input.call ? `call:${input.call}` : form.question)
 
-  return deps.uow.run<Asked, CheckpointError>(async ({ work, checkpoints }) => {
-    const askKey = key('ask', input.issueId, input.attempt, hash)
-    const existing = await checkpoints.decisionByKey(askKey)
+  return deps.uow.run<Asked, CheckpointError>(async (stores) => {
+    const { work, checkpoints } = stores
+    const held = seen.value.otherwise ? HE_DECIDED_OTHERWISE : hold
+    let asked = [hash]
+    let askKey = key('ask', input.issueId, input.attempt, ...asked)
+    let existing = await checkpoints.decisionByKey(askKey)
+    // An answered Decision cannot be amended: the same question with another case is a new one beside it.
+    // `--call` names the call: the same one again is the same Decision, whatever its words.
+    // compared as sent too: the stored one kept a default that this call may have dropped
+    const known = existing ? formDigest(existing.form) : null
+    if (
+      !input.call &&
+      existing?.source === AT_ONCE_SOURCE &&
+      known !== formDigest(form) &&
+      known !== formDigest(read.value)
+    ) {
+      asked = [hash, formDigest(form)]
+      askKey = key('ask', input.issueId, input.attempt, ...asked)
+      existing = await checkpoints.decisionByKey(askKey)
+    }
     const issue = await issueOf(work, input.issueId)
     if (!issue) return err({ kind: 'unknown_issue', issueId: input.issueId })
 
@@ -465,11 +535,12 @@ export async function askDecision(
         })
       if (formDigest(open.form) === formDigest(form))
         return ok<Raised>({ result: 'replayed', decision: open, issue: moveOf(issue) })
+      const kept = held ?? open.hold
       const at = deps.clock.now()
       const artifact = artifactOfDecision(open.id)
       const revisions = await checkpoints.revisions(artifact)
       const n = Math.max(0, ...revisions.map((revision) => revision.n)) + 1
-      if (!(await checkpoints.amendDecision(open.id, form))) {
+      if (!(await checkpoints.amendDecision(open.id, form, kept))) {
         return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
       }
       await checkpoints.insertRevision({
@@ -485,9 +556,32 @@ export async function askDecision(
       await checkpoints.cancelPages(open.id, at)
       const amended = await checkpoints.decision(open.id)
       if (!amended) throw new Error(`decision ${open.id} vanished inside its own transaction`)
-      return ok<Raised>({ result: 'amended', decision: amended, issue: moveOf(issue), ...said })
+      // Amended into a choice that can be taken back: nobody waits for it any more.
+      // a hold stays on the question he was paged for, amended without one or not
+      const label = settlesAtOnce(form, kept)
+      if (label === null) return ok<Raised>({ result: 'amended', decision: amended, issue: moveOf(issue), ...said })
+      const outcome = await answerIn(stores, deps, {
+        decision: amended,
+        text: label,
+        by: 'default',
+        source: AT_ONCE_SOURCE,
+        note: `Your amended question was answered at once with ${label}, because it can be taken back. ${NOT_HIS_CHOICE} He can change it.`,
+      })
+      if (!outcome.ok) return outcome
+      if (outcome.value.status === 'withdrawn') {
+        return ok<Raised>({ result: 'amended', decision: outcome.value.decision, issue: moveOf(issue) })
+      }
+      const { decision: settled, recorded } = outcome.value
+      return ok<Raised>({
+        result: 'amended',
+        decision: settled,
+        issue: moveOf(recorded.issue, recorded.effects),
+        ...sayOf(said, settled),
+      })
     }
-    if (existing) return ok<Raised>({ result: 'replayed', decision: existing, issue: moveOf(issue) })
+    if (existing) {
+      return ok<Raised>({ result: 'replayed', decision: existing, issue: moveOf(issue), ...atOnceSay(existing) })
+    }
 
     let word: Permission | null = null
     if (under !== null && under !== 'none') {
@@ -518,23 +612,28 @@ export async function askDecision(
     // A Decision raised while the Issue waits for a review is about the artifact under review.
     const underReview =
       issue.state === 'waiting' && issue.wait?.reason === 'review' ? (issue.wait.holds.id as ArtifactId) : null
-    const event: IssueEvent<'asked'> = {
-      kind: 'asked',
-      payload: { attempt: input.attempt, decision: { id, summary: form.question.slice(0, 200) } },
-      actor: 'lead',
+    // under his word it is settled by that word, not at once
+    const settle = !word && takesAtOnce(issue, input.attempt) ? settlesAtOnce(form, held) : null
+    let move: IssueMove = moveOf(issue)
+    // One answered at once records no `asked`: the Issue never waits, so the lead keeps its place.
+    // under his word, too, the Issue never waits
+    if (!word && settle === null) {
+      const event: IssueEvent<'asked'> = {
+        kind: 'asked',
+        payload: { attempt: input.attempt, decision: { id, summary: form.question.slice(0, 200) } },
+        actor: 'lead',
+      }
+      const recorded = applied(
+        await recordIn(work, deps, {
+          issueId: input.issueId,
+          key: key('asked', input.issueId, input.attempt, ...asked),
+          event,
+        }),
+        'asked',
+      )
+      if (!recorded.ok) return recorded
+      move = moveOf(recorded.value.issue, recorded.value.effects)
     }
-    // under his word the Issue never waits: no `asked` event
-    const recorded = word
-      ? null
-      : applied(
-          await recordIn(work, deps, {
-            issueId: input.issueId,
-            key: key('asked', input.issueId, input.attempt, hash),
-            event,
-          }),
-          'asked',
-        )
-    if (recorded && !recorded.ok) return recorded
     const at = deps.clock.now()
     const stored = await checkpoints.insertDecision({
       id,
@@ -546,6 +645,7 @@ export async function askDecision(
       askedAt: at,
       askedBy: 'lead',
       artifactId: underReview,
+      hold: held,
     })
     if (!stored) return err({ kind: 'version_conflict', issueId: input.issueId, expected: issue.version })
     const artifact = artifactOfDecision(id)
@@ -577,14 +677,13 @@ export async function askDecision(
         source: underSource(word),
         at,
       })
+    if (settle !== null) {
+      await checkpoints.answerDecision(id, { text: settle, by: 'default', source: AT_ONCE_SOURCE, at })
+      await checkpoints.recordStep(id, 'default', { outcome: 'answered', detail: settle, at })
+    }
     const decision = await checkpoints.decision(id)
     if (!decision) throw new Error(`decision ${id} vanished inside its own transaction`)
-    return ok<Raised>({
-      result: 'applied',
-      decision,
-      issue: recorded ? moveOf(recorded.value.issue, recorded.value.effects) : moveOf(issue),
-      ...said,
-    })
+    return ok<Raised>({ result: 'applied', decision, issue: move, ...sayOf(said, decision) })
   })
 }
 
@@ -617,7 +716,7 @@ export async function answerIn(
   const fresh = await checkpoints.lockDecision(answering.decision.id)
   if (!fresh) return err(notFound('Decision', answering.decision.id))
   if (fresh.answeredAt && fresh.settledBy && fresh.answer !== null) {
-    return err({ kind: 'already_answered', by: fresh.settledBy, answer: fresh.answer })
+    return err({ kind: 'already_answered', by: fresh.settledBy, answer: fresh.changedTo ?? fresh.answer })
   }
   const issue = await issueOf(work, fresh.issueId)
   if (!issue) return err({ kind: 'unknown_issue', issueId: fresh.issueId })
@@ -751,6 +850,17 @@ export function answerDecision(
   })
 }
 
+/** `--from-now-on` beside an answer that was taken as a change: the word is what holds now. */
+export function giveWordOn(
+  deps: CheckpointDeps,
+  decision: DecisionRecord,
+  given: { note: string | null; by: string },
+): Promise<CheckpointResult<Pick<Answered, 'permission' | 'notice'>>> {
+  return deps.uow.run(async (stores) =>
+    ok(await giveAnswerWord(stores, deps, decision, { text: holdingOf(decision) ?? '', ...given })),
+  )
+}
+
 /**
  * `factory decision take-default`: the lead answers its own open Decision with the default it named, because it went on
  * with that option and a ship is refused while the Issue waits. Recorded as the `default` answerer, the source saying the lead
@@ -788,7 +898,7 @@ export function takeDefault(
       text: label,
       by: 'default',
       source: 'the lead took the default and went on with it',
-      note: `You took the default of ${decision.id} (${label}) and went on with it; the Decision is closed and no longer holds the Issue. The owner can still overrule it with a note. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
+      note: `You took the default of ${decision.id} (${label}) and went on with it; the Decision is closed and no longer holds the Issue. ${NOT_HIS_CHOICE} The owner can still change it. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
     })
     if (!outcome.ok) return outcome
     if (outcome.value.status === 'withdrawn') return ok<Answered>({ decision: outcome.value.decision, issue: null })

@@ -466,11 +466,11 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's twenty-seven write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
+the Console reads what the owner reads, plus the owner's twenty-eight write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and never a session start. A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
-its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly ten answers
+its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly eleven answers
 (Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
 delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session and cancels or reopens no

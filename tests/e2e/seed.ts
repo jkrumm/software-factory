@@ -54,6 +54,7 @@ export const LEAD_REPOS = ['argo', 'harbor', 'atlas', 'beacon', 'cedar', 'delta'
 const form = (question: string, recommendation: string, others: string[]) => ({
   attempt: 1,
   class: 'direction',
+  hold: 'this test answers it',
   whyYours: 'Which library the product ships with is his to say.',
   question,
   recommendation,

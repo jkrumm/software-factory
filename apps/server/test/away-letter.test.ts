@@ -61,7 +61,7 @@ describe('the letter text', () => {
     const text = awayLetterOf(
       facts({
         parked,
-        defaults: [{ issue: 9, answer: 'compact', ageMinutes: 120 }],
+        defaults: [{ issue: 9, decision: 'decision_9', answer: 'compact', ageMinutes: 120 }],
         errands: [{ issue: 3, summary: 'Release it', ageMinutes: 90 }],
         logins: [
           { id: 'acct-late', endsAt: at('2027-01-30T00:00:00Z') },
@@ -79,7 +79,7 @@ describe('the letter text', () => {
     expect(text.split('\n')).toEqual([
       'Shipped 4 in 24 h, median day 3; 2 ready, 5 queued',
       'Parked since yesterday: 0 Decisions, 2 gates, 1 Errand; oldest: Issue 1 Decision 3 d, Issue 2 gate 5 h, Issue 3 Errand 1 h',
-      'Default taken: Issue 9 "compact", 2 h ago. Overrule: factory issue note 9 "<your words>"',
+      'Default taken: Issue 9, 2 h ago. Change: factory decision change decision_9 "<option>". Holds "compact"',
       'Errands for your hands: Issue 3 (1 h): Release it',
       'Logins ending within 14 days: acct-gone expired, acct-soon in 6 d',
       'Incident: Issue 77 (example), closed healed',
@@ -89,7 +89,12 @@ describe('the letter text', () => {
   })
 
   test('is never more than ten lines of 160 characters', () => {
-    const defaults = Array.from({ length: 8 }, (_, n) => ({ issue: n + 1, answer: 'x'.repeat(300), ageMinutes: 5 }))
+    const defaults = Array.from({ length: 8 }, (_, n) => ({
+      issue: n + 1,
+      decision: `decision_${n + 1}`,
+      answer: 'x'.repeat(300),
+      ageMinutes: 5,
+    }))
     const incidents = Array.from({ length: 6 }, (_, n) => ({ issue: 100 + n, repo: 'r', ended: 'still open' }))
     const text = awayLetterOf(
       facts({
@@ -246,6 +251,7 @@ const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
     await askDecision(deps, {
       issueId,
       attempt: 1,
+      hold: 'held',
       form: { ...FORM, ...rest, class: wanted === 'look' ? 'spend' : wanted },
     }),
   )
@@ -265,7 +271,7 @@ const letterPages = async () =>
 /** What waits on the morning of 10 December: a look Decision he did not answer for a day, a spend Decision and an Errand. */
 async function seedWaits() {
   const look = await workingIssue()
-  await ask(look)
+  const lookDecision = await ask(look)
   clock.set(at('2026-12-10T04:00:00Z'))
   const spend = await workingIssue()
   await ask(spend, { class: 'spend' })
@@ -284,7 +290,12 @@ async function seedWaits() {
     }),
   )
   value(await runCheckpointPass(deps))
-  return { look: issueNumber(look), spend: issueNumber(spend), errand: issueNumber(errand) }
+  return {
+    look: issueNumber(look),
+    lookDecision: lookDecision.id,
+    spend: issueNumber(spend),
+    errand: issueNumber(errand),
+  }
 }
 
 describe('the letter through the page queue', () => {
@@ -304,7 +315,7 @@ describe('the letter through the page queue', () => {
     expect(sent[0]?.body.split('\n')).toEqual([
       'Shipped 4 in 24 h, median day 3; 2 ready, 5 queued',
       `Parked since yesterday: 1 Decision, 0 gates, 1 Errand; oldest: Issue ${issues.spend} Decision 3 h, Issue ${issues.errand} Errand 2 h`,
-      `Default taken: Issue ${issues.look} "compact", 1 h ago. Overrule: factory issue note ${issues.look} "<your words>"`,
+      `Default taken: Issue ${issues.look}, 1 h ago. Change: factory decision change ${issues.lookDecision} "<option>". Holds "compact"`,
       `Errands for your hands: Issue ${issues.errand} (2 h): Release it`,
       'Logins ending within 14 days: acct-a in 6 d',
       'Incident: Issue 77 (example), closed healed',

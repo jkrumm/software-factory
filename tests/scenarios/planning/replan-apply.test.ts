@@ -81,6 +81,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
         ...replanBody({
           attempt: 1,
           class: 'direction',
+          hold: 'this test answers it',
           whyYours: 'What the product does for its users is his to say.',
           question: 'Drop A or keep it?',
           recommendation: 'drop',

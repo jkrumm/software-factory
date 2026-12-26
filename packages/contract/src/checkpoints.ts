@@ -177,6 +177,15 @@ export const DecisionView = z
     source: z.string().nullable(),
     answeredAt: iso.nullable(),
     withdrawnReason: z.string().nullable(),
+    /** why the lead held the work for this answer (`issue ask --hold`) */
+    hold: z.string().nullable(),
+    /** the option that holds since the owner changed or confirmed the answer; null while he has not */
+    changedTo: z.string().nullable(),
+    changedAt: iso.nullable(),
+    changedNote: z.string().nullable(),
+    changedBy: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
+    /** the Issue filed to undo a closed Issue's work */
+    changeIssue: z.string().nullable(),
     /** the path to the answer: every step tried, in order */
     path: z.array(Step),
     /** the stored step of the Judge, from when a model answered first (its outcome and reason); null on a later Decision */
@@ -218,6 +227,8 @@ export const AskBody = z
      * recommendation, at once), or `none`
      */
     under: z.string().max(64).optional(),
+    /** why going on without him would waste days: the Issue waits for his answer, as for spend. Absent, a direction or irreversible question with a recommendation that can be taken back is answered at once */
+    hold: z.string().trim().min(1).max(200).optional(),
     /** makes a repeated call one event, as on `ship` and `defer` */
     call: z.string().trim().min(1).max(128).optional(),
   })
@@ -228,7 +239,7 @@ export const AskRaised = z
     result: z.enum(['applied', 'replayed', 'amended']),
     decision: DecisionView,
     issue: IssueMove,
-    /** with `under: none`: the standing words the Decision says do not cover it */
+    /** with `under: none`, the standing words the Decision says do not cover it; on a Decision answered at once: go on */
     say: z.string().optional(),
   })
   .meta({ id: 'AskRaised' })
@@ -371,6 +382,20 @@ export type PermissionView = z.infer<typeof PermissionView>
 export const PermissionList = z.object({ permissions: z.array(PermissionView) }).meta({ id: 'PermissionList' })
 
 export const PermissionReply = z.object({ permission: PermissionView }).meta({ id: 'PermissionReply' })
+
+export const DecisionChangeBody = z
+  .object({
+    /** the option that holds from now on, by its label */
+    option: z.string().optional(),
+    /** his words beside it: the lead hears them, the filed Issue carries them */
+    note: z.string().max(4000).optional(),
+  })
+  .meta({ id: 'DecisionChangeBody' })
+
+/** `say` is what happened, in a line. */
+export const DecisionChangeReply = z
+  .object({ decision: DecisionView, issue: IssueMove.nullable(), say: z.string() })
+  .meta({ id: 'DecisionChangeReply' })
 
 /** `decision take-default`: the lead answers its own open Decision with the default it named, once it built on it. */
 export const TakeDefaultBody = z.object({ attempt: z.number().int().min(1) }).meta({ id: 'TakeDefaultBody' })

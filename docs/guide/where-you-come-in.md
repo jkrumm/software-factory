@@ -84,7 +84,9 @@ A Decision is one question with its case, and the only way a lead asks you. No m
 
 - **A reason it is yours:** spend, direction, irreversible, people or security (a choice of taste on what you will see is the lead's). An ask without one stores nothing and tells the lead to decide it itself.
 - **One question,** two to four options with what each leads to and costs, a recommendation, what was checked, and what happens with no answer. One figure may show the change: prose does not count.
-- **A default is reversible** and carries its wait, at most a day. Without one, the Decision pages you and waits.
+- **What can be taken back does not wait.** A direction or irreversible question with a reversible recommendation is answered with it at once. A direction one stays on your list for seven days; nothing waits for you there. The lead waits instead when it says why, or when you decided the same question otherwise before.
+- **A default is reversible** and carries its wait, at most a day. Any other Decision with no default pages you and waits.
+- **You can change any answer** with `factory decision change`. The lead hears it; for a closed Issue the factory files one to undo the work.
 - **Waiting is not an option.** "Keep waiting" is refused: a wait is a defer, and a chore is an Errand.
 
 What the repo, its standards or an earlier answer settle is settled. For the rest the lead takes the option a revert undoes. A default taken is not your ruling.

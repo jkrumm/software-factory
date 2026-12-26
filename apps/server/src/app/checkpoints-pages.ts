@@ -11,6 +11,7 @@ import { reconcileAway } from './away.ts'
 import { type AwayLetterSources, planAwayLetter } from './away-letter.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
+import { fileDecisionChanges } from './checkpoints-change.ts'
 import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
 import { assignNeeds, screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
@@ -160,6 +161,7 @@ async function lookSteps(deps: CheckpointLoopDeps & PageDeps): Promise<{ looked:
   const rechecks = await step('rechecks', () => recheckOpen(deps), [])
   const reviews = await step('reviews', () => recheckReviews(deps), [])
   const decisions = await step('decisions', () => tryAnswerOpen(deps), [])
+  await step('changes', async () => ok(await fileDecisionChanges(deps)), [])
   const errands = await step('errands', () => screenErrands(deps), [])
   await step('needs', () => assignNeeds(deps), 0)
   const signed = await step('signed', () => runSignedErrands(deps), [])

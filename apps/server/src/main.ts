@@ -53,7 +53,7 @@ import { createApp } from './api/app.ts'
 import { apiForward, consoleHandler } from './api/console.ts'
 import { loadConsoleSettings } from './console-settings.ts'
 import { marksHandler } from './api/marks.ts'
-import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
+import { fileNewIssue, type NewIssueDeps, type NewIssueInput } from './app/issue-new.ts'
 import { marksSend } from './app/marks-send.ts'
 import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
@@ -477,6 +477,8 @@ async function serve(booted: Booted): Promise<void> {
     blobs: fileBlobStore(checkpointSettings.blobDir),
     consoleUrl: checkpointSettings.line.consoleUrl,
     imageHosts: loadConsoleSettings(env).imageHosts,
+    // `filing` is defined below; a changed answer is filed only once the server runs
+    fileChange: (input: NewIssueInput) => fileNewIssue(filing, input),
     // a check that is one of the MacBook's fixed reports runs there, through the gate; any other runs here
     checks: macbookCheckRunner({ shell: shellCheckRunner(), macbook: macbookVerbs }),
     // an approved Errand's command runs here, on the mini: a hang guard, never a budget (a release takes minutes)
@@ -1058,7 +1060,7 @@ async function serve(booted: Booted): Promise<void> {
   ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
-  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's twenty-seven verbs (ten answers, `matter later`, two read marks, the visit mark, pin and unpin, an account's mode set and clear, `queue next` and its undo, a places override set and cleared, the lend switch, a chat's read mark, pin and unpin, an insight called not useful) (`WRITES` in console.ts) pass,
+  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's twenty-eight verbs (eleven answers, `matter later`, two read marks, the visit mark, pin and unpin, an account's mode set and clear, `queue next` and its undo, a places override set and cleared, the lend switch, a chat's read mark, pin and unpin, an insight called not useful) (`WRITES` in console.ts) pass,
   // and it calls the API with its own token, never the owner's (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
   // one handler for the marks listener and for the Console's `/marks`

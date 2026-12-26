@@ -83,6 +83,7 @@ test("the Replan's lead raises a Decision, which reaches Needs you, and submits 
         JSON.stringify({
           attempt: 1,
           class: 'direction',
+          hold: 'this test answers it',
           whyYours: 'Whether the export ships is a product call.',
           question: 'Drop the export row or keep it?',
           recommendation: 'drop',

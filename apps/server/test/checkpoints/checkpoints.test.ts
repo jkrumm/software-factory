@@ -195,6 +195,9 @@ async function replanIssue(extra: { checkpoint?: 'spec' | 'gate' } = {}): Promis
   return id
 }
 
+/** FORM is a direction question with a reversible recommendation: held, so it waits; `decision-change.test.ts` covers the rest. */
+const HELD = 'this test answers it itself'
+
 const FORM = {
   class: 'direction',
   whyYours: 'What the server logs is what its users can ask support about.',
@@ -217,7 +220,7 @@ const raised = (result: Awaited<ReturnType<typeof askDecision>>) => {
 }
 
 const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) =>
-  raised(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, ...patch } }))
+  raised(await askDecision(deps, { issueId, attempt: 1, hold: HELD, form: { ...FORM, ...patch } }))
 
 const rows = async (table: string): Promise<number> => {
   const [row] = await db.sql.unsafe(`SELECT count(*)::int AS n FROM factory.${table}`)
@@ -257,7 +260,7 @@ describe('asking', () => {
   test('a form missing a field is refused with the field named, and nothing is stored', async () => {
     const issueId = await workingIssue()
     const { recommendation: _gone, ...without } = FORM
-    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, form: without }))
+    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: without }))
     expect(error).toMatchObject({ kind: 'missing_field', fields: ['recommendation'] })
     expect(error.kind === 'missing_field' && error.detail).toContain('Nothing was raised: ask again with every field')
     expect(await rows('decisions')).toBe(0)
@@ -322,15 +325,25 @@ describe('asking', () => {
       pictures: FORM.options.map((option) => ({ option: option.label, image: src })),
     })
     expect(
-      errorOf(await askDecision(deps, { issueId: other, attempt: 1, form: { ...FORM, artifact: spec.artifact.id } })),
+      errorOf(
+        await askDecision(deps, {
+          issueId: other,
+          attempt: 1,
+          hold: 'held',
+          form: { ...FORM, artifact: spec.artifact.id },
+        }),
+      ),
     ).toMatchObject({ kind: 'invalid' })
     expect(
-      errorOf(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, artifact: 'artifact_none' } })),
+      errorOf(
+        await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { ...FORM, artifact: 'artifact_none' } }),
+      ),
     ).toMatchObject({ kind: 'not_found' })
     const absent = errorOf(
       await askDecision(deps, {
         issueId,
         attempt: 1,
+        hold: 'held',
         form: { ...FORM, artifact: spec.artifact.id, exhibit: pictures('https://img.example.com/other.png') },
       }),
     )
@@ -340,6 +353,7 @@ describe('asking', () => {
       await askDecision(deps, {
         issueId,
         attempt: 1,
+        hold: 'held',
         form: { ...FORM, artifact: spec.artifact.id, exhibit: pictures(image) },
       }),
     )
@@ -358,7 +372,7 @@ describe('asking', () => {
       ],
       noAnswer: { consequence: 'The PR stays open', default: 'Keep waiting', waitMinutes: 60 },
     }
-    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, form: waiting }))
+    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: waiting }))
     expect(error).toMatchObject({ kind: 'invalid' })
     expect(error.kind === 'invalid' && error.detail).toContain('factory errand raise')
     expect(await rows('decisions')).toBe(0)
@@ -381,7 +395,7 @@ describe('asking', () => {
       payload: { attempt: 1, cause: 'blocked', detail: 'the API is down' },
       actor: 'lead',
     })
-    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, form: FORM }))
+    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: FORM }))
     expect(error.kind).toBe('machine_refused')
     expect(await rows('decisions')).toBe(0)
   })
@@ -403,7 +417,9 @@ describe('whose question it is', () => {
     "an ask with %s is the lead's: it answers yours, stores nothing and records no asked event",
     async (_, claimed) => {
       const issueId = await workingIssue()
-      const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: claimed } }))
+      const asked = value(
+        await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { ...FORM, class: claimed } }),
+      )
       expect(asked).toEqual({ decision: null, yours: true, say: expect.stringContaining('Decided: <choice>') })
       // a retired class reads as no class: the same words for all three
       expect(asked.decision === null && asked.say).toBe(yoursSay({}) as string)
@@ -415,7 +431,9 @@ describe('whose question it is', () => {
   test('an ask with no class while a Decision is open leaves it as it was and says it still holds the Issue', async () => {
     const issueId = await workingIssue()
     const { decision } = await ask(issueId)
-    const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: undefined } }))
+    const asked = value(
+      await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { ...FORM, class: undefined } }),
+    )
     expect(asked).toMatchObject({ yours: true, say: expect.stringContaining(`${decision.id} is still open`) })
     expect(value(await showDecision(deps, decision.id))).toMatchObject({ answer: null, form: decision.form })
     expect((await eventsOf(issueId)).filter((kind) => kind === 'asked')).toHaveLength(1)
@@ -423,7 +441,9 @@ describe('whose question it is', () => {
 
   test("a bare question with no form at all is the lead's too: no field is asked of it", async () => {
     const issueId = await workingIssue()
-    expect(value(await askDecision(deps, { issueId, attempt: 1, form: { question: 'Which one?' } }))).toMatchObject({
+    expect(
+      value(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { question: 'Which one?' } })),
+    ).toMatchObject({
       yours: true,
     })
     expect(await rows('decisions')).toBe(0)
@@ -431,7 +451,9 @@ describe('whose question it is', () => {
 
   test("a word that is no class is refused, so a mistyped one never reads as the lead's", async () => {
     const issueId = await workingIssue()
-    const error = errorOf(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, class: 'spnd' } }))
+    const error = errorOf(
+      await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { ...FORM, class: 'spnd' } }),
+    )
     expect(error).toMatchObject({ kind: 'missing_field', detail: expect.stringContaining('"spnd" is none') })
     expect(await rows('decisions')).toBe(0)
   })
@@ -463,8 +485,8 @@ describe('whose question it is', () => {
 describe('a call', () => {
   test('the same call twice is one Decision', async () => {
     const issueId = await workingIssue()
-    const first = raised(await askDecision(deps, { issueId, attempt: 1, form: FORM, call: 'a-1' }))
-    const again = value(await askDecision(deps, { issueId, attempt: 1, form: FORM, call: 'a-1' }))
+    const first = raised(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: FORM, call: 'a-1' }))
+    const again = value(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: FORM, call: 'a-1' }))
     expect(again).toMatchObject({ result: 'replayed', decision: { id: first.decision.id } })
     expect(await rows('decisions')).toBe(1)
   })

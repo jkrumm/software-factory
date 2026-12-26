@@ -10,7 +10,7 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the twenty-seven write verbs below and the toolbar's calls under `/marks`.
+- It answers 405 to anything but `GET` and `HEAD`, bar the twenty-eight write verbs below and the toolbar's calls under `/marks`.
 - `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
   process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
   `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
@@ -36,8 +36,11 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
   can forge the header; this keeps the record of who acted true and is no wall. Nor can the server know who holds the
   device.
-- The API writes are the owner's ten answer verbs, `matter later`, his visit mark, the pin and unpin of a collection the set and clear of an account's mode, and his read mark and pins on a chat, nothing else (405):
+- The API writes are the owner's eleven answer verbs, `matter later`, his visit mark, the pin and unpin of a collection the set and clear of an account's mode, and his read mark and pins on a chat, nothing else (405):
   - `decisions/:id/answer`
+  - `decisions/:id/change` (another option in place of an answered Decision's). The one write that can lead to a filing: for a closed
+    Issue the server files one Issue to undo its work, its title and facts built from the Decision's own options and the record, so
+    what it asks for is never of the listener's wording; a note sent beside the change is carried as a fact
   - `artifacts/:id/verdict`
   - `artifacts/:id/annotations` (`POST`), with `PATCH` and `DELETE` on `artifacts/:id/annotations/:annotationId`
   - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, or relays his answer, recorded as itself)
@@ -76,7 +79,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those twenty-seven writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those twenty-eight writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
 nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
 that holds the repo. The `origin` check compares with the
@@ -191,7 +194,7 @@ and no OpenAPI route.
     `away end`, `away set`, `artifact annotate`, `artifact annotation-reply`,
     `artifact collection-edit`, `artifact collection-pin`, `artifact link`,
     `artifact retire`, `artifact revise`, `artifact submit`, `artifact verdict`,
-    `capacity refresh`, `decision answer`, `decision take-default`,
+    `capacity refresh`, `decision answer`, `decision change`, `decision take-default`,
     `desk push`, `door report`, `door route-remove`, `door route-set`, `errand approve`,
     `errand done`, `errand join`, `errand return`, `errand turn-back`, `issue link`, `issue unlink`, `plan after`, `plan pass`, `plan replan`, `plan settle`,
     `plan unafter`, `project sync`, `queue prio`, `queue quiet`, `queue set`, `signal dismiss`,
@@ -779,7 +782,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its twenty-seven `WRITES` verbs
+  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its twenty-eight `WRITES` verbs
   (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the
@@ -875,13 +878,13 @@ there with the script; its failure message says what to do.
 - **The drains.** Every checkpoints pass starts with `reconcileAway` (`app/away.ts`), one transaction, no port. While the record is active it drains every project in `freeze` and, with `--work-repos park`, every work repo (`isWorkRepo`), with the reason `away until <date>` (in the letter's zone), the record's setter and the record's `until` as the drain's end, and logs the names as a `drain` line of `factory.away_log` (`factory away get --log`). Scheduled, ended or ended by `away end`, it lifts exactly the drains it logged whose setter and reason still read as the away's, and logs a `lift` line; a drain someone set by hand (another reason, another setter), or a scope draining before the away, is never touched or lifted. A project that appears later (a new work repo) is drained at the next pass; a second pass changes nothing. An incident in a drained project still starts (admission passes it); `factory queue get` shows the away reason for the rest.
 - While the record is **active** the checkpoints loop acts on it (`app/checkpoints-away.ts`; the state is read against the clock every pass, so a record that ends or is ended stops it at once):
   - **Pages.** Only an incident's page is sent, as in the quiet hours, all day, and the away letter (below). The pages planned during the window are held; once the record has ended (`until` passed or `away end`) the unsent ones are cancelled, so no flood arrives when he is back. What waits for him is on the Console as always.
-  - **Look Decisions.** A Decision of class `look` with no default of its own, whose recommendation is a reversible option, takes the recommendation once it has been open for 24 hours (answerer `default`, source `away: no answer within 24 hours, the recommendation taken`). The note to the lead names the overrule: `factory issue note <issue> "<his words>"`. Every other class (spend, direction, irreversible, people, security) stays open and parks, and so does a Concept or Spec for review.
+  - **Look Decisions.** A Decision of class `look` with no default of its own, whose recommendation is a reversible option, takes the recommendation once it has been open for 24 hours (answerer `default`, source `away: no answer within 24 hours, the recommendation taken`). The note to the lead names how to change it: `factory decision change <id> "<option>"`. Every other class (spend, direction, irreversible, people, security) stays open and parks, and so does a Concept or Spec for review.
   - **Signed Errands.** An open Errand whose need is `approval`, that reached him and was never approved, and whose command equals a `--sign` command after normalizing (whitespace collapsed, no trailing `;` or `&`; never a pattern), runs on the mini as the Approve button runs it, marked `approval_relayed_by = 'away'`, once, at the loop's next tick (`lookAtCheckpoints`; a tick does not wait for its end). A run that failed is not repeated on his signature (`startApprovedRun`); his own Approve still runs it. Every other Errand reaches no one: no page, and the desk pass pushes no MacBook dialog while the record is active. Its Issue keeps waiting.
   - **The list.** `awayParked` (`app/checkpoints-away.ts`) reads what parks, with its age in minutes: open Decisions, Concepts and Specs waiting, open Errands (signed ones marked) and the look defaults taken since `from`. The away letter reads it.
 - **The away letter.** While the record is active and its `reach` is `letter`, one text a day replaces the pages and the daily letter (`app/away-letter.ts`, text in `domains/capacity/away-letter.ts`; the daily letter's `awayActive` skips its own send, and that text and its ten-line, 160-character rules are the base this one extends). From 07:00 in the record's `letterTz` the checkpoints pass plans the day's letter once as a page of kind `letter` with the key `page:letter:<date>` and no Issue; the page queue claims it, retries a failed send on its backoff with the same words, sends it at least once, never twice in a day, and lets it through the quiet hours and the away hold that stop every other page. It is built in code from reads, no model: a source that cannot be read costs its line, not the letter. Sent on ntfy only; there is no e-mail channel (no mail adapter, and a secret to hold), which is an open question for the owner. At most ten lines in this order, a section with nothing to say left out except the first:
   1. Shipped in the last 24 hours against the median of the last seven 24-hour counts, and the ready and queued Issues (queued: ready plus held by a queue reason).
   2. Parked since yesterday, counted by class (Decisions, gates, Errands), with the oldest three of everything that waits.
-  3. Defaults taken in the last 24 hours, each with its overrule command (`factory issue note <issue> "<your words>"`), at most three lines.
+  3. Defaults taken in the last 24 hours, each with its change command (`factory decision change <id> "<option>"`), at most three lines.
   4. Errands that need his hands, oldest first, at most three (a signed Errand runs itself and is not listed).
   5. Logins ending within 14 days or expired (the accounts' health rows' `ends_at`).
   6. One line per incident whose page was sent since yesterday, and how it stands (still open, or closed with its outcome), at most two lines.

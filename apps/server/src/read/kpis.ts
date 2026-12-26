@@ -111,13 +111,15 @@ export const ownerDecision = (sql: SQL, w: Window) =>
   sql`d.settled_by = 'owner' AND d.answered_at >= ${w.from} AND d.answered_at < ${w.to}`
 
 /** A Decision answered with the lead's recommendation and nothing else: an answer is an option or his own words, and his words differ. */
-export const decisionChangedNothing = (sql: SQL) => sql`lower(btrim(d.answer)) = lower(btrim(d.recommendation))`
+export const decisionChangedNothing = (sql: SQL) => sql`lower(btrim(d.holding_answer)) = lower(btrim(d.recommendation))`
 
 /**
  * The lead's recommendation taken with no note beside it. An answer's note is the `noted` event the answer applies under
  * `noted:answer:<decision>`; a note sent later on its own is a touch of its own.
  */
-export const tookRecommendation = (sql: SQL) => sql`${decisionChangedNothing(sql)} AND NOT EXISTS (
+export const tookRecommendation = (
+  sql: SQL,
+) => sql`${decisionChangedNothing(sql)} AND d.changed_note IS NULL AND NOT EXISTS (
   SELECT 1 FROM factory.issue_events n
   WHERE n.issue_id = d.issue_id AND n.key = 'noted:answer:' || d.id AND n.result = 'applied')`
 

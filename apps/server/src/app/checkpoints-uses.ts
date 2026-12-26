@@ -1,5 +1,8 @@
 import { searchArtifacts } from './artifact-search.ts'
-import type { CheckpointResult } from './checkpoints.ts'
+import type { Answered, CheckpointResult } from './checkpoints.ts'
+
+import { notHisChoiceYet, type DecisionRecord } from '../domains/checkpoints/ports.ts'
+import { changeDecision } from './checkpoints-change.ts'
 import { joinErrands } from './errand-join.ts'
 import {
   annotateArtifact,
@@ -8,6 +11,8 @@ import {
   replyAnnotation,
   answerDecision,
   askDecision,
+  giveWordOn,
+  formDigest,
   takeDefault,
   finishErrand,
   turnBackErrand,
@@ -33,14 +38,47 @@ import { checkErrandNow } from './checkpoints-check.ts'
 import { resolveErrand } from './checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from './checkpoints-loop.ts'
 import { asksPass, NO_ASKS } from './checkpoints-asks.ts'
-import { ok } from '../kernel/result.ts'
+import { err, ok } from '../kernel/result.ts'
 import { type LaterDeps, matterLater } from './matters-later.ts'
+
+/**
+ * An answer to a Decision. One answered at once that he has not touched yet is still on his list, so pressing an option
+ * there is a change of it (the taken one confirms it), not a second answer.
+ */
+async function answerOrTurn(
+  deps: CheckpointLoopDeps,
+  input: Parameters<typeof answerDecision>[1],
+): Promise<CheckpointResult<Answered>> {
+  const answered = await answerDecision(deps, input)
+  if (answered.ok || answered.error.kind !== 'already_answered') return answered
+  const found = await showDecision(deps, input.decisionId)
+  if (!found.ok || !isTurnable(found.value)) return answered
+  // a press on a card from before an amend settled it is no change of a question he read
+  if (input.form !== undefined && formDigest(found.value.form) !== input.form) {
+    return err({ kind: 'form_changed', id: found.value.id })
+  }
+  const changed = await changeDecision(deps, {
+    decisionId: input.decisionId,
+    option: input.answer,
+    note: input.note,
+    by: input.by,
+  })
+  if (!changed.ok) return changed
+  const { decision, issue } = changed.value
+  if (!input.fromNowOn) return ok({ decision, issue })
+  const word = await giveWordOn(deps, decision, { note: input.note?.trim() || null, by: input.by ?? 'owner' })
+  return word.ok ? ok({ decision, issue, ...word.value }) : word
+}
+
+const isTurnable = (decision: DecisionRecord): boolean =>
+  notHisChoiceYet(decision) && decision.form.class === 'direction'
 
 /** The checkpoints use cases bound to their dependencies: what the routes call. `main.ts` builds it once. */
 export function checkpointUses(deps: CheckpointLoopDeps & PageDeps & Pick<LaterDeps, 'matters'>) {
   const uses = {
     ask: (input: Parameters<typeof askDecision>[1]) => askDecision(deps, input),
-    answer: (input: Parameters<typeof answerDecision>[1]) => answerDecision(deps, input),
+    answer: (input: Parameters<typeof answerDecision>[1]) => answerOrTurn(deps, input),
+    change: (input: Parameters<typeof changeDecision>[1]) => changeDecision(deps, input),
     permissions: (project?: string) => listPermissions(deps, project),
     withdrawPermission: (input: Parameters<typeof withdrawPermission>[1]) => withdrawPermission(deps, input),
     takeDefault: (input: Parameters<typeof takeDefault>[1]) => takeDefault(deps, input),

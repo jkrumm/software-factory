@@ -82,7 +82,7 @@ export async function readHeadline(
   const [split, yours, drains] = await Promise.all([
     // work repos count: the figures name nothing of theirs
     readShipSplit(sql, { now: options.now, days: 1, projects }),
-    countYours(sql),
+    countYours(sql, options.now),
     readDrains(sql, options.now),
   ])
   const planned24 = split.projects.reduce((total, p) => total + p.planned, 0)

@@ -4,12 +4,12 @@ import {
   type DecisionForm,
   type DecisionId,
   type Answerer,
+  NOT_HIS_CHOICE,
 } from '../domains/checkpoints/decision.ts'
 import { answerLink, decisionPage, deepLink } from '../domains/checkpoints/page.ts'
 import { type DecisionRecord, type DecisionStatus, statusOf } from '../domains/checkpoints/ports.ts'
 import { type MacbookVerbPort } from '../domains/errands/ports.ts'
 import type { AgwPort } from '../kernel/agw.ts'
-import { issueNumber } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import {
   type CheckpointDeps,
@@ -22,8 +22,9 @@ import {
 } from './checkpoints.ts'
 import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
 import { activeAway, AWAY_SOURCE_PREFIX } from './checkpoints-away.ts'
+import type { ChangeDeps } from './checkpoints-change.ts'
 
-export interface CheckpointLoopDeps extends CheckpointDeps {
+export interface CheckpointLoopDeps extends ChangeDeps {
   /** the Errand screen and the other loops' workflows go through this one port */
   agw: AgwPort
   /** the MacBook's fixed verbs, which run a report or a pull for an Errand with no dialog; absent: every such Errand reaches the owner as before */
@@ -137,7 +138,7 @@ async function defaultStep(deps: CheckpointLoopDeps, decision: DecisionRecord): 
       text: label,
       by: 'default',
       source: `no answer within ${minutes} minutes: the default`,
-      note: `No one answered within ${minutes} minutes, so the default was taken: ${label} (a reversible option). The owner can overrule it with a note. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
+      note: `No one answered within ${minutes} minutes, so the default was taken: ${label} (a reversible option). ${NOT_HIS_CHOICE} The owner can change it. A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
     })
     return outcome.ok && outcome.value.status === 'answered' ? answered(outcome) : outcome.ok ? ok(null) : outcome
   })
@@ -162,7 +163,7 @@ async function awayStep(deps: CheckpointLoopDeps, decision: DecisionRecord): Ste
       text: label,
       by: 'default',
       source: `${AWAY_SOURCE_PREFIX} no answer within 24 hours, the recommendation taken`,
-      note: `No one answered within 24 hours while the owner is away, so the recommendation was taken: ${label} (a reversible option). He can overrule it when he is back: factory issue note ${issueNumber(decision.issueId)} "<his words>". A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
+      note: `No one answered within 24 hours while the owner is away, so the recommendation was taken: ${label} (a reversible option). ${NOT_HIS_CHOICE} He can change it when he is back: factory decision change ${decision.id} "<option>". A default is no ruling on a question that comes back: where the work files its own next round, ask again with no default.`,
     })
     return outcome.ok && outcome.value.status === 'answered' ? answered(outcome) : outcome.ok ? ok(null) : outcome
   })

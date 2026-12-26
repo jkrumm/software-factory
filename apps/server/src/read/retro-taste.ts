@@ -59,7 +59,7 @@ export async function readTaste(sql: SQL, w: Window): Promise<RetroTaste> {
     WHERE ${ownerVerdict(sql, w)} AND (v.note IS NOT NULL OR v.verdict <> 'looks_good')
     ORDER BY v.at DESC, a.id LIMIT ${TASTE_LIMIT}`
   const decisions: unknown[] = await sql`
-    SELECT d.id AS decision, d.repo, d.issue_id AS issue, d.question, d.recommendation, d.answer, d.answered_at AS at
+    SELECT d.id AS decision, d.repo, d.issue_id AS issue, d.question, d.recommendation, d.holding_answer AS answer, d.answered_at AS at
     FROM factory.decisions d
     WHERE ${ownerDecision(sql, w)} AND NOT (${decisionChangedNothing(sql)})
     ORDER BY d.answered_at DESC, d.id LIMIT ${TASTE_LIMIT}`

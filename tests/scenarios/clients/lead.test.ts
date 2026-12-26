@@ -109,6 +109,8 @@ test('issue ask: a complete form is a Decision; an incomplete one prints missing
     '1',
     '--class',
     'direction',
+    '--hold',
+    'this test answers it',
     '--question',
     'Which way?',
   ])
@@ -135,6 +137,8 @@ test('issue ask: a complete form is a Decision; an incomplete one prints missing
     '1',
     '--class',
     'direction',
+    '--hold',
+    'this test answers it',
     '--why-yours',
     'What the product does for its users is his to say.',
     '--question',

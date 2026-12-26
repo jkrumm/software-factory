@@ -61,6 +61,7 @@ beforeAll(async () => {
     ...body({
       attempt: 1,
       class: 'direction',
+      hold: 'this test answers it',
       whyYours: 'What the product does for its users is his to say.',
       question: 'Which logging library?',
       recommendation: 'pino',

@@ -1,5 +1,7 @@
+import { AT_ONCE_OPEN_MS, AT_ONCE_SOURCE } from '../kernel/at-once.ts'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import type { SQL } from 'bun'
+
 import { specAtOwner } from './spec-path.ts'
 
 /**
@@ -13,6 +15,17 @@ export const decisionAtOwner = (sql: SQL) => sql`
     EXISTS (SELECT 1 FROM factory.decision_steps s WHERE s.decision_id = d.id AND s.step = 'owner' AND s.outcome = 'open')
     OR d.no_answer->>'default' IS NOT NULL
   )`
+
+/**
+ * A direction question answered at the ask stays with him, holding nothing: the work goes on with the recommendation and one
+ * press turns it, until he answers, its Issue closes or seven days pass. The same question asked again with another case
+ * supersedes the earlier one. `d` is the `factory.decisions` row.
+ */
+export const decisionOpenToTurn = (sql: SQL, now: Date) => sql`
+  d.settled_by = 'default' AND d.source = ${AT_ONCE_SOURCE} AND d.class = 'direction' AND d.changed_at IS NULL
+  AND d.answered_at > ${new Date(now.getTime() - AT_ONCE_OPEN_MS)}
+  AND EXISTS (SELECT 1 FROM factory.issues o WHERE o.id = d.issue_id AND o.state <> 'closed')
+  AND NOT EXISTS (SELECT 1 FROM factory.decisions n WHERE n.issue_id = d.issue_id AND n.question = d.question AND n.asked_at > d.asked_at)`
 
 /** `i` is the Issue, `e` its latest applied event and `a` the artifact the wait holds. */
 export const reviewAtOwner = (sql: SQL) => sql`

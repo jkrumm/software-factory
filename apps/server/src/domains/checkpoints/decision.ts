@@ -423,6 +423,19 @@ export function refuseNoOpDefault(form: DecisionForm): string | null {
   return `a Decision is a choice, and "${offender}" is none: waiting never resolves it, and a drop is closed by the lead (\`factory issue close <id> --outcome dropped\`), not asked. If the only real answer is a person's chore (approve a PR, rotate a key, click in a UI), raise an Errand with \`factory errand raise <id> --attempt <n> --summary "..." --detail "..." --tried "..."\`; an awaited event that is nobody's chore here (another repo's change, a release) is \`factory issue defer <id> --until <when to look again>\`; otherwise recommend an option that moves the work. Nothing was raised.`
 }
 
+/** What every note about a default says, and `issue ask` says in its help. */
+export const NOT_HIS_CHOICE = 'He has not chosen this. Never write that he did.'
+
+/**
+ * The recommendation taken at the ask itself: class direction or irreversible with a recommended option a revert undoes.
+ * Null when the lead holds the work (`--hold`), and for every other class or an option that cannot be taken back.
+ */
+export function settlesAtOnce(form: DecisionForm, hold: string | null): string | null {
+  if (hold !== null || (form.class !== 'direction' && form.class !== 'irreversible')) return null
+  const option = form.options.find((candidate) => candidate.label === form.recommendation)
+  return option?.reversible ? option.label : null
+}
+
 /** The option taken when the wait has run out with no answer; null while it runs, and for a Decision with no default. */
 export function defaultDue(form: Pick<DecisionForm, 'noAnswer'>, askedAt: Date, now: Date): string | null {
   const { default: label, waitMinutes } = form.noAnswer

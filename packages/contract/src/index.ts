@@ -238,6 +238,8 @@ export {
   VerdictBody,
   VerdictView,
   TakeDefaultBody,
+  DecisionChangeBody,
+  DecisionChangeReply,
 } from './checkpoints.ts'
 export { Measured, Measurement, UNMEASURED_NOTICE } from './measurement.ts'
 export {

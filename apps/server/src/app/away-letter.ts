@@ -85,7 +85,7 @@ async function awayLetterFacts(deps: AwayLetterDeps, now: Date): Promise<Result<
     parked: [...waiting, ...hands.map((e) => ({ class: 'Errand' as const, issue: e.issue, ageMinutes: e.ageMinutes }))],
     defaults: parked.value.defaultsTaken
       .filter((d) => d.ageMinutes * 60_000 < LETTER_SINCE_MS)
-      .map((d) => ({ issue: d.issue, answer: d.answer, ageMinutes: d.ageMinutes })),
+      .map((d) => ({ issue: d.issue, decision: d.decision, answer: d.answer, ageMinutes: d.ageMinutes })),
     errands: hands,
     logins,
     incidents,
