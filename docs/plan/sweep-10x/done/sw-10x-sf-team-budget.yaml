@@ -8,6 +8,8 @@ paths:
   - "apps/server/src/read/usage.ts"
   - "apps/server/test/team/budget.test.ts"
   - "docs/checkpoints.md"
+issue: 11382
+outcome: done
 facts:
   why: |-
     The team loop asks every 45 s what two members spent. loadLaneSpend opens every usage record since Monday (about 201,800) to find their 944, in 55 sessions. In the night to 25 December that was about 2,550 calls and 1,200 s of Postgres a day at 472 ms each; an average day since 7 December cost 290 s. The records change only with the ingest, about every 15 minutes. The call has a limit of 5 s; past it the answer is null and nobody is warned or parked.
