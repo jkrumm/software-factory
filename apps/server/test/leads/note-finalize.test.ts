@@ -393,7 +393,9 @@ describe('note_lead', () => {
     if (!before) throw new Error('the lead had no terminal')
     w.terminals.terminals.set('lead-1-1', [{ ...before, live: true, agent: false }])
     await wakeTimesOutButComesUp(effect)
-    w.terminals.terminals.set('lead-1-1', [{ ...before, address: 't9', tab: 'tab-9', space: 'space-9', live: true, agent: true }])
+    w.terminals.terminals.set('lead-1-1', [
+      { ...before, address: 't9', tab: 'tab-9', space: 'space-9', live: true, agent: true },
+    ])
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(await leadRow(issue)).toMatchObject({ terminal: 't9', tab: 'tab-9', space: 'space-9' })
   })
