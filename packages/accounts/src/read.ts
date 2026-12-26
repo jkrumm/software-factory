@@ -17,7 +17,7 @@ import { type ModeView, type OverrideRecord, applyModes, baselineReset, resolveM
 import { loadRegistry, readClaudeJsonSample } from './registry.ts'
 import { loadCache, loadOverrides, writeOverride } from './store.ts'
 import { loadHistory, readLedger } from './history-store.ts'
-import { type QuotaAtReset, type QuotaAtResetWeek, quotaUsedAtReset, quotaUsedAtResetIn } from './history.ts'
+import { type QuotaAtReset, quotaUsedAtResetIn } from './history.ts'
 import { buildStatus, type Status } from './status.ts'
 import { resolveMachine } from './host.ts'
 import { readHealthCache } from './health-cache.ts'
@@ -152,17 +152,7 @@ export function clearModeOverride(
 const weeklyUnitsOf = (registry?: string): Record<string, number> =>
   Object.fromEntries(Object.entries(loadRegistry(registry).accounts).map(([id, a]) => [id, accountUnits(a).weekly]))
 
-/** The KPI "quota used at reset" (`quotaUsedAtReset`) over the ledger of this machine's history directory, per week. */
-export function readQuotaAtReset(o: { nowMs?: number; weeks: number; paths?: AccountPaths }): QuotaAtResetWeek[] {
-  return quotaUsedAtReset({
-    entries: readLedger(o.paths?.history),
-    weeklyUnits: weeklyUnitsOf(o.paths?.registry),
-    nowMs: o.nowMs ?? Date.now(),
-    weeks: o.weeks,
-  })
-}
-
-/** The same figure over any span (epoch ms, `to` exclusive): what the KPI of a window of days asks. */
+/** The KPI "quota used at reset" (`quotaUsedAtResetIn`) over the ledger of this machine's history directory, any span (epoch ms, `to` exclusive). */
 export function readQuotaAtResetIn(o: { from: number; to: number; paths?: AccountPaths }): QuotaAtReset {
   return quotaUsedAtResetIn({
     entries: readLedger(o.paths?.history),

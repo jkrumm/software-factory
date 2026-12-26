@@ -44,7 +44,7 @@ import {
   newestAge,
   pick,
   rank,
-  fableAccount,
+  launchAccount,
   sessionAccount,
   pickLine,
   recordSample,
@@ -197,13 +197,13 @@ describe('Fable mode: the fable account is the last resort', () => {
     ).toBe('me2')
   })
   test('cf account: the open fable account, else an open one, else the default', () => {
-    expect(fableAccount(fable(), all(), NOW)).toBe('me2')
+    expect(launchAccount(fable(), all(), 'fable', NOW).picked).toBe('me2')
     const walled = cache3(sample(10, 96), sample(10, 10), sample(10, 96))
-    expect(fableAccount(fable(), walled, NOW)).toBe('me')
+    expect(launchAccount(fable(), walled, 'fable', NOW).picked).toBe('me')
     const off = fable()
     off.accounts.me2.enabled = false
-    expect(fableAccount(off, walled, NOW)).toBe('me')
-    expect(fableAccount(off)).toBe('iu')
+    expect(launchAccount(off, walled, 'fable', NOW).picked).toBe('me')
+    expect(launchAccount(off, emptyCache(), 'fable', 0).picked).toBe('iu')
   })
   test('loadRegistry rejects an unknown fable id and keeps a valid one', () => {
     const d = tmp(),

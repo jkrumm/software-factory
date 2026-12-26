@@ -34,9 +34,9 @@ import {
   rank,
   ruleTag,
 } from './policy.ts'
-import { historyDir, picksPath, registryWritePath, shadowPath } from './paths.ts'
+import { historyDir, picksPath, registryWritePath } from './paths.ts'
 import { MEASURED } from './load-model.ts'
-import { compareText, disagreement, liveResults, shadowLine, simulateText } from './lab.ts'
+import { compareText, liveResults, simulateText } from './lab.ts'
 import { compare, mixedPool, recordedStates, replay, simulate } from './sim.ts'
 import { type ModeView, modeField } from './modes.ts'
 import { clearModeOverride, liveAccounts, mergeClaudeJson, setModeOverride } from './read.ts'
@@ -137,24 +137,14 @@ function simulateVerb(reg: Registry, rest: string[]): number {
   return 0
 }
 
-/** `compare`: every policy over the demand range and the pool sizes, beside the live ledger and the shadow log. */
+/** `compare`: every policy over the demand range and the pool sizes, beside the live ledger. */
 function compareVerb(reg: Registry, rest: string[]): number {
   const c = compare({ model: MEASURED, weeks: num(rest, '--weeks') ?? 3 })
   const live = liveResults(readLedger(), reg)
-  let lines: unknown[] = []
-  try {
-    lines = readFileSync(shadowPath(), 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l) as unknown)
-  } catch {
-    // no shadow log yet
-  }
-  const shadow = disagreement(lines)
   const states = recordedStates(reg, readSampleLines(), Date.now())
   const replayed = { states: states.length, rows: replay({ reg, states, model: MEASURED }) }
-  if (rest.includes('--json')) console.log(JSON.stringify({ ...c, replayed, live, shadow, model: MEASURED.range }))
-  else console.log(compareText(c, MEASURED, live, shadow, replayed))
+  if (rest.includes('--json')) console.log(JSON.stringify({ ...c, replayed, live, model: MEASURED.range }))
+  else console.log(compareText(c, MEASURED, live, replayed))
   return 0
 }
 
@@ -796,14 +786,14 @@ export const VERBS: Verb[] = [
     name: 'compare',
     usage: 'compare [--weeks <n>] [--json]',
     summary:
-      'every policy over demand 0.85..1.2 and 1, 2, 3, 5 and 8 accounts, the verdict against v1.9, the live ledger per policy, the shadow log',
+      'every policy over demand 0.85..1.2 and 1, 2, 3, 5 and 8 accounts, the verdict against v1.9, the live ledger per policy',
     detail: [
       '--weeks <n>   simulated weeks per run (default 3)',
       'Each cell is the mean of 10 seeded runs: used at reset (capacity-weighted) / blocked / moved sessions.',
       'A candidate beats v1.9 with more quota used beyond 2 standard errors of the paired difference, no more moved sessions,',
       'and no more work blocked at demand 1.0 or below.',
       "The replay rows simulate one week from every recorded state of the sample log's last 35 days (this machine's accounts, no modes).",
-      'The live rows group the reset ledger by the rule each week ran under; the shadow rows are disagreement rates only.',
+      'The live rows group the reset ledger by the rule each week ran under.',
     ],
   },
   {
@@ -1080,26 +1070,14 @@ export async function main(argv: string[]): Promise<number> {
         console.error(`claude-account: refresh skipped: ${(e as Error).message}`) // a pick must always answer; go on with the current cache
       }
       const { reg: applied, cache } = liveAccounts(reg, now)
-      // --dry stays deterministic (verify and previews); a live pick keeps its draws for the shadow policies
-      const draws: number[] = []
-      const rng = () => {
-        const v = Math.random()
-        draws.push(v)
-        return v
-      }
-      const p = pick(applied, cache, lane, now, dry ? undefined : rng)
+      // --dry stays deterministic (verify and previews)
+      const p = pick(applied, cache, lane, now, dry ? undefined : Math.random)
       if (!dry) {
         try {
           mkdirSync(dirname(picksPath()), { recursive: true })
           appendFileSync(picksPath(), `${JSON.stringify(pickLine(reg, cache, lane, p, now))}\n`)
         } catch {
           // the pick log is a dataset, never a gate
-        }
-        try {
-          mkdirSync(dirname(shadowPath()), { recursive: true })
-          appendFileSync(shadowPath(), `${JSON.stringify(shadowLine(applied, cache, lane, now, p, draws))}\n`)
-        } catch {
-          // so is the shadow log
         }
       }
       const line = shellLine(reg, p)

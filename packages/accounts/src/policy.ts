@@ -1,7 +1,6 @@
 // The picker's rule (packages/accounts/docs/accounts.md §The picker, rule v1.9) as pure functions over a snapshot of the registry, the
 // quota samples, the marks and the clock. No file, process, network or clock access lives here: the adapters sit behind
 // the ports in ports.ts and the files in registry.ts and store.ts, so a test (or a simulation) hands in the snapshot.
-import { laxityHours } from './laxity.ts'
 import { type LoadModel, MEASURED, sessionRatio } from './load-model.ts'
 import { required, requiredAt } from './required.ts'
 
@@ -1020,56 +1019,24 @@ export function behind(
   return unused > ((SESSION_MAX * ratio * session) / weekly) * (hoursLeft / 5)
 }
 
-/**
- * A picking policy (packages/accounts/docs/accounts.md §The policy lab): the rule's steps with the expiring-capacity step varied. `due`
- * adds a step before it in the bulk lanes: the due account (laxity: no more hours to its reset than it needs to fill
- * its week at the rate it can absorb) with the least slack. `expiringS`: the horizon of the earliest-reset-first step,
- * null for none.
- */
+/** A picking policy (packages/accounts/docs/accounts.md §The policy lab): the rule with or without the interactive lane's behind step. */
 export interface PolicyDef {
   about: string
-  due: boolean
-  expiringS: number | null
+  /** the horizon of the bulk lanes' earliest-reset-first step */
+  expiringS: number
   /** the interactive lane serves an account that is behind (`behind`) before home: the unused percent that counts; null: no such step */
   behindWaste: number | null
-  /** the expiring step only takes an account whose 5 h window is below this percent (null: any eligible one) */
-  expiringSessionBelow: number | null
 }
 export const POLICIES = {
   'v1.9': {
     about: 'bulk lanes only: earliest weekly reset first among accounts resetting within 72 h (rules v1.9 and v1.10)',
-    due: false,
     expiringS: EXPIRING_S,
     behindWaste: null,
-    expiringSessionBelow: null,
   },
   'v1.11': {
     about: 'v1.9, and the interactive lane serves an account about to lose part of its week before its home',
-    due: false,
     expiringS: EXPIRING_S,
     behindWaste: BEHIND_WASTE,
-    expiringSessionBelow: null,
-  },
-  laxity: {
-    about: 'the due account with the least slack first (laxity), else v1.9',
-    due: true,
-    expiringS: EXPIRING_S,
-    behindWaste: null,
-    expiringSessionBelow: null,
-  },
-  'laxity-pure': {
-    about: 'the due account with the least slack first (laxity), and no fixed 72 h horizon',
-    due: true,
-    expiringS: null,
-    behindWaste: null,
-    expiringSessionBelow: null,
-  },
-  'v1.9-cool': {
-    about: 'v1.9, but the expiring step skips an account whose 5 h window is at 60 % or more (SESSION_PRESSURE)',
-    due: false,
-    expiringS: EXPIRING_S,
-    behindWaste: null,
-    expiringSessionBelow: SESSION_PRESSURE,
   },
 } as const satisfies Record<string, PolicyDef>
 export type PolicyName = keyof typeof POLICIES
@@ -1091,7 +1058,7 @@ export function policyOfRule(rule: string | null): PolicyName | null {
   return version === RULE_VERSION ? DEFAULT_POLICY : BASELINE_POLICY
 }
 
-/** Everything a policy decides over. `load`: the measured load model, which the laxity step reads. */
+/** Everything a policy decides over. `load`: the measured load model, which the behind step reads. */
 export interface PolicySnapshot {
   reg: Registry
   cache: Cache
@@ -1120,34 +1087,6 @@ export function pick(
   const cache = withoutSessionWindows(reg, cache0)
   const r = pickRaw(reg, cache, lane, nowMs, { rng, def: POLICIES[livePolicy(reg)], load })
   return { ...r, stale: r.reason !== 'interactive-fallback' && r.picked !== SPILL && isStaleOk(cache, r.picked, nowMs) }
-}
-
-/**
- * The due accounts among `ids`, least slack first (laxity.ts). An account is due when its slack is 0 h or less; the
- * pool is every enabled account, so the demand it may draw on is the whole pool's.
- */
-export function dueAccounts(reg: Registry, cache: Cache, ids: string[], nowMs: number, load: LoadModel): string[] {
-  const poolUnits = Object.values(reg.accounts)
-    .filter((a) => a.enabled)
-    .reduce((s, a) => s + accountUnits(a).weekly, 0)
-  const slack = new Map<string, number>()
-  for (const id of ids) {
-    const x = cache.samples[id]
-    if (!x || !hasW(x) || x.w_reset === null) continue
-    const a = required(reg.accounts, id)
-    const ratio = hasSessionLimit(a) ? sessionRatio(load, planTier(a.plan)) : null
-    const h = laxityHours({
-      w: x.w!,
-      resetMs: x.w_reset * 1000,
-      nowMs,
-      weeklyUnits: accountUnits(a).weekly,
-      windowUnits: ratio === null ? null : ratio * accountUnits(a).session,
-      poolUnits,
-      load,
-    })
-    if (h !== null && h <= 0) slack.set(id, h)
-  }
-  return [...slack.keys()].sort((p, q) => slack.get(p)! - slack.get(q)!)
 }
 
 /** Weekly capacity left under the account's own ceiling (scaled by its plan) per hour to its own reset, sharpened by URGENCY_EXP. */
@@ -1200,10 +1139,6 @@ export function launchAccount(reg: Registry, cache0: Cache, model: string, nowMs
   const first = rank({ reg, cache, lane: 'interactive', nowMs }).find((e) => hasRoom(e.account))
   return first ? { picked: first.account, open: true } : { picked: defaultAccountId(reg), open: false }
 }
-
-/** The account `cf` launches on (launchAccount for Fable). */
-export const fableAccount = (reg: Registry, cache: Cache = emptyCache(), nowMs = 0): string =>
-  launchAccount(reg, cache, 'fable', nowMs).picked
 
 interface RuleCtx {
   rng?: () => number
@@ -1263,25 +1198,19 @@ function pickRule(reg: Registry, cache: Cache, lane: string, nowMs: number, ctx:
   const draining = cool.filter((id) => isDrain(reg, id, nowMs))
   if (draining.length) return { picked: choose(draining)!, reason: 'drain' }
 
-  if (bulk && def.due) {
-    const due = dueAccounts(reg, cache, ok, nowMs, ctx.load)
-    if (due.length) return { picked: requiredAt(due, 0), reason: 'due' }
-  }
   if (!bulk && def.behindWaste !== null) {
     const [first] = ok
       .filter((id) => behind(reg, cache, id, nowMs, def.behindWaste!, ctx.load))
       .sort((p, q) => (required(cache.samples, p).w_reset ?? 0) - (required(cache.samples, q).w_reset ?? 0))
     if (first !== undefined) return { picked: first, reason: 'behind' }
   }
-  if (bulk && def.expiringS !== null) {
+  if (bulk) {
     const horizonMs = def.expiringS * 1000
     const expiring = ok
       .filter((id) => {
         const x = required(cache.samples, id)
         const msLeft = x.w_reset === null || !hasW(x) ? null : x.w_reset * 1000 - nowMs
-        const cool =
-          def.expiringSessionBelow === null || (sessionPct(reg, cache, id, nowMs) ?? 0) < def.expiringSessionBelow
-        return cool && msLeft !== null && msLeft > 0 && msLeft < horizonMs
+        return msLeft !== null && msLeft > 0 && msLeft < horizonMs
       })
       .sort((p, q) => (required(cache.samples, p).w_reset ?? 0) - (required(cache.samples, q).w_reset ?? 0))
     const [soonest] = expiring

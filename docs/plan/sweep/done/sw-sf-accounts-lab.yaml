@@ -1,6 +1,8 @@
 title: "The rejected account pickers and their shadow log go"
 kind: chore
 prio: 0
+issue: 10820
+outcome: done
 facts:
   why: |-
     Three picking rules lost the comparison of 19 November and v1.11 has been the default since 1 December. They still ship, and each live pick runs them and appends to a log that only a manual comparison reads. About 340 lines.

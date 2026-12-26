@@ -18,7 +18,6 @@ import {
   eligible,
   emptyCache,
   endOverrides,
-  fableAccount,
   hasSessionLimit,
   launchAccount,
   loadCache,
@@ -223,7 +222,7 @@ describe('hold: account (the default, and what the v1 fable key means)', () => {
       }
       const only = cacheOf({ iu: open.samples.iu, me: sample(95, 20), me2: sample(95, 20) })
       expect(pick(reg, only, 'bulk', NOW)).toMatchObject({ picked: 'iu', reason: 'fable-reserve' })
-      expect(fableAccount(reg, open, NOW)).toBe('iu')
+      expect(launchAccount(reg, open, 'fable', NOW).picked).toBe('iu')
     })
   test('a reserve inside the last 24 h and over its budget is still held, not released or refused', () => {
     const reg = reg3({ fable: 'iu' })
@@ -277,15 +276,15 @@ describe('the launcher for a model', () => {
     const some = { ...sample(5, 10), ...fable(10, 60, 30) }
     const more = { ...sample(5, 10), ...fable(10, 10, 5) }
     const open = cacheOf({ iu: { ...sample(null, 10), ...fable(10, 90, 45) }, me: some, me2: more })
-    expect(fableAccount(reg3(), open, NOW)).toBe('iu')
+    expect(launchAccount(reg3(), open, 'fable', NOW).picked).toBe('iu')
     const c = cacheOf({ iu: closed, me: some, me2: more })
-    expect(fableAccount(reg3(), c, NOW)).toBe(pick(reg3(), c, 'interactive', NOW).picked)
+    expect(launchAccount(reg3(), c, 'fable', NOW).picked).toBe(pick(reg3(), c, 'interactive', NOW).picked)
     // an account whose model allowance is used up is not open for it
     const spent = { ...sample(5, 10), ...fable(10, 100, 50) }
-    expect(fableAccount(reg3(), cacheOf({ iu: closed, me: some, me2: spent }), NOW)).toBe('me')
+    expect(launchAccount(reg3(), cacheOf({ iu: closed, me: some, me2: spent }), 'fable', NOW).picked).toBe('me')
     // an account about to lose its week goes first, as the interactive pick takes it
     const behindMe = { ...sample(5, 40, NOW / 1000 + 45 * H), ...fable(40, 60, 30) }
-    expect(fableAccount(reg3(), cacheOf({ iu: closed, me: behindMe, me2: more }), NOW)).toBe('me')
+    expect(launchAccount(reg3(), cacheOf({ iu: closed, me: behindMe, me2: more }), 'fable', NOW).picked).toBe('me')
   })
 })
 

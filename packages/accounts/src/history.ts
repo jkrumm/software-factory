@@ -396,24 +396,3 @@ export function quotaUsedAtResetIn(i: {
   }
   return { percent: weight > 0 ? sum / weight : null, resets }
 }
-
-/** One week of `quotaUsedAtReset`. */
-export interface QuotaAtResetWeek extends QuotaAtReset {
-  /** epoch ms, the week's start (inclusive) and end (exclusive) */
-  from: number
-  to: number
-}
-
-/** `quotaUsedAtResetIn` per week: the `weeks` blocks of seven days that end at `nowMs`, oldest first, the last the newest. */
-export function quotaUsedAtReset(i: {
-  entries: readonly ResetEntry[]
-  weeklyUnits: Readonly<Record<string, number>>
-  nowMs: number
-  weeks: number
-}): QuotaAtResetWeek[] {
-  return Array.from({ length: i.weeks }, (_, k): QuotaAtResetWeek => {
-    const to = i.nowMs - (i.weeks - 1 - k) * WEEK_MS
-    const from = to - WEEK_MS
-    return { from, to, ...quotaUsedAtResetIn({ entries: i.entries, weeklyUnits: i.weeklyUnits, from, to }) }
-  })
-}

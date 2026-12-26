@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   type Cache,
   type Cell,
-  type LoadModel,
   type Registry,
   type ResetEntry,
   type Sample,
@@ -19,10 +18,7 @@ import {
   POLICY_NAMES,
   compare,
   compareText,
-  disagreement,
-  dueAccounts,
   emptyCache,
-  laxityHours,
   liveResults,
   loadRegistry,
   measureLoad,
@@ -34,27 +30,16 @@ import {
   replay,
   ruleTag,
   saveSample,
-  shadowLine,
   simulate,
   verdicts,
 } from '../src/index.ts'
 
-// The policy lab (packages/accounts/docs/accounts.md §The policy lab): the measured load model, the named policies, the laxity candidate,
-// the simulation and the verdict, the shadow log and the live ledger rows. Nothing here asserts a candidate's result:
-// on the measured model none beats v1.9 (the docs record the run), so v1.9 stays the default and no test claims a win.
+// The policy lab (packages/accounts/docs/accounts.md §The policy lab): the measured load model, the named policies,
+// the simulation and the verdict, and the live ledger rows. Nothing here asserts a candidate's result.
 
 const H = 3600_000
 const NOW = Date.UTC(2026, 10, 19, 12)
 const tmp = () => mkdtempSync(join(tmpdir(), 'lab-'))
-
-/** A flat model: one demand level all week, so the laxity arithmetic can be checked by hand. */
-const FLAT: LoadModel = {
-  ...MEASURED,
-  curve: { hour_of_day_utc: Array.from({ length: 24 }, () => 1), day_of_week: Array.from({ length: 7 }, () => 1) },
-  weekly_per_session_point: { max: 0.15, ultra: null },
-  mix: { interactive: 0, headless: 0, bulk: 0, homeless: 1 },
-  demand: 1,
-}
 
 const REG: Registry = {
   accounts: {
@@ -178,9 +163,9 @@ describe('policies', () => {
       writeFileSync(p, JSON.stringify(body))
       return p
     }
-    expect(loadRegistry(write({ ...REG, policy: 'laxity' })).policy).toBe('laxity')
+    expect(loadRegistry(write({ ...REG, policy: 'v1.9' })).policy).toBe('v1.9')
     expect(loadRegistry(write(REG)).policy).toBeUndefined()
-    expect(() => loadRegistry(write({ ...REG, policy: 'v9' }))).toThrow(/policy "v9" is not one of v1.9, v1.11, laxity/)
+    expect(() => loadRegistry(write({ ...REG, policy: 'v9' }))).toThrow(/policy "v9" is not one of v1.9, v1.11$/)
     expect(DEFAULT_POLICY).toBe('v1.11')
   })
 
@@ -199,7 +184,6 @@ describe('policies', () => {
 
   test('the rule tag names a non-default policy, and the ledger reads it back', () => {
     expect(policyOfRule(ruleTag('v1.9'))).toBe('v1.9')
-    expect(policyOfRule(ruleTag('laxity'))).toBe('laxity')
     expect(policyOfRule(null)).toBeNull()
     expect(policyOfRule('v1.10+nope')).toBeNull()
     // a bare older rule ran v1.9
@@ -216,45 +200,7 @@ describe('policies', () => {
         machine: 'mini',
       }).rule
     expect(statusRule(REG)).toBe('v1.11')
-    expect(statusRule({ ...REG, policy: 'laxity' })).toBe('v1.11+laxity')
-  })
-})
-
-describe('laxity', () => {
-  // flat demand 1 over a pool of 4 units: 4/168 units an hour, all of it movable
-  const base = { nowMs: NOW, poolUnits: 4, load: FLAT }
-  test('a Max absorbs the smaller of its 5 h window (0.15 units / 5 h) and the movable demand', () => {
-    // pool 8: the demand (8/168 units/h) outruns the window, which lets 3 %/h through: 100 % takes 33.3 h
-    const max = { ...base, poolUnits: 8, w: 0, weeklyUnits: 1, windowUnits: 0.15 }
-    expect(laxityHours({ ...max, resetMs: NOW + 40 * H })).toBeCloseTo(40 - 100 / 3, 3)
-    // pool 4: the demand (2.38 %/h) is the bound: 42 h, so 40 h to the reset is 2 h short (due)
-    expect(laxityHours({ ...max, poolUnits: 4, resetMs: NOW + 40 * H })).toBeCloseTo(40 - 42, 3)
-    expect(laxityHours({ ...base, w: 0, resetMs: NOW + 20 * H, weeklyUnits: 1, windowUnits: 0.15 })!).toBeLessThan(0)
-    expect(laxityHours({ ...base, w: 100, resetMs: NOW + 20 * H, weeklyUnits: 1, windowUnits: 0.15 })).toBe(20)
-    expect(laxityHours({ ...base, w: 10, resetMs: NOW - H, weeklyUnits: 1, windowUnits: 0.15 })).toBeNull()
-  })
-  test('an Ultra has no 5 h window: it absorbs what the demand sends, 4/168 units an hour = 1.19 % of its 2 units', () => {
-    const rate = (4 / 168 / 2) * 100
-    expect(laxityHours({ ...base, w: 50, resetMs: NOW + 60 * H, weeklyUnits: 2, windowUnits: null })).toBeCloseTo(
-      60 - 50 / rate,
-      3,
-    )
-  })
-  test('the due account with the least slack goes first; laxity picks it where v1.9 serves the earliest reset', () => {
-    // me resets in 30 h at 0 % (cannot fill: due), me2 in 20 h at 90 % (fills in hours: not due)
-    const cache = cacheOf({ iu: sample(null, 20, 150), me: sample(0, 0, 30), me2: sample(0, 90, 20) })
-    expect(dueAccounts(REG, cache, ['iu', 'me', 'me2'], NOW, FLAT)).toEqual(['me'])
-    expect(pickWith('laxity', { reg: REG, cache, lane: 'lead', nowMs: NOW, load: FLAT })).toMatchObject({
-      picked: 'me',
-      reason: 'due',
-    })
-    expect(pickWith('v1.9', { reg: REG, cache, lane: 'lead', nowMs: NOW, load: FLAT })).toMatchObject({
-      picked: 'me2',
-      reason: 'expiring-capacity',
-    })
-    // the interactive lane keeps its home under every policy without the behind step
-    for (const p of POLICY_NAMES.filter((n) => n !== 'v1.11'))
-      expect(pickWith(p, { reg: REG, cache, lane: 'interactive', nowMs: NOW, load: FLAT }).picked).toBe('iu')
+    expect(statusRule({ ...REG, policy: 'v1.9' })).toBe('v1.11+v1.9')
   })
 })
 
@@ -272,7 +218,7 @@ describe('simulation and compare', () => {
     const c = compare({ model: MEASURED, weeks: 2, demands: [1], pools: [2], seeds: [7, 11] })
     expect(c.cells).toHaveLength(POLICY_NAMES.length)
     expect(c.verdicts.map((v) => v.policy)).toEqual(POLICY_NAMES.filter((p) => p !== BASELINE_POLICY))
-    expect(compareText(c, MEASURED, [], [])).toContain('verdict against v1.9')
+    expect(compareText(c, MEASURED, [])).toContain('verdict against v1.9')
   })
 
   test('the verdict: more used beyond two standard errors, no more moved sessions, no more blocked at demand <= 1.0', () => {
@@ -285,23 +231,25 @@ describe('simulation and compare', () => {
       moved,
       blocked,
     })
-    const v = verdicts([
-      cell('v1.9', 1, [0.9, 0.91, 0.92], 10),
-      cell('v1.9', 1.2, [0.95, 0.96, 0.97], 10, 0.05),
-      // a clear gain, fewer moves, more blocked only above demand 1.0
-      cell('laxity', 1, [0.95, 0.96, 0.97], 5),
-      cell('laxity', 1.2, [0.99, 0.99, 1], 5, 0.08),
-      // a gain inside the noise
-      cell('laxity-pure', 1, [0.8, 0.99, 0.93], 5),
-      cell('laxity-pure', 1.2, [0.97, 0.9, 1], 5),
-      // a gain, but more blocked at demand 1.0
-      cell('v1.9-cool', 1, [0.95, 0.96, 0.97], 5, 0.01),
-      cell('v1.9-cool', 1.2, [0.99, 0.99, 1], 5),
-    ])
-    const by = Object.fromEntries(v.map((x) => [x.policy, x]))
-    expect(by.laxity.beats).toBe(true)
-    expect(by['laxity-pure']).toMatchObject({ beats: false, why: 'no more quota used at reset beyond the noise' })
-    expect(by['v1.9-cool']).toMatchObject({ beats: false, why: 'more work blocked at demand 1.0 or below' })
+    const judge = (used1: number[], used12: number[], moved: number, blocked1 = 0, blocked12 = 0) =>
+      verdicts([
+        cell('v1.9', 1, [0.9, 0.91, 0.92], 10),
+        cell('v1.9', 1.2, [0.95, 0.96, 0.97], 10, 0.05),
+        cell('v1.11', 1, used1, moved, blocked1),
+        cell('v1.11', 1.2, used12, moved, blocked12),
+      ])[0]
+    // a clear gain, fewer moves, more blocked only above demand 1.0
+    expect(judge([0.95, 0.96, 0.97], [0.99, 0.99, 1], 5, 0, 0.08)?.beats).toBe(true)
+    // a gain inside the noise
+    expect(judge([0.8, 0.99, 0.93], [0.97, 0.9, 1], 5)).toMatchObject({
+      beats: false,
+      why: 'no more quota used at reset beyond the noise',
+    })
+    // a gain, but more blocked at demand 1.0
+    expect(judge([0.95, 0.96, 0.97], [0.99, 0.99, 1], 5, 0.01)).toMatchObject({
+      beats: false,
+      why: 'more work blocked at demand 1.0 or below',
+    })
   })
 })
 
@@ -335,25 +283,7 @@ describe('replay from the sample log', () => {
   })
 })
 
-describe('shadow log and the live ledger', () => {
-  test('a shadow line replays the live draws, so only a policy that decides otherwise differs', () => {
-    const cache = cacheOf({ iu: sample(null, 20, 150), me: sample(0, 0, 30), me2: sample(0, 90, 20) })
-    const draws = [0.3]
-    const live = pick(REG, cache, 'lead', NOW, () => draws[0])
-    const l = shadowLine(REG, cache, 'lead', NOW, live, draws)
-    expect(l.policy).toBe('v1.11')
-    expect(l.shadowed).toEqual(POLICY_NAMES.filter((p) => p !== 'v1.11'))
-    expect(Object.keys(l.differs).every((p) => l.shadowed.includes(p as never))).toBe(true)
-    const calm = cacheOf({ iu: sample(null, 20, 150), me: sample(0, 20, 150), me2: sample(0, 20, 150) })
-    expect(shadowLine(REG, calm, 'interactive', NOW, pick(REG, calm, 'interactive', NOW), []).differs).toEqual({})
-    expect(disagreement([l, { ...l, differs: {} }, 'junk'])).toContainEqual({
-      policy: 'laxity-pure',
-      picks: 2,
-      differs: 'laxity-pure' in l.differs ? 1 : 0,
-      rate: 'laxity-pure' in l.differs ? 0.5 : 0,
-    })
-  })
-
+describe('the live ledger and the CLI', () => {
   test('the ledger is grouped by the policy each week ran under, capacity-weighted', () => {
     const e = (id: string, weekly: number, rule: string | null): ResetEntry => ({
       v: 1,
@@ -369,17 +299,17 @@ describe('shadow log and the live ledger', () => {
       manual: false,
     })
     const rows = liveResults(
-      [e('iu', 100, null), e('me', 70, null), e('me', 90, 'v1.10'), e('me2', 80, 'v1.10+laxity')],
+      [e('iu', 100, null), e('me', 70, null), e('me', 90, 'v1.10'), e('me2', 80, 'v1.10+v1.11')],
       REG,
     )
     expect(rows).toEqual([
       { policy: 'unrecorded', resets: 2, used: (2 * 1 + 0.7) / 3, closedHours: 2 },
       { policy: 'v1.9', resets: 1, used: 0.9, closedHours: 2 },
-      { policy: 'laxity', resets: 1, used: 0.8, closedHours: 2 },
+      { policy: 'v1.11', resets: 1, used: 0.8, closedHours: 2 },
     ])
   })
 
-  test('a live pick writes a shadow line beside picks.jsonl, whose shape stays as it was', () => {
+  test('a live pick appends to picks.jsonl and nothing beside it; --dry writes nothing', () => {
     const home = tmp()
     const bin = join(home, 'bin')
     mkdirSync(bin)
@@ -423,12 +353,10 @@ describe('shadow log and the live ledger', () => {
     expect(r.exitCode).toBe(0)
     const pickLine = JSON.parse(readFileSync(join(home, 'picks.jsonl'), 'utf8'))
     expect(Object.keys(pickLine)).toEqual(['ts', 'lane', 'picked', 'reason', 'stale', 'iu', 'me', 'me2'])
-    const shadow = JSON.parse(readFileSync(join(home, 'shadow.jsonl'), 'utf8'))
-    expect(shadow).toMatchObject({ lane: 'lead', policy: 'v1.11', picked: pickLine.picked })
-    expect(shadow.shadowed).toEqual(POLICY_NAMES.filter((p) => p !== 'v1.11'))
-    // --dry writes neither
+    // --dry adds no line
     Bun.spawnSync(['bun', CLI, 'pick', '--lane', 'lead', '--dry'], { env, stdout: 'pipe', stderr: 'pipe' })
-    expect(readFileSync(join(home, 'shadow.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1)
+    expect(readFileSync(join(home, 'picks.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1)
+    expect(existsSync(join(home, 'shadow.jsonl'))).toBe(false)
     // simulate answers on the measured model
     const sim = Bun.spawnSync(['bun', CLI, 'simulate', '--accounts', '2', '--weeks', '2', '--json'], {
       env,
