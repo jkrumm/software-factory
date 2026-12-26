@@ -16,6 +16,7 @@ import { createServer, type Socket } from 'node:net'
 import { join, relative, resolve } from 'node:path'
 import { type BoxAnswer, BoxCall, BoxEnd, type BoxFile, BOX_PROTOCOL } from '@software-factory/contract'
 import { encodeFrame, readFrames } from './frames.ts'
+import { readPipes } from './pipes.ts'
 import { type Cost, costMeter, endProcesses, RUN_MARK } from './processes.ts'
 import { changesOf, readTree, startTree, type Tree, withIgnored, writeChanges } from './tree.ts'
 
@@ -49,8 +50,6 @@ const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 const KEPT_OUTPUTS = 8
 /** The most output in one frame. */
 const PIECE_BYTES = 256 * 1024
-/** How long a pipe may stay open after the run's last process is gone. */
-const PIPE_MS = 2_000
 /** More changed files than this are "not known": a command that rewrote its world. */
 const MAX_FILES = 100_000
 
@@ -211,27 +210,20 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
         return { end: 'infra', reason: 'not_started', message: wordsOf(error), ...none, ...output() }
       }
       run.group = proc.pid
-      const readers = (
+      const pipes = readPipes(
         [
           ['stdout', proc.stdout],
           ['stderr', proc.stderr],
-        ] as const
-      ).map(([stream, pipe]) => {
-        const reader = pipe.getReader()
-        const all = async (): Promise<void> => {
-          for (let next = await reader.read(); !next.done; next = await reader.read()) keep(run, fd, stream, next.value)
-        }
-        return { read: all(), cancel: () => reader.cancel() }
-      })
+        ] as const,
+        (stream, chunk) => keep(run, fd, stream, chunk),
+      )
       const limit = setTimeout(() => stop(run, 'limit'), call.limitMs)
       // 128 and the signal for a command a signal ended
       const exitCode = await proc.exited
       clearTimeout(limit)
       // what it left behind ends too, as with a container of its own
       await endProcesses({ id: run.id, group: proc.pid, graceMs })
-      const read = Promise.all(readers.map((reader) => reader.read))
-      if (!(await Promise.race([read.then(() => true), Bun.sleep(PIPE_MS).then(() => false)])))
-        await Promise.all(readers.map((reader) => reader.cancel()))
+      if ((await pipes.rest()).cut) run.cut = true
       const usage = proc.resourceUsage()
       const cost: Cost = meter.stop() ?? {
         cpuSeconds: usage === undefined ? null : Number(usage.cpuTime.total) / 1e6,
