@@ -44,6 +44,20 @@ describe('each rule, just under and over its mark', () => {
     expect(rules({ decisions: [row, { ...row, why: 'missed' }] })).toEqual([['decision-due', 'p', 2]])
   })
 
+  test('a claim that counts one says it in the singular', () => {
+    const row = { product: 'p', plan: 'a/b', title: 'The plan', why: 'due' as const, date: '2026-12-01' }
+    const claims = found({
+      live: [repo(1, 14)],
+      paused: [{ product: 'p', since: ago(3), changed: 1 }],
+      decisions: [row],
+    }).candidates.map((one) => one.claim)
+    expect(claims).toEqual([
+      '1 shipped change of p is not live for its users.',
+      'p is paused and 1 change shipped there since.',
+      '1 figure of a decision on p is missed or due, of "The plan".',
+    ])
+  })
+
   test('one need five times', () => {
     const need = { product: 'p', summary: 'Sign in' }
     expect(rules({ causes: [{ ...need, episodes: 4 }] })).toEqual([])
