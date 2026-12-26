@@ -97,6 +97,18 @@ describe('factory land of a plan-only range', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  test('a finding of make public-scan in one plan YAML refuses before the push and names the amend', async () => {
+    await masterMoves('Makefile', 'public-scan:\n\t@! grep -rn planted docs\n')
+    await branchWith({ 'docs/plan.yaml': `# planted\n${PLAN}` })
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: plan-only: refused: make public-scan exited')
+    expect(result.err).toContain('docs/plan.yaml:1')
+    expect(result.err).toContain('git commit --amend')
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a plan file factory plan check refuses stops the land with file and line', async () => {
     await writeFile(join(state, 'plan-check-fails'), '')
     await branchWith({ 'docs/plan.yaml': PLAN })

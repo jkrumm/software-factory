@@ -2579,8 +2579,9 @@ class Lander {
   /**
    * Before the push: `factory plan check` on each plan file of the range, since CI does not run it and a broken one turns
    * every checkout's check red. A plan-only land (plan files and Markdown docs, `isPlanOnly`) skips the pull request and CI,
-   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown, and either plan-only land
-   * runs the repo's format check (format-check.ts). A problem refuses, naming file and line.
+   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown, `make public-scan` on
+   * every plan-only range where the Makefile has that, and either plan-only land the repo's format check
+   * (format-check.ts). A problem refuses, naming file and line.
    */
   async planChecks(head: string, landing: Landing): Promise<void> {
     if (this.planChecked === head) return
@@ -2613,23 +2614,25 @@ class Lander {
         )
     }
     const makefile = makefileIn((name) => existsSync(join(this.repo.root, name)))
-    if (
-      planOnly &&
-      !planOnlyPush &&
-      proseFilesOf(paths).length > 0 &&
-      makefile &&
-      /^docs-check:/m.test(readFileSync(join(this.repo.root, makefile), 'utf8'))
-    ) {
-      const ran = await this.sh.run(['make', '-C', this.repo.root, 'docs-check'], { env: { [LANDING]: landing } })
-      if (ran.code !== 0)
-        throw new Refused(
-          'plan-only',
-          `make docs-check exited ${ran.code}: ${lastLines(ran.out + ran.err)}`,
-          'fix the docs, commit, then factory land again',
-        )
-    }
+    const rules = makefile ? readFileSync(join(this.repo.root, makefile), 'utf8') : ''
+    if (planOnly && !planOnlyPush && proseFilesOf(paths).length > 0 && /^docs-check:/m.test(rules))
+      await this.planOnlyRule('docs-check', landing, 'fix the docs, commit, then factory land again')
+    // no CI reads this range before the push, and a finding in a public repo is out once pushed
+    if (planOnly && /^public-scan:/m.test(rules))
+      await this.planOnlyRule(
+        'public-scan',
+        landing,
+        `take the text out of the commits of the range: git commit --amend, or squash them (git reset --soft ${this.origin} && git commit). Not one more commit: the scan reads the tree only, and the push would still publish the older commit. Then factory land again`,
+      )
     if (planOnly) await this.formatCheck(paths, step)
     this.planChecked = head
+  }
+
+  /** A make rule a plan-only range runs before its push, as no CI does. */
+  private async planOnlyRule(rule: string, landing: Landing, next: string): Promise<void> {
+    const ran = await this.sh.run(['make', '-C', this.repo.root, rule], { env: { [LANDING]: landing } })
+    if (ran.code !== 0)
+      throw new Refused('plan-only', `make ${rule} exited ${ran.code}: ${lastLines(ran.out + ran.err)}`, next)
   }
 
   /** A plan-only land has no CI wait, so a file the repo's formatter refuses would turn the default branch red. */
@@ -2954,7 +2957,8 @@ class Lander {
       if (state !== previous) this.out(`ci: ${state}`)
       previous = state
       polls += 1
-      await this.pause(pollGap(this.pollMs, polls, said))
+      // a green read is one short of the merge's: the confirming read comes after the base gap, a rate limit still waits long
+      await this.pause(pollGap(this.pollMs, greens > 0 ? 0 : polls, said))
     }
   }
 
