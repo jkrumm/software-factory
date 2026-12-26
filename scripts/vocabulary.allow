@@ -14,4 +14,5 @@ apps/console/src/lib/plan-roadmap.ts waiting  # "Waiting" is a plan state (docs/
 apps/console/src/components/overview/clock.tsx queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state
 apps/console/src/components/overview/counts.tsx queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state
 apps/console/src/components/overview/products.tsx queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state
+apps/console/src/lib/changes.ts waiting  # "Waiting for proof" is a change's verdict in the words of plan row ov-clock-band, not the stored Issue state
 apps/console/src/lib/now.ts queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state

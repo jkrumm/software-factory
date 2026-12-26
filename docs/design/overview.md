@@ -45,10 +45,27 @@ changes it reads once a minute. The top right says by which way it reads and whe
 with "read 14:10"; one that was never read is a dash with "not read". The clock ends where its reading ended and the rest is
 hatched, "not known". Each part grows old on its own. Nothing here turns a missing figure into zero.
 
-**Color.** Grey is normal. No series has a color, and no legend stands where the axis names the series. Amber is kept for a
+**Color.** Grey is normal. No series has a color but the band's kinds, and no legend stands where the axis names the series. Amber is kept for a
 limit beside an act that helps; no such act is on the page yet, so nothing is amber.
 
-**Later rows.** A product's own page, the limit band and the marks on it, the card in the rail, and what fills the slots.
+**The band.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): neighbouring hours of one kind are
+one stretch with its word, a corrected hour takes the correction, a longer bucket takes the kind of most of its hours and says
+the share. An hour with no verdict is hatched: "not judged yet", "unknown" or "no record". The kind that holds it now is
+strong, the others quiet; these hues live here and in the limit's room only. A click opens the stored proof beside the clock.
+A repo's places read "places", never "your rule": the stored hour does not say who set them.
+The band is absent until one hour has a verdict.
+Right of the panes, above the products' figures, "What held it back" lists the five longest causes of the window with their
+hours, in the band's colors; an hour with nothing to do held nothing. A phone has no room there and reads the band's words.
+
+**The changes.** Above the bars, each change to the machine as a numbered point (`GET /v1/changes`): green worked, red worse,
+grey no effect and taken back, an outline waiting for proof, a hatched one never measured; an order is a small point with no
+number on its own line under them. More than nine neighbours become a square with their count, in the tone of the worst
+verdict among them. A number opens the panel beside the clock; its page is
+`/changes/<id>` (`act-<n>`, `loop-<n>`) and `/changes` lists them all. An order that stands has its Undo on its panel and page, not on the list. On a phone the
+numbers are the list "Changed on the machine".
+
+**Later rows.** A product's own page, the card in the rail (with the same band), the limit's room, "Take it back" through
+a chat, and what fills the slots.
 
 Pass criteria: at 1800 by 1200 and 1280 by 800 the sentence, the counts and Yours read without a scroll; at 390 the
 sentence, Yours and the counts come before the clock; no element ends past the viewport; `tests/e2e/old.e2e.ts` passes.

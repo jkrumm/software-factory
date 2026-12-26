@@ -240,6 +240,33 @@
   background-color: var(--basalt-console-s2);
 }
 
+/* A change to the machine by its verdict, on the clock and on its page: green worked, red worse, grey no effect and taken
+   back, an outline waiting for proof, a hatched one never measured. */
+@utility verdict-worked {
+  border-color: var(--basalt-good);
+  color: var(--basalt-good);
+}
+@utility verdict-worse {
+  border-color: var(--basalt-bad);
+  color: var(--basalt-bad);
+}
+@utility verdict-quiet {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--basalt-ink-muted) 40%, transparent);
+  color: var(--basalt-ink);
+}
+@utility verdict-waiting {
+  border-color: var(--basalt-ink-muted);
+}
+@utility verdict-unmeasured {
+  border-color: var(--basalt-ink-muted);
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--basalt-ink-muted) 22%, transparent) 0 1.5px,
+    transparent 1.5px 5px
+  );
+}
+
 /* a block of prose in a row: its first and last element add no margin to the row's own */
 @utility flush-ends {
   & :first-child {
@@ -248,4 +275,69 @@
   & :last-child {
     margin-block-end: 0;
   }
+}
+
+/* the swatches of the legend beside the band, the colors of its stretches */
+@utility held-mini {
+  background-color: var(--basalt-limit-mini);
+}
+
+@utility held-quiet-mini {
+  background-color: var(--basalt-limitQuiet-mini);
+}
+
+@utility held-memory {
+  background-color: var(--basalt-limit-memory);
+}
+
+@utility held-quiet-memory {
+  background-color: var(--basalt-limitQuiet-memory);
+}
+
+@utility held-accounts {
+  background-color: var(--basalt-limit-accounts);
+}
+
+@utility held-quiet-accounts {
+  background-color: var(--basalt-limitQuiet-accounts);
+}
+
+@utility held-places {
+  background-color: var(--basalt-limit-places);
+}
+
+@utility held-quiet-places {
+  background-color: var(--basalt-limitQuiet-places);
+}
+
+@utility held-merge {
+  background-color: var(--basalt-limit-merge);
+}
+
+@utility held-quiet-merge {
+  background-color: var(--basalt-limitQuiet-merge);
+}
+
+@utility held-ci {
+  background-color: var(--basalt-limit-ci);
+}
+
+@utility held-quiet-ci {
+  background-color: var(--basalt-limitQuiet-ci);
+}
+
+@utility held-pace {
+  background-color: var(--basalt-limit-pace);
+}
+
+@utility held-quiet-pace {
+  background-color: var(--basalt-limitQuiet-pace);
+}
+
+@utility held-rest {
+  background-color: var(--basalt-limit-rest);
+}
+
+@utility held-quiet-rest {
+  background-color: var(--basalt-limitQuiet-rest);
 }

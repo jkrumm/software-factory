@@ -22,5 +22,27 @@ export default {
       // a chart's own reference rule (now, a reset): ink, not a series
       rule: { light: '#c3c2bd', dark: '#4a4a46' },
     },
+    // The colors of the limits, for the band under the clock and the limit's room only (DESIGN.md "The Overview and its
+    // rooms"): the kind that holds the factory now is strong, the others quiet.
+    limit: {
+      mini: { light: '#b4561f', dark: '#c9713f' },
+      memory: { light: '#a83f68', dark: '#c4648a' },
+      accounts: { light: '#2f68ad', dark: '#5b8ccc' },
+      places: { light: '#6a54b8', dark: '#9280cf' },
+      merge: { light: '#16766c', dark: '#3f9d92' },
+      ci: { light: '#6f6f1c', dark: '#9a9a45' },
+      pace: { light: '#546070', dark: '#808b9b' },
+      rest: { light: '#6c6b66', dark: '#8b8a85' },
+    },
+    limitQuiet: {
+      mini: { light: '#daab8f', dark: '#784c32' },
+      memory: { light: '#d49fb4', dark: '#754557' },
+      accounts: { light: '#97b4d6', dark: '#415978' },
+      places: { light: '#b5aadc', dark: '#5c537a' },
+      merge: { light: '#8bbbb6', dark: '#33625b' },
+      ci: { light: '#b7b78e', dark: '#606035' },
+      pace: { light: '#aab0b8', dark: '#535960' },
+      rest: { light: '#b6b5b3', dark: '#595855' },
+    },
   },
 } as const

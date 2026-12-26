@@ -10,6 +10,7 @@ import {
   type NowPart,
   type NowWindow,
 } from '@software-factory/contract'
+import { AROUND } from './changes.ts'
 import { format } from './format.ts'
 import { machineWords } from './machines.ts'
 import { productsReading, type ProductsTable } from './now-products.ts'
@@ -97,6 +98,8 @@ export interface Clock {
   /** the end of the bucket the present is in */
   end: Date
   readAt: Date
+  /** the kind that holds the factory back this minute; null: not named */
+  limit: string | null
 }
 
 const bucketKey = (ms: number, bucket: NowModel['bucket']): string => {
@@ -130,6 +133,7 @@ export function clockOf(model: NowModel, now: number): Clock | null {
     start: new Date(floor(Date.parse(first.from))),
     end: new Date(floor(Math.max(now, Date.parse(readAt))) + size),
     readAt: new Date(readAt),
+    limit: model.limit?.kind ?? null,
   }
 }
 
@@ -139,7 +143,22 @@ export function bucketName(point: Pick<ClockPoint, 'from' | 'to'>, bucket: NowMo
   return `${format.date(point.from, 'weekday')} ${hhmm(point.from)} to ${hhmm(point.to)}`
 }
 
-export const mean = (value: number): string => format.number(value, { maximumFractionDigits: 1 })
+/** The stretch of a clock from six hours before `at` to twelve after; null: the clock holds none of it. */
+export function aroundClock(clock: Clock, at: string): Clock | null {
+  const time = Date.parse(at)
+  const points = clock.points.filter(
+    (point) => point.to.getTime() > time - AROUND.before && point.from.getTime() < time + AROUND.after,
+  )
+  const [first] = points
+  const last = points.at(-1)
+  return first && last ? { ...clock, points, start: first.from, end: last.to } : null
+}
+
+/** The hour that starts at `hour`: "Sat 09:00 to 10:00". */
+export const hourName = (hour: string): string =>
+  bucketName({ from: new Date(hour), to: new Date(Date.parse(hour) + HOUR_MS) }, 'hour')
+
+export const mean = (value: number): string => format.number(value, { maximumFractionDigits: 0 })
 
 /** The bucket an address names, on this clock; null: it names none of this window. */
 export function pointAt(clock: Clock, at: string): ClockPoint | null {

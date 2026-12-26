@@ -1,4 +1,5 @@
 import { Outlet } from '@tanstack/react-router'
+import { ToastHost } from 'basalt-ui/page'
 import { AppShell, type GlobalAction } from 'basalt-ui/shell'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -78,6 +79,7 @@ export function Shell() {
       <Notices />
       <Outlet />
       <PeekSurface />
+      <ToastHost />
       <ConsolePalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </AppShell>
   )

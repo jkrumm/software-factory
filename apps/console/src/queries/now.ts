@@ -1,8 +1,9 @@
 import type { NowWindow } from '@software-factory/contract'
-import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
-import { useNow } from 'basalt-ui'
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
-import { fetchHost, fetchNow } from '@/lib/api'
+import { fetchChanges, fetchHost, fetchLimits, fetchNow, sendUndo } from '@/lib/api'
+import type { Undo } from '@/lib/changes'
 import { githubLoad, machineLoads, nowReadings, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -44,6 +45,73 @@ const CLOCK_MS = 10_000
 function useMain<D>({ data, isPending, error }: { data: D | undefined; isPending: boolean; error: Error | null }) {
   const screen = useScreen({ data, isPending, error })
   return { query: { data, isError: screen === 'failed' }, note: useScreenNote(screen, error) }
+}
+
+/**
+ * The limits and the changes move by the hour and by the act: once a minute is enough, and an undo reads at once. Another
+ * window's answer never stands in: its hours would be drawn as hours without a record.
+ */
+const limitsQuery = (hours: number) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['limits', hours],
+      queryFn: ({ signal }) => fetchLimits(hours, signal),
+    }),
+    everyMinute,
+  )
+const changesQuery = (days: number) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['changes', days],
+      queryFn: ({ signal }) => fetchChanges(days, signal),
+    }),
+    everyMinute,
+  )
+
+/** The hours the band under the clock of a window reads. */
+const BAND_HOURS = { '24h': 26, '7d': 172, '30d': 750 } as const satisfies Record<NowWindow, number>
+
+export const bandHoursOf = (window: NowWindow): number => BAND_HOURS[window]
+
+/** The limit of each past hour, as read; the clock builds its band from it. */
+export function useLimitsReading(hours: number) {
+  const now = useNow(CLOCK_MS)
+  const query = useQuery(limitsQuery(hours))
+  return readingOf(shotState(query), now, (view) => ({
+    // the answer carries no time of its own: it is as old as its fetch
+    at: new Date(query.dataUpdatedAt).toISOString(),
+    value: view.limits,
+  }))
+}
+
+export function useChangesReading(days: number) {
+  const now = useNow(CLOCK_MS)
+  const query = useQuery(changesQuery(days))
+  return readingOf(shotState(query), now, (view) => ({
+    at: new Date(query.dataUpdatedAt).toISOString(),
+    value: view.changes,
+  }))
+}
+
+/** One clock of the Overview's read, for the stretch around a change; null: that window is no longer kept. */
+export function useClockAround(window: NowWindow | null) {
+  const now = useNow(CLOCK_MS)
+  const query = useQuery({ ...nowQuery(window ?? '24h'), enabled: window !== null })
+  return nowReadings(shotState(query), now).clock
+}
+
+/** Takes an order back; the list and the clock are read again. */
+export function useUndoOrder() {
+  const client = useQueryClient()
+  const undo = useMutation({
+    mutationFn: sendUndo,
+    onSuccess: () => {
+      notify('success', { message: 'Taken back' })
+      return client.invalidateQueries({ queryKey: ['changes'] })
+    },
+    onError: (error) => notify('error', { title: 'Not taken back', message: error.message }),
+  })
+  return { take: (order: Undo) => undo.mutate(order), busy: undo.isPending }
 }
 
 export function useNowReadings(window: NowWindow) {

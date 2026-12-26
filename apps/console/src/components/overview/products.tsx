@@ -20,6 +20,8 @@ export const NAME_WIDTH = 112
  * container its own limit (`w-28`), which else stands under the name.
  */
 export const TRAIL_ROOM = 'pr-59 @wide:pr-87'
+/** The same room as a width, for what stands in it beside the clock. */
+export const TRAIL_WIDTH = 'w-59 @wide:w-87'
 
 /** The outline of 48 hours in px. */
 const LASTS_PX = 48
