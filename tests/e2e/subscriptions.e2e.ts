@@ -187,6 +187,9 @@ function spent(now = Date.now()): WeekSpendModel {
       { key: 'Factory', percent: 40, ships: 80 },
       { key: 'Argo', percent: 24, ships: 30 },
       { key: 'not known', percent: 30, ships: 0 },
+      { key: 'an-import-dashboard-with-a-very-long-name', percent: 4, ships: 0 },
+      { key: 'Lab', percent: 0.4, ships: 3 },
+      { key: 'Draw', percent: 0.2, ships: 2 },
     ],
     byKind: shares({ built: 34, upkeep: 8, reviews: 8, 'his own sittings': 9, helpers: 5, 'not known': 30 }),
     byModel: [],
@@ -298,8 +301,21 @@ test('a full week is one bar with what nobody can name, and a small seat shows i
   await expect(page.getByRole('table', { name: 'By product' }).getByRole('row', { name: /^Factory/ })).toContainText(
     /40 %.*80.*0.5 %/,
   )
+  await expect(page.getByRole('table', { name: 'By product' }).getByRole('row', { name: /^2 smaller/ })).toContainText(
+    /1 %.*5.*0.12 %/,
+  )
   await page.getByRole('button', { name: 'Last 4 weeks' }).click()
   await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText('960 changes')
+})
+
+test('on a phone a long product name wraps and no column is cut', async ({ page, apiUrl }) => {
+  await serve(page, apiUrl)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/subscriptions')
+  await page.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
+  const products = page.getByRole('table', { name: 'By product' })
+  await expect(products.getByRole('row', { name: /^an-import-dashboard/ })).toBeVisible()
+  expect(await products.evaluate((table) => table.getBoundingClientRect().right)).toBeLessThanOrEqual(390)
 })
 
 test('the usage records away say since when, and the rest of the page stands', async ({ page, apiUrl }) => {

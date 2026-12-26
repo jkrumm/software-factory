@@ -348,7 +348,8 @@ function scaleShares(windows: readonly Window[]): void {
 /** The product a session's repo (a name or a path) belongs to; a repo in no product stands for itself. */
 function productName(repo: string, context: Context): string {
   if (context.redact && context.products.isWork(repo)) return WORK_REPO
-  return context.products.productOf(projectOf(context.projects, repo)?.name ?? repo)
+  // the usage records may name a repo with an owner before it (`someone/app`), an Issue names it bare
+  return context.products.productOf(projectOf(context.projects, repo)?.name ?? repo.slice(repo.lastIndexOf('/') + 1))
 }
 
 function weekOf(back: number, windows: readonly Window[], context: Context): SubscriptionWeek {

@@ -27,6 +27,12 @@ const share = (percent: number | null): string =>
 const fine = (value: number | null, digits: number): string =>
   value === null ? '–' : format.number(value, { maximumFractionDigits: digits })
 
+/** A ship is often a few hundredths of a percent: a smaller one says so, never "0 %". */
+const perShip = (percent: number | null): string => {
+  if (percent === null) return '–'
+  return percent < 0.01 ? 'under 0.01 %' : `${fine(percent, 2)} %`
+}
+
 function Products({ rows }: { rows: Spend['products'] }) {
   return (
     <StaticTable
@@ -35,10 +41,12 @@ function Products({ rows }: { rows: Spend['products'] }) {
       head={['Product', 'Of a week', 'Shipped', 'Per ship']}
       numericColumns={[1, 2, 3]}
       rows={rows.map((row) => [
-        row.name,
+        <div key={row.name} className="whitespace-normal wrap-anywhere">
+          {row.name}
+        </div>,
         share(row.percent),
         format.number(row.ships),
-        row.perShip === null ? '–' : `${fine(row.perShip, 2)} %`,
+        perShip(row.perShip),
       ])}
     />
   )
@@ -55,7 +63,7 @@ function Seats({ rows }: { rows: Spend['seats'] }) {
       rows={rows.map((row) => [
         <div key={row.seat} className="grid">
           <span>{row.seat}</span>
-          <span className={QUIET}>{format.number(row.changes)} changes</span>
+          <span className={QUIET}>{format.number(row.changes)} {row.changes === 1 ? 'change' : 'changes'}</span>
         </div>,
         fine(row.perPercent, 0),
         share(row.firstPassed),

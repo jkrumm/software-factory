@@ -14,7 +14,7 @@ one line under the heading with Undo, for seven days.
 
 **Where the week went.** Below the accounts, full width: one bar of the last full week or the last four (a week is each account's
 own window): building, upkeep, reviews, his sittings, helpers, not known, expired unused. A week a price offer ran in says
-so. Closed under it: by product (share of a week, shipped, share each) and what one percent buys per seat (changes, for 1 %,
+so. Closed under it: by product (share of a week, shipped, share each; those under 1 % of a week folded into one row, a long name wraps) and what one percent buys per seat (changes, for 1 %,
 first check passed, fixed again in 3 days; under 30 changes the count alone). A usage database away reads "Not known since",
 and the rest of the page stands.
 
