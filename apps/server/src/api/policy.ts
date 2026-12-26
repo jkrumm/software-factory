@@ -176,7 +176,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/slots/:id/start', byThread(LEAD)),
   rule('POST', '/slots/green', byThread(LEAD)),
   rule('POST', '/slots/answered', byThread(LEAD)),
-  rule('POST', '/merge-windows', LEAD),
+  rule('POST', '/merge-windows', byThread(LEAD)),
 
   // -- inside /v1 where a wider row would let a reader in -----------------------------------------------------------
   // Whole texts and contents (a Decision's form, an artifact's revisions, the owner's pages, the Errands): the read token
@@ -353,15 +353,17 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/door/routes/remove', LEAD),
   rule('GET', '/projects', SHARED),
   rule('GET', '/projects/:name', SHARED),
-  rule('POST', '/projects/sync', LEAD),
-  rule('POST', '/planning/pass', OWNER),
+  // a plan a chat's agent landed is read and filed by it (`factory plan put --folder`)
+  rule('POST', '/projects/sync', byThread(LEAD)),
+  rule('POST', '/planning/pass', byThread(OWNER)),
   rule('POST', '/planning/settle', OWNER),
   rule('POST', '/planning/replan', OWNER),
-  // the slate: only a planning sitting or the owner ranks and holds plans, never a member
-  rule('POST', '/v1/plans/rank', OWNER),
-  rule('POST', '/v1/plans/pause', OWNER),
-  rule('POST', '/v1/plans/resume', OWNER),
-  rule('POST', '/v1/plans/close', OWNER),
+  // the slate: a planning sitting, the owner or a chat's agent ranks and holds plans, never a member; a hold of the
+  // owner's ends for the agent only on a later message of his (`app/planning-slate.ts`)
+  rule('POST', '/v1/plans/rank', byThread(OWNER)),
+  rule('POST', '/v1/plans/pause', byThread(OWNER)),
+  rule('POST', '/v1/plans/resume', byThread(OWNER)),
+  rule('POST', '/v1/plans/close', byThread(OWNER)),
   // the settings in force (an acceptance line names `factory capacity get`): a lead reads them, the read token does not
   // and `console`, the one read outside `/v1` it has: a view binds `capacity.get` and reads it as whoever opened it (`read-views.ts`)
   rule('GET', '/capacity', byConsole(SHARED)),

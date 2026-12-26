@@ -161,7 +161,7 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   await expect(launch).toContainText('alpha')
   await expect(launch).toContainText('5/8')
   await expect(launch).not.toContainText('No estimate')
-  await expect(card).toContainText('Plans paused by you')
+  await expect(card).toContainText('Plans paused')
   // the row opens the plan beside the page: what it is for, its rows by where they stand, what lies ahead
   await launch.click()
   const detail = page.getByTestId('plan-detail')

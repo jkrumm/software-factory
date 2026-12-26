@@ -275,6 +275,12 @@ export function composePlanning(input: {
   return {
     planning: {
       projects: (signal) => projectStates(writes, signal),
+      closedPlans: (project) =>
+        writes.uow.run(async ({ planning }) => {
+          const events = await planning.planEvents()
+          const closed = events.filter((event) => event.kind === 'closed' && event.plan.startsWith(`${project}/`))
+          return ok([...new Set(closed.map((event) => event.plan))])
+        }),
       sync: async ({ landed, ...options }) => {
         if (landed) {
           const kept = await writes.uow.run(async ({ planning }) =>

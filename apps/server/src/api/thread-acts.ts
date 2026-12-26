@@ -5,8 +5,11 @@ import { resolvePrincipal } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { admitWrite, threadCallOf } from './thread-gate.ts'
 
-/** The routes whose writes are no act: the chat's own verbs store what they say, and a test slot is a lease. */
-const NO_ACT = ['/v1/threads', '/slots']
+/**
+ * The routes whose writes are no act: the chat's own verbs store what they say, a test slot is a lease, and a sync, a pass
+ * and a merge window are what reading a landed plan takes, not something set going.
+ */
+const NO_ACT = ['/v1/threads', '/slots', '/projects/sync', '/planning/pass', '/merge-windows']
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const fields = (value: unknown): Record<string, unknown> =>

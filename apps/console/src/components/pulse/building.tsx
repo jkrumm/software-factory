@@ -89,7 +89,7 @@ export function Building({ now }: { now: number }) {
           model && rows
             ? ([
                 { label: 'Rows in work', value: format.number(rows.reduce((sum, row) => sum + row.atWork, 0)) },
-                { label: 'Plans paused by you', value: format.number(pausedCount(model)) },
+                { label: 'Plans paused', value: format.number(pausedCount(model)) },
               ] as const)
             : undefined
         }

@@ -31,6 +31,7 @@ const NEVER: Record<string, string> = {
   FACTORY_URL: "the leads' terminals and the CLI read it; the server's own URL follows its port",
   FACTORY_SESSION: "the lead's terminal sets it",
   FACTORY_THREAD: "a chat's terminal sets it",
+  FACTORY_MESSAGE: "a chat's agent sets it on one command; the server only names it in a refusal",
   FACTORY_THREAD_DIR: "a chat's terminal sets it",
   FACTORY_THREAD_REPOS: "a chat's terminal sets it",
   FACTORY_SLOT_ACTIVE:

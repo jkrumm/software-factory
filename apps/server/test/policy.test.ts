@@ -116,6 +116,10 @@ const THREAD_WRITES = [
   'POST /v1/sessions/:session/note',
   'POST /v1/errands/requests',
   ...['check', 'done', 'turn-back'].map((verb) => `POST /v1/errands/:id/${verb}`),
+  'POST /merge-windows',
+  'POST /projects/sync',
+  'POST /planning/pass',
+  ...['rank', 'pause', 'resume', 'close'].map((verb) => `POST /v1/plans/${verb}`),
 ]
 
 const RELEASE_ROUTES = [
@@ -340,12 +344,9 @@ describe('the policy table', () => {
     ] as const) {
       expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'])
     }
-    for (const [method, route] of [
-      ['POST', '/door/routes'],
-      ['POST', '/projects/sync'],
-    ] as const) {
-      expect(allowed(method, route)).toEqual(['owner', 'orchestrator', 'agent'])
-    }
+    expect(allowed('POST', '/door/routes')).toEqual(['owner', 'orchestrator', 'agent'])
+    // a chat's agent syncs after it lands a plan
+    expect(allowed('POST', '/projects/sync')).toEqual(['owner', 'orchestrator', 'agent', 'thread'])
     for (const [method, route] of [
       ['GET', '/queue/order'],
       ['PUT', '/queue'],

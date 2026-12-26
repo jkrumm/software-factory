@@ -10,9 +10,10 @@ import {
 /** the plan list read takes the slate from here: `api/` reaches one domain at a time */
 export { slateOf } from '../domains/planning/slate.ts'
 import { replay } from '../domains/work/machine.ts'
-import type { OwnerActor } from '../kernel/events.ts'
+import { isThreadActor, type OwnerActor, PAUSE_CLAIMS, type ThreadActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { hisHold } from '../kernel/plan-status.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import { laterPlansOf } from './plan-later.ts'
@@ -29,6 +30,8 @@ export type SlateError =
   | { kind: 'unknown_plan'; plan: string }
   | { kind: 'plan_closed'; detail: string }
   | { kind: 'ranked_beside_itself'; detail: string }
+  /** the agent of a chat may not end or change a hold of the owner's without a later message of his */
+  | { kind: 'his_hold'; detail: string }
 
 export interface Slated {
   plan: string
@@ -45,7 +48,9 @@ interface SlateInput {
   plan: string
   /** the owner's words: why */
   reason: string
-  actor: OwnerActor
+  actor: OwnerActor | ThreadActor
+  /** the owner's message the agent of a chat follows */
+  his?: { n: number; at: Date } | null | undefined
 }
 
 const KIND_OF = { pause: 'paused', resume: 'resumed', shelve: 'shelved', close: 'closed' } as const
@@ -127,14 +132,29 @@ export function setPlanStatus(
     const ids = (await stores.planning.plans()).map((p) => p.id)
     const status = await statusOf(stores, ids, plan, { gone: true })
     if (!status.ok) return status
-    if (status.value === STATUS_OF[verb]) return ok(await answer(stores, ids, plan, { changed: false }))
-    if (status.value === 'closed') return err(closed(plan))
+    if (status.value === 'closed' && verb !== 'close') return err(closed(plan))
+    const agent = isThreadActor(input.actor)
+    // the agent's words follow a message of his: a pause is then his order, and the stored reason says so
+    const onHisWord = agent && input.his ? input.his : null
+    const held = hisHold(await stores.planning.planEvents(plan))
+    // a pause of his over one that is not yet his is stored: an agent may not end it
+    const makesItHis = verb === 'pause' && held === null && (!agent || onHisWord !== null)
+    if (status.value === STATUS_OF[verb] && !makesItHis) return ok(await answer(stores, ids, plan, { changed: false }))
+    if (agent && held !== null && !(onHisWord && onHisWord.at > held.at)) {
+      return err({
+        kind: 'his_hold',
+        detail: `plan ${plan} is ${status.value} on the owner's word: only a later message of his changes that; set FACTORY_MESSAGE to its number`,
+      })
+    }
+    // only the server says a reason follows his message: an agent's own words never begin with that claim
+    const own = agent ? input.reason.replace(PAUSE_CLAIMS, '') || 'no reason given' : input.reason
+    const reason = onHisWord ? `message ${onHisWord.n}: ${input.reason}` : own
     await stores.planning.appendPlanEvent({
       plan,
       kind: KIND_OF[verb],
       above: null,
       actor: input.actor,
-      reason: input.reason,
+      reason,
       at: deps.clock.now(),
     })
     if (verb !== 'close') return ok(await answer(stores, ids, plan, { changed: true }))

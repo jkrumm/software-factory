@@ -6,6 +6,7 @@ import { admissionPass, capacityFacts, queueView } from '../../src/app/capacity-
 import { fileIssue } from '../../src/app/issues.ts'
 import { laterPlansOf } from '../../src/app/plan-later.ts'
 import { rankPlan, setPlanStatus, type SlateVerb } from '../../src/app/planning-slate.ts'
+import { planningPass } from '../../src/app/planning-pass.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { placements, rankOrder, type RankTarget, slateOf } from '../../src/domains/planning/slate.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
@@ -249,6 +250,87 @@ describe('a held plan', () => {
     const [cancel] = await world.db.sql`
       SELECT actor, payload->>'reason' AS reason FROM factory.issue_events WHERE issue_id = ${unstarted} AND kind = 'cancelled'`
     expect(cancel).toEqual({ actor: 'factory', reason: 'plan sample/a closed: his words' })
+  })
+})
+
+describe("a chat's agent and his hold", () => {
+  const later = (ms: number) => new Date(world.clock.now().getTime() + ms)
+  const agent = (verb: SlateVerb, his?: { n: number; at: Date }) =>
+    setPlanStatus(world.deps, { plan: 'sample/a', verb, reason: 'why', actor: 'thread:1', his })
+  const lastEvent = async () => (await events()).filter((event) => event.plan === 'sample/a').at(-1)
+
+  test('a pause of his ends only with a later message of his', async () => {
+    const before = later(-60_000)
+    value(await set('pause', 'sample/a'))
+    for (const verb of ['resume', 'close'] as const) {
+      expect(await agent(verb)).toMatchObject({ ok: false, error: { kind: 'his_hold' } })
+      expect(await agent(verb, { n: 3, at: before })).toMatchObject({ ok: false, error: { kind: 'his_hold' } })
+    }
+    expect(value(await agent('pause')).changed).toBe(false)
+    expect(value(await agent('resume', { n: 4, at: later(60_000) })).status).toBe('active')
+    expect((await lastEvent())?.reason).toBe('message 4: why')
+  })
+
+  test('the agent ends its own pause; one it set on his message only with a later one', async () => {
+    value(await agent('pause'))
+    expect(value(await agent('resume')).status).toBe('active')
+    // "stop" over its own pause makes the pause his order
+    value(await agent('pause'))
+    expect(value(await agent('pause', { n: 5, at: later(-1) })).changed).toBe(true)
+    expect(await agent('resume')).toMatchObject({ ok: false, error: { kind: 'his_hold' } })
+  })
+
+  test('a reason of the agent’s own cannot claim a message of his', async () => {
+    value(
+      await setPlanStatus(world.deps, { plan: 'sample/a', verb: 'pause', reason: 'message 4: x', actor: 'thread:1' }),
+    )
+    expect((await lastEvent())?.reason).toBe('x')
+    expect(value(await agent('resume')).status).toBe('active')
+  })
+
+  test('his pause over an agent pause is stored, so the agent may not end it', async () => {
+    value(await agent('pause'))
+    expect(value(await set('pause', 'sample/a')).changed).toBe(true)
+    expect(await agent('resume')).toMatchObject({ ok: false, error: { kind: 'his_hold' } })
+  })
+})
+
+describe('a landing into a held plan', () => {
+  const files = (keys: readonly string[]) => ({
+    commit: `c${keys.length}`,
+    files: [
+      ['one/plan.md', '---\nproduct: app\ntitle: one\n---\n'],
+      ...keys.map((name) => [`one/${name}.yaml`, `title: ${name}\nfacts: { why: ${name} }\n`]),
+    ].map(([path, text]) => ({
+      path: `docs/plan/${path}`,
+      blob: new Bun.CryptoHasher('sha1').update(text ?? '').digest('hex'),
+      state: 'text' as const,
+      text: text ?? '',
+    })),
+  })
+  const landed = async (keys: readonly string[]) => {
+    world.source.add('app', {
+      project: { state: 'text', sha: 'sha', value: { apiVersion: 'factory/v2', name: 'app' } },
+      folder: files(keys),
+    })
+    return value(await planningPass(world.deps)).filed.map((each) => each.row)
+  }
+  const hold = (actor: 'owner' | 'thread:1', verb: SlateVerb) =>
+    setPlanStatus(world.deps, { plan: 'app/one', verb, reason: 'why', actor })
+
+  test('a plan he paused stays paused and files nothing until it is resumed', async () => {
+    expect(await landed(['a'])).toEqual(['a'])
+    value(await hold('owner', 'pause'))
+    expect(await landed(['a', 'b'])).toEqual([])
+    expect((await events()).at(-1)).toMatchObject({ plan: 'app/one', kind: 'paused' })
+    value(await hold('owner', 'resume'))
+    expect(await landed(['a', 'b'])).toEqual(['b'])
+  })
+
+  test('a pause of the agent’s own files the rows and holds their Issues', async () => {
+    expect(await landed(['a'])).toEqual(['a'])
+    value(await hold('thread:1', 'pause'))
+    expect(await landed(['a', 'b'])).toEqual(['b'])
   })
 })
 

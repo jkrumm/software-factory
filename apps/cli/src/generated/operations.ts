@@ -970,7 +970,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryBounds: [{ name: 'fetch', values: ['true', 'false'] }],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     responses: {
       200: PlanningPassAnswer,
       400: ErrorBody,
@@ -1101,7 +1101,7 @@ export const OPERATIONS: readonly Operation[] = [
     ],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     responses: {
       200: ProjectSyncAnswer,
       400: ErrorBody,
@@ -4006,7 +4006,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: ['plan'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: PlanStatusBody,
     responses: {
       200: PlanSlateAnswer,
@@ -4035,7 +4035,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: ['plan'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: PlanStatusBody,
     responses: {
       200: PlanSlateAnswer,
@@ -4067,7 +4067,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: ['plan'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: PlanRankBody,
     responses: {
       200: PlanSlateAnswer,
@@ -4096,7 +4096,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: ['plan'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: PlanStatusBody,
     responses: {
       200: PlanSlateAnswer,

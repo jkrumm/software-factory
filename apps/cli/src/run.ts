@@ -132,8 +132,8 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     'write docs/plan/<plan>/plan.md in this checkout (a new one needs --name and --outcome, one that is there takes none of the three) and, with a template (read, library-release, expand-contract, cutover), its row files, stamped <name>@<sha7>; --var repeats for a list; a taken key gets a -2 suffix and says so; --later files none of its rows until plan promote (--window YYYY-MM[..YYYY-MM], --when <words>, --after <project>/<plan>); run `factory plan check` after (offline)',
   ],
   [
-    'plan put <project>/<plan> <key> --row @file|- [--dry-run] [--format json|plain]',
-    "add or change one row of a plan and land it: docs/plan/<plan>/<key>.yaml written in a temporary worktree of the default branch, the folder check, commit, factory land, project sync; the checkout's files are never touched. A key in done/, a plan without plan.md, a row whose Issue a lead has started (use issue note) and a repo a person merges are refused; --dry-run checks and writes nothing",
+    'plan put <project>/<plan> <key> --row @file|- | --folder <dir> [--drop <key> ...] [--dry-run] [--format json|plain]',
+    'land one row (<key> --row) or a whole plan (--folder: its plan.md and row files; --drop removes rows) in one commit from a temporary worktree of the default branch, then sync; --folder also files the rows and says rows, Issues, seats and cost. A key in done/ (--folder skips it), a row whose Issue a lead has started (--folder lands it and says what no longer applies) and a repo a person merges are refused; --dry-run writes nothing',
   ],
   [
     'plan promote <project>/<plan>',

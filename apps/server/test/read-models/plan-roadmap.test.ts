@@ -284,6 +284,11 @@ describe('planRoadmapOf: now, where a plan stands', () => {
     expect(nowOf(f)).toMatchObject({ state: 'later', holder: 'you', sentence: 'Paused by you. 0 of 1 built.' })
   })
 
+  test("a pause of a chat agent's own is not said to be his", () => {
+    const f = facts('p', { status: 'paused', agentPause: true, nodes: [issue(1, 'a-b-c', { state: 'working' })] })
+    expect(nowOf(f)).toMatchObject({ holder: null, sentence: "Paused by a chat's agent. 0 of 1 built." })
+  })
+
   test('one open measurement proves, even while its lead reads it', () => {
     const f = facts('p', {
       nodes: [closedIssue(1, 'a-b-done'), issue(2, 'a-b-read', { state: 'working' })],
