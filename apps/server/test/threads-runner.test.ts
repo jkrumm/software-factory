@@ -1012,7 +1012,7 @@ describe('a plan wakes its chat', () => {
     const [message, ...more] = await news(thread)
     expect(more).toEqual([])
     expect(message).toMatchObject({ plan: 'argo/talk', id: `plan:argo/talk:over:${looks[0]?.since?.toISOString()}` })
-    expect(message.text).toStartWith('Plan talk (argo/talk) is over since')
+    expect(message?.text).toStartWith('Plan talk (argo/talk) is over since')
   })
 
   test('that stops, goes on and stops again wakes twice; the text names the rows and why', async () => {
@@ -1024,7 +1024,7 @@ describe('a plan wakes its chat', () => {
     }
     const stored = await news(thread)
     expect(stored).toHaveLength(2)
-    expect(stored[0].text).toContain('- a-one: the first step: its lead is gone')
+    expect(stored[0]?.text).toContain('- a-one: the first step: its lead is gone')
   })
 
   test('that he paused, or that no chat holds, wakes none', async () => {
@@ -1153,7 +1153,7 @@ describe('the clock', () => {
     expect(value(await wakesOf().tick())).toEqual([])
     const stored = await news(thread)
     expect(stored).toHaveLength(1)
-    expect(stored[0].text).toStartWith('The rhythm ended on 2026-12-25')
+    expect(stored[0]?.text).toStartWith('The rhythm ended on 2026-12-25')
     expect(value(await chats().read(thread, {})).rhythm).toBeNull()
   })
 
