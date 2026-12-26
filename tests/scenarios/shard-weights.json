@@ -58,7 +58,6 @@
   "scenarios/loops/selfwatch.test.ts": 27,
   "scenarios/loops/wall.test.ts": 8,
   "scenarios/loops/watchdog.test.ts": 20,
-  "scenarios/planning/edge-sweep.test.ts": 5,
   "scenarios/planning/held.test.ts": 4,
   "scenarios/planning/plan-read.test.ts": 9,
   "scenarios/planning/plan.test.ts": 9,

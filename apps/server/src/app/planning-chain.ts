@@ -104,7 +104,6 @@ export async function addEdges(
   provenance: {
     actor: Actor
     source?: EdgeSource | undefined
-    inferredBy?: string | undefined
     kind?: EdgeKind | undefined
     days?: number | undefined
     reason?: string | undefined
@@ -151,8 +150,6 @@ export async function settleIssue(
     after: readonly IssueId[]
     kind?: IssueKind | undefined
     size?: IssueSize | undefined
-    /** who inferred the edges and why, kept on each edge and named in the queue order; absent when they were stated */
-    inferredBy?: string | undefined
     actor?: OwnerActor | undefined
   },
 ): Promise<Result<Settled, PlanningError | PortError>> {
@@ -184,7 +181,6 @@ export async function settleIssue(
         ? await addEdges(stores, deps, input.issue, input.after, {
             actor: input.actor ?? 'factory',
             source: input.actor ? 'verb' : undefined,
-            inferredBy: input.inferredBy,
           })
         : ok(0)
     if (!edges.ok) return edges
@@ -212,7 +208,6 @@ export async function addAfter(
     issue: IssueId
     after: readonly IssueId[]
     running?: boolean
-    inferredBy?: string | undefined
     actor?: CollabActor
   },
 ): Promise<Result<{ edges: number }, PlanningError | PortError>> {
@@ -238,9 +233,8 @@ export async function addAfter(
       })
     }
     const edges = await addEdges(stores, deps, input.issue, input.after, {
-      actor: input.actor ?? (input.inferredBy ? 'factory' : 'owner'),
-      source: input.inferredBy ? undefined : 'verb',
-      inferredBy: input.inferredBy,
+      actor: input.actor ?? 'owner',
+      source: 'verb',
     })
     return edges.ok ? ok({ edges: edges.value }) : edges
   })
@@ -314,48 +308,6 @@ export async function removeAfter(
         kind: 'noted',
         payload: { text: `${actor} removed stored after edge(s): ${names}${input.why ? `\n${input.why}` : ''}` },
         actor,
-      },
-    })
-    if (!noted.ok) return err(lift(noted.error))
-    return ok({ removed })
-  })
-}
-
-/**
- * Takes back one edge the factory added (`inferredBy` set: never one the owner or a filer stated, which is refused as
- * `unknown_edge` here). What the edge carried and the reason go to `queue_edge_removals` when the edge is dropped, and the
- * Issue notes the removal and its reason. Only a queued Issue's edge is taken back.
- */
-export async function removeInferredEdge(
-  deps: PlanningDeps,
-  input: { issue: IssueId; after: IssueId; kind: 'disjoint' | 'owner_wait'; reason: string },
-): Promise<Result<{ removed: boolean }, PlanningError | PortError>> {
-  return deps.uow.run(async (stores) => {
-    await stores.capacity.lock()
-    const open = (await stores.reads.open()).find((row) => row.id === input.issue)
-    if (open?.state !== 'queued') {
-      return err<PlanningError>({
-        kind: 'wrong_state',
-        issue: input.issue,
-        detail: `Issue ${issueNumber(input.issue)} is ${open?.state ?? 'not open'}: only a queued Issue's edge is taken back`,
-      })
-    }
-    const stored = (await stores.planning.edges()).find(
-      (edge) => edge.issue === input.issue && edge.after === input.after && !edge.satisfied && !edge.kind,
-    )
-    if (!stored?.inferredBy) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.after })
-    const at = deps.clock.now()
-    const removed = await stores.planning.logEdgeRemoval({ ...input, at })
-    if (!removed) return err<PlanningError>({ kind: 'unknown_edge', issue: input.issue, after: input.after })
-    const noted = await recordIn(stores.work, deps, {
-      issueId: input.issue,
-      key: key('unafter', deps.ids.next('unafter')),
-      event: {
-        kind: 'noted',
-        payload: {
-          text: `the planning pass took back the edge after Issue ${issueNumber(input.after)} (${stored.inferredBy}): ${input.reason}`,
-        },
-        actor: 'factory',
       },
     })
     if (!noted.ok) return err(lift(noted.error))

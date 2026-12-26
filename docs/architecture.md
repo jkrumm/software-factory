@@ -38,7 +38,7 @@ apps/server/src/
   kernel/        Result, ids, clock, keys, the event envelope, agw call types, WORKFLOWS. Imports nothing else
   domains/       pure: types, rules, state machines, ports (interfaces). No I/O, no SQL, no Elysia
     intake/        signal envelope, trust and routing rules, fingerprints, incidents, correlation
-    planning/      projects, plans, the chain, queue order; the steward's stall rules, settling, the edge sweep
+    planning/      projects, plans, the chain, queue order; the steward's stall rules, settling
     capacity/      accounts and windows, memory, load, repo claims, queue state, test slots, admission
     work/          the Issue: events, the total transition table, effects, the review wait
     leads/         attempts, the brief, notes, session state from hook events, the stop rule, the reaper
@@ -527,9 +527,8 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   prio`; owed leads never enter the order), then by number. Inside one rank, project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
   for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the lower Issue number. Blockers and `prio` are
   never changed by a loop. `PUT /queue/prio` is owner only and not on the Console's `WRITES` list.
-- **Edges come back out** when both Issues shipped with no shared path, or the blocker waited on the owner past `OWNER_WAIT_MS`
-  (`domains/planning/edge-need.ts`), swept by the planning pass (`sweepInferredEdges`, `app/planning-pass.ts`); an edge stored with `inferred_by` `queue: …` is swept the same way. A kind of edge stops on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
-  file is a proxy for need. Each sweep removal is kept in `factory.queue_edge_removals`. Edge changes also append to
+- **A kind of edge** is judged on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
+  file is a proxy for need. `factory.queue_edge_removals` keeps the edges the factory once took back. Edge changes append to
   `factory.edge_events` in the transaction that changes `factory.planning_edges`. The queue still reads the table. An edge has a kind: `after` is released by any close, `needs` only by a close that shipped (`done`, `healed`, cancelled shipped elsewhere) and otherwise breaks (`held_at`, a `broken` event with the outcome and the blocker's reason; the dependent stays queued with a `broken:` reason until a person mends it), `follows` and `supersedes` never hold, and `days` holds a release until that many days after the close. Edges stored before the kinds are `after` edges. An `after` edge released by a close that did not ship notes the blocker's outcome on the dependent (`noteUnshippedBlockers`); a lead whose wait ends with that release hears it with its wake, and one still waiting on something else holds the note, so an early wake does not lose it. The history reader refuses a mismatch, such as a write by a release that predates the ledger
   after rollback. `ready_since` is an admission measurement, not an edge event. By hand, `issue link|unlink|supersede` and
   `issue cancel --by` change edges of any kind (`app/planning-chain.ts`). Two more mend a chain whose blocker is gone,

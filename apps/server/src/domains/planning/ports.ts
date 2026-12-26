@@ -7,7 +7,6 @@ import type { ReplanTrigger } from './replan.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
-import type { HeldEdge } from './edge-need.ts'
 import type {
   GateKind,
   InitiativeRecord,
@@ -80,17 +79,6 @@ export interface PlanningStore {
    * false when nothing changed, so a replayed pass writes nothing twice.
    */
   recordPendingEdge(edge: PendingEdge & { op: 'added' | 'removed'; actor: string; at: Date }): Promise<boolean>
-  /**
-   * Keeps what an open edge the factory added carries (who inferred it, when it was added) with the reason it is taken
-   * back, and removes it; false when the edge is not an open stored edge the factory inferred.
-   */
-  logEdgeRemoval(removal: {
-    issue: IssueId
-    after: IssueId
-    kind: 'disjoint' | 'owner_wait'
-    reason: string
-    at: Date
-  }): Promise<boolean>
   /**
    * An open `needs` edge (broken or not) becomes `after`, keeping when it was added; an `after` edge the pair has already
    * stays as it is. False when no open `needs` edge was stored.
@@ -277,8 +265,6 @@ export interface IssueReads {
   doctorFixIssues(): Promise<IssueId[]>
   /** the Issues whose every finding names an advisory (`loop_findings.security`): the one thing a paused project starts */
   securityFixIssues(): Promise<IssueId[]>
-  /** the edges the factory added that still hold a queued Issue behind an open blocker (never a stated edge), for the sweep */
-  heldEdges(): Promise<HeldEdge[]>
   /** every Issue that is not closed, with the repo text it was filed for */
   open(): Promise<OpenIssueRow[]>
   /** of these Issues, which exist and which are closed */
