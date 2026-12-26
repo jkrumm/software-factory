@@ -2,6 +2,8 @@ title: "A waiting step asks once and the server holds the request until somethin
 kind: chore
 prio: 30
 seat: { tier: opus, effort: medium, why: "Seat: opus because it is a structural change of the slot protocol between CLI and server" }
+issue: 11671
+outcome: done
 after:
   - sw-sf-slot-renew
   - sw-sf-log-noise
