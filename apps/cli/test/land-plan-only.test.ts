@@ -78,6 +78,15 @@ describe('factory land of a plan-only range', () => {
     expect(await calls()).not.toMatch(/gh (pr|run)/)
   })
 
+  test('plan folder files alone run no make docs-check: factory plan check reads each plan.md', async () => {
+    await masterMoves('Makefile', 'docs-check:\n\t@exit 1\n')
+    await branchWith({ 'docs/plan/demo/plan.md': '---\n---\n', 'docs/plan/demo/demo-one.yaml': 'title: One\n' })
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('factory plan check docs/plan/demo/plan.md')
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
   test('the plan-only docs-check sees the landing it runs in', async () => {
     await masterMoves('Makefile', 'docs-check:\n\t@echo "$(FACTORY_LANDING)" > "$(LAND_STATE)/docs-check"\n')
     await branchWith({ 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
