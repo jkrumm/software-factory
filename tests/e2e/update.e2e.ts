@@ -121,23 +121,29 @@ test('an update that cannot be applied for two minutes says so, and its button l
   }
 })
 
-test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
-  await page.clock.install()
-  // the screen's two reads answer in either order: here the open cards land first, so they are the older data
-  // the shell's read of his list and the Factory card's reads land with it: none of them is the oldest either
-  const late = new Set(['needs', 'yours', 'pulse', 'accounts', 'now'])
-  await page.route('**/v1/**', async (route) => {
-    // the first read of each only
-    if (late.delete(new URL(route.request().url()).pathname.replace('/v1/', '')))
-      await new Promise((resolve) => setTimeout(resolve, 1_000))
-    await route.fallback()
+// no service worker: it claims the page a moment after load, and `page.route` sees no request it answers
+test.describe('old data', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
+    await page.clock.install()
+    // the screen's own read lands first and every other one after it, the shell's included, so it is the oldest whatever
+    // else the shell reads. One route for all of them, and it stays: a held request is never let go by its route ending
+    const first = page.waitForResponse('**/v1/needs')
+    await page.route('**/v1/**', async (route) => {
+      if (new URL(route.request().url()).pathname !== '/v1/needs') {
+        await first
+        await new Promise((resolve) => setTimeout(resolve, 1_000))
+      }
+      await route.fallback()
+    })
+    await page.goto('/needs-you')
+    await expect(nav(page)).toBeVisible()
+    await expect(page.locator('article').first()).toBeVisible()
+    await expect(page.getByTestId('stale-notice')).toHaveCount(0)
+    await page.route('**/v1/**', (route) => route.abort())
+    await page.clock.fastForward(150_000)
+    await expect(page.getByTestId('stale-notice')).toContainText('Needs you')
+    await expect(page.getByTestId('build-age')).toHaveCount(0)
   })
-  await page.goto('/needs-you')
-  await expect(nav(page)).toBeVisible()
-  await expect(page.locator('article').first()).toBeVisible()
-  await expect(page.getByTestId('stale-notice')).toHaveCount(0)
-  await page.route('**/v1/**', (route) => route.abort())
-  await page.clock.fastForward(150_000)
-  await expect(page.getByTestId('stale-notice')).toContainText('Needs you')
-  await expect(page.getByTestId('build-age')).toHaveCount(0)
 })
