@@ -9,22 +9,26 @@ const ARGS_LINE = /^\s*(\d+)\s+(\S.*?)\s*$/
 
 /** A lead's session id as the environment writes it: `lead-<issue>-<attempt>`. */
 const LEAD_SESSION = /^lead-\d+-\d+$/
+/** A team member's session id: `team-<name>`. It counts as a session only to refuse a lead id beside it. */
+const TEAM_SESSION = /^team-[a-z][a-z0-9-]*$/
 /** A `FACTORY_SESSION=` word of the environment: its value runs to the next `NAME=` word or the line's end. */
 const SESSION_WORD = /(?:^|\s)FACTORY_SESSION=(\S+)(?=\s+[A-Za-z_][A-Za-z0-9_]*=|\s*$)/g
 
 /**
  * The lead session of a process's environment: the one lead id that its `FACTORY_SESSION=` words name, or none. A quote in
- * another variable's value is no word of the environment, so it hides nothing; two different ids, before or after the real
- * one, say the process is not one lead's.
+ * another variable's value is no word of the environment, so it hides nothing. Two different ids, before or after the real
+ * one, say the process is not one lead's; a team member's id among them counts too, so a lead id quoted beside a real team
+ * member leaves no session.
  */
 function environmentSession(environment: string): string | null {
   const ids = new Set<string>()
   for (const match of environment.matchAll(SESSION_WORD)) {
     const value = match[1] ?? ''
-    if (LEAD_SESSION.test(value)) ids.add(value)
+    if (LEAD_SESSION.test(value) || TEAM_SESSION.test(value)) ids.add(value)
   }
+  if (ids.size !== 1) return null
   const [only] = ids
-  return ids.size === 1 ? (only ?? null) : null
+  return only !== undefined && LEAD_SESSION.test(only) ? only : null
 }
 
 /** `ps` elapsed time, `[[dd-]hh:]mm:ss`, in seconds; null when it is not one. */
