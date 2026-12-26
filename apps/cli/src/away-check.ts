@@ -133,12 +133,17 @@ const time = (text: string, what: string): Date => {
   return date
 }
 
+/** The absence is over: the end mark is on it, or its until has passed. */
+const hasEnded = (record: z.infer<typeof AwayRecord>, now: Date): boolean =>
+  record.endedAt !== null || time(record.until, "the away record's until") <= now
+
 /**
- * The dates the lines judge against: a flag, else the away record, else now (leave) and the supply window after it
- * (until). The record is read only when a flag is missing.
+ * The dates the lines judge against: a flag, else the away record unless that absence has ended, else now (leave) and the
+ * supply window after it (until). The record is read only when a flag is missing.
  */
 async function datesOf(context: AwayCheckContext): Promise<{ leave: Date; until: Date }> {
-  const record = context.leave && context.until ? null : (await readAs(context, AwayAnswer, '/v1/away')).record
+  const stored = context.leave && context.until ? null : (await readAs(context, AwayAnswer, '/v1/away')).record
+  const record = stored && !hasEnded(stored, context.now) ? stored : null
   const leave = context.leave ?? (record ? time(record.from, "the away record's from") : context.now)
   const until =
     context.until ??
@@ -190,21 +195,20 @@ async function signed(context: AwayCheckContext): Promise<AwayLineResult> {
   )
 }
 
-/** No question of his waits except a look, and no gate Spec. */
+/** No question of his waits, and no gate Spec. */
 async function gates(context: AwayCheckContext): Promise<AwayLineResult> {
   const [{ decisions }, { items }] = await Promise.all([
     readAs(context, DecisionsAnswer, '/v1/decisions', { status: 'open', limit: '500' }),
     readAs(context, NeedsAnswer, '/v1/needs'),
   ])
-  const open = decisions.filter((d) => d.class !== 'look')
   const waiting = items.filter(
     (i) => i.kind === 'gate' || (i.kind === 'review' && /An owner gate/.test(i.summary ?? '')),
   )
-  if (!open.length && !waiting.length) return done('gates', 'no open Decision besides a look and no gate waits for him')
+  if (!decisions.length && !waiting.length) return done('gates', 'no open Decision and no gate waits for him')
   const parts = [
-    ...(open.length
+    ...(decisions.length
       ? [
-          `${plural(open.length, 'open Decision')} not of class look (${open.map((d) => `${d.id} ${d.class ?? 'no class'}`).join(', ')})`,
+          `${plural(decisions.length, 'open Decision')} (${decisions.map((d) => `${d.id} ${d.class ?? 'no class'}`).join(', ')})`,
         ]
       : []),
     ...(waiting.length
@@ -270,7 +274,7 @@ async function switchSet(context: AwayCheckContext): Promise<AwayLineResult> {
   const { record } = await readAs(context, AwayAnswer, '/v1/away')
   const { leave, until } = await datesOf(context)
   const set = `factory away set --from ${leave.toISOString()} --until ${until.toISOString()} --reach letter --work-repos park --credit-cap-usd <dollars>`
-  if (!record || record.endedAt)
+  if (!record || hasEnded(record, context.now))
     return needed('switch', record ? 'the away record is ended' : 'no away record is set', set)
   const missing = [
     ...(record.creditCapUsd === null ? ['a credit cap'] : []),

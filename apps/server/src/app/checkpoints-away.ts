@@ -1,4 +1,3 @@
-import { holdingOf } from '../domains/checkpoints/ports.ts'
 import { type Away, awayStateAt } from '../domains/capacity/away.ts'
 import { restingIds } from './matters-later.ts'
 import { normalizeCommand } from '../domains/errands/match.ts'
@@ -60,10 +59,10 @@ export async function runSignedErrands(
 
 const minutesSince = (at: Date, now: Date): number => Math.max(0, Math.floor((now.getTime() - at.getTime()) / 60_000))
 
-/** What waits for him while he is away, each with its age in minutes at `at`, and the defaults the factory took for him. */
+/** What waits for him while he is away, each with its age in minutes at `at`. */
 export interface AwayParked {
   at: Date
-  /** open Decisions: the ones that park (every class but look) and the look ones not yet due */
+  /** open Decisions */
   decisions: {
     decision: string
     issue: number
@@ -93,25 +92,14 @@ export interface AwayParked {
     raisedAt: Date
     ageMinutes: number
   }[]
-  /** the look Decisions the factory answered by their recommendation since the away began, for him to overrule */
-  defaultsTaken: {
-    decision: string
-    issue: number
-    repo: string
-    question: string
-    answer: string
-    answeredAt: Date
-    ageMinutes: number
-  }[]
 }
 
 const LIST_LIMIT = 200
 
 /**
  * The query the letter reads: the Decisions, Concepts and Specs and Errands that wait for the owner, oldest first with their
- * age, and the defaults taken for him since the away record's `from`. Reads the record whatever its state, so a letter cut
- * after he returns still lists what was taken. With no record there are no defaults. A matter he put off does not wait for
- * him, so it is not listed.
+ * age. Reads the record whatever its state, so a signed Errand stays marked after he returns. A matter he put off does not
+ * wait for him, so it is not listed.
  */
 export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParked, PortError | CheckpointError>> {
   const at = deps.clock.now()
@@ -124,14 +112,6 @@ export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParke
       (r) => !resting.has(r.artifact),
     )
     const openErrands = (await errands.openErrands(LIST_LIMIT)).filter((e) => !resting.has(e.id))
-    const taken =
-      away === null
-        ? []
-        : await checkpoints.decisions({
-            status: 'answered',
-            defaultsSince: { at: away.from, sourcePrefix: AWAY_SOURCE_PREFIX },
-            limit: LIST_LIMIT,
-          })
     return ok({
       at,
       decisions: open.map((d) => ({
@@ -163,20 +143,6 @@ export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParke
           raisedAt: e.raisedAt,
           ageMinutes: minutesSince(e.raisedAt, at),
         })),
-      defaultsTaken: taken
-        .filter((d) => d.answeredAt !== null)
-        .map((d) => ({
-          decision: d.id,
-          issue: issueNumber(d.issueId),
-          repo: d.repo,
-          question: d.form.question,
-          answer: holdingOf(d) ?? '',
-          answeredAt: d.answeredAt as Date,
-          ageMinutes: minutesSince(d.answeredAt as Date, at),
-        })),
     })
   })
 }
-
-/** What an away answer's source starts with, so the query finds the defaults the away took. */
-export const AWAY_SOURCE_PREFIX = 'away:'

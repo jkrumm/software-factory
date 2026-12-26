@@ -27,15 +27,6 @@ export interface LetterParked {
   ageMinutes: number
 }
 
-/** A look Decision the factory answered by its recommendation, for him to overrule. */
-export interface LetterDefault {
-  issue: number
-  answer: string
-  ageMinutes: number
-  /** the Decision to change */
-  decision: string
-}
-
 /** An Errand that needs his hands. */
 export interface LetterErrand {
   issue: number | null
@@ -83,13 +74,14 @@ export interface AwayLetterFacts {
   shipped: LetterShipped | null
   /** what waits for him; an Errand he signed for is left out, it runs by itself */
   parked: readonly LetterParked[]
-  defaults: readonly LetterDefault[]
   /** oldest first */
   errands: readonly LetterErrand[]
-  logins: readonly LetterLogin[]
-  incidents: readonly LetterIncident[]
-  credit: LetterCredit | null
-  drains: readonly LetterDrain[]
+  /** null: could not be read, as for incidents and drains */
+  logins: readonly LetterLogin[] | null
+  incidents: readonly LetterIncident[] | null
+  /** null: no cap */
+  credit: LetterCredit | 'unread' | null
+  drains: readonly LetterDrain[] | null
 }
 
 const DAY_MIN = 24 * 60
@@ -104,7 +96,6 @@ function ageWords(minutes: number): string {
 const issueWords = (issue: number | null): string => (issue === null ? 'no Issue' : `Issue ${issue}`)
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
 const usd = (value: number): string => `$${Number.isInteger(value) ? value : value.toFixed(2)}`
-const quoted = (text: string): string => `"${text.replace(/["“”]/g, "'")}"`
 
 function shippedLine({ shipped }: AwayLetterFacts): string[] {
   if (shipped === null) return ['Shipped: could not be read']
@@ -125,16 +116,6 @@ function parkedLine({ parked }: AwayLetterFacts): string[] {
   ]
 }
 
-function defaultLines({ defaults }: AwayLetterFacts): string[] {
-  const lines = defaults.slice(0, LIST_MAX).map(
-    (taken) =>
-      // the command comes before the answer: a long line is cut at its end
-      `Default taken: Issue ${taken.issue}, ${ageWords(taken.ageMinutes)} ago. Change: factory decision change ${taken.decision} "<option>". Holds ${quoted(taken.answer)}`,
-  )
-  const rest = defaults.length - lines.length
-  return rest > 0 ? [...lines, `+${rest} more defaults taken: factory read needs`] : lines
-}
-
 function errandLine({ errands }: AwayLetterFacts): string[] {
   if (errands.length === 0) return []
   const named = errands
@@ -145,6 +126,7 @@ function errandLine({ errands }: AwayLetterFacts): string[] {
 }
 
 function loginLine({ logins, now }: AwayLetterFacts): string[] {
+  if (logins === null) return ['Logins: could not be read']
   const ending = logins
     .map((login) => ({ ...login, days: Math.ceil((login.endsAt.getTime() - now.getTime()) / 86_400_000) }))
     .filter((login) => login.days <= LOGIN_WARN_DAYS)
@@ -158,6 +140,7 @@ function loginLine({ logins, now }: AwayLetterFacts): string[] {
 }
 
 function incidentLines({ incidents }: AwayLetterFacts): string[] {
+  if (incidents === null) return ['Incidents: could not be read']
   const lines = incidents
     .slice(0, INCIDENT_MAX)
     .map((incident) => `Incident: Issue ${incident.issue} (${incident.repo}), ${incident.ended}`)
@@ -167,6 +150,7 @@ function incidentLines({ incidents }: AwayLetterFacts): string[] {
 
 function creditLine({ credit }: AwayLetterFacts): string[] {
   if (credit === null) return []
+  if (credit === 'unread') return ['Credit: could not be read']
   return [
     credit.spentUsd === null
       ? `Credit: spend not read, the ${usd(credit.capUsd)} cap holds metered calls`
@@ -175,6 +159,7 @@ function creditLine({ credit }: AwayLetterFacts): string[] {
 }
 
 function drainLine({ drains }: AwayLetterFacts): string[] {
+  if (drains === null) return ['Drains held: could not be read']
   if (drains.length === 0) return []
   const reason = drains.find((drain) => drain.reason !== null)?.reason
   return [`Drains held: ${drains.map((drain) => drain.project).join(', ')}${reason ? ` (${reason})` : ''}`]
@@ -189,7 +174,6 @@ interface Section {
 const SECTIONS: readonly Section[] = [
   { key: 'shipped', lines: shippedLine },
   { key: 'parked', lines: parkedLine },
-  { key: 'defaults', lines: defaultLines },
   { key: 'errands', lines: errandLine },
   { key: 'logins', lines: loginLine },
   { key: 'incidents', lines: incidentLines },
