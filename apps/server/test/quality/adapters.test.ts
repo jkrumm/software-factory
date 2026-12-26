@@ -1082,6 +1082,54 @@ test('agw review: a change outside the generated files keeps no review', async (
   expect(await land.read(7)).toMatchObject({ ok: true, value: { covered: false } })
 })
 
+test('agw review: a squash of a head land had renamed counts through both records', async () => {
+  const repo = await fresh()
+  const commit = async (message: string, path: string) => {
+    await Bun.write(`${repo.path}/${path}`, 'x\n')
+    await repo.git('add', '-A')
+    await repo.git('commit', '-q', '-m', message)
+    return repo.git('rev-parse', 'HEAD')
+  }
+  const from = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', '-b', 'factory/7-1')
+  const tip = await commit('feat: m', '1_way.sql')
+  await repo.git('mv', '1_way.sql', '2_way.sql')
+  await repo.git('commit', '-q', '--amend', '--no-edit')
+  const renamed = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', 'master')
+  await repo.git('merge', '-q', '--squash', 'factory/7-1')
+  await repo.git('commit', '-q', '-m', 'feat: m (#1)')
+  const squash = await repo.git('rev-parse', 'HEAD')
+  const records = [
+    { from, tip, head: renamed, base: from, renames: [['1_way.sql', '2_way.sql']] },
+    { from, tip: renamed, head: squash, base: from, renames: [] },
+  ]
+  await Bun.write(
+    `${repo.path}/.git/factory-reviewed-tip/7.accepted`,
+    records.map((record) => `${JSON.stringify(record)}\n`).join(''),
+  )
+  const run: Run = async (cmd, timeoutMs, options) => {
+    if (cmd[0] !== 'agw') return runProcess(cmd, timeoutMs, options)
+    if (cmd[2] === 'route') return { exitCode: 0, stdout: '{"tier":"deep"}' }
+    const covered = cmd.includes(`${from}..${tip}`)
+    const sha = covered ? tip : squash
+    return {
+      exitCode: 0,
+      stdout: JSON.stringify({
+        covered,
+        commits: [{ sha, subject: 'feat: m', required: 'deep', ...(covered ? { coveredBy: 'rv_1' } : {}) }],
+        uncovered: covered ? [] : [sha],
+      }),
+    }
+  }
+  const read = await new AgwReview({ bin: 'agw', run }).read({
+    repo: repo.path,
+    ranges: [{ base: from, head: squash }],
+    issue: 7,
+  })
+  expect(read).toMatchObject({ ok: true, value: { covered: true, uncovered: [], jobs: ['rv_1'] } })
+})
+
 test('the head stands for a merged commit of its tree: proven checks count as green, the rest are waited for', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const run = (name: string, conclusion: string | null) => ({
