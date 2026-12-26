@@ -37,11 +37,14 @@ import {
   GENERATED_DRIVER,
   LANDED_HEADS_DIR,
   MERGE_METHODS,
+  RELEASE_CONFIGS,
+  releaseSubject,
   REVIEWED_TIP_DIR,
   REGENERATE_SUBJECT,
   conflictOnly,
   differsByGeneratedOnly,
   METHOD_FIELDS,
+  methodField,
   SHOWN_READS,
   mergedAtHead,
   readsAfterFailedMerge,
@@ -3339,10 +3342,29 @@ class Lander {
     return false
   }
 
+  /** Whether semantic-release reads this repo's commit subjects: a root config file, or `release` in package.json. */
+  private releases(): boolean {
+    if (RELEASE_CONFIGS.some((name) => existsSync(join(this.repo.root, name)))) return true
+    const manifest = join(this.repo.root, 'package.json')
+    if (!existsSync(manifest)) return false
+    return json<{ release?: unknown }>(readFileSync(manifest, 'utf8'))?.release !== undefined
+  }
+
+  /**
+   * `--method`, else the first method the repo allows. A repo that releases from commit subjects rebases where it may, so every
+   * commit lands as written; a branch with merge commits cannot be rebased by GitHub.
+   */
   private async method(): Promise<Method> {
     if (this.options.method) return this.options.method
     const ran = await this.sh.gh(['gh', 'repo', 'view', '--json', METHOD_FIELDS])
-    const method = allowedMethod(ran.code === 0 ? json<Record<string, boolean>>(ran.out) : null)
+    const allowed = ran.code === 0 ? json<Record<string, boolean>>(ran.out) : null
+    if (
+      allowed?.[methodField('rebase')] === true &&
+      this.releases() &&
+      (await this.sh.read(['git', 'rev-list', '--merges', `${this.origin}..HEAD`])) === ''
+    )
+      return 'rebase'
+    const method = allowedMethod(allowed)
     if (!method) {
       const said = ran.code === 0 ? '' : `: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`
       throw await ghRefused(
@@ -3439,9 +3461,24 @@ class Lander {
     }
   }
 
+  /** GitHub would name the squash by the pull request's title, which may carry no type and then releases nothing. */
+  private async squashSubject(pr: PullRequest): Promise<string> {
+    const listed = (await this.sh.read(['git', 'log', '--reverse', '--format=%s', `${this.origin}..HEAD`])) ?? ''
+    const authored = listed.split('\n').filter((line) => line !== REGENERATE_SUBJECT && !isRowMove(line))
+    const subject = releaseSubject(authored)
+    if (!subject)
+      throw new Refused(
+        'merge',
+        'this repo releases from commit subjects and no commit of the branch is `type: subject`: a squash releases nothing',
+        'reword a commit to `type: subject`, /review the range, then factory land again',
+      )
+    return `${subject} (#${pr.number})`
+  }
+
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const merge = ['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head]
+    if (method === 'squash' && this.releases()) merge.push('--subject', await this.squashSubject(pr))
     let ran = await this.sh.run(merge)
     if (ran.code !== 0) {
       let text = lastLines(ran.err || ran.out)

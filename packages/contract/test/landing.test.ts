@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import {
   METHOD_FIELDS,
   allowedMethod,
+  releaseSubject,
   ciRunsReadById,
   ciWorkflowAmong,
   lastJudgedRun,
@@ -179,4 +180,12 @@ test('a red run that never ran is passed over for the run before it', async () =
   expect(await red([run(1, 'failure'), run(2, 'success')])).toBeUndefined()
   expect(passed).toEqual(['https://github.com/o/r/actions/runs/1'])
   expect((await red([run(1, 'failure'), run(3, 'failure')]))?.url).toBe(run(3, 'failure').url)
+})
+
+test('a squash is named by the typed subject that releases the most', () => {
+  expect(releaseSubject(['A title', 'chore: a', 'fix(x): b', 'feat: c'])).toBe('feat: c')
+  expect(releaseSubject(['feat: c', 'refactor(x)!: d'])).toBe('refactor(x)!: d')
+  expect(releaseSubject(['docs: e', 'perf: f'])).toBe('perf: f')
+  expect(releaseSubject(['Dependabot pull requests are open', 'chore: a'])).toBe('chore: a')
+  expect(releaseSubject(['Dependabot pull requests are open'])).toBeUndefined()
 })
