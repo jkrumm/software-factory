@@ -2862,8 +2862,9 @@ class Lander {
         const reading = readChecks(checks)
         if (reading.state === 'red') {
           // a cancelled check says nothing about the change
-          const red = await this.failedCheck(checks.filter((c) => c.bucket === 'fail'))
-          throw new Refused(
+          const failed = checks.filter((c) => c.bucket === 'fail')
+          const red = await this.failedCheck(failed)
+          const refused = new Refused(
             'ci',
             `CI on ${short(head)} is red: ${checks
               .filter((c) => reading.failed.includes(c.name))
@@ -2872,6 +2873,7 @@ class Lander {
             'fix it and commit (a flake: gh run rerun --failed <run id>), then factory land again',
             red,
           )
+          throw failed.length > 0 ? refused : onlyWaited(refused)
         }
         const runRead = await headCiRun(
           this.sh,

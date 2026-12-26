@@ -8,6 +8,7 @@ import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import { recordWayTimes } from '../../src/app/way-time.ts'
 import type { MergeStanding } from '../../src/domains/improve/ports.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
+import { readIssueSpans as readStoredTimes } from '../../src/read/issue-spans.ts'
 import { issueSpans as readIssueSpans } from '../../src/app/issue-spans.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -196,6 +197,17 @@ describe('a running change', () => {
 test('a change older than the CI ledger keeps says its CI is missing', async () => {
   const model = await readIssueSpans(sql, 'issue_1', { now: new Date('2026-12-20T12:00:00Z'), mergeLine: quiet })
   expect(model?.unknown.map((u) => u.kind)).toEqual(['ci'])
+})
+
+test('the lost minutes read every red CI conclusion, and no cancelled one', async () => {
+  await issue(4, 'working', [['10:00', 'working']])
+  await attempt(4, 1, '10:00')
+  const conclusions = ['failure', 'timed_out', 'startup_failure', 'cancelled', 'success']
+  for (const [i, conclusion] of conclusions.entries())
+    await ciRun(400 + i, 1, 'factory/4-1', `10:${10 + i}`, `10:${20 + i}`, conclusion)
+  const times = await readStoredTimes(sql, 'issue_4', { now: NOW })
+  const red = times?.facts.runs.filter((run) => run.cause === 'ci').sort((a, b) => a.from.getTime() - b.from.getTime())
+  expect(red?.map((run) => run.red)).toEqual([true, true, true, false, false])
 })
 
 test('an Issue that is not there is null', async () => {

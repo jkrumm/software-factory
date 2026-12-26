@@ -516,6 +516,27 @@ exec "$LAND_REAL_GIT" "$@"
     })
   })
 
+  test('a cancelled check in the window is refused at ci and reported as ci-wait', async () => {
+    // master moves during the first wait, so the window reads CI again, on the rebased head, and finds it cancelled
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${join(dir, 'other')}" && git pull -q --rebase origin master && echo m > moved.txt && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+    // the checks of a head that holds master's new file
+    await writeFile(join(state, 'breaks'), 'moved.txt')
+    await writeFile(join(state, 'red'), '[{"name":"unit","bucket":"cancel"}]')
+    const seen = ledger()
+    try {
+      const result = await land([], { FACTORY_URL: seen.url }).done
+      expect(result.code).toBe(1)
+      expect(result.err).toContain('lock: holding')
+      expect(result.err).toContain('land: ci: refused: CI on')
+    } finally {
+      await seen.stop()
+    }
+    expect(seen.bodies[0]).toMatchObject({ exitCode: 1, step: 'ci-wait' })
+  })
+
   test('a window never held is reported refused at the lock, and a --no-ci call says it was not proven green', async () => {
     await writeFile(join(work, 'Makefile'), 'check:\n\t@true\n')
     await git(work, 'add', 'Makefile')
