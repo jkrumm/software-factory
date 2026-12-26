@@ -14,7 +14,7 @@ import { SCREENS, type ScreenTarget } from './screens.ts'
 const ICON = {
   '/': SquaresFourIcon,
   '/reading': FileTextIcon,
-  '/needs-you': LightningIcon,
+  '/yours': LightningIcon,
   '/work': GraphIcon,
   '/factory': CpuIcon,
   '/subscriptions': GaugeIcon,
@@ -32,8 +32,8 @@ const label = (to: ScreenTarget): string => {
 
 /**
  * The five places in two sections with no heading of their own, so the rail sets Work and Factory off from the three the
- * owner reads and answers (Pulse, Reading, Needs you) by the gap between sections, and the breadcrumb starts at the page.
- * The phone's section bar takes the first four (Pulse, Reading, Needs you, Work: `mobile: 'slot'`) with Factory under More.
+ * owner reads and answers (Pulse, Reading, Yours) by the gap between sections, and the breadcrumb starts at the page.
+ * The phone's section bar takes the first four (Pulse, Reading, Yours, Work: `mobile: 'slot'`) with Factory under More.
  * A project's page is reached from the Factory page's Projects section, the roadmap and the palette. The ids are the keys
  * of the shell's badges.
  */
@@ -55,11 +55,11 @@ export const NAV = defineNav({
             pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
         },
         {
-          id: 'needs',
-          label: label('/needs-you'),
-          icon: ICON['/needs-you'],
+          id: 'yours',
+          label: label('/yours'),
+          icon: ICON['/yours'],
           mobile: 'slot',
-          link: linkOptions({ to: '/needs-you' }),
+          link: linkOptions({ to: '/yours' }),
         },
       ],
     },

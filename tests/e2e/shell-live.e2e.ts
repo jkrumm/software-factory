@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts'
 import { badge, chip, expectLive } from './shell-support.ts'
-import { askHands, needsCount } from './seed.ts'
+import { askHands, yoursCount } from './seed.ts'
 
 // the first test restarts the server, which comes back on another port
 test.describe.configure({ mode: 'serial' })
@@ -21,7 +21,7 @@ test('after the server restarts, a new checkpoint appears without a reload and t
   await expect(chip(page)).toBeVisible()
   const apiUrl = await (await restarting).text()
 
-  const before = await needsCount(apiUrl)
+  const before = await yoursCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before), { timeout: 30_000 })
   await askHands(apiUrl, 'After the restart')
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })
@@ -48,7 +48,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
   await page.goto('/needs-you')
   await expectLive(page)
   await page.evaluate('window.__kept = true')
-  const before = await needsCount(apiUrl)
+  const before = await yoursCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before))
 
   await page.route('**/v1/stream*', (route) => route.abort())
@@ -81,7 +81,7 @@ test.describe('a persisted snapshot', () => {
     })
     await page.reload()
 
-    const truth = await needsCount(apiUrl)
+    const truth = await yoursCount(apiUrl)
     expect(truth).toBeGreaterThan(0)
     await expect(badge(page)).toHaveText(String(truth))
     await expect(page.getByText('Nothing waits on you')).toHaveCount(0)

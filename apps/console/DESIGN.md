@@ -60,11 +60,11 @@ not live. No figure of the host or the accounts is in the frame: the host's are 
 Subscriptions page's.
 
 - **Rail** (two sections with no heading, so the gap between them is the rule, and the breadcrumb starts at the page; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
-  "Factory" (on the open rail), the search row (the palette), then the five places: Pulse, Reading, Needs you (its count), a rule, Work,
+  "Factory" (on the open rail), the search row (the palette), then the five places: Pulse, Reading, Yours (its count), a rule, Work,
   Factory. Nothing stands under them. A project has no place of its own: its page is reached from the Factory page's Projects section, the roadmap and the palette. Subscriptions has no rail row: it is reached from the Factory page, the palette and `g` `s`.
-- **Section bar** (below 840 px): Pulse, Reading, Needs you (its count), Work and More; More opens the rail with
+- **Section bar** (below 840 px): Pulse, Reading, Yours (its count), Work and More; More opens the rail with
   Factory.
-- **Header.** The page's name, "N need you" only while N is not zero (not on a phone, where the bar's badge says it) and
+- **Header.** The page's name, "N yours" only while N is not zero (not on a phone, where the bar's badge says it) and
   the connection (Polling, Reconnecting, Offline) only while it is not live. Under it, only when true: a stuck update (two
   minutes, one button) and the age of the screen's own data once it is older than its poll interval.
 - **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
@@ -195,13 +195,15 @@ Each screen answers one question. The question is the design's, and no screen pr
 | Screen | The question it answers |
 |-|-|
 | Pulse | What did the factory do, how long does the work last, what is being built and what is done, and what is next for me? |
+| Yours | Does anything need me, how long will it take, and can I do it from here? |
 | Needs you | What wants my answer, my review or my hands? |
 | Work | Which Issue needs a move, and what holds it? |
 | Reading | What changed since you looked, and what is there to read? |
 | Factory | What holds the factory back, and is it getting better against its targets? |
 
 - **Pulse** (home, `/`; `/flow` redirects here with its filters; screen plan `docs/design/pulse.md`): five blocks named by one word each. At the desk the left column holds **Activity** (shipped per bucket as quiet bars and leads at work as a line on one axis of Issues, Not started on the right axis; the window 24 h, 7 d or 30 d is the one control on the page), **Building** (a table of the plans a lead builds: the plan over its product, build rows done as a meter, where it stands with Needs you in the warn hue, the end, rows in work) and **Done** (a table of the plans finished in 14 days, latest first, then those built, scheduled for a date or stalled by their nearest date) and **Later** (a table of the plans waiting in git: each initiative's, then the rest by product, with what releases each; not drawn when none waits); a row of each opens the plan in a side panel; the right column holds **Runway** (Runs dry in, Leads at work, Shipped in 24 h and Not started as the panel's strip over every project with work filed: Runs dry in against one day, Running, Ready, Blocked, Planned) over Needs you (`docs/design/next-for-you.md`). The tablet and the phone stack them, Needs you first. The page bar holds no action. The page writes nothing and reads no marker. It has no page filters: an old `?show=`, `?state=`, `?project=` or `?origin=` address redirects to Work.
-- **Needs you**: only what waits on the owner. No band of what happened since his last visit and no line of his load: the shipped count is the Pulse's, dropped and turned-away Issues are Work's Done tab, and the acts-per-100 and Errands-per-day figures are the Factory page's Targets. The inbox groups rows by kind and shows project, title and age: the title has the row's full width, and the project's chip leads the line under it (none for a quarantined signal: its group is the intake and its card body names where it is from), with the age. With nothing selected the list spans the page; a selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
+- **Yours** (`/yours`, the rail's place; `docs/design/yours.md`): the read's sentence, the groups and their rows; the open matter beside the list is Needs you's detail. No filter and no kind.
+- **Needs you** (`/needs-you`, linked from the foot of Yours): only what waits on the owner. No band of what happened since his last visit and no line of his load: the shipped count is the Pulse's, dropped and turned-away Issues are Work's Done tab, and the acts-per-100 and Errands-per-day figures are the Factory page's Targets. The inbox groups rows by kind and shows project, title and age: the title has the row's full width, and the project's chip leads the line under it (none for a quarantined signal: its group is the intake and its card body names where it is from), with the age. With nothing selected the list spans the page; a selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
   An Errand says what it is. A quarantined signal shows where it came from, when, and a link to its source. Two views under the page header: Yours, and Back at desk (`mode=desk`), the open Errands grouped by where the hands must be.
 - **Work** (`/work`; `/chain` redirects to its chain tab): designed in the basalt-design order, and kept short: the owner's verdict of
@@ -400,7 +402,7 @@ The words a person reads are part of the screen, built with its layout. They fol
 "UI and product surfaces") and `docs/language.md`; `bun run --cwd apps/console copy` (in `make check`, with `test/copy.test.ts`)
 holds what a script can hold.
 
-The words on a place are counted: `make words` prints the words a person reads in the main area of Pulse, Reading, Needs you, Work
+The words on a place are counted: `make words` prints the words a person reads in the main area of Pulse, Reading, Yours, Work
 and Factory at 1800 by 1200 over the seeded world (a hidden or clipped element and a closed tooltip do not count). A place keeps
 to 60 percent of the count before the text sweep (docs/plan/console-simplify, cs-text-sweep); a definition goes in a tooltip,
 never on the page. The one exception is the legend of the Pulse's Timeline view, which keys the axis marks in words.

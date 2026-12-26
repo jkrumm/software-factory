@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from './api.ts'
 import { useConnection } from './connection.ts'
-import { errorWords } from './needs.ts'
+import { errorWords, OWNER_ROOTS } from './needs.ts'
 
 /**
  * One write on an item. It refreshes the list and the item's detail whether it worked or the API said it was settled
@@ -16,7 +16,8 @@ export function useSettle<V, R = unknown>(options: {
 }) {
   const client = useQueryClient()
   const connection = useConnection()
-  const refresh = () => Promise.all(options.keys.map((queryKey) => client.invalidateQueries({ queryKey })))
+  const keys = options.keys.flatMap((key) => (key[0] === 'needs' ? OWNER_ROOTS.map((root) => [root]) : [key]))
+  const refresh = () => Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })))
   const mutation = useMutation({
     mutationFn: options.send,
     onSuccess: async (reply) => {

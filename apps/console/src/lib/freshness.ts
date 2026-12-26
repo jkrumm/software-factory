@@ -39,6 +39,7 @@ export function refreshingRead(state: {
 
 const LABELS: Record<string, string> = {
   needs: 'Needs you',
+  yours: 'Yours',
   // the open cards Needs you titles its items with; the palette's full list shares the root and never polls
   'issue-cards': 'Needs you',
   done: 'Done',

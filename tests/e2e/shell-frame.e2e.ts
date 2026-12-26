@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
-import { api, needsCount } from './seed.ts'
+import { api, yoursCount } from './seed.ts'
 import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
 
 /**
@@ -9,8 +9,8 @@ import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
  * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Pulse', 'Reading', 'Needs you', 'Work', 'Factory']
-const BAR = ['Pulse', 'Reading', 'Needs you', 'Work']
+const PLACES = ['Pulse', 'Reading', 'Yours', 'Work', 'Factory']
+const BAR = ['Pulse', 'Reading', 'Yours', 'Work']
 const SIZES = [
   { width: 1800, height: 1200 },
   { width: 1280, height: 800 },
@@ -37,7 +37,7 @@ for (const size of SIZES) {
       page,
       apiUrl,
     }) => {
-      const count = await needsCount(apiUrl)
+      const count = await yoursCount(apiUrl)
       await page.goto('/work')
       await expect(nav(page)).toBeVisible()
       await expectLive(page)
@@ -50,8 +50,8 @@ for (const size of SIZES) {
         await expect(nav(page)).not.toContainText(words)
       await expect(frame.getByText(/above recent pace/i)).toHaveCount(0)
       if (phone) {
-        await expect(page.getByTestId('header-needs')).toBeHidden()
-        await expect(nav(page).getByRole('link', { name: /^Needs you/ })).toContainText(String(count))
+        await expect(page.getByTestId('header-yours')).toBeHidden()
+        await expect(nav(page).getByRole('link', { name: /^Yours/ })).toContainText(String(count))
       } else await expect(badge(page)).toHaveText(String(count))
       expect(await sideways(page)).toBeLessThanOrEqual(0)
     })

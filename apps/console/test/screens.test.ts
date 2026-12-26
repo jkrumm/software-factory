@@ -9,7 +9,7 @@ describe('shortcuts', () => {
   })
 
   test('the rail has the five places', () => {
-    const places = ['Pulse', 'Reading', 'Needs you', 'Work', 'Factory']
+    const places = ['Pulse', 'Reading', 'Yours', 'Work', 'Factory']
     const railLabels: string[] = []
     for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
     expect(railLabels).toEqual(places)

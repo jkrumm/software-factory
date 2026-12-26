@@ -9,6 +9,7 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 
 const SCREENS = [
   { name: 'needs-you', path: '/needs-you' },
+  { name: 'yours', path: '/yours' },
   { name: 'overview', path: '/' },
   { name: 'work', path: '/work' },
   { name: 'work-waiting', path: '/work?state=waiting' },

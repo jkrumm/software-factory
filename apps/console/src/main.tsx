@@ -11,6 +11,7 @@ import { createLive } from '@/lib/live'
 import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
 import { needsQuery } from '@/queries/needs'
+import { yoursQuery } from '@/queries/yours'
 import { pulseQuery } from '@/queries/pulse'
 import { planRoadmapQuery } from '@/queries/roadmap'
 import { persister, queryClient, SNAPSHOT_MAX_AGE_MS } from '@/queries/client'
@@ -47,6 +48,7 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 
 // the first screen's data is requested now, in parallel with the rest of the boot
 void queryClient.query(needsQuery).catch(() => undefined)
+void queryClient.query(yoursQuery).catch(() => undefined)
 if (location.pathname === '/' || location.pathname === '/flow') {
   void queryClient.query(pulseQuery).catch(() => undefined)
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
