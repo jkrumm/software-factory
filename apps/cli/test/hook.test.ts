@@ -191,7 +191,7 @@ describe('the payload becomes the §3 event', () => {
 })
 
 describe('the closing text of a turn', () => {
-  const words = `${'a'.repeat(15_999)}\u{1F600}tail`
+  const words = `${'a'.repeat(15_959)}\u{1F600}${'b'.repeat(1_039)}`
 
   test("a lead's line and stop check carry none of it", async () => {
     await fire('stop', { last_assistant_message: 'done' }, { FACTORY_SESSION: 'lead-7-1' })
@@ -199,9 +199,10 @@ describe('the closing text of a turn', () => {
     expect(stopBodies).toEqual([{ stopHookActive: false, backgroundTasks: false }])
   })
 
-  test("a chat agent's carries it, cut whole at an emoji", async () => {
+  test("a chat agent's carries it, cut whole at an emoji and saying so", async () => {
     await fire('stop', { last_assistant_message: words }, { FACTORY_SESSION: 'thread-3' })
-    const sent = 'a'.repeat(15_999)
+    const note = '\n\nThe rest was too long and is not here.'
+    const sent = `${'a'.repeat(15_959)}${note}`
     expect(lines('thread-3')[0]?.payload).toEqual({ closingText: sent })
     expect(stopBodies).toEqual([{ stopHookActive: false, backgroundTasks: false, closingText: sent }])
   })

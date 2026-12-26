@@ -1,6 +1,7 @@
 import type { HookEventAnswer, StopCheck, StopCheckBody } from '@software-factory/contract'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import {
+  blockNumbers,
   closingSha,
   OWN_IDS,
   readClosing,
@@ -29,22 +30,31 @@ async function close(
   const chat = await store.thread(thread)
   if (!chat) return nothing
   const sourceSha = closingSha(closingText)
-  const from = new Date(at.getTime() - SAME_STOP_MS)
-  const to = new Date(at.getTime() + SAME_STOP_MS)
-  if (await store.said(thread, sourceSha, from, to)) return nothing
+  // a stop check is a stop of its own; only the line that records a stop can tell one already stored
+  if (!input.canSendBack) {
+    const from = new Date(at.getTime() - SAME_STOP_MS)
+    const to = new Date(at.getTime() + SAME_STOP_MS)
+    if (await store.said(thread, sourceSha, { from, at, to })) return nothing
+  }
   const open = await store.openAt(thread, at)
-  const closing = readClosing({ ...input, text: closingText, open: open.map((message) => message.n) })
+  const closing = readClosing({
+    ...input,
+    text: closingText,
+    open: open.map((message) => message.n),
+    answered: await store.answeredAmong(thread, blockNumbers(closingText), at),
+  })
   let stored = false
   const said = { thread, author: 'thread' as const, sourceSha, at }
-  for (const answer of closing.answers) {
-    const asked = open.find((message) => message.n === answer.n)
-    if (asked && (await storeAnswer(store, asked, { text: answer.text, at, sourceSha }))) stored = true
-  }
-  // the three lines closed an ended chat: what its agent says after them is no news
-  if (closing.news !== null && chat.endedAt === null) {
-    const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}` as Key
-    stored =
-      (await store.add({ ...said, id, plan: null, kind: 'news', to: null, text: closing.news })) !== null || stored
+  for (const { kind, to, text } of closing.said) {
+    if (kind === 'answer') {
+      const asked = open.find((message) => message.n === to)
+      if (asked && (await storeAnswer(store, asked, { text, at, sourceSha }))) stored = true
+      continue
+    }
+    // the three lines closed an ended chat: what its agent says after them is no news
+    if (chat.endedAt !== null) continue
+    const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}:${to ?? ''}` as Key
+    stored = (await store.add({ ...said, id, plan: null, kind, to, text })) !== null || stored
   }
   return { sendBack: closing.sendBack, stored }
 }

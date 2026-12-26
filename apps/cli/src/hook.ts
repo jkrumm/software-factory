@@ -40,13 +40,19 @@ const text = (value: unknown, max = 500): string | undefined => {
 
 /** The most characters of a chat agent's closing text that are sent. */
 const CLOSING_TEXT_MAX = 16_000
+/** What a cut closing text ends with, so its reader knows that words are missing. */
+const CLOSING_CUT = '\n\nThe rest was too long and is not here.'
 
 /**
  * The closing text of a turn, for the agent of a chat only (`thread-<number>`): it is its answer. No other session's words
  * leave the hook.
  */
-const closingText = (input: Input, session: string | undefined): string | undefined =>
-  session?.startsWith('thread-') ? text(input.last_assistant_message, CLOSING_TEXT_MAX) : undefined
+const closingText = (input: Input, session: string | undefined): string | undefined => {
+  if (!session?.startsWith('thread-')) return undefined
+  const whole = text(input.last_assistant_message, Number.POSITIVE_INFINITY)
+  if (whole === undefined || whole.length <= CLOSING_TEXT_MAX) return whole
+  return `${text(whole, CLOSING_TEXT_MAX - CLOSING_CUT.length)}${CLOSING_CUT}`
+}
 
 /** Only what the server derives from: no prompt text, nothing large, and no assistant message but a chat agent's closing text. */
 function pick(entries: Record<string, unknown>): Record<string, unknown> | undefined {
