@@ -20,6 +20,7 @@ import {
   GateAnswer,
   MatterLaterReply,
   ErrorBody,
+  FaultsModel,
   FlowModel,
   FlowTrendSeries,
   FindersModel,
@@ -210,6 +211,9 @@ export const fetchNow = (window: NowWindow, since: string | undefined, signal?: 
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)
+/** What is broken now and was in the last day. */
+export const fetchFaults = (signal?: AbortSignal) =>
+  getJson('/v1/faults', FaultsModel, signal, { 'x-factory-poll': '1' })
 /** Each standing team member and the line of its last shift. */
 /** What stands in line as admission's newest look left it (`GET /v1/queue`); the filters are applied in the page. */
 export const fetchQueue = (signal?: AbortSignal) => getJson('/v1/queue', QueueListModel, signal)

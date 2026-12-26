@@ -5,6 +5,7 @@ import { usePhone, useSizeClass } from 'basalt-ui/page'
 import { Belt } from '@/components/overview/belt'
 import { Clock } from '@/components/overview/clock'
 import { Counts } from '@/components/overview/counts'
+import { FaultCards, WentWrong } from '@/components/overview/faults'
 import { Loads } from '@/components/overview/loads'
 import { PageStamp } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
@@ -15,7 +16,7 @@ import { YoursBlock } from '@/components/yours/block'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
-import { useLoadReadings, useNowReadings, usePlansReading, useYoursReading } from '@/queries/now'
+import { useFaultReadings, useLoadReadings, useNowReadings, usePlansReading, useYoursReading } from '@/queries/now'
 
 const [ROOM] = ROOMS
 
@@ -30,6 +31,7 @@ export function Overview() {
   const loads = useLoadReadings()
   const yours = useYoursReading()
   const plans = usePlansReading()
+  const faults = useFaultReadings()
   const { label } = useConnection()
   const size = useSizeClass()
   const phone = usePhone()
@@ -56,7 +58,11 @@ export function Overview() {
   const stations = <Belt reading={belt} />
   const meters = <Loads machines={loads.machines} github={loads.github} />
   const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
-  const slots: SlotNodes = { yours: <YoursBlock reading={yours} /> }
+  const broken = <FaultCards reading={faults.cards} />
+  const slots: SlotNodes = {
+    yours: <YoursBlock reading={yours} />,
+    ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
+  }
 
   if (size === 'expanded')
     return (
@@ -66,6 +72,7 @@ export function Overview() {
           {top}
           <div className="grid grid-cols-12 items-start gap-8">
             <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-4">
+              {broken}
               {sentence}
               {stations}
               {meters}
@@ -85,6 +92,7 @@ export function Overview() {
       {header}
       <div data-testid="overview-column" className="flex min-w-0 flex-col gap-6">
         {top}
+        {broken}
         {sentence}
         {phone ? (
           <>

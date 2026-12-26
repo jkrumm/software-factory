@@ -1,4 +1,12 @@
-import type { AccountsView, GithubHour, NowLimit, NowModel, NowWindow } from '@software-factory/contract'
+import {
+  type AccountsView,
+  type Fault,
+  FAULT_WORK_NAME,
+  type GithubHour,
+  type NowLimit,
+  type NowModel,
+  type NowWindow,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { PortError, Result } from '../kernel/result.ts'
@@ -7,7 +15,7 @@ import { boundedRead } from './bounded.ts'
 import { readGithubBudget } from './github-budget.ts'
 import { type AwayFacts, type HeadFacts, headOf } from './now-head.ts'
 import { datesOf, type DateFacts } from './now-dates.ts'
-import { readHealedRegressions, readIncidents, readOpenRegressions } from './production.ts'
+import { readIncidents } from './production.ts'
 import { shippedSince } from './ship-split.ts'
 
 /** The stored facts behind `NowModel.head` and `NowModel.dates`, each source failing alone and saying so in the log. */
@@ -21,6 +29,8 @@ export interface NowFactSources {
   /** the owner's time zone; default: the host's */
   zone?: string | undefined
 }
+
+type Broken = readonly Fault[] | null
 
 /** An absence older than this is told as this long. */
 const AWAY_MAX_MS = 31 * 86_400_000
@@ -41,31 +51,28 @@ async function visitedAt(sql: SQL): Promise<Date | null> {
   return rows[0] === undefined ? null : z.object({ seen_at: z.date() }).parse(rows[0]).seen_at
 }
 
-/** What came out and what broke since `since`; `rowOf`: the product of a repo, '' for a work repo's, null for no project. */
-async function readAway(sql: SQL, since: Date, rowOf: (repo: string) => string | null): Promise<AwayFacts> {
-  const [closed, incidents, regressions, healed] = await Promise.all([
-    shippedSince(sql, since),
-    readIncidents(sql, since),
-    readOpenRegressions(sql),
-    readHealedRegressions(sql, since),
-  ])
-  const began = <T extends { at: Date }>(rows: readonly T[]) => rows.filter((row) => row.at >= since)
-  // an Issue that is both an incident and a regression broke once
-  const open = new Map<string, { repo: string; at: Date }>()
-  for (const row of [...began(incidents).filter((one) => one.open), ...began(regressions)]) open.set(row.issue_id, row)
-  const repaired = new Set(
-    [
-      ...began(incidents).filter((one) => !one.open && (one.outcome === 'done' || one.outcome === 'healed')),
-      ...began(healed),
-    ]
-      .map((row) => row.issue_id)
-      .filter((id) => !open.has(id)),
-  )
+/**
+ * What came out and what broke since `since`; `rowOf`: the product of a repo, '' for a work repo's, null for no project.
+ * Broken is what the faults read says nobody can use now; repaired, an outage whose Issue closed with it mended.
+ */
+async function readAway(
+  sql: SQL,
+  since: Date,
+  rowOf: (repo: string) => string | null,
+  broken: Broken,
+): Promise<AwayFacts> {
+  const [closed, incidents] = await Promise.all([shippedSince(sql, since), readIncidents(sql, since)])
   return {
     since,
     shipped: closed.filter((issue) => rowOf(issue.repo) !== null).length,
-    open: [...open.values()].toSorted((a, b) => b.at.getTime() - a.at.getTime()).map((row) => rowOf(row.repo) || null),
-    repaired: repaired.size,
+    // broken is about now, however long ago it began
+    open:
+      broken
+        ?.filter((fault) => fault.endedAt === null)
+        .map((fault) => (fault.name === FAULT_WORK_NAME ? null : fault.name)) ?? null,
+    repaired: incidents.filter(
+      (one) => one.unreachable && !one.open && one.at >= since && (one.outcome === 'done' || one.outcome === 'healed'),
+    ).length,
   }
 }
 
@@ -90,12 +97,14 @@ export interface NowFactsInput {
   since?: Date | undefined
   limit: NowLimit | null
   rowOf: ((repo: string) => string | null) | null
+  /** the faults of `read faults`; null: not read */
+  broken: Broken
   dated: DateFacts['dated']
 }
 
 export async function readHeadAndDates(
   sources: NowFactSources,
-  { now, aheadMs, since, limit, rowOf, dated }: NowFactsInput,
+  { now, aheadMs, since, limit, rowOf, dated, broken }: NowFactsInput,
 ): Promise<Pick<NowModel, 'head' | 'dates'>> {
   const { sql } = sources
   // the host's zone is his (`hostTimeZone` of the capacity domain, which `read/` may not import)
@@ -104,7 +113,7 @@ export async function readHeadAndDates(
     orLog('away', async () => {
       const from = since ?? (await visitedAt(sql))
       if (!from || !rowOf || from > now) return null
-      return readAway(sql, new Date(Math.max(from.getTime(), now.getTime() - AWAY_MAX_MS)), rowOf)
+      return readAway(sql, new Date(Math.max(from.getTime(), now.getTime() - AWAY_MAX_MS)), rowOf, broken)
     }),
     orLog('accounts', async () => {
       const view = await sources.accounts?.()

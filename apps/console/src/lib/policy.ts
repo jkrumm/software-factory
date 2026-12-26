@@ -106,6 +106,7 @@ const BY_ROOT: Record<string, RootRule> = {
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
   chain: listsAffected,
   pulse: listsAffected,
+  faults: listsAffected,
   left: listsAffected,
   'plan-roadmap': debouncedRoot,
   runway: debouncedRoot,

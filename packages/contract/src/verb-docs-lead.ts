@@ -714,6 +714,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read queue --product Argo --limit 20 --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'read faults': {
+    task: 'read',
+    line: 'what is broken now, who is on it, his or not',
+    example: 'factory read faults --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'read now': {
     task: 'read',
     line: 'at work, queued, shipped and how long it lasts, per product',

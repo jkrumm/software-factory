@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, useLocation, useNavigate } from '@tanstack/rea
 import { useEffect } from 'react'
 import { ApiError } from '@/lib/api'
 import { ProjectChrome } from '@/components/project/chrome'
+import { ProjectFaults } from '@/components/project/faults'
 import { EmptyState, Page, PageHeader } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { prefetchProject, useProjectPage } from '@/queries/projects'
@@ -57,6 +58,7 @@ function ProjectLayout() {
   return (
     <Page fluid>
       <ProjectChrome page={page.data} />
+      <ProjectFaults project={page.data.name} />
       <Outlet />
     </Page>
   )

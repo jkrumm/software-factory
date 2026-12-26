@@ -4,7 +4,14 @@ import { SQL } from 'bun'
 import type { NowModel, PulseModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
-import { limitFixture, nowFixture, serveNow, unknownLimitFixture } from './now-fixture.ts'
+import {
+  faultFixture,
+  limitFixture,
+  nowFixture,
+  serveFaults as serveFaultList,
+  serveNow,
+  unknownLimitFixture,
+} from './now-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { badge, chip, expectLive } from './shell-support.ts'
@@ -21,7 +28,7 @@ const hour = (page: Page) => page.getByTestId('overview-hour')
 test('a busy day: what shipped, what is at work, the three counts and the clock, all live', async ({ page }) => {
   await serveNow(page)
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing broke$/)
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing is broken$/)
   await expect(part(page, 'queued')).toHaveText('212')
   await expect(part(page, 'split')).toHaveText(/38 can start\s*174 cannot yet/)
   await expect(part(page, 'at work')).toHaveText('32')
@@ -45,7 +52,7 @@ test('after a night at 08:30: what came out, the clock that needs him and what t
   await page.clock.setFixedTime(morning)
   await serveNow(page, { now: morning.getTime() })
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing broke$/)
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing is broken$/)
   await expect(sentence(page)).toContainText('since 23:10')
   await expect(sentence(page)).toContainText('Your free reset ends in 29 minutes.')
   await expect(sentence(page).getByRole('button', { name: 'Open claude.ai' })).toHaveAttribute(
@@ -420,3 +427,95 @@ for (const width of [390, 800])
     await expect(first).toHaveAccessibleName(/2 broken: argo, basalt-ui/)
     await expect(card(page)).toBeHidden()
   })
+
+const cards = (page: Page) => page.getByTestId('fault-card')
+const broken = (page: Page) => page.locator('[data-slot-id="broken"]')
+const named = (...names: string[]) => names.map((name) => faultFixture({ name }))
+
+test('nothing broken takes no place: no card and no "Went wrong"', async ({ page }) => {
+  await serveNow(page)
+  await page.goto('/')
+  await expect(sentence(page)).toBeVisible()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(broken(page)).toHaveCount(0)
+})
+
+test('one fault stands above the limit: what, since when, who is on it, and that nothing is his; its times open', async ({
+  page,
+}) => {
+  await serveNow(page, () => nowFixture({ limit: limitFixture() }))
+  await serveFaultList(page, named('argo'))
+  await page.goto('/')
+  const card = cards(page)
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText(
+    /argo does not answer.*since \d\d:\d\d.*an agent is on it.*looks again at \d\d:\d\d.*Nothing for you to do/s,
+  )
+  await expect(card.getByRole('link', { name: 'an agent is on it' })).toHaveAttribute('href', '/issues/102')
+  const [top, limit] = await Promise.all([card.boundingBox(), sentence(page).boundingBox()])
+  expect(top?.y ?? Infinity).toBeLessThan(limit?.y ?? 0)
+  await card.getByRole('button', { name: 'Times' }).click()
+  const times = card.getByRole('list', { name: 'Times' }).getByRole('listitem')
+  await expect(times).toHaveCount(6)
+  await expect(times.filter({ hasText: 'Up again' })).toHaveAttribute('data-state', 'open')
+  await expect(broken(page)).toContainText('argo does not answer')
+})
+
+test('three faults are three cards', async ({ page }) => {
+  await serveNow(page)
+  await serveFaultList(page, named('argo', 'github', 'vps'))
+  await page.goto('/')
+  await expect(cards(page)).toHaveCount(3)
+  await expect(page.getByRole('button', { name: /more$/ })).toHaveCount(0)
+})
+
+test('five faults are three cards and "2 more", which opens the rest', async ({ page }) => {
+  await serveNow(page)
+  await serveFaultList(page, named('a', 'b', 'c', 'd', 'e'))
+  await page.goto('/')
+  await expect(cards(page)).toHaveCount(3)
+  await page.getByRole('button', { name: '2 more' }).click()
+  await expect(cards(page)).toHaveCount(5)
+})
+
+test('a fault that is his shows his act, which opens it on Yours', async ({ page }) => {
+  await serveNow(page)
+  await serveFaultList(page, [faultFixture({ matter: { id: 'errand_1', act: 'Log in the account again' } })])
+  await page.goto('/')
+  await expect(cards(page)).not.toContainText('Nothing for you to do')
+  await expect(cards(page).getByRole('link', { name: 'Log in the account again' })).toHaveAttribute(
+    'href',
+    '/yours?item=errand_1',
+  )
+})
+
+test('one that is over is grey with when it came back, and after an hour only in "Went wrong"', async ({ page }) => {
+  const now = Date.now()
+  const at = (ms: number) => new Date(now - ms).toISOString()
+  await serveNow(page)
+  await serveFaultList(page, [
+    faultFixture({ name: 'argo', endedAt: at(10 * 60_000) }),
+    faultFixture({ name: 'mail', endedAt: at(3 * 3_600_000), since: at(4 * 3_600_000) }),
+  ])
+  await page.goto('/')
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toHaveAttribute('data-ended', 'true')
+  await expect(cards(page)).toContainText(/up again since \d\d:\d\d/)
+  await expect(broken(page).getByRole('listitem')).toHaveCount(2)
+})
+
+test('a fault read long ago is grey with its time', async ({ page }) => {
+  await serveNow(page)
+  await serveFaultList(page, named('argo'), () => Date.now() - 2 * 3_600_000)
+  await page.goto('/')
+  await expect(page.locator('[data-part="faults"]')).toHaveAttribute('data-reading', 'old')
+  await expect(page.locator('[data-part="faults"]')).toContainText(/read .*\d\d:\d\d/)
+})
+
+test("a product's page holds the card of what hits it, and no other", async ({ page }) => {
+  await serveNow(page)
+  await serveFaultList(page, [faultFixture({ name: 'argo' }), faultFixture({ name: 'other', projects: ['elsewhere'] })])
+  await page.goto('/projects/argo')
+  await expect(cards(page)).toHaveCount(1)
+  await expect(cards(page)).toContainText('argo does not answer')
+})

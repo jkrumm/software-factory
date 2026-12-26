@@ -11,13 +11,27 @@ import type { FullConfig } from '@playwright/test'
 import { NowQuery } from '@software-factory/contract'
 import globalSetup from './global-setup.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
-import { githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
+import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 
 const APP = join(import.meta.dir, '..', '..', 'apps', 'console')
 const OUT = '.shots/seeded'
+
+const shotFaults = () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+  return [
+    faultFixture({ name: 'argo', what: 'Argo does not answer' }),
+    faultFixture({
+      name: 'mail',
+      what: 'The mail backup fails and needs its password again',
+      projects: ['argo'],
+      matter: { id: 'errand_1', act: 'Type the backup password on the box' },
+    }),
+    faultFixture({ name: 'github', what: "GitHub's reads for this hour are used up", endedAt: ago(10 * 60_000) }),
+  ]
+}
 
 const routes = process.argv.slice(2)
 const teardown = await globalSetup({ workers: 1 } as FullConfig)
@@ -43,6 +57,9 @@ try {
       if (url.pathname === '/v1/machines') return Response.json(machinesFixture())
       if (url.pathname === '/v1/machine-use')
         return Response.json(machineUseFixture(Number(url.searchParams.get('hours'))))
+      // `SHOT_FAULTS=1`: two that last (one is his) and one that is over, above the limit and on a product's page
+      if (url.pathname === '/v1/faults' && process.env.SHOT_FAULTS)
+        return Response.json({ at: new Date().toISOString(), faults: shotFaults() })
       if (url.pathname === '/v1/now')
         return Response.json(
           nowFixture({
