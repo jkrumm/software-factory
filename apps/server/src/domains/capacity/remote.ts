@@ -15,6 +15,7 @@ import {
   REMOTE_READING_MAX_AGE_MS,
   type RemoteOffer,
   STEP_ROOT,
+  type StepHostKind,
 } from '../../kernel/step-hosts.ts'
 import { headroomMib } from './costs.ts'
 
@@ -97,6 +98,14 @@ export const CACHE_CAP_GIB = 12
 export const GC_PACKS = 20
 export const GC_MIB = 500
 export const GC_EVERY_DAYS = 1
+
+/**
+ * Over this share of a step host's docker disk the box reaper ends boxes still in use, least recently used first, until
+ * the disk is back under it (issue 11761: at `DISK_TRIM_PCT` the trim leaves the disk right at its line, so every settled
+ * box ended at once). Each leaves room before steps are refused: a server's ceiling is `DISK_CEILING_PCT`, where the infra
+ * alert pages too, and an offering host's is `DISK_FULL_PCT`.
+ */
+export const BOX_DISK_PCT = { server: 82, 'runner-mode': 85 } as const satisfies Record<StepHostKind, number>
 
 /** A warm box in which no caller came and no run ended for this long is removed (`adapters/remote/boxes.ts`). */
 export const BOX_IDLE_MINUTES = 30
