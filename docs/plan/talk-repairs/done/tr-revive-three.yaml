@@ -2,6 +2,8 @@ title: "After a crash of the terminal layer three leads return at a time instead
 kind: bug
 prio: 10
 seat: { role: lead, moveUp: true }
+issue: 11327
+outcome: done
 facts:
   why: |-
     In a trial on 25 December a dead terminal holder ended all programs, builds included; worktrees and sessions stay, and the factory resumes each lead by itself, one after another. The one time it happened four leads took 103 seconds, so 60 working leads would need about 28 minutes. Our notes are also wrong on what is dangerous: a core restart ended nothing (20 of 20 programs lived on), only the holder's death does.
