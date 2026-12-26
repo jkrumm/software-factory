@@ -9,6 +9,9 @@ import { THREADS_LOOP, threadsLoop } from '../src/app/loops/threads.ts'
 import { threadHooks } from '../src/app/thread-hooks.ts'
 import { threadSessions, type ThreadStep } from '../src/app/thread-sessions.ts'
 import { threads } from '../src/app/threads.ts'
+import { threadWakes } from '../src/app/thread-wakes.ts'
+import type { PlanLook } from '../src/domains/threads/news.ts'
+import { readChatFacts } from '../src/read/chats.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { StartTerminal, TerminalInfo } from '../src/domains/leads/ports.ts'
 import { POINTERS_ONLY, pointerLine } from '../src/domains/threads/thread.ts'
@@ -924,6 +927,22 @@ describe('the box of a fresh session', () => {
   })
 })
 
+test('a wake that fails holds no chat back', async () => {
+  let served = 0
+  const loop = threadsLoop(
+    { intervalMs: 2_000, said: createSaid(() => {}) },
+    {
+      wake: async () => err(portError('timeout', 'the plan read')),
+      pass: async () => {
+        served++
+        return ok([])
+      },
+    },
+  )
+  expect((await loop.run()).ok).toBe(false)
+  expect(served).toBe(1)
+})
+
 test('the loop says a failure once, and an empty pass does not take it back', async () => {
   const logged: string[] = []
   const passes: ThreadStep[][] = [
@@ -933,11 +952,309 @@ test('the loop says a failure once, and an empty pass does not take it back', as
   ]
   const loop = threadsLoop(
     { intervalMs: 2_000, said: createSaid((line) => logged.push(line)) },
-    { pass: async () => ok(passes.shift() ?? []) },
+    { wake: async () => ok([]), pass: async () => ok(passes.shift() ?? []) },
   )
   expect(value(await loop.run())).toBe('chat 3 failed')
   expect(value(await loop.run())).toBe('no chat waits')
   await loop.run()
   expect(logged).toEqual(['threads loop: chat 3: no checkout'])
   expect(loop.maxPasses).toBe(THREADS_LOOP.maxPasses)
+})
+
+// --- what wakes a chat on its own ---------------------------------------------------------------------------------
+
+/** where the plans stand, as the record would say it */
+let looks: PlanLook[]
+let reads: number
+
+const wakesOf = (listed = ['argo', 'software-factory']) =>
+  threadWakes({
+    clock,
+    uow: composeUow(db.sql),
+    chats: chatsOf(listed).list,
+    news: async (refs) => {
+      reads++
+      return looks.filter((look) => refs.includes(look.ref))
+    },
+  })
+let wakes: ReturnType<typeof wakesOf>
+/** a minute later the plans are read again */
+const woken = async (runner = wakes) => {
+  pass(61_000)
+  return value(await runner.tick())
+}
+const hold = async (thread: number, plan: string) => {
+  await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', ${plan}, ${now})`
+}
+const look = (plan: string, state: PlanLook['state'], since = now): PlanLook => ({
+  ref: `argo/${plan}`,
+  name: plan,
+  state,
+  since,
+  rows: state === 'stopped' ? [{ key: 'a-one', title: 'the first step', why: 'its lead is gone' }] : [],
+  card: null,
+})
+const news = async (
+  thread: number,
+): Promise<{ n: number; id: string; author: string; plan: string | null; text: string }[]> =>
+  (
+    await db.sql`SELECT n::int AS n, id, author, plan, text FROM factory.thread_messages
+      WHERE thread = ${thread} AND author = 'factory' ORDER BY n`
+  ).map((row: { n: number; id: string; author: string; plan: string | null; text: string }) => row)
+/** a chat whose first message is answered and whose agent is gone, so what follows is what wakes it */
+const quietChat = async () => {
+  const { thread } = await begun()
+  await beat()
+  await answers(thread)
+  return thread
+}
+
+describe('a plan wakes its chat', () => {
+  beforeEach(() => {
+    looks = []
+    reads = 0
+    wakes = wakesOf()
+  })
+
+  test('that ends wakes once, also over two restarts', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    looks = [look('talk', 'other')]
+    expect(await woken()).toEqual([])
+    looks = [look('talk', 'over')]
+    expect(await woken()).toEqual([thread])
+    expect(await woken(wakesOf())).toEqual([])
+    expect(await woken(wakesOf())).toEqual([])
+    const [message, ...more] = await news(thread)
+    expect(more).toEqual([])
+    expect(message).toMatchObject({ plan: 'argo/talk', id: expect.stringMatching(/^plan:argo\/talk:over:/) })
+    expect(message?.text).toStartWith('Plan talk (argo/talk) is over since')
+  })
+
+  test('that stops, goes on and stops again wakes twice; the text names the rows and why', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    for (const state of ['stopped', 'stopped', 'other', 'stopped'] as const) {
+      looks = [look('talk', state)]
+      await woken()
+    }
+    const stored = await news(thread)
+    expect(stored).toHaveLength(2)
+    expect(stored[0]?.text).toContain('- a-one: the first step: its lead is gone')
+  })
+
+  test('that stops twice with no time of its own wakes twice', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    for (const state of ['stopped', 'other', 'stopped'] as const) {
+      looks = [{ ...look('talk', state), since: null }]
+      await woken()
+    }
+    expect(await news(thread)).toHaveLength(2)
+  })
+
+  test('that he paused, or that no chat holds, wakes none', async () => {
+    const thread = await quietChat()
+    looks = [look('elsewhere', 'stopped')]
+    expect(await woken()).toEqual([])
+    expect(reads).toBe(0)
+    await hold(thread, 'talk')
+    // a paused plan reads as no news (`read/plan-news.ts`)
+    looks = [look('talk', 'other')]
+    expect(await woken()).toEqual([])
+    expect(await news(thread)).toEqual([])
+  })
+
+  test('that was over or stopped before the news began is seen, not told', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    await db.sql`UPDATE factory.thread_plans SET seen = 'adopt'`
+    looks = [look('talk', 'stopped')]
+    expect(await woken()).toEqual([])
+    expect(await woken()).toEqual([])
+    looks = [look('talk', 'over')]
+    expect(await woken()).toEqual([thread])
+  })
+
+  test('five that end in one minute are one typed line', async () => {
+    const thread = await quietChat()
+    const plans = ['a', 'b', 'c', 'd', 'e']
+    for (const plan of plans) await hold(thread, plan)
+    looks = plans.map((plan) => look(plan, 'over'))
+    const typed = core.typed.length
+    expect(await woken()).toEqual(plans.map(() => thread))
+    await beat()
+    expect(core.typed.length).toBe(typed + 1)
+    expect(await take(thread)).toHaveLength(5)
+  })
+
+  test('the plans are read once a minute', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    looks = [look('talk', 'other')]
+    await woken()
+    pass(2_000)
+    await wakes.tick()
+    expect(reads).toBe(1)
+  })
+
+  test('an ended chat is opened by a plan that stops, not by one that is over', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'done')
+    await hold(thread, 'stuck')
+    await db.sql`UPDATE factory.threads SET ended_at = ${now} WHERE thread = ${thread}`
+    looks = [look('done', 'over')]
+    expect(await woken()).toEqual([])
+    looks = [look('stuck', 'stopped')]
+    expect(await woken()).toEqual([thread])
+    const [row] = await db.sql`SELECT ended_at FROM factory.threads WHERE thread = ${thread}`
+    expect(row.ended_at).toBeNull()
+  })
+})
+
+describe('the clock', () => {
+  const every = (thread: number, input: Record<string, string | boolean | undefined> = {}) =>
+    chats().rhythm(thread, {
+      every: '60m',
+      until: '2026-12-27',
+      from: undefined,
+      to: undefined,
+      what: 'read the throughput',
+      ...input,
+    })
+  /** `hours` on, the clock looks; an agent that was waiting answers */
+  const hour = async (runner = wakesOf()) => {
+    pass(3_600_000)
+    return value(await runner.tick())
+  }
+  const answer = async (thread: number, text = 'answer') => {
+    await beat()
+    await turnStarts(thread)
+    const ns = await take(thread)
+    await turnEnds(thread, ns.map((n) => `[#${n}]\n${text}`).join('\n'))
+  }
+
+  test('hourly over three hours with two server restarts is three messages', async () => {
+    const thread = await quietChat()
+    value(await every(thread))
+    for (let at = 0; at < 3; at++) {
+      expect(await hour()).toEqual([thread])
+      await answer(thread)
+    }
+    expect((await news(thread)).map((m) => m.text.split('\n')[0])).toEqual(
+      Array(3).fill('Rhythm: every 1h until 2026-12-27. Look now: read the throughput'),
+    )
+  })
+
+  test('a look that is still open skips the next, and a missed one is never made up', async () => {
+    const thread = await quietChat()
+    value(await every(thread))
+    expect(await hour()).toEqual([thread])
+    expect(await hour()).toEqual([])
+    await answer(thread)
+    pass(5 * 3_600_000 + 30 * 60_000)
+    expect(value(await wakesOf().tick())).toEqual([])
+    expect(await news(thread)).toHaveLength(1)
+  })
+
+  test('outside its hours it looks not', async () => {
+    const thread = await quietChat()
+    const zoned = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23' })
+    const from = `${zoned.format(new Date(now.getTime() + 2 * 3_600_000))}:00`
+    const to = `${zoned.format(new Date(now.getTime() + 4 * 3_600_000))}:00`
+    value(await every(thread, { from, to }))
+    const told: number[] = []
+    for (let at = 1; at <= 5; at++) {
+      told.push((await hour()).length)
+      if (told.at(-1)) await answer(thread)
+    }
+    expect(told).toEqual([0, 1, 1, 0, 0])
+  })
+
+  test('the end date stops it and says so once', async () => {
+    const thread = await quietChat()
+    value(await every(thread, { until: '2026-12-25' }))
+    pass(2 * 86_400_000)
+    expect(value(await wakesOf().tick())).toEqual([thread])
+    expect(value(await wakesOf().tick())).toEqual([])
+    const stored = await news(thread)
+    expect(stored).toHaveLength(1)
+    expect(stored[0]?.text).toStartWith('The rhythm ended on 2026-12-25')
+    expect(value(await chats().read(thread, {})).rhythm).toBeNull()
+  })
+
+  /** the host's time of day, `hours` from now */
+  const clockAt = (hours: number) =>
+    new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+      new Date(now.getTime() + hours * 3_600_000),
+    )
+
+  test('the read carries it; without an end date it is refused; off takes it away', async () => {
+    const thread = await quietChat()
+    for (const bad of [
+      { until: undefined },
+      { until: '2027-03-01' },
+      { until: '2026-12-01' },
+      { every: '9m' },
+      { every: '8d' },
+      { from: '07:00' },
+      // a daily look keeps its time of day, so these hours are never met
+      { every: '1d', from: clockAt(2), to: clockAt(3) },
+    ])
+      expect(await every(thread, bad)).toMatchObject({ ok: false, error: { kind: 'text' } })
+    expect(value(await every(thread)).rhythm).toMatchObject({
+      every: '1h',
+      until: '2026-12-27',
+      last: null,
+      next: new Date(now.getTime() + 3_600_000),
+    })
+    await hour()
+    expect(value(await chats().read(thread, {})).rhythm?.last).toEqual(now)
+    value(await every(thread, { off: true }))
+    expect(value(await chats().read(thread, {})).rhythm).toBeNull()
+  })
+
+  test('an answer that begins with "Nothing new" raises no dot, another one does', async () => {
+    const thread = await quietChat()
+    value(await chats().markRead(thread, 1_000_000))
+    value(await every(thread))
+    const isNew = async () => {
+      const list = value(await chats().list())
+      const [facts] = await readChatFacts(db.sql, list, async () => new Map())
+      return facts?.new
+    }
+    await hour()
+    await answer(thread, 'Nothing new.')
+    expect(await isNew()).toBe(false)
+    await hour()
+    await answer(thread, 'The queue stopped.')
+    expect(await isNew()).toBe(true)
+  })
+
+  test('a look that falls due during a turn is not typed into it, and goes to a fresh agent after', async () => {
+    const thread = await quietChat()
+    value(await every(thread))
+    const typed = core.typed.length
+    await turnStarts(thread)
+    await hour()
+    expect(await beat()).toMatchObject([{ thread, did: 'held' }])
+    expect(core.typed.length).toBe(typed)
+    await turnEnds(thread, 'done')
+    expect(await beat()).toMatchObject([{ thread, did: 'typed', started: true }])
+    expect(await sessions(thread)).toMatchObject([{ end_why: 'fresh' }, { end_why: null }])
+  })
+
+  test('at an hour or more each look starts a fresh agent; under an hour it does not', async () => {
+    const thread = await quietChat()
+    value(await every(thread))
+    await hour()
+    expect(await beat()).toMatchObject([{ thread, did: 'typed', started: true }])
+    expect(await sessions(thread)).toMatchObject([{ end_why: 'fresh' }, { end_why: null }])
+    await answer(thread)
+    value(await every(thread, { every: '30m' }))
+    pass(30 * 60_000)
+    await wakesOf().tick()
+    await beat()
+    expect(await sessions(thread)).toHaveLength(2)
+  })
 })

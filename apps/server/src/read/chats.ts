@@ -13,6 +13,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { Thread } from '../domains/threads/thread.ts'
+import { NOTHING_NEW } from '../kernel/nothing-new.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
 import { readPlanGraphShared } from './plan-graph.ts'
@@ -283,6 +284,9 @@ export async function readChatFacts(
 ): Promise<ChatFacts[]> {
   if (chats.length === 0) return []
   const ids = chats.map((chat) => chat.thread)
+  // an answer to a rhythm's look that says there is nothing new is folded: no dot, no line in the list
+  const shown = sql`NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
+    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, 'rhythm:')))`
   const [factRows, planRows] = (await Promise.all([
     sql`
       SELECT t.thread, t.end_why, t.pinned_at IS NOT NULL AS pinned,
@@ -293,7 +297,7 @@ export async function readChatFacts(
         s.id IS NOT NULL AS live, s.background, COALESCE(s.last_hook_at, s.started_at) AS session_since,
         u.text AS unread, u.stored_at AS unread_at,
         EXISTS (SELECT 1 FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news')) AS is_new,
+          WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news') AND ${shown}) AS is_new,
         a.text AS answer, a.stored_at AS answer_at,
         (SELECT m.stored_at FROM factory.thread_messages m
           WHERE m.thread = t.thread ORDER BY m.n DESC LIMIT 1) AS last_at,
@@ -316,12 +320,12 @@ export async function readChatFacts(
       ) h ON true
       LEFT JOIN LATERAL (
         SELECT m.text, m.stored_at FROM factory.thread_messages m
-        WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'news')
+        WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'news') AND ${shown}
         ORDER BY m.n DESC LIMIT 1
       ) u ON true
       LEFT JOIN LATERAL (
         SELECT m.text, m.stored_at FROM factory.thread_messages m
-        WHERE m.thread = t.thread AND m.kind = 'answer' ORDER BY m.n DESC LIMIT 1
+        WHERE m.thread = t.thread AND m.kind = 'answer' AND ${shown} ORDER BY m.n DESC LIMIT 1
       ) a ON true
       WHERE t.thread IN ${sql(ids)}`,
     sql`

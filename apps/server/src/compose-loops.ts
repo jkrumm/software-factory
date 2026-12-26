@@ -119,7 +119,7 @@ import type { HungPass } from './domains/improve/selfwatch-model.ts'
 import type { Clock } from './kernel/clock.ts'
 import type { IdSource } from './kernel/ids.ts'
 import { pause } from './kernel/pass-stop.ts'
-import { err, ok, portError } from './kernel/result.ts'
+import { err, ok, type PortError, portError, type Result } from './kernel/result.ts'
 import type { MemberName } from './kernel/events.ts'
 import { WORKFLOWS } from './kernel/workflows.ts'
 import { alreadyOwned } from './read/lines.ts'
@@ -142,6 +142,8 @@ import type { leadCheckoutOf } from './app/quality-checkout.ts'
 
 /** What the loops are composed from: the server's stores, ports and settings, built once in `main.ts`. */
 export interface LoopContext {
+  /** what the plans and clocks of the chats say (`app/thread-wakes.ts`) */
+  threadWake: () => Promise<Result<unknown, PortError>>
   /** the team: the members to run (`FACTORY_TEAM`, none by default) and what their wake check needs */
   team: {
     members: readonly MemberName[]
@@ -598,7 +600,7 @@ export function composeLoops(ctx: LoopContext) {
     }),
     ...teamSpecs(),
     // runs with `FACTORY_THREADS` empty too: the agent of a chat that went off is still closed
-    threadsLoop(wiring(THREADS_LOOP), { pass: () => leads.threads.pass() }),
+    threadsLoop(wiring(THREADS_LOOP), { wake: ctx.threadWake, pass: () => leads.threads.pass() }),
     letterLoop(wiring(LETTER_LOOP), {
       uow,
       clock: ctx.clock,

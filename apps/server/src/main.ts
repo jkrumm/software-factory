@@ -59,7 +59,9 @@ import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
 import { limitHours } from './app/limit-hours.ts'
 import { insightVerbs } from './app/insights.ts'
+import { threadWakes } from './app/thread-wakes.ts'
 import { threads } from './app/threads.ts'
+import { readPlanNews } from './read/plan-news.ts'
 import { threadFiles } from './adapters/shell/thread-files.ts'
 import { stoppingSql } from './read/bounded.ts'
 import { readThreadState } from './read/thread-state.ts'
@@ -573,6 +575,18 @@ async function serve(booted: Booted): Promise<void> {
     },
   })
   await conversations.check()
+  const chatWakes = threadWakes({
+    clock: systemClock,
+    uow,
+    chats: conversations.list,
+    news: async (refs) =>
+      readPlanNews(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), refs, {
+        now: clock.now(),
+        productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
+        slate: slateOf,
+        seatTable,
+      }),
+  })
   const leads = composeLeads({
     light,
     open,
@@ -728,6 +742,7 @@ async function serve(booted: Booted): Promise<void> {
   })
   const { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
+    threadWake: () => chatWakes.tick(),
     team: {
       members: settings.team,
       wakesPerDay,

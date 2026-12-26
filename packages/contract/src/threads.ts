@@ -182,12 +182,49 @@ export const ThreadQuery = z.object({
   limit: z.coerce.number().int().min(1).max(THREAD_PAGE_MAX).optional(),
 })
 
+/** The clock of a chat: a look every interval until an end date. */
+export const ThreadRhythmShape = z
+  .object({
+    /** as `60m`, `2h` or `1d` */
+    every: z.string(),
+    /** the last day it runs, YYYY-MM-DD */
+    until: z.string(),
+    from: z.string().nullable(),
+    to: z.string().nullable(),
+    /** what to look at */
+    do: z.string(),
+    next: Iso.nullable(),
+    last: Iso.nullable(),
+  })
+  .meta({ id: 'ThreadRhythmShape' })
+
+/** Sets the chat's rhythm, or with `off` takes it away. */
+export const ThreadRhythmBody = z
+  .strictObject({
+    /** from 10m to 7d, as `30m`, `2h` or `1d` */
+    every: z.string().optional(),
+    /** the last day, YYYY-MM-DD, at most 30 days ahead */
+    until: z.string().optional(),
+    /** HH:MM, with `to`: it looks in these hours alone */
+    from: z.string().optional(),
+    to: z.string().optional(),
+    /** what to look at */
+    do: z.string().max(2000).optional(),
+    off: z.boolean().optional(),
+  })
+  .meta({ id: 'ThreadRhythmBody' })
+
+export const ThreadRhythmView = z
+  .object({ thread: z.number().int(), rhythm: ThreadRhythmShape.nullable() })
+  .meta({ id: 'ThreadRhythmView' })
+export type ThreadRhythmView = z.infer<typeof ThreadRhythmView>
+
 /** A change of agent in a chat: the one before was ended and a fresh one followed. */
 export const ThreadRenewalView = z
   .object({
     /** when the one before was ended */
     at: Iso,
-    /** quiet, account, crash, hang or asked */
+    /** quiet, account, crash, hang, asked or fresh */
     why: z.string(),
     /** why, in words */
     reason: z.string(),
@@ -211,6 +248,8 @@ export const ThreadView = z
     own: z.array(ThreadActView),
     /** the changes of agent in that time, oldest first */
     renewals: z.array(ThreadRenewalView),
+    /** the chat's clock; null: it has none */
+    rhythm: ThreadRhythmShape.nullable(),
     more: z.boolean(),
   })
   .meta({ id: 'ThreadView' })

@@ -8,8 +8,10 @@ import type {
   ThreadMarks,
   ThreadMessage,
   ThreadSession,
+  StoredRhythm,
   ThreadStore,
 } from '../../domains/threads/thread.ts'
+import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
 
@@ -144,7 +146,9 @@ const DueRow = z.object({
   product: z.string().nullable(),
   products: z.array(z.string()),
   id: z.unknown(),
-  open: z.array(z.object({ n: z.number().int(), typedAt: Stamp.nullable(), takenAt: Stamp.nullable() })),
+  open: z.array(
+    z.object({ n: z.number().int(), typedAt: Stamp.nullable(), takenAt: Stamp.nullable(), lookAt: Stamp.nullable() }),
+  ),
 })
 
 function dueOf(raw: unknown): DueThread {
@@ -173,6 +177,43 @@ const ToldRow = z.object({
 })
 
 const HeldRow = z.object({ ref: z.string(), since: z.date() })
+const HoldingRow = z.object({
+  id: z.coerce.string(),
+  thread: z.number().int(),
+  ref: z.string(),
+  seen: z.string().nullable(),
+})
+
+const RhythmRow = z.object({
+  thread: z.number().int(),
+  every_min: z.number().int(),
+  until: z.string(),
+  from_time: z.string().nullable(),
+  to_time: z.string().nullable(),
+  what: z.string(),
+  made_at: z.date(),
+  last_slot: z.date().nullable(),
+  last_message: z.coerce.number().int().nullable(),
+  last_at: z.date().nullable(),
+  waiting: z.boolean(),
+})
+
+function rhythmRow(raw: unknown): StoredRhythm {
+  const row = RhythmRow.parse(raw)
+  return {
+    thread: row.thread,
+    every: row.every_min,
+    until: row.until,
+    from: row.from_time,
+    to: row.to_time,
+    what: row.what,
+    madeAt: row.made_at,
+    lastSlot: row.last_slot,
+    lastN: row.last_message,
+    lastAt: row.last_at,
+    waiting: row.waiting,
+  }
+}
 
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
@@ -186,8 +227,57 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       ), '') AS title
     FROM factory.threads t`
   const one = (rows: unknown[]): Thread | null => (rows[0] === undefined ? null : threadOf(rows[0]))
+  const rhythms = () => tx`
+    SELECT r.thread, r.every_min, r.until::text AS until, r.from_time, r.to_time, r.what, r.made_at, r.last_slot,
+      r.last_message, m.stored_at AS last_at, m.n IS NOT NULL AND m.answered_at IS NULL AS waiting
+    FROM factory.thread_rhythms r LEFT JOIN factory.thread_messages m ON m.n = r.last_message`
 
   return {
+    async holdings(thread) {
+      const narrow = thread === undefined ? tx`` : tx`AND thread = ${thread}`
+      const rows: unknown[] = await tx`
+        SELECT id, thread, project || '/' || plan AS ref, seen FROM factory.thread_plans
+        WHERE until IS NULL ${narrow} ORDER BY id`
+      return rows.map((raw) => HoldingRow.parse(raw))
+    },
+
+    async sawPlan(id, seen) {
+      await tx`UPDATE factory.thread_plans SET seen = ${seen} WHERE id = ${id}`
+    },
+
+    async reopen(thread) {
+      await tx`UPDATE factory.threads SET ended_at = NULL, end_why = NULL WHERE thread = ${thread}`
+    },
+
+    async rhythm(thread) {
+      const rows: unknown[] = await tx`${rhythms()} WHERE r.thread = ${thread}`
+      return rows[0] === undefined ? null : rhythmRow(rows[0])
+    },
+
+    async rhythms() {
+      const rows: unknown[] = await tx`${rhythms()} ORDER BY r.thread`
+      return rows.map(rhythmRow)
+    },
+
+    async setRhythm(r) {
+      await tx`
+        INSERT INTO factory.thread_rhythms (thread, every_min, until, from_time, to_time, what, made_at)
+        VALUES (${r.thread}, ${r.every}, ${r.until}::date, ${r.from}, ${r.to}, ${r.what}, ${r.madeAt})
+        ON CONFLICT (thread) DO UPDATE SET every_min = EXCLUDED.every_min, until = EXCLUDED.until,
+          from_time = EXCLUDED.from_time, to_time = EXCLUDED.to_time, what = EXCLUDED.what, made_at = EXCLUDED.made_at,
+          last_slot = NULL, last_message = NULL`
+    },
+
+    async dropRhythm(thread) {
+      await tx`DELETE FROM factory.thread_rhythms WHERE thread = ${thread}`
+    },
+
+    async looked(thread, { slot, n }) {
+      await tx`
+        UPDATE factory.thread_rhythms SET last_slot = ${slot}, last_message = COALESCE(${n}::bigint, last_message)
+        WHERE thread = ${thread}`
+    },
+
     async shownBy() {
       const rows: unknown[] = await tx`
         SELECT p.thread, e.payload->>'look' AS look FROM ${issuePlanRows(tx)}
@@ -434,8 +524,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         FROM factory.threads t
         LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at) ORDER BY m.n) AS open
+          SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at, 'lookAt',
+            CASE WHEN starts_with(m.id, 'rhythm:') AND r.every_min >= ${RHYTHM_FRESH_MIN} THEN m.stored_at END) ORDER BY m.n) AS open
           FROM factory.thread_messages m
+          LEFT JOIN factory.thread_rhythms r ON r.thread = m.thread
           WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
         ) o ON true
         WHERE t.ended_at IS NULL AND (s.id IS NOT NULL OR o.open IS NOT NULL)

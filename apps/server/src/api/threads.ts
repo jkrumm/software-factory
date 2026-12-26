@@ -15,6 +15,8 @@ import {
   ThreadQuery,
   ThreadReadBody,
   ThreadRetryView,
+  ThreadRhythmBody,
+  ThreadRhythmView,
   ThreadSaidView,
   ThreadSayBody,
   ThreadSendBody,
@@ -108,8 +110,10 @@ const chat = (thread: Thread) => ({
   madeAt: thread.madeAt.toISOString(),
   endedAt: thread.endedAt?.toISOString() ?? null,
 })
+const rhythmView = (rhythm: ThreadPage['rhythm']) =>
+  rhythm && { ...rhythm, next: rhythm.next?.toISOString() ?? null, last: rhythm.last?.toISOString() ?? null }
 const actView = (act: ThreadPage['own'][number]) => ({ ...act, at: act.at.toISOString() })
-const page = ({ thread, messages, own, renewals, more }: ThreadPage): Response =>
+const page = ({ thread, messages, own, renewals, more, rhythm }: ThreadPage): Response =>
   Response.json(
     ThreadView.parse({
       ...chat(thread),
@@ -117,6 +121,7 @@ const page = ({ thread, messages, own, renewals, more }: ThreadPage): Response =
       own: own.map(actView),
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
+      rhythm: rhythmView(rhythm),
     }),
   )
 
@@ -365,6 +370,28 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.name',
           summary: 'give a chat its title, at most 60 characters',
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/rhythm',
+      async ({ params, body, request }) => {
+        const refusal = foreign(request, params.thread)
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        const { do: what, every, until, from, to, off } = body
+        const done = await threads.rhythm(params.thread, { every, until, from, to, what, off })
+        if (!done.ok) return refused(done.error)
+        const { thread, rhythm } = done.value
+        return Response.json(ThreadRhythmView.parse({ thread, rhythm: rhythmView(rhythm) }))
+      },
+      {
+        params: ByNumber,
+        body: ThreadRhythmBody,
+        response: { 200: ThreadRhythmView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.rhythm',
+          summary: "set a chat's clock: a look every interval until an end date; off takes it away",
         },
       },
     )

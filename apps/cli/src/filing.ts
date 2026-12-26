@@ -53,6 +53,7 @@ import {
   notesPlain,
   notesWrittenPlain,
   namedPlain,
+  rhythmPlain,
   takePlain,
   threadListPlain,
 } from './plain-forms.ts'
@@ -353,6 +354,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'thread.notes': { plain: notesPlain },
   'thread.write-notes': { plain: notesWrittenPlain },
   'thread.name': { plain: namedPlain },
+  'thread.rhythm': { plain: rhythmPlain },
   'project.show': {
     help: planLimitsHelp,
     plain: projectShowPlain,

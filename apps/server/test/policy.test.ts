@@ -110,6 +110,7 @@ const THREAD_WRITES = [
   'POST /v1/threads/:thread/take',
   'POST /v1/threads/:thread/say',
   'POST /v1/threads/:thread/landed',
+  'POST /v1/threads/:thread/rhythm',
   'PUT /v1/threads/:thread/notes',
   'POST /v1/threads/:thread/name',
   'POST /signals',
