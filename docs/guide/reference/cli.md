@@ -71,6 +71,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory decision answer <id> <answer>` | the owner's answer to a Decision |
+| `factory decision change <id> <option>` | the owner puts another option in place of an answered Decision's, his own answers too: an open Issue's lead hears it, a closed Issue's work is undone by an Issue the factory files |
 | `factory decision list` | the ledger: every Decision with its path to the answer |
 | `factory decision show <id>` | one Decision with the path to its answer |
 | `factory decision take-default <id>` | the lead answers its own open Decision with the default it named, once it built on it: that Decision no longer holds the Issue (it works again unless a review or another Decision still holds it), so ship is taken |
