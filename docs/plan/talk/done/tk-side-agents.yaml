@@ -7,6 +7,8 @@ needs:
   - tk-agent-events
 after:
   - sg-spans
+issue: 11900
+outcome: done
 facts:
   why: |-
     His questions at an agent are: is it on the right thing, or is it stuck? A terminal answers neither. "so I can ditch Herdr" (the owner, 2026-12-25) needs a page that does.

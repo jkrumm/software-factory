@@ -216,3 +216,36 @@
     grid-template-columns: minmax(0, 1fr) calc(var(--spacing) * 88);
   }
 }
+
+/* The fills of the agent page's bars (components/agent/steps-bar.tsx): hatched is waiting, a hue is a kind of work. */
+@utility hatch-run {
+  background-image: repeating-linear-gradient(135deg, var(--basalt-brand) 0 3px, transparent 3px 6px);
+}
+@utility hatch-wait {
+  background-image: repeating-linear-gradient(135deg, var(--basalt-ink-faint) 0 2px, transparent 2px 5px);
+}
+@utility kind-reading {
+  background-color: var(--basalt-ink-faint);
+}
+@utility kind-changing {
+  background-color: var(--basalt-console-s1);
+}
+@utility kind-checking {
+  background-color: var(--basalt-console-s3);
+}
+@utility kind-reviewing {
+  background-color: var(--basalt-console-s7);
+}
+@utility kind-landing {
+  background-color: var(--basalt-console-s2);
+}
+
+/* a block of prose in a row: its first and last element add no margin to the row's own */
+@utility flush-ends {
+  & :first-child {
+    margin-block-start: 0;
+  }
+  & :last-child {
+    margin-block-end: 0;
+  }
+}

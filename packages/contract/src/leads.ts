@@ -196,6 +196,11 @@ export const LeadLive = z
   })
   .meta({ id: 'LeadLive' })
 
+/** What an agent's terminal shows at the moment of asking (`GET /v1/sessions/:id/screen`): one look, no stream. */
+export const SessionScreen = z
+  .object({ session: z.string(), text: z.string(), at: z.string() })
+  .meta({ id: 'SessionScreen' })
+
 /** The kinds of work an agent's calls come to in its story. */
 export const WORK_KINDS = ['reading', 'changing', 'checking', 'reviewing', 'landing'] as const
 export type WorkKind = (typeof WORK_KINDS)[number]

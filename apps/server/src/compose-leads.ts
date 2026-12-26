@@ -23,7 +23,7 @@ import { LeadRevivals } from './app/lead-revivals.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
-import { leadLive } from './app/lead-live.ts'
+import { leadLive, sessionScreen } from './app/lead-live.ts'
 import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
 import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
@@ -287,6 +287,7 @@ export function composeLeads(input: {
         ),
       session: (issue) => leadSession(deps, issue),
       live: (session) => leadLive({ uow: deps.uow, live }, session),
+      screen: (session) => sessionScreen({ ...deps, threadUow: input.threadUow }, session),
     },
     story: (session, after) => stories.story(session, after),
     tick,
