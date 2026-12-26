@@ -44,6 +44,10 @@ describe('where the plans of a chat stand', () => {
     const over = await seed('over', 'closed')
     const stuck = await seed('stuck', 'waiting')
     const busy = await seed('busy', 'working')
+    // a second row that only waits behind the stopped one
+    await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+      VALUES ('app', 'stuck-two', 'stuck', 'docs/plan/stuck/stuck-two.yaml', true, 'b', 'c',
+        ${{ title: 'behind', needs: ['stuck-one'] }}, '{}'::jsonb, ${NOW})`
     const paused = await seed('paused', 'waiting')
     const shut = await seed('shut', 'closed')
     for (const [plan, kind] of [

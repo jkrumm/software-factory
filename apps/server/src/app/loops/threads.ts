@@ -20,7 +20,9 @@ export const threadsLoop = (wiring: LoopWiring, deps: ThreadsLoopDeps): LoopSpec
     loop: THREADS_LOOP,
     pass: async () => {
       const woken = await deps.wake()
-      return woken.ok ? deps.pass() : woken
+      // a wake that failed holds no chat's messages back
+      const served = await deps.pass()
+      return woken.ok ? served : woken
     },
     active: (steps) => steps.some((step) => step.did === 'typed' || step.did === 'ended'),
     // an empty pass says nothing: another one may still work on the chat whose problem was said

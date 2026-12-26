@@ -45,12 +45,14 @@ export async function readPlanNews(sql: SQL, refs: readonly string[], options: O
     if (look.state !== 'stopped') open.push(look)
     else {
       const graph = await readPlanGraph(sql, { ...graphOptions, id: entry.plan, shared })
-      const rows = (graph?.nodes ?? []).flatMap((node) =>
+      const stopped = (graph?.nodes ?? []).flatMap((node) =>
         !node.closed && (node.root?.class === 'held' || node.root?.class === 'stranded')
-          ? [{ key: node.key, title: node.title, why: node.root.why }]
+          ? [{ own: node.root.ref === node.id, row: { key: node.key, title: node.title, why: node.root.why } }]
           : [],
       )
-      open.push({ ...look, rows })
+      // a row that only waits behind a stopped one did not stop the plan; with the root outside the plan they are all there is
+      const roots = stopped.filter((one) => one.own)
+      open.push({ ...look, rows: (roots.length > 0 ? roots : stopped).map((one) => one.row) })
     }
   }
   const over = model.recent.map((done): PlanLook => ({

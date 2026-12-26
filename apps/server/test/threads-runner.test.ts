@@ -927,6 +927,22 @@ describe('the box of a fresh session', () => {
   })
 })
 
+test('a wake that fails holds no chat back', async () => {
+  let served = 0
+  const loop = threadsLoop(
+    { intervalMs: 2_000, said: createSaid(() => {}) },
+    {
+      wake: async () => err(portError('timeout', 'the plan read')),
+      pass: async () => {
+        served++
+        return ok([])
+      },
+    },
+  )
+  expect((await loop.run()).ok).toBe(false)
+  expect(served).toBe(1)
+})
+
 test('the loop says a failure once, and an empty pass does not take it back', async () => {
   const logged: string[] = []
   const passes: ThreadStep[][] = [
