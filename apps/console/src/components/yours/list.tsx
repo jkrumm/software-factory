@@ -1,19 +1,17 @@
 import { type Matter, YOURS_GROUPS, type YoursModel } from '@software-factory/contract'
-import { Link, linkOptions } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useFormat } from 'basalt-ui'
-import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
-import { navTarget } from 'basalt-ui/router'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { Lozenge } from '@/components/kit'
 import { yoursControls } from '@/lib/filters'
-import { endsSoon, GROUP_TITLE, intakeWords, matterLine, minutesOfGroup } from '@/lib/yours'
-
-type RowListItem = RowListProps['items'][number]
+import { endsSoon, GROUP_TITLE, intakeWords, matterLine, sittingWords } from '@/lib/yours'
 
 const FOOT_LINK =
   'w-fit rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /**
- * His list: the read's sentence, then one card per group with a row per matter, the minutes at the right. `readAt` is set
+ * His list: the read's sentence, then one part per group with a row per matter, the minutes at the right. `readAt` is set
  * while the last read failed: the list stays, with its time, and what is counted turns grey, as it does while the
  * factory cannot check (`blindSince`).
  */
@@ -34,19 +32,6 @@ export function YoursList({
 
   if (head.count === 0 && !old) return <Sentence words={`${head.sentence}.`} old={false} />
 
-  const row = (matter: Matter): RowListItem => ({
-    key: matter.id,
-    label: matter.act,
-    labelLines: 'all',
-    detail: matterLine(matter),
-    detailLines: 2,
-    ...(matter.minutes === null ? {} : { value: `${matter.minutes} min` }),
-    ...(matter.endsAt !== null && endsSoon(matter, now)
-      ? { status: { tone: 'warn' as const, label: `Ends ${f.time(new Date(matter.endsAt))}` } }
-      : {}),
-    href: navTarget(linkOptions({ to: '/yours', search: yoursControls.field.item.link(matter.id).search })),
-  })
-
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4" data-testid="yours-list">
       {blindSince !== null ? (
@@ -57,19 +42,17 @@ export function YoursList({
       {YOURS_GROUPS.map((group) => {
         const own = matters.filter((matter) => matter.group === group)
         if (own.length === 0) return null
-        const minutes = group === 'macbook' ? minutesOfGroup(own) : null
-        const active = own.find((matter) => openId !== undefined && matter.ids.includes(openId))
+        const summary = group === 'macbook' ? sittingWords(own) : null
         return (
-          <RowList
-            key={group}
-            title={GROUP_TITLE[group]}
-            {...(minutes === null ? {} : { subtitle: `${minutes} min` })}
-            lines={2}
-            separator="hairline"
-            bodyRows={own.length}
-            active={active?.id ?? null}
-            items={own.map(row)}
-          />
+          <Section key={group} title={GROUP_TITLE[group]} {...(summary === null ? {} : { summary })}>
+            <DividedList padding="none">
+              {own.map((matter) => (
+                <DividedItem key={matter.id}>
+                  <Row matter={matter} open={openId !== undefined && matter.ids.includes(openId)} now={now} />
+                </DividedItem>
+              ))}
+            </DividedList>
+          </Section>
         )
       })}
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
@@ -86,6 +69,36 @@ export function YoursList({
   )
 }
 
+/** A matter: the act, one line, an end within a day in amber with its time, the minutes at the right. */
+function Row({ matter, open, now }: { matter: Matter; open: boolean; now: number }) {
+  const f = useFormat()
+  return (
+    <Link
+      to="/yours"
+      search={yoursControls.field.item.link(matter.id).search}
+      data-keynav=""
+      aria-current={open ? 'page' : undefined}
+      className={cn(
+        'flex min-h-11 gap-4 rounded-md px-2 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        open ? 'bg-accent' : 'hover:bg-accent',
+      )}
+    >
+      <span className="grid min-w-0 flex-1 gap-1">
+        <span className="font-medium wrap-anywhere">{matter.act}</span>
+        <span className="line-clamp-2 text-sm text-muted-foreground">{matterLine(matter)}</span>
+        {matter.endsAt !== null && endsSoon(matter, now) ? (
+          <span>
+            <Lozenge tone="warn">{`Ends ${f.time(new Date(matter.endsAt))}`}</Lozenge>
+          </span>
+        ) : null}
+      </span>
+      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+        {matter.minutes === null ? 'no time' : `${matter.minutes} min`}
+      </span>
+    </Link>
+  )
+}
+
 /** The largest line of the page. */
 function Sentence({ words, old }: { words: string; old: boolean }) {
   return (
@@ -93,7 +106,7 @@ function Sentence({ words, old }: { words: string; old: boolean }) {
       className={cn('text-2xl font-semibold tracking-tight text-balance', old && 'text-muted-foreground')}
       data-testid="yours-sentence"
     >
-      {words}
+      {words.replace(/(\d+) /g, '$1\u00a0')}
     </p>
   )
 }

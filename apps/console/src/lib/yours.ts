@@ -19,10 +19,12 @@ export function matterLine(matter: Pick<Matter, 'product' | 'ifYouLeave' | 'atEn
   return matter.product === null ? what : `${matter.product}. ${what}`
 }
 
-/** The known minutes of a group, or null when none of its matters has a time. */
-export function minutesOfGroup(matters: readonly Pick<Matter, 'minutes'>[]): number | null {
+/** The minutes of one sitting: the known sum, and that some have none. */
+export function sittingWords(matters: readonly Pick<Matter, 'minutes'>[]): string {
   const known = matters.flatMap((matter) => (matter.minutes === null ? [] : [matter.minutes]))
-  return known.length === 0 ? null : known.reduce((sum, minutes) => sum + minutes, 0)
+  if (known.length === 0) return 'no time given'
+  const sum = `${known.reduce((total, minutes) => total + minutes, 0)} min`
+  return known.length === matters.length ? sum : `${sum} and more`
 }
 
 /** The ids of the open matter: the matter's own, also of one put off; an id that names no matter stands alone. */

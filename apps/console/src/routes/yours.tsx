@@ -85,6 +85,7 @@ function Yours() {
           selected={items.length > 0 && !sheet}
           onBack={closeItem}
           backLabel="Back to Yours"
+          resize={{ id: 'yours', initial: 480, min: 360, max: 640 }}
           detail={() =>
             sheet || items.length === 0 ? null : (
               <div className="grid min-w-0 gap-6">
