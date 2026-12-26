@@ -55,7 +55,11 @@ export type NowWindow = (typeof NOW_WINDOWS)[number]
 /** the bucket of each window; the buckets lie on UTC multiples of it */
 export const NOW_BUCKETS = { '24h': 'hour', '7d': '3h', '30d': 'day' } as const satisfies Record<NowWindow, string>
 
-export const NowQuery = z.object({ window: z.enum(NOW_WINDOWS).optional() })
+export const NowQuery = z.object({
+  window: z.enum(NOW_WINDOWS).optional(),
+  /** where the absence a visit mark just ended began (`awayFrom`): the head says what happened since */
+  since: z.iso.datetime().optional(),
+})
 export type NowQuery = z.infer<typeof NowQuery>
 
 const at = z.iso.datetime()
@@ -119,6 +123,42 @@ export const LimitNowReply = z
   .meta({ id: 'LimitNowReply' })
 export type LimitNowReply = z.infer<typeof LimitNowReply>
 
+/** An absence this long is a return: the head says what came out while he was away. */
+export const NOW_AWAY_MS = 2 * 3_600_000
+
+/**
+ * The largest words of the page, built in code (`read/now-head.ts`): `away` after an absence of two hours or more, else
+ * the limit of the minute, `idle` with nothing to do, `unknown` without a reading.
+ */
+export const NowHead = z.strictObject({
+  kind: z.enum(['away', 'limit', 'idle', 'unknown']),
+  title: z.string(),
+  /** one plain sentence under it; null: the title says it all */
+  line: z.string().nullable(),
+  /** under an away head: the clock that runs out today and needs him (`needsHim`), else the limit in small */
+  under: z
+    .strictObject({
+      words: z.string(),
+      needsHim: z.boolean(),
+      action: z.strictObject({ words: z.string(), target: z.string() }).nullable(),
+    })
+    .nullable(),
+})
+export type NowHead = z.infer<typeof NowHead>
+
+export const NOW_DATE_KINDS = ['reset_offer', 'account_reset', 'offer_end', 'github', 'gate', 'dated'] as const
+export const NOW_DATES = 8
+
+/** A stored date ahead. `target`: a path of the Console or an address outside it. */
+export const NowDate = z.strictObject({
+  at,
+  kind: z.enum(NOW_DATE_KINDS),
+  words: z.string(),
+  needsHim: z.boolean(),
+  target: z.string(),
+})
+export type NowDate = z.infer<typeof NowDate>
+
 /** A queue reason with its name (`limitName`) and the Issues it holds. */
 export const NowReason = z.strictObject({ kind: z.string(), words: z.string(), count })
 export type NowReason = z.infer<typeof NowReason>
@@ -149,6 +189,9 @@ export const NowModel = z
     parts: z.strictObject({ work: NowPart, queue: NowPart, clock: NowPart, lasts: NowPart }),
     /** null: not named */
     limit: NowLimit.nullable(),
+    head: NowHead,
+    /** the next stored dates, soonest first, none past; at most `NOW_DATES`, within one window ahead */
+    dates: z.array(NowDate).max(NOW_DATES),
     counts: z.strictObject({
       ...figures,
       /** the runway's whole hours, work repos left out; null: not read, or no pace to say it by */

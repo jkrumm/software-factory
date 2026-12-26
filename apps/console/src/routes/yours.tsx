@@ -11,7 +11,7 @@ import { YoursList } from '@/components/yours/list'
 import { MatterView } from '@/components/yours/matter'
 import { yoursControls } from '@/lib/filters'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { useNeeds, useVisitMark } from '@/queries/needs'
+import { useNeeds } from '@/queries/needs'
 import { useYours } from '@/queries/yours'
 
 export const Route = createFileRoute('/yours')({
@@ -22,7 +22,6 @@ export const Route = createFileRoute('/yours')({
 })
 
 function Yours() {
-  useVisitMark()
   const yours = shotState(useYours())
   // the open matter's body is what Needs you draws, from the same read
   const needs = useNeeds()

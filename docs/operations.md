@@ -32,8 +32,8 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   An act through the Console is recorded as the owner's.
   No read moves the visit marker, from the tailnet or from a local process: `GET /v1/since` reads from the stored start,
   or from a fixed `?from=<ISO instant>` (at most 31 days back). The marker moves only by the owner's visit mark,
-  `POST /v1/since/visit` (one of the write verbs, one timestamp like the two read marks), which the Needs-you band posts
-  once when the tab is visible and he touched it (pointer, key, wheel or touch move) in the last 120 seconds, at most once per 30
+  `POST /v1/since/visit` (one of the write verbs, one timestamp like the two read marks), which the Console's shell posts
+  from any page, once when the tab is visible and he touched it (pointer, key, wheel or touch move) in the last 120 seconds, at most once per 30
   minutes per tab, never on focus alone. A two-hour return starts the desk pass.
   Any other write keeps the caller's own `authorization` and gets no token, so with none it is 401
   (`api/tailnet-peer.ts`). "Brought in" is the last address of `x-forwarded-for`: a tailnet address (100.64/10,

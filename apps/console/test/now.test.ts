@@ -1,6 +1,6 @@
 import { NOW_WORDS, PlanRoadmapModel, type MachinesModel, type NowModel } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { limitFixture, nowFixture, unknownLimitFixture } from '../../../tests/e2e/now-fixture.ts'
+import { limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
 import { machinesFixture } from '../../../tests/e2e/machines-fixture.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 import {
@@ -11,7 +11,6 @@ import {
   clockOf,
   githubLoad,
   hatch,
-  limitHeadline,
   machineLoads,
   nowReadings,
   pointAt,
@@ -40,28 +39,32 @@ describe('the words', () => {
 })
 
 describe('the largest words', () => {
-  test('without a limit they are what shipped since this hour yesterday and what is at work', () => {
-    expect(open(read(day()).headline)).toEqual({
-      title: `216 shipped since yesterday\u00a0${hhmm(NOW - 24 * HOUR)}, 32 at work`,
-      proof: null,
-    })
+  test('they are the head of the read, as old as the read', () => {
+    const model = day()
+    expect(seen(read(model).headline)).toEqual({ state: 'live', value: model.head })
+    expect(read(model, NOW + 2 * HOUR).headline.state).toBe('old')
   })
 
-  test('a quiet factory says zero, it does not hide', () => {
-    expect(must(open(read(day({ quiet: true })).headline)).title).toStartWith('0 shipped since yesterday')
+  test("a limit's head is as old as its look, by the server's own rule", () => {
+    const limit = limitFixture(NOW - HOUR)
+    expect(read(day({ limit })).headline.state).toBe('old')
+  })
+})
+
+describe('the dates ahead', () => {
+  test('the chart runs on a third of its window, and two dates within half an hour share one rule', () => {
+    const clock = must(clockOf(day(), NOW))
+    expect(clock.end.getTime() - clock.present.getTime()).toBe(8 * HOUR)
+    expect(clock.rules.map(({ words, needsHim }) => [words, needsHim])).toEqual([
+      [`${hhmm(NOW + 29 * 60_000)} your free reset ends, 1 more`, true],
+      [`${hhmm(NOW + 5 * HOUR)} Finances stays archived`, false],
+    ])
+    expect(clock.next).toHaveLength(2)
   })
 
-  test('a limit is named with one line of proof, the looks left out', () => {
-    const { title, proof } = limitHeadline(limitFixture(NOW), NOW)
-    expect(title).toBe('Held back by the merge line')
-    expect(proof).toBe(`Since ${hhmm(NOW - 3 * HOUR)}. 7 lands wait, the oldest for 41 min`)
-  })
-
-  test('a limit nobody knows, no limit and no single one are never "held back by"', () => {
-    const titled = (kind: string) => limitHeadline({ ...unknownLimitFixture(NOW), kind }, NOW)
-    expect(titled('unknown')).toEqual({ title: 'What holds it back is not known', proof: null })
-    expect(titled('idle').title).toBe('Nothing holds it back')
-    expect(titled('other').title).toBe('No single limit holds it back')
+  test('a date that has passed goes', () => {
+    const clock = must(clockOf(day(), NOW + HOUR))
+    expect(clock.rules.map((rule) => rule.words)).toEqual([`${hhmm(NOW + 5 * HOUR)} Finances stays archived`])
   })
 })
 
@@ -86,8 +89,7 @@ describe('how old a figure is', () => {
     })
     expect(one.shipped.state).toBe('old')
     expect(one.clock.state).toBe('old')
-    // the sentence is as old as the older of its two halves
-    expect(one.headline.state).toBe('old')
+    expect(one.headline.state).toBe('live')
     expect(one.atWork.state).toBe('live')
     expect(seen(one.split)).toEqual({ state: 'failed', value: null })
   })
@@ -106,15 +108,15 @@ test('at work stands against its average, each bucket by its length', () => {
 describe('the clock', () => {
   const clock = (window: '24h' | '7d' | '30d' = '24h'): Clock => must(clockOf(day({ window }), NOW))
 
-  test('ends with the hour the present is in, and its last point at the reading', () => {
-    const { end, points, readAt } = clock()
+  test('reaches the hour the present is in, and its last point the reading', () => {
+    const { present: end, points, readAt } = clock()
     expect(end.toISOString()).toBe('2026-12-26T15:00:00.000Z')
     expect(+must(points.at(-1)).at).toBeLessThan(+readAt)
   })
 
   test('two hours after the reading the axis runs to now and the points stay where they were', () => {
     const late = must(clockOf(day(), NOW + 2 * HOUR))
-    expect(late.end.toISOString()).toBe('2026-12-26T17:00:00.000Z')
+    expect(late.present.toISOString()).toBe('2026-12-26T17:00:00.000Z')
     expect(+must(late.points.at(-1)).at).toBeLessThan(NOW)
   })
 
@@ -138,8 +140,8 @@ describe('the clock', () => {
 
   test('the axis names each time once, and midnight by its date', () => {
     for (const window of ['24h', '7d', '30d'] as const) {
-      const { bucket, ...ends } = clock(window)
-      const names = clockTicks({ bucket, ...ends }).map((at) => tickWords(at, bucket))
+      const { bucket, start, present } = clock(window)
+      const names = clockTicks({ bucket, start, end: present }).map((at) => tickWords(at, bucket))
       expect(names.length).toBeGreaterThanOrEqual(4)
       expect(names.length).toBeLessThanOrEqual(5)
       expect(new Set(names).size).toBe(names.length)
@@ -295,7 +297,8 @@ describe('the products under the clock', () => {
 
   test('two hours after the reading the bars end where it did', () => {
     const model = day({ productCount: 4 })
-    expect(productsTableOf(model, must(clockOf(model, NOW + 2 * HOUR))).gaps).toBe(2)
+    // the two hours without a reading, and the third of the window the axis runs on for the dates ahead
+    expect(productsTableOf(model, must(clockOf(model, NOW + 2 * HOUR))).gaps).toBe(2 + 8)
     expect(read(model, NOW + 2 * HOUR).products.state).toBe('old')
     expect(read(model).products.state).toBe('live')
   })

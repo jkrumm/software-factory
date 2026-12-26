@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
+import { markingVisit } from '@/lib/away'
 import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, markVisit } from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
@@ -34,7 +35,7 @@ let letterDay: string | undefined = (() => {
 /**
  * The owner's visit mark, the only thing that moves the server's visit marker. Posts once when the tab is visible and the
  * owner touched it (pointerdown, keydown, or a wheel or touch move: a scroll event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link also names its day): never on
- * focus alone, never from a poll or a stream change. Yours and Needs you mount it.
+ * focus alone, never from a poll or a stream change. The shell mounts it, so any page counts as a visit.
  */
 export function useVisitMark(): void {
   useEffect(() => {
@@ -47,10 +48,13 @@ export function useVisitMark(): void {
       const before = lastMark
       lastMark = at
       letterDay = undefined
-      markVisit(letter).catch(() => {
-        lastMark = before
-        letterDay ??= letter
-      })
+      const marked = markingVisit()
+      markVisit(letter)
+        .then(marked)
+        .catch(() => {
+          lastMark = before
+          letterDay ??= letter
+        })
     }
     const touch = () => {
       lastTouch = Date.now()

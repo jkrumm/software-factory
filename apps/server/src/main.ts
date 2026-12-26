@@ -1045,6 +1045,7 @@ async function serve(booted: Booted): Promise<void> {
       ciTimes,
       capacityConstants,
       visits: uow,
+      accounts: () => planning.capacity.accounts(),
       onReturn: deskOnReturn,
       onLongReturn: teamOnReturn,
       longWaitMs: needsSettings.longWaitMs,

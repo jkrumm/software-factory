@@ -20,6 +20,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readLimitNow } from './limit-now.ts'
+import { type NowFactSources, readHeadAndDates } from './now-facts.ts'
 import { readStateIntervals } from './flow-trend.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -42,8 +43,7 @@ const BUCKET_MS = { hour: HOUR_MS, '3h': 3 * HOUR_MS, day: DAY_MS } as const
 /** The row of the work repos and of Issues whose project nobody knows; no product has an empty name. */
 const OTHER = ''
 
-export interface NowSources {
-  sql: SQL
+export interface NowSources extends NowFactSources {
   queueReasons?: (() => Promise<QueueReasons | null>) | undefined
   seatTable?: SeatTable | undefined
   /** the products file (`config/products.json`) */
@@ -220,7 +220,13 @@ function hoursOf(now: Date, projects: RunwayModel['projects']): number | null {
 
 function lastsOf(now: Date, rows: Rows, runway: RunwayModel) {
   const of = (name: string) => runway.projects.filter((p) => rows.productOf(p.project) === name)
-  return { all: runway.all.hours, products: new Map(rows.names.map((name) => [name, hoursOf(now, of(name))])) }
+  return {
+    all: runway.all.hours,
+    products: new Map(rows.names.map((name) => [name, hoursOf(now, of(name))])),
+    dated: runway.later.flatMap((wait) =>
+      wait.date === null ? [] : [{ ...wait, date: wait.date, his: wait.kind === 'owner' || wait.kind === 'switch' }],
+    ),
+  }
 }
 
 async function readReasons({ queueReasons }: NowSources): Promise<QueueReasons> {
@@ -245,7 +251,9 @@ async function readNowLimit(
 }
 
 /** A read of the factory now; it holds the last good figures of each part, for the time a newer try fails. */
-export function nowReader(sources: NowSources): (options: { now: Date; window: NowWindow }) => Promise<NowModel> {
+export function nowReader(
+  sources: NowSources,
+): (options: { now: Date; window: NowWindow; since?: Date | undefined }) => Promise<NowModel> {
   const last = new Map<string, { at: Date; value: unknown }>()
   /** `key` names what the figures depend on: the clock's are of one window */
   async function part<T>(
@@ -266,7 +274,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
     }
   }
 
-  return async ({ now, window }) => {
+  return async ({ now, window, since }) => {
     const { sql } = sources
     // shared by the parts that need them: each awaits its own, so one that rejects fails only those
     const rowsRead = readProductRows(sql, sources.productsFile)
@@ -324,6 +332,15 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
       .sort((a, b) => a.localeCompare(b))
     const limit = await readNowLimit(sources, rowsRead, now)
     const rows = await rowsRead.catch(() => null)
+    const headAndDates = await readHeadAndDates(sources, {
+      now,
+      window,
+      aheadMs: WINDOW_MS[window],
+      since,
+      limit,
+      rowOf: rows?.rowOf ?? null,
+      dated: lasts.value?.dated ?? [],
+    })
     const stateOf = ({ state, readAt }: NowPart): NowPart => ({ state, readAt })
 
     return {
@@ -332,6 +349,7 @@ export function nowReader(sources: NowSources): (options: { now: Date; window: N
       bucket: NOW_BUCKETS[window],
       parts: { work: stateOf(work), queue: stateOf(queue), clock: stateOf(clock), lasts: stateOf(lasts) },
       limit,
+      ...headAndDates,
       counts: { ...figures(sumOf), lastsHours: lasts.value?.all ?? null },
       cannotYetReasons: queue.value?.reasons ?? [],
       buckets: clock.value?.buckets ?? [],

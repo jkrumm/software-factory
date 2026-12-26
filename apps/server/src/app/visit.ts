@@ -23,12 +23,15 @@ export interface VisitStore {
  * more than 30 minutes after the last one starts a new visit, whose band begins where the last one was seen; any other
  * mark only moves `seenAt`. A mark two hours or more after the last one also marks that he is back (`returnedAt`), which
  * makes the desk pass due. Answers where the band begins, whether this mark was his return (the caller starts the desk pass at
- * once) and whether he was away `LONG_AWAY_MS` or more (the caller wakes the Queue Manager).
+ * once), whether he was away `LONG_AWAY_MS` or more (the caller wakes the Queue Manager), and the absence it ended
+ * (`awayFrom`, `awayMs`; null and 0 before the first mark), which the Console reads the head of `GET /v1/now` with.
  */
 export async function registerVisit(
   uow: UnitOfWork<{ visits: VisitStore }>,
   now: Date,
-): Promise<Result<{ since: Date; returned: boolean; longAway: boolean }, PortError>> {
+): Promise<
+  Result<{ since: Date; returned: boolean; longAway: boolean; awayFrom: Date | null; awayMs: number }, PortError>
+> {
   return uow.run(async ({ visits }) => {
     const marker = await visits.marker()
     const sinceAt = !marker
@@ -40,6 +43,8 @@ export async function registerVisit(
     const returnedAt = returned ? now : (marker?.returnedAt ?? null)
     await visits.save({ seenAt: now, sinceAt, returnedAt })
     const longAway = marker !== null && now.getTime() - marker.seenAt.getTime() >= LONG_AWAY_MS
-    return ok({ since: sinceAt, returned, longAway })
+    const awayFrom = marker?.seenAt ?? null
+    const awayMs = awayFrom ? Math.max(0, now.getTime() - awayFrom.getTime()) : 0
+    return ok({ since: sinceAt, returned, longAway, awayFrom, awayMs })
   })
 }

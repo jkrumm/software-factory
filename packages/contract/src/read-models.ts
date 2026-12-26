@@ -1910,6 +1910,9 @@ export type SinceModel = z.infer<typeof SinceModel>
 export const SinceVisit = SinceModel.extend({
   /** the mark was a return after two hours or more away; the desk pass starts at once */
   returned: z.boolean(),
+  /** where the absence this mark ended began, and its length: null and 0 on the first mark */
+  awayFrom: at.nullable(),
+  awayMs: z.number().int().min(0),
 }).meta({ id: 'SinceVisit' })
 export type SinceVisit = z.infer<typeof SinceVisit>
 

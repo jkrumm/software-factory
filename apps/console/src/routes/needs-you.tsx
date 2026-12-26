@@ -29,7 +29,7 @@ import {
 import { needsFilters } from '@/lib/filters'
 import { keptLine } from '@/lib/marks'
 import { useKeptMarks } from '@/queries/marks'
-import { useOpenIssueCards, useNeeds, useVisitMark } from '@/queries/needs'
+import { useOpenIssueCards, useNeeds } from '@/queries/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
 interface NeedsSearch {
@@ -60,7 +60,6 @@ export const Route = createFileRoute('/needs-you')({
 })
 
 function NeedsYou() {
-  useVisitMark()
   const needs = useNeeds()
   const marks = useKeptMarks()
   const { data, error, dataUpdatedAt } = needs

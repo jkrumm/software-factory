@@ -15,6 +15,7 @@ import {
 import { alpha, BASALT } from 'basalt-ui/tokens'
 import { usePhone } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
+import { Status } from 'basalt-ui/ui/status'
 import { useMemo, useRef } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { Part } from '@/components/overview/part'
@@ -23,6 +24,7 @@ import { overviewFilters } from '@/lib/filters'
 import {
   bucketName,
   type Clock as ClockModel,
+  type ClockDate,
   clockLine,
   clockTicks,
   type ClockPoint,
@@ -100,6 +102,73 @@ interface UnderTheClock {
   plans: Reading<Record<string, PlanLine[]>>
 }
 
+/** A label's px by its characters, generous for the micro size. */
+const CHAR_PX = 6.2
+/** The label of now takes the first px; each date one line under it. */
+const NOW_LABEL_PX = 12
+const LINE_PX = 14
+
+/** More words than this would leave the rules no height; the later rules keep their line alone. */
+const LABELS = 4
+/** The shipped pane on the smallest screen that draws the words. */
+const PANE_MIN_PX = 110
+
+/**
+ * Each date's words, a line per date, above its rule: every rule stops under the whole block of words, so none runs
+ * through them. Words that would leave the plot end at its edge.
+ */
+function dateLabels(
+  rules: ClockModel['rules'],
+  plot: ChartPlot<ClockPoint>,
+  { now, end, top }: { now: Date | null; end: Date; top: number },
+) {
+  const words = rules.slice(0, LABELS)
+  // a share of the domain, not of `plot.plotHeight`, which is the frame's on a first pass: the pane is never lower
+  const reach = top * (1 - (NOW_LABEL_PX + (words.length + 1) * LINE_PX) / PANE_MIN_PX)
+  const colorOf = (rule: ClockDate) => (rule.needsHim ? BASALT.warn : BASALT.inkMuted)
+  const present = now
+    ? [
+        link([{ x: now }], { x1: (s) => s.x, y1: () => 0, x2: (s) => s.x, y2: () => reach, stroke: BASALT.ink }),
+        text([{ x: now, y: top }], {
+          x: (label) => label.x,
+          y: (label) => label.y,
+          text: () => hhmm(now),
+          anchor: 'end',
+          dx: -4,
+          dy: NOW_LABEL_PX,
+          fill: BASALT.inkMuted,
+          fontSize: BASALT.text.micro,
+        }),
+      ]
+    : []
+  return [
+    ...present,
+    ...rules.map((rule) =>
+      link([{ x: rule.at }], {
+        x1: (s) => s.x,
+        y1: () => 0,
+        x2: (s) => s.x,
+        y2: () => reach,
+        stroke: colorOf(rule),
+        strokeDasharray: '4 4',
+      }),
+    ),
+    ...words.map((rule, i) => {
+      const fits = (plot.x(rule.at) ?? 0) + 4 + rule.words.length * CHAR_PX < plot.plotWidth
+      return text([{ x: fits ? rule.at : end, y: top }], {
+        x: (label) => label.x,
+        y: (label) => label.y,
+        text: () => rule.words,
+        anchor: fits ? 'start' : 'end',
+        dx: fits ? 4 : -4,
+        dy: NOW_LABEL_PX + (i + 1) * LINE_PX + 4,
+        fill: colorOf(rule),
+        fontSize: BASALT.text.micro,
+      })
+    }),
+  ]
+}
+
 function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: boolean } & UnderTheClock) {
   const [at, setAt] = useControl(overviewFilters.field.at)
   const { points, bucket, start, end, readAt } = clock
@@ -131,10 +200,19 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
       }),
     [points],
   )
-  const ticks = useMemo(() => clockTicks({ start, end, bucket }), [start, end, bucket])
+  // an hour that already stands behind now is not named again ahead of it
+  const ticks = useMemo(
+    () =>
+      clockTicks({ start, end, bucket }).filter(
+        (at, i, all) => all.findIndex((other) => tickWords(other, bucket) === tickWords(at, bucket)) === i,
+      ),
+    [start, end, bucket],
+  )
   // the reading ended here: what came after is hatched, never a zero
-  const unknown = { from: readAt, to: end }
+  const unknown = { from: readAt, to: clock.present }
   const now = old ? null : readAt
+  // a narrow screen has no room for words on the rules: it says the next two under the clock
+  const worded = !phone && clock.rules.length > 0
   return (
     <div ref={panesRef} className="flex min-w-0 flex-col gap-2">
       <ChartCard
@@ -177,11 +255,28 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
                       else open(point)
                     },
                   }}
-                  refLines={
-                    now
-                      ? [{ value: now, axis: 'x', color: SERIES.ink, ...(index === 0 ? { label: hhmm(now) } : {}) }]
-                      : []
-                  }
+                  refLines={[
+                    // the pane that carries the words draws the line of now itself, so it stops under them too
+                    ...(now && !(index === 0 && worded)
+                      ? [
+                          {
+                            value: now,
+                            axis: 'x' as const,
+                            color: SERIES.ink,
+                            ...(index === 0 ? { label: hhmm(now) } : {}),
+                          },
+                        ]
+                      : []),
+                    // and its dates' rules (`dateLabels`); on a phone they stand without words
+                    ...(index > 0 || phone
+                      ? clock.rules.map((rule) => ({
+                          value: rule.at,
+                          axis: 'x' as const,
+                          color: rule.needsHim ? SERIES.warn : SERIES.quiet,
+                          dashed: true,
+                        }))
+                      : []),
+                  ]}
                   zones={
                     old
                       ? [
@@ -193,8 +288,9 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
                         ]
                       : []
                   }
-                  marks={(plot: ChartPlot<ClockPoint>) =>
-                    old
+                  marks={(plot: ChartPlot<ClockPoint>) => [
+                    ...(index === 0 && worded ? dateLabels(clock.rules, plot, { now, end, top }) : []),
+                    ...(old
                       ? [
                           link(hatch(unknown, { start, end, width: plot.plotWidth, height: plot.plotHeight, top }), {
                             x1: (s) => s.x1,
@@ -206,7 +302,7 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
                           // a zone drops or moves a label its stretch is too narrow for, so the words end at the plot's edge
                           ...(index === 0
                             ? [
-                                text([{ x: end, y: top }], {
+                                text([{ x: clock.present, y: top }], {
                                   x: (label) => label.x,
                                   y: (label) => label.y,
                                   text: () => 'not known',
@@ -219,14 +315,27 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
                               ]
                             : []),
                         ]
-                      : []
-                  }
+                      : []),
+                  ]}
                 />
               </div>
             ))}
           </div>
         )}
       />
+      {phone && clock.next.length > 0 ? (
+        <ul data-testid="overview-next" className="flex flex-col gap-1 text-sm">
+          {clock.next.map((date) => (
+            <li key={`${date.at.toISOString()} ${date.words}`}>
+              {date.needsHim ? (
+                <Status tone="warn">{date.words}</Status>
+              ) : (
+                <span className="text-muted-foreground tabular-nums">{date.words}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p data-testid="overview-hour" className="min-h-5 text-sm text-muted-foreground tabular-nums">
         {focus.readout(clockLine(clock, at), (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`)}
         {kept && focus.index === null && kept.shipped > 0 ? (

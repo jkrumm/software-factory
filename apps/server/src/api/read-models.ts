@@ -1,7 +1,9 @@
 import { sharedRun } from '../kernel/fresh-for.ts'
+import type { PortError, Result } from '../kernel/result.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
 import {
+  type AccountsView,
   AGENTS_DEFAULT_DAYS,
   AgentsModel,
   CapacityLoopModel,
@@ -202,6 +204,8 @@ export interface ReadModelDeps {
   }
   /** the owner's visit marker, moved by `POST /v1/since/visit` alone; absent, that verb answers 503 and `GET /v1/since` reads from the stored start */
   visits?: UnitOfWork<{ visits: VisitStore }>
+  /** the accounts with the offers that run, for `GET /v1/now`'s dates and head; absent: it names none */
+  accounts?: () => Promise<Result<AccountsView, PortError>>
   /** the owner's visit mark began a new visit after two hours or more away: the desk pass starts at once (never awaited, never throws) */
   onReturn?: () => void
   /** he is back after four hours or more: the Queue Manager looks at what is open */
@@ -1006,7 +1010,8 @@ export const readModelRoutes = (
         // the tap on the letter's link: the first open of a day stands, an unknown day changes nothing
         if (body?.letter) await postgresLetterStore(deps.sql).opened(body.letter, at)
         const band = await readSince(deps.sql, { now: at, since: visit.value.since, redact: false })
-        return Response.json(SinceVisit.parse({ ...band, returned: visit.value.returned }))
+        const { returned, awayFrom, awayMs } = visit.value
+        return Response.json(SinceVisit.parse({ ...band, returned, awayFrom: awayFrom?.toISOString() ?? null, awayMs }))
       },
       {
         body: SinceVisitRequest,

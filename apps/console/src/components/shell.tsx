@@ -1,6 +1,8 @@
-import { Outlet } from '@tanstack/react-router'
+import { Outlet, useLocation } from '@tanstack/react-router'
 import { AppShell, type GlobalAction } from 'basalt-ui/shell'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { leftTheHead } from '@/lib/away'
+import { useVisitMark } from '@/queries/needs'
 import { createPortal } from 'react-dom'
 import { HeaderConnection } from '@/components/header/connection'
 import { YoursCount } from '@/components/header/yours-count'
@@ -64,6 +66,14 @@ export function Shell() {
   usePalettePrefetch()
   useRecordVisits()
   useListKeys()
+  useVisitMark()
+  // the away head of the first screen is over once he opens another place
+  const path = useLocation({ select: (location) => location.pathname })
+  const last = useRef(path)
+  useEffect(() => {
+    if (last.current === '/' && path !== '/') leftTheHead()
+    last.current = path
+  }, [path])
 
   return (
     <AppShell

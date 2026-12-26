@@ -21,7 +21,7 @@ const hour = (page: Page) => page.getByTestId('overview-hour')
 test('a busy day: what shipped, what is at work, the three counts and the clock, all live', async ({ page }) => {
   await serveNow(page)
   await page.goto('/')
-  await expect(sentence(page)).toHaveText(/^216 shipped since yesterday\s\d\d:\d\d, 32 at work$/)
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing broke$/)
   await expect(part(page, 'queued')).toHaveText('212')
   await expect(part(page, 'split')).toHaveText(/38 can start\s*174 cannot yet/)
   await expect(part(page, 'at work')).toHaveText('32')
@@ -37,10 +37,31 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   await expect(rooms.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
 })
 
+test('after a night at 08:30: what came out, the clock that needs him and what the chart shows coming', async ({
+  page,
+}) => {
+  const morning = new Date()
+  morning.setHours(8, 30, 0, 0)
+  await page.clock.setFixedTime(morning)
+  await serveNow(page, { now: morning.getTime() })
+  await page.goto('/')
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing broke$/)
+  await expect(sentence(page)).toContainText('since 23:10')
+  await expect(sentence(page)).toContainText('Your free reset ends in 29 minutes.')
+  await expect(sentence(page).getByRole('button', { name: 'Open claude.ai' })).toHaveAttribute(
+    'href',
+    'https://claude.ai/settings/usage',
+  )
+  // two dates within half an hour share one rule
+  await expect(page.getByTestId('overview-clock')).toContainText('08:59 your free reset ends, 1 more')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByTestId('overview-next').getByRole('listitem')).toHaveCount(2)
+})
+
 test('a quiet day says zero', async ({ page }) => {
   await serveNow(page, { quiet: true })
   await page.goto('/')
-  await expect(sentence(page)).toHaveText(/^0 shipped since yesterday\s\d\d:\d\d, 0 at work$/)
+  await expect(sentence(page)).toHaveText('Nothing holds it back. It has no work.')
   for (const name of ['queued', 'at work', 'shipped']) await expect(part(page, name)).toHaveText('0')
 })
 
@@ -49,10 +70,12 @@ test('a limit is the largest words with one line of proof; an unknown one says i
   await serveNow(page, () => nowFixture({ limit }))
   await page.goto('/')
   await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Held back by the merge line')
-  await expect(sentence(page)).toContainText(/Since .*\d\d:\d\d\. 7 lands wait, the oldest for 41 min/)
+  await expect(sentence(page)).toContainText(
+    '7 changes stand in line to merge, the oldest for 41 minutes. Its cure is being built.',
+  )
   limit = unknownLimitFixture()
   await page.reload()
-  await expect(sentence(page)).toHaveText('What holds it back is not known')
+  await expect(sentence(page)).toHaveText('Not known since 23:33')
 })
 
 test('a part that is old is grey with its time and takes no other part along', async ({ page }) => {
@@ -280,7 +303,6 @@ test('a change ships while the page is open: counts and clock show it within 5 s
   await ship()
   await expect(part(page, 'shipped')).toHaveText(String(before + 1), { timeout: 5_000 })
   expect(await inHour()).toBe(hourBefore + 1)
-  await expect(sentence(page)).toContainText(`${before + 1} shipped since`)
 
   // a second one right after it waits for the pace, and no longer
   await ship()
