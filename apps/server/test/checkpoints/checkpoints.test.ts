@@ -2203,6 +2203,27 @@ describe('errands', () => {
     expect(turned).toMatchObject({ errand: { closedBy: 'team:basalt-maintainer', closedKind: 'turned_back' } })
   })
 
+  test("a member's turn-back declines the same need, a lead's close does not", async () => {
+    const held = await raise(await workingIssue())
+    value(await screenErrands(deps))
+    value(await turnBackErrand(deps, { errandId: held.errand.id, note: 'run it yourself', by: 'team:queue-manager' }))
+    const again = await raiseErrand(deps, { issueId: await workingIssue(), attempt: 1, raw: APPROVE })
+    expect(errorOf(again)).toMatchObject({ detail: expect.stringContaining('turned this same need back') })
+
+    const other = { ...APPROVE, summary: 'Press the button on the router' }
+    const issueId = await workingIssue()
+    const closed = await raise(issueId, other)
+    const done = await finishErrand(deps, {
+      errandId: closed.errand.id,
+      note: 'the router came back by itself',
+      outcome: 'not_needed',
+      by: 'lead',
+      issue: issueId,
+    })
+    expect(done).toMatchObject({ ok: true, value: { errand: { closedBy: 'lead', closedKind: 'not_needed' } } })
+    expect((await raise(await workingIssue(), other)).result).toBe('applied')
+  })
+
   test('the owner answers an Errand: the wait ends, every Issue hears his words, and it is not raised again', async () => {
     const issueId = await workingIssue()
     const joiner = await workingIssue()

@@ -15,8 +15,6 @@
  * The CI is the runs of the workflow `MERGE_GUARD_WORKFLOW` names (`factory land` sets it from `project.yaml` `ciWorkflow`; default ci.yml).
  * A head's runs are `gh run list --workflow --commit`, and where that answers empty the runs the head's own checks link
  * to, read by id: a GitHub Actions outage empties the list for a head whose run exists (`headRunsOf`).
- * `--wait` polls the head's CI every 30 s until its newest non-cancelled run is completed, then judges;
- * `--wait-minutes <n>` (default 45) bounds it, and on timeout the run is refused as still running.
  * `--next-migration` prints the next free migration number and nothing else; `make check` prints it too.
  * `--renumber` (`make merge-renumber`, run by `factory land` after its rebase) prints `<from> <to>` per migration the branch
  * added that would be refused for its number, and every later one of the branch, past master's highest number in order; nothing
@@ -124,40 +122,12 @@ function headRed(runs: CiRun[] | null, sha: string): string | null {
     return `the head's CI runs cannot be read (gh failed): refusing, a merge needs green CI on ${sha.slice(0, 7)}`
   const last = newest(runs)
   if (!last)
-    return `CI has not run on ${sha.slice(0, 7)}: push the branch (the head you tested), wait for CI (make merge-guard with MERGE_GUARD_ARGS=--wait waits)`
+    return `CI has not run on ${sha.slice(0, 7)}: push the branch (the head you tested), wait for CI, then run factory land again`
   if (last.status !== 'completed')
-    return `CI on ${sha.slice(0, 7)} is still running (${last.url}): wait for it (MERGE_GUARD_ARGS=--wait waits)`
+    return `CI on ${sha.slice(0, 7)} is still running (${last.url}): wait, then run factory land again`
   if (last.conclusion !== 'success')
     return `CI on ${sha.slice(0, 7)} finished ${last.conclusion} (${last.url}): fix it and push, a merge needs green CI on the exact head`
   return null
-}
-
-export interface WaitOptions {
-  minutes: number
-  intervalMs?: number
-  sleep(ms: number): Promise<void>
-  now(): number
-  log(line: string): void
-}
-
-/** Polls the head's CI until its newest non-cancelled run is completed, the runs are unreadable, or the time is up. */
-export async function awaitHead(ports: GuardPorts, options: WaitOptions): Promise<void> {
-  const sha = ports.git(['rev-parse', 'HEAD'])
-  if (sha === null) return
-  const interval = options.intervalMs ?? 30_000
-  const deadline = options.now() + options.minutes * 60_000
-  let previous = ''
-  for (;;) {
-    const runs = ports.headRuns(sha)
-    if (runs === null) return
-    const last = newest(runs)
-    if (last?.status === 'completed') return
-    const state = last ? `${last.status} (${last.url})` : 'no run yet'
-    if (state !== previous) options.log(`merge-guard: waiting for CI on ${sha.slice(0, 7)}: ${state}`)
-    previous = state
-    if (options.now() + interval > deadline) return
-    await options.sleep(interval)
-  }
 }
 
 /**
@@ -363,22 +333,8 @@ function realPorts(): GuardPorts {
 
 if (import.meta.main) {
   const args = process.argv.slice(2)
-  const flags = ['--next-migration', '--renumber', '--allow-red', '--no-fetch', '--wait', '--disjoint']
-  let waitMinutes = 45
-  const rest: string[] = []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] !== '--wait-minutes') {
-      rest.push(args[i] as string)
-      continue
-    }
-    const value = args[++i] ?? ''
-    if (!/^[1-9]\d*$/.test(value)) {
-      console.error('merge-guard: --wait-minutes needs a positive integer')
-      process.exit(2)
-    }
-    waitMinutes = Number(value)
-  }
-  const unknown = rest.filter((a) => !flags.includes(a))
+  const flags = ['--next-migration', '--renumber', '--allow-red', '--no-fetch', '--disjoint']
+  const unknown = args.filter((a) => !flags.includes(a))
   if (unknown.length > 0) {
     console.error(`merge-guard: unknown argument ${unknown[0]}`)
     process.exit(2)
@@ -388,23 +344,16 @@ if (import.meta.main) {
     process.exit(2)
   }
   const ports = realPorts()
-  if (!rest.includes('--no-fetch')) ports.git(['fetch', '--quiet', 'origin', BASE])
-  if (rest.includes('--next-migration')) {
+  if (!args.includes('--no-fetch')) ports.git(['fetch', '--quiet', 'origin', BASE])
+  if (args.includes('--next-migration')) {
     console.log(nextFree(ports))
     process.exit(0)
   }
-  if (rest.includes('--renumber')) {
+  if (args.includes('--renumber')) {
     for (const { from, to } of renumberPlan(ports)) console.log(`${from} ${to}`)
     process.exit(0)
   }
-  if (rest.includes('--wait'))
-    await awaitHead(ports, {
-      minutes: waitMinutes,
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      now: () => Date.now(),
-      log: (line) => console.error(line),
-    })
-  const disjoint = rest.includes('--disjoint')
+  const disjoint = args.includes('--disjoint')
   const proven = process.env.MERGE_PROVEN_HEAD ?? ''
   if (disjoint && !/^[0-9a-f]{40}$/.test(proven)) {
     console.error('merge-guard: --disjoint needs MERGE_PROVEN_HEAD, the full sha of the head that was green')
@@ -412,7 +361,7 @@ if (import.meta.main) {
   }
   const verdict = evaluate(
     ports,
-    disjoint ? { proven } : { allowRed: rest.includes('--allow-red'), provenTree: process.env.MERGE_GUARD_PROVEN_TREE },
+    disjoint ? { proven } : { allowRed: args.includes('--allow-red'), provenTree: process.env.MERGE_GUARD_PROVEN_TREE },
   )
   if (verdict.refusals.length > 0) {
     for (const reason of verdict.refusals) console.error(`merge-guard: refused: ${reason}`)
