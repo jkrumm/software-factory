@@ -190,6 +190,30 @@ async function standingsOf(
     .toSorted((a: { step: string }, b: { step: string }) => a.step.localeCompare(b.step))
 }
 
+const Stats = {
+  waits: z.coerce.number().int(),
+  total: z.coerce.number(),
+  p50: z.coerce.number().nullable(),
+  p90: z.coerce.number().nullable(),
+  max: z.coerce.number().nullable(),
+}
+const Reason = z.enum(['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class'])
+const ReasonStatsRow = z.object({ reason: Reason, ...Stats })
+const RepoReasonStatsRow = z.object({ repo: z.string(), reason: Reason, ...Stats })
+const RepoStatsRow = z.object({ repo: z.string(), ...Stats })
+const PlacementCountRow = z.object({
+  runs: z.coerce.number().int(),
+  placements: z.coerce.number().int(),
+  running: z.coerce.number().int(),
+})
+const MedianRunsRow = z.object({ median: z.coerce.number().nullable(), runs: z.coerce.number().int() })
+const PhaseRow = z.object({
+  phase: z.string(),
+  runs: z.coerce.number().int(),
+  median_ms: z.coerce.number(),
+  total_ms: z.coerce.number(),
+})
+
 /**
  * What the capacity loop did over the last `days` days, all computed in SQL over the window `[now - days, now)`. A day is
  * a UTC date. Percentiles are `percentile_cont` (linear interpolation, the same rule as `stats.ts`'s `percentile`, which
@@ -314,14 +338,6 @@ export async function readCapacityLoop(
         SELECT w.key AS reason, w.value::float8 AS ms
         FROM factory.slot_waits s, jsonb_each_text(s.split) w WHERE s.at >= ${w.from} AND s.at < ${w.to})
       SELECT reason, ${tx.unsafe(REASON_STATS)} FROM x GROUP BY reason`
-    const Stats = {
-      waits: z.coerce.number().int(),
-      total: z.coerce.number(),
-      p50: z.coerce.number().nullable(),
-      p90: z.coerce.number().nullable(),
-      max: z.coerce.number().nullable(),
-    }
-    const Reason = z.enum(['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class'])
     const statsOf = (r: {
       waits: number
       total: number
@@ -337,18 +353,16 @@ export async function readCapacityLoop(
     })
     const byTotal = <T extends { totalMs: number }>(list: T[]) => list.toSorted((a, b) => b.totalMs - a.totalMs)
     const byReasonAll = byTotal(
-      allReasonRows
-        .map((raw) => z.object({ reason: Reason, ...Stats }).parse(raw))
-        .map((r) => ({ reason: r.reason, ...statsOf(r) })),
+      allReasonRows.map((raw) => ReasonStatsRow.parse(raw)).map((r) => ({ reason: r.reason, ...statsOf(r) })),
     )
     const reasonsByRepo = new Map<string, typeof byReasonAll>()
     for (const raw of reasonRows) {
-      const r = z.object({ repo: z.string(), reason: Reason, ...Stats }).parse(raw)
+      const r = RepoReasonStatsRow.parse(raw)
       reasonsByRepo.set(r.repo, [...(reasonsByRepo.get(r.repo) ?? []), { reason: r.reason, ...statsOf(r) }])
     }
     const byRepoAll = byTotal(
       repoRows
-        .map((raw) => z.object({ repo: z.string(), ...Stats }).parse(raw))
+        .map((raw) => RepoStatsRow.parse(raw))
         .map((r) => ({ repo: r.repo, ...statsOf(r), byReason: byTotal(reasonsByRepo.get(r.repo) ?? []) })),
     )
 
@@ -396,13 +410,7 @@ export async function readCapacityLoop(
           (SELECT count(*) FROM factory.step_costs WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS runs,
           (SELECT count(*) FROM factory.step_placements WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS placements,
           (SELECT count(*) FROM factory.capacity_slots WHERE host = ${name} AND slot IS NOT NULL AND leased_until >= ${now}) AS running`
-      const row = z
-        .object({
-          runs: z.coerce.number().int(),
-          placements: z.coerce.number().int(),
-          running: z.coerce.number().int(),
-        })
-        .parse(raw)
+      const row = PlacementCountRow.parse(raw)
       const [overhead] = await tx`
         WITH mini AS (
           SELECT name, percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms
@@ -411,7 +419,7 @@ export async function readCapacityLoop(
         SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY c.duration_ms - mini.ms)::float8 AS median, count(*) AS runs
         FROM factory.step_costs c JOIN mini USING (name)
         WHERE c.host = ${name} AND c.exit_code = 0 AND c.at >= ${w.from} AND c.at < ${w.to}`
-      const over = z.object({ median: z.coerce.number().nullable(), runs: z.coerce.number().int() }).parse(overhead)
+      const over = MedianRunsRow.parse(overhead)
       const phaseRows: unknown[] = await tx`
         SELECT regexp_replace(p.key, 'Ms$', '') AS phase, count(*) AS runs,
           percentile_cont(0.5) WITHIN GROUP (ORDER BY (p.value #>> '{}')::float8)::float8 AS median_ms,
@@ -426,14 +434,7 @@ export async function readCapacityLoop(
         medianOverheadMs: over.median,
         overheadRuns: over.runs,
         phases: phaseRows.map((raw) => {
-          const p = z
-            .object({
-              phase: z.string(),
-              runs: z.coerce.number().int(),
-              median_ms: z.coerce.number(),
-              total_ms: z.coerce.number(),
-            })
-            .parse(raw)
+          const p = PhaseRow.parse(raw)
           return { phase: p.phase, runs: p.runs, medianMs: p.median_ms, totalMs: p.total_ms }
         }),
         ...(offer === undefined ? {} : { serving: offer.serving, offered: offer.offered, why: offer.why }),

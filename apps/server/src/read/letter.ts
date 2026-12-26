@@ -5,6 +5,8 @@ import { postgresLetterStore } from '../adapters/postgres/letter-store.ts'
 import type { QueuePause } from '../domains/team/letter.ts'
 import { liveQueueRows, QueueRow } from './flow.ts'
 
+const WaitingRow = z.object({ waiting: z.number().int() })
+
 /** The queue switches that are not `run` at `now` (a drain past its end is), the whole queue's first. Read-only SQL. */
 export async function readQueuePauses(sql: SQL, now: Date): Promise<QueuePause[]> {
   const rows: unknown[] = await sql`
@@ -22,7 +24,7 @@ export async function readQueuePauses(sql: SQL, now: Date): Promise<QueuePause[]
         SELECT count(*)::int AS waiting FROM factory.issues i
         WHERE i.state IN ('queued', 'settling')
           AND (i.repo = ${row.project} OR i.repo IN (SELECT repo FROM factory.planning_projects WHERE name = ${row.project}))`
-      const { waiting } = z.object({ waiting: z.number().int() }).parse(counted[0])
+      const { waiting } = WaitingRow.parse(counted[0])
       return { ...pause, paused: { since: row.set_at.toISOString(), waiting } }
     }),
   )

@@ -154,6 +154,8 @@ const classRows = (rows: unknown[]) =>
     return { loop: row.loop, class: row.class, issue }
   })
 
+const NameRepoRow = z.object({ name: z.string(), repo: z.string().nullable() })
+
 /** What the loops that watch the factory read across the work, capacity and host tables. Read-only SQL on the caller's transaction. */
 export function improveReads(tx: SQL): ImproveReads {
   // A finding's Issues: filed at its `filed` event, closed at the applied event that moved it to `closed`. An Issue carrying several
@@ -499,7 +501,7 @@ export function improveReads(tx: SQL): ImproveReads {
         LEFT JOIN factory.planning_projects p ON p.name = s.project
         WHERE s.paused AND s.state = 'drain' AND s.until IS NULL`
       return rows.flatMap((raw) => {
-        const row = z.object({ name: z.string(), repo: z.string().nullable() }).parse(raw)
+        const row = NameRepoRow.parse(raw)
         return row.repo === null ? [row.name] : [row.name, row.repo]
       })
     },

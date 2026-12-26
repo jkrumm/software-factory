@@ -26,8 +26,10 @@ const Row = z.object({ issue_id: z.string(), kind: z.string().nullable(), detail
 /** The most recent distinct Issue refs of rows already newest first. */
 const recent = (ids: readonly string[]): string[] => [...new Set(ids)].slice(0, LIMIT)
 
+const IssueIdRow = z.object({ issue_id: z.string() })
+
 const issueIds = async (rows: Promise<unknown[]>): Promise<string[]> =>
-  recent((await rows).map((raw) => z.object({ issue_id: z.string() }).parse(raw).issue_id))
+  recent((await rows).map((raw) => IssueIdRow.parse(raw).issue_id))
 
 /**
  * The Issues behind the counts of `readFriction`, for the keys asked: the same predicates, the same window, the Issues

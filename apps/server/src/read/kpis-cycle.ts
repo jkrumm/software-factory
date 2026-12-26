@@ -69,6 +69,8 @@ async function closedNotShipped(sql: SQL, w: Window): Promise<KpiPart[]> {
   ]
 }
 
+const IdRow = z.object({ id: z.string() })
+
 /** The Issues of these that closed done or healed in the window. */
 async function shippedAmong(sql: SQL, w: Window, issues: readonly string[]): Promise<Set<string>> {
   if (issues.length === 0) return new Set()
@@ -76,7 +78,7 @@ async function shippedAmong(sql: SQL, w: Window, issues: readonly string[]): Pro
     SELECT DISTINCT e.issue_id AS id FROM factory.issue_events e
     WHERE e.issue_id = ANY(${sql.array([...issues], 'TEXT')}) AND e.result = 'applied' AND e.to_state = 'closed'
       AND e.outcome IN ${sql([...SHIPPED_OUTCOMES])} AND e.at >= ${w.from} AND e.at < ${w.to}`
-  return new Set(rows.map((raw) => z.object({ id: z.string() }).parse(raw).id))
+  return new Set(rows.map((raw) => IdRow.parse(raw).id))
 }
 
 /**

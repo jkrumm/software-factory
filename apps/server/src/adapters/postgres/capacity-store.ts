@@ -271,7 +271,15 @@ const nextOf = (raw: unknown): NextEntry => {
   return { issue: idOf(issue_id), ...row }
 }
 
+const IssueIdRow = z.object({ issue_id: z.string() })
+const ProjectSinceRow = z.object({ project: z.string(), since: z.date() })
+const JudgedRow = z.object({ at: z.date(), disagreed: z.boolean() })
+const HostSlowdownRow = z.object({ host: z.string(), slowdown: z.number() })
+const HostErrorRow = z.object({ host: z.string(), at: z.date(), project: z.string(), error: z.string() })
+
 /** Capacity's tables on one transaction's connection. */
+const RunSizeRow = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true })
+
 export function postgresCapacityStore(tx: SQL): CapacityStore {
   return {
     async lock() {
@@ -364,14 +372,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       if (issues.length === 0) return []
       const rows: unknown[] = await tx`
         DELETE FROM factory.capacity_claims WHERE issue_id IN ${tx([...issues])} RETURNING issue_id`
-      return rows.map((raw) => idOf(z.object({ issue_id: z.string() }).parse(raw).issue_id))
+      return rows.map((raw) => idOf(IssueIdRow.parse(raw).issue_id))
     },
 
     async wakingIssues() {
       const rows: unknown[] = await tx`
         SELECT DISTINCT issue_id FROM factory.issue_effects
         WHERE kind = 'note_lead' AND done_at IS NULL AND cancelled_at IS NULL`
-      return rows.map((raw) => idOf(z.object({ issue_id: z.string() }).parse(raw).issue_id))
+      return rows.map((raw) => idOf(IssueIdRow.parse(raw).issue_id))
     },
 
     async assign(assignment) {
@@ -538,7 +546,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async lendStretches() {
       const rows: unknown[] = await tx`SELECT project, since FROM factory.queue_lend_stretches`
-      return rows.map((raw) => z.object({ project: z.string(), since: z.date() }).parse(raw))
+      return rows.map((raw) => ProjectSinceRow.parse(raw))
     },
 
     async openLendStretch({ project, since }) {
@@ -838,7 +846,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         WHERE name = ${name} AND at >= ${since} AND coalesce(host, 'mini') = 'mini'
           AND (call_id IS NULL OR exit_code IS NOT NULL) AND stopped IS NOT TRUE`
       return rows.map((raw) => {
-        const row = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true }).parse(raw)
+        const row = RunSizeRow.parse(raw)
         return { cpuSeconds: row.cpu_seconds, peakRssMib: row.peak_rss_mib }
       })
     },
@@ -877,7 +885,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           AND coalesce(disagreed_with, ${LEGACY_HOST}) = ${host} AND disagreement->'wrote' IS NULL
         ORDER BY at DESC, id DESC
         LIMIT ${limit}`
-      const judged = rows.map((raw) => z.object({ at: z.date(), disagreed: z.boolean() }).parse(raw))
+      const judged = rows.map((raw) => JudgedRow.parse(raw))
       const [count] = await tx`
         SELECT count(*) AS n FROM factory.step_costs
         WHERE name = ${name} AND at >= ${judged[0]?.at ?? since} AND host = ${host} AND red_trusted`
@@ -898,7 +906,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         GROUP BY away.host HAVING count(*) >= ${minSteps}`
       return new Map(
         rows.map((raw) => {
-          const r = z.object({ host: z.string(), slowdown: z.number() }).parse(raw)
+          const r = HostSlowdownRow.parse(raw)
           return [r.host, r.slowdown]
         }),
       )
@@ -966,9 +974,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async hostStartFaults() {
       const rows = await tx`
         SELECT host, at, project, error FROM factory.step_host_start_faults ORDER BY at, id`
-      return rows.map((raw: unknown) =>
-        z.object({ host: z.string(), at: z.date(), project: z.string(), error: z.string() }).parse(raw),
-      )
+      return rows.map((raw: unknown) => HostErrorRow.parse(raw))
     },
 
     async recordHostStartFault(f) {

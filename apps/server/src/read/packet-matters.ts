@@ -25,12 +25,14 @@ type Errand = z.infer<typeof Errand>
 
 const isYours = (item: NeedItem): boolean => (YOURS_KINDS as readonly string[]).includes(item.kind)
 
+const AtRow = z.object({ at: z.date() })
+
 /** When each look at the matters was queued: how often a matter was listed is how many came after it. */
 async function lookTimes(sql: SQL): Promise<Date[]> {
   const rows: unknown[] = await sql`
     SELECT at FROM factory.team_events
     WHERE member = 'queue-manager' AND kind IN ('wake_queued', 'wake_folded') AND payload->>'wake' LIKE 'matters:%'`
-  return rows.map((raw) => z.object({ at: z.date() }).parse(raw).at)
+  return rows.map((raw) => AtRow.parse(raw).at)
 }
 
 async function errandsOf(sql: SQL, ids: readonly string[]): Promise<Map<string, Errand>> {

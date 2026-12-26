@@ -51,6 +51,9 @@ const hygieneOf = (raw: unknown): HygienePassRecord => {
   }
 }
 
+const KeyAtRow = z.object({ key: z.string(), at: z.date() })
+const ShaRow = z.object({ sha: z.string() })
+
 /** The hygiene loop's tables (its passes, the fix commits it stored), on the transaction's connection. */
 export function postgresHygieneStore(tx: SQL): HygieneStore {
   return {
@@ -74,7 +77,7 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
         GROUP BY 1`
       return new Map(
         rows.map((raw) => {
-          const row = z.object({ key: z.string(), at: z.date() }).parse(raw)
+          const row = KeyAtRow.parse(raw)
           return [row.key, row.at]
         }),
       )
@@ -120,7 +123,7 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
 
     async storedFixShas(repo) {
       const rows: unknown[] = await tx`SELECT sha FROM factory.fix_commits WHERE repo = ${repo}`
-      return new Set(rows.map((row) => z.object({ sha: z.string() }).parse(row).sha))
+      return new Set(rows.map((row) => ShaRow.parse(row).sha))
     },
 
     async recordFixCommits(rows) {
@@ -148,7 +151,7 @@ export function postgresHygieneStore(tx: SQL): HygieneStore {
 
     async scannedFixShas(repo) {
       const rows: unknown[] = await tx`SELECT sha FROM factory.fix_scans WHERE repo = ${repo}`
-      return new Set(rows.map((row) => z.object({ sha: z.string() }).parse(row).sha))
+      return new Set(rows.map((row) => ShaRow.parse(row).sha))
     },
 
     async recordFixScan(scan) {

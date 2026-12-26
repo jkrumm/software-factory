@@ -124,6 +124,13 @@ export const tookRecommendation = (
   SELECT 1 FROM factory.issue_events n
   WHERE n.issue_id = d.issue_id AND n.key = 'noted:answer:' || d.id AND n.result = 'applied')`
 
+const NeedRow = z.object({
+  need: z.string().nullable(),
+  command: z.string().nullable(),
+  source: z.string().nullable(),
+  issue_id: z.string().nullable(),
+})
+
 /**
  * Every Errand that took the owner in the window: one that reached him, or one he closed whatever `reached_owner_at` says (a
  * request closed on its dialog within the minute never reached the screen). Each counts once, at the time it reached him,
@@ -136,16 +143,7 @@ async function errandsTaken(sql: SQL, w: Window) {
         COALESCE(reached_owner_at, CASE WHEN closed_by = 'owner' THEN done_at END) AS taken_at
       FROM factory.errands) e
     WHERE taken_at >= ${w.from} AND taken_at < ${w.to}`
-  const errands = rows.map((raw) =>
-    z
-      .object({
-        need: z.string().nullable(),
-        command: z.string().nullable(),
-        source: z.string().nullable(),
-        issue_id: z.string().nullable(),
-      })
-      .parse(raw),
-  )
+  const errands = rows.map((raw) => NeedRow.parse(raw))
   const classes: Record<string, number> = {}
   const sources: Record<string, number> = {}
   for (const errand of errands) {
@@ -263,6 +261,8 @@ const issuesFiledOutsideLoops = (sql: SQL, w: Window): Promise<number> =>
 /** Owner touches of one kind this close together are one action: a person sending the same steer to a dozen Issues, or an owner script cancelling a re-planned batch. */
 const TOUCH_BURST_MS = 60_000
 
+const KindRow = z.object({ kind: z.string() })
+
 /**
  * The owner's notes, wakes, cancels and reopens of the window by kind. Touches of one kind within `TOUCH_BURST_MS` of the one
  * before count once (one action fanned across Issues).
@@ -277,7 +277,7 @@ async function touchEvents(sql: SQL, w: Window): Promise<Record<string, number>>
     SELECT kind, count(*) FILTER (WHERE prev IS NULL OR at - prev > ${TOUCH_BURST_MS / 1000}::int * interval '1 second') AS n
     FROM t GROUP BY kind`
   for (const raw of events) {
-    const row = z.object({ kind: z.string() }).and(Count).parse(raw)
+    const row = KindRow.and(Count).parse(raw)
     counts[row.kind] = row.n
   }
   return counts
@@ -314,7 +314,7 @@ export async function orchestratorSteering(sql: SQL, w: Window): Promise<Record<
     WHERE ${orchestratorSteer(sql, TOUCH_EVENTS)} AND at >= ${w.from} AND at < ${w.to}
     GROUP BY kind`
   for (const raw of events) {
-    const row = z.object({ kind: z.string() }).and(Count).parse(raw)
+    const row = KindRow.and(Count).parse(raw)
     counts[row.kind] = row.n
   }
   return counts
@@ -332,7 +332,7 @@ export async function teamActs(sql: SQL, w: Window): Promise<Record<string, numb
     WHERE ${teamAct(sql, TEAM_ACT_KINDS)} AND at >= ${w.from} AND at < ${w.to}
     GROUP BY kind`
   for (const raw of events) {
-    const row = z.object({ kind: z.string() }).and(Count).parse(raw)
+    const row = KindRow.and(Count).parse(raw)
     counts[row.kind] = row.n
   }
   return counts

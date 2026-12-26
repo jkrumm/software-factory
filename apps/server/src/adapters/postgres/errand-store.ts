@@ -152,6 +152,8 @@ const errandOf = (raw: unknown): ErrandRecord => {
   }
 }
 
+const IdRow = z.object({ id: z.string() })
+
 export function postgresErrandStore(tx: SQL): ErrandStore {
   // `shown`: the repos whose words may be read, a known project that is not a work repo (`read/work.ts` `isWorkRepo`).
   // An Errand's words (its summary, his note, the note on each Issue that joins it) reach the joiner, so an open repo reads
@@ -357,7 +359,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         UPDATE factory.errands
         SET done_at = ${at}, done_note = ${`Superseded by a newer request (${by})`}, closed_kind = 'superseded', closed_by = 'request'
         WHERE request_key = ${requestKey} AND done_at IS NULL AND id <> ${by} RETURNING id`
-      return rows.map((raw) => z.object({ id: z.string() }).parse(raw).id as ErrandId)
+      return rows.map((raw) => IdRow.parse(raw).id as ErrandId)
     },
 
     async requests({ closedSince, limit }) {

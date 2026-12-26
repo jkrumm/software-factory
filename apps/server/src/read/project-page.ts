@@ -118,8 +118,10 @@ export interface Project {
   work: boolean
 }
 
+const MessageRow = z.object({ message: z.string() })
+
 const messageOf = (value: unknown): string | null => {
-  const parsed = z.object({ message: z.string() }).safeParse(json(value))
+  const parsed = MessageRow.safeParse(json(value))
   return parsed.success ? parsed.data.message : null
 }
 

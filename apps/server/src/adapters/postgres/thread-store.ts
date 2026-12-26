@@ -258,7 +258,16 @@ function rhythmRow(raw: unknown): StoredRhythm {
 
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
+const ThreadIssueRow = z.object({ id: z.string() })
+const PlanSeenRow = z.object({ project: z.string(), plan: z.string(), seen: z.string().nullable() })
+const ThreadLookRow = z.object({ thread: z.number().int(), look: z.string() })
+const ThreadWaitRow = z.object({ at: z.date(), why: z.string(), account: z.string().nullable() })
+const WrongCountRow = z.object({ wrong: z.coerce.number().int() })
+
 /** The chats' tables on one transaction's connection. */
+const ThreadIdRow = ThreadRow.pick({ thread: true })
+const MessageNumberRow = Row.pick({ n: true })
+
 export function postgresThreadStore(tx: SQL): ThreadStore {
   const select = () => tx`
     SELECT t.thread, t.product, t.products, t.made_at, t.ended_at,
@@ -340,7 +349,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           question: row.question,
           background: row.background,
           rhythm: row.rhythm,
-          issues: issues.map((raw) => z.object({ id: z.string() }).parse(raw).id),
+          issues: issues.map((raw) => ThreadIssueRow.parse(raw).id),
           plans: plans.map((raw) => EndingPlanRow.parse(raw)),
           since: row.since,
           answer: row.answer,
@@ -380,9 +389,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         UPDATE factory.thread_plans SET until = ${at}
         WHERE thread = ${from} AND until IS NULL ${narrow}
         RETURNING project, plan, seen`
-      const moved = rows.map((raw) =>
-        z.object({ project: z.string(), plan: z.string(), seen: z.string().nullable() }).parse(raw),
-      )
+      const moved = rows.map((raw) => PlanSeenRow.parse(raw))
       for (const one of moved) {
         await tx`
           INSERT INTO factory.thread_plans (thread, project, plan, since, seen)
@@ -495,7 +502,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         JOIN factory.thread_plans p ON p.project || '/' || p.plan = issue_plan.plan
         WHERE p.until IS NULL AND e.payload->>'look' IS NOT NULL
         ORDER BY e.at DESC`
-      return rows.map((raw) => z.object({ thread: z.number().int(), look: z.string() }).parse(raw))
+      return rows.map((raw) => ThreadLookRow.parse(raw))
     },
 
     async talkedIn(product, since) {
@@ -505,7 +512,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         WHERE t.ended_at IS NULL AND ${product} = ANY (t.products) AND m.stored_at >= ${since}
           AND (m.kind = 'marks' OR (m.kind IN ('message', 'comment') AND m.author = 'owner'))
         GROUP BY t.thread ORDER BY max(m.n) DESC`
-      return rows.map((raw) => ThreadRow.pick({ thread: true }).parse(raw).thread)
+      return rows.map((raw) => ThreadIdRow.parse(raw).thread)
     },
 
     async first(thread) {
@@ -574,7 +581,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       if (ns.length === 0) return []
       const rows: unknown[] = await tx`
         SELECT n FROM factory.thread_messages WHERE thread = ${thread} AND author = 'owner' AND n IN ${tx([...ns])}`
-      return rows.map((raw) => Row.pick({ n: true }).parse(raw).n)
+      return rows.map((raw) => MessageNumberRow.parse(raw).n)
     },
 
     async heldPlans(thread) {
@@ -590,7 +597,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null})
         ON CONFLICT (made_id) DO NOTHING
         RETURNING thread`
-      return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
+      return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
     },
 
     async addProducts(thread, products) {
@@ -616,13 +623,13 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async writerOf(artifact) {
       const rows: unknown[] = await tx`
         SELECT thread FROM factory.thread_acts WHERE target = ${artifact} AND act = 'artifact.new' ORDER BY at, id LIMIT 1`
-      return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
+      return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
     },
 
     async holderOf(plan) {
       const rows: unknown[] = await tx`
         SELECT thread FROM factory.thread_plans WHERE project || '/' || plan = ${plan} AND until IS NULL`
-      return rows[0] === undefined ? null : ThreadRow.pick({ thread: true }).parse(rows[0]).thread
+      return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
     },
 
     async family(id) {
@@ -814,7 +821,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           SELECT 1 FROM factory.thread_sessions n
           WHERE n.thread = s.thread AND n.id > s.id AND n.address IS NOT NULL)
         ORDER BY s.id`
-      return rows.map((row) => z.object({ at: z.date(), why: z.string(), account: z.string().nullable() }).parse(row))
+      return rows.map((row) => ThreadWaitRow.parse(row))
     },
 
     async startedIn(id, address) {
@@ -879,7 +886,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const rows: unknown[] = await tx`
         UPDATE factory.thread_acts SET told_at = ${at}
         WHERE thread = ${thread} AND wrong IS NOT NULL AND told_at IS NULL RETURNING wrong`
-      const numbers = rows.map((row) => z.object({ wrong: z.coerce.number().int() }).parse(row).wrong)
+      const numbers = rows.map((row) => WrongCountRow.parse(row).wrong)
       return [...new Set(numbers)].toSorted((a, b) => a - b)
     },
 

@@ -65,6 +65,10 @@ const PlanIssueRow = z.object({
   closed_at: z.date().nullable(),
 })
 
+const IdRow = z.object({ id: z.string() })
+const OutcomeAtRow = z.object({ id: z.string(), outcome: z.string(), at: z.date(), reason: z.string().nullable() })
+const IssueStateRow = z.object({ id: z.string(), repo: z.string(), state: z.string() })
+
 /**
  * What planning reads of the Issues, which the work domain owns. Read-only SQL on the work tables, on the caller's
  * transaction: the Issue row, its `filed` event (the kind), its open `finalize` effect and the wait its last applied
@@ -75,12 +79,12 @@ export function readIssues(tx: SQL): IssueReads {
     async doctorFixIssues() {
       const rows: unknown[] = await tx`
         SELECT issue_id AS id FROM factory.loop_findings WHERE loop = 'selfwatch' AND class = 'doctor_red'`
-      return rows.map((raw) => idOf(z.object({ id: z.string() }).parse(raw).id))
+      return rows.map((raw) => idOf(IdRow.parse(raw).id))
     },
     async securityFixIssues() {
       const rows: unknown[] = await tx`
         SELECT issue_id AS id FROM factory.loop_findings GROUP BY issue_id HAVING bool_and(security)`
-      return rows.map((raw) => idOf(z.object({ id: z.string() }).parse(raw).id))
+      return rows.map((raw) => idOf(IdRow.parse(raw).id))
     },
     async open() {
       const rows: unknown[] = await tx`
@@ -190,9 +194,7 @@ export function readIssues(tx: SQL): IssueReads {
         WHERE i.state = 'closed' AND i.outcome IS NOT NULL AND i.id IN ${tx([...ids])}`
       return new Map(
         rows.map((raw) => {
-          const row = z
-            .object({ id: z.string(), outcome: z.string(), at: z.date(), reason: z.string().nullable() })
-            .parse(raw)
+          const row = OutcomeAtRow.parse(raw)
           return [idOf(row.id), { outcome: row.outcome, reason: row.reason, at: row.at }] as const
         }),
       )
@@ -203,7 +205,7 @@ export function readIssues(tx: SQL): IssueReads {
       const rows: unknown[] = await tx`SELECT id, repo, state FROM factory.issues WHERE id IN ${tx([...ids])}`
       return new Map(
         rows.map((raw) => {
-          const row = z.object({ id: z.string(), repo: z.string(), state: z.string() }).parse(raw)
+          const row = IssueStateRow.parse(raw)
           return [
             idOf(row.id),
             { repo: row.repo, state: row.state === 'closed' ? ('closed' as const) : ('open' as const) },

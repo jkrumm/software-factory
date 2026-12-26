@@ -11,6 +11,7 @@
         "basalt-config": "2.0.0",
         "basalt-ui": "3.59.0",
         "fallow": "3.38.1",
+        "oxc-parser": "0.148.0",
         "typescript": "7.0.2",
       },
     },

@@ -11,6 +11,8 @@ const ReaperAttemptRow = z.object({
   kept_path: z.string().nullable(),
 })
 
+const ProcessAgeRow = z.object({ pid: z.number().int(), age_s: z.number().int() })
+
 /** The reaper's tables (the attempts it weighs, the signals it sent), on the transaction's connection. */
 export function postgresReaperStore(tx: SQL): ReaperStore {
   return {
@@ -36,7 +38,7 @@ export function postgresReaperStore(tx: SQL): ReaperStore {
       const rows: unknown[] = await tx`
         SELECT pid, age_s FROM factory.reaped_processes WHERE signal = 'SIGTERM' AND at >= ${since} ORDER BY at`
       return rows.map((raw) => {
-        const row = z.object({ pid: z.number().int(), age_s: z.number().int() }).parse(raw)
+        const row = ProcessAgeRow.parse(raw)
         return { pid: row.pid, ageS: row.age_s }
       })
     },
