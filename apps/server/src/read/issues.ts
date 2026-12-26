@@ -493,15 +493,15 @@ export async function issueDetail(
   const { cards, leads } = await build(deps, [row], input.quota, input.queue)
   const card = cards[0]
   if (!card) return undefined
-  const events: { at: Date; kind: string; payload: unknown }[] = await sql`
-    SELECT at, kind, payload FROM factory.issue_events
+  const events: { at: Date; kind: string; payload: unknown; actor: string }[] = await sql`
+    SELECT at, kind, payload, actor FROM factory.issue_events
     WHERE issue_id = ${row.id} AND result = 'applied' ORDER BY version`
   const timeline: ReadTimelineLine[] = events.map((event) => {
     const attempt = isRecord(event.payload) ? event.payload.attempt : undefined
     return {
       at: event.at.toISOString(),
       kind: event.kind,
-      text: describeEvent(event.kind, event.payload),
+      text: describeEvent(event.kind, event.payload, event.actor),
       session: typeof attempt === 'number' ? leadKeyOf(row.id, attempt) : null,
     }
   })

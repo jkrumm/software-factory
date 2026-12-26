@@ -27,6 +27,7 @@ import { readChain } from './chain.ts'
 import { QueueRow, liveQueueRows, queueKindOf, type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readHorizonDated } from './horizon.ts'
 import { type LaterPlanFacts, namedLater, readLaterPlans } from './later-plans.ts'
+import { readAgentPauses } from './set-by-you.ts'
 import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import type { SeatTable } from './seats.ts'
@@ -90,6 +91,8 @@ export interface RoadmapFacts {
   horizon: HorizonFigures
   /** the live drains: when each was set, by project ('' is the whole queue's) */
   drains: ReadonlyMap<string, Date>
+  /** the Issues a chat's agent paused on its own: not the owner's pause */
+  agentPauses?: ReadonlySet<string>
   /** the chain across projects: who waits behind whom */
   chain: Pick<ChainModel, 'nodes' | 'edges'>
   /** the queued Issues in the order they start; one that is missing goes last */
@@ -395,7 +398,10 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       root,
       next: nextOf(tally.open, titles, facts),
       health: healthOf({
-        pausedByOwner: drained(tally.projects) || reason === 'drain' || reason === 'paused',
+        pausedByOwner:
+          drained(tally.projects) ||
+          reason === 'drain' ||
+          (reason === 'paused' && !facts.agentPauses?.has(root?.ref ?? '')),
         rootEndsWithYou: root?.kind === 'you',
         openRows,
         readyOrInWork: strip.inWork + strip.ready,
@@ -595,7 +601,7 @@ export async function readRoadmap(
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
   const chain = options.chain ?? (await readChain(sql, now, { queue: options.queue ?? undefined }))
-  const [plans, issues, drains, gates, split, horizonRead] = await Promise.all([
+  const [plans, issues, drains, gates, split, horizonRead, agentPauses] = await Promise.all([
     options.plans().catch(() => []),
     readOpenIssueRows(sql),
     readDrains(sql, now),
@@ -610,6 +616,7 @@ export async function readRoadmap(
           seatTable: options.seatTable,
           chain,
         }),
+    readAgentPauses(sql),
   ])
   const kindOf = queueKindOf(options.queue ?? undefined)
   const products = productsOf(options.productsFile, options.groups, projects)
@@ -638,6 +645,7 @@ export async function readRoadmap(
     horizon: horizonRead.model,
     datedIssues: horizonRead.dated,
     drains,
+    agentPauses,
     gates,
     chain,
     queueOrder: options.queueOrder ?? issues.map((row) => row.id),

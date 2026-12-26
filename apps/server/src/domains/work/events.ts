@@ -198,7 +198,7 @@ export const PAYLOADS = {
   }),
   /** the owner pauses a started Issue: a wait that only his word, or `until`, ends (`docs/language.md`, Wait) */
   paused: z.object({ reason: text, until: z.iso.datetime({ offset: true }).optional() }),
-  /** the owner or the orchestrator turned the Errand back: not done, and `note` says what to do instead */
+  /** the Errand was turned back (the event's actor says by whom): not done, and `note` says what to do instead */
   errand_turned_back: z.object({ errand: text, note: text }),
   /** the lead waits until a time, until other Issues close, or on the review of its pull request (the steward defers a holder behind a queued Issue that needs its claim) */
   deferred: z.union([

@@ -174,7 +174,7 @@ function shipHintOf({ status, message }: FixContext): string {
     return 'wait for the fix on the default branch (issue defer), then ship'
   if (message.includes("only the owner's own verdict ends the wait"))
     return "end the turn: the owner's verdict ends the wait, so do not build before it"
-  if (/^it waits|^it is already waiting|^the owner paused|^no lead works/.test(message))
+  if (/^it waits|^it is already waiting|^the owner paused|^the agent of a chat paused|^no lead works/.test(message))
     return 'end the turn: the wait ends by itself and its note wakes you'
   return 'the refusal names its step: do it, then ship again with the same --call'
 }

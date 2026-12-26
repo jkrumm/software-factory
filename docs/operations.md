@@ -42,7 +42,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   - `artifacts/:id/annotations` (`POST`), with `PATCH` and `DELETE` on `artifacts/:id/annotations/:annotationId`
   - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, or relays his answer, recorded as itself)
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
-  - `errands/:id/turn-back` (the owner or the orchestrator ends an Errand wait: not done, the lead hears the note)
+  - `errands/:id/turn-back` (an Errand wait ends: not done, the lead hears the note)
   - `errands/:id/return` (a handed-back or answered Errand goes back to him as the same matter, with what was tried)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
   - `matters/:id/later` ("not now": a matter leaves his list until a time or until the MacBook is in use, `--now` takes it back; it starts nothing, and the lead of its Issue hears it once as a note without a wake)

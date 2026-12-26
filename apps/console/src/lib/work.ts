@@ -66,7 +66,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   decision: 'Your decision',
   review: 'Your review',
   errand: 'Your errand',
-  paused: 'Paused by you',
+  paused: 'On a pause',
   dependency: 'On another Issue',
   external: 'On a reviewer',
   wall: 'Stalled at a wall',

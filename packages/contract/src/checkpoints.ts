@@ -949,7 +949,7 @@ export const MatterLaterReply = z
   })
   .meta({ id: 'MatterLaterReply' })
 
-/** The owner's or the orchestrator's "turned back": the Errand is not done, and the lead hears the note. */
+/** "Turned back", by the owner, the orchestrator, a member or a chat's agent: the Errand is not done, and the lead hears the note. */
 export const ErrandTurnBackBody = z
   .object({
     note: z.string().trim().min(1).max(2000),
@@ -1086,17 +1086,21 @@ export const ErrandView = z
     /** set on a `not_needed` close that was the owner's answer: `doneNote` holds his words */
     answered: z.boolean().optional(),
     closedBy: z
-      .enum([
-        'owner',
-        'orchestrator',
-        'owner:hermes',
-        'lead',
-        'check',
-        'judge',
-        'loop',
-        'request',
-        'team:queue-manager',
-        'team:basalt-maintainer',
+      .union([
+        z.enum([
+          'owner',
+          'orchestrator',
+          'owner:hermes',
+          'lead',
+          'check',
+          'judge',
+          'loop',
+          'request',
+          'team:queue-manager',
+          'team:basalt-maintainer',
+        ]),
+        /** `thread:<number>`: the agent of that chat */
+        z.string().regex(/^thread:[0-9]+$/),
       ])
       .nullable(),
     /** the last run of its check or look of the still-needed workflow: what it said */

@@ -1273,7 +1273,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'direction', flag: 'direction', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'signal', 'member', 'thread'],
     bodySchema: SignalRequest,
     responses: {
       200: SignalAck,
@@ -2408,7 +2408,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'doneMeans', flag: 'done-means', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     bodySchema: ErrandRequestBody,
     responses: {
       200: ErrandRequestReply,
@@ -2474,7 +2474,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
     responses: {
       200: ErrandCheckReply,
       400: ErrorBody,
@@ -2505,7 +2505,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'run', flag: 'run', kind: 'json', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent', 'member', 'console'],
+    callers: ['owner', 'orchestrator', 'agent', 'member', 'console', 'thread'],
     bodySchema: ErrandDoneBody,
     responses: {
       200: ErrandReply,
@@ -2590,7 +2590,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/errands/{id}/turn-back',
     summary:
-      'the owner or the orchestrator turns an Errand back, not done: the note says what to do instead, and the lead hears it as its next turn',
+      'turns an Errand back, not done (the owner, the orchestrator, a member or the agent of a chat): the note says what to do instead, and the lead hears it as its next turn',
     pathParams: ['id'],
     queryParams: [],
     body: true,
@@ -2600,7 +2600,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'self', flag: 'self', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'member', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'member', 'console', 'thread'],
     bodySchema: ErrandTurnBackBody,
     responses: {
       200: ErrandReply,
@@ -4346,7 +4346,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'via', flag: 'via', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: ['text'],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
     bodySchema: SessionNoteBody,
     responses: {
       200: NoteAnswer,

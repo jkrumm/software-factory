@@ -132,7 +132,7 @@ export function delegateActorOf(request: Request): 'owner' | 'orchestrator' {
   return actor
 }
 
-/** Who a team verb with no row for a chat's agent (an Errand, a session note) is recorded as; one that reaches it is a policy fault. */
+/** Who a team verb with no row for a chat's agent (an Errand's join or return) is recorded as; one that reaches it is a policy fault. */
 export function teamActorOf(request: Request): OwnerActor | MemberActor {
   const member = memberOf(request)
   return member ? memberActor(member) : ownerActorOf(request)

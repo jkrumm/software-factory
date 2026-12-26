@@ -11,14 +11,19 @@ import { ruleFor } from '../src/api/policy.ts'
 import { type NewIssueDeps } from '../src/app/issue-new.ts'
 import { recordIssueEvent } from '../src/app/issues.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
+import { checkpointUses } from '../src/app/checkpoints-uses.ts'
+import { raiseErrand } from '../src/app/checkpoints.ts'
+import { envelopeOfRequest } from '../src/app/intake-envelope.ts'
 import { composeIssues } from '../src/compose-issues.ts'
 import { composeUow } from '../src/compose-store.ts'
+import { noteText } from '../src/domains/leads/note.ts'
 import { rightsOf } from '../src/domains/threads/rights.ts'
 import { type IssueId, systemIds } from '../src/kernel/ids.ts'
 import { key } from '../src/kernel/keys.ts'
 import { ok } from '../src/kernel/result.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
 import { ownerTouch } from '../src/read/kpis.ts'
+import { readAgentPauses, readSetByYou } from '../src/read/set-by-you.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
 const T0 = new Date('2026-12-25T10:00:00Z')
@@ -38,6 +43,7 @@ let chats: Threads
 let writes: Pick<NewIssueDeps, 'uow' | 'clock' | 'ids'>
 let app: ReturnType<typeof createApp>
 let chat: number
+let errandDeps: Parameters<typeof checkpointUses>[0]
 
 beforeAll(async () => {
   db = await startMigratedCluster()
@@ -91,8 +97,12 @@ beforeEach(async () => {
     blobs: fileBlobStore(dir),
     copies: filePictureCopies(`${dir}/pictures`, []),
   }
+  // every check still says the step is needed
+  const checks = { run: async () => ({ exit: 1, output: '' }) }
+  errandDeps = { ...writes, checks } as unknown as Parameters<typeof checkpointUses>[0]
   app = createApp({
     tokens: TOKENS,
+    checkpoints: checkpointUses(errandDeps),
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
     threads: chats,
     issues: composeIssues({ writes: { ...writes, uow }, filing, checkpoints: undefined as never }),
@@ -337,6 +347,17 @@ describe('notes and pauses', () => {
     expect(await wait(issue)).toBe('working')
   })
 
+  test('what he set himself holds his pauses and those on his message, never one the agent made on its own', async () => {
+    const [mine, his, ordered] = [await filed('poker', 'a'), await filed('poker', 'b'), await filed('poker', 'c')]
+    for (const { issue } of [mine, his, ordered]) await started(issue)
+    await post(`/issues/${mine.issue}/pause`, { reason: 'mine' })
+    await post(`/issues/${his.issue}/pause`, { reason: 'his' }, { owner: true })
+    await post(`/issues/${ordered.issue}/pause`, { reason: 'ordered' }, { message: await said('stop') })
+    const listed = (await readSetByYou(db.sql, [], clock.now())).map((setting) => setting.issue)
+    expect(listed).toEqual([his.issue, ordered.issue])
+    expect([...(await readAgentPauses(db.sql))]).toEqual([mine.issue])
+  })
+
   test("none of the agent's acts counts as the owner's", async () => {
     const issue = (await filed('poker', 'mine', { message: await said('file it') })).issue
     await started(issue)
@@ -353,6 +374,138 @@ describe('notes and pauses', () => {
   })
 })
 
+describe('his hands', () => {
+  const errandRow = async (id: string) =>
+    (
+      (await db.sql`SELECT closed_kind, closed_by, done_note, ask_repo FROM factory.errands WHERE id = ${id}`) as Record<
+        string,
+        string | null
+      >[]
+    )[0]
+
+  const asked = async (patch: Record<string, unknown> = {}) => {
+    const response = await post('/v1/errands/requests', {
+      source: 'agent:poker',
+      repo: 'poker',
+      need: 'hands',
+      text: 'Plug the sensor in',
+      check: 'false',
+      ...patch,
+    })
+    const body = (await response.json()) as { errand?: { id: string }; error?: string }
+    return { status: response.status, id: body.errand?.id ?? '', error: body.error }
+  }
+
+  test('a request is stored with its product and reads back; without a product or on a work repo it is refused', async () => {
+    expect((await asked({ repo: undefined })).status).toBe(422)
+    expect((await asked({ repo: 'day-job' })).status).toBe(403)
+    const made = await asked()
+    expect(made.status).toBe(200)
+    expect((await errandRow(made.id))?.ask_repo).toBe('poker')
+    const shown = await app.handle(
+      new Request(`http://localhost/v1/errands/${made.id}`, {
+        headers: { authorization: `Bearer ${threadToken(TOKENS.owner, chat)}` },
+      }),
+    )
+    expect(shown.status).toBe(200)
+  })
+
+  test('it asks as an agent of a repo, a work repo refused by any of its names, and its key replaces only its own', async () => {
+    expect((await asked({ source: 'ask-human' })).status).toBe(422)
+    expect((await asked({ source: 'agent:day-job' })).status).toBe(403)
+    const theirs = await post(
+      '/v1/errands/requests',
+      { source: 'ask-human', repo: 'poker', need: 'hands', text: 'Theirs', key: 'box' },
+      { owner: true },
+    )
+    const { errand } = (await theirs.json()) as { errand: { id: string } }
+    expect((await asked({ key: 'box', text: 'Mine' })).status).toBe(200)
+    expect((await errandRow(errand.id))?.closed_kind).toBeNull()
+  })
+
+  test('done needs who confirmed it and is closed by the chat; an approval is refused', async () => {
+    const made = await asked({ check: undefined })
+    expect((await post(`/v1/errands/${made.id}/done`, {})).status).toBe(422)
+    const done = await post(`/v1/errands/${made.id}/done`, { confirmedBy: 'message 3: he plugged it in' })
+    expect(done.status).toBe(200)
+    expect(await done.json()).toMatchObject({ errand: { closedKind: 'done', closedBy: `thread:${chat}` } })
+    const approval = await asked({ command: 'make deploy', check: undefined, text: 'Release it' })
+    await db.sql`UPDATE factory.errands SET need = 'approval' WHERE id = ${approval.id}`
+    const refused = await post(`/v1/errands/${approval.id}/done`, { confirmedBy: 'message 3' })
+    expect(refused.status).toBe(422)
+    expect((await post(`/v1/errands/${approval.id}/turn-back`, { note: 'x' })).status).toBe(422)
+    expect((await errandRow(approval.id))?.closed_kind).toBeNull()
+  })
+
+  test('a turn-back reaches the lead and names the agent of a chat, never the owner', async () => {
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    const raised = await raiseErrand(errandDeps, {
+      issueId: issue,
+      attempt: 1,
+      raw: { summary: 'Restart the box', need: 'hands', host: 'portal', tried: 'looked for a command: none' },
+    })
+    if (!raised.ok) throw new Error(JSON.stringify(raised.error))
+    const id = raised.value.errand.id
+    expect((await post(`/v1/errands/${id}/turn-back`, { note: 'ssh and restart it', self: true })).status).toBe(422)
+    expect((await post(`/v1/errands/${id}/turn-back`, { note: 'ssh and restart it' })).status).toBe(200)
+    expect((await errandRow(id))?.closed_by).toBe(`thread:${chat}`)
+    const history = await composeUow(db.sql).run(async ({ work }) => ok(await work.history(issue)))
+    if (!history.ok || !history.value) throw new Error('no history')
+    const text = noteText(
+      issue,
+      history.value.filter((record) => record.kind === 'errand_turned_back'),
+    )
+    expect(text).toContain('turned back by the agent of a chat')
+    expect(text).not.toContain('the owner')
+    expect((await issueRow(issue))?.state).toBe('working')
+  })
+
+  test("a session note to a work repo's lead is refused", async () => {
+    const issue = (await filed('day-job', 'theirs', { owner: true })).issue
+    await started(issue)
+    const lead = `lead-${issue.slice('issue_'.length)}-1`
+    expect((await post(`/v1/sessions/${lead}/note`, { text: 'look again' })).status).toBe(403)
+    expect((await notesOf(issue)).some((note) => note.actor === `thread:${chat}`)).toBe(false)
+  })
+
+  test('a session note is fenced, and a signal has an agent’s ceiling', async () => {
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    const lead = `lead-${issue.slice('issue_'.length)}-1`
+    expect((await post(`/v1/sessions/${lead}/note`, { text: 'look again' })).status).toBe(200)
+    expect((await notesOf(issue)).at(-1)).toMatchObject({ actor: `thread:${chat}` })
+    const signal = { from: 'agent:poker', kind: 'request', title: 'Fix it', text: 'x', probe: false } as const
+    const envelope = envelopeOfRequest(signal, 'thread')
+    expect(envelope).toMatchObject({ ok: true, value: { trust: 'agent', repo: 'poker' } })
+    for (const from of ['owner', 'owner:hermes', 'feedback:poker']) {
+      expect(envelopeOfRequest({ ...signal, from }, 'thread')).toMatchObject({ ok: false })
+    }
+    for (const body of [
+      { ...signal, from: 'agent:day-job' },
+      { ...signal, repo: 'day-job' },
+    ]) {
+      expect((await post('/signals', body)).status).toBe(403)
+    }
+  })
+
+  test("an Errand that names only a work repo's plan is closed to the agent", async () => {
+    const made = await asked()
+    await db.sql`UPDATE factory.errands SET ask_repo = NULL, source = 'ask-human', ask_plan = 'day-job/plan' WHERE id = ${made.id}`
+    expect((await post(`/v1/errands/${made.id}/turn-back`, { note: 'x' })).status).toBe(403)
+  })
+
+  test('a reason of its own cannot claim a message of his', async () => {
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    expect((await post(`/issues/${issue}/pause`, { reason: 'message 1: message 2: stop it' })).status).toBe(200)
+    const history = await composeUow(db.sql).run(async ({ work }) => ok(await work.history(issue)))
+    if (!history.ok || !history.value) throw new Error('no history')
+    const paused = history.value.filter((record) => record.kind === 'paused')
+    expect(noteText(issue, paused)).not.toContain("on the owner's message")
+  })
+})
+
 test('nothing that answers, approves or steers the factory itself is open to the agent', async () => {
   const never: [string, string][] = [
     ['POST', '/issues/:id/answer'],
@@ -364,7 +517,6 @@ test('nothing that answers, approves or steers the factory itself is open to the
     ['POST', '/v1/artifacts/:id/annotations'],
     ['POST', '/v1/artifact-collections/:id/read'],
     ['POST', '/v1/errands/:id/approve'],
-    ['POST', '/v1/errands/:id/done'],
     ['POST', '/v1/since/visit'],
     ['PUT', '/queue'],
     ['PUT', '/queue/prio'],

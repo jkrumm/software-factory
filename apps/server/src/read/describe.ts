@@ -1,4 +1,5 @@
 import { REASON_COUNT_WORDS, reasonOf, type WaitKind } from '@software-factory/contract'
+import { isThreadActor, ORDERED_PAUSE } from '../kernel/events.ts'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
 
@@ -37,7 +38,7 @@ const VERDICT_WORDS: Record<string, string> = {
  * One `issue_events` row in plain words: a short sentence, the lead's own words quoted where it said them, and no id in the
  * prose (ids live in the fields beside it). A kind this does not know reads as the kind in words, so a new event is never blank.
  */
-export function describeEvent(kind: string, payload: unknown): string {
+export function describeEvent(kind: string, payload: unknown, actor?: string): string {
   switch (kind) {
     case 'filed':
       return 'Filed.'
@@ -86,8 +87,15 @@ export function describeEvent(kind: string, payload: unknown): string {
     }
     case 'errand_turned_back':
       return `An errand was turned back: ${cut(plainText(field(payload, 'note') ?? ''))}`
-    case 'paused':
-      return after('Paused by the owner', field(payload, 'reason'))
+    case 'paused': {
+      const reason = field(payload, 'reason')
+      if (!isThreadActor(actor ?? '')) return after('Paused by the owner', reason)
+      const message = reason ? ORDERED_PAUSE.exec(reason)?.[1] : undefined
+      const who = message
+        ? `Paused by the agent of a chat on the owner's message ${message}`
+        : 'Paused by the agent of a chat'
+      return after(who, message ? (reason?.replace(ORDERED_PAUSE, '') ?? null) : reason)
+    }
     case 'deferred': {
       const review = field(payload, 'review')
       const why = field(payload, 'reason')
@@ -228,5 +236,5 @@ const WAIT_SENTENCE: Record<WaitKind, string> = {
   review: 'on the owner to review.',
   errand: "on the owner's hands.",
   external: "on someone else's review of its pull request.",
-  paused: 'you paused it; it resumes on your word, or at the time you gave.',
+  paused: 'paused; it resumes when it is woken, or at the time given.',
 }

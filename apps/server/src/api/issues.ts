@@ -50,7 +50,7 @@ import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type ArtifactId, type CollectionId, commentsAnswer } from '../domains/checkpoints/artifact.ts'
 import type { CollectionRecord, CollectionStats } from '../domains/checkpoints/ports.ts'
 import type { Cascade, SupersedeRefused } from '../app/planning-chain.ts'
-import { callerOf, collabActorOf, delegateActorOf, memberOf, ownerActorOf, teamActorOf, threadOf } from './auth.ts'
+import { callerOf, collabActorOf, delegateActorOf, memberOf, ownerActorOf, threadOf } from './auth.ts'
 import { threadCallOf } from './thread-gate.ts'
 import { failureOf as planningFailure } from './planning.ts'
 import { callerFilerOf } from './filer.ts'
@@ -156,10 +156,11 @@ export interface IssueApi {
   sessionNote(input: {
     session: string
     text: string
-    actor: OwnerActor | MemberActor | 'factory'
+    actor: OwnerActor | MemberActor | ThreadActor | 'factory'
     call?: string | undefined
     via?: 'orchestrator' | undefined
     filer?: Filer | undefined
+    his?: HisMessage | null | undefined
   }): Promise<Result<NoteOutcome, SessionNoteError | PortError>>
 }
 
@@ -779,10 +780,11 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const sent = await api.sessionNote({
           session: params.session,
           text: body.text,
-          actor: callerOf(request) === 'agent' ? 'factory' : teamActorOf(request),
+          actor: callerOf(request) === 'agent' ? 'factory' : collabActorOf(request),
           call: body.call ?? body.id,
           via: body.via,
           filer: callerFilerOf(request),
+          his: threadCallOf(request)?.his,
         })
         if (!sent.ok && sent.error.kind === 'no_session') {
           return Response.json(failure(`no session ${params.session}`, 'not_found'), { status: 404 })

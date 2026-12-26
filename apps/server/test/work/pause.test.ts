@@ -165,3 +165,26 @@ test('the lead is told of a pause when it runs, and not again in the note that e
   const late = record('paused', { reason: 'a later hold' }, 8)
   expect(noteText(id, [woken, late])).toContain('a later hold')
 })
+
+test('a pause reads by who made it: the owner, a chat’s agent on its own, or one on his message', () => {
+  const paused = (actor: string, reason: string) => ({ kind: 'paused', payload: { reason }, actor, at: T0, version: 5 })
+  expect(noteText(id, [paused('owner', 'hold')])).toContain('the owner paused this Issue: "hold"')
+  const own = noteText(id, [paused('thread:3', 'let me check')])
+  expect(own).toContain('the agent of a chat paused this Issue: "let me check"')
+  expect(own).not.toContain('the owner paused')
+  const ordered = noteText(id, [paused('thread:3', 'message 7: stop')])
+  expect(ordered).toContain('the agent of a chat paused this Issue on the owner\'s message 7: "stop"')
+  expect(ordered).toContain('only a later word of the owner')
+  const woken = { kind: 'woken', payload: { since: 5, detail: 'go' }, actor: 'owner', at: T0, version: 6 }
+  expect(noteText(id, [paused('thread:3', 'message 7: stop'), woken])).toContain(
+    "the agent of a chat had paused this Issue on the owner's message 7",
+  )
+  const byAgent = step(running(), e('paused', { reason: 'let me check' }, 'thread:3'), T0)
+  const refused = apply(byAgent, e('shipped', { attempt: 1 }, 'lead'), { now: T0 })
+  expect(refused.result === 'refused' && refused.detail).toContain('the agent of a chat paused it')
+  const onHisWord = step(running(), e('paused', { reason: 'message 7: stop' }, 'thread:3'), T0)
+  const wake = apply(onHisWord, e('woken', { since: onHisWord.wait?.since ?? 1, detail: 'go' }, 'thread:3'), {
+    now: T0,
+  })
+  expect(wake.result === 'refused' && wake.detail).toContain('only a later word of the owner ends it')
+})

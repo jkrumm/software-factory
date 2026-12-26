@@ -377,7 +377,7 @@ const WAIT_WORDS: Record<string, string> = {
   decision: 'an open Decision',
   review: 'an artifact under review',
   errand: 'an open Errand',
-  paused: 'paused by the owner',
+  paused: 'paused',
   blocked: 'stalled: its lead reported it blocked',
   unreported: 'stalled: its lead stopped without a report',
   lead_gone: 'stalled: its lead is gone',

@@ -1,5 +1,5 @@
 import type { IssueOutcome, IssueState } from '@software-factory/contract'
-import { type Actor, isThreadActor } from '../../kernel/events.ts'
+import { type Actor, isThreadActor, ORDERED_PAUSE } from '../../kernel/events.ts'
 import { type Effect, finalize, finalizeClosed, noteLead, startLead, startWatch } from './effects.ts'
 import type { EventKind, IssueEvent } from './events.ts'
 import {
@@ -89,6 +89,12 @@ const VERB_WORDS: Partial<Record<EventKind, string>> = {
   stalled: 'block',
 }
 
+/** Whose word ends a pause, the time aside: an agent ends its own, never one it set on the owner's message. */
+function endedBy(wait: Wait & { reason: 'paused' }): string {
+  if (wait.by === undefined) return "the owner's word"
+  return ORDERED_PAUSE.test(wait.detail) ? 'a later word of the owner' : "the owner's word or that agent's own"
+}
+
 /**
  * What a refused lead verb says about the wait that refuses it: what the Issue waits for, how that ends, and the verb
  * that does what the lead wanted. A lead that raised an Errand and shipped in the same turn is the case this exists for.
@@ -120,7 +126,7 @@ function waitHint(issue: Issue, event: { kind: EventKind; payload?: unknown }): 
     case 'external':
       return `it waits on the review of ${wait.holds.id} (${ends}), so \`${verb}\` is not taken now: end the turn; the poll wakes it with what the reviewer did, ${later}`
     case 'paused':
-      return `the owner paused it (${wait.detail}), so \`${verb}\` is not taken now: end the turn and do not report a block; the owner's word or its time ends the pause, and you hear then, ${later}`
+      return `${wait.by ? 'the agent of a chat' : 'the owner'} paused it (${wait.detail}), so \`${verb}\` is not taken now: end the turn and do not report a block; ${endedBy(wait)} or its time ends the pause, and you hear then, ${later}`
     default:
       return `it waits (${wait.reason}: ${ends}); \`${verb}\` is taken only from a timed wait or while working: a stall is the steward's to end, so end the turn`
   }
@@ -394,9 +400,6 @@ const deferWatching = (ctx: Ctx<'deferred'>): Cell => {
   return { ...deferred, wait: { ...deferred.wait, watching: true } }
 }
 
-/** The reason a chat's agent gives a pause the owner ordered in a message: the server begins it so. */
-const ORDERED_PAUSE = /^message [1-9][0-9]*: /
-
 /** Whether a chat's agent set this pause on its own: it may end that one, and no other without a later message of the owner. */
 const ownPause = (wait: Wait & { reason: 'paused' }, actor: Actor): boolean =>
   wait.by === actor && !ORDERED_PAUSE.test(wait.detail)
@@ -642,7 +645,9 @@ function endsPause(ctx: Ctx<'woken'>, wait: Wait & { reason: 'paused' }): Cell {
   }
   const until = wait.until === undefined ? '' : ` or at ${wait.until}`
   return refuse(
-    `the owner paused it: only his word${until} ends it, not a wake from the ${actor}; ${answerOf(wait)} is his`,
+    wait.by
+      ? `the agent of a chat paused it: only ${endedBy(wait)}${until} ends it, not a wake from the ${actor}`
+      : `the owner paused it: only his word${until} ends it, not a wake from the ${actor}; ${answerOf(wait)} is his`,
   )
 }
 
