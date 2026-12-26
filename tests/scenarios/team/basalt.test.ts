@@ -92,6 +92,7 @@ test('a waiver commit wakes one shift with one explorer, its tab is closed after
     library: async () => ok({ tag: 'v3.13.0', commitsPast: 0, fragments: 0 }),
     release: async () => ok({ areas: [], notes: '' }),
     profiles: async () => ok([]),
+    asked: async () => ok({ tag: 'v3.13.0', asked: [] }),
   }
   // every consumer is on the newest version: no bump is filed, so the filing path is never entered
   const filing = {} as BasaltDriftWiring['filing']

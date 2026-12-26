@@ -99,10 +99,12 @@ function lab(): Lab {
         profiles: async () => ok([]),
       },
       filed: async () => ok([]),
+      uiBumped: async () => ok({}),
       file: async (input) => ok({ issue: `issue_${input.repo}`, filed: true, open: true }),
       amend: async () => ok(undefined),
       record: async () => ok(undefined),
     },
+    fileRelease: async () => ok({ issue: 'issue_release', filed: true }),
     record: async (run) => {
       stored.push(run)
       return ok(undefined)
@@ -118,6 +120,7 @@ function lab(): Lab {
         state.opened.push(repo)
         return ok(libraries[library] ?? { tag: null, commitsPast: 0, fragments: 0 })
       },
+      asked: async () => ok({ tag: 'v3.13.0', asked: [] }),
     },
   }
   return state
@@ -161,16 +164,15 @@ describe('the drift hash', () => {
     expect(l.stored).toHaveLength(1)
   })
 
-  test('a new release changes the hash and wakes the Maintainer with the release', async () => {
+  test('a new npm version changes the hash and wakes nobody', async () => {
     const l = lab()
     await pass(l)
     l.npm['basalt-ui'] = '3.14.0'
     const next = await pass(l)
     expect(next).toMatchObject({ changed: true, first: false })
     expect(l.stored).toHaveLength(2)
-    expect(l.stored[1]?.diff.reasons).toEqual([
-      { kind: 'library_release', subject: 'basalt-ui', line: 'basalt-ui 3.13.0 -> 3.14.0 on npm' },
-    ])
+    expect(l.stored[1]?.diff.changes.map((c) => c.at)).toContain('npm/basalt-ui')
+    expect(l.stored[1]?.diff.reasons).toEqual([])
   })
 
   test('a changed pin changes the hash and says which consumer moved to which version', async () => {
@@ -385,7 +387,7 @@ describe('a run while the Maintainer is parked', () => {
       kind: 'day_parked',
       payload: { day: dayOf(AT), spent: 6, allowance: 5, until: until.toISOString() },
     })
-    l.npm['basalt-ui'] = '3.14.0'
+    l.consumers.argo = { ...(l.consumers.argo as ConsumerRead), basaltHead: 'd'.repeat(40) }
     await pass(l)
     const wakes = teamWakes({ uow: wiring.uow, clock: l.clock, wakesPerDay: 12 })
     expect(await wakes.next(MAINTAINER)).toEqual(ok(null))
@@ -393,7 +395,9 @@ describe('a run while the Maintainer is parked', () => {
     l.clock.advance(until.getTime() - l.clock.now().getTime())
     expect((await pass(l)).changed).toBe(false)
     const next = await wakes.open(MAINTAINER)
-    expect(next.ok && next.value?.wakes.map((wake) => wake.reason)).toEqual(['basalt-ui 3.13.0 -> 3.14.0 on npm'])
+    expect(next.ok && next.value?.wakes.map((wake) => wake.reason)).toEqual([
+      'argo changed its basalt paths (aaaaaaa -> ddddddd)',
+    ])
   })
 })
 

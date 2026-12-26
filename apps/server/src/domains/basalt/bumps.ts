@@ -359,7 +359,7 @@ export function bumpSheet(
   return {
     title: `Bump ${behind.steps.map((s) => s.library).join(', ')}`,
     facts: {
-      why: `${behind.project} is behind npm's newest release: ${moves}. The factory's drift job files one bump a day per consumer.`,
+      why: `${behind.project} is behind npm's newest release: ${moves}. The factory's drift job files one bump a day per consumer, with basalt-ui in it at most once a week.`,
       what: `Every package.json of ${behind.project} that pins ${behind.steps.map((s) => `${s.library} on ${s.to.split('.')[0]}.x`).join(' or ')}, and its lockfile.`,
       change: [
         `Pin exactly: ${moves}.`,
@@ -373,7 +373,7 @@ export function bumpSheet(
         .join('\n\n'),
       acceptance: `Pins updated (${moves}); the rows are applied, or waived with an \`upstream:<id>\` mark; \`make check\` passes.`,
       decided:
-        'One bump per consumer per day, to the newest release within the pinned major, on Haiku high (the owner, 2026-12-06).',
+        'One bump per consumer per day, basalt-ui at most once in 7 days (the owner, 2026-12-25), to the newest release within the pinned major, on Haiku high.',
       not: 'A major port: a pin on an older major stays as it is. A workaround for a library gap: file it on the library.',
     },
   }

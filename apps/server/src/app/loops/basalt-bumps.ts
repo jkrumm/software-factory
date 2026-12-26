@@ -21,6 +21,8 @@ export interface BumpDeps {
   sources: BumpSources
   /** every Issue the finder filed, with the targets it carries as its keys; `outcome` null while it is open */
   filed(): Promise<Result<FinderIssue[], PortError>>
+  /** by consumer, when a basalt-ui target was last recorded on one of its bumps */
+  uiBumped(): Promise<Result<Record<string, Date>, PortError>>
   /** `filed` false: the key was filed before; `open` is then whether that Issue still takes work */
   file(
     input: BumpSheet & { repo: string; key: string },
@@ -45,16 +47,19 @@ const NO_BUMPS: BumpPass = { filed: [], amended: [], held: [], majors: 0, proble
 /** The request key of the loop's filing for a consumer on a day. */
 const filingKey = (project: string, day: string): string => `${BUMP_FINDER}:${project}:${day}`
 
+/** basalt-ui goes into a consumer's bump at most once in this long (the owner, 25 December 2026). */
+const UI_GAP_MS = 7 * 24 * 3_600_000
+
 /** A bump Issue by its title, whoever filed it. */
 const BUMP_TITLE = /^bump basalt/i
 
 const why = (what: string, error: PortError): string => `${what}: ${error.kind}: ${error.detail}`.slice(0, 300)
 
 /**
- * One bump Issue per consumer at most a day, to the newest release within its major. An open one of the finder is amended to
- * a newer target and never doubled, but one that waits for the owner holds nothing: a fresh one carries the newest. A target
- * an Issue of the finder carried once is not asked again, however it closed. One consumer's failure is a problem of the
- * pass, and the next day asks again.
+ * One bump Issue per consumer at most a day, to the newest release within its major; basalt-ui at most once a week. An
+ * open one of the finder is amended to a newer target and never doubled, but one that waits for the owner holds nothing:
+ * a fresh one carries the newest (of basalt-ui, once the week is over). A target an Issue of the finder carried once is
+ * not asked again, however it closed. One consumer's failure is a problem of the pass, and the next day asks again.
  */
 export async function basaltBumpPass(
   deps: BumpDeps,
@@ -72,6 +77,8 @@ export async function basaltBumpPass(
   if (behindAll.length === 0) return pass
   const ledger = await deps.filed()
   if (!ledger.ok) return { ...pass, problems: [why('bump ledger', ledger.error)] }
+  const uiBumped = await deps.uiBumped()
+  if (!uiBumped.ok) return { ...pass, problems: [why('basalt-ui bump ledger', uiBumped.error)] }
   const day = dayOf(deps.clock.now())
   const repoOf = new Map(input.projects.map((p) => [p.name, p.repo]))
   const paused = new Set(input.projects.filter((p) => p.paused).map((p) => p.name))
@@ -108,10 +115,21 @@ export async function basaltBumpPass(
     if (open && input.open.find((i) => i.id === open)?.state === 'watching') continue
     // only what no Issue carried before, and what the open one stands for already
     const own = new Set(mineOpen?.keys)
+    // by the local day, so a pass a few seconds earlier than the filing's does not add a day. An open Issue that
+    // already carries basalt-ui is brought up to date: that is the same bump
+    const gapFrom = dayOf(new Date(deps.clock.now().getTime() - UI_GAP_MS))
+    const carriesUi = (keys: readonly string[]) => keys.some((k) => k.startsWith(bumpKey('basalt-ui', '')))
+    const lastUi = uiBumped.value[project]
+    const uiHeld = !carriesUi([...own]) && lastUi !== undefined && dayOf(lastUi) > gapFrom
     behind = {
       project,
-      steps: behind.steps.filter((s) => !asked.has(bumpKey(s.library, s.to)) || own.has(bumpKey(s.library, s.to))),
+      steps: behind.steps.filter(
+        (s) =>
+          !(uiHeld && s.library === 'basalt-ui') &&
+          (!asked.has(bumpKey(s.library, s.to)) || own.has(bumpKey(s.library, s.to))),
+      ),
     }
+    if (behind.steps.length === 0) continue
     const keys = behind.steps.map((s) => bumpKey(s.library, s.to))
 
     const notes = new Map<Library, ReleaseNotes>()
