@@ -21,6 +21,7 @@ const AttemptRow = z.object({
   attempt: z.number().int(),
   branch: z.string(),
   account: z.string().nullable(),
+  moved_from: z.string().nullable(),
   repo_path: z.string().nullable(),
   worktree_path: z.string().nullable(),
   base_sha: z.string().nullable(),
@@ -50,6 +51,7 @@ const attemptOf = (raw: unknown): LeadAttempt => {
     attempt: row.attempt,
     branch: row.branch,
     account: row.account,
+    movedFrom: row.moved_from,
     repoPath: row.repo_path,
     worktreePath: row.worktree_path,
     baseSha: row.base_sha,
@@ -240,15 +242,15 @@ export function postgresLeadStore(tx: SQL): LeadStore {
         WHERE issue_id = ${issue} AND attempt = ${attempt} AND dormant_at IS NULL`
     },
 
-    async saveAccount(issue, attempt, account) {
+    async saveAccount(issue, attempt, account, movedFrom) {
       await tx`
-        UPDATE factory.lead_attempts SET account = ${account}
+        UPDATE factory.lead_attempts SET account = ${account}, moved_from = ${movedFrom}
         WHERE issue_id = ${issue} AND attempt = ${attempt}`
     },
 
     async markRevived(issue, attempt, terminal) {
       await tx`
-        UPDATE factory.lead_attempts SET dormant_at = NULL, revive_tries = 0
+        UPDATE factory.lead_attempts SET dormant_at = NULL, revive_tries = 0, moved_from = NULL
         WHERE issue_id = ${issue} AND attempt = ${attempt}`
       // The session runs in a new terminal: what the API serves as the lead's address must be that one.
       if (terminal) {
@@ -303,6 +305,9 @@ export function postgresLeadStore(tx: SQL): LeadStore {
     },
 
     async markAgentFound(issue, attempt, at) {
+      await tx`
+        UPDATE factory.lead_attempts SET moved_from = NULL
+        WHERE issue_id = ${issue} AND attempt = ${attempt}`
       await tx`
         UPDATE factory.lead_losses SET closed_at = ${at}
         WHERE issue_id = ${issue} AND attempt = ${attempt} AND closed_at IS NULL`

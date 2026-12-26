@@ -513,6 +513,8 @@ export interface LeadAttempt {
   attempt: number
   branch: string
   account: string | null
+  /** the account a start that is not yet known to run left; null: none */
+  movedFrom: string | null
   repoPath: string | null
   worktreePath: string | null
   baseSha: string | null
@@ -664,8 +666,8 @@ export interface LeadStore {
   orphaned(): Promise<LeadAttempt[]>
   /** the lead is dormant (marking twice keeps the first time) */
   markDormant(issue: IssueId, attempt: number, at: Date): Promise<void>
-  /** the account the attempt's session is started on, and nothing else */
-  saveAccount(issue: IssueId, attempt: number, account: string): Promise<void>
+  /** the account the attempt's session is started on and the one it moved from (`LeadAttempt.movedFrom`), and nothing else */
+  saveAccount(issue: IssueId, attempt: number, account: string, movedFrom: string | null): Promise<void>
   /** the dormant lead runs again: the mark and the failed resumes are cleared */
   markRevived(
     issue: IssueId,

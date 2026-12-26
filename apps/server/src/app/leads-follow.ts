@@ -201,9 +201,13 @@ async function reviveShell(deps: LeadDeps, input: Shell): Promise<void> {
   if (session && !(await deps.seats.moveSpent(id)).ok) return
   const seat = await deps.seats.seat(id)
   if (!seat.ok) return
-  const movedTo = seat.value.account !== 'default' && seat.value.account !== row.account ? seat.value.account : null
+  const known = seat.value.account !== 'default'
+  const movedTo = known && seat.value.account !== row.account ? seat.value.account : null
   const restarted = `Factory, Issue ${issueNumber(row.issueId)}: ${HOST_RESTARTED}`
-  const told = movedTo ? await tellMoved(deps, row.account, movedTo, restarted) : ok(restarted)
+  // A start that failed stored the account already: what moved it still has to be said.
+  const from = row.movedFrom ?? row.account
+  const told =
+    known && seat.value.account !== from ? await tellMoved(deps, from, seat.value.account, restarted) : ok(restarted)
   if (!told.ok) return
   // A failure is counted by the start itself: the third one, or one a retry cannot fix, takes the lost path.
   await reviveAndTell(deps, {
@@ -217,6 +221,7 @@ async function reviveShell(deps: LeadDeps, input: Shell): Promise<void> {
       worktree: row.worktreePath,
       repoPath: row.repoPath,
       account: row.account,
+      movedFrom: row.movedFrom,
       issue,
     },
     ...(movedTo ? { account: movedTo } : {}),

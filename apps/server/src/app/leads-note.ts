@@ -20,6 +20,8 @@ export interface Dormant {
   worktree: string | null
   repoPath: string | null
   account: string | null
+  /** the account an earlier start that failed left (`LeadAttempt.movedFrom`) */
+  movedFrom: string | null
   issue: Issue
 }
 
@@ -195,7 +197,12 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       ? seat.value.account
       : null
   const moves = Boolean(movedTo && (live || dormant))
-  const told = movedTo ? await tellMoved(deps, resume.account, movedTo, delivery.text) : ok(delivery.text)
+  // A start that failed stored the account already: what moved it still has to be said to the session that starts now.
+  const leftAccount = resume.movedFrom ?? (movedTo ? resume.account : null)
+  const told =
+    movedTo || (leftAccount && !live)
+      ? await tellMoved(deps, leftAccount, movedTo ?? seat.value.account, delivery.text)
+      : ok(delivery.text)
   if (!told.ok) return told
   const text = told.value
   // A note typed to a waiting Issue that starts the session again makes a lead at work in a wait that
@@ -344,6 +351,7 @@ type AttemptRow = {
   worktreePath: string | null
   repoPath: string | null
   account: string | null
+  movedFrom: string | null
 }
 
 const resumeOf = (row: AttemptRow, issue: Issue, session: string | null): Dormant => ({
@@ -352,6 +360,7 @@ const resumeOf = (row: AttemptRow, issue: Issue, session: string | null): Dorman
   worktree: row.worktreePath,
   repoPath: row.repoPath,
   account: row.account,
+  movedFrom: row.movedFrom,
   issue,
 })
 
@@ -404,12 +413,17 @@ export async function reviveAndTell(
     path: dormant.worktree,
   })
   const prompt = tree.ok && tree.value.restored ? `${WORKTREE_RESTORED}\n\n${text}` : text
-  // A start that answers an error can still bring the session up: the account it runs on is on the row before the call, and
-  // a moved lead's note keeps the sentence that says so, since the retry sees no move.
-  if (tree.ok && deliveryKey) {
+  // A start that answers an error can still bring the session up: the account it runs on is on the row before the call. A
+  // retry sees no move, so the row keeps the account it left, and a moved lead's note keeps the sentence that says so.
+  if (tree.ok && (deliveryKey || input.account)) {
     const sent = await deps.uow.run(async ({ leads }) => {
-      if (input.account) await leads.saveAccount(issue, attempt, input.account)
-      await leads.markSent(deliveryKey, deps.clock.now(), input.account ? (input.words ?? text) : undefined)
+      if (input.account) {
+        const from = dormant.movedFrom ?? dormant.account
+        await leads.saveAccount(issue, attempt, input.account, from === input.account ? null : from)
+      }
+      if (deliveryKey) {
+        await leads.markSent(deliveryKey, deps.clock.now(), input.account ? (input.words ?? text) : undefined)
+      }
       return ok(undefined)
     })
     if (!sent.ok) return sent
@@ -439,15 +453,15 @@ export async function reviveAndTell(
   }
   if (started.value.wasRunning) {
     // The `sentAt` above was written for a start that never was: it goes, or a turn of that session would read as its proof.
-    if (deliveryKey) {
-      const unclaimed = await deps.uow.run(async ({ leads }) => {
-        // The session that was running is still on the account it had.
-        if (input.account && dormant.account) await leads.saveAccount(issue, attempt, dormant.account)
-        await leads.unclaimDelivery(deliveryKey)
-        return ok(undefined)
-      })
-      if (!unclaimed.ok) return unclaimed
-    }
+    const unclaimed = await deps.uow.run(async ({ leads }) => {
+      // The session that was running is still on the account it had.
+      if (input.account && dormant.account) {
+        await leads.saveAccount(issue, attempt, dormant.account, dormant.movedFrom)
+      }
+      if (deliveryKey) await leads.unclaimDelivery(deliveryKey)
+      return ok(undefined)
+    })
+    if (!unclaimed.ok) return unclaimed
     return err(portError('refused', 'the lead was running already: nothing was started and nothing was told'))
   }
   const at = deps.clock.now()
