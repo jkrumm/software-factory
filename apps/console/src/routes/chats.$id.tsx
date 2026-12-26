@@ -99,7 +99,10 @@ function Chat({ thread }: { thread: number }) {
             setNotRetried(null)
             retryThread(thread).then(
               () => client.invalidateQueries({ queryKey: threadKey(thread) }),
-              (error: unknown) => setNotRetried(refusalOf(error) ?? 'The server did not answer. Try again.'),
+              (error: unknown) =>
+                setNotRetried(
+                  refusalOf(error)?.replace(/^Not sent:/, 'Not tried again:') ?? 'Not tried again. Once more?',
+                ),
             )
           }}
         />

@@ -360,7 +360,7 @@ A chat belongs to one undertaking and is a thread with a number in code (`factor
 product or none, and every product it touches. What is said in it is stored message by message (`factory.thread_messages`),
 for good. A chat is on while `FACTORY_THREADS` names its home product (one without a home: names any product) and no
 product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what the Console
-listener brings it as `owner` and anything else as `host`, not the owner's word; the read token never reads the words, and the change stream carries the two numbers
+listener brings it as `owner` (only `owner` is his word) and anything else as `host`; the read token never reads the words, and the change stream carries the two numbers
 only.
 
 `GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
