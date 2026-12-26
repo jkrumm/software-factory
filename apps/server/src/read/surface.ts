@@ -48,7 +48,7 @@ export function redactSessionCard(card: ReadSessionCard): ReadSessionCard {
   }
 }
 
-export function redactIssueDetail(detail: ReadIssueDetail): ReadIssueDetail {
+export function redactIssueDetail({ facts: _facts, ...detail }: ReadIssueDetail): ReadIssueDetail {
   const sessions = detail.sessions.map(redactSessionCard)
   // A filer's folder and a plan's project may be a work repo's name, whatever repo the Issue is in: the read token never gets either.
   if (!detail.visible) return { ...detail, filer: null, plan: null, sessions }

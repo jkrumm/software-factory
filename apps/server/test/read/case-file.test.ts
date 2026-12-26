@@ -298,6 +298,8 @@ describe('the case file', () => {
 
   test("a work repo's case is built and sent, and the read surface still shows none of its words", async () => {
     const w = await world('work-repo-1', true)
+    const sheet = { body: '', facts: [{ name: 'acceptance', value: 'every request is one line' }] }
+    await record(w.subject, 'facts', { kind: 'noted', payload: { text: 'facts', sheet }, actor: 'factory' })
     const sent = await sendAll('work-repo-1', w)
     const c = caseOf(sent, 'steward')
     expect(c.issue?.text).toContain('Add request logging')
@@ -308,6 +310,9 @@ describe('the case file', () => {
     const shown = JSON.stringify(redactIssueDetail(detail as NonNullable<typeof detail>))
     for (const words of ['Add request logging', 'pino', 'the server logs nothing', 'pull request'])
       expect(shown).not.toContain(words)
+    expect(detail?.facts).toEqual(sheet.facts)
+    expect(redactIssueDetail(detail as NonNullable<typeof detail>)).not.toHaveProperty('facts')
+    expect(redactIssueDetail({ ...(detail as NonNullable<typeof detail>), visible: false })).not.toHaveProperty('facts')
   })
 
   test('a case that cannot be read leaves the request as it was: the judgment goes ahead', async () => {
