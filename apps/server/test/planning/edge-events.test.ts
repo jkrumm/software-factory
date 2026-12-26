@@ -74,8 +74,7 @@ test('the migration and every legacy edge write replay to the same edge facts as
 
     const uow = postgresUnitOfWork(sql, postgresPlanningStore)
     const add = { issue, after: removed, key: '', at }
-    const inferred = { issue, after: swept, key: '', at, inferredBy: 'triage: another file' }
-    const sweep = { issue, after: swept, kind: 'disjoint' as const, at: later, reason: 'no shared files' }
+    const inferred = { issue, after: swept, key: '', at, inferredBy: 'triage: another file', source: 'triage' as const }
     expect(
       await uow.run(async (tx) => {
         expect(await tx.addEdge(add)).toBe(true)
@@ -93,8 +92,6 @@ test('the migration and every legacy edge write replay to the same edge facts as
         expect(await tx.removeEdge({ ...add, actor: 'owner', reason: 'not a dependency' })).toBe(true)
         expect(await tx.removeEdge({ ...add, actor: 'owner' })).toBe(false)
         expect(await tx.addEdge(inferred)).toBe(true)
-        expect(await tx.logEdgeRemoval(sweep)).toBe(true)
-        expect(await tx.logEdgeRemoval(sweep)).toBe(false)
         await tx.markSatisfied([{ issue, after: other }], later)
         await tx.markSatisfied([{ issue, after: other }], at)
         return ok(null)
@@ -107,14 +104,10 @@ test('the migration and every legacy edge write replay to the same edge facts as
       ['needs', 'added', 'file:abc123', null],
       ['after', 'removed', 'verb', 'not a dependency'],
       ['after', 'added', 'triage', null],
-      ['after', 'removed', 'sweep', 'no shared files'],
       ['after', 'healed', 'queue', null],
     ])
     expect(await store.edgeEvents(other)).toEqual(events.filter((event) => event.issue === other))
     expect(await store.edgeEvents(absent)).toEqual([])
-    expect(await sql`SELECT reason FROM factory.queue_edge_removals WHERE after_issue = ${swept}`).toEqual([
-      { reason: sweep.reason },
-    ])
     expect(ordered(foldEdges(events.toReversed()))).toEqual(await projection(sql))
 
     // Simulate `unafter` on a rollback release that only knows the materialized table.

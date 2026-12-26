@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { GateOption } from '@software-factory/contract'
 import { issuePlanRows } from './issue-plan.ts'
-import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
+import { type Edge, type EdgeEvent, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
 import {
   GATE_ANSWERERS,
@@ -102,8 +102,6 @@ const PendingEdgeRow = EdgeEventRow.pick({
 const edgeKey = (edge: { issue: string; target: string; kind: string }) =>
   JSON.stringify([edge.issue, edge.target, edge.kind])
 
-const legacyEdgeSource = (inferredBy?: string): EdgeSource =>
-  inferredBy?.startsWith('triage:') ? 'triage' : inferredBy?.startsWith('queue:') ? 'queue' : 'owner'
 const PrioRow = z.object({ issue_id: z.string(), value: z.number().int() })
 const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
@@ -314,7 +312,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     },
 
     async addEdge({ issue, after, at, inferredBy, kind = 'after', days = null, source, actor, reason, rearm }) {
-      const from = source ?? legacyEdgeSource(inferredBy)
+      const from = source ?? 'owner'
       const rows: unknown[] = await tx`
         WITH added AS (
           INSERT INTO factory.planning_edges (issue_id, after_issue, kind, days, created_at, inferred_by)
@@ -382,23 +380,6 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
         INSERT INTO factory.edge_events (issue_id, target, kind, days, op, source, actor, reason, at, inferred_by)
         SELECT issue_id, after_issue, kind, days, 'removed', ${source}, ${actor}, ${reason ?? null}, ${at}, inferred_by
         FROM removed RETURNING id`
-      return rows.length === 1
-    },
-
-    async logEdgeRemoval({ issue, after, kind, reason, at }) {
-      const rows: unknown[] = await tx`
-        WITH removed AS (
-          DELETE FROM factory.planning_edges
-          WHERE issue_id = ${issue} AND after_issue = ${after} AND kind = 'after'
-            AND satisfied_at IS NULL AND inferred_by IS NOT NULL RETURNING *
-        ), archived AS (
-          INSERT INTO factory.queue_edge_removals (issue_id, after_issue, inferred_by, added_at, removed_at, kind, reason)
-          SELECT issue_id, after_issue, inferred_by, created_at, ${at}, ${kind}, ${reason} FROM removed
-          RETURNING issue_id, after_issue, inferred_by, removed_at, reason
-        )
-        INSERT INTO factory.edge_events (issue_id, target, kind, op, source, actor, reason, at, inferred_by)
-        SELECT issue_id, after_issue, 'after', 'removed', 'sweep', 'factory', reason, removed_at, inferred_by
-        FROM archived RETURNING id`
       return rows.length === 1
     },
 

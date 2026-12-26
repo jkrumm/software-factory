@@ -1,5 +1,4 @@
-// What the edges the factory added came to, and the rule that stops a kind of edge. Pure; the sweep (`domains/planning`), triage
-// and the capacity read (`read/`) share it.
+// What the edges the factory added came to, and the rule that stops a kind of edge. Pure; the capacity read (`read/`) uses it.
 
 /**
  * Paths every Issue of a repo touches without that meaning the two work on the same thing: the plan's append-only
@@ -18,12 +17,6 @@ export const OWNER_WAITS: ReadonlySet<string> = new Set(['decision', 'review', '
 
 /** The paths that say something about what an Issue works on. */
 export const meaningfulPaths = (paths: readonly string[]): string[] => paths.filter((p) => !SHARED_PATHS.includes(p))
-
-/** Whether two Issues' paths share one. */
-export const sharesPath = (a: readonly string[], b: readonly string[]): boolean => {
-  const mine = new Set(meaningfulPaths(a))
-  return meaningfulPaths(b).some((path) => mine.has(path))
-}
 
 /** What the edges of one source (`triage`, `queue`) came to over a window. */
 export interface EdgeNeed {

@@ -4,6 +4,8 @@ prio: 0
 after:
   - sw-10x-sf-one-derivation
   - sw-sf-sync-errors
+issue: 11661
+outcome: done
 facts:
   why: |-
     No code creates an inferred edge any more, and no request may carry one. Every planning pass still reads the held edges to clear them. About 250 lines.

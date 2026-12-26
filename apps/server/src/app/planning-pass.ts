@@ -8,7 +8,6 @@ import {
   type PendingEdge,
   releaseAtOf,
 } from '../domains/planning/chain.ts'
-import { sweepEdges } from '../domains/planning/edge-need.ts'
 import type { GateKind } from '../domains/planning/gates.ts'
 import { PLAN_SHIPPED_OUTCOMES } from '@software-factory/contract'
 import { type PlanRowFile, rowEdges } from '@software-factory/contract/plan-folder'
@@ -32,7 +31,6 @@ import { err, ok, portError, type PortError, type Result } from '../kernel/resul
 import { fileIn, recordIn, type WriteDeps } from './issues.ts'
 import type { DependencyWait } from '../domains/planning/ports.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
-import { removeInferredEdge } from './planning-chain.ts'
 import { laterPlansOf } from './plan-later.ts'
 import { checkGates } from './planning-gates.ts'
 import { reconcileGates, writeRowWaits } from './planning-rows.ts'
@@ -552,26 +550,8 @@ async function wakeTimers(stores: PlanningStores, deps: PlanningDeps): Promise<R
 }
 
 /**
- * Takes back the edges the factory added that no longer hold (`sweepEdges`): the two Issues' shipped files are disjoint,
- * or the blocker has waited on the owner past `OWNER_WAIT_MS`. An edge somebody stated is never read, and one stored with
- * `inferred_by` `queue: …` (the queue loop's, before it left) is swept like a triage edge. Each removal is kept with its
- * reason (`queue_edge_removals`) and noted on the Issue. Returns the errors, one per edge that failed.
- */
-async function sweepInferredEdges(deps: PlanningDeps): Promise<string[]> {
-  const held = await deps.uow.run(async ({ reads }) => ok(await reads.heldEdges()))
-  if (!held.ok) return [`edge sweep: ${held.error.detail}`]
-  const errors: string[] = []
-  for (const removal of sweepEdges(held.value, deps.clock.now())) {
-    const done = await removeInferredEdge(deps, removal)
-    if (!done.ok)
-      errors.push(`edge sweep: ${removal.issue} -> ${removal.after}: ${JSON.stringify(done.error)}`.slice(0, 300))
-  }
-  return errors
-}
-
-/**
  * The planning part of a tick: read the projects, end the pause of a plan that is later now, file the plan rows whose `after` rows have closed, mark the chain's
- * satisfied edges, read the gates that hold Issues (`checkGates`), take back the factory's edges that no longer hold, tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
+ * satisfied edges, read the gates that hold Issues (`checkGates`), tell a lead of a row whose facts changed and wake the leads that waited on them or on a time. Every step is replay-safe, so a pass run twice does nothing
  * twice. A row held by `after_needs: shipped` stays `waiting` with its `held:` reason until a person or a planning session settles it. A failing step is an entry in `errors`; the others still go.
  */
 export async function planningPass(
@@ -634,7 +614,6 @@ export async function planningPass(
     return ok({ satisfied: satisfied.value, woken: [...dependents.value, ...timers.value] })
   })
   throwIfStopping()
-  errors.push(...(await sweepInferredEdges(deps)))
   if (!chain.ok) {
     errors.push(`chain: ${chain.error.detail}`)
     return ok({ sync: synced.ok ? synced.value : null, filed, satisfied: 0, woken: [], gatesPassed, errors })
