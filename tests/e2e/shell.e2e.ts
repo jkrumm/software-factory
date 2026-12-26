@@ -4,7 +4,7 @@ import { askHands, yoursCount } from './seed.ts'
 
 const PLACES = [
   { label: 'Factory', path: '/', key: 'O' },
-  { label: 'Reading', path: '/reading', key: 'A' },
+  { label: 'Documents', path: '/library', key: 'L' },
   { label: 'Yours', path: '/yours', key: 'Y' },
   { label: 'Work', path: '/work', key: 'C' },
   { label: 'Pulse', path: '/pulse', key: 'P' },
@@ -41,7 +41,7 @@ test('every address a screen had before leads to the place that took it', async 
   }
 })
 
-test('the six places open from the rail, and from G then O, A, Y, C, P and F', async ({ page }) => {
+test('the six places open from the rail, and from G then O, L, Y, C, P and F', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of PLACES) {
     await nav(page)

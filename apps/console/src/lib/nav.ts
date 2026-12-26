@@ -15,7 +15,7 @@ import { SCREENS, type ScreenTarget } from './screens.ts'
 
 const ICON = {
   '/': FactoryIcon,
-  '/reading': FileTextIcon,
+  '/library': FileTextIcon,
   '/yours': LightningIcon,
   '/work': GraphIcon,
   '/pulse': SquaresFourIcon,
@@ -35,7 +35,7 @@ const label = (to: ScreenTarget): string => {
 
 /**
  * The places in two sections with no heading of their own, so the rail sets Work off from the three the owner reads and
- * answers (Factory, Reading, Yours) by the gap between sections; the two pages the Overview replaces stand last under
+ * answers (Factory, Documents, Yours) by the gap between sections; the two pages the Overview replaces stand last under
  * "Before". The phone's section bar takes the four places (`mobile: 'slot'`) with Pulse and Figures under More.
  * A project's page is reached from the Figures page's Projects section, the roadmap and the palette. The ids are the keys
  * of the shell's badges.
@@ -56,14 +56,14 @@ export const NAV = defineNav({
           activeWhen: ({ pathname }: { pathname: string }) => ROOMS.some((room) => room.to === pathname),
         },
         {
-          id: 'reading',
-          label: label('/reading'),
-          icon: ICON['/reading'],
+          id: 'library',
+          label: label('/library'),
+          icon: ICON['/library'],
           mobile: 'slot',
-          link: linkOptions({ to: '/reading' }),
-          // a document and a collection open inside Reading, at their own addresses
+          link: linkOptions({ to: '/library' }),
+          // a document, a collection and the list of them all are documents too, at their own addresses
           activeWhen: ({ pathname }: { pathname: string }) =>
-            pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
+            pathname.startsWith('/library') || pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
         },
         {
           id: 'yours',

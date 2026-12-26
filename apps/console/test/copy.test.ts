@@ -31,7 +31,7 @@ test('the voice guide bans fail, whole words only', () => {
 
 test('two words for one glossary term fail: the screen word is the glossary one', () => {
   expect(rules(`<p>Name the repository it belongs to.</p>`)).toEqual(['drift:repository'])
-  expect(rules(`<p>This document has no headings.</p>`)).toEqual(['drift:document'])
+  expect(rules(`<p>This task has no headings.</p>`)).toEqual(['drift:task'])
   expect(rules(`<p>Loading the item</p>`)).toEqual(['drift:item'])
   expect(rules(`<p>Name the repo it belongs to.</p>`)).toEqual([])
 })

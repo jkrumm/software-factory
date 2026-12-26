@@ -1,5 +1,5 @@
 import { EyeIcon, PushPinIcon, PushPinSlashIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import type { Phase } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
 import { Badge } from 'basalt-ui/ui/badge'
@@ -33,8 +33,14 @@ const kindSub = (row: TableRow): string =>
     .filter(Boolean)
     .join(' · ')
 
+/** Where a document opened by its title came from, so the page's Back returns there. */
+const cameFrom = (previous: { fromLibrary?: boolean | undefined }) =>
+  previous.fromLibrary ? { fromLibrary: true } : { fromList: true }
+
 /** The dot, the title and its link: bold while the owner has not read what is new in it. */
 function TitleCell({ row }: { row: TableRow }) {
+  // beside an open document a title changes it in place, as a click on the row does: Back keeps leading out
+  const beside = useLocation({ select: (location) => location.pathname.startsWith('/artifacts/') })
   // oxlint-disable-next-line basalt/app-spacing -- the title link grows to the 24 px hit floor by padding, the negative margin keeps the row's height; no basalt-ui gap
   const className = cn(LINK, '-my-0.5 min-w-0 truncate py-0.5', row.unread ? 'font-semibold' : 'font-normal')
   const words = (
@@ -55,11 +61,25 @@ function TitleCell({ row }: { row: TableRow }) {
         )}
       />
       {row.kind === 'artifact' ? (
-        <Link to="/artifacts/$id" params={{ id: row.id }} title={row.title} className={className}>
+        <Link
+          to="/artifacts/$id"
+          params={{ id: row.id }}
+          state={cameFrom}
+          replace={beside}
+          title={row.title}
+          className={className}
+        >
           {words}
         </Link>
       ) : (
-        <Link to="/artifacts/collections/$id" params={{ id: row.id }} title={row.title} className={className}>
+        <Link
+          to="/artifacts/collections/$id"
+          params={{ id: row.id }}
+          state={cameFrom}
+          replace={beside}
+          title={row.title}
+          className={className}
+        >
           {words}
         </Link>
       )}

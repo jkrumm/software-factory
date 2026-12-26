@@ -2,12 +2,12 @@
 
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
-basalt-ui's `AppShell`, the command palette, and the screens (Overview, Reading, Yours, Work, Pulse, Figures
+basalt-ui's `AppShell`, the command palette, and the screens (Overview, Documents, Yours, Work, Pulse, Figures
 and the Issue page; a project's page opens from the Figures page's Projects section). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with two sections (no headings; the gap is the rule),
-Factory `/` (the Overview), Reading `/reading`, Yours `/yours` (with its count), then Work `/work`, and under "Before" Pulse `/pulse` and Figures `/factory`;
-icons only up to 1199 px. Below 840 px the section bar holds Factory, Reading, Yours and Work, and More the rest.
+Factory `/` (the Overview), Documents `/library`, Yours `/yours` (with its count), then Work `/work`, and under "Before" Pulse `/pulse` and Figures `/factory`;
+icons only up to 1199 px. Below 840 px the section bar holds Factory, Documents, Yours and Work, and More the rest.
 The header holds the page name, "N yours" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
 stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
 `GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page.
@@ -233,6 +233,13 @@ bun run --cwd apps/console tokens:check   # fails when the file is stale
 (`@theme inline`). The theme is the `data-theme` attribute, set in `main.tsx` before first render from the OS, or from the
 override the palette stores (`src/lib/theme.ts`, `persisted('console-theme')`, read before first paint by `public/theme-init.js`). The manifest and `<meta name="theme-color">` read their colour from
 `tokens.css` at build time.
+
+## Documents
+
+`/library` is the place (`g l`): search over text and comments, the products, the four documents he had open, the current
+ones under their plan, and beside them what asks him, what became of his comments and what was measured
+(`docs/design/library.md`). `/reading`, the list of every artifact and collection with its document beside it, keeps
+working and is linked at its foot.
 
 ## Reading
 

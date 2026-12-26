@@ -34,5 +34,13 @@ function ArtifactPage() {
   const { id } = Route.useParams()
   const { revision, compare } = Route.useSearch()
   const navigate = Route.useNavigate()
-  return <ArtifactView id={id} revision={revision} compare={compare} onPick={(search) => void navigate({ search })} />
+  // another revision or comparison is the same document: no history step, and where he came from stays
+  return (
+    <ArtifactView
+      id={id}
+      revision={revision}
+      compare={compare}
+      onPick={(search) => void navigate({ search, replace: true, state: true })}
+    />
+  )
 }

@@ -131,7 +131,7 @@ export function CollectionPane({
                 .filter(Boolean)
                 .join(' · '),
               value: ageWords(Math.max(0, now - Date.parse(row.artifact.createdAt))),
-              href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: row.artifact.id } })),
+              href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: row.artifact.id }, state: true })),
             }
           })}
         />

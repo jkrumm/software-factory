@@ -9,7 +9,14 @@ const TEXTS_PER_PASS = 50
 /** At most this many hits an answer. */
 export const SEARCH_LIMIT = 50
 
-type TextDeps = CheckpointDeps & { productOf?: () => Promise<(repo: string) => string> }
+type TextDeps = CheckpointDeps & {
+  productOf?: () => Promise<(repo: string) => string>
+  /** the products each artifact's document stands under, the one it is named by first, as the library says them */
+  documentProducts?: () => Promise<ReadonlyMap<string, readonly string[]>>
+}
+
+/** A product is no column: a search narrowed to one reads this many hits before it is cut. */
+const NARROWED_FROM = 2_000
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -62,20 +69,32 @@ export interface SearchHit extends Omit<SearchRow, 'body' | 'textHit' | 'repo'> 
 /** `factory artifact search`: documents and comments by their text, each document once with its best comment. */
 export async function searchArtifacts(
   deps: TextDeps,
-  input: { query: string; retired: boolean; limit: number },
+  input: { query: string; retired: boolean; limit: number; product?: string | undefined },
 ): Promise<CheckpointResult<SearchHit[]>> {
-  const found = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.searchArtifacts(input)))
+  const { product, ...asked } = input
+  const found = await deps.uow.run(async ({ checkpoints }) =>
+    ok(await checkpoints.searchArtifacts({ ...asked, limit: product ? NARROWED_FROM : asked.limit })),
+  )
   if (!found.ok) return found
-  const productOf = await deps.productOf?.()
+  const [productOf, documents] = await Promise.all([deps.productOf?.(), deps.documentProducts?.()])
+  const placed = found.value.map((row) => {
+    const own = row.repo === null ? [] : [productOf?.(row.repo) ?? row.repo]
+    const under = documents?.get(row.id) ?? own
+    return { ...row, under, product: under[0] ?? null }
+  })
   const terms = searchTerms(input.query)
   return ok(
-    found.value.map(({ body, textHit, repo, ...row }) => ({
-      ...row,
-      product: repo === null ? null : (productOf?.(repo) ?? repo),
-      passage: passageOf(
-        textHit || !row.comment ? body : [row.comment.quote, row.comment.comment, row.comment.answer ?? ''].join(' · '),
-        terms,
-      ),
-    })),
+    placed
+      .filter((row) => !product || row.under.includes(product))
+      .slice(0, input.limit)
+      .map(({ body, textHit, repo: _repo, under: _under, ...row }) => ({
+        ...row,
+        passage: passageOf(
+          textHit || !row.comment
+            ? body
+            : [row.comment.quote, row.comment.comment, row.comment.answer ?? ''].join(' · '),
+          terms,
+        ),
+      })),
   )
 }

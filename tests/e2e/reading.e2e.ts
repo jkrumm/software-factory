@@ -196,16 +196,17 @@ for (const size of SIZES) {
       async ({ page }) => {
         const { shotReport } = seeded()
         await page.goto(`/artifacts/${shotReport}`)
-        const title = page.getByRole('heading', { level: 1 }).filter({ hasNotText: /^Reading$/ })
+        const title = page.getByRole('heading', { level: 1 }).filter({ hasNotText: /^Documents$/ })
         await expect(title.last()).toBeVisible()
         await (size.beside ? expect(list(page)).toBeVisible() : expect(list(page)).toBeHidden())
         if (!size.beside) {
+          // an address opened by itself: Back leads to the Library, where documents are
           await page
-            .getByRole('link', { name: 'Reading' })
-            .or(page.getByRole('button', { name: 'Reading' }))
+            .getByRole('link', { name: 'Documents' })
+            .or(page.getByRole('button', { name: 'Documents' }))
             .first()
             .click()
-          await expect(list(page)).toBeVisible()
+          await expect(page).toHaveURL(/\/library$/)
         }
         // nothing of the page ends past the window
         expect(

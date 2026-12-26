@@ -17,7 +17,7 @@ export const LANGUAGE = {
   answerer:
     'Who answered a Decision: default or owner; or orchestrator, answering for the owner; or permission, a standing word of his. Stored rows may say judge, from when a model answered first. Stored as settled_by, a column name kept',
   artifact:
-    "What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not). Each revision keeps the session that wrote it, and it may name plans (artifact new --plan); a lead's Report without --issue is linked to its own Issue",
+    "What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not). Each revision keeps the session that wrote it, and it may name plans (artifact new --plan); a lead's Report without --issue is linked to its own Issue. On the Console's screens it is a document",
   ask: "The lead's verb that raises a Decision (factory issue ask)",
   'at work': 'Agents that build, check, review or land right now.',
   attempt: 'Lead number n of an Issue',

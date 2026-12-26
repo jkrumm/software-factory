@@ -192,7 +192,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
   useEffect(() => {
     if (shown === undefined) return
     void markArtifactRead(id, { revision: shown, opened: true })
-      .then(() => refreshOwnerReads(queryClient, 'artifact-list', 'artifact-collections'))
+      .then(() => refreshOwnerReads(queryClient, 'artifact-list', 'artifact-collections', 'library'))
       .catch(() => undefined)
   }, [id, shown])
   const other = useArtifact(id, compare, compare !== undefined)
@@ -298,8 +298,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
       return (
         <Shell>
           <EmptyState
-            title="This artifact is not available"
-            cause="The factory could not load it. Reload the page, or pick it again from Reading."
+            title="This document is not available"
+            cause="The factory could not load it. Reload the page, or pick it again from Documents."
           />
         </Shell>
       )
@@ -425,6 +425,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
                   key={n}
                   to="/artifacts/$id"
                   params={{ id }}
+                  replace
+                  state
                   // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
                   search={{ revision: n, compare }}
                   aria-current={n === detail.revision ? 'page' : undefined}

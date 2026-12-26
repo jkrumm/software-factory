@@ -7,6 +7,7 @@ import {
   CapacityLoopModel,
   ArtifactList,
   ArtifactReply,
+  ArtifactSearch,
   ChainModel,
   CollectionList,
   CollectionReply,
@@ -35,6 +36,7 @@ import {
   KpiModel,
   LeftModel,
   ArtifactPlansView,
+  LibraryModel,
   ResolvedView,
   SeatsModel,
   MachineModel,
@@ -167,6 +169,20 @@ const POLL_HEADERS = { 'x-factory-poll': '1' }
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal, POLL_HEADERS)
 /** The owner's matters with their minutes, the one count and the one sentence (`GET /v1/yours`). */
 export const fetchYours = (signal?: AbortSignal) => getJson('/v1/yours', YoursModel, signal, POLL_HEADERS)
+/** The documents in one order (`GET /v1/library`); `past` lists the past ones by month, not their number alone. */
+export const fetchLibrary = ({ product, past }: { product: string; past: boolean }, signal?: AbortSignal) =>
+  getJson(
+    `/v1/library?${new URLSearchParams({ ...(product ? { product } : {}), ...(past ? { past: 'true' } : {}) })}`,
+    LibraryModel,
+    signal,
+  )
+/** Documents and comments by their text. */
+export const fetchArtifactSearch = (q: string, product: string, signal?: AbortSignal) =>
+  getJson(
+    `/v1/artifacts/search?${new URLSearchParams({ q, limit: '30', ...(product ? { product } : {}) })}`,
+    ArtifactSearch,
+    signal,
+  )
 /** The owner's marks on running pages, newest first; without a repo, every project's. */
 export const fetchMarks = ({ repo, state }: { repo?: string; state: MarkListState }, signal?: AbortSignal) =>
   getJson(`/v1/marks?${new URLSearchParams({ state, ...(repo === undefined ? {} : { repo }) })}`, MarkList, signal)

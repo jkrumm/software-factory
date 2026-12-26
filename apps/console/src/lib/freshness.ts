@@ -77,6 +77,8 @@ const LABELS: Record<string, string> = {
   since: 'Since your last visit',
   'artifact-view': 'Artifact',
   'artifact-list': 'Artifacts',
+  library: 'Documents',
+  'artifact-search': 'Search',
   'artifact-collections': 'Collections',
   'artifact-plans': 'Artifact plans',
   'project-setup': 'Project setup',

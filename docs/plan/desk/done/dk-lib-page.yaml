@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - dk-lib-read
   - tk-look-word
+issue: 11896
+outcome: done
 facts:
   why: |-
     "right now the document story is horrible I like the view and marking and comments etc. BUT the artifacts are so hard to find and not linked well etc."

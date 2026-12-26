@@ -9,8 +9,8 @@ import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
  * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Factory', 'Reading', 'Yours', 'Work', 'Pulse', 'Figures']
-const BAR = ['Factory', 'Reading', 'Yours', 'Work']
+const PLACES = ['Factory', 'Documents', 'Yours', 'Work', 'Pulse', 'Figures']
+const BAR = ['Factory', 'Documents', 'Yours', 'Work']
 const SIZES = [
   { width: 1800, height: 1200 },
   { width: 1280, height: 800 },

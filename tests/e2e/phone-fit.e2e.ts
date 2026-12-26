@@ -134,6 +134,7 @@ const PATHS = [
   '/work?as=held',
   '/work?as=done',
   '/work?as=chain',
+  '/library',
   '/reading',
   '/projects/argo',
   '/projects/argo/plan',

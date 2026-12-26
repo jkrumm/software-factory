@@ -3,8 +3,8 @@ import { ArtifactPlan, ArtifactWriter } from './checkpoints.ts'
 
 /**
  * The library (`GET /v1/library`, `factory read library`, `apps/server/src/read/library.ts`): the documents in one order:
- * open again, current by plan, what asks him, his comments without an answer, and what is past. A collection with a lead page is one
- * document, shown as its lead page.
+ * open again, current by plan, what asks him, his open and lately answered comments, and what is past. A collection with a
+ * lead page is one document, shown as its lead page.
  */
 
 export const LibraryQuery = z.object({
@@ -53,9 +53,20 @@ export const LibraryModel = z
     again: z.array(LibraryDocument).describe('the four he opened last'),
     current: z.array(LibraryPlan).describe('by plan, the plan with the newest document first; without a plan last'),
     asks: z.array(LibraryDocument),
-    comments: z.array(
-      z.strictObject({ id: z.string(), title: z.string(), count: z.number().int(), since: z.string() }),
-    ),
+    comments: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          title: z.string(),
+          count: z.number().int().describe('his comments without an answer'),
+          applied: z.number().int(),
+          deferred: z.number().int(),
+          declined: z.number().int(),
+          since: z.string().describe('the oldest one without an answer, else the newest comment or answer'),
+        }),
+      )
+      .describe('documents with a comment of his that is open, or that he made in the last 14 days; open ones first'),
+    products: z.array(z.string()).describe('every product that has a document, unfiltered'),
     past: z.strictObject({
       count: z.number().int(),
       months: z.array(z.strictObject({ month: z.string(), documents: z.array(LibraryDocument) })).optional(),

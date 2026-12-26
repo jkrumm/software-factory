@@ -67,6 +67,15 @@ export const yoursControls = defineControls({
   fields: { item: field.string('', { history: 'push' }) },
 })
 
+export const libraryFilters = defineControls({
+  id: 'library',
+  scope: 'page',
+  fields: {
+    product: field.string('', { history: 'push' }),
+    q: field.string(''),
+  },
+})
+
 export const readingFilters = defineControls({
   id: 'reading',
   scope: 'page',
