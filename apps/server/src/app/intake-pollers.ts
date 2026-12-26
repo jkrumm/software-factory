@@ -17,8 +17,10 @@ function failureOf(error: IntakeError): PortError {
   return portError('refused', `${error.kind}: ${'detail' in error ? error.detail : JSON.stringify(error)}`)
 }
 
+/** A `down` filed after a heal rule's grace holds its own facts under `details` (`intake-alerts.ts`). */
 const downShaOf = (facts: unknown): { downSha?: string } => {
-  const sha = (facts as { sha?: unknown } | null | undefined)?.sha
+  const held = facts as { sha?: unknown; details?: { sha?: unknown } | null } | null | undefined
+  const sha = held?.sha ?? held?.details?.sha
   return typeof sha === 'string' ? { downSha: sha } : {}
 }
 

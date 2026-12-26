@@ -2822,6 +2822,22 @@ describe("the poller's view of a source", () => {
     done(await intake.receive(red('o/r:ci', 'abc')))
     const subjects = await intake.sink.subjects('checks', 'o/r:')
     expect(subjects.ok && subjects.value.map((s) => [s.subject, s.downSha])).toEqual([['o/r:ci', 'abc']])
+    // as a down filed after a heal rule's grace holds it
+    const healed = down('checks', 'o/r:e2e', 'down@def')
+    done(
+      await intake.receive({
+        ...healed,
+        alert: {
+          ...healed.alert,
+          subject: 'o/r:e2e',
+          event: 'down@def',
+          status: 'down',
+          facts: { details: { sha: 'def' }, settle: {} },
+        },
+      }),
+    )
+    const after = await intake.sink.subjects('checks', 'o/r:e2e')
+    expect(after.ok && after.value.map((s) => s.downSha)).toEqual(['def'])
   })
 
   test('subjects says which are open (a pending down is open) and write-backs wait for the Issue to close', async () => {
