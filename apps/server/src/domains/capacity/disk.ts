@@ -9,11 +9,16 @@ const GIB = 1024
 const PEAKS_KEPT = 10
 const PEAKS_NEEDED = 3
 /**
- * The disk kept free for the host itself: 10 GiB, or 10 % of the volume when that is more. The share keeps admission under
- * the disk alert's line (it pages at 93 % used), so the factory queues `disk` before the alert can fire.
+ * The disk kept free for the host itself: 10 GiB, or a share of the volume when that is more. The 10 % share is the disk
+ * alert's line (it pages at 90 % used for 30 minutes since 2026-12-25, docs/plan/talk-repairs/done/tr-disk-90.yaml). The 8 % share below admits
+ * past that line: a direction question is open (Issue 11914, docs/decisions.md NL48).
  */
 const HEADROOM_FLOOR_MIB = 10 * GIB
 const HEADROOM_SHARE = 0.1
+/** The share for a repo whose learned worktree is at most `SMALL_WORKTREE_MIB`: 8 % (about 71 GiB of 894), the filed figure. */
+const HEADROOM_SMALL_SHARE = 0.08
+/** A learned worktree at most this size takes the smaller headroom share; a larger or unknown one keeps 10 %. */
+const SMALL_WORKTREE_MIB = 2 * GIB
 /** A worktree's size is measured at most this often per worktree; the factory restarts forget the last time and measure again. */
 export const SIZE_EVERY_MS = 10 * 60_000
 /** The worktrees measured in one host pass (`du` of a tree with a build output takes seconds): the rest wait for the next minute. */
@@ -21,9 +26,12 @@ export const SIZES_PER_PASS = 3
 /** A lead admitted this recently has not finished taking its worktree's disk (the checkout and the dependency install are minutes): its learned size is still to come. */
 export const DISK_RAMP_MS = 10 * 60_000
 
-/** The disk kept free for the host itself. */
-export const diskHeadroomMib = (totalMib: number | null): number =>
-  Math.max(HEADROOM_FLOOR_MIB, Math.round((totalMib ?? 0) * HEADROOM_SHARE))
+/** The disk kept free for the host itself, for a lead of a repo whose learned worktree is `candidateMib` (null: unknown). */
+export const diskHeadroomMib = (totalMib: number | null, candidateMib: number | null): number => {
+  const small = candidateMib !== null && candidateMib <= SMALL_WORKTREE_MIB
+  const share = small ? HEADROOM_SMALL_SHARE : HEADROOM_SHARE
+  return Math.max(HEADROOM_FLOOR_MIB, Math.round((totalMib ?? 0) * share))
+}
 
 /**
  * What a new lead's worktree is expected to take: the p80 (nearest rank) of the newest ten attempts' largest measured size,

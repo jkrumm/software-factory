@@ -53,7 +53,7 @@ const fit = (extra: Partial<DiskFit> = {}): DiskFit => ({
   candidateMib: 2 * GIB,
   attempts: 17,
   freeMib: 130 * GIB,
-  headroomMib: diskHeadroomMib(1000 * GIB),
+  headroomMib: diskHeadroomMib(1000 * GIB, null),
   running: 6,
   growingMib: 0,
   ...extra,
@@ -73,9 +73,16 @@ describe('the learned worktree footprint', () => {
   })
 
   test('the headroom is 10 GiB, or 10 % of a large volume', () => {
-    expect(diskHeadroomMib(null)).toBe(10 * GIB)
-    expect(diskHeadroomMib(100 * GIB)).toBe(10 * GIB)
-    expect(diskHeadroomMib(1000 * GIB)).toBe(100 * GIB)
+    expect(diskHeadroomMib(null, null)).toBe(10 * GIB)
+    expect(diskHeadroomMib(100 * GIB, null)).toBe(10 * GIB)
+    expect(diskHeadroomMib(1000 * GIB, null)).toBe(100 * GIB)
+  })
+
+  test('a repo whose learned worktree is 2 GiB or less keeps 8 %, a larger or unknown one 10 %', () => {
+    expect(diskHeadroomMib(1000 * GIB, 2 * GIB)).toBe(80 * GIB)
+    expect(diskHeadroomMib(1000 * GIB, 2 * GIB + 1)).toBe(100 * GIB)
+    expect(diskHeadroomMib(1000 * GIB, 0.6 * GIB)).toBe(80 * GIB)
+    expect(diskHeadroomMib(100 * GIB, 0.6 * GIB)).toBe(10 * GIB)
   })
 })
 
@@ -86,7 +93,7 @@ describe('disk admission by fit', () => {
   })
 
   test('on a 894 GiB volume, refuses a 15 GiB worktree at 70 GiB free and admits it at 120 GiB free', () => {
-    const headroomMib = diskHeadroomMib(894 * GIB)
+    const headroomMib = diskHeadroomMib(894 * GIB, 15 * GIB)
     const at = (freeMib: number) =>
       checkAdmission(inputs({ diskFit: fit({ candidateMib: 15 * GIB, freeMib, headroomMib }) }))
     expect(at(70 * GIB)).toMatchObject({
@@ -110,6 +117,28 @@ describe('disk admission by fit', () => {
           'disk: a worktree of shutterflow takes ~90 GiB with its build output (p80 of 17 past attempts), the host has 130 GiB free, headroom 100 GiB',
       },
     })
+  })
+
+  test('on a 894 GiB volume, a 0.6 GiB repo is admitted at 85 GiB free and an 11 GiB one refused, both refused at 71 GiB', () => {
+    const at = (candidateMib: number, freeGib: number) =>
+      checkAdmission(
+        inputs({
+          diskFit: fit({ candidateMib, freeMib: freeGib * GIB, headroomMib: diskHeadroomMib(894 * GIB, candidateMib) }),
+        }),
+      )
+    expect(at(0.6 * GIB, 85).admit).toBe(true)
+    expect(at(11 * GIB, 85).admit).toBe(false)
+    expect(at(0.6 * GIB, 71).admit).toBe(false)
+    expect(at(11 * GIB, 71).admit).toBe(false)
+    // the sentence names the headroom that was used: 8 % of 894 GiB
+    const small = fit({
+      candidateMib: 0.6 * GIB,
+      freeMib: 71 * GIB,
+      headroomMib: diskHeadroomMib(894 * GIB, 0.6 * GIB),
+    })
+    expect(diskRefusal(small)).toContain('headroom 71.5 GiB')
+    // a repo with fewer than three measured attempts keeps the 10 % share
+    expect(diskHeadroomMib(894 * GIB, null)).toBe(Math.round(894 * GIB * 0.1))
   })
 
   test('counts what the leads that just started will still take', () => {
