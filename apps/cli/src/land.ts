@@ -2613,7 +2613,7 @@ class Lander {
   /**
    * Before the push: `factory plan check` on each plan file of the range, since CI does not run it and a broken one turns
    * every checkout's check red. A plan-only land (plan files and Markdown docs, `isPlanOnly`) skips the pull request and CI,
-   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown, `make public-scan` on
+   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown beyond the plan folder's files, `make public-scan` on
    * every plan-only range where the Makefile has that, and either plan-only land the repo's format check
    * (format-check.ts). A problem refuses, naming file and line.
    */
@@ -2636,8 +2636,8 @@ class Lander {
             : `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
         )
     }
-    // in a push repo nothing else reads the range, so each plan.md is checked as the rows are
-    for (const file of planOnlyPush ? paths : planFilesOf(paths)) {
+    // where nothing else reads the range, each plan.md is checked as the rows are
+    for (const file of isPlanFolderOnly(paths) ? paths : planFilesOf(paths)) {
       if (!existsSync(join(this.repo.root, file))) continue
       const ran = await this.sh.run(['factory', 'plan', 'check', file])
       if (ran.code !== 0)
@@ -2649,7 +2649,8 @@ class Lander {
     }
     const makefile = makefileIn((name) => existsSync(join(this.repo.root, name)))
     const rules = makefile ? readFileSync(join(this.repo.root, makefile), 'utf8') : ''
-    if (planOnly && !planOnlyPush && proseFilesOf(paths).length > 0 && /^docs-check:/m.test(rules))
+    // a plan.md is the plan check's, not the docs': a folder put lands from a tree that has no workspace to run them in
+    if (planOnly && !isPlanFolderOnly(paths) && proseFilesOf(paths).length > 0 && /^docs-check:/m.test(rules))
       await this.planOnlyRule('docs-check', landing, 'fix the docs, commit, then factory land again')
     // no CI reads this range before the push, and a finding in a public repo is out once pushed
     if (planOnly && /^public-scan:/m.test(rules))
