@@ -8,6 +8,7 @@ import {
   type Signal,
   type SignalRequest,
   textFacts,
+  CAUSELESS_NOTICE,
 } from '@software-factory/contract'
 import { type LightFacts, lightRule } from '../../src/domains/leads/light.ts'
 import { fingerprintOf } from '../../src/domains/intake/rules.ts'
@@ -30,9 +31,7 @@ import { composeUow } from '../../src/compose-store.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
-import { recordNotices } from '../../src/app/quality-ship.ts'
-import { CAUSELESS_NOTICE } from '@software-factory/contract'
-import type { ClosedIssue, Received, RepoSignals, Triaged } from '../../src/domains/intake/model.ts'
+import { recordNotices } from '../../src/app/quality-ship.ts'import type { ClosedIssue, Received, RepoSignals, Triaged } from '../../src/domains/intake/model.ts'
 import type {
   IntakeTopology,
   ProjectSignals,
