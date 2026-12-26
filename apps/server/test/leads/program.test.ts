@@ -430,6 +430,12 @@ describe('an owner plan session on an API error', () => {
     })
   }
 
+  test('the screen that is watched for a change leaves out the status line below the box', async () => {
+    const above = screenOf(LOST)
+    await plan('tidle', [above, '  88% cold | 1h 0min', '  argo'].join('\n'))
+    expect(await terminals().screen('tidle')).toEqual(ok(above))
+  })
+
   test('a continue goes only into the lost line over an empty prompt: another error and a draft of his get nothing', async () => {
     await plan('tlost', screenOf(LOST))
     await plan('tother', screenOf('API Error: 529 {"type":"overloaded_error"}'))

@@ -36,6 +36,19 @@ export function inputBoxText(screen: string): string {
 }
 
 /**
+ * The screen down to the input box, without the status line below it: that line shows the age of the last turn and the
+ * accounts' quota, and Claude Code redraws it in a session where nothing happens. A screen with no input box stays whole.
+ */
+export function aboveStatusLine(screen: string): string {
+  const found = box(screen)
+  if (!found || !PROMPT_LINE.test(found.lines[0] ?? '')) return screen
+  return screen
+    .split('\n')
+    .slice(0, -found.after.length || undefined)
+    .join('\n')
+}
+
+/**
  * Whether the screen shows an agent at its input box, ready to take Enter (`pressOnly`: its text is already in the box) or text
  * (an empty box). A dialog (a numbered choice, a confirm line), a running turn (`esc to interrupt`) and a screen with no box are
  * not a prompt: when in doubt nothing is typed.

@@ -6,6 +6,8 @@ needs:
   - tk-thread-runner
   - tk-thread-rights
   - tk-answer-parts
+issue: 11853
+outcome: done
 facts:
   why: |-
     "I just hope that it actually turns out feasible to build in this way" (the owner, 2026-12-26). The server side of the chats landed in one night against a fake terminal, and no chat has ever run live. Whether an answer comes back once, in order and fast decides everything the pages show, and it needs no page to find out.

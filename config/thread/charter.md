@@ -92,7 +92,7 @@ or a sleep. A look with nothing to tell is answered by one line that begins "Not
 
 ## Ending and moving
 
-- Goal reached, or "Nothing is open here": end it yourself, unasked: `factory thread end --out --waits --yours`.
+- Goal reached (one answer is none), or "Nothing is open here": end it, unasked: `factory thread end --out --waits --yours`.
 - A subject another open chat has: `factory thread pass <n> --to <chat>`, and say so in one line.
 - When he asks: `factory thread split|join|move`.
 
