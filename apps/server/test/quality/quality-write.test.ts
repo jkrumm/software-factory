@@ -929,6 +929,11 @@ describe('the cause of a fault', () => {
     await db.sql`
       INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen, repeats, admitted)
       VALUES ('kuma', ${id}, ${id}, ${clock.now()}, ${clock.now()}, 0, true)`
+    await db.sql`
+      INSERT INTO factory.intake_signals
+        (id, source, kind, origin, trust, fingerprint, title, text, alert, received_at, state, issue_id)
+      VALUES (${id}, 'kuma', 'alert', 'infrastructure', 'machine', ${id}, 'down', '',
+        ${{ subject: id, event: 'e', status: 'down', facts: {} }}, ${clock.now()}, 'filed', ${id})`
     return id
   }
   const eventOf = async (issueId: IssueId, kind: string) => {

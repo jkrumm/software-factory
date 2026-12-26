@@ -54,7 +54,7 @@ import type { UnitOfWork } from './unit-of-work.ts'
 export type QualityUnit = UnitOfWork<{ work: WorkStore; quality: QualityStore; planning: MeasureReads }>
 
 /** What tells an Issue an alert filed, for the notice of a ship or close without a cause. */
-export type AlertFiled = Pick<IntakeStore, 'subjectsOfIssue'>
+export type AlertFiled = Pick<IntakeStore, 'subjectsOfIssue' | 'alertFacts'>
 
 /** The unit of `ship`: it also reads whether an alert filed the Issue. */
 type ShipUnit = UnitOfWork<{ work: WorkStore; quality: QualityStore; planning: MeasureReads; intake: AlertFiled }>
@@ -276,6 +276,17 @@ function statesOtherLines(
 const figures = (m: Measurement): string => JSON.stringify([m.figure, m.before, m.target, m.now, m.verdict])
 
 /**
+ * Whether an alert filed the Issue. `filedByAlert` alone is also true for a request's or a loop's finding, which keeps
+ * its fingerprint as a first subject: only an alert leaves a `down` behind that subject.
+ */
+async function alertStandsBehind(stores: { work: WorkStore; intake: AlertFiled }, issueId: IssueId): Promise<boolean> {
+  const subjects = await stores.intake.subjectsOfIssue(issueId)
+  const first = [...subjects].sort((a, b) => a.id - b.id)[0]
+  if (!first || !filedByAlert((await stores.work.history(issueId)) ?? [], subjects)) return false
+  return (await stores.intake.alertFacts(issueId)).some((alert) => alert.subject === first.subject)
+}
+
+/**
  * The notice of an accepted ship or a close, from the stored event: a measuring row without figures (a ship and a close
  * as done), and an Issue an alert filed without a cause. A record that is missing is said, never refused.
  */
@@ -288,8 +299,7 @@ export async function recordNotices(
   if (input.measures && !stored.measured && (await measuresRow(stores.planning, input.issueId)))
     notices.push(UNMEASURED_NOTICE)
   if (!stored.cause) {
-    const history = (await stores.work.history(input.issueId)) ?? []
-    if (filedByAlert(history, await stores.intake.subjectsOfIssue(input.issueId))) notices.push(CAUSELESS_NOTICE)
+    if (await alertStandsBehind(stores, input.issueId)) notices.push(CAUSELESS_NOTICE)
   }
   return notices.length > 0 ? { notice: notices.join('\n') } : {}
 }
