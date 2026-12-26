@@ -215,11 +215,15 @@ describe('the write path', () => {
     )
     const outcomes = await db.sql`SELECT id, outcome FROM factory.issues ORDER BY id`
     expect(outcomes.map((row: { outcome: string }) => row.outcome)).toEqual(['cancelled', 'cancelled'])
-    const read = await readIssues(db.sql).planIssues([plain, elsewhere])
-    expect([...read].map(([id, { outcome }]) => [id, outcome]).toSorted()).toEqual([
-      [plain, 'cancelled'],
-      [elsewhere, 'shipped_elsewhere'],
-    ])
+    const closes: { issue_id: string; at: Date }[] = await db.sql`
+      SELECT issue_id, at FROM factory.issue_events WHERE to_state = 'closed' AND result = 'applied'`
+    const closedAt = (id: string) => closes.find((e) => e.issue_id === id)?.at as Date
+    expect(await readIssues(db.sql).planIssues([plain, elsewhere])).toEqual(
+      new Map([
+        [plain, { state: 'closed', outcome: 'cancelled', closedAt: closedAt(plain) }],
+        [elsewhere, { state: 'closed', outcome: 'shipped_elsewhere', closedAt: closedAt(elsewhere) }],
+      ]),
+    )
   })
 
   test('the plan reads a filed and an adopted Issue with state, outcome and closing time; a reopened one is open again', async () => {
