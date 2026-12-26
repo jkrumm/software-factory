@@ -11,7 +11,7 @@ import { StretchRow } from '../adapters/postgres/limit-now-rows.ts'
 import type { NowInput, PlaceCount } from '../domains/improve/limit-now.ts'
 import { placesOf } from '../kernel/places.ts'
 import { boundedRead } from './bounded.ts'
-import { setsOf } from './limit-hours.ts'
+import { loadSamples, setsOf } from './limit-hours.ts'
 import { loadProjects } from './project-page.ts'
 
 const TIMEOUT_MS = 5_000
@@ -41,7 +41,10 @@ export async function readNowInput(sql: SQL, now: Date): Promise<Omit<NowInput, 
       }),
     )
     return {
-      sets: setsOf(samples),
+      sets: setsOf(
+        samples,
+        await loadSamples(tx, new Date(now.getTime() - LIMIT_NOW_WINDOW_MS), new Date(now.getTime() + 1)),
+      ),
       lastSample: z.object({ at: z.date().nullable() }).parse(newest).at,
       places,
     }

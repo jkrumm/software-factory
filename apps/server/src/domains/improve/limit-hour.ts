@@ -6,7 +6,7 @@
 
 import type { LimitKind, LimitParts } from '@software-factory/contract'
 
-const RULE_VERSION = 1
+const RULE_VERSION = 2
 const HOUR_MS = 3_600_000
 /** An hour is judged this long after it ends, so the CI runs and merge windows that reach into it are stored. */
 export const JUDGE_AFTER_MS = 90 * 60_000
@@ -25,6 +25,8 @@ export interface SampleSet {
   total: number
   quiet: boolean
   rows: readonly { kind: string; project: string; first: number; any: number }[]
+  /** the host's load was over its ceiling at this set (`factory.host_samples`); absent: no sample says so */
+  loadOver?: boolean
 }
 
 export interface MergeSpan {
@@ -191,8 +193,12 @@ export function setFits(sets: readonly SampleSet[], memorySets: number): { befor
   if (sets.filter(firstMost(...HOST_KINDS)).length < half) bySets('places', half, (set) => most(places(set), set))
   const before = found
   found = []
-  bySets('processor', half, firstMost('load', 'tests'))
-  bySets('ramp', half, firstMost('aim', 'boot'))
+  // The lead aim steps down on load, and its refusal is then the first reason: with the load over its ceiling the
+  // processor holds those Issues, not the pace of starts.
+  const busy = (set: SampleSet): boolean =>
+    firstMost('load', 'tests')(set) || (set.loadOver === true && firstMost('load', 'tests', 'aim')(set))
+  bySets('processor', half, busy)
+  bySets('ramp', half, (set) => !busy(set) && firstMost('aim', 'boot')(set))
   return { before, after: found }
 }
 

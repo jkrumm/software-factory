@@ -115,11 +115,33 @@ const SpanRow = z.object({ s: z.date(), e: z.date() })
 /** A full lane says its name in the wait's message (`domains/capacity/lanes.ts`). */
 const LANE = /^lane (.+) is full /
 
-/** The sets of samples in the rows of `factory.wait_samples`, in the rows' order. */
-export function setsOf(samples: unknown[]): SampleSet[] {
+const LoadRow = z.object({ at: z.date(), load: z.number().nullable(), load_ceiling: z.number().nullable() })
+/** The oldest host sample that still speaks for a set: one a minute is stored. */
+const LOAD_AGE_MS = 2 * 60_000
+
+/** The host's minute samples from `from` (with the one before the first set) to `to`. */
+export const loadSamples = async (tx: SQL, from: Date, to: Date): Promise<unknown[]> =>
+  await tx`
+    SELECT at, load, load_ceiling FROM factory.host_samples
+    WHERE at >= ${new Date(from.getTime() - LOAD_AGE_MS)} AND at < ${to} ORDER BY at`
+
+/** The sets of samples in the rows of `factory.wait_samples`, in the rows' order, each with the load of its minute. */
+export function setsOf(samples: unknown[], hostRows: unknown[]): SampleSet[] {
+  const loads = z.array(LoadRow).parse(hostRows)
+  const overAt = (at: Date): boolean => {
+    const sample = loads.findLast((row) => row.at <= at)
+    if (!sample || at.getTime() - sample.at.getTime() > LOAD_AGE_MS) return false
+    return sample.load !== null && sample.load_ceiling !== null && sample.load > sample.load_ceiling
+  }
   const sets = new Map<number, SampleSet & { rows: SampleSet['rows'][number][] }>()
   for (const row of z.array(SampleRow).parse(samples)) {
-    const set = sets.get(row.at.getTime()) ?? { at: row.at, total: 0, quiet: false, rows: [] }
+    const set = sets.get(row.at.getTime()) ?? {
+      at: row.at,
+      total: 0,
+      quiet: false,
+      rows: [],
+      loadOver: overAt(row.at),
+    }
     if (row.kind === 'total') set.total = row.first_count
     else if (row.kind === 'quiet') set.quiet = true
     else set.rows.push({ kind: row.kind, project: row.project, first: row.first_count, any: row.any_count })
@@ -154,7 +176,7 @@ export async function readHourInput(sql: SQL, hour: Date, ciCap: number): Promis
 
     return {
       hour,
-      sets: setsOf(samples),
+      sets: setsOf(samples, await loadSamples(tx, hour, to)),
       windows: z
         .array(WindowRow)
         .parse(windows)
