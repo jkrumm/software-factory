@@ -10,7 +10,7 @@ import type { MemberName } from '../kernel/events.ts'
  * the hex of HMAC-SHA256 keyed by `FACTORY_TOKEN` over `member:<name>` (`kernel/member-token.ts`); it resolves to the
  * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A lead's own
  * token, `<key>.<hex>` for its terminal key `lead-<issue>-<attempt>`, is derived the same way over `lead:<key>` and resolves
- * to the caller `agent`: the same rows as `FACTORY_AGENT_TOKEN`, with the lead named on the request's span. A token is
+ * to the caller `agent` (which therefore exists without `FACTORY_AGENT_TOKEN`): the same rows, with the lead named on the request's span. A token is
  * compared in constant time. The agent behind a product's conversation is the caller `thread`: its token is derived the same
  * way (`kernel/thread-token.ts`) from the number of a chat, and `threadOf` gives the number. It is on every
  * `GET` row a member is on bar `GET /v1/packet/:member`, with a member's view, and on the take, say, landed, notes and name

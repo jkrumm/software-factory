@@ -39,7 +39,7 @@ import { issueCosts } from './read/issue-costs.ts'
 import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import type { IdSource } from './kernel/ids.ts'
-import { memberToken } from './kernel/member-token.ts'
+import { leadToken, memberToken } from './kernel/member-token.ts'
 import { threadToken } from './kernel/thread-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
 import { threadHooks, type ThreadUow } from './app/thread-hooks.ts'
@@ -168,7 +168,7 @@ export function composeLeads(input: {
   if (!s.agentToken)
     reportLine(
       'error',
-      'leads: FACTORY_AGENT_TOKEN is not set; a lead starts without a token and its factory calls answer 401',
+      'leads: FACTORY_AGENT_TOKEN is not set; a lead starts with its own token, but a shell of it that drops that one resolves none',
       'leads.token_missing',
     )
   const tails = fileTranscriptTails({
@@ -184,6 +184,7 @@ export function composeLeads(input: {
       ...(s.hcSession ? { session: s.hcSession } : {}),
       programs,
       ...(s.agentToken ? { agentToken: s.agentToken } : {}),
+      leadToken: (key) => leadToken(input.team.ownerToken, key),
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
     }),
     guard: new LeadGuard(),
