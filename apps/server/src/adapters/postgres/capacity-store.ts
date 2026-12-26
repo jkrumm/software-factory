@@ -156,6 +156,24 @@ const HostFactRow = z.object({
   pressure_level: z.number().int().nullable(),
   kernel_free_pct: z.number().int().nullable(),
 })
+/** Read by the hundred on every ask of a waiting step, so built once: a schema built per row was three quarters of an ask's CPU. */
+const LedgerEventRow = z.object({
+  at: z.date(),
+  disagreed: z.boolean(),
+  host: z.string(),
+  wrote: z.array(z.string()).nullish(),
+  offline: z.string().nullish(),
+  tests: z.array(z.string()).nullable(),
+  image_revision: z.number().nullable(),
+  branch: z.string().nullable(),
+})
+/** As `LedgerEventRow`: one row per open wait of every queued Issue, on each ask. */
+const OpenWaitRow = z.object({
+  id: z.coerce.number().int(),
+  issue_id: z.string(),
+  kind: z.string(),
+  message: z.string(),
+})
 const PlaceOverrideRow = z.object({
   project: z.string(),
   places: z.number().int(),
@@ -837,18 +855,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         FROM factory.step_costs
         WHERE name = ${name} AND at >= ${since} AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
       return rows.map((raw: unknown) => {
-        const r = z
-          .object({
-            at: z.date(),
-            disagreed: z.boolean(),
-            host: z.string(),
-            wrote: z.array(z.string()).nullish(),
-            offline: z.string().nullish(),
-            tests: z.array(z.string()).nullable(),
-            image_revision: z.number().nullable(),
-            branch: z.string().nullable(),
-          })
-          .parse(raw)
+        const r = LedgerEventRow.parse(raw)
         return {
           at: r.at,
           host: r.host,
@@ -1151,9 +1158,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const rows: unknown[] = await tx`
         SELECT id, issue_id, kind, message FROM factory.queue_intervals WHERE to_at IS NULL`
       return rows.map((raw) => {
-        const row = z
-          .object({ id: z.coerce.number().int(), issue_id: z.string(), kind: z.string(), message: z.string() })
-          .parse(raw)
+        const row = OpenWaitRow.parse(raw)
         return { id: row.id, issue: row.issue_id, kind: row.kind, message: row.message }
       })
     },
