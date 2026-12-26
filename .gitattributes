@@ -6,8 +6,19 @@ docs/plan.yaml merge=plan
 # Wholly generated files: `factory land` takes the base's side in its rebase, runs `make merge-regenerate` and commits the
 # result without a new review (docs/operations.md "Merging"). Never mark a file a person edits any part of.
 apps/cli/src/generated/operations.ts merge=generated
+apps/console/src/lib/language.gen.ts merge=generated
+schema/*.schema.json merge=generated
+docs/hygiene.md merge=generated
+docs/settings.md merge=generated
 packages/contract/src/generated/verb-callers.ts merge=generated
 docs/guide/reference/*.md merge=generated
+
+# Files a person writes that hold generated blocks (`<!-- name:start -->` … `<!-- name:end -->`): land merges what was
+# written, takes the base's blocks and rebuilds them the same way.
+docs/language.md merge=generated-blocks
+docs/architecture.md merge=generated-blocks
+docs/product.md merge=generated-blocks
+docs/project.md merge=generated-blocks
 
 # The two allow lists of `make check` are append-only, so two branches add their line at the same place: git keeps both. A
 # line one side deleted and the union brought back matches nothing, which fails the check that reads the list.

@@ -24,6 +24,7 @@ import {
   regenerate,
   writeRegenerated,
 } from './land-regenerate.ts'
+import { BLOCKS_DRIVER } from './merge-blocks.ts'
 import { isRowMove, moveLandedRow } from './land-row.ts'
 import { type GateStep, gateOf, OffMiniProof } from './land-steps.ts'
 import {
@@ -2128,7 +2129,7 @@ class Lander {
         this.out(`rebase: ${record.path} changed on both sides and no basalt-ui is installed to rewrite it`)
       const rewritten = records.filter((found) => found.bin)
       const driver = [
-        ...(regenerates ? GENERATED_DRIVER : []),
+        ...(regenerates ? [...GENERATED_DRIVER, ...BLOCKS_DRIVER] : []),
         ...(rewritten.length > 0 ? await recordDriver(this.sh, this.repo.root, rewritten) : []),
       ]
       const ran = await this.sh.run(['git', ...PLAN_DRIVER, ...driver, 'rebase', ...range])
@@ -2137,7 +2138,7 @@ class Lander {
         throw new Refused(
           'rebase',
           `the rebase onto ${this.origin} stopped on a conflict, and was aborted: ${lastLines(ran.out + ran.err)}`,
-          `git rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
+          `git ${regenerates ? `${GENERATED_DRIVER.join(' ')} ` : ''}rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
         )
       }
       // no merge base reads as a failed comparison: the branch goes back
