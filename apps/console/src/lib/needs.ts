@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import {
   type StoredDecisionClass,
   INTAKE_KINDS,
@@ -10,6 +11,10 @@ import { plainExcerpt } from './plain.ts'
 
 /** The reads made of what waits on the owner: a write that changes it refreshes both. */
 export const OWNER_ROOTS = ['needs', 'yours']
+
+/** Refreshes them, with the other roots the same write changed. */
+export const refreshOwnerReads = (client: QueryClient, ...roots: string[]) =>
+  Promise.all([...roots, ...OWNER_ROOTS].map((root) => client.invalidateQueries({ queryKey: [root] })))
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE

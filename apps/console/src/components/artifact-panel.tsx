@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import { VerdictButton } from '@/components/verdict-button'
 import { postVerdict } from '@/lib/api'
+import { refreshOwnerReads } from '@/lib/needs'
 import { type Drafts, useDraft } from '@/lib/drafts'
 import { VERDICT_CHOICES, VERDICT_CONSEQUENCES, VERDICT_WORDS } from '@/lib/artifact'
 import type { Review } from '@/lib/review'
@@ -22,7 +23,8 @@ function useWrite<V>(id: string, send: (value: V) => Promise<unknown>, done?: ()
   return useMutation({
     mutationFn: send,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['artifact', id] })
+      // a verdict settles what waits on him
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['artifact', id] }), refreshOwnerReads(queryClient)])
       done?.()
     },
   })
