@@ -79,7 +79,12 @@ beforeEach(async () => {
   app = createApp({
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
-    marks: marksVerbs({ uow: composeUow(db.sql), clock, hears }),
+    marks: marksVerbs({
+      uow: composeUow(db.sql),
+      clock,
+      hears,
+      fromChat: async () => ok({ issue: 'issue_1' as IssueId, marks: [], filed: false }),
+    }),
     log: () => {},
   })
 })

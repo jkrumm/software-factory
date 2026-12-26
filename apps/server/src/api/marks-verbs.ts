@@ -1,6 +1,8 @@
 import {
   ErrorBody,
   HoldBody,
+  MarkFileBody,
+  MarkFileReply,
   MarkHolderView,
   MarkHoldView,
   MarkList,
@@ -16,7 +18,7 @@ import * as z from 'zod'
 import type { MarkVerbError, MarksVerbs } from '../app/marks-verbs.ts'
 import { markId, markView } from '../domains/marks/mark.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { callerOf } from './auth.ts'
+import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
 
@@ -36,6 +38,14 @@ function refused(error: MarkVerbError | PortError): Response {
       return failure(409, `${markId(error.n)} is closed: the page was told its answer`, 'refused')
     case 'attempt':
       return failure(422, error.detail, 'invalid_request')
+    case 'not_yours':
+      return failure(403, `${markId(error.n)} was not sent to your chat`, 'forbidden')
+    case 'unknown_batch':
+      return failure(404, `no sent mark of a batch ${error.batch} to file`, 'not_found')
+    case 'not_in_batch':
+      return failure(404, `${markId(error.n)} is no mark of batch ${error.batch} to file`, 'not_found')
+    case 'nothing_open':
+      return failure(409, `every mark named of batch ${error.batch} is answered: there is nothing to file`, 'refused')
     case 'deaf':
       return failure(422, `no hold: ${error.detail}`, 'invalid_request')
     default:
@@ -109,13 +119,32 @@ export const markVerbRoutes = (marks: MarksVerbs | undefined) =>
       },
     )
     .post(
+      '/marks/file',
+      ({ body, request }) => {
+        if (!marks) return unwired()
+        const ns = body.marks?.split(',').map((text) => MarkRef.parse(text))
+        return answer(marks.file({ batch: body.batch, ns, thread: threadOf(request) ?? undefined }), (filed) =>
+          MarkFileReply.parse({ issue: filed.issue, marks: filed.marks.map(markId), filed: filed.filed }),
+        )
+      },
+      {
+        body: MarkFileBody,
+        response: { 200: MarkFileReply, ...errorResponses(404, 409, 503) },
+        detail: {
+          operationId: 'mark.file',
+          summary: "file one Issue of a batch's open marks, or of those --marks names; a repeat files nothing twice",
+        },
+      },
+    )
+    .post(
       '/marks/:id/reply',
-      ({ params, body }) => {
+      ({ params, body, request }) => {
         if (!marks) return unwired()
         const n = numberOf(params.id)
         if (n === null) return noMark(params.id)
         const { disposition, note, attempt = null } = body
-        return answer(marks.reply({ n, disposition, note, attempt }), (mark) => MarkView.parse(markView(mark)))
+        const thread = threadOf(request) ?? undefined
+        return answer(marks.reply({ n, disposition, note, attempt, thread }), (mark) => MarkView.parse(markView(mark)))
       },
       {
         params: Id,
@@ -154,7 +183,8 @@ export const markVerbRoutes = (marks: MarksVerbs | undefined) =>
         response: { 200: MarkHoldView, ...errorResponses(422, 503) },
         detail: {
           operationId: 'mark.hold',
-          summary: 'a planning session takes the next batches of marks of a repo for 12 hours, typed into its terminal',
+          summary:
+            'a planning session takes the next batches of marks of a repo, where no chat takes them, for 12 hours, typed into its terminal',
         },
       },
     )

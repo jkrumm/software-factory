@@ -367,6 +367,8 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 
 **Comments on documents** (`app/document-messages.ts`): his comment on a document no open Issue owns, and his verdict's note on one, is a message of the kind `comment` (ids `annotation:<id>`, `verdict:<artifact>:<revision>`), stored with the annotation in one transaction: his words, then a block "from the page, not his words". `chatOfDocument` (`app/threads.ts`) picks the chat: the one whose agent filed it (its `artifact.new` act), else the one holding its plan, else one made for it, named after it; a work repo's document reaches none. It is `owner`'s only when the Console sent it. An edit changes the untaken message or adds a second one, a delete closes it, and `factory artifact annotation-reply` closes it with its note as the answer. `artifact show` gives each annotation its `state`: sent, reading or answered.
 
+**Marks** (`app/marks-send.ts`, `docs/operations.md` "The marks listener"): a Send on a page of a product with chats is one message of the kind `marks` in the page's chat, `owner`'s from another tailnet device, else `host`'s. The agent answers and files those marks alone (`factory mark reply`, `factory mark file`).
+
 **Acts** (`factory.thread_acts`, `api/thread-acts.ts`): one hook stores every write of the caller `thread` answered 2xx, bar `/v1/threads` and the test slots, as an act of its chat: operation id, target, and the message it follows. The CLI sends that number from `FACTORY_MESSAGE` in the filer header. It is kept only when it is a message of the owner in that chat; else the act stands as the agent's own idea and the next take names the number. `factory thread landed` tells a plan it landed: one act per commit, and the chat holds the plan unless another does. A read gives each message its `acts` and the chat's `own` ones, with the target's title and state read then. Nothing is limited: once a day's Issues and plan rows pass 20 and twice the busiest of the 14 days before, the factory says so in one `news`.
 
 **Rights** (`domains/threads/rights.ts`, `api/thread-gate.ts`): the agent files and steers work as `thread:<number>`, never as the owner.
@@ -473,7 +475,7 @@ its own token; the Console proxy never uses the orchestrator's. The Console list
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
 delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session and cancels or reopens no
 Issue; promote files one only from a signal already held, dismiss files nothing. `/marks` is the exception: the
-listener passes it to the marks listener's handler, where a Send may file one Issue per batch. The artifact frame (`/frame.html`,
+listener passes it to the marks listener's handler, where a Send may file one Issue per batch or store one chat message. The artifact frame (`/frame.html`,
 `/frame/*`) is served under its own CSP (scripts, no network, sandboxed); the page's `script-src` stays `'self'`.
 
 The marks listener (loopback, port 7796) has no identity and no CORS: a page reaches it only through

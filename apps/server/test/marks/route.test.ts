@@ -33,6 +33,8 @@ function mark(n: number, comment: string, over: Partial<MarkRecord> = {}): MarkR
     batch: 'batch_1',
     issueId: null,
     holder: null,
+    thread: null,
+    threadMessage: null,
     disposition: null,
     note: null,
     reopens: null,

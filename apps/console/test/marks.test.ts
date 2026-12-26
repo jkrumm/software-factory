@@ -27,6 +27,8 @@ const mark = (over: Partial<MarkView> = {}): MarkView => ({
   batch: 'batch_1',
   issue: 12,
   holder: null,
+  chat: null,
+  message: null,
   disposition: null,
   note: null,
   reopens: null,

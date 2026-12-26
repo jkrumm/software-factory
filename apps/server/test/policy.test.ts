@@ -86,6 +86,8 @@ const COLLAB_ROUTES = [
 const THREAD_WRITES = [
   'POST /issues',
   'POST /v1/issues/:id/amend',
+  'POST /v1/marks/:id/reply',
+  'POST /v1/marks/file',
   ...['cancel', 'seat', 'prio', 'note', 'pause', 'refile', 'link', 'unlink', 'supersede'].map(
     (verb) => `POST /issues/:id/${verb}`,
   ),

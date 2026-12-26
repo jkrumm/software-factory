@@ -19,6 +19,7 @@ import { reportLine } from '../kernel/telemetry.ts'
 import { streamResponse } from '../read/stream.ts'
 import { compressResponse } from './compress.ts'
 import { boundedBody } from './console.ts'
+import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 
 export interface MarksHandlerOptions {
   uses: MarksWire
@@ -31,6 +32,8 @@ export interface MarksHandlerOptions {
   pingMs?: number
   /** the built toolbar script; the marks-bar package's `dist/toolbar.js` unless a test names another */
   toolbar?: string
+  /** this host's own addresses; the interfaces' by default */
+  ownAddresses?: () => readonly string[]
 }
 
 /** `<repo root>/packages/marks-bar/dist/toolbar.js`: this file is `<repo root>/apps/server/src/api/marks.ts`. */
@@ -231,7 +234,10 @@ export function marksHandler(options: MarksHandlerOptions): (request: Request) =
     const { url, viewport } = (await bodyOf(request, MarkSubmitBody)).parsed
     const page = pageOf(url)
     if (!page) throw new Refused(400, 'url: not a URL')
-    return json(MarkSubmitAnswer.parse(await got(send.submit({ repo, url, ...page, viewport }))))
+    // nothing is refused for it: a message of the host's is only nobody's word (`domains/threads/rights.ts`)
+    const own = options.ownAddresses ?? hostAddresses
+    const author = fromTailnetPeer(request.headers, own) ? 'owner' : 'host'
+    return json(MarkSubmitAnswer.parse(await got(send.submit({ repo, url, ...page, viewport, author }))))
   }
 
   const answers: Route = async ({ url, repo }) => {

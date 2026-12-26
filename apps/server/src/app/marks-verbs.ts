@@ -8,7 +8,7 @@ import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { issueOf } from './checkpoints.ts'
-import { FINISHED } from './marks-send.ts'
+import { FINISHED, type FiledMarks, type MarkFileError, type MarksSend } from './marks-send.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** How many marks one list answers, newest first. */
@@ -19,11 +19,16 @@ export interface MarksVerbsDeps {
   clock: Clock
   /** whether an agent in the terminal would hear a typed note; it opens no transaction */
   hears: Terminals['hears']
+  /** files the open marks of a batch (`marks-send.ts`) */
+  fromChat: MarksSend['fromChat']
 }
 
 export type MarkVerbError =
+  | MarkFileError
   | { kind: 'unknown_mark'; n: number }
   | { kind: 'unknown_repo'; repo: string }
+  /** the agent of a chat answers the marks sent to its chat */
+  | { kind: 'not_yours'; n: number }
   /** a draft, or a sent mark that no Issue and no holder has yet */
   | { kind: 'not_routed'; n: number }
   /** the page was told its answer */
@@ -45,7 +50,7 @@ const filterOf: Record<MarkListState, Pick<MarkFilter, 'state' | 'dispositions'>
  * The `factory mark` verbs (plan marks D10, D12): a lead reads and answers the marks of its Issue, a planning session
  * those of the batch it holds. The scope of an Issue's mark is that of an annotation reply: the current attempt answers.
  */
-export function marksVerbs({ uow, clock, hears }: MarksVerbsDeps) {
+export function marksVerbs({ uow, clock, hears, fromChat }: MarksVerbsDeps) {
   /** Why no note would arrive in the terminal; null when one would. A core that does not answer is its own error. */
   async function deafness(terminal: string): Promise<Result<string | null, PortError>> {
     const heard = await hears(terminal)
@@ -76,13 +81,17 @@ export function marksVerbs({ uow, clock, hears }: MarksVerbsDeps) {
       disposition: MarkDisposition
       note: string
       attempt: number | null
+      /** the chat of a chat's agent: only a mark sent to it */
+      thread?: number | undefined
     }): Answered<MarkRecord> {
-      const { n, disposition, note, attempt } = input
+      const { n, disposition, note, attempt, thread } = input
       return uow.run(async ({ marks, work }): Promise<Result<MarkRecord, MarkVerbError>> => {
         const mark = await marks.get(n)
         if (!mark) return err({ kind: 'unknown_mark', n })
-        // a probe is never routed (D15): its reply is what tells the page, as a held batch's does
-        if (mark.sentAt === null || (mark.issueId === null && mark.holder === null && !isProbe(mark.comment))) {
+        if (thread !== undefined && mark.thread !== thread) return err({ kind: 'not_yours', n })
+        // a probe is never routed (D15): its reply is what tells the page, as a held batch's or a chat's does
+        const nobody = mark.issueId === null && mark.holder === null && mark.thread === null
+        if (mark.sentAt === null || (nobody && !isProbe(mark.comment))) {
           return err({ kind: 'not_routed', n })
         }
         if (mark.issueId !== null) {
@@ -106,6 +115,15 @@ export function marksVerbs({ uow, clock, hears }: MarksVerbsDeps) {
         const closed = await marks.close(n, at)
         return closed ? ok(closed) : err({ kind: 'closed', n })
       })
+    },
+
+    /** One Issue of a batch's open marks, or of those named; for the agent of a chat, of its chat's alone. */
+    file(input: {
+      batch: string
+      ns?: readonly number[] | undefined
+      thread?: number | undefined
+    }): Answered<FiledMarks> {
+      return fromChat(input)
     },
 
     /** The terminal takes the repo's next batches for HOLD_HOURS, in place of the repo's live hold. */

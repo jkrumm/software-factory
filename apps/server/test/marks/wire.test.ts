@@ -334,6 +334,7 @@ describe('Send', () => {
         origin: new URL(PAGE).origin,
         pathname: new URL(PAGE).pathname,
         viewport: body.viewport,
+        author: 'host',
       },
     ])
   })

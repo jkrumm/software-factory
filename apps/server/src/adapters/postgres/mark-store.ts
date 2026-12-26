@@ -53,6 +53,8 @@ const MarkRow = z.object({
   batch: z.string().nullable(),
   issue_id: z.string().nullable(),
   holder: z.string().nullable(),
+  thread: z.number().int().nullable(),
+  thread_message: z.coerce.number().int().nullable(),
   disposition: z.enum(DISPOSITIONS).nullable(),
   note: z.string().nullable(),
   reopens: z.coerce.number().int().nullable(),
@@ -118,6 +120,8 @@ function markOf(raw: unknown): MarkRecord {
     batch: row.batch,
     issueId: row.issue_id as IssueId | null,
     holder: row.holder,
+    thread: row.thread,
+    threadMessage: row.thread_message,
     disposition: row.disposition,
     note: row.note,
     reopens: row.reopens,
@@ -270,6 +274,23 @@ export function postgresMarkStore(tx: SQL): MarkStore {
       return rows.map(markOf).sort((a, b) => a.n - b.n)
     },
 
+    async toChat(ns, { thread, message }) {
+      if (ns.length === 0) return
+      await tx`
+        UPDATE factory.marks SET thread = ${thread}, thread_message = ${message}, rev = nextval('factory.marks_rev')
+        WHERE n IN ${tx([...ns])} AND ${stateIs('sent')} AND issue_id IS NULL AND holder IS NULL AND thread IS NULL`
+    },
+
+    async unfiledInChats(before) {
+      const rows: unknown[] = await tx`
+        SELECT m.* FROM factory.marks m
+        JOIN factory.thread_messages t ON t.n = m.thread_message
+        WHERE m.sent_at IS NOT NULL AND m.closed_at IS NULL AND m.disposition IS NULL AND m.issue_id IS NULL
+          AND m.comment !~ ${PROBE_PATTERN} AND t.stored_at < ${before}
+        ORDER BY m.n`
+      return rows.map(markOf)
+    },
+
     async dispose(n, answer) {
       return first(
         await tx`
@@ -379,7 +400,7 @@ export function postgresMarkStore(tx: SQL): MarkStore {
     async unrouted(before) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.marks
-        WHERE ${stateIs('sent')} AND batch IS NOT NULL AND issue_id IS NULL AND holder IS NULL
+        WHERE ${stateIs('sent')} AND batch IS NOT NULL AND issue_id IS NULL AND holder IS NULL AND thread IS NULL
           AND comment !~ ${PROBE_PATTERN} AND sent_at < ${before}
         ORDER BY n`
       return rows.map(markOf)

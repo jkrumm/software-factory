@@ -93,6 +93,9 @@ export interface MarkRecord {
   batch: string | null
   issueId: IssueId | null
   holder: string | null
+  /** the chat its batch was sent to, and the message there */
+  thread: number | null
+  threadMessage: number | null
   disposition: MarkDisposition | null
   note: string | null
   reopens: number | null
@@ -174,6 +177,8 @@ export function markView(mark: MarkRecord): MarkView {
     batch: mark.batch,
     issue: mark.issueId ? issueNumber(mark.issueId) : null,
     holder: mark.holder,
+    chat: mark.thread,
+    message: mark.threadMessage,
     disposition: mark.disposition,
     note: mark.note,
     reopens: mark.reopens === null ? null : markId(mark.reopens),

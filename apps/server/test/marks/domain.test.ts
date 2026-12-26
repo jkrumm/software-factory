@@ -115,6 +115,8 @@ describe('the contract', () => {
       batch: 'batch_1',
       issueId: 'issue_42' as IssueId,
       holder: null,
+      thread: null,
+      threadMessage: null,
       disposition: 'applied',
       note: 'Smaller now',
       reopens: 3,

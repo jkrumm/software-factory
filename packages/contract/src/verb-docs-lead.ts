@@ -66,9 +66,15 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     index: ['agent'],
     example: 'factory mark reply 12 --disposition applied --note "Done"',
   },
+  'mark file': {
+    task: 'file',
+    line: "one Issue of a batch's marks sent to a chat",
+    example: 'factory mark file --batch batch_01a2 --marks 3,4',
+    index: ['owner', 'orchestrator'],
+  },
   'mark hold': {
     task: 'steer',
-    line: "take a repo's next marks into this terminal",
+    line: "take a repo's next marks here, where no chat takes them",
     example: 'factory mark hold --repo software-factory',
   },
   'mark release': {
