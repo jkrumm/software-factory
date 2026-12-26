@@ -15,3 +15,4 @@ apps/console/src/components/overview/clock.tsx queued  # the Overview's word for
 apps/console/src/components/overview/counts.tsx queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state
 apps/console/src/components/overview/products.tsx queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state
 apps/console/src/lib/now.ts queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state
+apps/console/src/lib/rooms.ts queued  # the Overview's word for changes no agent has yet (docs/language.md "The factory now"), not the stored state

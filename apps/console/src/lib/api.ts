@@ -46,6 +46,8 @@ import {
   type MarkListState,
   NeedsModel,
   NowModel,
+  QueueListModel,
+  QueueNextReply,
   type NowWindow,
   ShippedModel,
   YoursModel,
@@ -202,6 +204,8 @@ export const fetchNow = (window: NowWindow, since: string | undefined, signal?: 
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)
 /** Each standing team member and the line of its last shift. */
+/** What stands in line as admission's newest look left it (`GET /v1/queue`); the filters are applied in the page. */
+export const fetchQueue = (signal?: AbortSignal) => getJson('/v1/queue', QueueListModel, signal)
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** How long the queued work lasts, per project and in all. */
 export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', RunwayModel, signal)
@@ -287,6 +291,9 @@ async function sendJson<T>(method: string, path: string, body: unknown, schema: 
 
 const postJson = <T>(path: string, body: unknown, schema: Schema<T>) => sendJson('POST', path, body, schema)
 
+export const putQueueNext = (issue: string, why: string) => postJson('/v1/queue/next', { issue, why }, QueueNextReply)
+export const dropQueueNext = (issue: string) =>
+  sendJson('DELETE', `/v1/queue/next/${encodeURIComponent(issue)}`, undefined, QueueNextReply)
 export const fetchDecision = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/decisions/${encodeURIComponent(id)}`, DecisionView, signal)
 /** One artifact revision (the latest when none is named) with its annotations and verdicts. */

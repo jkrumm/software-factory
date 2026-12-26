@@ -144,7 +144,7 @@ function workOf(open: OpenRows, rows: Rows) {
   }
 }
 
-function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
+export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
   const waiting = open
     .filter((issue) => UNSTARTED.has(issue.state))
     .map((issue) => ({ row: rows.rowOf(issue.repo) ?? OTHER, holds: holdsOf(issue.state, queue, issue.id) }))

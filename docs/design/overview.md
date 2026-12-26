@@ -14,7 +14,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock runs on
   past now for a third of its window with a dashed rule and words per date, those within half an hour sharing one; amber only
   where he is needed. A phone says the next two as text under the clock.
-- Rooms on the top edge: Overview and Subscriptions; each later one joins with its row (`lib/rooms.ts`).
+- Rooms on the top edge: Overview, Subscriptions and Queued (`docs/design/queue.md`); each later one joins with its row (`lib/rooms.ts`).
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each, and how long it lasts.

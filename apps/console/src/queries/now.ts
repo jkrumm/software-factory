@@ -1,16 +1,18 @@
 import type { NowWindow } from '@software-factory/contract'
-import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
-import { useNow } from 'basalt-ui'
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
-import { fetchHost, fetchNow } from '@/lib/api'
+import { dropQueueNext, fetchHost, fetchNow, fetchQueue, putQueueNext } from '@/lib/api'
 import { useAwaySince } from '@/lib/away'
 import { githubLoad, machineLoads, nowReadings, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { readingOf } from '@/lib/sealed'
+import { lastsWords, reasonOptions } from '@/lib/queue'
+import { FAILED, isOld, LOADING, readingOf, seal } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { streamFed } from './client.ts'
 import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
+import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
 
@@ -27,6 +29,12 @@ export const nowQuery = (window: NowWindow, since?: string) =>
     }),
     streamFed,
   )
+
+/** What stands in line: the stream's changes read it again, and so does the answer to "Build it next". */
+const queueQuery = liveQuery(
+  queryOptions({ queryKey: ['queue'], queryFn: ({ signal }) => fetchQueue(signal) }),
+  streamFed,
+)
 
 /** GitHub's budget moves by the minute and the read carries a day of samples: once a minute is enough. */
 const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
@@ -107,4 +115,78 @@ export function useYoursReading() {
     at: model.blindSince ?? model.asOf,
     value: yoursOf(model),
   }))
+}
+
+/** The list as admission's newest look left it; old where that look is, not read where there was none. */
+export function useQueueReading() {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useQuery(queueQuery)))
+  const data = query.data
+  const reading =
+    data === undefined
+      ? query.isError
+        ? FAILED
+        : LOADING
+      : seal(data.look.state === 'unread' ? null : data, {
+          at: data.look.readAt,
+          old: data.look.state === 'old' || isOld(data.at, now),
+        })
+  return {
+    reading,
+    unread: data?.look.state === 'unread',
+    note,
+    /** what the filters offer, whatever the age of the reading */
+    products: data?.products ?? [],
+    reasons: data ? reasonOptions(data) : [],
+  }
+}
+
+/** The line above the list: how long the filed work lasts. */
+export function useLastsReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useRunway()), now, (model) => ({ at: model.at, value: lastsWords(model) }))
+}
+
+const WHY = 'Build it next, from the Console'
+
+/**
+ * "Build it next" and its Undo. The row says so at once; a refusal takes it back and says why. A second click while the
+ * first is on its way does nothing, and the server keeps one entry however often it is asked.
+ */
+export function useBuildNext(issue: string, title: string) {
+  const client = useQueryClient()
+  const mark = (on: boolean) =>
+    client.setQueryData(queueQuery.queryKey, (model) =>
+      model?.entries
+        ? {
+            ...model,
+            entries: model.entries.map((entry) =>
+              entry.issue === issue
+                ? { ...entry, next: on ? { at: new Date().toISOString(), auto: false, why: WHY } : null }
+                : entry,
+            ),
+          }
+        : model,
+    )
+  const write = useMutation({
+    mutationFn: (on: boolean) => (on ? putQueueNext(issue, WHY) : dropQueueNext(issue)),
+    onMutate: async (on) => {
+      await client.cancelQueries({ queryKey: queueQuery.queryKey })
+      mark(on)
+    },
+    onError: (error, on) => {
+      mark(!on)
+      notify('error', { title: on ? 'It was not put next' : 'It was not taken back', message: error.message })
+    },
+    onSuccess: (_reply, on) => {
+      if (on)
+        notify('success', {
+          message: `${title} is built next.`,
+          key: `queue-next-${issue}`,
+          undo: { revert: () => write.mutate(false) },
+        })
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: queueQuery.queryKey }),
+  })
+  return { busy: write.isPending, put: () => write.mutate(true), undo: () => write.mutate(false) }
 }

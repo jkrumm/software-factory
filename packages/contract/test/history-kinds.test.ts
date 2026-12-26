@@ -30,8 +30,8 @@ const READERS: Record<string, number> = {
   'apps/server/src/read/queue-time.ts': 1,
   // the list itself and what each meant
   'packages/contract/src/capacity.ts': 3,
-  // the reason table's rows, marked history
-  'packages/contract/src/reasons.ts': 4,
+  // the reason table's rows, marked history, and what once ended each (`QUEUE_ENDS`, a `Record` over every stored kind)
+  'packages/contract/src/reasons.ts': 6,
   // the class of a stored reason
   'packages/contract/src/roadmap.ts': 2,
 }

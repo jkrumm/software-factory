@@ -75,6 +75,7 @@ const LABELS: Record<string, string> = {
   seats: 'Seats',
   judgments: 'Judges',
   runway: 'Runway',
+  queue: 'What stands in line',
   team: 'Team',
   since: 'Since your last visit',
   'artifact-view': 'Artifact',

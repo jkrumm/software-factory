@@ -31,6 +31,7 @@ import {
   queueView,
   readMachine,
 } from './app/capacity-admit.ts'
+import { type QueueLook, queueLooks } from './app/queue-look.ts'
 import { capacityForLeads } from './app/capacity-leads.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
@@ -87,6 +88,8 @@ export interface PlanningComposition {
   /** the capacity API; the away letter's preview is added where the checkpoints are composed (`main.ts`) */
   capacity: Omit<CapacityApi, 'awayLetter'>
   queuePlaces: QueuePlacesApi
+  /** admission's newest look, null before the first one */
+  lastLook: () => QueueLook | null
   /** capacity's side of the leads' ports: the account, the repo claim, the window */
   leads: ReturnType<typeof capacityForLeads>
   /** the host loop's port: the claims, the queue and the load ceiling of this minute */
@@ -156,8 +159,10 @@ export function composePlanning(input: {
     minRateWindowMs: settings.memoryRateWindowMs,
     loadKeepMs: 1_000,
   })
+  const looks = queueLooks()
   const capacity = {
     ...writes,
+    looks,
     limits,
     host,
     ...(doctor ? { doctor } : {}),
@@ -312,6 +317,7 @@ export function composePlanning(input: {
           key: key('prio', request.key ?? writes.ids.next('prio')),
         }),
     },
+    lastLook: looks.get,
     queuePlaces: {
       set: async (request) => {
         const name = await knownProject(request.project)
