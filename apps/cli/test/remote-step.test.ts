@@ -26,6 +26,8 @@ import {
   remoteScript,
   shq,
   snapshot,
+  stampLine,
+  wroteFind,
   cutStartMark,
   STEP_STARTED_MARK,
   tee,
@@ -767,6 +769,24 @@ describe.each([false, true])('box: %p', (box) => {
       const cut = stream.pipeThrough(cutStartMark(() => started++))
       expect(await new Response(cut).text()).toBe('before\nafter factory:step')
       expect(started).toBe(1)
+    }
+  })
+})
+
+// the stamp's clock tick: a write right after the stamp is listed even on a coarse-tick clock (Linux stamps mtime on a
+// jiffy, and `find -newer` is strict). Run here on whatever clock the host has: a coarse-tick host is where it fails.
+describe('the files a step wrote after its stamp', () => {
+  test('a shell builtin write right after the stamp is named, 100 times', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'factory-wrote-'))
+    try {
+      for (let n = 0; n < 100; n += 1) {
+        const line = `${stampLine('stamp')}; echo x > written-${n}.txt; ${wroteFind([], 'stamp')}`
+        const result = Bun.spawnSync(['sh', '-c', line], { cwd: dir })
+        expect(result.exitCode).toBe(0)
+        expect(result.stdout.toString()).toContain(`./written-${n}.txt`)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })
