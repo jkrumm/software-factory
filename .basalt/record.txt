@@ -24,6 +24,7 @@ seam hand-frame apps/console/src/components/project/overview.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
+seam shell-custom apps/console/src/components/shell.tsx
 waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802); no basalt-ui gap
 waiver basalt/app-spacing apps/console/src/components/issue/checkpoints.tsx -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading; no basalt-ui gap
 waiver basalt/app-spacing apps/console/src/components/needs/card.tsx -- the Issue link grows to the 24 px hit floor by padding, the negative margin keeps the line's height so the card does not change; no basalt-ui gap
