@@ -13,7 +13,7 @@ import { type CheckpointDeps, type CheckpointError, type CheckpointResult, finis
 import { errorAttrs, kindAttrs, reportLine } from '../kernel/telemetry.ts'
 
 /** A run that began this long ago and never reported (the server restarted under it) may be started again. */
-const APPROVED_RUN_STALE_MS = 35 * 60_000
+export const APPROVED_RUN_STALE_MS = 35 * 60_000
 /** A hang guard on an approved command, never a budget: a release or a restart takes minutes. */
 export const APPROVED_RUN_HANG_GUARD_MS = 30 * 60_000
 const NOTE_MAX = 1500

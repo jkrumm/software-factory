@@ -2,7 +2,7 @@ import { type Away, awayStateAt } from '../domains/capacity/away.ts'
 import { restingIds } from './matters-later.ts'
 import { normalizeCommand } from '../domains/errands/match.ts'
 import { needOf } from '../domains/errands/need.ts'
-import type { StoredDecisionClass } from '@software-factory/contract'
+import type { RunStatus, StoredDecisionClass } from '@software-factory/contract'
 import { issueNumber } from '../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import type { CheckpointDeps, CheckpointError } from './checkpoints.ts'
@@ -82,13 +82,16 @@ export interface AwayParked {
     since: Date
     ageMinutes: number
   }[]
-  /** open Errands; `signed` is one whose command he signed (it runs, or ran, by itself) */
+  /** open Errands; `signed` is one whose command he signed: it runs by itself once, and the run fields say what came of it */
   errands: {
     errand: string
     issue: number | null
     summary: string
     need: string | null
     signed: boolean
+    approvedAt: Date | null
+    runStatus: RunStatus | null
+    runAt: Date | null
     raisedAt: Date
     ageMinutes: number
   }[]
@@ -140,6 +143,9 @@ export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParke
           summary: e.summary,
           need: e.need,
           signed: e.command !== null && signed.has(normalizeCommand(e.command)),
+          approvedAt: e.approvedAt,
+          runStatus: e.runStatus,
+          runAt: e.runAt,
           raisedAt: e.raisedAt,
           ageMinutes: minutesSince(e.raisedAt, at),
         })),

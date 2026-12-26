@@ -72,9 +72,9 @@ export interface AwayLetterFacts {
   now: Date
   /** null: could not be read */
   shipped: LetterShipped | null
-  /** what waits for him; an Errand he signed for is left out, it runs by itself */
+  /** what waits for him; an Errand he signed for is left out unless its one run did not do it */
   parked: readonly LetterParked[]
-  /** oldest first */
+  /** signed commands that did not do it first, then the rest, each oldest first */
   errands: readonly LetterErrand[]
   /** null: could not be read, as for incidents and drains */
   logins: readonly LetterLogin[] | null

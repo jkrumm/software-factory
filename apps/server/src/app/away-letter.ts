@@ -16,7 +16,8 @@ import { OWNER_DAY_HOUR } from '../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import type { CheckpointDeps } from './checkpoints.ts'
-import { awayParked, awayRecord } from './checkpoints-away.ts'
+import { APPROVED_RUN_STALE_MS } from './checkpoints-approve.ts'
+import { type AwayParked, awayParked, awayRecord } from './checkpoints-away.ts'
 
 /**
  * What the away letter reads besides the checkpoints and the record: each a read the factory already has (the Pulse and the flow
@@ -66,6 +67,27 @@ const settled = async <T, U>(what: string, read: () => Promise<T>, unread: U): P
   }
 }
 
+/**
+ * What came of the one run a signed command gets, in the letter's words. Null while it is still the signature's: not begun,
+ * or going and younger than the age at which a run counts as lost.
+ */
+function signedTrouble(errand: AwayParked['errands'][number], now: Date): string | null {
+  if (errand.approvedAt === null) return null
+  switch (errand.runStatus) {
+    case 'running':
+      return errand.runAt !== null && now.getTime() - errand.runAt.getTime() < APPROVED_RUN_STALE_MS
+        ? null
+        : 'cut off, no result'
+    case 'failed':
+    case 'timeout':
+      return `signed command ${errand.runStatus}`
+    // exit 0 with the check still needed: recorded as done, then cleared
+    case 'done':
+    case null:
+      return 'ran, still needed'
+  }
+}
+
 /** The facts of the letter at `now`: the park query, and the reads of `deps.letter`, each read once, side by side. */
 async function awayLetterFacts(deps: AwayLetterDeps, now: Date): Promise<Result<AwayLetterFacts, PortError>> {
   const parked = await awayParked(deps)
@@ -83,16 +105,20 @@ async function awayLetterFacts(deps: AwayLetterDeps, now: Date): Promise<Result<
     ...parked.value.decisions.map((d) => ({ class: 'Decision' as const, issue: d.issue, ageMinutes: d.ageMinutes })),
     ...parked.value.gates.map((g) => ({ class: 'gate' as const, issue: g.issue, ageMinutes: g.ageMinutes })),
   ]
-  // an Errand he signed for runs by itself: it is no wait of his
+  // an Errand he signed for is no wait of his until its one run did not do it; those are named first
   const hands = parked.value.errands
-    .filter((e) => !e.signed)
-    .map((e) => ({ issue: e.issue, summary: e.summary, ageMinutes: e.ageMinutes }))
-    .sort((a, b) => b.ageMinutes - a.ageMinutes)
+    .flatMap((e) => {
+      const trouble = e.signed ? signedTrouble(e, now) : null
+      if (e.signed && trouble === null) return []
+      const summary = trouble === null ? e.summary : `${trouble}: ${e.summary}`
+      return [{ issue: e.issue, summary, ageMinutes: e.ageMinutes, failed: trouble !== null }]
+    })
+    .sort((a, b) => Number(b.failed) - Number(a.failed) || b.ageMinutes - a.ageMinutes)
   return ok({
     now,
     shipped,
     parked: [...waiting, ...hands.map((e) => ({ class: 'Errand' as const, issue: e.issue, ageMinutes: e.ageMinutes }))],
-    errands: hands,
+    errands: hands.map(({ issue, summary, ageMinutes }) => ({ issue, summary, ageMinutes })),
     logins,
     incidents,
     credit,
