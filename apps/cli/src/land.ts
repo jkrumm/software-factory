@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
   writeSync,
 } from 'node:fs'
@@ -268,6 +269,7 @@ interface PullRequest {
   headRefOid: string
   baseRefName?: string
   mergeCommit?: { oid: string } | null
+  mergedAt?: string | null
 }
 
 interface Check {
@@ -958,7 +960,7 @@ const NO_CHECKS = /no checks reported/i
 
 /** The pull request, or null when gh read the repo and found none; any other gh failure refuses with gh's own words. */
 async function pullRequest(sh: Shell, ref: string, polled = false): Promise<PullRequest | null> {
-  const view = ['gh', 'pr', 'view', ref, '--json', 'number,state,url,headRefOid,baseRefName,mergeCommit']
+  const view = ['gh', 'pr', 'view', ref, '--json', 'number,state,url,headRefOid,baseRefName,mergeCommit,mergedAt']
   const ran = await (polled ? sh.run(view) : sh.gh(view))
   if (ran.code === 0) return json<PullRequest>(ran.out)
   const said = ran.err.trim() || ran.out.trim()
@@ -1184,6 +1186,21 @@ class Lander {
     this.out(
       `row: not moved, not met yet: ${this.partial} (land the rest, or give it a new plan row before you ship${file ? `; all of it in this range after all: rm ${file}` : ''})`,
     )
+  }
+
+  /**
+   * A merge this land did not make (a person's, or a run that died after it) left the hold of the merged range on disk. One
+   * older than the merge is that range's; a newer one is the next range's and stays.
+   */
+  dropPartialOlderThan(mergedAt: string | null | undefined): void {
+    const file = this.partialFile
+    if (!file || !existsSync(file)) return
+    const merged = Date.parse(mergedAt ?? '')
+    if (Number.isNaN(merged))
+      this.out(
+        `row: when the pull request was merged cannot be read: the --partial hold stays (rm ${file} if it is over)`,
+      )
+    else if (statSync(file).mtimeMs < merged) this.dropPartial()
   }
 
   /** The range is merged: what a later one leaves unmet is its own `--partial`. */
@@ -2091,6 +2108,7 @@ class Lander {
     } else {
       const started = await this.sh.read(['git', 'rev-parse', 'HEAD'])
       const regenerates = hasRegenerateRule(this.repo.root)
+      await this.refuseDirty()
       await this.undoRenames()
       const range = await this.rebaseRange()
       const from = range.includes('--onto')
@@ -2149,6 +2167,22 @@ class Lander {
     if (!head) throw new Refused('rebase', 'HEAD cannot be read', 'git status, then factory land again')
     this.head = head
     return { base, head }
+  }
+
+  /** The tree was clean at the start; an edit made during a wait is the lead's, and a rebase (or `undoRenames`) may not take it. */
+  private async refuseDirty(): Promise<void> {
+    const dirty = await this.sh.read(['git', 'status', '--porcelain', '--untracked-files=no'])
+    if (dirty === '') return
+    throw new Refused(
+      'rebase',
+      dirty === null
+        ? 'git status cannot be read before the rebase'
+        : `the worktree has uncommitted changes: ${dirty
+            .split('\n')
+            .map((line) => line.trim().replace(/^\S+\s+/, ''))
+            .join(', ')}`,
+      'commit them, then factory land again',
+    )
   }
 
   /** After a rebase: the generated files rebuilt and committed, and the record the review check reads. */
@@ -3927,6 +3961,7 @@ async function land(options: Options, io: Io): Promise<number> {
           )
         // counted before the thread of the next range is read, for a run that died after that merge
         lander.landed(pr.headRefOid)
+        if (!options.partial) lander.dropPartialOlderThan(pr.mergedAt)
         repo = { ...repo, thread: threadOf(repo.issue, repo.lands) }
         io.err(`land: pr: #${pr.number} is merged; the commits it did not land take a new pull request\n`)
         merged = pr
