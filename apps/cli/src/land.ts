@@ -3572,11 +3572,9 @@ class Lander {
       )
     if (this.repo.mode === 'push' || before === after) return
     if (await this.landedAsChecked(before, after, head)) {
-      // agw matches a squash by its files, and the row move adds two no review job read: the ship's review read takes
-      // the checked range instead (`AcceptedReview`)
-      const subjects = await this.sh.read(['git', 'log', '--format=%s', `${before}..${head}`])
-      if (after !== head && subjects?.split('\n').some(isRowMove))
-        this.accept({ from: before, tip: head, head: after, base: before, renames: [] })
+      // agw cannot always match a squash (a row move adds files no job read; a renamed head is not the reviewed one):
+      // the ship's review read takes the checked range instead (`AcceptedReview`)
+      if (after !== head) this.accept({ from: before, tip: head, head: after, base: before, renames: [] })
       return
     }
     // the window accepted these commits on the review of the tip they resolve; agw would call them stale again

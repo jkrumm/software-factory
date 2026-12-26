@@ -180,8 +180,9 @@ export class AgwReview implements Review {
       },
     }
     try {
-      for (const record of await acceptedOf(git, repo, issue)) {
-        const { tip, head, base } = record
+      const records = await acceptedOf(git, repo, issue)
+      for (const record of records) {
+        const { head, base } = record
         const resolution = 'kind' in record
         const listed = await git.run(['git', '-C', repo, 'rev-list', '--first-parent', `${base}..${head}`])
         if (listed.code !== 0) continue
@@ -194,25 +195,52 @@ export class AgwReview implements Review {
             (!resolution || commit.reason === 'stale' || commit.subject === REGENERATE_SUBJECT),
         )
         if (here.length === 0) continue
-        const below = async (a: string, b: string) =>
-          (await git.run(['git', '-C', repo, 'merge-base', '--is-ancestor', a, b])).code === 0
-        if (!(await below(base, head))) continue
-        const found = 'kind' in record ? await conflictOnly(git, repo, record) : null
-        const from = 'kind' in record ? found?.mb : record.from
-        // an empty `from..tip` is covered by nobody, whatever agw answers for it
-        if (!from || from === tip || !(await below(from, tip))) continue
-        const reviewed = CoveredAnswer.safeParse(
-          valueOf(await this.ask('covered', ['--cwd', repo, '--range', `${from}..${tip}`], left())),
-        )
-        if (!reviewed.success || reviewed.data.commits.length === 0 || owes(reviewed.data)) continue
-        if (!('kind' in record) && !(await differsByGeneratedOnly(git, repo, base, record))) continue
+        const proven = await this.provenBy(git, repo, record, records, left)
+        if (!proven) continue
         for (const commit of here) shas.add(commit.sha)
-        jobs.push(...reviewed.data.commits.flatMap((commit) => (commit.coveredBy ? [commit.coveredBy] : [])))
+        jobs.push(...proven)
       }
     } catch {
       // keeps what was proven before the failure
     }
     return { shas, jobs }
+  }
+
+  /**
+   * The covering jobs when a record's head is a reviewed change, else null. Its reviewed tip is one agw covers, or the
+   * head an earlier record of the same base left (a squash of a head land had renamed or rebuilt): each link is
+   * checked by its own rule.
+   */
+  private async provenBy(
+    git: DriftGit,
+    repo: string,
+    record: AcceptedReview,
+    records: readonly AcceptedReview[],
+    left: () => number,
+    seen: ReadonlySet<AcceptedReview> = new Set(),
+  ): Promise<string[] | null> {
+    const { tip, head, base } = record
+    const below = async (a: string, b: string) =>
+      (await git.run(['git', '-C', repo, 'merge-base', '--is-ancestor', a, b])).code === 0
+    if (!(await below(base, head))) return null
+    const found = 'kind' in record ? await conflictOnly(git, repo, record) : null
+    const from = 'kind' in record ? found?.mb : record.from
+    // an empty `from..tip` is covered by nobody, whatever agw answers for it
+    if (!from || from === tip || !(await below(from, tip))) return null
+    if (!('kind' in record) && !(await differsByGeneratedOnly(git, repo, base, record))) return null
+    const reviewed = CoveredAnswer.safeParse(
+      valueOf(await this.ask('covered', ['--cwd', repo, '--range', `${from}..${tip}`], left())),
+    )
+    if (!reviewed.success || reviewed.data.commits.length === 0) return null
+    if (!owes(reviewed.data)) return reviewed.data.commits.flatMap((c) => (c.coveredBy ? [c.coveredBy] : []))
+    const through = new Set([...seen, record])
+    for (const earlier of records) {
+      // only a record that replayed the same stretch onto `from` answers for all of `from..tip`
+      if (earlier.head !== tip || earlier.base !== from || through.has(earlier)) continue
+      const jobs = await this.provenBy(git, repo, earlier, records, left, through)
+      if (jobs) return jobs
+    }
+    return null
   }
 
   /** One record per thread of the covering jobs (`agw review status <job>`): a job agw cannot answer for is left out. */
