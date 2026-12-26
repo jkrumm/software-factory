@@ -150,13 +150,24 @@ describe.skipIf(!Bun.which('shared-chrome') || !Bun.which('playwright-cli'))('th
     })
     try {
       const camera = browserCrop({ dataDir: dir })
-      const shot = async (name: string, over: Partial<CropRequest>) => {
-        const asked = request(name, { url: server.url.href, viewport: { width: 800, height: 600 }, ...over })
-        // tried as often as the pass tries a crop: on a loaded host one CLI step can fail once
+      // one load of the page, tried as often as the pass tries a crop: on a loaded host one CLI step can fail once
+      const capture = async (asked: CropRequest) => {
         let done = await camera.crop(asked)
         for (let attempt = 1; !done.ok && attempt < CROP_TRIES; attempt += 1) done = await camera.crop(asked)
         expect(done).toEqual({ ok: true, value: undefined })
         return Buffer.from(await Bun.file(asked.out).arrayBuffer()).toString('base64')
+      }
+      // a shot is taken once two loads in a row give the same bytes: a page still painting on a loaded host
+      // differs from its next load, and the comparisons below are about the pixels, not about the timing
+      const shot = async (name: string, over: Partial<CropRequest>) => {
+        const asked = request(name, { url: server.url.href, viewport: { width: 800, height: 600 }, ...over })
+        let previous = await capture(asked)
+        for (let attempt = 1; attempt < CROP_TRIES; attempt += 1) {
+          const next = await capture(asked)
+          if (next === previous) return next
+          previous = next
+        }
+        return previous
       }
       const element = { x: 0, y: 1200, width: 200, height: 80 }
       const selected = await shot('live-selector.png', { selector: '#hit', box: null })
