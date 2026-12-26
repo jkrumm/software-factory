@@ -850,7 +850,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           message?.thread === number && message.author === 'owner'
             ? {
                 n: message.n,
-                text: message.kind === 'marks' ? hisPart(message.text) : message.text,
+                text: message.kind === 'marks' || message.kind === 'comment' ? hisPart(message.text) : message.text,
                 at: message.storedAt,
               }
             : null
