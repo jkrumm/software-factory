@@ -204,6 +204,8 @@ const AimRow = z.object({
   quiet_since: z.date().nullable(),
   depressed_from: z.number().int().nullable(),
   lowered_at: z.date().nullable(),
+  blip_from: z.number().int().nullable(),
+  blip_back: z.boolean().nullable(),
 })
 const LeadAimRow = z.object({
   lead_target: z.number().int().nullable(),
@@ -1070,20 +1072,24 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async slotAim() {
-      const [raw] = await tx`SELECT target, quiet_since, depressed_from, lowered_at FROM factory.slot_aim WHERE id = 1`
+      const [raw] =
+        await tx`SELECT target, quiet_since, depressed_from, lowered_at, blip_from, blip_back FROM factory.slot_aim WHERE id = 1`
       if (!raw) return null
       const row = AimRow.parse(raw)
       const from = row.depressed_from === null ? {} : { depressedFrom: row.depressed_from }
       const lowered = row.lowered_at === null ? {} : { loweredAt: row.lowered_at }
-      return { target: row.target, quietSince: row.quiet_since, ...from, ...lowered } satisfies AimState
+      const blip = row.blip_from === null ? {} : { blip: { from: row.blip_from, back: row.blip_back === true } }
+      return { target: row.target, quietSince: row.quiet_since, ...from, ...lowered, ...blip } satisfies AimState
     },
 
     async saveSlotAim(state, at) {
       await tx`
-        INSERT INTO factory.slot_aim (id, target, quiet_since, depressed_from, lowered_at, changed_at)
-        VALUES (1, ${state.target}, ${state.quietSince}, ${state.depressedFrom ?? null}, ${state.loweredAt ?? null}, ${at})
+        INSERT INTO factory.slot_aim (id, target, quiet_since, depressed_from, lowered_at, blip_from, blip_back, changed_at)
+        VALUES (1, ${state.target}, ${state.quietSince}, ${state.depressedFrom ?? null}, ${state.loweredAt ?? null},
+          ${state.blip?.from ?? null}, ${state.blip?.back ?? null}, ${at})
         ON CONFLICT (id) DO UPDATE SET target = EXCLUDED.target, quiet_since = EXCLUDED.quiet_since,
           depressed_from = EXCLUDED.depressed_from, lowered_at = EXCLUDED.lowered_at,
+          blip_from = EXCLUDED.blip_from, blip_back = EXCLUDED.blip_back,
           changed_at = CASE WHEN factory.slot_aim.target = EXCLUDED.target THEN factory.slot_aim.changed_at ELSE EXCLUDED.changed_at END`
     },
 

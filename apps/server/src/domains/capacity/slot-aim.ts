@@ -40,6 +40,11 @@ export interface AimState {
   depressedFrom?: number
   /** the last minute that lowered the count, kept as long as `depressedFrom` is */
   loweredAt?: Date
+  /**
+   * the last lowering by a level 2 alone (NL98): the count before it, and whether the count has gone back since.
+   * Dropped by swap growing, swapouts and level 4; absent with no such lowering
+   */
+  blip?: { from: number; back: boolean }
 }
 
 export interface AimSignals {
@@ -120,15 +125,25 @@ export function sameMemoryEvent(
  * a count far above them that trouble would have to halve down to what runs (NL97).
  */
 export function aimStep(state: AimState, signals: AimSignals): AimStep {
-  const { at, holders } = signals
+  const { at, holders, pressureLevel } = signals
   const expired = state.loweredAt !== undefined && at.getTime() - state.loweredAt.getTime() >= LEAD_MEMORY_QUIET_MS
   const pending = expired ? undefined : state.depressedFrom
-  const inUse =
-    pending === undefined && holders !== undefined
-      ? Math.min(state.target, Math.max(1, holders, signals.base ?? 1))
-      : state.target
-  const step = aimMove(state, signals, { pending, lowerFrom: Math.max(1, inUse) })
+  const used = holders === undefined ? state.target : Math.min(state.target, Math.max(1, holders, signals.base ?? 1))
+  const inUse = pending === undefined ? used : state.target
+  const memory = pressureLevel === 4 || signals.swapGrowing || signals.swapouts === true
+  // a level 2 alone takes one slot off once per episode, and again when the count has gone back since
+  const blipCut =
+    !memory && pressureLevel !== null && pressureLevel >= 2 && (!signals.pressuredBefore || state.blip?.back === true)
+  const step = aimMove(state, signals, {
+    pending,
+    lowerFrom: Math.max(1, inUse),
+    cutTo: blipCut ? Math.max(1, used - 1) : undefined,
+  })
   const { target } = step.state
+  // a count that has not gone back yet stays the one to go back to
+  const before = state.blip?.back === false ? Math.max(state.blip.from, state.target) : state.target
+  const blip = memory ? undefined : blipCut ? { from: before, back: false } : (step.state.blip ?? state.blip)
+  if (blip) step.state.blip = blip
   const lowered = target < state.target
   const from = pending ?? (lowered ? inUse : undefined)
   if (from === undefined || target >= from) return step
@@ -139,7 +154,9 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
 /**
  * The count's own move, AIMD on the host's pressure: level 4 drops to one slot, growing swap or swapouts over the
  * ceiling halve the count once for each event (again only while swap still rises or the last
- * minute still swaps out over the ceiling, `sameMemoryEvent`), and a level 2 with neither takes one slot off, once per episode. A level 2 alone
+ * minute still swaps out over the ceiling, `sameMemoryEvent`), and a level 2 with neither takes one slot off the slots in
+ * use, once per episode. After two quiet minutes the count goes back in one step to the count before that level 2, never
+ * past the slots held and waiting plus `AIM_MARGIN` (NL98); a level 2 after that takes a slot off again. A level 2 alone
  * is mostly a blip of a minute or three on a host the owner's apps and the tenants fill, and halving on each one held two
  * slots under twelve leads (NL68). One more slot is added after five quiet
  * minutes, two below the count the episode began at, and never past the slots held and waiting plus `AIM_MARGIN` (that
@@ -150,10 +167,10 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
 function aimMove(
   state: AimState,
   signals: AimSignals,
-  episode: { pending: number | undefined; lowerFrom: number },
+  episode: { pending: number | undefined; lowerFrom: number; cutTo: number | undefined },
 ): AimStep {
   const target = Math.max(1, state.target)
-  const { pending, lowerFrom } = episode
+  const { pending, lowerFrom, cutTo } = episode
   const { at, pressureLevel } = signals
   if (pressureLevel === 4) return { state: { target: 1, quietSince: null }, reason: 'pressure level 4: down to 1 slot' }
   const pressured = pressureLevel !== null && pressureLevel >= 2
@@ -166,9 +183,9 @@ function aimMove(
   if (signals.swapGrowing) return { state: { target: halved, quietSince: null }, reason: 'swap growing: halved' }
   if (signals.swapouts)
     return { state: { target: halved, quietSince: null }, reason: 'swapouts over the ceiling: halved' }
-  if (pressured && !signals.pressuredBefore)
+  if (cutTo !== undefined)
     return {
-      state: { target: Math.max(1, lowerFrom - 1), quietSince: null },
+      state: { target: cutTo, quietSince: null },
       reason: `pressure level ${pressureLevel} with swap steady: one slot fewer`,
     }
   if (pressured)
@@ -180,6 +197,16 @@ function aimMove(
 
   const quietSince = state.quietSince ?? at
   const quietMs = at.getTime() - quietSince.getTime()
+  const { blip } = state
+  // the load tripwire holds the return as it holds every climb
+  if (blip?.back === false && quietMs >= AIM_BACK_QUIET_MS && signals.load !== null && !signals.loadTrip?.tripped) {
+    const needed = signals.holders === undefined ? blip.from : signals.holders + signals.waiters + AIM_MARGIN
+    const goal = Math.max(target, Math.min(blip.from, needed))
+    return {
+      state: { target: goal, quietSince: goal > target ? at : quietSince, blip: { ...blip, back: true } },
+      reason: `quiet 2 minutes after a level 2 alone: back from ${target} to ${goal}`,
+    }
+  }
   const back = pending !== undefined && target < pending
   const minutes = back ? 2 : 5
   if (quietMs < (back ? AIM_BACK_QUIET_MS : AIM_QUIET_MS))
