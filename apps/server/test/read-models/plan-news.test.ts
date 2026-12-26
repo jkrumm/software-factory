@@ -48,6 +48,14 @@ describe('where the plans of a chat stand', () => {
     await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
       VALUES ('app', 'stuck-two', 'stuck', 'docs/plan/stuck/stuck-two.yaml', true, 'b', 'c',
         ${{ title: 'behind', needs: ['stuck-one'] }}, '{}'::jsonb, ${NOW})`
+    // two rows that wait on each other stop it too
+    for (const [key, needs] of [
+      ['stuck-three', 'stuck-four'],
+      ['stuck-four', 'stuck-three'],
+    ])
+      await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+        VALUES ('app', ${key}, 'stuck', ${`docs/plan/stuck/${key}.yaml`}, true, 'b', 'c',
+          ${{ title: key, needs: [needs] }}, '{}'::jsonb, ${NOW})`
     const paused = await seed('paused', 'waiting')
     const shut = await seed('shut', 'closed')
     for (const [plan, kind] of [
@@ -58,7 +66,13 @@ describe('where the plans of a chat stand', () => {
         VALUES (${plan}, ${kind}, 'owner', ${NOW})`
     const looks = new Map((await read([over, stuck, busy, paused, shut])).map((look) => [look.ref, look]))
     expect(looks.get(over)).toMatchObject({ state: 'over', since: NOW, card: { verdict: 'not_measured' } })
-    expect(looks.get(stuck)).toMatchObject({ state: 'stopped', rows: [{ key: 'stuck-one', title: 'stuck' }] })
+    expect(looks.get(stuck)).toMatchObject({ state: 'stopped' })
+    expect(
+      looks
+        .get(stuck)
+        ?.rows.map((row) => row.key)
+        .toSorted(),
+    ).toEqual(['stuck-four', 'stuck-one', 'stuck-three'])
     expect(looks.get(busy)).toMatchObject({ state: 'other' })
     expect(looks.get(paused)).toMatchObject({ state: 'other' })
     expect(looks.has(shut)).toBe(false)
