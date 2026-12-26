@@ -36,6 +36,7 @@ import { useWidth } from '@/lib/width'
 import { type ReadingSize, setReadingSize, useReadingSize } from '@/lib/reading'
 import { useNow } from 'basalt-ui'
 import { useScreen } from '@/lib/screen'
+import { OWNER_ROOTS } from '@/lib/needs'
 import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient } from '@/queries/client'
@@ -188,7 +189,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
     void markArtifactRead(id, { revision: shown, opened: true })
       .then(() =>
         Promise.all(
-          ['artifact-list', 'artifact-collections', 'needs'].map((key) =>
+          ['artifact-list', 'artifact-collections', ...OWNER_ROOTS].map((key) =>
             queryClient.invalidateQueries({ queryKey: [key] }),
           ),
         ),

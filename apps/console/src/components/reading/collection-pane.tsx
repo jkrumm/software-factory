@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/page'
 import { ageWords } from '@/lib/age'
 import { markCollectionRead } from '@/lib/api'
 import { type CollectionEntry, type Hidden, HIDDEN_WORDS, type Older } from '@/lib/artifacts'
-import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
+import { ARTIFACT_KIND_LABEL, OWNER_ROOTS } from '@/lib/needs'
 import { queryClient } from '@/queries/client'
 
 type RowListItem = RowListProps['items'][number]
@@ -48,7 +48,9 @@ export function CollectionPane({
     if (glance || id === undefined) return
     void markCollectionRead(id)
       .then(() =>
-        Promise.all(['artifact-collections', 'needs'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+        Promise.all(
+          ['artifact-collections', ...OWNER_ROOTS].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+        ),
       )
       .catch(() => undefined)
   }, [id, glance])

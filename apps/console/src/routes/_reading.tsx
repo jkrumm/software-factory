@@ -12,7 +12,7 @@ import { ReadingTable } from '@/components/reading/table'
 import { markArtifactRead, markCollectionRead, pinCollection } from '@/lib/api'
 import { ARTIFACT_KINDS, kindCounts, projectCounts, projectsOfRows } from '@/lib/artifacts'
 import { readingFilters } from '@/lib/filters'
-import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
+import { ARTIFACT_KIND_LABEL, OWNER_ROOTS } from '@/lib/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { peekOf } from '@/lib/peek'
 import { pick } from '@/lib/pick-control'
@@ -29,7 +29,9 @@ export const Route = createFileRoute('/_reading')({
 
 const refreshMarks = () =>
   Promise.all(
-    ['artifact-list', 'artifact-collections', 'needs'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    ['artifact-list', 'artifact-collections', ...OWNER_ROOTS].map((key) =>
+      queryClient.invalidateQueries({ queryKey: [key] }),
+    ),
   )
 
 /** Reading: the table of what is there to read, and beside it, once one is open, the document. */

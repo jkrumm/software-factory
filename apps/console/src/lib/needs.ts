@@ -8,6 +8,9 @@ import {
 } from '@software-factory/contract'
 import { plainExcerpt } from './plain.ts'
 
+/** The reads made of what waits on the owner: a write that changes it refreshes both. */
+export const OWNER_ROOTS = ['needs', 'yours']
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
