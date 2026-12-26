@@ -1,7 +1,12 @@
 import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { isFresh, isSpent, type AccountReading } from '../../domains/capacity/accounts.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
-import { EPISODE_GAP_MS, errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
+import {
+  EPISODE_GAP_MS,
+  errandGroups,
+  oneRaisePerRequest,
+  type ReachedErrand,
+} from '../../domains/improve/errand-repeats.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
 import {
   BURST_MS,
@@ -57,7 +62,7 @@ const hasRoom = (reading: AccountReading, now: Date): boolean =>
 export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<TeamPass, PortError>> {
   await deps.checkBudget(QUEUE_MANAGER)
   const now = deps.clock.now()
-  const raisedLately = (await deps.errands(now)).filter(
+  const raisedLately = oneRaisePerRequest(await deps.errands(now)).filter(
     (errand) => now.getTime() - errand.raisedAt.getTime() <= ERRAND_AGAIN_MS,
   )
   // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them

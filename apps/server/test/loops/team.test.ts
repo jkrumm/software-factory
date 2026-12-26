@@ -158,6 +158,24 @@ describe('events', () => {
     expect(w.wakes().map((wake) => wake.wake)).toEqual(['errand-again:errand_2'])
   })
 
+  test('a request revised under its own key is one raise; two raises after a done are two', async () => {
+    const revision = (id: string, at: Date, replaced: boolean) => errand(id, at, { requestKey: 'files-run', replaced })
+    const w = world()
+    w.facts.errands = [revision('errand_1', local(6, 15), true), revision('errand_2', local(6, 17), false)]
+    await w.run(MINUTE)
+    expect(w.wakes()).toEqual([])
+    w.facts.errands = [errand('errand_0', local(6, 2)), ...w.facts.errands]
+    await w.run(MINUTE)
+    // the revision keeps the raise's key, so the pass that saw the first version and this one are one wake
+    expect(w.wakes()).toEqual([
+      { wake: 'errand-again:errand_1', reason: 'an Errand was raised again within 48 hours: errand_0, errand_2' },
+    ])
+    const again = world()
+    again.facts.errands = [errand('errand_1', local(6, 2)), errand('errand_2', local(6, 20))]
+    await again.run(MINUTE)
+    expect(again.wakes().map((wake) => wake.wake)).toEqual(['errand-again:errand_2'])
+  })
+
   test('a need raised again after 48 hours, or twice in one hour, wakes nothing', async () => {
     const late = world()
     late.facts.errands = [errand('errand_1', local(4, 1)), errand('errand_2', local(6, 20))]

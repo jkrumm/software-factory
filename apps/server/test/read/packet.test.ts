@@ -281,6 +281,26 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(text).toMatch(/- \d+ open matters, \d+ in intake/)
   })
 
+  test('a request revised under its own key is no repeat; two raises after a done are', async () => {
+    const row = (id: string, at: number, closed: { kind: string; by: string } | null, match: string) =>
+      db.sql`INSERT INTO factory.errands
+          (id, key, source, summary, raised_at, reached_owner_at, match_key, request_key, closed_kind, closed_by, done_at)
+        VALUES (${id}, ${id}, 'macbook', 'run the backup', ${ago(at)}, ${ago(at)}, ${match}, ${match}, ${closed?.kind ?? null},
+          ${closed?.by ?? null}, ${closed ? ago(at - 0.5) : null})`
+    await row('errand_010', 3, { kind: 'superseded', by: 'request' }, 'need:revised')
+    await row('errand_011', 2, null, 'need:revised')
+    // the asker's own join, made with the request
+    await db.sql`INSERT INTO factory.errand_joins (errand_id, issue_id, attempt, key, joined_at)
+      VALUES ('errand_011', 'issue_1', 1, 'join910', ${ago(2)})`
+    await row('errand_012', 3, { kind: 'done', by: 'owner' }, 'need:again')
+    await row('errand_013', 2, null, 'need:again')
+    const { text } = await build()
+    await db.sql`DELETE FROM factory.errand_joins WHERE key = 'join910'`
+    await db.sql`DELETE FROM factory.errands WHERE id IN ('errand_010', 'errand_011', 'errand_012', 'errand_013')`
+    expect(text).not.toContain('errand_011')
+    expect(text).toContain('errand_012, errand_013')
+  })
+
   test('counts a need raised again as a join', async () => {
     expect((await build()).text).toMatch(/- x2 since 12-06 14:00, 1 open, app: errand_31: Title 31/)
   })

@@ -177,18 +177,23 @@ const ErrandRow = z.object({
   done_at: z.date().nullable(),
 })
 
-/** A need is raised again as a new Errand, or, while one is open, as a join to it: both count. */
+/**
+ * A need is raised again as a new Errand, or, while one is open, as a join to it: both count. Neither a request a newer
+ * one replaced under its key nor the join its asker made in the same act is a raise.
+ */
 async function repeatedErrands(sql: SQL, now: Date, repos: Repos, groupKeyOf: ErrandGroupKey): Promise<string[]> {
   const from = new Date(now.getTime() - REPEAT_MS)
   const rows: unknown[] = await sql`
     SELECT e.id, e.summary, e.match_key, i.repo, r.at AS raised_at, e.done_at
     FROM (
-      SELECT id AS errand_id, raised_at AS at FROM factory.errands
-      UNION ALL SELECT errand_id, joined_at FROM factory.errand_joins
+      SELECT id AS errand_id, raised_at AS at, false AS joined FROM factory.errands
+      UNION ALL SELECT errand_id, joined_at, true FROM factory.errand_joins
     ) r
     JOIN factory.errands e ON e.id = r.errand_id
     LEFT JOIN factory.issues i ON i.id = e.issue_id
     WHERE r.at > ${from} AND r.at <= ${now}
+      AND NOT (e.closed_kind IS NOT DISTINCT FROM 'superseded' AND e.closed_by IS NOT DISTINCT FROM 'request')
+      AND NOT (r.joined AND r.at = e.raised_at)
     ORDER BY r.at, e.id`
   const groups = new Map<string, z.infer<typeof ErrandRow>[]>()
   for (const raw of rows) {

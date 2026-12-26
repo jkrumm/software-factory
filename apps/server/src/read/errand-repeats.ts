@@ -10,6 +10,8 @@ const Row = z.object({
   repo: z.string().nullable(),
   raised_at: z.date(),
   reached_owner_at: z.date(),
+  request_key: z.string().nullable(),
+  replaced: z.boolean(),
 })
 
 /**
@@ -20,7 +22,8 @@ const Row = z.object({
 export async function readReachedErrands(sql: SQL, options: { now: Date; days: number }): Promise<ReachedErrand[]> {
   const from = new Date(options.now.getTime() - options.days * 86_400_000)
   const rows: unknown[] = await sql`
-    SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.reached_owner_at
+    SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.reached_owner_at, e.request_key,
+      (e.closed_kind IS NOT DISTINCT FROM 'superseded' AND e.closed_by IS NOT DISTINCT FROM 'request') AS replaced
     FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.reached_owner_at IS NOT NULL AND e.reached_owner_at >= ${from} AND e.reached_owner_at <= ${options.now}
     ORDER BY e.reached_owner_at, e.id`
@@ -35,6 +38,8 @@ export async function readReachedErrands(sql: SQL, options: { now: Date; days: n
       raisedAt: row.raised_at,
       open: row.repo !== null && !isWorkRepo(row.repo, shown),
       reachedAt: row.reached_owner_at,
+      requestKey: row.request_key,
+      replaced: row.replaced,
     }
   })
 }
