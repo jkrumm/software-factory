@@ -129,7 +129,8 @@ export async function readArtifactPlans(
     plans: own.map((row) => ({
       plan: row.plan,
       how: row.how,
-      writtenFor: row.plan_steps,
+      // one count is stored per document: with several plans it is none of theirs
+      writtenFor: own.length === 1 ? row.plan_steps : null,
       ...(found.get(row.plan) ?? {
         name: row.plan.slice(row.plan.indexOf('/') + 1),
         state: null,

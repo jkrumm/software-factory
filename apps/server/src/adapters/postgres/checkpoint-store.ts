@@ -790,6 +790,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
     async restateArtifactPlans(artifact, plans, at) {
       await tx`DELETE FROM factory.artifact_plans WHERE artifact_id = ${artifact}`
       await tx`UPDATE factory.artifacts SET plan_product = NULL WHERE id = ${artifact}`
+      // the steps counted were the old plan's
+      await tx`UPDATE factory.artifact_texts SET plan_steps = NULL WHERE artifact_id = ${artifact}`
       await this.addArtifactPlans(
         artifact,
         plans.map((plan) => ({ plan, how: 'stated' as const })),

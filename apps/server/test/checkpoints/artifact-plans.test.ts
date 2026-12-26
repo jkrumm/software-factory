@@ -123,6 +123,21 @@ describe('how the plans of a document stand', () => {
     expect(unread).toHaveLength(1)
   })
 
+  test("one stored step count is no plan's once there are two, and restating the plans forgets it", async () => {
+    await file('counted', ['app/see'])
+    const steps = () =>
+      sql`INSERT INTO factory.artifact_texts (artifact_id, revision, title, body, tsv, plan_steps)
+        VALUES (${id('counted')}, 1, 'Study', '', ''::tsvector, 10)`
+    await steps()
+    expect((await read('counted')).plans[0]?.writtenFor).toBe(10)
+
+    await postgresCheckpointStore(sql).addArtifactPlans(id('counted'), [{ plan: 'app/gone', how: 'stated' }], NOW)
+    expect((await read('counted')).plans.map((plan) => plan.writtenFor)).toEqual([null, null])
+
+    await postgresCheckpointStore(sql).restateArtifactPlans(id('counted'), ['app/gone'], NOW)
+    expect((await read('counted')).plans[0]?.writtenFor).toBeNull()
+  })
+
   test('a plan stated by hand takes the place of the ones it had', async () => {
     await file('moved', ['app/see'])
 

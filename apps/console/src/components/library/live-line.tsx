@@ -110,7 +110,9 @@ export function AboutDocument({ detail }: { detail: ArtifactDetail }) {
       value: `${plan.name}: ${DOCUMENT_HOWS[plan.how]}`,
     })),
   ]
-  const command = `factory artifact link ${artifact.id} --plan ${plans[0]?.plan ?? '<project>/<plan>'}`
+  // `--plan` replaces every plan, so the line names each one it has
+  const named = plans.length > 0 ? plans.map((plan) => plan.plan) : ['<project>/<plan>']
+  const command = `factory artifact link ${artifact.id} ${named.map((plan) => `--plan ${plan}`).join(' ')}`
   return (
     <Fold quiet title="About this page">
       <div className="grid gap-3 pt-2 text-xs">
