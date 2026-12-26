@@ -224,8 +224,8 @@ marks-bar:
 # files of what it touched, E2E_FILES="work phone-fit": CI runs them all. Neither set, all of them. The names are anchored at
 # tests/e2e/, as Playwright matches a filter against the absolute path and a bare "work" matches every file under .claude/worktrees.
 # Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than three.
-# A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml): placement takes a step host (the MacBook when it serves,
-# else the VPS) when one is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
+# A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml, arm64 alone): placement takes the MacBook when it serves
+# and is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
 e2e:
 	@if [ -n "$(E2E_FILES)" ] && [ -z "$(E2E_SHARD)" ] && [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
 	  factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)'; \
