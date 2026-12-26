@@ -79,7 +79,8 @@ async function trustIn(
       if (isMissing(error)) return
       throw error
     }
-    const config: unknown = JSON.parse(await read(path))
+    const text = await read(path)
+    const config: unknown = JSON.parse(text)
     if (!isObject(config)) throw new Error(`${path} holds no object`)
     const projects = config.projects ?? {}
     if (!isObject(projects)) throw new Error(`${path}: projects is no object`)
@@ -101,6 +102,9 @@ async function trustIn(
       // A start that was given up on changes nothing any more.
       limit.throwIfAborted()
       if (now.ctimeNs !== before.ctimeNs) continue
+      // ctime is stamped on a coarse tick on some hosts: a write in the same tick as the stat leaves it as it was. So the
+      // content is read again too, and a file that reads differently from what was parsed is read again.
+      if ((await read(path)) !== text) continue
       await rename(temporary, path)
       return
     } finally {
