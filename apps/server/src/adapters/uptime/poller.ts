@@ -1,6 +1,7 @@
 import type { ReadUptime } from '@software-factory/contract'
 import * as z from 'zod'
 import type { Clock } from '../../kernel/clock.ts'
+import { reportLine } from '../../kernel/telemetry.ts'
 
 const HTTP_TIMEOUT_MS = 8_000
 /** a last good read older than this is not shown: a dead feed must not read as all up */
@@ -15,8 +16,11 @@ export interface UptimePollerDeps {
   /** `FACTORY_UPTIME_TOKEN`, sent as a bearer */
   token?: string | null
   fetch?: typeof fetch
-  log?: (line: string) => void
+  log?: (line: string, level: 'warn' | 'error') => void
 }
+
+/** The not-ready answers that end by themselves: the snapshot behind the feed is old or still filling. */
+const PASSING = new Set(['stale', 'warming'])
 
 const Snapshot = z.looseObject({
   status: z.string(),
@@ -47,14 +51,22 @@ function count(monitors: z.infer<typeof Snapshot>['monitors']): Omit<ReadUptime,
 /**
  * The uptime feed: Argo's Kuma snapshot read over plain HTTP, the last good count kept in memory for the read side. It files
  * no signal. A failed pass (an error status, a body that is not `ready` or not the shape) keeps the last good count and logs
- * one line; the count reads as null once it is older than ten minutes.
+ * one error line; `stale` and `warming` are one warning, said when the state changes. The count reads as null once it is
+ * older than ten minutes.
  */
 export function uptimePoller(deps: UptimePollerDeps): {
   enabled: boolean
   pass(): Promise<void>
   snapshot(): ReadUptime | null
 } {
-  const log = deps.log ?? ((line: string) => console.error(line))
+  const log =
+    deps.log ?? ((line: string, level: 'warn' | 'error') => reportLine(level, line, 'uptime.feed_fault'))
+  /** the passing state already said; any other outcome of a pass ends it */
+  let waiting: string | null = null
+  const fail = (line: string) => {
+    waiting = null
+    log(line, 'error')
+  }
   const url = deps.url?.trim() ? deps.url.trim() : null
   const enabled = url !== null
   const doFetch = deps.fetch ?? fetch
@@ -71,15 +83,22 @@ export function uptimePoller(deps: UptimePollerDeps): {
         },
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       })
-      if (!response.ok) return log(`uptime feed: HTTP ${response.status}`)
+      if (!response.ok) return fail(`uptime feed: HTTP ${response.status}`)
       const body = Snapshot.safeParse(await response.json())
-      if (!body.success) return log('uptime feed: the body is not a snapshot')
-      if (body.data.status !== 'ready')
-        return log(`uptime feed: status is not ready (${body.data.status.slice(0, 40)})`)
+      if (!body.success) return fail('uptime feed: the body is not a snapshot')
+      const { status } = body.data
+      if (status !== 'ready') {
+        const line = `uptime feed: status is not ready (${status.slice(0, 40)})`
+        if (!PASSING.has(status)) return fail(line)
+        if (waiting !== status) log(line, 'warn')
+        waiting = status
+        return
+      }
+      waiting = null
       const now = deps.clock.now()
       last = { read: { ...count(body.data.monitors), at: now.toISOString() }, atMs: now.getTime() }
     } catch (error) {
-      log(`uptime feed: ${error instanceof Error ? error.name : 'failed'}`)
+      fail(`uptime feed: ${error instanceof Error ? error.name : 'failed'}`)
     }
   }
 

@@ -1,4 +1,5 @@
 import { PassStopped, withPassStop } from '../../kernel/pass-stop.ts'
+import { reportLine } from '../../kernel/telemetry.ts'
 
 /**
  * Runs `pass` every `everyMs`, one at a time: a pass that is still running when the next is due is skipped, and one that
@@ -12,9 +13,16 @@ export function selfPaced(
   name: string,
   everyMs: number,
   pass: () => Promise<void>,
-  options: { firstMs?: number; log?: (line: string) => void; draining?: AbortSignal } = {},
+  options: {
+    firstMs?: number
+    log?: (line: string) => void
+    /** where a pass cut off by the stop is written; `log` when only that is injected */
+    warn?: (line: string) => void
+    draining?: AbortSignal
+  } = {},
 ): (graceMs?: number) => Promise<void> {
   const log = options.log ?? ((line: string) => console.error(line))
+  const warn = options.warn ?? options.log ?? ((line: string) => reportLine('warn', line, 'intake.pass_overrun'))
   const own = new AbortController()
   const signal = options.draining ? AbortSignal.any([options.draining, own.signal]) : own.signal
   let running: Promise<void> | undefined
@@ -40,7 +48,7 @@ export function selfPaced(
     if (graceMs === Number.POSITIVE_INFINITY) await running
     else {
       await Promise.race([running, Bun.sleep(graceMs)])
-      if (running) log(`${name}: still running ${graceMs / 1000}s after the stop; going on without it`)
+      if (running) warn(`${name}: still running ${graceMs / 1000}s after the stop; going on without it`)
     }
   }
 }

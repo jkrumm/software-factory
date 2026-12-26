@@ -12,6 +12,7 @@ import { otelSink } from '../../src/adapters/otel/sink.ts'
 import { connect } from '../../src/adapters/postgres/connection.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
+import { textRunner } from '../../src/adapters/planning/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
 import { auth } from '../../src/api/auth.ts'
@@ -590,6 +591,18 @@ describe('the API', () => {
     expect(JSON.stringify(recording.spans.map((span) => span.attributes))).not.toContain(own.split('.')[1])
   })
 
+  test('a refused request names the caller', async () => {
+    const tokens = { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' }
+    const authed = new Elysia()
+      .use(requestTelemetry())
+      .use(auth(tokens))
+      .get('/capacity', ({ status }) => status(422, 'bad'))
+    await authed.handle(new Request('http://localhost/capacity', { headers: { authorization: `Bearer ${tokens.agent}` } }))
+    await Bun.sleep(10)
+    expect(recording.logs.map((l) => l.body)).toEqual(['api.request_refused'])
+    expect(recording.logs[0]?.attributes).toMatchObject({ 'factory.caller': 'agent' })
+  })
+
   test('a 200 is one server span named by method and route, its status unset and no log', async () => {
     expect((await call('/v1/ok')).status).toBe(200)
     expect(only()).toMatchObject({ name: 'GET /v1/ok', kind: SpanKind.SERVER, status: { code: SpanStatusCode.UNSET } })
@@ -860,7 +873,6 @@ describe("the server's own console sites are named events", () => {
     ['main.ts', 'loop.pass_hung'],
     ['compose-leads.ts', 'leads.token_missing'],
     ['compose-planning.ts', 'steps.probe_failed'],
-    ['compose-planning.ts', 'steps.retention'],
     ['compose-planning.ts', 'steps.state'],
     ['app/loops/runner.ts', 'loops.problem'],
     ['app/capacity-slots.ts', 'steps.signal_not_filed'],
@@ -885,6 +897,29 @@ describe("the server's own console sites are named events", () => {
     expect(log?.severityText).toBe('ERROR')
     expect(log?.attributes).toMatchObject({ loop: 'triage' })
     expect(JSON.stringify(recording.logs)).not.toContain('friday')
+  })
+
+  test('a said warning is a warning record, an error beside it an error, and each is said once', () => {
+    const said = createSaid()
+    const refused = { level: 'warn', line: 'ci ledger gone: github 404' } as const
+    said('ci-ledger', [refused])
+    said('ci-ledger', [refused, 'ci ledger broken: github 500'])
+    said('ci-ledger', [refused, 'ci ledger broken: github 500'])
+    expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([
+      ['WARN', 'loops.problem'],
+      ['ERROR', 'loops.problem'],
+    ])
+  })
+
+  test("the step boxes' retention line is local only", async () => {
+    const source = await readFile(join(import.meta.dir, '../../src/compose-planning.ts'), 'utf8')
+    expect(source).toContain("removed: (line) => localLine('warn',")
+    expect(source).not.toContain('steps.retention')
+  })
+
+  test("a host reading that timed out is a warning, not an error", async () => {
+    expect(await textRunner(20).run(['/bin/sleep', '2'])).toBeNull()
+    expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([['WARN', 'port.failed']])
   })
 
   test('a said problem with its own log function writes no record', () => {

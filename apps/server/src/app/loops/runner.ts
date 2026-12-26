@@ -46,19 +46,31 @@ export interface Watchdog {
 /** How often the watchdog looks; sooner where a limit is shorter than four of these. */
 const WATCHDOG_EVERY_MS = 30_000
 
-/** Says a problem that stands once, not on every pass: `said(loop, problems)` logs the lines when they differ from the last time. */
-export type Said = (loop: string, problems: readonly string[]) => void
+/** A problem a loop says: a bare string is an error; a warning is one nothing here has to fix. */
+export type Problem = string | { level: 'warn'; line: string }
 
-export function createSaid(log?: (message: string) => void): Said {
+/** Says a problem that stands once, not on every pass: `said(loop, problems)` logs the lines when they differ from the last time. */
+export type Said = (loop: string, problems: readonly Problem[]) => void
+
+export function createSaid(log?: (message: string, level: 'warn' | 'error') => void): Said {
   const lines = new Map<string, string>()
   return (loop, problems) => {
-    const text = problems.join('\n')
-    if (text && text !== (lines.get(loop) ?? '')) {
-      const line = `${loop} loop: ${text}`
-      if (log) log(line)
-      else reportLine('error', line, 'loops.problem', { loop })
+    // each level stands for itself: a warning that comes or goes never says a standing error again
+    for (const level of ['error', 'warn'] as const) {
+      const text = problems
+        .flatMap((problem) => {
+          if (typeof problem === 'string') return level === 'error' ? [problem] : []
+          return level === problem.level ? [problem.line] : []
+        })
+        .join('\n')
+      const stands = `${loop} ${level}`
+      if (text && text !== lines.get(stands)) {
+        const line = `${loop} loop: ${text}`
+        if (log) log(line, level)
+        else reportLine(level, line, 'loops.problem', { loop })
+      }
+      lines.set(stands, text)
     }
-    lines.set(loop, text)
   }
 }
 
@@ -115,7 +127,7 @@ export function passLoop<P>(
     pass(asked: boolean): Promise<Result<P, PortError>>
     /** whether the pass did something worth a span (its counts above zero); a pass that only looked records nothing */
     active?(pass: P): boolean
-    problems?(pass: P): readonly string[] | null
+    problems?(pass: P): readonly Problem[] | null
     summary(pass: P): string
   },
 ): LoopSpec {

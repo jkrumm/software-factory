@@ -293,6 +293,8 @@ describe('ciLedgerPass', () => {
       'ci ledger slow: github 403 (rate limited)',
     ])
     const later = await ciLedgerPass({ ...deps, clock: { now: () => new Date(NOW.getTime() + 3_600_000) } })
+    // only the refusal is one a warning says
+    expect(first.ok && first.value.refused).toEqual(['ci ledger gone: github 404'])
     expect(later.ok && later.value.notes).toEqual(['ci ledger slow: github 403 (rate limited)'])
     const nextDay = await ciLedgerPass({ ...deps, clock: { now: () => new Date(NOW.getTime() + DAY + 60_000) } })
     expect(nextDay.ok && nextDay.value.notes).toEqual([

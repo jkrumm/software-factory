@@ -214,7 +214,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   const log = deps.log ?? ((line: string) => console.error(line))
   const warn = deps.warn ?? deps.log ?? ((line: string) => reportLine('warn', line, 'github.upstream_fault'))
   let limited = false
-  /** GitHub's own 5xx and its rate limit are warnings: a later pass reads again and nothing here can fix it. */
+  /** GitHub's own 5xx, its rate limit and a lost network are warnings: a later pass reads again and nothing here can fix it. */
   const failed = (error: unknown, line: string): void => {
     // GitHub's rate limit ends by itself: one warning, and the pass asks nothing more
     if (error instanceof GithubHttpError && error.limited) {
@@ -223,7 +223,8 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       return
     }
     const status = statusOf(error)
-    if (typeof status === 'number' && status >= 500) warn(line)
+    if (status === 'error' && error instanceof GithubHttpError) warn(line)
+    else if (typeof status === 'number' && status >= 500) warn(line)
     else log(line)
   }
   const enabled = Boolean(deps.token)
@@ -237,6 +238,9 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       ...(write ? { method: write.method, body: JSON.stringify(write.body) } : {}),
       headers: { ...githubHeaders(deps.token), ...(write ? { 'Content-Type': 'application/json' } : {}) },
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
+    }).catch(() => {
+      // no answer at all: the same kind `githubGet` gives a read
+      throw new GithubHttpError('error')
     })
 
   /** One 200 JSON answer in the shape asked for; anything else throws a GithubHttpError. */
@@ -409,7 +413,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
             failed(new GithubHttpError(403, true), line)
             continue
           }
-          if (/ github 5\d\d$/.test(evidence.log)) warn(line)
+          if (/(?: github (?:5\d\d|error|timeout)|: (?:error|timeout))$/.test(evidence.log)) warn(line)
           else log(line)
         }
       }
@@ -821,12 +825,19 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
   }
 
   let swept = !deps.backlog
+  /** the wait for the budget is said once, until a pass finds budget again */
+  let waiting = false
   return {
     enabled,
     async pass() {
       if (!enabled) return
       // a lead's land needs what is left more than a poll does; the issues and checks are there after the reset
-      if (deps.low?.()) return warn('github intake: waits, under 15 % of the GitHub budget is left')
+      if (deps.low?.()) {
+        if (!waiting) warn('github intake: waits, under 15 % of the GitHub budget is left')
+        waiting = true
+        return
+      }
+      waiting = false
       limited = false
       const polled = await deps.projects.polled()
       if (polled.ok) {

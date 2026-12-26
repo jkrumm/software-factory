@@ -16,7 +16,8 @@ export function textRunner(defaultTimeoutMs: number): TextRunner {
   return {
     async run(cmd, options = {}) {
       try {
-        const out = await runProcess(cmd, options.timeoutMs ?? defaultTimeoutMs, { group: true })
+        // a reading that timed out is a gap the caller shows: a warning, never an error
+        const out = await runProcess(cmd, options.timeoutMs ?? defaultTimeoutMs, { group: true, expectedFailure: true })
         cpuUs += out.cpuUs ?? 0
         if (out.timedOut) return null
         if (out.exitCode === 0 || (options.partial && out.stdout.trim() !== '')) return out.stdout
