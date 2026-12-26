@@ -69,6 +69,7 @@ import {
 } from '@software-factory/contract'
 import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
+import { formatCheckOf } from './format-check.ts'
 import { type Held, lockDirOf, type WindowFacts, withLock } from './deploy-lock.ts'
 import { FactoryError, usage } from './exit.ts'
 import { type Batch, type Line, type Red, type StandingHead, treeVerdicts } from './merge-heads.ts'
@@ -2578,8 +2579,8 @@ class Lander {
   /**
    * Before the push: `factory plan check` on each plan file of the range, since CI does not run it and a broken one turns
    * every checkout's check red. A plan-only land (plan files and Markdown docs, `isPlanOnly`) skips the pull request and CI,
-   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown. A problem refuses, naming
-   * file and line.
+   * so `make docs-check` runs here too where the Makefile has it and the range holds Markdown, and either plan-only land
+   * runs the repo's format check (format-check.ts). A problem refuses, naming file and line.
    */
   async planChecks(head: string, landing: Landing): Promise<void> {
     if (this.planChecked === head) return
@@ -2596,7 +2597,7 @@ class Lander {
       if (this.planChecked === '')
         this.out(
           planOnlyPush
-            ? `plan-only: ${paths.length} path(s), plan folder files only: the plan check, no check of the repo, pushed to ${this.origin}`
+            ? `plan-only: ${paths.length} path(s), plan folder files only: the plan and format checks, no check of the repo, pushed to ${this.origin}`
             : `plan-only: ${paths.length} path(s), plan files and Markdown docs only: no pull request and no CI wait, checked here and pushed to ${this.origin}`,
         )
     }
@@ -2627,7 +2628,25 @@ class Lander {
           'fix the docs, commit, then factory land again',
         )
     }
+    if (planOnly) await this.formatCheck(paths, step)
     this.planChecked = head
+  }
+
+  /** A plan-only land has no CI wait, so a file the repo's formatter refuses would turn the default branch red. */
+  private async formatCheck(paths: readonly string[], step: string): Promise<void> {
+    const files = paths.filter((file) => existsSync(join(this.repo.root, file)))
+    const command = files.length > 0 ? formatCheckOf(this.repo.root, files) : null
+    if (!command) return
+    const ran = await this.sh.run(command)
+    if (ran.code === 0) return
+    const said = ran.out + ran.err
+    const named = files.filter((file) => said.includes(file))
+    const about = named.length > 0 ? ` on ${named.join(', ')}` : ''
+    throw new Refused(
+      step,
+      `the repo's format check failed${about}: ${command.join(' ')} exited ${ran.code}: ${lastLines(said)}`,
+      'format the named files (bun fmt <file>; bun install first where its config does not load), commit, then factory land again',
+    )
   }
 
   /**

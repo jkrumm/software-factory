@@ -109,6 +109,46 @@ describe('factory land of a plan-only range', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  const PUSH = 'name: app\nship:\n  - { via: push }\n'
+  const NEW_PLAN = {
+    'docs/plan/demo/plan.md': '---\nname: Demo\n---\n',
+    'docs/plan/demo/demo-one.yaml': 'title: One\n',
+  }
+
+  const UNFORMATTED = 'title:   One\n'
+
+  test.each([
+    ['a format:check script', 'package.json', '{"scripts":{"format:check":"bun fmt --no-script --check docs"}}\n'],
+    ['a Makefile that runs bun fmt --check', 'Makefile', 'check:\n\t@bun fmt --no-script --check .\n'],
+  ])('an unformatted plan file is refused and named in a repo with %s', async (_, file, text) => {
+    await masterMoves(file, text)
+    await branchWith({ 'docs/plan/demo/demo-one.yaml': UNFORMATTED })
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain("the repo's format check failed on docs/plan/demo/demo-one.yaml")
+    expect(await masterOf()).toBe(before)
+  })
+
+  test('a formatted plan file passes the format check, and a repo that states none runs none', async () => {
+    await masterMoves('Makefile', 'check:\n\t@bun fmt --no-script --check .\n')
+    await branchWith({ 'docs/plan.yaml': PLAN })
+    expect((await land().done).code).toBe(0)
+    await masterMoves('Makefile', 'check:\n\t@true\n')
+    await branchWith({ 'docs/plan/demo/demo-one.yaml': UNFORMATTED })
+    expect((await land().done).code).toBe(0)
+  })
+
+  test('a push repo refuses an unformatted row too', async () => {
+    await onMaster(PUSH)
+    await masterMoves('Makefile', 'check:\n\t@bun fmt --no-script --check .\n')
+    await branchWith({ ...NEW_PLAN, 'docs/plan/demo/demo-one.yaml': UNFORMATTED })
+    const before = await masterOf()
+    const result = await land().done
+    expect(result.err).toContain("the repo's format check failed on docs/plan/demo/demo-one.yaml")
+    expect(await masterOf()).toBe(before)
+  })
+
   test('a push GitHub refuses names the pull-request command', async () => {
     const hook = join(origin, 'hooks', 'pre-receive')
     await writeFile(
@@ -147,12 +187,6 @@ describe('factory land of a plan-only range', () => {
     expect(await masterOf()).not.toBe(before)
   })
 
-  const PUSH = 'name: app\nship:\n  - { via: push }\n'
-  const NEW_PLAN = {
-    'docs/plan/demo/plan.md': '---\nname: Demo\n---\n',
-    'docs/plan/demo/demo-one.yaml': 'title: One\n',
-  }
-
   test('a push repo lands a new plan on a moved base with the plan check and no check of the repo', async () => {
     await onMaster(PUSH)
     // the repo's check fails on this base: a land that started it would refuse
@@ -160,7 +194,7 @@ describe('factory land of a plan-only range', () => {
     await branchWith(NEW_PLAN)
     await masterMoves('moved.txt', 'moved\n')
     const result = await land().done
-    expect(result.err).toContain('plan folder files only: the plan check, no check of the repo')
+    expect(result.err).toContain('plan folder files only: the plan and format checks, no check of the repo')
     expect(result.code).toBe(0)
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
     expect(await calls()).toContain('factory plan check docs/plan/demo/demo-one.yaml')
