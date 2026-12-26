@@ -12,7 +12,9 @@ export function Steps({ steps, command }: { steps: readonly string[]; command: s
   const hidden = steps.indexOf(HIDDEN_STEP)
   const rows = steps.map((step, index) => {
     const parts = stepParts(step)
-    return index === hidden && command !== null ? { ...parts, copy: command } : parts
+    return index === hidden && command !== null
+      ? { words: 'Copy the command and run it. It reads under The whole text.', url: null, copy: command }
+      : parts
   })
   if (command !== null && steps.length === 0)
     rows.push({ words: 'Run the command. It reads under The whole text.', url: null, copy: command })
@@ -38,7 +40,12 @@ export function Steps({ steps, command }: { steps: readonly string[]; command: s
                   </a>
                 )}
                 {row.copy === null ? null : (
-                  <CopyButton value={row.copy} showLabel label={row.words} variant="secondary" />
+                  <CopyButton
+                    value={row.copy}
+                    showLabel
+                    label={row.copy === command ? 'the command' : row.words}
+                    variant="secondary"
+                  />
                 )}
               </div>
             </DividedItem>
@@ -46,7 +53,10 @@ export function Steps({ steps, command }: { steps: readonly string[]; command: s
         </DividedList>
       </div>
       {command === null || steps.length === 0 || hidden !== -1 ? null : (
-        <CopyButton value={command} showLabel label="Copy the command" variant="secondary" />
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-muted-foreground">The command for these steps:</span>
+          <CopyButton value={command} showLabel label="the command" variant="secondary" />
+        </div>
       )}
     </div>
   )
