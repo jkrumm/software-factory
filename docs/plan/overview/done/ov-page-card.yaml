@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-page-top
   - ov-bui-shell
+issue: 11972
+outcome: done
 facts:
   why: |-
     While he reads or talks he has no way to notice that the factory stopped: the figures stand on a page he has to open for it.

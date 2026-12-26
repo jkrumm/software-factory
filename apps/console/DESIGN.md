@@ -60,16 +60,16 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 
 The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
-**Form:** a way (rail or section bar) that only shows the places, a header that is quiet until it has something to say,
+**Form:** a way (rail or section bar) that shows the places, the rail with the Factory card above them, a header that is quiet until it has something to say,
 filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndicator`; window classes at 840 and
 1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit stays on `GET /health`, the start time on
 `GET /v1/host`); the needs count is absent until it is known and while it is zero; the connection is drawn only when it is
-not live. No figure of the host or the accounts is in the frame: the host's are the Figures page's, the accounts' the
-Subscriptions page's.
+not live. No figure of the host or the accounts is in the frame but on the Factory card, which names the accounts only while
+the forecast speaks or when one lost its login: the host's are the Figures page's, the accounts' the Subscriptions page's.
 
 - **Rail** (two sections with no heading, so the gap between them is the rule, and the breadcrumb starts at the page, then "Before"; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
   "Factory" (on the open rail), the search row (the palette), then Factory (the Overview), Documents, Yours (its count), a rule, Work, and under
-  "Before" the two pages the rooms replace: Pulse and Figures. Nothing stands under them. A project has no place of its own: its page is reached from the Figures page's Projects section, the roadmap and the palette. Subscriptions has no rail row: it is
+  "Before" the two pages the rooms replace: Pulse and Figures. Above the places stands the Factory card, a link to `/` (`docs/design/overview.md`, "The card in the rail"); nothing stands under them. A project has no place of its own: its page is reached from the Figures page's Projects section, the roadmap and the palette. Subscriptions has no rail row: it is
   reached from the Figures page, the palette and `g` `s`.
 - **Section bar** (below 840 px): Factory, Documents, Yours (its count), Work and More; More opens the rail with
   Pulse and Figures.

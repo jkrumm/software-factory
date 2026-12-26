@@ -5,12 +5,14 @@ tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no l
 basalt-ui's `AppShell`, the command palette, and the screens (Overview, Documents, Yours, Work, Pulse, Figures
 and the Issue page; a project's page opens from the Figures page's Projects section). `DESIGN.md` "The frame" holds its design.
 
-**Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with two sections (no headings; the gap is the rule),
+**Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with the Factory card
+(`components/overview/card.tsx`) above two sections (no headings; the gap is the rule),
 Factory `/` (the Overview), Documents `/library`, Yours `/yours` (with its count), then Work `/work`, and under "Before" Pulse `/pulse` and Figures `/factory`;
 icons only up to 1199 px. Below 840 px the section bar holds Factory, Documents, Yours and Work, and More the rest.
 The header holds the page name, "N yours" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
 stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
-`GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page.
+`GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page and, while the forecast
+speaks, on the card.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's
