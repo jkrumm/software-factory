@@ -2,7 +2,19 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gone } from './gone.ts'
-import { calls, git, land, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
+import {
+  calls,
+  git,
+  land,
+  locks,
+  masterOf,
+  origin,
+  state,
+  stderrSays,
+  until,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
@@ -253,8 +265,13 @@ describe('factory land', () => {
       join(state, 'head-runs'),
       '[{"status":"queued","conclusion":"","url":"https://github.com/o/app/actions/runs/1"}]',
     )
-    const running = land([], { FACTORY_LAND_CI_MINUTES: '0.02', FACTORY_LAND_POLL_MS: '10' })
-    await Bun.sleep(3000)
+    // the queue must outlast the CI bound: a wait that counted its time in the queue would refuse before the flip
+    const CI_MINUTES = '0.1'
+    const running = land([], { FACTORY_LAND_CI_MINUTES: CI_MINUTES, FACTORY_LAND_POLL_MS: '10' }, work, true)
+    // the flip waits for the land to say it is queued, not for a delay: a loaded host can take seconds to reach the queue
+    await stderrSays(running, 'is queued')
+    const queuedSince = Date.now()
+    await until(async () => Date.now() - queuedSince >= Number(CI_MINUTES) * 60_000 + 1000)
     await writeFile(join(state, 'head-runs'), green.runs)
     await writeFile(join(state, 'checks'), green.checks)
     const result = await running.done
