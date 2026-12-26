@@ -378,6 +378,18 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()).toMatchObject([{ disagreed: true }])
   })
 
+  test.each([
+    'Failed to spawn type-aware linter at /w/tsgolint: Cannot allocate memory (os error 12)',
+    'Error: spawn ENOMEM',
+    'fork/exec /usr/bin/git: cannot allocate memory',
+  ])('a red that says "%s" is the host\'s, not the step\'s: nothing is recorded against it', async (output) => {
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('could not be spawned for want of memory')
+    expect(onMini()).toMatchObject([{ exitCode: 0 }])
+    expect(onMini()[0]?.disagreed).toBeUndefined()
+  })
+
   test('a red off the mini that is green on the mini is still a disagreement', async () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
     expect(run.exitCode).toBe(0)
