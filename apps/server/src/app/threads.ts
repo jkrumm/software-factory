@@ -26,6 +26,8 @@ import { laterPlansOf } from './plan-later.ts'
 import {
   answerId,
   ASKED_KINDS,
+  ENDED_BY_AGENT,
+  ENDED_BY_HIM,
   filedBy,
   JOIN_ACT,
   LANDED_ACT,
@@ -47,7 +49,11 @@ import {
   type ThreadNotes,
   type ThreadStore,
   type HeldPlan,
+  type MessageTravel,
+  type ThreadEnding,
 } from '../domains/threads/thread.ts'
+import { finish, keptBy } from './thread-ending.ts'
+import { joinChats, passMessage, splitChat, undoJoin } from './thread-moves.ts'
 import {
   checkDecided,
   firstNotes,
@@ -56,7 +62,8 @@ import {
   titleRefusal,
   withHeadings,
 } from '../domains/threads/notes.ts'
-import { PLAN_IDS } from '../domains/threads/news.ts'
+import { codeLines, END_IDS, type Lines } from '../domains/threads/ending.ts'
+import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
 import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -97,6 +104,8 @@ export interface ThreadsDeps {
   locate?: ((repo: string) => Promise<Result<string, PortError>>) | undefined
   /** one error line for a listed product that is off */
   log: (message: string) => void
+  /** where the plans chats hold stand (`read/plan-news.ts`): what ending a chat reads; absent, a plan keeps its chat open */
+  planLooks?: ((refs: readonly string[]) => Promise<PlanLook[]>) | undefined
   /** a message to an agent was stored: the runner looks now and not at its next beat */
   kick?: () => void
   /** what a chat's agent is told before its messages; absent, a take prints none */
@@ -162,6 +171,10 @@ export type ThreadError =
   | { kind: 'not_report'; artifact: string }
   /** another wrote the notes after the version the writer read */
   | { kind: 'notes_changed'; current: ThreadNotes; yours: string }
+  /** the chat may not end yet: what keeps it open */
+  | { kind: 'kept'; detail: string }
+  /** a split, join or pass that cannot be made */
+  | { kind: 'move'; detail: string }
 
 /** What a write of the agent concerns (`api/thread-gate.ts`); an id nothing has is the route's to refuse. */
 export interface WriteRefs {
@@ -205,7 +218,8 @@ type OffOf = (chat: Pick<Thread, 'product' | 'products'>) => { product: string }
 /** A chat with a page of its messages, oldest first, each with what it led to. */
 export interface ThreadPage {
   thread: Thread
-  messages: (ThreadMessage & { acts: ReadThreadAct[] })[]
+  messages: (ThreadMessage & { acts: ReadThreadAct[]; travel: MessageTravel | null })[]
+  ending: ThreadEnding
   /** the acts of the agent's own idea in the time of these messages */
   own: ReadThreadAct[]
   /** the changes of agent in that time: when the one before was ended, why, and on which account it ran */
@@ -261,7 +275,7 @@ export async function storeAnswer(
 }
 
 /** The starts of the ids only the server makes. */
-const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, 'annotation:', 'verdict:']
+const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, END_IDS, 'annotation:', 'verdict:']
 
 const idRefusal = (id: string): string | null => {
   const start = SERVER_IDS.find((own) => id.startsWith(own))
@@ -345,13 +359,19 @@ async function pageOf(
   const messages = rows.slice(-limit)
   const more = rows.length > limit
   const acts = await withPlanStates(stores, await store.acts(thread.thread))
+  const travel = new Map((await store.travel(messages.map((m) => m.n))).map((one) => [one.n, one]))
   // an older page ends where the next one begins, and a page with older ones above it begins at its first message
   const from = more ? messages[0]?.storedAt : undefined
   const until = before === undefined ? undefined : (await store.get(before))?.storedAt
   const inPage = ({ at }: { at: Date }) => (!from || at >= from) && (!until || at < until)
   return {
     thread,
-    messages: messages.map((message) => ({ ...message, acts: acts.filter((act) => act.message === message.n) })),
+    ending: await store.ending(thread.thread),
+    messages: messages.map((message) => ({
+      ...message,
+      acts: acts.filter((act) => act.message === message.n),
+      travel: travel.get(message.n) ?? null,
+    })),
     own: acts.filter((act) => act.message === null && inPage(act)),
     renewals: (await store.renewals(thread.thread)).filter(inPage),
     more,
@@ -463,7 +483,7 @@ async function statePage(
 }
 
 /** The chats: what is stored and read, and which of them are on. */
-export function threads({ uow, clock, listed, productsFile, locate, log, kick, state }: ThreadsDeps) {
+export function threads({ uow, clock, listed, productsFile, locate, log, kick, state, planLooks }: ThreadsDeps) {
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
@@ -505,6 +525,12 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
         (chat.product === null || listed.includes(chat.product)) && chat.products.every((slug) => offWhy(slug) === null)
       let chat = await chatOfDocument(store, document)
       if (chat && !on(chat)) return false
+      // his comment opens the chat of the document again, as any message of his does
+      if (chat && chat.endedAt !== null && message.his && listed.includes(home.product)) {
+        await store.lock(chat.thread)
+        await store.reopen(chat.thread, message.at)
+        chat = await store.thread(chat.thread)
+      }
       if (chat?.endedAt !== null) {
         if (!listed.includes(home.product)) return false
         const opening = { product: home.product, products: [home.product], at: message.at }
@@ -579,6 +605,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       thread: Thread,
       stores: Stores,
       rightsRepo: (repo: string) => RightsRepo,
+      offOf: OffOf,
     ) => Promise<Result<T, ThreadError>>,
   ): Promise<Result<T, ThreadError | PortError>> => {
     if (listed.length === 0) return err({ kind: 'no_thread', thread: number })
@@ -586,7 +613,7 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       const thread = await store.thread(number)
       return thread === null || offOf(thread)
         ? err({ kind: 'no_thread', thread: number })
-        : work(store, thread, stores, rightsRepo)
+        : work(store, thread, stores, rightsRepo, offOf)
     })
   }
 
@@ -595,6 +622,18 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     inThread<T>(number, async (store, thread) =>
       thread.endedAt === null ? work(store) : err({ kind: 'no_thread', thread: number }),
     )
+
+  /** Runs with a second chat that is on, both locked, the lower number first so two moves never wait on each other. */
+  const both = async <T>(
+    { store, offOf }: { store: ThreadStore; offOf: OffOf },
+    number: number,
+    other: number,
+    work: (other: Thread) => Promise<Result<T, ThreadError>>,
+  ): Promise<Result<T, ThreadError>> => {
+    for (const one of [number, other].toSorted((a, b) => a - b)) await store.lock(one)
+    const thread = await store.thread(other)
+    return thread === null || offOf(thread) ? err({ kind: 'no_thread', thread: other }) : work(thread)
+  }
 
   /** Every repo a write concerns, or why it is refused whatever the repo. */
   const reposOfWrite = async (stores: Stores, refs: WriteRefs): Promise<Result<string[], ThreadError>> => {
@@ -897,6 +936,8 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       return run<ThreadDesk, never>(async (_store, offOf, _stores, reposOf) =>
         ok({
           chats: chats.flatMap((chat) => {
+            // an ended chat that still has an agent: it is closed, and nothing is served
+            if (chat.ended) return chat.session ? [{ ...chat, off: true }] : []
             // with nothing listed every chat is off, one without a home product too
             if (listed.length > 0 && offOf(chat) === null) return [chat]
             return chat.session ? [{ ...chat, off: true }] : []
@@ -929,6 +970,125 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     pin: (number: number, pinned: boolean) =>
       inThread<ThreadMarks>(number, async (store) => ok(await store.pin(number, pinned ? clock.now() : null))),
 
+    /**
+     * Closes a chat. Its agent closes it only when nothing keeps it open, with three lines of its own; he closes it
+     * at any time, and code writes the lines where none are given. An ended chat stays ended.
+     */
+    end: async (
+      number: number,
+      input: { lines?: Lines | undefined; agent: boolean },
+    ): Promise<Result<{ thread: number; ended: boolean; lines: string | null }, ThreadError | PortError>> => {
+      const held = await inThread<string[]>(number, async (store) => {
+        return ok((await store.heldPlans(number)).map((plan) => plan.ref))
+      })
+      if (!held.ok) return held
+      // read outside every transaction: the roadmap's read is no short one
+      const looks = new Map(
+        (held.value.length > 0 && planLooks ? await planLooks(held.value) : []).map((look) => [look.ref, look]),
+      )
+      return kicked(
+        await inThread<{ thread: number; ended: boolean; lines: string | null }>(number, async (store, chat) => {
+          await store.lock(number)
+          if ((await store.thread(number))?.endedAt !== null)
+            return ok({ thread: chat.thread, ended: false, lines: (await store.ending(number)).endWords })
+          const at = clock.now()
+          const { facts, ask } = await store.endingFacts(number)
+          if (input.agent) {
+            if (!input.lines) return err({ kind: 'text', detail: 'give --out, --waits and --yours' })
+            // what it has taken it answers in this turn; only what it has not seen keeps the chat open
+            const unseen = (await store.unanswered(number)).filter((m) => !m.takenAt && !m.id.startsWith(END_IDS))
+            const kept = keptBy({ ...facts, open: unseen.length }, looks, at)
+            if (kept.length > 0)
+              return err({ kind: 'kept', detail: `the chat stays open: ${kept.join('; ')}. He ends it with End` })
+          }
+          const lines = await finish(store, number, {
+            at,
+            why: input.agent ? ENDED_BY_AGENT : ENDED_BY_HIM,
+            lines: input.lines ?? codeLines(facts, looks),
+            author: input.agent ? 'thread' : 'factory',
+            ask,
+          })
+          await store.dropRhythm(number)
+          return ok({ thread: number, ended: true, lines })
+        }),
+      )
+    },
+
+    /** a new chat that begins with message `n` and a copy of the notes */
+    split: async (number: number, input: { n: number; id: string }) =>
+      kicked(
+        await inThread<{ thread: number }>(number, async (store, chat) => {
+          const refusal = idRefusal(input.id)
+          if (refusal !== null) return err({ kind: 'text', detail: refusal })
+          await store.lock(number)
+          const notes = await notesOf(store, chat)
+          return splitChat(store, chat, {
+            ...input,
+            notes: { text: notes.text, author: notes.author },
+            at: clock.now(),
+          })
+        }),
+      ),
+
+    join: async (number: number, input: { into: number }) =>
+      kicked(
+        await inThread<{ thread: number; into: number }>(number, async (store, from, _stores, _rights, offOf) =>
+          both({ store, offOf }, number, input.into, async (into) =>
+            joinChats(store, {
+              from: (await store.thread(number)) ?? from,
+              into,
+              theirs: (await notesOf(store, from)).text,
+              ours: (await notesOf(store, into)).text,
+              at: clock.now(),
+            }),
+          ),
+        ),
+      ),
+
+    undo: async (number: number) =>
+      kicked(
+        await inThread<{ thread: number }>(number, async (store, _chat, _stores, _rights, offOf) => {
+          const { joinedInto } = await store.ending(number)
+          if (joinedInto === null) return err({ kind: 'move', detail: `chat ${number} was not joined` })
+          return both({ store, offOf }, number, joinedInto, () => undoJoin(store, number, clock.now()))
+        }),
+      ),
+
+    move: (number: number, input: { product: string | null }) =>
+      run<{ thread: number; product: string | null }>(async (store, offOf) => {
+        const chat = await store.thread(number)
+        if (chat === null || offOf(chat)) return err({ kind: 'no_thread', thread: number })
+        const { product } = input
+        if (offOf({ product, products: product === null ? [] : [product] })) return err({ kind: 'no_product', product })
+        await store.lock(number)
+        await store.moveHome(number, product)
+        return ok({ thread: number, product })
+      }),
+
+    /** hands a message of the chat to another one, or to a new chat of the same product */
+    pass: async (number: number, input: { n: number; to?: number | undefined; fresh?: boolean | undefined }) =>
+      kicked(
+        await inThread<{ thread: number; n: number }>(number, async (store, chat, _stores, _rights, offOf) => {
+          if ((input.to === undefined) === !input.fresh)
+            return err({ kind: 'text', detail: 'name one: --to <chat> or --new' })
+          let into = input.to
+          if (into === undefined) {
+            const madeId = `${OWN_IDS}pass:${input.n}:chat`
+            const at = clock.now()
+            const message = await store.get(input.n)
+            if (message?.thread !== number) return err({ kind: 'unknown_message', n: input.n })
+            into =
+              (await store.open({ madeId, product: chat.product, products: chat.products, at })) ??
+              (await store.madeBy(madeId))?.thread
+            if (into === undefined) return err({ kind: 'move', detail: 'the new chat could not be made' })
+          }
+          if (into === number) return err({ kind: 'move', detail: 'a message is passed to another chat' })
+          return both({ store, offOf }, number, into, () =>
+            passMessage(store, { from: number, n: input.n, into, at: clock.now() }),
+          )
+        }),
+      ),
+
     /** stores a message; the same id again answers the stored one */
     send: async (number: number, input: { id: string; text: string; plan?: string; author: ThreadAuthor }) => {
       const sent = await inThread<ThreadMessage>(number, async (store) => {
@@ -945,6 +1105,8 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           text: input.text,
           at: clock.now(),
         })
+        // a message opens an ended chat again; the same one sent again opens nothing
+        if (added) await store.reopen(number, clock.now())
         const message = added ?? (await store.byId(input.id))
         return message?.thread === number ? ok(message) : err({ kind: 'taken', id: input.id })
       })

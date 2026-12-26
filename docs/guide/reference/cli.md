@@ -404,11 +404,15 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
+| `factory thread end <thread>` | close a chat with three lines; a message opens it again |
+| `factory thread join <thread>` | go on in another chat: plans, rhythm and open messages move |
 | `factory thread landed <thread>` | tell the chat a plan its agent landed; the same commit again is the same act |
 | `factory thread list` | the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended &lt;days> adds the ended ones |
+| `factory thread move <thread>` | give a chat another home product |
 | `factory thread name <thread>` | give a chat its title, at most 60 characters |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
 | `factory thread notes <thread>` | a chat's page of notes; --write takes the whole page on stdin |
+| `factory thread pass <thread>` | hand a message to another chat (--to) or to a new one (--new) |
 | `factory thread pin <thread>` | keep a chat in the rail |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
 | `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |
@@ -416,7 +420,9 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread say <thread>` | say a question or news in a chat; a question with --to closes that message |
 | `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
 | `factory thread show <thread>` | a chat, its messages oldest first, each with its state |
+| `factory thread split <thread>` | a new chat that begins with message n and a copy of the notes |
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
+| `factory thread undo <thread>` | put a joined chat back, within the hour |
 | `factory thread unpin <thread>` | take a chat off the pinned ones |
 | `factory thread write-notes <thread>` | write a chat's page of notes: the whole page, at most 8000 characters |
 

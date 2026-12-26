@@ -548,8 +548,17 @@ async function serve(booted: Booted): Promise<void> {
     epoch,
     unreleased: (repo, library) => libraries.unreleased(repo, library),
   })
+  /** where the plans chats hold stand: their news, and what keeps a chat open */
+  const planLooks = async (refs: readonly string[]) =>
+    readPlanNews(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), refs, {
+      now: clock.now(),
+      productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
+      slate: slateOf,
+      seatTable,
+    })
   const conversations = threads({
     ...writes,
+    planLooks,
     listed: settings.threads,
     productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
     locate: (repo) => repos.locate(repo),
@@ -579,13 +588,7 @@ async function serve(booted: Booted): Promise<void> {
     clock: systemClock,
     uow,
     chats: conversations.list,
-    news: async (refs) =>
-      readPlanNews(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), refs, {
-        now: clock.now(),
-        productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
-        slate: slateOf,
-        seatTable,
-      }),
+    news: planLooks,
   })
   const leads = composeLeads({
     light,

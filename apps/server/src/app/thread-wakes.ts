@@ -3,13 +3,14 @@ import { type PlanLook, planNewsId, planNewsText } from '../domains/threads/news
 import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads/rhythm.ts'
 import type { PlanHolding, StoredRhythm, Thread, ThreadStore } from '../domains/threads/thread.ts'
 import type { Clock } from '../kernel/clock.ts'
+import { endingStep } from './thread-ending.ts'
 import type { Key } from '../kernel/keys.ts'
 import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { ThreadUow } from './thread-hooks.ts'
 
 /**
- * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, and the clock
- * it set. Both are a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
+ * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, the clock it
+ * set, and nothing being open any more, which asks it to close the chat (`thread-ending.ts`). Both are a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
  * looked at is stored with the message, so a pass that runs twice, or again after a restart, stores one.
  */
 
@@ -80,7 +81,7 @@ export function threadWakes(deps: ThreadWakesDeps) {
         text: planNewsText(look),
         at,
       })
-      if (added && chat.endedAt !== null) await threads.reopen(chat.thread)
+      if (added && chat.endedAt !== null) await threads.reopen(chat.thread, at)
       return ok(added !== null)
     })
   }
@@ -106,14 +107,23 @@ export function threadWakes(deps: ThreadWakesDeps) {
     }
     const at = deps.clock.now().getTime()
     const holdings = read.value.holdings.filter((holding) => byNumber.has(holding.thread))
-    if (holdings.length === 0 || at - plansAt < PLANS_EVERY_MS) return ok(woken)
+    if (at - plansAt < PLANS_EVERY_MS) return ok(woken)
     plansAt = at
-    const looks = new Map((await deps.news(holdings.map((holding) => holding.ref))).map((look) => [look.ref, look]))
+    const found = holdings.length > 0 ? await deps.news(holdings.map((holding) => holding.ref)) : []
+    const looks = new Map(found.map((look) => [look.ref, look]))
     for (const holding of holdings) {
       const chat = byNumber.get(holding.thread)
       const look = looks.get(holding.ref)
       if (!chat || !look) continue
       const stored = await planOf(chat, holding, look)
+      if (!stored.ok) return stored
+      if (stored.value) woken.push(chat.thread)
+    }
+    for (const chat of byNumber.values()) {
+      if (chat.endedAt !== null) continue
+      const stored = await deps.uow.run(async ({ threads }) =>
+        ok(await endingStep(threads, chat.thread, looks, deps.clock.now())),
+      )
       if (!stored.ok) return stored
       if (stored.value) woken.push(chat.thread)
     }

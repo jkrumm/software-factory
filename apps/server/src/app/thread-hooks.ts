@@ -26,7 +26,8 @@ async function close(
   const { at, closingText = '' } = input
   const nothing = { sendBack: null, stored: false }
   await store.lock(thread)
-  if (!(await store.thread(thread))) return nothing
+  const chat = await store.thread(thread)
+  if (!chat) return nothing
   const sourceSha = closingSha(closingText)
   const from = new Date(at.getTime() - SAME_STOP_MS)
   const to = new Date(at.getTime() + SAME_STOP_MS)
@@ -39,7 +40,8 @@ async function close(
     const asked = open.find((message) => message.n === answer.n)
     if (asked && (await storeAnswer(store, asked, { text: answer.text, at, sourceSha }))) stored = true
   }
-  if (closing.news !== null) {
+  // the three lines closed an ended chat: what its agent says after them is no news
+  if (closing.news !== null && chat.endedAt === null) {
     const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}` as Key
     stored =
       (await store.add({ ...said, id, plan: null, kind: 'news', to: null, text: closing.news })) !== null || stored

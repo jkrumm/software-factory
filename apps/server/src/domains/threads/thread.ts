@@ -7,6 +7,8 @@ import {
   THREAD_TEXT_MAX,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
+import type { EndingFacts } from './ending.ts'
+import type { JoinMoved } from './moves.ts'
 import type { Rhythm } from './rhythm.ts'
 
 /**
@@ -201,7 +203,12 @@ export type ReadThreadAct = ThreadAct & { title: string | null; state: string | 
 export const LANDED_ACT = 'plan.landed'
 /** The act of a write that brought a product into the chat: its target is the product's slug. */
 export const JOIN_ACT = 'thread.product'
-const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile', 'mark.file'])
+export const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile', 'mark.file'])
+
+/** Why a chat ended, as its row keeps it and the list says it. */
+export const ENDED_BY_AGENT = 'Closed by its agent'
+export const ENDED_BY_HIM = 'Closed by you'
+export const ENDED_QUIET = 'Nothing was open'
 
 /** How many Issues and plan rows an act brought in: an Issue filed is one, a landing its added rows. */
 export const filedBy = (act: Pick<ThreadAct, 'act' | 'detail'>): number => {
@@ -271,6 +278,8 @@ export interface DueThread {
   session: ThreadSession | null
   /** oldest first */
   open: OpenMessage[]
+  /** set on an ended chat whose agent still runs */
+  ended?: { at: Date; byAgent: boolean } | undefined
 }
 
 /** How long a session at its prompt may say nothing before the line is typed again. */
@@ -336,6 +345,23 @@ export interface ToldSession {
   told: { at: Date; notes: number; marks: ToldMarks } | null
 }
 
+/** How a chat ended, and where a join sent it. */
+export interface ThreadEnding {
+  endWhy: string | null
+  endWords: string | null
+  reopenedAt: Date | null
+  joinedInto: number | null
+  joinedAt: Date | null
+  moved: JoinMoved | null
+}
+
+/** Where a message came from and went to. */
+export interface MessageTravel {
+  n: number
+  from: { thread: number; n: number | null } | null
+  passed: { thread: number; title: string } | null
+}
+
 /** A plan a chat holds. */
 export interface HeldPlan {
   ref: string
@@ -360,11 +386,40 @@ export interface StoredRhythm extends Rhythm {
 }
 
 export interface ThreadStore {
+  /** what the record holds that keeps the chat open, and the newest ask to close it */
+  endingFacts(
+    thread: number,
+  ): Promise<{ facts: EndingFacts; ask: { n: number; storedAt: Date; heldWhy: string | null } | null }>
+  ending(thread: number): Promise<ThreadEnding>
+  /** ends the chat at `at`; `joined` for one that went on in another */
+  end(
+    thread: number,
+    input: { at: Date; why: string; words: string | null; joined?: { into: number; moved: JoinMoved } },
+  ): Promise<void>
+  /** the plans the chat holds go to `into`, with what the pass saw of each; answers their refs */
+  movePlans(from: number, into: number, at: Date, only?: readonly string[]): Promise<string[]>
+  /** false: the other chat has a rhythm of its own, or this one has none */
+  moveRhythm(from: number, into: number): Promise<boolean>
+  /** moves messages whole, as if no agent had seen them, and the marks they carry; `origin` is kept on them */
+  moveMessages(ns: readonly number[], into: number, origin: number | null): Promise<void>
+  /** stores a copy of a message in another chat, the marks it carries with it */
+  copyMessage(input: {
+    of: ThreadMessage
+    id: string
+    into: number
+    at: Date
+    answeredAt: Date | null
+  }): Promise<ThreadMessage | null>
+  /** closes a message with no answer: it went on in another chat */
+  settle(n: number, at: Date): Promise<void>
+  travel(ns: readonly number[]): Promise<MessageTravel[]>
+  /** another home, the products it touches kept */
+  moveHome(thread: number, product: string | null): Promise<void>
   /** every plan a chat holds now; `thread` narrows to one */
   holdings(thread?: number): Promise<PlanHolding[]>
   sawPlan(id: string, seen: string): Promise<void>
   /** an ended chat is open again */
-  reopen(thread: number): Promise<void>
+  reopen(thread: number, at: Date): Promise<void>
   rhythm(thread: number): Promise<StoredRhythm | null>
   rhythms(): Promise<StoredRhythm[]>
   /** replaces the chat's rhythm */

@@ -14,6 +14,10 @@ export interface PlanLook {
   ref: string
   name: string
   state: PlanNewsState
+  /** whether it keeps its chat open: rows in work or waiting, bar a dated reading */
+  holds: boolean
+  /** the latest date of its readings, else the earliest it waits for; null: none is known */
+  until: Date | null
   /** since when that state stands */
   since: Date | null
   /** of a stopped plan: the rows that stopped it */

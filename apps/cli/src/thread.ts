@@ -6,7 +6,7 @@ import { type Io, type Operation, runOperation } from './operation.ts'
 import type { Format } from './output.ts'
 
 /**
- * `factory thread take|say|notes|name`, what the agent behind a chat types: the chat's number is `FACTORY_THREAD`, the
+ * `factory thread take|say|notes|name|end|pass`, what the agent behind a chat types: the chat's number is `FACTORY_THREAD`, the
  * text of a say and of the notes comes on stdin, and all print plain text that is never cut.
  */
 
@@ -15,6 +15,8 @@ const USAGE = {
   say: 'factory thread say [<thread>] --kind question|news [--to <n>] [--format json|plain], the text on stdin',
   notes: 'factory thread notes [<thread>] [--write] [--format json|plain], with --write the whole page on stdin',
   name: 'factory thread name [<thread>] "<title>" [--format json|plain]',
+  end: 'factory thread end [<thread>] --out "<what came out>" --waits "<what waits>" --yours "<what is his>"',
+  pass: 'factory thread pass <n> --to <chat> | --new [--format json|plain]',
   rhythm:
     'factory thread rhythm [<thread>] --every <10m..7d> --until <YYYY-MM-DD> [--from HH:MM --to HH:MM] --do "<what>" | --off',
 } as const
@@ -32,6 +34,8 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
       help: { type: 'boolean', short: 'h' },
       ...(verb === 'say' ? { kind: { type: 'string' }, to: { type: 'string' } } : {}),
       ...(verb === 'notes' ? { write: { type: 'boolean' } } : {}),
+      ...(verb === 'end' ? { out: { type: 'string' }, waits: { type: 'string' }, yours: { type: 'string' } } : {}),
+      ...(verb === 'pass' ? { to: { type: 'string' }, new: { type: 'boolean' } } : {}),
       ...(verb === 'rhythm'
         ? {
             every: { type: 'string' },
@@ -80,11 +84,17 @@ export async function threadVerb(
     from?: string
     do?: string
     off?: boolean
+    out?: string
+    waits?: string
+    yours?: string
+    new?: boolean
   }
   if (values.help) return io.out(`usage: ${shape}\n${exampleLine(`thread ${verb}`)}\n`)
   // the title is the last argument of `name`, the chat before it where it is given
   const title = verb === 'name' ? parsed.positionals.at(-1) : undefined
-  const [named, ...more] = verb === 'name' ? parsed.positionals.slice(0, -1) : parsed.positionals
+  // `pass` names a message, and its chat is the agent's own
+  const words = verb === 'pass' ? parsed.positionals.slice(1) : parsed.positionals
+  const [named, ...more] = verb === 'name' ? words.slice(0, -1) : words
   const thread = named ?? io.env.FACTORY_THREAD
   if (verb === 'name' && title === undefined) throw usage('thread name: give the title', shape)
   if (more.length > 0) throw usage(`thread ${verb}: the text is read from stdin, not from the arguments`, shape)
@@ -93,6 +103,11 @@ export async function threadVerb(
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
   if (verb === 'rhythm' && !values.off && (values.every === undefined || values.until === undefined || !values.do))
     throw usage('thread rhythm: give --every, --until and --do, or --off', shape)
+  const message = verb === 'pass' ? parsed.positionals[0] : undefined
+  if (verb === 'pass' && (message === undefined || (values.to === undefined) === !values.new))
+    throw usage('thread pass: give the message number and one of --to and --new', shape)
+  if (verb === 'end' && (!values.out || !values.waits || !values.yours))
+    throw usage('thread end: give --out, --waits and --yours', shape)
   if (verb === 'say') {
     if (values.kind === 'answer') throw usage('thread say: write the answer as your closing text', shape)
     if (!(THREAD_SAY_KINDS as readonly string[]).includes(values.kind ?? '')) {
@@ -111,6 +126,14 @@ export async function threadVerb(
         ...(verb === 'say' ? { kind: values.kind, text: '-', ...(values.to ? { to: values.to } : {}) } : {}),
         ...(id === 'thread.write-notes' ? { text: '-' } : {}),
         ...(title === undefined ? {} : { title }),
+        ...(verb === 'end' ? { out: values.out, waits: values.waits, yours: values.yours } : {}),
+        ...(message === undefined
+          ? {}
+          : {
+              n: message,
+              ...(values.to === undefined ? {} : { to: values.to }),
+              ...(values.new ? { new: true } : {}),
+            }),
         ...(verb === 'rhythm' ? rhythmFlags(values) : {}),
       },
       format: format satisfies Format,

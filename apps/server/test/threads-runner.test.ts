@@ -515,6 +515,33 @@ describe('a quiet agent', () => {
   })
 })
 
+describe('an ended chat', () => {
+  test('his End closes its agent, and a message opens it with one fresh agent', async () => {
+    const { thread } = await settled()
+    value(await chats().end(thread, { agent: false }))
+    expect(await beat()).toEqual([{ thread, did: 'ended' }])
+    expect(await endWhys(thread)).toEqual(['asked'])
+    pass(1_000)
+    const n = await send(thread)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+    expect(core.started).toHaveLength(2)
+  })
+
+  test('one that closed its own chat may finish its turn, for two minutes', async () => {
+    const { thread } = await settled()
+    const n = await send(thread)
+    await beat()
+    await turnStarts(thread)
+    await take(thread)
+    value(
+      await chats().end(thread, { agent: true, lines: { out: `message ${n}`, waits: 'nothing', yours: 'nothing' } }),
+    )
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    pass(2 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'ended' }])
+  })
+})
+
 describe('a full account', () => {
   const wall = async (thread: number) => {
     await turnStarts(thread)
@@ -990,6 +1017,9 @@ const look = (plan: string, state: PlanLook['state'], since = now): PlanLook => 
   ref: `argo/${plan}`,
   name: plan,
   state,
+  // open work unless it is over, so these chats are not asked to close
+  holds: state !== 'over',
+  until: null,
   since,
   rows: state === 'stopped' ? [{ key: 'a-one', title: 'the first step', why: 'its lead is gone' }] : [],
   card: null,

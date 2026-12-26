@@ -41,6 +41,42 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread say --kind question --to 7',
     index: ['thread'],
   },
+  'thread end': {
+    task: 'steer',
+    line: 'close a chat with three lines; a message opens it again',
+    example: 'factory thread end --out "Queue reads in 40 ms" --waits "nothing" --yours "nothing"',
+    index: ['thread'],
+  },
+  'thread pass': {
+    task: 'steer',
+    line: 'hand his message to another chat (--to) or a new one (--new)',
+    example: 'factory thread pass 7 --to 12',
+    index: ['thread'],
+  },
+  'thread split': {
+    task: 'steer',
+    line: 'a new chat that begins with message n and the notes',
+    example: 'factory thread split 12 --n 40 --id split-1',
+    index: ['thread'],
+  },
+  'thread join': {
+    task: 'steer',
+    line: 'go on in another chat: plans and open messages move',
+    example: 'factory thread join 12 --into 9',
+    index: ['thread'],
+  },
+  'thread undo': {
+    task: 'steer',
+    line: 'put a joined chat back, within the hour',
+    example: 'factory thread undo 12',
+    index: ['owner'],
+  },
+  'thread move': {
+    task: 'steer',
+    line: 'give a chat another home product',
+    example: 'factory thread move 12 --product factory',
+    index: ['thread'],
+  },
   'thread landed': {
     task: 'steer',
     line: 'tell the chat a plan you landed',

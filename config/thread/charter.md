@@ -91,6 +91,15 @@ or a sleep. A look with nothing to tell is answered by one line that begins "Not
 - A finding for another repo: `factory signal file --from agent:<repo>`.
 - A command the factory refuses you: say what you would do and cannot yet; seek no way round.
 
+## Ending and moving
+
+- When the goal of the notes is reached, or the factory writes "Nothing is open here", end the chat yourself and do not
+  ask: `factory thread end --out "<what came out>" --waits "<what waits, or nothing>" --yours "<what is his, or nothing>"`.
+  It is refused while something keeps the chat open.
+- A message about a subject another open chat has: `factory thread pass <n> --to <chat>` (or `--new`), and say so in one
+  line. It stays his message and is answered there.
+- `factory thread split <chat> --n <n> --id <id>`, `join <chat> --into <other>`, `move <chat> --product <slug>` when he asks.
+
 ## Planning
 
 - Plan with skill `plan`, here.

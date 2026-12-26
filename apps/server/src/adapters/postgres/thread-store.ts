@@ -11,6 +11,8 @@ import type {
   StoredRhythm,
   ThreadStore,
 } from '../../domains/threads/thread.ts'
+import { END_IDS } from '../../domains/threads/ending.ts'
+import { ENDED_BY_AGENT, FILING_ACTS } from '../../domains/threads/thread.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
@@ -141,7 +143,42 @@ const LatestRow = z.object({
   account: z.string().nullable(),
 })
 
+const EndingRow = z.object({
+  pinned: z.boolean(),
+  open: z.number().int(),
+  question: z.string().nullable(),
+  background: z.boolean(),
+  rhythm: z.boolean(),
+  since: z.date(),
+  answer: z.string().nullable(),
+})
+const AskRow = z.object({ n: z.coerce.number().int(), stored_at: z.date(), held_why: z.string().nullable() })
+const EndingPlanRow = z.object({ ref: z.string(), since: z.date(), seen: z.string().nullable() })
+const EndedRow = z.object({
+  end_why: z.string().nullable(),
+  end_words: z.string().nullable(),
+  reopened_at: z.date().nullable(),
+  joined_into: z.number().int().nullable(),
+  joined_at: z.date().nullable(),
+  joined_moved: z.unknown(),
+})
+const Moved = z.object({
+  messages: z.array(z.number().int()),
+  plans: z.array(z.string()),
+  rhythm: z.boolean(),
+  note: z.number().int(),
+})
+const TravelRow = z.object({
+  n: z.coerce.number().int(),
+  from_thread: z.number().int().nullable(),
+  from_n: z.coerce.number().int().nullable(),
+  passed: z.number().int().nullable(),
+  title: z.string().nullable(),
+})
+
 const DueRow = z.object({
+  ended_at: z.date().nullable(),
+  end_why: z.string().nullable(),
   thread: z.number().int(),
   product: z.string().nullable(),
   products: z.array(z.string()),
@@ -152,8 +189,12 @@ const DueRow = z.object({
 })
 
 function dueOf(raw: unknown): DueThread {
-  const { id, ...row } = DueRow.parse(raw)
-  return { ...row, session: id === null ? null : sessionOf(raw) }
+  const { id, ended_at, end_why, ...row } = DueRow.parse(raw)
+  return {
+    ...row,
+    session: id === null ? null : sessionOf(raw),
+    ...(ended_at ? { ended: { at: ended_at, byAgent: end_why === ENDED_BY_AGENT } } : {}),
+  }
 }
 
 const NotesRow = z.object({
@@ -245,8 +286,174 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       await tx`UPDATE factory.thread_plans SET seen = ${seen} WHERE id = ${id}`
     },
 
-    async reopen(thread) {
-      await tx`UPDATE factory.threads SET ended_at = NULL, end_why = NULL WHERE thread = ${thread}`
+    async reopen(thread, at) {
+      await tx`
+        UPDATE factory.threads SET ended_at = NULL, end_why = NULL, end_words = NULL, joined_into = NULL,
+          joined_at = NULL, joined_moved = NULL, reopened_at = ${at}
+        WHERE thread = ${thread} AND ended_at IS NOT NULL`
+    },
+
+    async endingFacts(thread) {
+      const ask = tx`starts_with(m.id, ${`${END_IDS}${thread}:`}) AND m.kind = 'message'`
+      const answerToAsk = tx`EXISTS (SELECT 1 FROM factory.thread_messages a
+        WHERE a.n = m.to_n AND starts_with(a.id, ${`${END_IDS}${thread}:`}))`
+      const [facts] = (await tx`
+        SELECT t.pinned_at IS NOT NULL AS pinned,
+          (SELECT count(*) FROM factory.thread_messages m
+            WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
+              AND NOT (${ask}))::int AS open,
+          (SELECT m.text FROM factory.thread_messages m
+            WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
+              SELECT 1 FROM factory.thread_messages r WHERE r.thread = t.thread AND r.n > m.n
+                AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment'))
+            ORDER BY m.n DESC LIMIT 1) AS question,
+          COALESCE((SELECT s.background FROM factory.thread_sessions s
+            WHERE s.thread = t.thread AND s.ended_at IS NULL), false) AS background,
+          EXISTS (SELECT 1 FROM factory.thread_rhythms r WHERE r.thread = t.thread) AS rhythm,
+          GREATEST(t.reopened_at, t.made_at, (SELECT max(m.stored_at) FROM factory.thread_messages m
+            WHERE m.thread = t.thread AND NOT starts_with(m.id, ${END_IDS}) AND NOT (${answerToAsk}))) AS since,
+          (SELECT m.text FROM factory.thread_messages m
+            WHERE m.thread = t.thread AND m.kind = 'answer' AND NOT (${answerToAsk})
+            ORDER BY m.n DESC LIMIT 1) AS answer
+        FROM factory.threads t WHERE t.thread = ${thread}`) as unknown[]
+      const issues: unknown[] = await tx`
+        SELECT DISTINCT i.id FROM factory.thread_acts a
+        JOIN factory.threads t ON t.thread = a.thread
+        JOIN factory.issues i ON i.id = a.target
+        WHERE (a.thread = ${thread} OR t.joined_into = ${thread}) AND i.state <> 'closed'
+          AND a.act IN ${tx([...FILING_ACTS])}
+        ORDER BY i.id`
+      const plans: unknown[] = await tx`
+        SELECT project || '/' || plan AS ref, since, seen FROM factory.thread_plans
+        WHERE thread = ${thread} AND until IS NULL ORDER BY id`
+      const asks: unknown[] = await tx`
+        SELECT m.n, m.stored_at, m.held_why FROM factory.thread_messages m
+        WHERE m.thread = ${thread} AND ${ask} ORDER BY m.n DESC LIMIT 1`
+      const row = EndingRow.parse(facts)
+      const asked = asks[0] === undefined ? null : AskRow.parse(asks[0])
+      return {
+        facts: {
+          pinned: row.pinned,
+          open: row.open,
+          question: row.question,
+          background: row.background,
+          rhythm: row.rhythm,
+          issues: issues.map((raw) => z.object({ id: z.string() }).parse(raw).id),
+          plans: plans.map((raw) => EndingPlanRow.parse(raw)),
+          since: row.since,
+          answer: row.answer,
+        },
+        ask: asked && { n: asked.n, storedAt: asked.stored_at, heldWhy: asked.held_why },
+      }
+    },
+
+    async ending(thread) {
+      const rows: unknown[] = await tx`
+        SELECT end_why, end_words, reopened_at, joined_into, joined_at, joined_moved
+        FROM factory.threads WHERE thread = ${thread}`
+      const row = EndedRow.parse(rows[0])
+      const moved = typeof row.joined_moved === 'string' ? JSON.parse(row.joined_moved) : row.joined_moved
+      return {
+        endWhy: row.end_why,
+        endWords: row.end_words,
+        reopenedAt: row.reopened_at,
+        joinedInto: row.joined_into,
+        joinedAt: row.joined_at,
+        moved: moved === null ? null : Moved.parse(moved),
+      }
+    },
+
+    async end(thread, { at, why, words, joined }) {
+      await tx`
+        UPDATE factory.threads SET ended_at = ${at}, end_why = ${why}, end_words = ${words},
+          joined_into = ${joined?.into ?? null}, joined_at = ${joined ? at : null},
+          joined_moved = ${joined?.moved ?? null}::jsonb
+        WHERE thread = ${thread} AND ended_at IS NULL`
+    },
+
+    async movePlans(from, into, at, only) {
+      if (only && only.length === 0) return []
+      const narrow = only ? tx`AND project || '/' || plan IN ${tx([...only])}` : tx``
+      const rows: unknown[] = await tx`
+        UPDATE factory.thread_plans SET until = ${at}
+        WHERE thread = ${from} AND until IS NULL ${narrow}
+        RETURNING project, plan, seen`
+      const moved = rows.map((raw) =>
+        z.object({ project: z.string(), plan: z.string(), seen: z.string().nullable() }).parse(raw),
+      )
+      for (const one of moved) {
+        await tx`
+          INSERT INTO factory.thread_plans (thread, project, plan, since, seen)
+          VALUES (${into}, ${one.project}, ${one.plan}, ${at}, ${one.seen})
+          ON CONFLICT (project, plan) WHERE until IS NULL DO NOTHING`
+      }
+      return moved.map((one) => `${one.project}/${one.plan}`)
+    },
+
+    async moveRhythm(from, into) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.thread_rhythms SET thread = ${into}
+        WHERE thread = ${from} AND NOT EXISTS (SELECT 1 FROM factory.thread_rhythms r WHERE r.thread = ${into})
+        RETURNING thread`
+      return rows.length > 0
+    },
+
+    async moveMessages(ns, into, origin) {
+      if (ns.length === 0) return
+      await tx`
+        UPDATE factory.thread_messages SET thread = ${into},
+          from_thread = CASE WHEN from_n IS NULL THEN ${origin}::int ELSE from_thread END,
+          typed_at = NULL, taken_at = NULL, held_why = NULL
+        WHERE n IN ${tx([...ns])}`
+      await tx`UPDATE factory.marks SET thread = ${into} WHERE thread_message IN ${tx([...ns])}`
+    },
+
+    async copyMessage({ of, id, into, at, answeredAt }) {
+      const made = first(
+        await tx`
+          INSERT INTO factory.thread_messages
+            (id, thread, plan, author, kind, to_n, text, stored_at, answered_at, from_thread, from_n)
+          VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${at}, ${answeredAt},
+            ${of.thread}, ${of.n})
+          ON CONFLICT DO NOTHING
+          RETURNING *`,
+      )
+      if (made)
+        await tx`UPDATE factory.marks SET thread = ${into}, thread_message = ${made.n} WHERE thread_message = ${of.n}`
+      return made
+    },
+
+    async settle(n, at) {
+      await tx`UPDATE factory.thread_messages SET answered_at = ${at}, held_why = NULL WHERE n = ${n} AND answered_at IS NULL`
+    },
+
+    async travel(ns) {
+      if (ns.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT m.n, m.from_thread, m.from_n, c.thread AS passed, COALESCE(t.title, (
+            SELECT left(btrim(regexp_replace(f.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+            FROM factory.thread_messages f WHERE f.thread = c.thread ORDER BY f.n LIMIT 1), '') AS title
+        FROM factory.thread_messages m
+        LEFT JOIN factory.thread_messages c ON c.from_n = m.n
+        LEFT JOIN factory.threads t ON t.thread = c.thread
+        WHERE m.n IN ${tx([...ns])} AND (m.from_thread IS NOT NULL OR c.n IS NOT NULL)`
+      return rows.map((raw) => {
+        const row = TravelRow.parse(raw)
+        return {
+          n: row.n,
+          from: row.from_thread === null ? null : { thread: row.from_thread, n: row.from_n },
+          passed: row.passed === null ? null : { thread: row.passed, title: row.title ?? '' },
+        }
+      })
+    },
+
+    async moveHome(thread, product) {
+      const first = product === null ? tx`ARRAY[]::text[]` : tx`ARRAY[${product}]::text[]`
+      await tx`
+        UPDATE factory.threads SET product = ${product}, products = ${first} || ARRAY(
+          SELECT p FROM unnest(products) WITH ORDINALITY AS one (p, at)
+          WHERE p IS DISTINCT FROM ${product} ORDER BY at)
+        WHERE thread = ${thread}`
     },
 
     async rhythm(thread) {
@@ -518,7 +725,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async due() {
       const rows: unknown[] = await tx`
-        SELECT t.thread, t.product, t.products, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
+        SELECT t.thread, t.product, t.products, t.ended_at, t.end_why, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
           s.last_hook_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
           s.resumed_at, COALESCE(o.open, '[]'::jsonb) AS open
         FROM factory.threads t
@@ -530,7 +737,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           LEFT JOIN factory.thread_rhythms r ON r.thread = m.thread
           WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
         ) o ON true
-        WHERE t.ended_at IS NULL AND (s.id IS NOT NULL OR o.open IS NOT NULL)
+        WHERE s.id IS NOT NULL OR (t.ended_at IS NULL AND o.open IS NOT NULL)
         ORDER BY t.thread`
       return rows.map(dueOf)
     },

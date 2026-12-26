@@ -38,6 +38,8 @@ import type { ThreadDesk, Threads } from './threads.ts'
 const THREAD_ROLE = 'thread'
 /** How long the core may hold a line for the owner's draft in the tab (its `draft_wait` is 60 s), and its quiet pause. */
 const OWNER_DRAFT_HOLD_MS = 75_000
+/** An agent that closed its own chat may finish that turn: after this long it is closed whatever it does. */
+const LAST_TURN_MS = 2 * 60_000
 /** A start is not tried again sooner, so a program that dies at once is not started on every pass. */
 const START_AGAIN_MS = 30_000
 /** How long a walled account is left out by name: by then the picker's own readings carry the mark on it. */
@@ -387,6 +389,12 @@ export function threadSessions(deps: ThreadSessionDeps) {
       if (!marked.ok) return marked
       return replace(chat, session, 'account', desk.reposOf)
     }
+    const closedBy = chat.ended
+    const lastTurn =
+      closedBy?.byAgent && terminal?.status === 'working' && session?.lastHook !== 'turn_ended'
+        ? deps.clock.now().getTime() - closedBy.at.getTime() < LAST_TURN_MS
+        : false
+    if (lastTurn) return ok({ did: 'idle' })
     if (chat.off) return session ? replace(chat, session, 'asked', desk.reposOf) : ok({ did: 'idle' })
     if (session && terminal) {
       const seated = await seatIn(session, terminal)
