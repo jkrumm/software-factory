@@ -173,7 +173,7 @@ function judge(input: AdmissionInputs): { refusals: Refusal[]; pick: ReturnType<
     counted: input.counted,
     override: input.override,
   })
-  if (!room.granted) no('claim', `no claim free in the repo: ${room.message}`)
+  if (!room.granted) no('claim', `the repo is full: ${room.message}`)
   const pick = pickAccount({
     readings: input.accounts,
     loaded: input.loaded,

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { type AccountReading, claudeShort, pickAccount, readingFreshness } from '../../src/domains/capacity/accounts.ts'
 import { type AdmissionInputs, checkAdmission } from '../../src/domains/capacity/admission.ts'
 import { effectiveScope } from '../../src/domains/capacity/queue-state.ts'
+import { MAX_LEADS } from '@software-factory/contract/project'
 import { type Claimant, claimRoom, holdsClaim } from '../../src/domains/capacity/claims.ts'
 import {
   describeMemory,
@@ -356,8 +357,16 @@ describe('claims in a repo', () => {
     const holders = [claimant(1), claimant(2)]
     const third = claimRoom({ leads: 2, holders, owed: [], candidate: claimant(3) })
     expect(third).toMatchObject({ granted: false, heldBy: [id(1), id(2)] })
-    expect(!third.granted && third.message).toBe('the repo runs 2 of 2 leads (Issue 1, Issue 2)')
+    expect(!third.granted && third.message).toBe(
+      'it runs 2 of 2 leads (Issue 1, Issue 2); 2 is the limit in its project file (`leads:`)',
+    )
     expect(claimRoom({ leads: 2, holders: [claimant(1)], owed: [], candidate: claimant(3) }).granted).toBe(true)
+  })
+
+  test('an unset `leads:` is stored as the most a repo takes: the refusal calls that number the default', () => {
+    const holders = Array.from({ length: MAX_LEADS }, (_, n) => claimant(n + 1))
+    const next = claimRoom({ leads: MAX_LEADS, holders, owed: [], candidate: claimant(MAX_LEADS + 1) })
+    expect(!next.granted && next.message).toEndWith(`; ${MAX_LEADS} is the default`)
   })
 
   test('a fix has one more place than leads, and never uses up an ordinary one', () => {

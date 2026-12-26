@@ -54,7 +54,7 @@ const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
   disk: 'Free disk',
   tests: 'The test line',
   lane: "A lane's cap",
-  claim: 'A free claim in the repo',
+  claim: "The repo's own limit",
   window: 'An account whose window is closed',
   cap: 'An account at its lead cap',
   aim: 'The lead aim',

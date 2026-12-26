@@ -55,7 +55,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   disk: 'Host disk',
   tests: 'Test slots',
   aim: 'Run aim',
-  claim: 'Repo claim',
+  claim: 'Repo is full',
   lane: 'Repo lane',
   window: 'Account window',
   date: 'Not before its date',

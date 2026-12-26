@@ -83,7 +83,7 @@ test('leads: 2 admits two leads in one repo, a third waits for a claim and is ad
   expect(new Set(first.admitted.map((a) => a.account))).toEqual(new Set(['a', 'b']))
   expect(first.queue.find((e) => e.issue === three)?.reason).toMatchObject({
     kind: 'claim',
-    message: `no claim free in the repo: the repo runs 2 of 2 leads (Issue 1, Issue 2)`,
+    message: 'the repo is full: it runs 2 of 2 leads (Issue 1, Issue 2); 2 is the limit in its project file (`leads:`)',
   })
   expect([await stateOf(one), await stateOf(two), await stateOf(three)]).toEqual(['working', 'working', 'queued'])
 
