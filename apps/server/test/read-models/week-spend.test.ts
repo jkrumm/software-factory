@@ -81,7 +81,7 @@ beforeAll(async () => {
   await session(3, { repo: 'app', pct: 4, lane: 'subagent', agent: 'Explore', of: 'issue_1' })
   await session(4, { repo: 'app', pct: 10, lane: 'lead', role: 'lead', of: 'issue_2' })
   await session(5, { repo: 'app', pct: 8, lane: 'interactive', family: 'fable' })
-  await session(6, { repo: 'iu/work', pct: 6, lane: 'interactive' })
+  await session(6, { repo: 'acme/work', pct: 6, lane: 'interactive' })
   // a session without an Issue and without a repo, and one whose model has no weight
   await session(7, { repo: null, pct: 3, lane: 'lead', role: 'lead' })
   await session(8, { repo: 'app', pct: null, lane: 'interactive', family: 'haiku' })
@@ -124,7 +124,7 @@ describe('where the subscription week went', () => {
       // the session without an Issue (3) and the null weight (what the account used beyond the sum: 24)
       'not known': 27,
     })
-    expect(percents(week.byProduct)).toEqual({ app: 47, 'iu/work': 6, 'not known': 27 })
+    expect(percents(week.byProduct)).toEqual({ app: 47, work: 6, 'not known': 27 })
     expect(percents(week.byModel)).toEqual({ opus: 48, fable: 8, haiku: 0, 'not known': 24 })
     for (const shares of [week.byKind, week.byProduct, week.byModel]) expect(sum(week, shares)).toBeCloseTo(100)
     expect(week.seats.map((s) => [s.seat, s.changes, Math.round(s.medianPercent * 100) / 100])).toEqual([
@@ -208,7 +208,7 @@ describe('where the subscription week went', () => {
     const model = await readWeekSpend(sql, { now: NOW, weeks: 1, redact: false, resets: LEDGER, productsFile })
     expect(percents((model.weeks[1] as SubscriptionWeek).byProduct)).toEqual({
       Suite: 47,
-      'iu/work': 6,
+      work: 6,
       'not known': 27,
     })
   })
@@ -216,7 +216,14 @@ describe('where the subscription week went', () => {
   test('a work repo is work-repo for a caller that may not hear its name', async () => {
     const week = (await read(true)).weeks[1] as SubscriptionWeek
     expect(percents(week.byProduct)).toEqual({ app: 47, 'work-repo': 6, 'not known': 27 })
-    expect(JSON.stringify(week)).not.toContain('iu/work')
+    expect(JSON.stringify(week)).not.toContain('"work"')
+  })
+
+  test('an open repo named with its owner stays one product, for the read token too', async () => {
+    await sql`UPDATE usage.sessions SET repo = 'acme/app' WHERE id = 5`
+    const week = (await read(true)).weeks[1] as SubscriptionWeek
+    await sql`UPDATE usage.sessions SET repo = 'app' WHERE id = 5`
+    expect(percents(week.byProduct)).toEqual({ app: 47, 'work-repo': 6, 'not known': 27 })
   })
 
   test('weights that say more than the account used are scaled to it', async () => {

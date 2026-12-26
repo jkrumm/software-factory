@@ -38,6 +38,9 @@ export interface ProductRow {
   perShip: number | null
 }
 
+/** A product under this share of a week is one of the folded rest. */
+const ROW_FROM = 1
+
 export interface SeatRow {
   seat: string
   changes: number
@@ -59,22 +62,30 @@ export interface Spend {
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
 
+/** `total` is the percent of all `weeks` together: the row shows one week's share and what one ship took of it. */
+const productRow = (
+  name: string,
+  { total, ships, weeks }: { total: number; ships: number; weeks: number },
+): ProductRow => ({ name, percent: total / weeks, ships, perShip: ships === 0 ? null : total / ships })
+
 function productRows(weeks: readonly SubscriptionWeek[]): ProductRow[] {
-  const names = new Set(weeks.flatMap((week) => week.byProduct.map((product) => product.key)))
-  return [...names]
-    .map((name) => {
-      const mine = weeks.flatMap((week) => week.byProduct.filter((product) => product.key === name))
-      const total = sum(mine.map((product) => product.percent))
-      const ships = sum(mine.map((product) => product.ships))
-      return {
-        name: name === 'not known' ? 'Not known' : name === 'work-repo' ? 'Work' : name,
-        percent: total / weeks.length,
-        ships,
-        perShip: ships === 0 || name === 'not known' ? null : total / ships,
-      }
-    })
-    .filter((row) => row.ships > 0 || row.percent >= 0.5)
+  const products = weeks.flatMap((week) => week.byProduct)
+  const totals = [...new Set(products.map((product) => product.key))].map((key) => {
+    const mine = products.filter((product) => product.key === key)
+    return { key, total: sum(mine.map((p) => p.percent)), ships: sum(mine.map((p) => p.ships)), weeks: weeks.length }
+  })
+  const small = totals.filter((one) => one.key !== 'not known' && one.total / weeks.length < ROW_FROM)
+  const rows = totals
+    .filter((one) => !small.includes(one))
+    .map((one) =>
+      one.key === 'not known'
+        ? { ...productRow('Not known', one), perShip: null }
+        : productRow(one.key === 'work-repo' ? 'Work' : one.key, one),
+    )
     .sort((a, b) => b.percent - a.percent)
+  if (small.length === 0) return rows
+  const rest = { total: sum(small.map((p) => p.total)), ships: sum(small.map((p) => p.ships)), weeks: weeks.length }
+  return [...rows, productRow(`${small.length} smaller`, rest)]
 }
 
 function seatRows(weeks: readonly SubscriptionWeek[]): SeatRow[] {
