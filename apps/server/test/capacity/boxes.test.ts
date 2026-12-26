@@ -75,13 +75,18 @@ const listed = () => parseBoxes(sh(listScript({ root: 'factory-steps', kind: 'se
 
 /**
  * One pass of the reaper over the fake host; the host's two lines are given. `disk` as a list is one reading per look at
- * the disk (the listing, then after each removal).
+ * the disk (the listing, then after each removal). Answers the routine lines; the faults go to `warned`. `endExit` fails
+ * every removal without running it.
  */
-async function tend(host: { memory?: number; disk?: number | number[] } = {}): Promise<string[]> {
+async function tend(
+  host: { memory?: number; disk?: number | number[]; endExit?: number } = {},
+  warned: string[] = [],
+): Promise<string[]> {
   const said: string[] = []
   const readings = [host.disk ?? 0].flat()
   const run: RunProcess = async (command) => {
     const script = command.at(-1) ?? ''
+    if (host.endExit !== undefined && script.includes('end() {')) return { exit: host.endExit, stdout: '' }
     const done = sh(script)
     const stdout = done.stdout
       .replace(/^memory .*$/m, `memory ${host.memory ?? 0}`)
@@ -96,6 +101,7 @@ async function tend(host: { memory?: number; disk?: number | number[] } = {}): P
     memoryLine: async () => 10,
     worktreeExists: existsSync,
     log: (line) => said.push(line),
+    warn: (line) => warned.push(line),
     run,
   }).tend()
   return said
@@ -112,6 +118,20 @@ describe('the boxes of a step host', () => {
     expect(existsSync(join(home, `${old}.run`))).toBe(false)
     expect(existsSync(join(home, young))).toBe(true)
     expect(existsSync(join(home, ran))).toBe(true)
+  })
+
+  test('an ended box is a routine line, not a warning', async () => {
+    const dir = box('0d', { used: 31 })
+    const warned: string[] = []
+    expect(await tend({}, warned)).toEqual([`box ${dir} ended: idle`])
+    expect(warned).toEqual([])
+  })
+
+  test('a removal that failed is a warning', async () => {
+    box('0e', { used: 31 })
+    const warned: string[] = []
+    expect(await tend({ endExit: 255 }, warned)).toEqual([])
+    expect(warned).toEqual(['ending boxes failed (exit 255)'])
   })
 
   test('pressure ends settled boxes only: not one with a run, one being set up or one just used', async () => {

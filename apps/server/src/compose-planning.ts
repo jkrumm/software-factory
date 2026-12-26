@@ -216,7 +216,8 @@ export function composePlanning(input: {
       docker: () => entry.probe.peek?.()?.docker ?? entry.docker,
       memoryLine: () => memoryLineOf(entry.name ?? LEGACY_HOST),
       worktreeExists: existsSync,
-      log: (line) => reportLine('warn', `steps: ${line}`, 'steps.box', { ref: entry.name }),
+      log: (line) => localLine('warn', `steps: ${line}`),
+      warn: (line) => reportLine('warn', `steps: ${line}`, 'steps.box', { ref: entry.name }),
     }),
   )
 
