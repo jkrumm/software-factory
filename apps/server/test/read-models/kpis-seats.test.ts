@@ -426,3 +426,60 @@ test('a watch shipped by the session that took over a landing is credited to the
     first_watch_role: 'light',
   })
 })
+
+describe('the red runs a seat row leaves per lead attempt', () => {
+  const RED_AT = new Date('2032-02-02T10:00:00Z')
+  const RED_NOW = new Date('2032-02-03T12:00:00Z')
+  const RED_W = { from: new Date('2032-02-01T00:00:00Z'), to: RED_NOW }
+
+  async function ciRun(
+    runId: number,
+    workflow: string,
+    branch: string,
+    sha: string,
+    conclusion: string,
+    standIn: boolean,
+  ) {
+    await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at,
+      started_at, finished_at, conclusion, stood_in)
+      VALUES ('app', ${runId}, ${workflow}, 'pull_request', ${branch}, ${sha}, 1, ${RED_AT}, ${RED_AT}, ${RED_AT},
+        ${conclusion}, ${standIn})`
+  }
+
+  async function gateStep(cwd: string, exitCode: number, dirty: boolean, placementFault: boolean | null) {
+    await sql`INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, cwd, dirty, placement_fault)
+      VALUES (${RED_AT}, 'check', 'app', 0, 0, ${exitCode}, ${cwd}, ${dirty}, ${placementFault})`
+  }
+
+  beforeAll(async () => {
+    await filed('issue_301', RED_AT)
+    await started('issue_301', 2, 1, RED_AT, null)
+    await started('issue_301', 3, 2, RED_AT, null)
+    await sql`UPDATE factory.lead_attempts SET worktree_path = CASE attempt WHEN 1 THEN '/wt/issue_301-1'
+      ELSE '/wt/issue_301-2' END WHERE issue_id = 'issue_301'`
+    // attempt 1's head: two red workflows (one head); a cancelled run and a stood-in run of attempt 2 are not counted
+    await ciRun(301, 'check', 'b-issue_301-1', 'sha-a', 'failure', false)
+    await ciRun(302, 'e2e', 'b-issue_301-1', 'sha-a', 'failure', false)
+    await ciRun(303, 'check', 'b-issue_301-2', 'sha-b', 'cancelled', false)
+    await ciRun(304, 'check', 'b-issue_301-2', 'sha-c', 'failure', true)
+    await ciRun(305, 'check', 'b-issue_301-2', 'sha-d', 'success', false)
+    // three red committed-tree steps: the worktree, a subdirectory of it, attempt 2's worktree
+    await gateStep('/wt/issue_301-1', 1, false, null)
+    await gateStep('/wt/issue_301-1/apps/server', 1, false, null)
+    await gateStep('/wt/issue_301-2', 1, false, null)
+    // not counted: a dirty tree, a placement fault, a green step, a sibling directory that only shares a prefix
+    await gateStep('/wt/issue_301-2', 1, true, null)
+    await gateStep('/wt/issue_301-2', 2, false, true)
+    await gateStep('/wt/issue_301-1', 0, false, null)
+    await gateStep('/wt/issue_301-1-old', 1, false, null)
+  })
+
+  test('divides the red heads and the red gates by the attempts that had a worktree', async () => {
+    const kpis = await readSeatKpis(sql, RED_W, { now: RED_NOW, cost: costs() })
+    expect(kpis.rows.find((row) => row.seat === 'lead')).toMatchObject({
+      issues: 1,
+      redCiPerAttempt: 0.5,
+      redGatesPerAttempt: 1.5,
+    })
+  })
+})

@@ -233,12 +233,80 @@ function firstPass(facts: readonly Fact[], onSeat: (fact: Fact) => boolean): { r
   }
 }
 
+/** The red runs one lead attempt left, summed over an Issue's attempts that had a worktree. */
+interface RedRuns {
+  attempts: number
+  redCi: number
+  redGates: number
+}
+
+const RedRunsRow = z.object({
+  issue_id: z.string(),
+  attempts: z.coerce.number().int(),
+  red_ci: z.coerce.number().int(),
+  red_gates: z.coerce.number().int(),
+})
+
+/**
+ * The red runs of each Issue's lead attempts that had a worktree, from `from` on: the distinct pull-request heads on an
+ * attempt's branch whose CI ended failed or timed out (a cancelled or stood-in run is not one), and the steps that exited
+ * non-zero on a committed tree (not dirty, not a placement fault) in the worktree or below it. A step is matched to a worktree
+ * as `cwd_issue` does in `throughput-account.ts`: each parent of its directory compared by equality, never a prefix over the table.
+ */
+async function redRunsOf(sql: SQL, from: Date, issues: readonly string[]): Promise<Map<string, RedRuns>> {
+  if (issues.length === 0) return new Map()
+  const rows: unknown[] = await sql`
+    WITH att AS (
+      SELECT a.issue_id, a.branch, a.worktree_path, i.repo
+      FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
+      WHERE a.worktree_path IS NOT NULL AND a.issue_id = ANY(${sql.array([...issues], 'TEXT')})),
+    red_heads AS (
+      SELECT DISTINCT a.issue_id, r.head_sha
+      FROM att a JOIN factory.ci_runs r ON r.repo = a.repo AND r.head_branch = a.branch
+      WHERE r.event = 'pull_request' AND r.conclusion IN ('failure', 'timed_out') AND NOT coalesce(r.stood_in, false)),
+    red_steps AS (
+      SELECT DISTINCT a.issue_id, s.id
+      FROM factory.step_costs s
+        CROSS JOIN LATERAL string_to_array(s.cwd, '/') AS p(parts)
+        CROSS JOIN LATERAL generate_series(1, cardinality(p.parts)) AS n
+        JOIN att a ON a.worktree_path = array_to_string(p.parts[1:n], '/')
+      WHERE s.at >= ${from} AND s.cwd IS NOT NULL AND s.exit_code <> 0 AND s.dirty = false
+        AND s.placement_fault IS NOT TRUE)
+    SELECT n.issue_id, n.attempts,
+      (SELECT count(*) FROM red_heads h WHERE h.issue_id = n.issue_id) AS red_ci,
+      (SELECT count(*) FROM red_steps s WHERE s.issue_id = n.issue_id) AS red_gates
+    FROM (SELECT issue_id, count(*) AS attempts FROM att GROUP BY issue_id) n`
+  return new Map(
+    rows.map((row) => {
+      const parsed = RedRunsRow.parse(row)
+      return [parsed.issue_id, { attempts: parsed.attempts, redCi: parsed.red_ci, redGates: parsed.red_gates }]
+    }),
+  )
+}
+
+/** A seat row's red runs per lead attempt with a worktree, over its Issues; null when none of them had one. */
+function redPerAttempt(
+  facts: readonly Fact[],
+  red: ReadonlyMap<string, RedRuns>,
+  count: (runs: RedRuns) => number,
+): number | null {
+  const runs = facts.flatMap((fact) => {
+    const found = red.get(fact.issue_id)
+    return found ? [found] : []
+  })
+  return per(
+    runs.reduce((sum, found) => sum + count(found), 0),
+    runs.reduce((sum, found) => sum + found.attempts, 0),
+  )
+}
+
 async function rowOf(
   { seat, tier, effort, facts }: SeatGroup,
   total: number,
   cost: IssueCosts,
   ships: readonly FollowShip[],
   now: Date,
+  red: ReadonlyMap<string, RedRuns>,
 ): Promise<SeatKpiRow> {
   const pass = firstPass(
     facts,
@@ -266,6 +334,8 @@ async function rowOf(
     ),
     costPerIssue: priced === null ? null : per(priced, facts.length),
     fixFollow: followFigures(shipsOf(facts, ships), now).share72h,
+    redCiPerAttempt: redPerAttempt(facts, red, (runs) => runs.redCi),
+    redGatesPerAttempt: redPerAttempt(facts, red, (runs) => runs.redGates),
   }
 }
 
@@ -585,10 +655,15 @@ export async function readSeatKpis(sql: SQL, w: Window, options: { now: Date; co
   const facts = await factsOf(sql, w, options.now)
   // an Issue of the window ships after the window starts, and may ship after it ends
   const ships = await readFollowShips(sql, { from: w.from, to: options.now })
+  const red = await redRunsOf(
+    sql,
+    w.from,
+    facts.map((fact) => fact.issue_id),
+  )
   await options.cost.ofIssues(facts.map((fact) => fact.issue_id))
   const rows: SeatKpiRow[] = []
   for (const group of seatGroups(facts)) {
-    rows.push(await rowOf(group, facts.length, options.cost, ships, options.now))
+    rows.push(await rowOf(group, facts.length, options.cost, ships, options.now, red))
   }
   const light = rows.find((row) => row.seat === 'light')
   const { bound: _bound, ...delivery } = await readDelivery(sql, facts, { cost: options.cost })
