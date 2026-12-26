@@ -607,7 +607,8 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * **A lead's check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
  * placed on its own.
  * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
- * same tree as the newest run of that step in that directory, if it was green in the last day, prints one line naming that
+ * same tree as the newest run of that step in that directory, if it was green in the last day (its environment as `green.ts`
+ * keys it: session variables and the PATH links of fnm and rm-guard aside), prints one line naming that
  * run and exits 0 with no slot. `--again` runs it.
  * **A red off the mini is confirmed** on another step host that takes the step at once (red again is the answer), else on
  * the mini, which also judges when the two hosts disagree, unless the grant says the step's reds on that host have proven true
