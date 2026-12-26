@@ -37,6 +37,13 @@ export interface FiledIssue {
   at: Date
 }
 
+/** An Errand as a raise of its need; `raiseId`: the first Errand it revised (`oneRaisePerRequest`), which keys the wake. */
+interface RaisedErrand {
+  id: string
+  raisedAt: Date
+  raiseId?: string
+}
+
 const ERRAND_PREFIX = 'errand-again:'
 const HANDED_BACK_PREFIX = 'handed-back:'
 const FAILED_PREFIX = 'failed:'
@@ -45,10 +52,7 @@ const FAILED_PREFIX = 'failed:'
  * `repeats`: per need raised more than once within `ERRAND_AGAIN_MS`, its Errands. One wake per time the need came: keyed
  * on the first Errand of the newest episode, so a replacement raised within `episodeGapMs` adds none.
  */
-function errandWakes(
-  repeats: readonly (readonly { id: string; raisedAt: Date }[])[],
-  episodeGapMs: number,
-): WakeCandidate[] {
+function errandWakes(repeats: readonly (readonly RaisedErrand[])[], episodeGapMs: number): WakeCandidate[] {
   return repeats.flatMap((errands) => {
     const sorted = errands.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
     const first = sorted.findLast((errand, i) => {
@@ -58,7 +62,10 @@ function errandWakes(
     if (first === undefined) return []
     const ids = sorted.map((errand) => errand.id)
     return [
-      { wake: `${ERRAND_PREFIX}${first.id}`, reason: `an Errand was raised again within 48 hours: ${ids.join(', ')}` },
+      {
+        wake: `${ERRAND_PREFIX}${first.raiseId ?? first.id}`,
+        reason: `an Errand was raised again within 48 hours: ${ids.join(', ')}`,
+      },
     ]
   })
 }
@@ -171,7 +178,7 @@ export function mattersWakes(input: { now: Date; open: number; back: boolean }):
 /** What wakes at once, read on every pass. */
 export function eventWakes(input: {
   events: readonly TeamEvent[]
-  repeats: readonly (readonly { id: string; raisedAt: Date }[])[]
+  repeats: readonly (readonly RaisedErrand[])[]
   /** raises this close together are one time the need came (the friction loop's episode) */
   episodeGapMs: number
   filed: readonly FiledIssue[]

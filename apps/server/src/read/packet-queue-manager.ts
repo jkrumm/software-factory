@@ -1,6 +1,7 @@
 import type { HorizonModel, MachineEntry, NeedItem, SinceModel, StaleWaitsModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { oneRaisePerRequest } from '../kernel/errand-raises.ts'
 import { readChain } from './chain.ts'
 import type { QueueReasons } from './flow.ts'
 import { readHorizonDated } from './horizon.ts'
@@ -51,7 +52,6 @@ const CAPS = [
 ] as const
 
 const REPEAT_MS = 48 * 3_600_000
-
 /** The friction loop's rule for which Errands are one need (`domains/errands/match.ts`), handed in: `read/` imports no domain code. */
 export type ErrandGroupKey = (errand: {
   matchKey: string | null
@@ -175,24 +175,46 @@ const ErrandRow = z.object({
   repo: z.string().nullable(),
   raised_at: z.date(),
   done_at: z.date().nullable(),
+  request_key: z.string().nullable(),
+  replaced: z.boolean(),
 })
 
-/** A need is raised again as a new Errand, or, while one is open, as a join to it: both count. */
+const JoinRow = z.object({ errand_id: z.string(), joined_at: z.date() })
+
+/**
+ * A need is raised again as a new Errand, or, while one is open, as a join to it: both count. A request revised under its
+ * own key is one raise (`oneRaisePerRequest`, as for the wake), and the join its asker made in the same act is none.
+ */
 async function repeatedErrands(sql: SQL, now: Date, repos: Repos, groupKeyOf: ErrandGroupKey): Promise<string[]> {
   const from = new Date(now.getTime() - REPEAT_MS)
-  const rows: unknown[] = await sql`
-    SELECT e.id, e.summary, e.match_key, i.repo, r.at AS raised_at, e.done_at
-    FROM (
-      SELECT id AS errand_id, raised_at AS at FROM factory.errands
-      UNION ALL SELECT errand_id, joined_at FROM factory.errand_joins
-    ) r
-    JOIN factory.errands e ON e.id = r.errand_id
-    LEFT JOIN factory.issues i ON i.id = e.issue_id
-    WHERE r.at > ${from} AND r.at <= ${now}
-    ORDER BY r.at, e.id`
-  const groups = new Map<string, z.infer<typeof ErrandRow>[]>()
-  for (const raw of rows) {
-    const row = ErrandRow.parse(raw)
+  const errandRows: unknown[] = await sql`
+    SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.done_at, e.request_key,
+      (e.closed_kind IS NOT DISTINCT FROM 'superseded' AND e.closed_by IS NOT DISTINCT FROM 'request') AS replaced
+    FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id
+    WHERE e.raised_at <= ${now} AND (e.raised_at > ${from}
+      -- earlier versions whatever their age: a revision is dated at its first
+      OR e.request_key IN (SELECT request_key FROM factory.errands WHERE raised_at > ${from})
+      OR EXISTS (SELECT 1 FROM factory.errand_joins j WHERE j.errand_id = e.id AND j.joined_at > ${from}))`
+  const joinRows: unknown[] = await sql`
+    SELECT errand_id, joined_at FROM factory.errand_joins WHERE joined_at > ${from} AND joined_at <= ${now}`
+  const standing = oneRaisePerRequest(
+    errandRows.map((raw) => {
+      const row = ErrandRow.parse(raw)
+      return { ...row, raisedAt: row.raised_at, requestKey: row.request_key }
+    }),
+  )
+  const byId = new Map(standing.map((errand) => [errand.id, errand]))
+  const rows = [
+    ...standing.filter((errand) => errand.raisedAt > from),
+    ...joinRows.flatMap((raw) => {
+      const join = JoinRow.parse(raw)
+      const errand = byId.get(join.errand_id)
+      const own = errand?.raised_at.getTime() === join.joined_at.getTime()
+      return errand && !own ? [{ ...errand, raisedAt: join.joined_at }] : []
+    }),
+  ].sort((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime() || a.id.localeCompare(b.id))
+  const groups = new Map<string, typeof rows>()
+  for (const row of rows) {
     const key = groupKeyOf({ matchKey: row.match_key, repo: row.repo, summary: row.summary }) ?? row.id
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
@@ -204,7 +226,7 @@ async function repeatedErrands(sql: SQL, now: Date, repos: Repos, groupKeyOf: Er
       const ids = [...new Set(group.map((row) => row.id))]
       const open = new Set(group.filter((row) => row.done_at === null).map((row) => row.id)).size
       const words = group.findLast((row) => repos.open(row.repo))?.summary
-      return `- x${group.length} since ${stamp(group[0]?.raised_at ?? now)}, ${open} open, ${repos.name(newest?.repo ?? null)}: ${ids.join(', ')}${words ? `: ${plain(words, 120)}` : ''}`
+      return `- x${group.length} since ${stamp(group[0]?.raisedAt ?? now)}, ${open} open, ${repos.name(newest?.repo ?? null)}: ${ids.join(', ')}${words ? `: ${plain(words, 120)}` : ''}`
     })
 }
 

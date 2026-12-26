@@ -15,6 +15,7 @@ import {
   sweepWakes,
 } from '../../domains/team/queue-manager-wakes.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { queueWake } from '../team-wakes.ts'
@@ -57,7 +58,7 @@ const hasRoom = (reading: AccountReading, now: Date): boolean =>
 export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<TeamPass, PortError>> {
   await deps.checkBudget(QUEUE_MANAGER)
   const now = deps.clock.now()
-  const raisedLately = (await deps.errands(now)).filter(
+  const raisedLately = oneRaisePerRequest(await deps.errands(now)).filter(
     (errand) => now.getTime() - errand.raisedAt.getTime() <= ERRAND_AGAIN_MS,
   )
   // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them

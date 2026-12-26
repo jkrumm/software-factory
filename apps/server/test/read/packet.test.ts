@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type ChainNode, PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { oneRaisePerRequest } from '../../src/kernel/errand-raises.ts'
+import { readReachedErrands } from '../../src/read/errand-repeats.ts'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
 import { createApp } from '../../src/api/app.ts'
 import { packetTeamFacts } from '../../src/app/team-packet.ts'
@@ -279,6 +281,34 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(text).toContain('same thing as errand_901')
     expect(text).toContain('same thing as errand_900')
     expect(text).toMatch(/- \d+ open matters, \d+ in intake/)
+  })
+
+  test('a request revised under its own key is no repeat; two raises after a done are', async () => {
+    const row = (id: string, at: number, closed: { kind: string; by: string } | null, match: string, asked = match) =>
+      db.sql`INSERT INTO factory.errands
+          (id, key, source, summary, raised_at, reached_owner_at, match_key, request_key, closed_kind, closed_by, done_at)
+        VALUES (${id}, ${id}, 'macbook', 'run the backup', ${ago(at)}, ${ago(at)}, ${match}, ${asked}, ${closed?.kind ?? null},
+          ${closed?.by ?? null}, ${closed ? ago(at - 0.5) : null})`
+    await row('errand_010', 3, { kind: 'superseded', by: 'request' }, 'need:revised')
+    await row('errand_011', 2, null, 'need:revised')
+    // the asker's own join, made with the request
+    await db.sql`INSERT INTO factory.errand_joins (errand_id, issue_id, attempt, key, joined_at)
+      VALUES ('errand_011', 'issue_1', 1, 'join910', ${ago(2)})`
+    // revised an hour ago, first asked before the window: not raised within it
+    await row('errand_014', 500, { kind: 'superseded', by: 'request' }, 'need:old')
+    await row('errand_015', 1, null, 'need:old')
+    await row('errand_016', 30, { kind: 'done', by: 'owner' }, 'need:old', 'need:older')
+    await row('errand_012', 3, { kind: 'done', by: 'owner' }, 'need:again')
+    await row('errand_013', 2, null, 'need:again')
+    const { text } = await build()
+    const reached = await readReachedErrands(db.sql, { now: NOW, days: 14 })
+    await db.sql`DELETE FROM factory.errand_joins WHERE key = 'join910'`
+    await db.sql`DELETE FROM factory.errands WHERE id IN ('errand_010', 'errand_011', 'errand_012', 'errand_013', 'errand_014', 'errand_015', 'errand_016')`
+    expect(text).not.toContain('errand_011')
+    expect(text).not.toContain('errand_015')
+    expect(text).toContain('errand_012, errand_013')
+    // the wake's read reaches the first version too, past its window
+    expect(oneRaisePerRequest(reached).find((errand) => errand.id === 'errand_015')?.raiseId).toBe('errand_014')
   })
 
   test('counts a need raised again as a join', async () => {

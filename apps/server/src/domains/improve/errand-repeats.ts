@@ -30,6 +30,12 @@ export interface ReachedErrand {
    */
   open: boolean
   reachedAt: Date
+  /** `errands.request_key`; null or absent for an Errand no keyed request made */
+  requestKey?: string | null
+  /** closed as superseded by a newer request under its own key: a revision, not a raise */
+  replaced?: boolean
+  /** for a replacement, the first Errand it revised: the raise it still is */
+  raiseId?: string
 }
 
 export interface ErrandGroup {
