@@ -242,6 +242,7 @@ export {
   DecisionChangeReply,
 } from './checkpoints.ts'
 export { Measured, Measurement, UNMEASURED_NOTICE } from './measurement.ts'
+export { CAUSE_MAX_CHARS, CAUSELESS_NOTICE, OPERATION_MAX_CHARS } from './cause.ts'
 export {
   BlockBody,
   CloseBody,

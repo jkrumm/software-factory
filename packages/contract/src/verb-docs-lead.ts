@@ -336,6 +336,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'end an Issue without a Watch',
     example: 'factory issue close 5128 --outcome dropped --reason "Gone on master"',
     index: ['agent'],
+    flags: ' [for an alert\'s Issue also --cause "<sentence>" --operation "<span, job or route>"]',
   },
   'issue defer': {
     task: 'wait',
@@ -378,7 +379,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue ship 5128 --call ship-1 --met "Check passed" --not-met "Not live"',
     index: ['agent'],
     flags:
-      ' [also --met|--not-met "<proof|why>" once per acceptance line, --decided "<choice>. Revert: <how>", --idea "<idea>. Why: <evidence>", --repo <name> --commit <sha>]',
+      ' [also --met|--not-met "<proof|why>" once per acceptance line, --decided "<choice>. Revert: <how>", --idea "<idea>. Why: <evidence>", --repo <name> --commit <sha>; for an alert\'s Issue --cause "<sentence>" --operation "<span, job or route>"]',
   },
   'issue show': {
     task: 'read',

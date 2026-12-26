@@ -586,6 +586,9 @@ describe('a stateful source: one episode per subject', () => {
     const healed = done(await intake.receive(up('kuma', 'api', 'e2')))
     expect(healed).toMatchObject({ outcome: 'amended', detail: 'healed', issue: 'issue_1' })
     expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'closed', outcome: 'healed' }])
+    const [closed] = await db.sql`SELECT payload FROM factory.issue_events WHERE kind = 'closed'`
+    expect(closed?.payload).toMatchObject({ cause: 'recovered before a lead looked' })
+    expect(closed?.payload).not.toHaveProperty('operation')
     // a down after the close files anew
     expect(done(await intake.receive(down('kuma', 'api', 'e3')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
   })

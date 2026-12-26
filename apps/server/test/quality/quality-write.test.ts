@@ -1,4 +1,4 @@
-import { CloseBody, SEEN_BY, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
+import { CAUSELESS_NOTICE, CloseBody, SEEN_BY, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,6 +8,7 @@ import { until } from 'basalt-server/test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
+import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
@@ -16,7 +17,7 @@ import { closeIssue } from '../../src/app/leads-verbs.ts'
 import { runOutbox } from '../../src/app/outbox.ts'
 import { shipPicture, showQuality, sweepShipPictures } from '../../src/app/quality-read.ts'
 import { reopenIssue } from '../../src/app/quality-reopen.ts'
-import { type QualityUnit, type ShipDeps, shipIssue } from '../../src/app/quality-ship.ts'
+import { type ShipDeps, shipIssue } from '../../src/app/quality-ship.ts'
 import { checkWatches, startWatchPort, type WatchDeps } from '../../src/app/quality-watch.ts'
 import type { AcceptanceEvidence, CiRead, CiState, CommitRead, ReviewRead } from '../../src/domains/quality/evidence.ts'
 import type { WorkflowRun } from '../../src/domains/quality/workflows.ts'
@@ -50,7 +51,7 @@ afterAll(async () => {
 
 const clock = fixedClock('2026-03-01T12:00:00Z')
 let ids = sequentialIds()
-let uow: QualityUnit
+let uow: ShipDeps['uow']
 const SHA = 'a'.repeat(40)
 
 /** The fakes of the ports, each recording whether it was called inside a transaction. */
@@ -202,6 +203,7 @@ beforeEach(async () => {
     work: postgresWorkStore(tx),
     quality: postgresQualityStore(tx),
     planning: postgresPlanningStore(tx),
+    intake: postgresIntakeStore(tx),
   }))
   inside = []
   commitReads = 0
@@ -917,6 +919,59 @@ describe('the figures of a measurement', () => {
     const body = { attempt: 1, outcome: 'done', reason: 'read', call: 'c', measured: [{ ...FIGURE, verdict: 'half' }] }
     expect(CloseBody.safeParse(body).success).toBe(false)
     expect(ShipBody.safeParse({ attempt: 1, call: 'c', measured: body.measured }).success).toBe(false)
+  })
+})
+
+describe('the cause of a fault', () => {
+  /** An Issue an alert filed: its filer is the source of its first subject. */
+  const alerted = async () => {
+    const id = await working({ source: 'kuma' })
+    await db.sql`
+      INSERT INTO factory.intake_subjects (source, subject, issue_id, filed_at, last_seen, repeats, admitted)
+      VALUES ('kuma', ${id}, ${id}, ${clock.now()}, ${clock.now()}, 0, true)`
+    return id
+  }
+  const eventOf = async (issueId: IssueId, kind: string) => {
+    const [row] = await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = ${kind}`
+    return (row as { payload: Record<string, unknown> }).payload
+  }
+  const said = { cause: `  ${'c'.repeat(400)}`, operation: `GET /mail ${'o'.repeat(200)}` }
+  const shipSaying = (issueId: IssueId, given: { cause?: string; operation?: string }) =>
+    shipIssue(deps(), { issueId, attempt: 1, call: 'call-1', commits: [SHA], acceptance: { statements: [] }, ...given })
+  const close = (issueId: IssueId, given: { cause?: string; operation?: string }, outcome: 'done' | 'dropped') =>
+    closeIssue({ uow, clock, ids }, issueId, { attempt: 1, outcome, reason: 'gone', call: 'c-1', ...given })
+
+  test('is stored cut on a ship and on a close, and no notice is answered', async () => {
+    const stored = { cause: 'c'.repeat(300), operation: `GET /mail ${'o'.repeat(110)}` }
+    const shipped = await alerted()
+    expect(value(await shipSaying(shipped, said)).notice).toBeUndefined()
+    expect(await eventOf(shipped, 'shipped')).toMatchObject(stored)
+
+    const closed = await alerted()
+    expect(value(await close(closed, said, 'dropped'))).not.toHaveProperty('notice')
+    expect(await eventOf(closed, 'closed')).toMatchObject(stored)
+  })
+
+  test('an Issue an alert filed ships and closes without it, and hears both flags, on the repeat too', async () => {
+    const shipped = await alerted()
+    expect(value(await shipSaying(shipped, {}))).toMatchObject({ result: 'applied', notice: CAUSELESS_NOTICE })
+    // the event is never rewritten: the repeat that states one is told the stored one stands
+    expect(value(await shipSaying(shipped, { cause: 'late' }))).toMatchObject({
+      result: 'replayed',
+      decidedKept: true,
+      notice: CAUSELESS_NOTICE,
+    })
+
+    const closed = await alerted()
+    expect(value(await close(closed, { cause: ' ' }, 'dropped'))).toMatchObject({ notice: CAUSELESS_NOTICE })
+    expect(await eventOf(closed, 'closed')).not.toHaveProperty('cause')
+    expect(CAUSELESS_NOTICE).toContain('--cause')
+    expect(CAUSELESS_NOTICE).toContain('--operation')
+  })
+
+  test('any other Issue hears nothing', async () => {
+    expect(value(await shipSaying(await working(), {})).notice).toBeUndefined()
+    expect(value(await close(await working({ source: 'kuma' }), {}, 'done'))).not.toHaveProperty('notice')
   })
 })
 
