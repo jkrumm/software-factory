@@ -26,6 +26,8 @@ useLandWorld()
 
 const RUN = 'https://github.com/o/app/actions/runs/1'
 const GREEN = '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
+// the process whose pid holds the window: the test kills it, so its own life never ends the hold on a loaded host
+const HELD = '600'
 const PENDING = '[{"name":"ci","bucket":"pending","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
 const RED = '[{"name":"ci","bucket":"fail","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
 
@@ -112,7 +114,7 @@ function ledger() {
 
 /** `first` holds the window with its CI still running. */
 async function holding(first: Lead): Promise<Run> {
-  const holder = Bun.spawn(['sleep', '60'])
+  const holder = Bun.spawn(['sleep', HELD])
   sleepers.push(holder)
   await mkdir(locks, { recursive: true })
   await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
@@ -265,7 +267,7 @@ describe('factory land on top of the land ahead', () => {
 
   test('a tracked file edited during the wait stays as it is, and the land ahead is not stood on', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
-    const holder = Bun.spawn(['sleep', '60'])
+    const holder = Bun.spawn(['sleep', HELD])
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
@@ -508,19 +510,20 @@ describe('factory land on top of the land ahead', () => {
    * Four lands, green before, wait for a window that another process holds; master then moves by hand, so none of the
    * four has a green run of the tree it will merge.
    */
-  async function four(breaks?: string, hangTop = false, count = 4) {
+  async function four(breaks?: string, hangTop = false, count = 4, jobLog?: string) {
     const leads: Lead[] = []
     for (const [at, file] of ['one.txt', 'two.txt', 'three.txt', 'four.txt'].slice(0, count).entries())
       leads.push(await lead(8 + at, file))
     for (const each of leads) await each.set('squash', '')
-    const holder = Bun.spawn(['sleep', '60'])
+    const holder = Bun.spawn(['sleep', HELD])
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
     const reports = ledger()
     const runs: Run[] = []
     for (const each of leads) {
-      const run = each.start(reports.env)
+      // a batch is what stood in line, never what stacked before a clock ran out on a loaded host
+      const run = each.start({ ...reports.env, FACTORY_LAND_GATHER_MS: '600000' })
       await run.says(`place ${runs.length + 1} in line`)
       runs.push(run)
     }
@@ -535,6 +538,8 @@ describe('factory land on top of the land ahead', () => {
         await each.set('breaks', breaks)
       }
     }
+    // before the line moves: a land may read its job's log as soon as it does
+    if (jobLog) await (leads[1] as Lead).set('job-log', jobLog)
     // the top's run never ends; the run it made before the line has
     if (hangTop) await (leads[3] as Lead).ci(PENDING)
     holder.kill()
@@ -568,9 +573,10 @@ describe('factory land on top of the land ahead', () => {
     })
 
   test('in a batch of three the red second leaves with the job named before the window is its own', async () => {
-    const { leads, runs } = await four('two.txt', false, 3)
-    await (leads[1] as Lead).set(
-      'job-log',
+    const { runs } = await four(
+      'two.txt',
+      false,
+      3,
       '2026-01-01T00:00:00.0000000Z line budget exceeded\n2026-01-01T00:00:01.0000000Z ##[error]Process completed with exit code 1.\n2026-01-01T00:00:02.0000000Z Post job cleanup.\n',
     )
     const [first, second, third] = await Promise.all(runs.map((run) => run.done))
@@ -589,7 +595,7 @@ describe('factory land on top of the land ahead', () => {
   test('with the tree under it never green, a land with a red run keeps its place', async () => {
     const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
     await second.set('squash', '')
-    const holder = Bun.spawn(['sleep', '60'])
+    const holder = Bun.spawn(['sleep', HELD])
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
@@ -624,7 +630,7 @@ describe('factory land on top of the land ahead', () => {
 
   test('a tree already read red is not run a second time in the window', async () => {
     const only = await lead(8, 'one.txt')
-    const holder = Bun.spawn(['sleep', '60'])
+    const holder = Bun.spawn(['sleep', HELD])
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
@@ -685,7 +691,7 @@ describe('factory land on top of the land ahead', () => {
     const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
     for (const each of [first, second, third]) await each.set('squash', '')
     const reports = ledger()
-    const holder = Bun.spawn(['sleep', '60'])
+    const holder = Bun.spawn(['sleep', HELD])
     sleepers.push(holder)
     await mkdir(locks, { recursive: true })
     await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
