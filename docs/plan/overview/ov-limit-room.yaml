@@ -22,7 +22,7 @@ facts:
     4. "The rest is not the limit": each other kind with its figure of the same hour, so "is it the only one?" has an answer.
     5. "What held it back": hours by kind over the window, in the band's colours.
     6. "Tried before": changes against this kind with before, after, verdict; then the cure and `others`, each with "Build it next".
-    7. For the limit "places": "3 places until 08:00" sets the override of ov-next-places, with Undo; and while lending is off one question stands there: "Lend places when nobody else could start?", Yes or No, with what it did not do on 24 December as its proof. His answer is stored; No is not asked again for 90 days.
+    7. For the limit "places": "3 places until 08:00" sets the override of ov-next-places, with Undo; and while lending is off one question stands there: "Lend places when nobody else could start?", Yes or No, with what it did not do on 24 December as its proof. His answer is stored; No is not asked again for 90 days. For Shutterflow lending is on since 26 December, his "1 ok": the room says so, with what it brought, and asks the question for the others only.
     8. At 390: head, who uses it, cure, tried.
   acceptance: |-
     - `make e2e E2E_FILES="overview limit phone-fit"` passes (new tests/e2e/limit.e2e.ts): each kind, an old hour, an unknown hour, a limit without a cure, the four sentences and Undo, the question answered both ways.

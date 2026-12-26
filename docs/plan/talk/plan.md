@@ -21,6 +21,8 @@ decided:
     words: "really wondering about the chat implementation, how we really work with cloud code chats and bundle them and render them and interact with them and so on [...] I really, really hope that you can really greatly, deeply plan that."
   - date: 2026-12-26
     words: "maybe we should leave the voice transcription to native apps. And then just push it into there."
+  - date: 2026-12-26
+    words: "just be nice to have like a general agent [...] like a mother agent where I can just talk to [...] not in a specific project, not for the target to plan anything or so, just to kind of talk to it, relaxed"
 chunks:
   The ground: [console, record, chat, hook, runner, lib]
   The agent: [thread]
@@ -36,6 +38,7 @@ What is not quoted above is this plan's.
 **A chat belongs to one undertaking.** It hangs under a product, may touch several, and holds none, one or many plans. It is no open
 agent: agents come and go behind it, and he never does their housekeeping. It has one page of notes, ends by itself with three lines
 and opens again when he writes. Open chats see each other and can write to each other; there is no coordinator.
+One chat is the exception: "Just talk" (tk-talk-just) has no product and no undertaking, never ends and is only for talking.
 
 | Object | Belongs to | Begins | Ends |
 |-|-|-|-|
