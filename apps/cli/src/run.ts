@@ -30,6 +30,7 @@ import { artifactCheckVerb } from './artifact-check.ts'
 import { awayCheckVerb } from './away-check.ts'
 import { planVerb } from './plan.ts'
 import { projectVerb } from './project.ts'
+import { mergeBlocksVerb } from './merge-blocks.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { planTidyVerb } from './plan-tidy.ts'
@@ -176,6 +177,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'plan merge <base> <ours> <theirs>',
     "a git merge driver for docs/plan.yaml: keeps master's file and appends the branch's added rows (offline)",
+  ],
+  [
+    'plan merge-blocks <base> <ours> <theirs> <marker-size>',
+    'a git merge driver for a file marked merge=generated-blocks: merges what a person wrote and keeps the current side of each generated block (offline)',
   ],
   [
     'away check <logins|signed|gates|drains|supply|switch|drill|all> [--leave <date>] [--until <date>]',
@@ -724,6 +729,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
       return EXIT.ok
     }
     if (argv[0] === 'plan' && argv[1] === 'merge') return planMergeVerb(argv.slice(2), io)
+    if (argv[0] === 'plan' && argv[1] === 'merge-blocks') return mergeBlocksVerb(argv.slice(2))
     if (argv[0] === 'door' && argv[1] === 'token') return doorTokenVerb(argv.slice(2), io)
     // Stage 1 finds the command; flags it does not know are left for stage 2, which knows the command's own.
     const tokens = parseArgs({ args: argv, options: FIRST_STAGE, allowPositionals: true, strict: false, tokens: true })

@@ -14,6 +14,12 @@ export const VERB_DOCS_EDGES: Readonly<Record<string, VerbEntry>> = {
     example: 'factory plan merge base.yaml ours.yaml theirs.yaml',
     callers: ['owner', 'agent'],
   },
+  'plan merge-blocks': {
+    task: 'plan',
+    line: 'git merge driver for a file with generated blocks',
+    example: 'factory plan merge-blocks base.md ours.md theirs.md 7',
+    callers: ['owner', 'agent'],
+  },
   'issue link': {
     task: 'plan',
     line: 'add an edge to a queued Issue, or relax a needs edge',

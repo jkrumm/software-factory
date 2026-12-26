@@ -150,6 +150,10 @@ interface Options {
 const PLAN_DRIVER = ['-c', 'merge.plan.driver=factory plan merge %O %A %B']
 const KEEP_MERGES = '--rebase-merges'
 
+/** The words as a lead pastes them into a shell. */
+const shellWords = (words: readonly string[]): string =>
+  words.map((word) => (/^[\w./=-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`)).join(' ')
+
 type LandIo = Io & { logOutput?: boolean }
 
 /** A step that will not go on: which step, why, and the command to run next. */
@@ -2138,7 +2142,7 @@ class Lander {
         throw new Refused(
           'rebase',
           `the rebase onto ${this.origin} stopped on a conflict, and was aborted: ${lastLines(ran.out + ran.err)}`,
-          `git ${regenerates ? `${GENERATED_DRIVER.join(' ')} ` : ''}rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
+          `git ${regenerates ? `${shellWords([...GENERATED_DRIVER, ...BLOCKS_DRIVER])} ` : ''}rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
         )
       }
       // no merge base reads as a failed comparison: the branch goes back
