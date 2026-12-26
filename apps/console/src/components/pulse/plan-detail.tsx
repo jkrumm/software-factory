@@ -14,7 +14,6 @@ import {
   notReachedLine,
   markLine,
   PLAN_WORDS,
-  DOCUMENT_HOWS,
   planDetailOf,
   projectOfPlan,
   shippedPoints,
