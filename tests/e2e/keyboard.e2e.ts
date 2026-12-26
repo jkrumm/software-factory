@@ -101,10 +101,13 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
-    await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    // a screen with no rail row is named by its page alone
+    if (!item.nav) await expect(page.getByRole('heading', { level: 1, name: item.label })).toBeVisible()
+    else
+      await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
   }
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette
