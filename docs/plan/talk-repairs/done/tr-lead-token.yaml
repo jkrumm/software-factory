@@ -4,6 +4,8 @@ prio: 10
 seat: { role: lead, moveUp: true }
 after:
   - sw-sf-agent-text
+issue: 11321
+outcome: done
 facts:
   why: |-
     All leads share one token. The server sees "agent" and never which one, so an act cannot be traced to its lead. Members of the team already have derived tokens, and the conversation the owner is about to get will need the same.
