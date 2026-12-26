@@ -75,7 +75,7 @@ import { versionLine } from './version.ts'
 import {
   type HistoryTarget,
   importLines,
-  loadHistory,
+  loadHistories,
   readLedger,
   readSampleLines,
   syncLedger,
@@ -320,10 +320,22 @@ async function pollDaemon(): Promise<number> {
   return 0
 }
 
-function expiry(reg: Registry, json: boolean, ids?: string[]): void {
-  const unknown = ids?.filter((id) => !Object.hasOwn(reg.accounts, id))
-  if (unknown?.length)
+/** An id the registry does not know is the caller's mistake: it throws before anything is read. */
+function checkKnownIds(reg: Registry, ids: string[]): void {
+  const unknown = ids.filter((id) => !Object.hasOwn(reg.accounts, id))
+  if (unknown.length)
     throw new Error(`--ids: unknown account ${unknown.join(', ')} (one of ${Object.keys(reg.accounts).join(', ')})`)
+}
+
+/** `refresh --ids`: `refresh` itself skips a disabled account, so the caller is told which of the named ones it skips. */
+function checkRefreshIds(reg: Registry, ids: string[]): void {
+  checkKnownIds(reg, ids)
+  const disabled = ids.filter((id) => !reg.accounts[id].enabled)
+  if (disabled.length) console.error(`claude-account: refresh --ids: ${disabled.join(', ')} disabled, not sampled`)
+}
+
+function expiry(reg: Registry, json: boolean, ids?: string[]): void {
+  if (ids) checkKnownIds(reg, ids)
   const rows = loginExpiry(reg, Date.now(), ids)
   if (json) return console.log(JSON.stringify({ accounts: rows }, null, 2))
   for (const r of rows) console.log(`${r.id}  ${r.grade}  ${r.detail}`)
@@ -490,7 +502,7 @@ function modeVerb(reg0: Registry, rest: string[]): number {
 function statusVerb(reg0: Registry, rest: string[]): number {
   const now = Date.now()
   const { reg, cache, views } = liveAccounts(reg0, now)
-  const history = Object.fromEntries(Object.keys(reg.accounts).map((id) => [id, loadHistory(id, now)]))
+  const history = loadHistories(Object.keys(reg.accounts), now)
   const status = buildStatus({
     reg,
     cache,
@@ -813,7 +825,8 @@ export const VERBS: Verb[] = [
     summary:
       'sample enabled, due accounts: peer samples first, then the OAuth usage endpoint, else `claude auth status`',
     detail: [
-      '--ids a,b   only these accounts; also retries an auth-failed or rate-limited account before its cooldown ends',
+      '--ids a,b   only these accounts; also retries an auth-failed or rate-limited account before its cooldown ends.',
+      '            An unknown id fails; a disabled one is named on stderr and skipped',
       '--all       the login keepalive: ignores the 10 min freshness and the auth cooldown (the 5 min claim still applies);',
       '            exits 1 when an account got neither a fresh sample nor an auth verdict, or is logged in with a stored sample older than 6 h',
       '--claimed a,b   internal: the detached refresh `pick` spawns for accounts it already claimed',
@@ -1114,8 +1127,10 @@ export async function main(argv: string[]): Promise<number> {
       return 0
     case 'refresh': {
       const all = rest.includes('--all')
+      const ids = flag(rest, '--ids')?.split(',')
+      if (ids) checkRefreshIds(reg, ids)
       const results = await refresh(reg, {
-        ids: flag(rest, '--ids')?.split(','),
+        ids,
         claimed: flag(rest, '--claimed')?.split(','),
         all,
       })

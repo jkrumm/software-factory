@@ -16,7 +16,7 @@ import {
 import { type ModeView, type OverrideRecord, applyModes, baselineReset, resolveModes } from './modes.ts'
 import { loadRegistry, readClaudeJsonSample } from './registry.ts'
 import { loadCache, loadOverrides, writeOverride } from './store.ts'
-import { loadHistory, readLedger } from './history-store.ts'
+import { loadHistories, readLedger } from './history-store.ts'
 import { type QuotaAtReset, quotaUsedAtResetIn } from './history.ts'
 import { buildStatus, type Status } from './status.ts'
 import { resolveMachine } from './host.ts'
@@ -62,10 +62,7 @@ export function readStatus(
   const nowMs = o.nowMs ?? Date.now()
   const reg0 = loadRegistry(o.paths?.registry)
   const { reg, cache, views } = liveAccounts(reg0, nowMs, o.paths)
-  const history =
-    o.history === false
-      ? {}
-      : Object.fromEntries(Object.keys(reg.accounts).map((id) => [id, loadHistory(id, nowMs, o.paths?.history)]))
+  const history = o.history === false ? {} : loadHistories(Object.keys(reg.accounts), nowMs, o.paths?.history)
   return buildStatus({
     reg,
     cache,

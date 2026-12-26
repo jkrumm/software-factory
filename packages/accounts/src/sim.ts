@@ -181,7 +181,7 @@ export function simulate(sc: Scenario): SimResult {
   const firstFull: Record<string, number | null> = Object.fromEntries(sc.accts.map((a) => [a.id, null]))
   const atReset: Record<string, number[]> = Object.fromEntries(sc.accts.map((a) => [a.id, []]))
   const picks: Record<string, number> = {}
-  let sessions: { account: string; left: number; lane: string }[] = []
+  let sessions: { account: string; left: number; lane: string; walled?: boolean }[] = []
   let acc = 0
   let demanded = 0
   let unmet = 0
@@ -240,7 +240,9 @@ export function simulate(sc: Scenario): SimResult {
     for (const se of sessions) {
       demanded += perStep
       if (!se.account || walled(se.account, now)) {
-        if (se.account) moved++
+        // once a wall: a session that finds no account stays walled over the next steps
+        if (se.account && !se.walled) moved++
+        se.walled = !!se.account
         const id = choose(se.lane, now)
         if (!id) {
           unmet += perStep
@@ -248,8 +250,9 @@ export function simulate(sc: Scenario): SimResult {
           continue
         }
         se.account = id
+        se.walled = false
         picks[id] = (picks[id] ?? 0) + 1
-      }
+      } else se.walled = false
       const a = byId.get(se.account)!
       const x = required(st, a.id)
       x.w += (100 * perStep) / a.weeklyUnits

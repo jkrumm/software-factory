@@ -120,6 +120,17 @@ describe('picker simulation: three weeks of sticky sessions against staggered re
     expect(r.blocked).toBe(0)
     expect(r.moved).toBe(0)
   })
+  test('a walled session that finds no account counts as moved once a wall', () => {
+    // the first session gets an account its first step fills; nothing else is ever placed
+    let calls = 0
+    const r = simulate({
+      ...base,
+      accts: [{ ...ACCTS[1], weeklyUnits: 0.001 }],
+      demand: 1000, // the spawn rate follows the pool's size, so a tiny pool needs this to see sessions
+      choose: () => (calls++ === 0 ? 'me' : null),
+    })
+    expect(r.moved).toBe(1)
+  })
   test("the factory's roomLeft policy (most room in the tightest window) fills fewer windows than the picker", () => {
     for (const d of [1.0, 0.85]) {
       const picker = simulate({ ...base, demand: d })

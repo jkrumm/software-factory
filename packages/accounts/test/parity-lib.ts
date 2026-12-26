@@ -75,6 +75,7 @@ const stubs = () => {
   }
   put('claude', `echo '{"loggedIn":true}'`)
   put('ssh', 'exit 255')
+  put('hc', 'exit 1') // no core here: the real hc would reach the peer through it
   put('relogin', `echo "$@" >> "${join(root, 'asks.log')}"`)
   const blob = JSON.stringify({
     claudeAiOauth: {
@@ -292,6 +293,7 @@ export const run = async (c: Case) => {
     CLAUDE_ACCOUNTS_PICKS: join(caseDir, 'picks.jsonl'),
     CLAUDE_ACCOUNTS_SECURITY_BIN: join(bin, 'security'),
     CLAUDE_ACCOUNTS_SSH: join(bin, 'ssh'),
+    CLAUDE_ACCOUNTS_HC: join(bin, 'hc'),
     CLAUDE_ACCOUNTS_RELOGIN: join(bin, 'relogin'),
     PATH: `${bin}:${process.env.PATH}`,
     PARITY_NOW: String(NOW),

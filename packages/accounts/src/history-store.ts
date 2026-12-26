@@ -119,10 +119,19 @@ export function recordHistory(
   if (reset) syncLedger(dir, [id])
 }
 
-/** One account's history for `status`: its lines since last month and its ledger; the week still running is replayAccount's. */
-export function loadHistory(id: string, nowMs: number, dir = historyDir()) {
-  const lines = readSampleLines(dir, { id, sinceMs: nowMs - 40 * 86400_000 })
-  return { lines, week: replayAccount(id, lines).week, resets: readLedger(dir, id) }
+/**
+ * The accounts' history for `status`: each one's lines since last month and its ledger; the week still running is
+ * replayAccount's. The sample log and the ledger are read once for all of them.
+ */
+export function loadHistories(ids: string[], nowMs: number, dir = historyDir()) {
+  const lines = Map.groupBy(readSampleLines(dir, { sinceMs: nowMs - 40 * 86400_000 }), (l) => l.id)
+  const resets = Map.groupBy(readLedger(dir), (e) => e.id)
+  return Object.fromEntries(
+    ids.map((id) => {
+      const own = lines.get(id) ?? []
+      return [id, { lines: own, week: replayAccount(id, own).week, resets: resets.get(id) ?? [] }]
+    }),
+  )
 }
 
 /** Adds sample lines to the log (each into its month's file) unless the account already has a line at that time; then syncs the ledger. */
