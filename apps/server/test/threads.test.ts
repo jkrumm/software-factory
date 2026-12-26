@@ -35,6 +35,7 @@ const TOKENS = {
   orchestrator: 'orchestrator-token-000001',
   agent: 'agent-token-000000000001',
   read: 'read-token-0000000000001',
+  console: 'console-token-000000001',
 }
 type Who = keyof typeof TOKENS
 const PRODUCTS = {
@@ -137,7 +138,7 @@ describe('beginning a chat', () => {
     expect(productSlug('Planning Poker')).toBe('planning-poker')
   })
 
-  test('a chat is made with its first message, as host', async () => {
+  test('a chat his token makes is stored as host, with its first message', async () => {
     const chat = await begun({ id: 'a', text: 'where does it stand?', product: 'planning-poker' })
     expect(chat).toMatchObject({
       title: 'where does it stand?',
@@ -356,6 +357,18 @@ describe('the messages of a chat', () => {
     const again = await stored(chat, { id: 'a', text: 'hello again' })
     expect(again).toEqual(first)
     expect(await later()).toEqual([{ ...first, acts: [] }])
+  })
+
+  test('what his screen sends is stored as owner, what anything else sends as host', async () => {
+    const screen = await call('console', `/${chat}/messages`, { id: 'a', text: 'from the page' })
+    const host = await call('owner', `/${chat}/messages`, { id: 'b', text: 'from the host' })
+    expect([screen.status, host.status]).toEqual([200, 200])
+    expect([(await screen.json()) as object, (await host.json()) as object]).toMatchObject([
+      { author: 'owner' },
+      { author: 'host' },
+    ])
+    const made = await call('console', '', { id: 'c', text: 'a new chat', product: 'planning-poker' })
+    expect(((await made.json()) as ThreadView).messages).toMatchObject([{ author: 'owner' }])
   })
 
   test('a body that names an author is refused', async () => {

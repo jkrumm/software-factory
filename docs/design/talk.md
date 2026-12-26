@@ -1,0 +1,26 @@
+# Chats (/chats, /chats/$id)
+
+- Who: the owner, at the desk, on the tablet or on the phone, to say something to a product and read what came of it.
+- Question: what did I say, what was answered, and what is the agent doing about it now?
+- Answer at rest: the talk itself, newest at the foot, the box under it; no figure.
+
+## Surface
+
+One column of the reading width: title in the page bar with the way back to the list, the products under it, the talk
+(`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` is the box that begins a chat
+(For, one or several products) over the plain list of chats.
+
+The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail, the side panel,
+pictures and plan cards are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+
+## States
+
+- Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", then the
+  agent's own newest sentence.
+- The server does not answer: "The factory does not answer. What you write is kept and sent."
+- A message the agent was not handed says why, in words; a stuck chat offers Try again.
+- Sent from the mini itself: refused in words. A missing number: "No chat here".
+
+## Look
+
+Round 1: 1800x1200, 1280x800 and 800x1280 by touch, 390, dark and light, over a seeded day.

@@ -1,4 +1,5 @@
 import {
+  ChatsIcon,
   CpuIcon,
   FactoryIcon,
   FileTextIcon,
@@ -21,6 +22,7 @@ const ICON = {
   '/pulse': SquaresFourIcon,
   '/factory': CpuIcon,
   '/subscriptions': GaugeIcon,
+  '/chats': ChatsIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
 /** The screens of `screens.ts` with their icons, in their order. */

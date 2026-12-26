@@ -152,6 +152,12 @@ const page = ({ thread, messages, own, renewals, more, rhythm, ending, agent }: 
     }),
   )
 
+/**
+ * Whose words a message is: the owner's when his screen brought it (`console`, which the Console listener holds only for a
+ * request a tailnet device sent), else a program's or a person's on this host.
+ */
+const messageAuthor = (request: Request): 'owner' | 'host' => (callerOf(request) === 'console' ? 'owner' : 'host')
+
 const ByNumber = z.object({ thread: ThreadNumber })
 
 /** The plans chats hold are read off the whole roadmap, which a poll must not pay every few seconds. */
@@ -207,10 +213,12 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads',
       async ({ query }) => {
         if (!threads || !reads) return unwired()
-        const done = await threads.list()
+        const [done, on] = await Promise.all([threads.list(), threads.products()])
         if (!done.ok) return refused(done.error)
+        if (!on.ok) return refused(on.error)
         const facts = await readChatFacts(reads.sql, done.value, (refs) => planStates(JSON.stringify(refs.toSorted())))
-        return Response.json(ThreadsView.parse(chatsOf({ now: now(), chats: facts, ended: query.ended })))
+        const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
+        return Response.json(ThreadsView.parse({ ...chats, on: on.value }))
       },
       {
         query: ThreadListQuery,
@@ -268,14 +276,14 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     )
     .post(
       '/threads',
-      async ({ body }) => {
+      async ({ body, request }) => {
         if (!threads) return unwired()
         const done = await threads.create({
           id: body.id,
           text: body.text,
           product: body.product ?? null,
           products: body.products ?? [],
-          author: 'host',
+          author: messageAuthor(request),
         })
         return done.ok ? page(done.value) : refused(done.error)
       },
@@ -338,14 +346,13 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     )
     .post(
       '/threads/:thread/messages',
-      async ({ params, body }) => {
+      async ({ params, body, request }) => {
         if (!threads) return unwired()
-        // every call to the API is a program or a person on this host: none of them is the owner's word
         const done = await threads.send(params.thread, {
           id: body.id,
           text: body.text,
           ...(body.plan === undefined ? {} : { plan: body.plan }),
-          author: 'host',
+          author: messageAuthor(request),
         })
         return done.ok ? Response.json(ThreadMessageView.parse(view(done.value))) : refused(done.error)
       },

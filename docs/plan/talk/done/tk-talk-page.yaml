@@ -12,6 +12,8 @@ needs:
   - tk-chat-now
   - tk-answer-parts
   - tk-lib-talk
+issue: 11397
+outcome: done
 facts:
   why: |-
     Four rounds of the Console built pages on which he could finish nothing: each next step sent him back to a tab. Here he can write, and what he writes starts work.

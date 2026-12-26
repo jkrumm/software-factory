@@ -160,7 +160,7 @@ The server's second listener serves `apps/console/dist` as static files and forw
 API with its own `console` token (a write gets it only through the tailnet's proxy, `docs/operations.md` "The Console listener"); an extension-less path falls back to `index.html`. So the app calls same-origin `/v1/...`, with no
 auth header and no base URL, and every response is parsed with the schema from `@software-factory/contract`. The service
 worker never caches `/v1`: the last snapshot lives in the Query persister (`localStorage`, key `console-snapshot`, 7 days,
-invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly twenty-eight writes, the owner's answers, `matter later`, his read marks on an artifact and a collection, his visit mark, a collection's pin and unpin and an account's mode set and clear, and `queue next` with its undo, a places override and the lend switch, and a chat's read mark, pin and unpin, and an insight called not useful (a Decision's answer, an
+invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly twenty-eight writes, the owner's answers, `matter later`, his read marks on an artifact and a collection, his visit mark, a collection's pin and unpin and an account's mode set and clear, and `queue next` with its undo, a places override and the lend switch, and a chat's read mark, pin and unpin, and an insight called not useful, and since the chat pages a new chat, a message and Try again, which start a session (a Decision's answer, an
 artifact's verdict, a comment and the edit or deletion of one, an Errand done, an Errand approved, a quarantined signal promoted or dismissed with a reason); the app posts JSON to them same-origin. Apart from those, `/marks/toolbar.js` and `/marks/r/*` go to the server's marks handler: an address with `?marks=on` puts
 the marks toolbar on the page (kept on the device, `?marks=off` removes it; `src/lib/marks-switch.ts`), and its Send may
 file an Issue. And
@@ -233,6 +233,13 @@ bun run --cwd apps/console tokens:check   # fails when the file is stale
 (`@theme inline`). The theme is the `data-theme` attribute, set in `main.tsx` before first render from the OS, or from the
 override the palette stores (`src/lib/theme.ts`, `persisted('console-theme')`, read before first paint by `public/theme-init.js`). The manifest and `<meta name="theme-color">` read their colour from
 `tokens.css` at build time.
+
+## Chats
+
+`/chats` begins a chat (For: one or several products) over the plain list; `/chats/<n>` is one chat: the talk, the line that
+says what its agent is at, the box. A message is kept on the device under its own id until it is stored, so a lost answer or
+a restart stores it once. Reached by the search palette ("Chats", or `g t`) until the rail lists chats. Opened on the mini
+itself the pages read and a send is refused. Plan: `docs/design/talk.md`.
 
 ## Documents
 

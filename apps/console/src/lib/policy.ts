@@ -113,6 +113,8 @@ const BY_ROOT: Record<string, RootRule> = {
   'project-plan': listsAffected,
   errands: errandsAffected,
   marks: anyChange,
+  thread: threadAffected,
+  threads: threadAffected,
   library: listsAffected,
   issue: issueAffected,
   decision: (change, key) => detailAffects(change, 'decision', String(key[1])),
@@ -124,6 +126,11 @@ const BY_ROOT: Record<string, RootRule> = {
   seats: anyChange,
   'capacity-loop': anyChange,
   ...Object.fromEntries(AGGREGATE_ROOTS.map((root) => [root, anyChange])),
+}
+
+/** A chat moves by its own change kind; a state an act shows moves with its Issue. */
+function threadAffected(change: Change): boolean {
+  return change.kind === 'thread' || change.kind === 'issue' || !isKnownKind(change.kind)
 }
 
 /** Whether a change can alter what `/v1/now` counts. */

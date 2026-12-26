@@ -43,10 +43,10 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   spawn's repo must be inside `FACTORY_REPO_ROOTS` after `realpath`, or be one of `FACTORY_REPO_ALLOW` (`adapters/git/repos.ts`);
   a work repo of another organisation is admitted by name there, never by adding its parent. The API is loopback only.
 - **The Console listener** (`api/console.ts`), bar `/marks`, answers 405 to anything but `GET`/`HEAD` and its `WRITES`
-  verbs and can never start a session (bar `thread retry`, his Try again on a stuck chat) or cancel, reopen or file an Issue by its own words. It calls the API as `console`, its
+  verbs and can never start a session (bar a chat's agent: a new chat, a message, Try again, from any tailnet device) or cancel, reopen or file an Issue by its own words. It calls the API as `console`, its
   own token made at start: `policy.ts` names it on every `GET` under `/v1`, on `GET /capacity` (a view reads it) and on the write rows, which are its `WRITES`. `/marks` is the marks listener's
   to answer: a Send there may file one Issue per batch, through the marks path only. **A verb that starts work or changes an Issue goes
-  through the Issue, never onto that list;** what stores one row of the owner's own and is taken back with one call (the read
+  through the Issue or a chat, never onto that list;** what stores one row of the owner's own and is taken back with one call (the read
   and visit marks, `queue next`) may. `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text
   and machine sources are refused (the hygiene loop's finding of probes its file names under `hygiene.only` is the owner's, NL78); the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).
@@ -92,7 +92,7 @@ Changes land through a pull request (`project.yaml` `ship:`), conventional commi
 
 Update this file with the code it describes; a detail in the code or in `docs/` is deleted here.
 
-<!-- basalt:begin 3.59.0 -->
+<!-- basalt:begin 3.61.0 -->
 
 ## basalt-ui (managed — do not hand-edit)
 

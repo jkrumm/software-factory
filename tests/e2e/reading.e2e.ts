@@ -109,7 +109,7 @@ test('Mark read takes the dot off, and the search narrows the table by title', a
     .filter({ has: page.getByRole('link') })
   await expect(rows).toHaveCount(1)
   const mine = row(page, title)
-  await mine.getByRole('button', { name: 'Row actions' }).click()
+  await mine.getByRole('button', { name: /^Actions for / }).click()
   const marked = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/read'))
   await page.getByRole('menuitem', { name: 'Mark read' }).click()
   expect((await marked).postDataJSON()).toEqual({})

@@ -60,7 +60,11 @@ import {
   IssueSpans,
   SessionScreen,
   SessionStory,
+  ThreadMarkView,
+  ThreadMessageView,
+  ThreadRetryView,
   ThreadView,
+  ThreadsView,
   type ShortOrderBody,
   ShortOrderView,
   WeekSpendModel,
@@ -272,9 +276,16 @@ export const fetchOlderArtifacts = (cursor: string, signal?: AbortSignal) =>
 export const fetchCollections = (signal?: AbortSignal) => getJson('/v1/artifact-collections', CollectionList, signal)
 
 /** Same-origin write (POST, PATCH, DELETE) of an optional JSON body to one of the answer verbs the listener forwards; a refusal throws with the API's own words. */
-async function sendJson<T>(method: string, path: string, body: unknown, schema: Schema<T>): Promise<T> {
+async function sendJson<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  schema: Schema<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetchOrMark(path, {
     method,
+    ...(signal ? { signal } : {}),
     headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
@@ -318,6 +329,18 @@ export const fetchScreen = (session: string, signal?: AbortSignal) =>
 export const fetchSpans = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/issues/${encodeURIComponent(id)}/spans`, IssueSpans, signal)
 export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/threads/${thread}`, ThreadView, signal)
+export const fetchThreads = (signal?: AbortSignal) => getJson('/v1/threads', ThreadsView, signal)
+export const fetchThreadPage = (thread: number, before?: number, signal?: AbortSignal) =>
+  getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
+/** A send that hangs is given up and tried again under the same id. */
+const SEND_MS = 15_000
+export const sendThreadMessage = (thread: number, body: { id: string; text: string }) =>
+  sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
+export const startThread = (body: { id: string; text: string; product: string | null; products: string[] }) =>
+  sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
+export const retryThread = (thread: number) => postJson(`/v1/threads/${thread}/retry`, {}, ThreadRetryView)
+export const markThreadRead = (thread: number, n: number) =>
+  postJson(`/v1/threads/${thread}/read`, { n }, ThreadMarkView)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)
 
 export const answerDecision = (id: string, answer: string, note = '') =>

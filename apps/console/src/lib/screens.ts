@@ -12,6 +12,8 @@ export const SCREENS = [
   { to: '/pulse', label: 'Pulse', key: 'P', nav: true },
   { to: '/factory', label: 'Figures', key: 'F', nav: true },
   { to: '/subscriptions', label: 'Subscriptions', key: 'S', nav: false },
+  // no place of the rail yet: the rail lists the chats themselves once it is rebuilt
+  { to: '/chats', label: 'Chats', key: 'T', nav: false },
 ] as const satisfies ReadonlyArray<{
   to: string
   label: string

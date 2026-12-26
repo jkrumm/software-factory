@@ -1,0 +1,209 @@
+import type { ThreadActView, ThreadView } from '@software-factory/contract'
+import { ArrowClockwiseIcon } from '@phosphor-icons/react'
+import { Link } from '@tanstack/react-router'
+import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
+import { Markdown } from 'basalt-ui/content'
+import { Prose } from 'basalt-ui/page'
+import { Badge } from 'basalt-ui/ui/badge'
+import { Button } from 'basalt-ui/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
+import { format } from '@/lib/format'
+import { actLine, heldWords, isStuck, stateWords, type TalkItem } from '@/lib/talk'
+
+type ChatMessage = ThreadView['messages'][number]
+
+const clock = (at: number): string => format.time(at, { hour: '2-digit', minute: '2-digit' })
+
+/** A message's words: Markdown with raw HTML dropped, as for any text the factory did not write. */
+function Words({ text, plain }: { text: string; plain?: boolean }) {
+  // his own words are shown as typed, and the closing lines that code writes hold flattened Markdown
+  if (plain) return <p className="min-w-0 wrap-anywhere whitespace-pre-line">{text}</p>
+  return (
+    <Prose density="chat" measure={false} className="min-w-0 wrap-anywhere">
+      <Markdown contentTrust="untrusted">{text}</Markdown>
+    </Prose>
+  )
+}
+
+const LINK = 'text-foreground underline underline-offset-2'
+
+function Act({ act }: { act: ThreadActView }) {
+  const { words, name, link, state } = actLine(act)
+  return (
+    <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground" data-testid="talk-act">
+      {words}{' '}
+      {link?.to === 'issue' ? (
+        <Link to="/issues/$id" params={{ id: link.number }} className={LINK}>
+          {name}
+        </Link>
+      ) : link?.to === 'plan' ? (
+        <Link to="/projects/$name/plan" params={{ name: link.project }} className={LINK}>
+          {name}
+        </Link>
+      ) : (
+        <span className="text-foreground">{name}</span>
+      )}
+      {state ? ` · ${state}` : ''}
+    </p>
+  )
+}
+
+/** Who said it, when it is not the owner himself. */
+const SAID_BY: Partial<Record<ChatMessage['author'], string>> = {
+  host: 'Sent on the host',
+  probe: 'Probe',
+  factory: 'Factory',
+}
+
+const FIRST_LINE_CUT = 80
+
+/** A comment on a document and marks are messages too: one line with what they are on, opened by a click. */
+function Folded({ message }: { message: ChatMessage }) {
+  const first = message.text.split('\n').find((line) => line.trim() !== '') ?? ''
+  const name = message.kind === 'comment' ? 'Comment' : 'Marks'
+  return (
+    <Collapsible>
+      <CollapsibleTrigger variant="row">
+        {name}: {first.replace(/^[#>*\s-]+/, '').slice(0, FIRST_LINE_CUT)}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <Words text={message.text} />
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function Turn({ message, replies, onRetry }: { message: ChatMessage; replies: ChatMessage[]; onRetry: () => void }) {
+  const toAgent = message.state !== null
+  const folded = message.kind === 'comment' || message.kind === 'marks'
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-testid="talk-message" data-n={message.n}>
+      <Message from={toAgent ? 'user' : 'assistant'}>
+        {message.kind === 'question' || message.kind === 'news' ? (
+          <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
+            {message.kind === 'question' ? 'Question' : 'News'}
+          </Badge>
+        ) : null}
+        {folded ? (
+          <Folded message={message} />
+        ) : (
+          <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
+        )}
+      </Message>
+      <div className={`flex flex-col gap-1 ${toAgent ? 'items-end text-right' : 'items-start'}`}>
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {[SAID_BY[message.author], clock(Date.parse(message.storedAt)), stateWords(message)]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {message.heldWhy && message.state !== 'answered' ? (
+          <p className="text-sm text-muted-foreground" data-testid="talk-held">
+            {heldWords(message.heldWhy)}
+          </p>
+        ) : null}
+        {isStuck(message.heldWhy) && message.state !== 'answered' ? (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            <ArrowClockwiseIcon />
+            Try again
+          </Button>
+        ) : null}
+        {message.passed ? (
+          <p className="text-sm text-muted-foreground">
+            Goes on in{' '}
+            <Link to="/chats/$id" params={{ id: String(message.passed.thread) }} className={LINK}>
+              {message.passed.title}
+            </Link>
+          </p>
+        ) : null}
+      </div>
+      {message.acts.map((act) => (
+        <Act key={`${act.act}:${act.target}:${act.at}`} act={act} />
+      ))}
+      {replies.map((reply) => (
+        <Turn key={reply.id} message={reply} replies={[]} onRetry={onRetry} />
+      ))}
+    </div>
+  )
+}
+
+function Item({
+  item,
+  refused,
+  onRetry,
+  onDrop,
+}: {
+  item: TalkItem
+  refused: ReadonlyMap<string, string>
+  onRetry: () => void
+  onDrop: (id: string) => void
+}) {
+  if (item.kind === 'message') return <Turn message={item.message} replies={item.replies} onRetry={onRetry} />
+  if (item.kind === 'act')
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="text-xs text-muted-foreground">Its own idea · {clock(item.at)}</p>
+        <Act act={item.act} />
+      </div>
+    )
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-testid="talk-pending">
+      <Message from="user">
+        <Words text={item.pending.text} plain />
+      </Message>
+      <div className="flex flex-col items-end gap-1">
+        <p className="text-right text-xs text-muted-foreground">{refused.get(item.pending.id) ?? 'Sending'}</p>
+        {refused.has(item.pending.id) ? (
+          <Button variant="ghost" size="sm" onClick={() => onDrop(item.pending.id)}>
+            Drop it
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+/** The messages of a chat in their scroller; a day is named once, above the first message of it. */
+export function Talk({
+  items,
+  place,
+  more,
+  onPlace,
+  refused,
+  onRetry,
+  onDrop,
+}: {
+  items: readonly TalkItem[]
+  place: ConversationPlace | null
+  /** older messages exist: the first one held may be in the middle of its day */
+  more: boolean
+  onPlace: (place: ConversationPlace | null) => void
+  refused: ReadonlyMap<string, string>
+  onRetry: () => void
+  onDrop: (id: string) => void
+}) {
+  const days = new Map(
+    items.map((item, index) => {
+      const day = format.date(item.at, 'day')
+      const before = items[index - 1]
+      const named = before ? format.date(before.at, 'day') !== day : !more
+      // never taken away again by an older page: the line he reads would move with it
+      return [item.id, named ? day : null]
+    }),
+  )
+  return (
+    <Conversation
+      aria-label="Conversation"
+      items={items}
+      defaultPlace={place}
+      onPlaceChange={onPlace}
+      className="min-h-0 flex-1"
+    >
+      {(item) => (
+        <div className="flex min-w-0 flex-col gap-3">
+          {days.get(item.id) ? <p className="text-center text-xs text-muted-foreground">{days.get(item.id)}</p> : null}
+          <Item item={item} refused={refused} onRetry={onRetry} onDrop={onDrop} />
+        </div>
+      )}
+    </Conversation>
+  )
+}

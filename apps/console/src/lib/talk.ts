@@ -1,0 +1,207 @@
+import type { ThreadActView, ThreadView } from '@software-factory/contract'
+import { persisted } from 'basalt-ui'
+import * as z from 'zod'
+import { ApiError } from './api.ts'
+import { format } from './format.ts'
+
+type Message = ThreadView['messages'][number]
+
+/** A message written here and not stored yet, kept on the device under the id it is sent with, so a reload sends it again. */
+const Pending = z.object({
+  id: z.string(),
+  text: z.string(),
+  at: z.number(),
+  /** of a new chat: what it is for */
+  product: z.string().nullable().optional(),
+  products: z.array(z.string()).optional(),
+})
+export type Pending = z.infer<typeof Pending>
+
+/** A chat's number, or `new` for the box that begins one. */
+export type Box = number | 'new'
+
+/** What this device still has to send from a box, what is typed in it and not sent, and where he stands in the chat. */
+export const outboxStore = (box: Box) =>
+  persisted(`talk:outbox:${box}`, { version: 1, initial: [] as Pending[], schema: z.array(Pending) })
+export const draftStore = (box: Box) => persisted(`talk:draft:${box}`, { version: 1, initial: '', schema: z.string() })
+export const placeStore = (thread: number) =>
+  persisted(`talk:place:${thread}`, {
+    version: 1,
+    initial: null as { id: string; offset: number } | null,
+    schema: z.object({ id: z.string(), offset: z.number() }).nullable(),
+  })
+
+/** A refusal of a send that the same send again would get too; null for a failure that passes. */
+export function refusalOf(error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status >= 500 || error.status === 408 || error.status === 429) return null
+  if (error.status === 401) return 'Write from another device: on the mini the factory cannot tell you from a program.'
+  return `Not sent: ${error.detail ?? `the server answered ${error.status}`}.`
+}
+
+const clock = (at: string | number): string => format.time(new Date(at), { hour: '2-digit', minute: '2-digit' })
+
+/** Where a message to the agent stands, in one line; null for what the agent or the factory said. */
+export function stateWords(message: Message): string | null {
+  if (message.state === null) return null
+  if (message.state === 'answered') return 'Answered'
+  if (message.state === 'reading' && message.takenAt) return `Reading since ${clock(message.takenAt)}`
+  return 'Received'
+}
+
+/** Why the agent has not been handed the message, in words. */
+export function heldWords(why: string): string {
+  if (why === 'draft')
+    return 'An unsent text stands in the terminal of its agent. Yours goes in once that is sent or removed.'
+  if (why.startsWith('no account')) {
+    // the server's own time text: `14:30`, or with the date when it is another day
+    const until = /^no account until (.+)$/.exec(why)?.[1]
+    return until === undefined ? 'No account is free. It goes on once one is.' : `Goes on at ${until}`
+  }
+  if (why.startsWith('stuck: ')) return `Stuck: ${why.slice('stuck: '.length)}`
+  return why.charAt(0).toUpperCase() + why.slice(1)
+}
+
+export const isStuck = (why: string | null): boolean => why?.startsWith('stuck: ') ?? false
+
+/** The agent's words without the mark that says which message they answer. */
+export const withoutMark = (sentence: string): string => sentence.replace(/^\[#\d+( goes on)?\]\s*/, '')
+
+const ACT_WORDS: Record<string, string> = {
+  'issue.new': 'Filed',
+  'issue.cancel': 'Cancelled',
+  'issue.amend': 'Amended',
+  'issue.prio': 'Reordered',
+  'issue.seat': 'Changed the seat of',
+  'issue.note': 'Noted',
+  'plan.landed': 'Landed the plan',
+  'plan.pause': 'Paused the plan',
+  'plan.resume': 'Resumed the plan',
+}
+
+export interface ActLine {
+  words: string
+  name: string
+  /** where the line leads: an Issue, a project's plans, or nowhere */
+  link: { to: 'issue'; number: string } | { to: 'plan'; project: string } | null
+  state: string | null
+}
+
+export function actLine({ act, target, title, state }: ThreadActView): ActLine {
+  const words = ACT_WORDS[act] ?? act.replace('.', ' ')
+  const issue = /^(?:issue_)?(\d+)$/.exec(target)?.[1]
+  if (act.startsWith('issue.') && issue !== undefined)
+    return { words, name: title ?? `#${issue}`, link: { to: 'issue', number: issue }, state }
+  const project = act.startsWith('plan.') ? target.split('/')[0] : undefined
+  return { words, name: title ?? target, link: project ? { to: 'plan', project } : null, state }
+}
+
+const actKey = (act: ThreadActView): string => `${act.act}:${act.target}:${act.at}`
+
+/**
+ * A newer page put into the one held: its messages replace theirs, the older ones stay. `older` is the page before the
+ * oldest held, whose `more` is the one that counts.
+ */
+export function mergeThread(held: ThreadView, page: ThreadView, older = false): ThreadView {
+  // more arrived than a page holds since the last read: what is held no longer joins up, so it is read again by scrolling
+  if (!older && page.more && !page.messages.some((m) => held.messages.some((one) => one.n === m.n))) return page
+  const messages = new Map(held.messages.map((m) => [m.n, m]))
+  for (const m of page.messages) messages.set(m.n, m)
+  const own = new Map([...held.own, ...page.own].map((act) => [actKey(act), act]))
+  const newest = older ? held : page
+  return {
+    ...newest,
+    messages: [...messages.values()].toSorted((a, b) => a.n - b.n),
+    own: [...own.values()].toSorted((a, b) => a.at.localeCompare(b.at)),
+    more: older ? page.more : held.more,
+  }
+}
+
+/** The closing lines an ending writes (`Out:`, `Waits:`, `Yours:`), and the factory's ask for them. */
+const isLines = (m: Message): boolean => m.id.startsWith('end:') && m.id.includes(':lines:')
+const isEndAsk = (m: Message): boolean => m.id.startsWith('end:') && !isLines(m)
+
+export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } & (
+  | { kind: 'message'; message: Message; replies: Message[] }
+  | { kind: 'act'; act: ThreadActView }
+  | { kind: 'pending'; pending: Pending }
+)
+
+/** How long after the closing lines the answer of the same turn may still come. */
+const TURN_MS = 2 * 60_000
+
+/**
+ * The conversation in the order it is read: what was said, with news and then the answer under the message they name,
+ * the closing lines of an ended chat after the answers of their turn, the acts of the agent's own idea at their time, and
+ * what is still being sent at the end.
+ */
+export function talkItems(
+  messages: readonly Message[],
+  own: readonly ThreadActView[],
+  pending: readonly Pending[],
+): TalkItem[] {
+  const asks = new Set(messages.filter(isEndAsk).map((m) => m.n))
+  const answers = new Set(messages.filter((m) => m.kind === 'answer').map((m) => m.text))
+  const kept = messages.filter(
+    (m) => !isEndAsk(m) && (m.to === null || !asks.has(m.to)) && !(isLines(m) && answers.has(m.text)),
+  )
+  const shown = new Set(kept.map((m) => m.n))
+  const under = (m: Message): boolean => m.to !== null && shown.has(m.to)
+  const replies = Map.groupBy(
+    kept.filter(under).toSorted((a, b) => Number(a.kind === 'answer') - Number(b.kind === 'answer') || a.n - b.n),
+    (m) => m.to,
+  )
+  const orderOf = (m: Message): number => {
+    if (!isLines(m)) return Date.parse(m.storedAt)
+    const written = Date.parse(m.storedAt)
+    const last = kept
+      .filter((other) => other.kind === 'answer')
+      .map((other) => Date.parse(other.storedAt))
+      .filter((at) => at >= written && at - written <= TURN_MS)
+    return Math.max(written, ...last) + 1
+  }
+  const said: TalkItem[] = kept
+    .filter((m) => !under(m))
+    .map((message) => ({
+      id: message.id,
+      from: message.state === null ? 'assistant' : 'user',
+      at: orderOf(message),
+      kind: 'message',
+      message,
+      replies: replies.get(message.n) ?? [],
+    }))
+  const acts: TalkItem[] = own.map((act) => ({
+    id: actKey(act),
+    from: 'assistant',
+    at: Date.parse(act.at),
+    kind: 'act',
+    act,
+  }))
+  const stored = new Set(messages.map((m) => m.id))
+  return [
+    ...[...said, ...acts].toSorted((a, b) => a.at - b.at),
+    ...pending
+      .filter((one) => !stored.has(one.id))
+      .map((one): TalkItem => ({ id: one.id, from: 'user', at: one.at, kind: 'pending', pending: one })),
+  ]
+}
+
+/** The message the line over the box speaks of: the newest to the agent with no answer. */
+export const openMessage = (messages: readonly Message[]): Message | null =>
+  messages.findLast((m) => m.state !== null && m.state !== 'answered' && !isEndAsk(m)) ?? null
+
+/** What the agent of a chat is at, for the line over the box, from the chat's own read; null with nothing to say. */
+export function agentWords(input: {
+  agent: ThreadView['agent']
+  open: { takenAt: string | null; heldWhy: string | null } | null
+  now: number
+}): string | null {
+  const { agent, open, now } = input
+  // why nothing picks the message up stands at the message itself
+  if (!agent && open?.heldWhy) return null
+  if (!agent || agent.state === 'starting') return open ? 'Starting an agent' : null
+  if (agent.state === 'error') return 'Its model had an error. It tries again.'
+  if (agent.state === 'helpers') return 'Waits for its helpers'
+  if (!open) return agent.state === 'working' ? 'Working' : null
+  if (!open.takenAt) return 'Reading your message'
+  return `Working for ${format.duration(Math.max(0, now - Date.parse(open.takenAt)), 'words')}`
+}

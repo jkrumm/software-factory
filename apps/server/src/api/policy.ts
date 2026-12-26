@@ -308,9 +308,10 @@ export const POLICY: readonly Rule[] = [
   // lifting a stop is the owner's and the orchestrator's alone: a member that could resume would lift its own pause
   rule('POST', '/v1/team/resume', OWNER_AND_DELEGATE),
 
-  // a chat and a message in one; what reaches the API is stored as `host`, never as the owner's word
-  rule('POST', '/v1/threads', OWNER_AND_DELEGATE),
-  rule('POST', '/v1/threads/:thread/messages', OWNER_AND_DELEGATE),
+  // a chat and a message in one; what his screen sends is stored as `owner`, every other caller's as `host`, and either
+  // starts a session
+  rule('POST', '/v1/threads', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/threads/:thread/messages', byConsole(OWNER_AND_DELEGATE)),
   // Try again on the chat's page: the waiting messages get new starts
   rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER_AND_DELEGATE)),
   // a probe chat says fixed texts of the server's only, and these two rows reach no other chat
