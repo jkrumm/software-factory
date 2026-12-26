@@ -110,7 +110,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read flow-trend': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read follow-ups': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read friction': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
-  'gate answer': ['owner', 'orchestrator', 'hermes'],
+  'gate answer': ['owner', 'orchestrator', 'hermes', 'console'],
   'read health': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read horizon': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read host': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
