@@ -113,6 +113,7 @@ const decisionPages = () => published.filter((p) => p.tags === 'decision')
 const FORM = (question: string, patch: Record<string, unknown> = {}) => ({
   attempt: 1,
   class: 'direction',
+  hold: 'this test answers it',
   whyYours: 'What the server logs is what its users can ask support about.',
   question,
   recommendation: 'pino',

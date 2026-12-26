@@ -322,6 +322,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/gates/:id/answer', OWNER),
   rule('POST', '/v1/decisions/:id/answer', byConsole(OWNER)),
   rule('POST', '/v1/permissions/:id/withdraw', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/decisions/:id/change', byConsole(OWNER)),
   rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
   rule('POST', '/v1/artifacts/:id/read', byConsole(OWNER_AND_DELEGATE)),

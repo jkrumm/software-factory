@@ -90,6 +90,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'decision list': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'decision show': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'decision answer': ['owner', 'orchestrator', 'hermes', 'console'],
+  'decision change': ['owner', 'orchestrator', 'hermes', 'console'],
   'decision take-default': ['owner', 'orchestrator', 'agent'],
   'desk push': ['owner', 'orchestrator', 'hermes'],
   'read done': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],

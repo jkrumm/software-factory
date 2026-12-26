@@ -108,6 +108,7 @@ export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'capacity.admit': 'each call admits the next Issue',
   'capacity.refresh': NO_NAME,
   'decision.answer': NO_NAME,
+  'decision.change': NO_NAME,
   'decision.take-default': NO_NAME,
   'desk.push': NO_NAME,
   'door.report': NO_NAME,

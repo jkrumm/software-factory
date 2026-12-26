@@ -8,6 +8,8 @@ import {
   AskBody,
   AskReply,
   type CommentState,
+  DecisionChangeBody,
+  DecisionChangeReply,
   addressedToOwner,
   DecisionList,
   DecisionReply,
@@ -128,6 +130,12 @@ export const decisionView = (d: DecisionRecord): DecisionView => ({
   source: d.source,
   answeredAt: d.answeredAt ? iso(d.answeredAt) : null,
   withdrawnReason: d.withdrawnReason,
+  hold: d.hold,
+  changedTo: d.changedTo,
+  changedAt: d.changedAt ? iso(d.changedAt) : null,
+  changedNote: d.changedNote,
+  changedBy: d.changedBy,
+  changeIssue: d.changeIssue,
   path: d.steps.map(({ step, outcome, at, detail }) => ({ step, outcome, at: at ? iso(at) : null, detail })),
   judge: judgeOf(d),
 })
@@ -367,8 +375,8 @@ export const checkpointRoutes = (
       async ({ params, body }) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownId('Issue', params.id)
-        const { attempt, call, ...form } = body
-        const result = await uses.ask({ issueId, attempt, form, ...(call ? { call } : {}) })
+        const { attempt, call, hold, ...form } = body
+        const result = await uses.ask({ issueId, attempt, form, ...(call ? { call } : {}), ...(hold ? { hold } : {}) })
         if (!result.ok) return failed(result.error)
         const asked = result.value
         return Response.json(
@@ -462,6 +470,38 @@ export const checkpointRoutes = (
           operationId: 'decision.answer',
           summary: "the owner's answer to a Decision",
           'x-cli': { args: ['answer'] },
+        },
+      },
+    )
+    .post(
+      '/decisions/:id/change',
+      async ({ params, body, request }) => {
+        const id = idOf('decision', params.id)
+        if (!id) return unknownId('Decision', params.id)
+        const result = await uses.change({
+          decisionId: id,
+          option: body.option,
+          ...(body.note ? { note: body.note } : {}),
+          by: ownerActorOf(request),
+        })
+        if (!result.ok) return failed(result.error)
+        return Response.json(
+          DecisionChangeReply.parse({
+            decision: decisionView(result.value.decision),
+            issue: result.value.issue,
+            say: result.value.say,
+          }),
+        )
+      },
+      {
+        params: Id,
+        body: DecisionChangeBody,
+        response: RESPONSES(DecisionChangeReply, 400, 404, 409, 422, 503),
+        detail: {
+          operationId: 'decision.change',
+          summary:
+            "the owner puts another option in place of an answered Decision's, his own answers too: an open Issue's lead hears it, a closed Issue's work is undone by an Issue the factory files",
+          'x-cli': { args: ['option'] },
         },
       },
     )

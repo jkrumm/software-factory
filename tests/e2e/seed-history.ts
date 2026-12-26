@@ -58,6 +58,7 @@ export async function seedHistory(lab: Lab): Promise<SeededHistory> {
     api<{ decision: { id: string } }>(url, `/v1/issues/${rich}/ask`, {
       attempt: 2,
       class: 'direction',
+      hold: 'this test answers it',
       whyYours: 'What the probe does for the person on call is his to say.',
       question,
       recommendation,

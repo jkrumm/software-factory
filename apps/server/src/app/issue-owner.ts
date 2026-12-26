@@ -220,56 +220,64 @@ export interface NoteInput {
  */
 export function noteIssue(deps: Deps, input: NoteInput): Promise<Result<NoteOutcome, IssueWriteError | PortError>> {
   const call = input.call ?? deps.ids.next('call')
-  return deps.uow.run<NoteOutcome, IssueWriteError>(async ({ work }) => {
-    const noted = await recordIn(work, deps, {
+  return deps.uow.run<NoteOutcome, IssueWriteError>(({ work }) => noteIn(work, deps, { ...input, call }))
+}
+
+/** `noteIssue` inside a transaction the caller holds, so its note commits with what it is about. */
+export async function noteIn(
+  work: WorkStore,
+  deps: WriteDeps,
+  input: NoteInput & { call: string },
+): Promise<Result<NoteOutcome, IssueWriteError>> {
+  const { call } = input
+  const noted = await recordIn(work, deps, {
+    issueId: input.issueId,
+    key: key('noted', input.issueId, input.actor, call),
+    event: {
+      kind: 'noted',
+      payload: {
+        text:
+          input.actor === 'factory' || isMemberActor(input.actor) || isThreadActor(input.actor)
+            ? fence(input.text.slice(0, 4_000))
+            : input.text,
+        ...(input.via ? { via: input.via } : {}),
+        ...(input.filer ? { filer: input.filer } : {}),
+      },
+      actor: input.actor,
+    },
+  })
+  if (!noted.ok) return noted
+  // a member's note never wakes (`api/policy.ts`): the route refuses it first, and this never records one as the owner's
+  // The owner's note on a review wait ended the wait itself (the table): that is the wake, and a `woken` after it would
+  // find a working Issue and report a wake that failed.
+  const { event } = noted.value
+  const resumed = took(noted.value) && event.from === 'waiting' && event.transition?.to !== 'waiting'
+  let woken: Recorded | null = resumed ? noted.value : null
+  if (!resumed && input.wake && !isMemberActor(input.actor) && took(noted.value)) {
+    const laterMessage = isThreadActor(input.actor) ? await saidSincePause(work, input.issueId, input.his) : null
+    const wake = await recordIn(work, deps, {
       issueId: input.issueId,
-      key: key('noted', input.issueId, input.actor, call),
+      key: key('woken', input.issueId, 'note', call),
       event: {
-        kind: 'noted',
+        kind: 'woken',
         payload: {
-          text:
-            input.actor === 'factory' || isMemberActor(input.actor) || isThreadActor(input.actor)
-              ? fence(input.text.slice(0, 4_000))
-              : input.text,
-          ...(input.via ? { via: input.via } : {}),
-          ...(input.filer ? { filer: input.filer } : {}),
+          since: noted.value.issue.wait?.since ?? 1,
+          detail: isThreadActor(input.actor)
+            ? `the agent of chat ${input.actor.slice('thread:'.length)} woke it with a note`
+            : 'the owner woke it with a note',
+          ...(laterMessage === null ? {} : { message: laterMessage }),
         },
         actor: input.actor,
       },
     })
-    if (!noted.ok) return noted
-    // a member's note never wakes (`api/policy.ts`): the route refuses it first, and this never records one as the owner's
-    // The owner's note on a review wait ended the wait itself (the table): that is the wake, and a `woken` after it would
-    // find a working Issue and report a wake that failed.
-    const { event } = noted.value
-    const resumed = took(noted.value) && event.from === 'waiting' && event.transition?.to !== 'waiting'
-    let woken: Recorded | null = resumed ? noted.value : null
-    if (!resumed && input.wake && !isMemberActor(input.actor) && took(noted.value)) {
-      const laterMessage = isThreadActor(input.actor) ? await saidSincePause(work, input.issueId, input.his) : null
-      const wake = await recordIn(work, deps, {
-        issueId: input.issueId,
-        key: key('woken', input.issueId, 'note', call),
-        event: {
-          kind: 'woken',
-          payload: {
-            since: noted.value.issue.wait?.since ?? 1,
-            detail: isThreadActor(input.actor)
-              ? `the agent of chat ${input.actor.slice('thread:'.length)} woke it with a note`
-              : 'the owner woke it with a note',
-            ...(laterMessage === null ? {} : { message: laterMessage }),
-          },
-          actor: input.actor,
-        },
-      })
-      if (!wake.ok) return wake
-      woken = wake.value
-    }
-    if (input.his && took(noted.value)) {
-      const his = await noteHis(work, deps, input.issueId, (woken ?? noted.value).issue, input.his)
-      if (!his.ok) return his
-    }
-    return ok({ noted: noted.value, woken })
-  })
+    if (!wake.ok) return wake
+    woken = wake.value
+  }
+  if (input.his && took(noted.value)) {
+    const his = await noteHis(work, deps, input.issueId, (woken ?? noted.value).issue, input.his)
+    if (!his.ok) return his
+  }
+  return ok({ noted: noted.value, woken })
 }
 
 /** The number of the owner's message, when he sent it after the Issue was last paused; else null. */

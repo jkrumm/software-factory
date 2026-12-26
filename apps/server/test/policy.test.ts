@@ -481,6 +481,7 @@ describe('the Console listener caller', () => {
     'POST /v1/artifacts/:id/read',
     'POST /v1/artifacts/:id/verdict',
     'POST /v1/decisions/:id/answer',
+    'POST /v1/decisions/:id/change',
     'POST /v1/errands/:id/approve',
     'POST /v1/errands/:id/done',
     'POST /v1/errands/:id/turn-back',

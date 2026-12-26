@@ -303,6 +303,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory decision answer decision_0088 A --note "the cheaper seat"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'decision change': {
+    task: 'decide',
+    line: 'change an answered Decision, one taken for him too',
+    example: 'factory decision change decision_0088 B --note "keep the old one"',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'gate answer': {
     task: 'decide',
     line: "the owner's answer to an owner gate",

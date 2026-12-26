@@ -1,3 +1,4 @@
+import { holdingOf } from '../domains/checkpoints/ports.ts'
 import { type Away, awayStateAt } from '../domains/capacity/away.ts'
 import { restingIds } from './matters-later.ts'
 import { normalizeCommand } from '../domains/errands/match.ts'
@@ -169,7 +170,7 @@ export async function awayParked(deps: CheckpointDeps): Promise<Result<AwayParke
           issue: issueNumber(d.issueId),
           repo: d.repo,
           question: d.form.question,
-          answer: d.answer ?? '',
+          answer: holdingOf(d) ?? '',
           answeredAt: d.answeredAt as Date,
           ageMinutes: minutesSince(d.answeredAt as Date, at),
         })),

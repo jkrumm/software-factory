@@ -61,6 +61,7 @@ const pass = async () => PassReply.parse(await mustRoute(server, 'POST', '/v1/ch
 const FORM = (question: string) => ({
   attempt: 1,
   class: 'direction',
+  hold: 'this test answers it',
   whyYours: 'What the server logs is what its users can ask support about.',
   question,
   recommendation: 'pino',

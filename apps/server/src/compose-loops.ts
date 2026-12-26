@@ -634,7 +634,7 @@ export function composeLoops(ctx: LoopContext) {
       lastReadyAt: (now) => readLastReadyAt(sql, now),
       staleWaits: async (now) =>
         (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,
-      openMatters: () => countYours(sql),
+      openMatters: () => countYours(sql, ctx.clock.now()),
     }
   }
 

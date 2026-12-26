@@ -27,6 +27,8 @@ const DECISION = [
   '1',
   '--class',
   'direction',
+  '--hold',
+  'this test answers it',
   '--why-yours',
   'What the product does for its users is his to say.',
   '--question',

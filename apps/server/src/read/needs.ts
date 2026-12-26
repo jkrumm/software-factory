@@ -38,7 +38,8 @@ import { readRoadmap } from './roadmap.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import type { TimedSetting } from '../kernel/until.ts'
 import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
-import { decisionAtOwner, reviewAtOwner } from './at-owner.ts'
+import { decisionAtOwner, decisionOpenToTurn, reviewAtOwner } from './at-owner.ts'
+
 import { DEFAULT_LONG_WAIT_MS } from './needs-settings.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
@@ -194,6 +195,9 @@ const DecisionRow = z.object({
   no_answer: z.object({ default: z.string().nullable().optional(), waitMinutes: z.number().nullable().optional() }),
   judge: z.string().nullable(),
   origin: z.string().nullable(),
+  /** set only on a direction question answered at the ask that he can still turn */
+  answer: z.string().nullable(),
+  answered_at: z.date().nullable(),
 })
 
 const ReviewRow = z.object({
@@ -384,7 +388,10 @@ const SignalRow = z.object({
  * open, and requests no Issue raised). `read needs` draws them and `read overview` counts them, so the two give one number.
  * Age takes nothing off. Read-only SQL.
  */
-async function readYoursRows(sql: SQL): Promise<{
+async function readYoursRows(
+  sql: SQL,
+  now: Date,
+): Promise<{
   decisions: unknown[]
   reviews: unknown[]
   asks: CommentAsk[]
@@ -399,10 +406,11 @@ async function readYoursRows(sql: SQL): Promise<{
     ORDER BY g.created_at, g.id`
   const decisions: unknown[] = await sql`
     SELECT d.id, d.issue_id, d.repo, d.question, d.artifact_id, d.recommendation, d.asked_at, d.no_answer,
+      d.answer, d.answered_at,
       (SELECT j.detail FROM factory.decision_steps j WHERE j.decision_id = d.id AND j.step = 'judge') AS judge,
       (SELECT f.payload->>'origin' FROM factory.issue_events f WHERE f.issue_id = d.issue_id AND f.kind = 'filed' AND f.version = 1) AS origin
     FROM factory.decisions d
-    WHERE ${decisionAtOwner(sql)}
+    WHERE (${decisionAtOwner(sql)}) OR (${decisionOpenToTurn(sql, now)})
     ORDER BY d.asked_at DESC, d.id DESC`
   const reviews: unknown[] = await sql`
     SELECT i.id AS issue_id, i.repo, e.wait->'holds'->>'id' AS artifact_id, a.title, a.kind,
@@ -431,8 +439,8 @@ async function readYoursRows(sql: SQL): Promise<{
 }
 
 /** How many things wait on the owner (`counts.yours`). */
-export async function countYours(sql: SQL): Promise<number> {
-  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql)
+export async function countYours(sql: SQL, now: Date): Promise<number> {
+  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql, now)
   return decisions.length + reviews.length + asks.length + gates.length + errands.length
 }
 
@@ -468,7 +476,7 @@ export async function readNeeds(
     (wait) => Date.parse(wait.until) <= now.getTime(),
   )
 
-  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql)
+  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql, now)
   const defaultedRows: unknown[] = await sql`
     SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.outcome AS answer, g.defaulted_at AS at
     FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
@@ -506,7 +514,11 @@ export async function readNeeds(
         repo: row.repo,
         title: plain(row.question, 120),
         summary: plain(row.recommendation, 200),
-        defaultAt: typeof wait === 'number' ? new Date(row.asked_at.getTime() + wait * 60_000).toISOString() : null,
+        // one answered at the ask takes nothing later, whatever wait its form named
+        defaultAt:
+          !row.answered_at && typeof wait === 'number'
+            ? new Date(row.asked_at.getTime() + wait * 60_000).toISOString()
+            : null,
         judge: row.judge === null ? null : plain(row.judge, 200),
         link: { type: 'decision', id: row.id },
         artifact: row.artifact_id,
@@ -733,11 +745,18 @@ export async function readNeeds(
     options.seatTable,
   )
   const chain = options.chain ?? (await readChain(sql, now, { queue: options.queue ?? undefined }))
+  // an answered direction question: the work goes on, so it holds nothing
+  const goesOn = new Map(
+    decisions.flatMap((raw) => {
+      const row = DecisionRow.parse(raw)
+      return row.answered_at && row.answer !== null ? [[row.id, row.answer] as const] : []
+    }),
+  )
   const holding = await readHoldings(
     sql,
     // a comment ask holds nothing: nothing waits on it, whatever waits behind its Issue
     unseated.flatMap((item) =>
-      item.issue && item.kind !== 'comment' ? [{ issue: item.issue, since: item.since }] : [],
+      item.issue && item.kind !== 'comment' && !goesOn.has(item.id) ? [{ issue: item.issue, since: item.since }] : [],
     ),
     chain,
   )
@@ -758,6 +777,7 @@ export async function readNeeds(
       repo: item.repo,
       defaultAt: item.defaultAt === null ? null : new Date(item.defaultAt),
       defaultAnswer: item.kind === 'decision' ? (defaultAnswers.get(item.id) ?? null) : (item.gate?.default ?? null),
+      goesOn: goesOn.get(item.id),
       now,
       answers: item.gate?.answers,
       command: item.command,
@@ -767,7 +787,9 @@ export async function readNeeds(
       unrouted: item.unrouted,
       wait: item.wait,
     }),
-    holds: (item.kind !== 'comment' && item.issue && holding.get(`${item.issue}@${item.since}`)) || NOTHING_HELD,
+    holds:
+      (item.kind !== 'comment' && !goesOn.has(item.id) && item.issue && holding.get(`${item.issue}@${item.since}`)) ||
+      NOTHING_HELD,
     seat: (item.issue && seats.get(item.issue)) || null,
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows

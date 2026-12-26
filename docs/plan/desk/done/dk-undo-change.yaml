@@ -3,6 +3,8 @@ prio: 50
 seat: { role: lead, moveUp: true }
 needs:
   - dk-yours-read
+issue: 11553
+outcome: done
 facts:
   why: |-
     Since 21 November 36 Decisions of direction or irreversible change came with a recommendation that could be undone. A default took it for 22 of them, and the work stood until then: 134 hours over all such defaults. "Often they where unecessary or could have been resolved without me." And nothing takes an answer back: a second one is refused as already answered.

@@ -32,6 +32,8 @@ export interface LetterDefault {
   issue: number
   answer: string
   ageMinutes: number
+  /** the Decision to change */
+  decision: string
 }
 
 /** An Errand that needs his hands. */
@@ -124,12 +126,11 @@ function parkedLine({ parked }: AwayLetterFacts): string[] {
 }
 
 function defaultLines({ defaults }: AwayLetterFacts): string[] {
-  const lines = defaults
-    .slice(0, LIST_MAX)
-    .map(
-      (taken) =>
-        `Default taken: Issue ${taken.issue} ${quoted(taken.answer)}, ${ageWords(taken.ageMinutes)} ago. Overrule: factory issue note ${taken.issue} "<your words>"`,
-    )
+  const lines = defaults.slice(0, LIST_MAX).map(
+    (taken) =>
+      // the command comes before the answer: a long line is cut at its end
+      `Default taken: Issue ${taken.issue}, ${ageWords(taken.ageMinutes)} ago. Change: factory decision change ${taken.decision} "<option>". Holds ${quoted(taken.answer)}`,
+  )
   const rest = defaults.length - lines.length
   return rest > 0 ? [...lines, `+${rest} more defaults taken: factory read needs`] : lines
 }

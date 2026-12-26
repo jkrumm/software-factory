@@ -514,7 +514,7 @@ export async function issueDetail(
     at: line.at.toISOString(),
   }))
   const decisions: DecisionRow[] = await sql`
-    SELECT id, recommendation, checked, settled_by, answered_at, withdrawn_at, question, options, no_answer, answer, asked_at FROM factory.decisions
+    SELECT id, recommendation, checked, settled_by, answered_at, withdrawn_at, question, options, no_answer, holding_answer AS answer, asked_at FROM factory.decisions
     WHERE issue_id = ${row.id} ORDER BY asked_at`
   const asks: ReadAskLine[] = decisions.map((d) => ({
     id: d.id,

@@ -190,7 +190,7 @@ const submit = async (issueId: IssueId, title: string, content: string): Promise
   value(await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'spec', title, content } })).artifact.id
 
 const askDecisionOf = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
-  const asked = value(await askDecision(deps, { issueId, attempt: 1, form: { ...FORM, ...patch } }))
+  const asked = value(await askDecision(deps, { issueId, attempt: 1, hold: 'held', form: { ...FORM, ...patch } }))
   if (asked.decision === null) throw new Error(`expected a Decision, got: ${asked.say}`)
   return asked.decision
 }

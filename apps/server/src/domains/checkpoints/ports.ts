@@ -3,6 +3,7 @@ import type { PlacedDocument, Placement, PlanHow, PlanOfFacts } from './plan-of.
 import type { PermissionStore } from './permission.ts'
 import type { Filer, ImageAnchor, SpecSource } from '@software-factory/contract'
 import type { SpecOrigin } from './spec-path.ts'
+import { AT_ONCE_SOURCE } from '../../kernel/at-once.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
@@ -50,8 +51,31 @@ export interface DecisionRecord {
   /** set when the Issue no longer waits for it (closed, cancelled): it leaves every list of open work */
   withdrawnAt: Date | null
   withdrawnReason: string | null
+  /** why the lead held the work for this answer (`issue ask --hold`); null when it did not say so */
+  hold: string | null
+  /** the option that holds since the owner changed or confirmed the answer; null while he has not. The answer stays */
+  changedTo: string | null
+  changedAt: Date | null
+  changedNote: string | null
+  changedBy: ChangedBy | null
+  /** the real changes, confirmations not counted: the `<n>` of `decision-change:<id>:<n>` */
+  changes: number
+  /** the option the lead or the filed Issue was last told */
+  changeTold: string | null
+  /** the Issue last filed to undo a closed Issue's work */
+  changeIssue: IssueId | null
   steps: Step[]
 }
+
+export type ChangedBy = 'owner' | 'orchestrator' | 'owner:hermes'
+
+/** The option that holds now; null while nothing was answered. */
+/** Answered at once and untouched since: the answer is the lead's recommendation, not his choice. */
+export const notHisChoiceYet = (d: Pick<DecisionRecord, 'source' | 'changedAt'>): boolean =>
+  d.source === AT_ONCE_SOURCE && d.changedAt === null
+
+export const holdingOf = (decision: Pick<DecisionRecord, 'answer' | 'changedTo'>): string | null =>
+  decision.changedTo ?? decision.answer
 
 export type DecisionStatus = 'open' | 'answered' | 'withdrawn'
 
@@ -290,11 +314,24 @@ export interface CheckpointStore {
   insertDecision(
     decision: Omit<
       DecisionRecord,
-      'steps' | 'answer' | 'settledBy' | 'source' | 'answeredAt' | 'withdrawnAt' | 'withdrawnReason'
+      | 'steps'
+      | 'answer'
+      | 'settledBy'
+      | 'source'
+      | 'answeredAt'
+      | 'withdrawnAt'
+      | 'withdrawnReason'
+      | 'changedTo'
+      | 'changedAt'
+      | 'changedNote'
+      | 'changedBy'
+      | 'changes'
+      | 'changeTold'
+      | 'changeIssue'
     >,
   ): Promise<boolean>
   /** a new form for an open Decision (id, key and askedAt stay): its step rows are cleared so it is answered afresh, and its artifact's title follows. False when it is answered or withdrawn. */
-  amendDecision(id: DecisionId, form: DecisionForm): Promise<boolean>
+  amendDecision(id: DecisionId, form: DecisionForm, hold: string | null): Promise<boolean>
   decision(id: DecisionId): Promise<DecisionRecord | null>
   /** the Decision with its row locked until the transaction ends: whoever answers it or plans its page reads it this way, so the two cannot pass each other */
   lockDecision(id: DecisionId): Promise<DecisionRecord | null>
@@ -302,6 +339,15 @@ export interface CheckpointStore {
   /** false when it is answered or withdrawn already */
   answerDecision(id: DecisionId, answer: { text: string; by: Answerer; source: string; at: Date }): Promise<boolean>
   withdrawDecision(id: DecisionId, reason: string, at: Date): Promise<boolean>
+  /** stores what holds now; false for a Decision that was never answered */
+  changeDecision(
+    id: DecisionId,
+    change: { to: string; at: Date; note: string | null; by: ChangedBy; changes: number; told: string | null },
+  ): Promise<boolean>
+  /** the change the filed Issue carried: what the pass no longer owes */
+  markChangeFiled(id: DecisionId, filed: { told: string; issue: IssueId }): Promise<void>
+  /** answered Decisions of closed Issues whose changed answer no Issue carries yet, oldest change first */
+  unfiledChanges(limit: number): Promise<DecisionRecord[]>
   decisions(filter: DecisionFilter): Promise<DecisionRecord[]>
   /** the open Decisions, oldest first */
   openDecisions(limit: number): Promise<DecisionRecord[]>

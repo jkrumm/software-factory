@@ -101,7 +101,8 @@ const form = (patch: Record<string, unknown> = {}) => ({
 })
 
 const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) =>
-  askDecision(deps, { issueId, attempt: 1, form: form(patch) })
+  // held: a direction question that can be taken back is otherwise answered at once, with nothing left to answer
+  askDecision(deps, { issueId, attempt: 1, form: form(patch), hold: 'this test answers it' })
 
 /** A Decision of `repo`, answered "from now on": the word it stored, or the notice. */
 async function answered(repo = 'app', patch: Record<string, unknown> = {}) {

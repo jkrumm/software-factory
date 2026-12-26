@@ -75,7 +75,7 @@ test('a quarantined signal is intake, a 30-hour-old Errand is counted, and what 
     until: null,
   })
   // the overview counts with the same queries
-  expect(await countYours(sql)).toBe(needs.counts.yours)
+  expect(await countYours(sql, new Date())).toBe(needs.counts.yours)
 })
 
 /** A chain of the edges alone: what waits behind what is all the owner's list asks of it. */

@@ -56,6 +56,8 @@ export interface DoThisFacts {
   /** a Decision's default answer, an owner gate's default */
   defaultAnswer: string | null
   now: Date
+  /** a direction question answered at the ask: the option the work goes on with while he can still turn it */
+  goesOn?: string | undefined
   /** an owner gate: its answers; absent when the row stated none */
   answers?: readonly { answer: string }[]
   /** an Errand's request: the command, where the hands are, what it needs */
@@ -135,6 +137,14 @@ function gatePlan(facts: DoThisFacts): Plan {
 function planOf(facts: DoThisFacts): Plan {
   switch (facts.kind) {
     case 'decision':
+      if (facts.goesOn !== undefined) {
+        return {
+          steps: ['Nothing waits on you. To change it, run the command with another option in place of the taken one.'],
+          machine: 'mini',
+          command: `factory decision change ${facts.id} ${quoted(facts.goesOn)}`,
+          ends: `It goes on with ${facts.goesOn}. Change it if you want.`,
+        }
+      }
       return {
         steps: ['Open it and press the option you choose; a note to the lead is optional.'],
         machine: 'console',

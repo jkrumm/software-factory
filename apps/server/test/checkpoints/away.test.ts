@@ -157,6 +157,7 @@ const ask = async (issueId: IssueId, patch: Record<string, unknown> = {}) => {
     await askDecision(deps, {
       issueId,
       attempt: 1,
+      hold: 'held',
       form: { ...FORM, ...rest, class: wanted === 'look' ? 'spend' : wanted },
     }),
   )
@@ -187,7 +188,7 @@ describe('a look Decision while he is away', () => {
       source: 'away: no answer within 24 hours, the recommendation taken',
     })
     const [note] = await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = 'noted'`
-    expect(JSON.stringify(note?.payload)).toContain(`factory issue note ${Number(issueId.slice('issue_'.length))}`)
+    expect(JSON.stringify(note?.payload)).toContain('factory decision change decision_1')
     // the answer's page is cancelled with it, and nothing is paged
     expect(value(await sendDuePages(deps)).sent).toEqual([])
   })

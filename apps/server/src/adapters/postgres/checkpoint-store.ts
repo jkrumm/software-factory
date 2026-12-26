@@ -85,6 +85,14 @@ const DecisionRow = z.object({
   answered_at: z.date().nullable(),
   withdrawn_at: z.date().nullable(),
   withdrawn_reason: z.string().nullable(),
+  hold: z.string().nullable(),
+  changed_to: z.string().nullable(),
+  changed_at: z.date().nullable(),
+  changed_note: z.string().nullable(),
+  changed_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
+  changes: z.number().int(),
+  change_told: z.string().nullable(),
+  change_issue: z.string().nullable(),
 })
 
 const StepRow = z.object({
@@ -255,6 +263,14 @@ const decisionOf = (raw: unknown, steps: Step[]): DecisionRecord => {
     answeredAt: row.answered_at,
     withdrawnAt: row.withdrawn_at,
     withdrawnReason: row.withdrawn_reason,
+    hold: row.hold,
+    changedTo: row.changed_to,
+    changedAt: row.changed_at,
+    changedNote: row.changed_note,
+    changedBy: row.changed_by,
+    changes: row.changes,
+    changeTold: row.change_told,
+    changeIssue: row.change_issue as IssueId | null,
     steps,
   }
 }
@@ -463,21 +479,21 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       const rows: unknown[] = await tx`
         INSERT INTO factory.decisions
           (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at, asked_by, artifact_id,
-           class, why_yours, exhibit, spec_id)
+           class, why_yours, exhibit, spec_id, hold)
         VALUES (${d.id}, ${d.key}, ${d.issueId}, ${d.repo}, ${d.attempt}, ${d.form.question}, ${d.form.recommendation},
                 ${d.form.checked}, ${d.form.options}, ${d.form.noAnswer}, ${d.askedAt}, ${d.askedBy}, ${d.artifactId},
-                ${d.form.class}, ${d.form.whyYours}, ${d.form.exhibit}, ${d.form.artifact})
+                ${d.form.class}, ${d.form.whyYours}, ${d.form.exhibit}, ${d.form.artifact}, ${d.hold})
         ON CONFLICT (key) DO NOTHING
         RETURNING id`
       return rows.length === 1
     },
 
-    async amendDecision(id, form) {
+    async amendDecision(id, form, hold) {
       const rows: unknown[] = await tx`
         UPDATE factory.decisions
         SET question = ${form.question}, recommendation = ${form.recommendation}, checked = ${form.checked},
             options = ${form.options}, no_answer = ${form.noAnswer}, class = ${form.class}, why_yours = ${form.whyYours},
-            exhibit = ${form.exhibit}, spec_id = ${form.artifact}
+            exhibit = ${form.exhibit}, spec_id = ${form.artifact}, hold = ${hold}
         WHERE id = ${id} AND answered_at IS NULL AND withdrawn_at IS NULL
         RETURNING id`
       if (rows.length !== 1) return false
@@ -516,6 +532,29 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         WHERE id = ${id} AND answered_at IS NULL AND withdrawn_at IS NULL
         RETURNING id`
       return rows.length === 1
+    },
+
+    async changeDecision(id, change) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.decisions
+        SET changed_to = ${change.to}, changed_at = ${change.at}, changed_note = ${change.note}, changed_by = ${change.by},
+            changes = ${change.changes}, change_told = ${change.told}
+        WHERE id = ${id} AND answered_at IS NOT NULL
+        RETURNING id`
+      return rows.length === 1
+    },
+
+    async markChangeFiled(id, filed) {
+      await tx`
+        UPDATE factory.decisions SET change_told = ${filed.told}, change_issue = ${filed.issue} WHERE id = ${id}`
+    },
+
+    async unfiledChanges(limit) {
+      const rows: unknown[] = await tx`
+        SELECT d.* FROM factory.decisions d JOIN factory.issues i ON i.id = d.issue_id
+        WHERE d.changes > 0 AND lower(btrim(d.changed_to)) IS DISTINCT FROM lower(btrim(coalesce(d.change_told, d.answer))) AND i.state = 'closed'
+        ORDER BY d.changed_at, d.id LIMIT ${limit}`
+      return decisionsOf(rows)
     },
 
     async decisions(filter) {

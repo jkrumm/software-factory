@@ -301,6 +301,8 @@ test('a default due before the matter is back is said, one due after it is not',
     await askDecision(deps, {
       issueId: issue,
       attempt: 1,
+      // held: a direction question that can be taken back is otherwise answered at once, with no default to wait out
+      hold: 'this test waits for the default',
       form: {
         class: 'direction',
         whyYours: 'What the server logs is what its users can ask support about.',
