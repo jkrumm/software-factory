@@ -504,15 +504,17 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.map(errandOf)
     },
 
-    async declinedMatch(matchKey, since, thing) {
+    async declinedMatch(matchKey, since, thing, joinerRepo) {
       const [row] = await tx`
-        SELECT id, done_at, done_note FROM factory.errands
+        SELECT id, done_at, done_note, ${readableBy(joinerRepo)} AS readable FROM factory.errands
         WHERE match_key = ${matchKey} AND closed_kind = 'turned_back' AND closed_by IN ${tx([...DECLINERS])}
           AND done_at >= ${since} AND ${oneMatter(thing)}
         ORDER BY done_at DESC LIMIT 1`
       if (!row) return null
-      const read = z.object({ id: z.string(), done_at: z.coerce.date(), done_note: z.string().nullable() }).parse(row)
-      return { id: read.id as ErrandId, at: read.done_at, note: read.done_note ?? '' }
+      const read = z
+        .object({ id: z.string(), done_at: z.coerce.date(), done_note: z.string().nullable(), readable: z.boolean() })
+        .parse(row)
+      return { id: read.id as ErrandId, at: read.done_at, note: read.done_note ?? '', readable: read.readable }
     },
 
     async answeredMatch({ matchKey, since, joinerRepo, thing }) {

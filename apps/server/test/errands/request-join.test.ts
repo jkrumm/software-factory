@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { composeUow } from '../../src/compose-store.ts'
-import { requestErrand, type CheckpointDeps } from '../../src/app/checkpoints.ts'
+import { finishErrand, requestErrand, turnBackErrand, type CheckpointDeps } from '../../src/app/checkpoints.ts'
 import { fileIssue } from '../../src/app/issues.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
@@ -87,6 +87,32 @@ for (const [name, raw] of [
     expect([...joins]).toEqual([{ errand_id: next.errand.id }])
   })
 }
+
+test("an open repo's request with a work repo's turned-back command is refused without the note", async () => {
+  const work = (await request({ text: 'Unlock the vault of the client', source: 'agent:elsewhere' })).errand
+  const turned = await turnBackErrand(deps, { errandId: work.id, note: 'Never unlock the client vault', by: 'owner' })
+  if (!turned.ok) throw new Error(JSON.stringify(turned.error))
+  const open = await requestErrand(deps, { raw: { ...WORDS, source: 'agent:app' } })
+  expect(open.ok).toBe(false)
+  const refused = JSON.stringify(open)
+  expect(refused).toContain('turned this same need back')
+  expect(refused).not.toContain('Never unlock the client vault')
+  expect(refused).not.toContain(work.id)
+  // the work repo's own agent still reads his note
+  const own = await requestErrand(deps, { raw: { ...WORDS, source: 'agent:elsewhere' } })
+  expect(JSON.stringify(own)).toContain('Never unlock the client vault')
+})
+
+test("an open repo's request with a work repo's done command is raised, not quoted", async () => {
+  const work = (await request({ text: 'Unlock the vault of the client', source: 'agent:elsewhere' })).errand
+  const done = await finishErrand(deps, { errandId: work.id, note: 'Unlocked it by hand' })
+  if (!done.ok) throw new Error(JSON.stringify(done.error))
+  const open = await requestErrand(deps, { raw: { ...WORDS, source: 'agent:app' } })
+  if (!open.ok) throw new Error(JSON.stringify(open.error))
+  expect(open.value.result).toBe('applied')
+  expect(open.value.errand.id).not.toBe(work.id)
+  expect(JSON.stringify(open)).not.toContain('Unlocked it by hand')
+})
 
 test("an open repo's request with a work repo's command raises its own Errand", async () => {
   const work = (await request({ text: 'Unlock the vault of the client', source: 'agent:elsewhere' })).errand
