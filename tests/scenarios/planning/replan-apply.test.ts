@@ -37,18 +37,34 @@ const notes = async (issue: string): Promise<string[]> =>
       WHERE issue_id = ${issue} AND kind = 'noted' AND result = 'applied' ORDER BY version`
   ).map((row: { text: string; actor: string }) => `${row.actor}: ${row.text}`)
 
-test('an approved Replan Spec lets its lead change the chain and cancel, inside its own project only', async () => {
+// One story in three tests, in this order: as one it took up to the whole time limit of a test on a CI runner.
+let replan: string
+let blocker: string
+let foreign: string
+let a: string, b: string, c: string, d: string
+
+const replanVerb = (body: object, as: 'owner' | 'agent' = 'agent') =>
+  run(lab, ['issue', 'replan', replan, ...replanBody(body)], as)
+const apply = () => ({
+  attempt: 1,
+  call: 'one',
+  edges: { add: [{ issue: b, after: [c] }], remove: [{ issue: d, after: [a] }] },
+  cancel: [{ issue: a, reason: 'dropped by the plan' }],
+})
+const needs = () => must(lab, ['read', 'needs']).then((r) => NeedsModel.parse(r.json))
+
+test('a Replan applies nothing before its Spec is approved, which the rules do without the owner', async () => {
   const filed = ReplanAnswer.parse((await must(lab, ['plan', 'replan', 'app', '--ask', 'reshape the chain'])).json)
-  const replan = filed.issue
+  replan = filed.issue
   await admitted(lab, replan)
   await tick(lab)
 
   // The project's Issues, queued, and one blocker from the other project: an edge may cross projects, a target may not.
-  const blocker = await fileIssue(lab, { repo: 'lib', title: 'A lib blocker' })
+  blocker = await fileIssue(lab, { repo: 'lib', title: 'A lib blocker' })
   await settle(lab, blocker, [])
-  const foreign = await fileIssue(lab, { repo: 'lib', title: 'A lib Issue' })
+  foreign = await fileIssue(lab, { repo: 'lib', title: 'A lib Issue' })
   await settle(lab, foreign, [blocker])
-  const [a, b, c, d] = [
+  ;[a, b, c, d] = [
     await fileIssue(lab, { repo: 'app', title: 'A' }),
     await fileIssue(lab, { repo: 'app', title: 'B' }),
     await fileIssue(lab, { repo: 'app', title: 'C' }),
@@ -57,17 +73,8 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   for (const issue of [a, b, c]) await settle(lab, issue, [blocker])
   await settle(lab, d, [blocker, a])
 
-  const replanVerb = (body: object, as: 'owner' | 'agent' = 'agent') =>
-    run(lab, ['issue', 'replan', replan, ...replanBody(body)], as)
-  const apply = {
-    attempt: 1,
-    call: 'one',
-    edges: { add: [{ issue: b, after: [c] }], remove: [{ issue: d, after: [a] }] },
-    cancel: [{ issue: a, reason: 'dropped by the plan' }],
-  }
-
   // No Spec yet: refused, nothing changed.
-  const early = await replanVerb(apply)
+  const early = await replanVerb(apply())
   expect(early.code).toBe(5)
   expect(early.err).toContain('not_approved')
 
@@ -96,7 +103,6 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
     ).json,
   )
   await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
-  const needs = () => must(lab, ['read', 'needs']).then((r) => NeedsModel.parse(r.json))
   expect((await needs()).items.find((item) => item.id === asked.decision.id)).toMatchObject({ kind: 'decision' })
   await must(lab, ['decision', 'answer', asked.decision.id, 'drop'])
   const submitted = ArtifactReply.parse(
@@ -116,7 +122,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
     ).json,
   )
   // Waiting for the verdict, the lead is not the one who applies: refused, nothing changed.
-  const waiting = await replanVerb(apply)
+  const waiting = await replanVerb(apply())
   expect(waiting.code).toBe(5)
   expect(waiting.err).toContain('wrong_state')
   expect((await chain())[b]).toEqual([blocker])
@@ -125,14 +131,16 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   await mustRoute(lab.server, 'POST', '/v1/checkpoints/pass')
   expect((await needs()).items.find((item) => item.id === submitted.artifact.id)).toBeUndefined()
   expect((await stateOf(lab.world, replan)).state).toBe('working')
+})
 
+test('a call outside its own project, or outside the attempt, is refused whole', async () => {
   // The policy lets the agent call the verb, and still not the owner's edge and cancel routes.
   expect((await run(lab, ['plan', 'after', ...replanBody({ issue: b, after: [c] })], 'agent')).code).toBe(3)
   expect((await run(lab, ['issue', 'cancel', a, '--reason', 'x'], 'agent')).code).toBe(3)
 
   // The wrong attempt, a target of the other project, another Replan-less Issue, an empty call: refused whole.
-  expect((await replanVerb({ ...apply, attempt: 2 })).err).toContain('wrong_state')
-  const outside = await replanVerb({ ...apply, cancel: [...apply.cancel, { issue: foreign, reason: 'not ours' }] })
+  expect((await replanVerb({ ...apply(), attempt: 2 })).err).toContain('wrong_state')
+  const outside = await replanVerb({ ...apply(), cancel: [...apply().cancel, { issue: foreign, reason: 'not ours' }] })
   expect(outside.code).toBe(5)
   expect(outside.err).toContain('outside_project')
   expect((await stateOf(lab.world, a)).state).toBe('queued')
@@ -174,10 +182,12 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   )
   expect(freed.results).toEqual([{ op: 'remove', issue: waiter, ok: true, detail: '1 edge(s) removed' }])
   expect((await chain())[waiter]).toEqual([blocker])
+})
 
+test('the approved call changes the chain and cancels once, and the plan row the lead adds is filed', async () => {
   // The approved call applies, as the orchestrator, and says what each op did.
   const applied = ReplanApplyAnswer.parse(
-    (await must(lab, ['issue', 'replan', replan, ...replanBody(apply)], 'agent')).json,
+    (await must(lab, ['issue', 'replan', replan, ...replanBody(apply())], 'agent')).json,
   )
   expect(applied.results).toEqual([
     { op: 'add', issue: b, ok: true, detail: '1 edge(s) added' },
@@ -200,7 +210,7 @@ test('an approved Replan Spec lets its lead change the chain and cancel, inside 
   // The same call again changes nothing: the edge is there, the removal reports it, the cancel is one event.
   const before = await lab.world.db.sql`SELECT count(*)::int AS n FROM factory.issue_events`
   const again = ReplanApplyAnswer.parse(
-    (await must(lab, ['issue', 'replan', replan, ...replanBody(apply)], 'agent')).json,
+    (await must(lab, ['issue', 'replan', replan, ...replanBody(apply())], 'agent')).json,
   )
   expect(again.results.map((r) => [r.op, r.ok])).toEqual([
     ['add', true],
