@@ -191,6 +191,8 @@ describe('a lead program', () => {
     ])
     expect(terminal.labels['factory.program']).toBe('claude-code')
     expect(terminal.env.CLAUDE_ACCOUNT_PICKED).toBe('default')
+    // a suggested prompt in the input box would read as a draft
+    expect(terminal.env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION).toBe('false')
   })
 
   test('a terminal of the previous release carries no label: it is Claude Code, and resumes as Claude Code on what it ran', async () => {
@@ -398,6 +400,7 @@ describe('a lead program', () => {
       FACTORY_TOKEN: '7.token',
       FACTORY_ROLE: 'thread',
       USAGE_LANE: 'thread-7',
+      CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
     })
 
     const refused = await terminals().start(input('team-in-checkout', { ...member(charter), cwd: checkout }))
