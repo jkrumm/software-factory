@@ -37,6 +37,8 @@ const ArtifactRow = z.object({
   plan_product: z.string().nullable(),
   collection_id: z.string().nullable(),
   lead: z.boolean().nullable(),
+  /** its collection names a lead page */
+  has_lead: z.boolean(),
   pinned: z.boolean(),
   created_at: z.date(),
   comments_by: z.date().nullable(),
@@ -65,7 +67,8 @@ type ArtifactRow = z.infer<typeof ArtifactRow>
 const artifactRows = async (sql: SQL): Promise<ArtifactRow[]> => {
   const rows: unknown[] = await sql`
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
-      c.lead_artifact_id = a.id AS lead, c.pinned_at IS NOT NULL AS pinned, a.created_at, a.comments_by,
+      c.lead_artifact_id = a.id AS lead, c.lead_artifact_id IS NOT NULL AS has_lead,
+      c.pinned_at IS NOT NULL AS pinned, a.created_at, a.comments_by,
       -- the review Needs you shows him (needs.ts): the artifact the Issue's wait holds, not yet judged
       COALESCE(a.kind = 'concept' AND e.wait->'holds'->>'id' = a.id AND ${reviewAtOwner(sql)}, false) AS awaits_verdict,
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
@@ -117,7 +120,10 @@ function markOf(pages: readonly ArtifactRow[]): LibraryDocument['mark'] {
   return changed ? 'changed' : null
 }
 
-/** A collection is one document: its lead page (else its newest), with what any of its pages holds. */
+/**
+ * A collection with a lead page is one document: that page (the newest, should it be retired), with what any of its pages
+ * holds. One without a lead is only a shelf of documents, each listed on its own.
+ */
 interface Entry {
   page: ArtifactRow
   pages: ArtifactRow[]
@@ -126,7 +132,7 @@ interface Entry {
 const entriesOf = (rows: readonly ArtifactRow[]): Entry[] => {
   const grouped = new Map<string, ArtifactRow[]>()
   for (const row of rows) {
-    const key = row.collection_id ?? row.id
+    const key = (row.has_lead ? row.collection_id : null) ?? row.id
     grouped.set(key, [...(grouped.get(key) ?? []), row])
   }
   return [...grouped.values()].map((pages) => ({

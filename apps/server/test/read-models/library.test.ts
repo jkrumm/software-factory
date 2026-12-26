@@ -230,6 +230,7 @@ describe('the library', () => {
       createdAt: daysAgo(5),
     })
     await file('first', { days: 5, collection: 'collection_grown' })
+    await sql`UPDATE factory.artifact_collections SET lead_artifact_id = ${id('first')} WHERE id = 'collection_grown'`
     await postgresCheckpointStore(sql).markArtifactSeen(id('first'), 1, daysAgo(4), undefined, true)
     expect((await read()).current[0]?.documents[0]?.mark).toBeNull()
 
@@ -295,6 +296,33 @@ describe('the library', () => {
 
     await sql`UPDATE factory.issue_events SET wait = jsonb_set(wait, '{verdictGiven}', '"changes"') WHERE id = '2'`
     expect(ids((await read()).asks)).toEqual([])
+  })
+
+  test('a collection without a lead is a shelf: each page is its own document at its own plan', async () => {
+    await postgresCollectionStore(sql).insertCollection({
+      id: 'collection_plans' as CollectionId,
+      key: 'c-p' as Key,
+      title: 'plans',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: daysAgo(5),
+    })
+    await step('one', 'one-a', true)
+    await step('two', 'two-a', true)
+    await file('first', { days: 2, plans: ['app/one'], collection: 'collection_plans' })
+    await file('second', { days: 1, plans: ['app/two'], collection: 'collection_plans' })
+    // a page of a shelf stays a document though its Issue is a row that reads a figure
+    await sql`UPDATE factory.plan_rows SET head = head || '{"measures": "a figure"}'::jsonb WHERE key = 'two-a'`
+    await sql`INSERT INTO factory.issues (id, repo, state, title, kind, origin, filed_at, updated_at, version, seat, size, checkpoint, attempt)
+      VALUES ('issue_3', 'app', 'queued', 't', 'feature', 'factory', ${NOW}, ${NOW}, 1, '"lead"', 'm', 'none', 1)`
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'two-a', 'issue_3', ${NOW})`
+    await sql`UPDATE factory.artifacts SET issue_id = 'issue_3' WHERE id = ${id('second')}`
+
+    expect((await read()).current.map((group) => [group.plan, ids(group.documents)])).toEqual([
+      ['app/two', ['second']],
+      ['app/one', ['first']],
+    ])
   })
 
   test('open again, and a revision after his last look is changed', async () => {

@@ -3,7 +3,7 @@ import { ArtifactPlan, ArtifactWriter } from './checkpoints.ts'
 
 /**
  * The library (`GET /v1/library`, `factory read library`, `apps/server/src/read/library.ts`): the documents in one order:
- * open again, current by plan, what asks him, his comments without an answer, and what is past. A collection is one
+ * open again, current by plan, what asks him, his comments without an answer, and what is past. A collection with a lead page is one
  * document, shown as its lead page.
  */
 
