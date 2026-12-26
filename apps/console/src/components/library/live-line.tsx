@@ -1,6 +1,7 @@
-import type { ArtifactDetail, ArtifactPlanLine } from '@software-factory/contract'
+import type { ArtifactDetail, ArtifactPlanLine, ArtifactPlansView } from '@software-factory/contract'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Card } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
 import { Facts } from 'basalt-ui/page'
@@ -54,50 +55,73 @@ function PlanRow({ plan, asOf, peek }: { plan: ArtifactPlanLine; asOf: number | 
 }
 
 /**
- * How the plans of a document stand today, above its text. The line is the factory's: the author's text is never changed
- * by it. `asOf`: the time of the last reading, while the factory cannot be read again; null while the line is current.
- * A document of no plan says its product, with no state.
+ * The line's frame. It is one line high while its plans load (a busy section, no text), so the document's text below it does
+ * not move when they arrive.
  */
-export function LiveLine({
-  detail,
-  asOf,
-  peek = false,
-}: {
-  detail: ArtifactDetail
-  asOf: number | null
-  peek?: boolean
-}) {
-  const { plans, newer } = detail
-  const product = plans.length === 0 ? detail.artifact.product : null
-  if (plans.length === 0 && !product && !newer) return null
+function LineFrame({ busy = false, children }: { busy?: boolean; children?: ReactNode }) {
   return (
     <Card flush render={<section aria-label="Today" />} data-shot="live-line" className="min-w-0">
-      <div className="flex flex-col gap-1 px-4 py-2 text-sm">
-        {plans.map((plan) => (
-          <PlanRow key={plan.plan} plan={plan} asOf={asOf} peek={peek} />
-        ))}
-        {product ? <span>{product}, in no plan.</span> : null}
-        {newer ? (
-          <span>
-            A newer {KIND_WORDS[detail.artifact.kind].toLowerCase()} of this plan exists:{' '}
-            <Link
-              to="/artifacts/$id"
-              params={{ id: newer.id }}
-              data-peek={peek ? undefined : 'off'}
-              className={LINE_LINK}
-            >
-              {newer.title}
-            </Link>
-          </span>
-        ) : null}
+      <div className="flex min-h-10 flex-col gap-1 px-4 py-2 text-sm" aria-busy={busy || undefined}>
+        {children}
       </div>
     </Card>
   )
 }
 
+/**
+ * How the plans of a document stand today, above its text. The line is the factory's: the author's text is never changed
+ * by it. The plans have their own read (`plans`), so the document shows before they are read. `asOf`: the time of the last
+ * reading, while the factory cannot be read again; null while the line is current. A document of no plan says its product,
+ * with no state.
+ */
+export function LiveLine({
+  detail,
+  plans: read,
+  peek = false,
+}: {
+  detail: ArtifactDetail
+  plans: UseQueryResult<ArtifactPlansView>
+  peek?: boolean
+}) {
+  // a document of no plan says its product at once: there is nothing to read for it
+  if (detail.artifact.plans.length === 0) {
+    const { product } = detail.artifact
+    return product ? (
+      <LineFrame>
+        <span>{product}, in no plan.</span>
+      </LineFrame>
+    ) : null
+  }
+  const { data } = read
+  if (data === undefined) return <LineFrame busy={!read.isError}>{read.isError ? <Unknown /> : null}</LineFrame>
+  const asOf = read.isError ? read.dataUpdatedAt : null
+  const { plans, newer } = data
+  if (plans.length === 0 && !newer) return null
+  return (
+    <LineFrame>
+      {plans.map((plan) => (
+        <PlanRow key={plan.plan} plan={plan} asOf={asOf} peek={peek} />
+      ))}
+      {newer ? (
+        <span>
+          A newer {KIND_WORDS[detail.artifact.kind].toLowerCase()} of this plan exists:{' '}
+          <Link
+            to="/artifacts/$id"
+            params={{ id: newer.id }}
+            data-peek={peek ? undefined : 'off'}
+            className={LINE_LINK}
+          >
+            {newer.title}
+          </Link>
+        </span>
+      ) : null}
+    </LineFrame>
+  )
+}
+
 /** Closed until asked for: what only someone who files or corrects the document needs. */
-export function AboutDocument({ detail }: { detail: ArtifactDetail }) {
-  const { artifact, plans } = detail
+export function AboutDocument({ detail, plans }: { detail: ArtifactDetail; plans: ArtifactPlanLine[] }) {
+  const { artifact } = detail
   const shown = artifact.revisions.find((revision) => revision.n === detail.revision)
   const writer = shown?.writer ?? artifact.writer
   const facts = [

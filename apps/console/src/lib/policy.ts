@@ -116,6 +116,7 @@ const BY_ROOT: Record<string, RootRule> = {
   issue: issueAffected,
   decision: (change, key) => detailAffects(change, 'decision', String(key[1])),
   artifact: (change, key) => detailAffects(change, 'artifact', String(key[1])),
+  'artifact-plans': (change, key) => detailAffects(change, 'artifact', String(key[1])),
   // the older pages (`['artifact-list', 'older', …]`) are many reads: only a change to an artifact reads them again
   'artifact-list': (change, key) => key[1] !== 'older' || change.kind === 'artifact' || !isKnownKind(change.kind),
   'artifact-collections': anyChange,

@@ -691,7 +691,7 @@ export type ArtifactPlanLine = z.infer<typeof ArtifactPlanLine>
 export const ArtifactDetail = z
   .object({
     artifact: ArtifactSummary,
-    /** its plans as they stand now; empty for the read token and for a document of no plan */
+    /** its plans as they stand now; empty for the read token and for the Console, which reads them on `/artifacts/:id/plans` */
     plans: z.array(ArtifactPlanLine).default([]),
     /** the newest document of the same kind written later for one of its plans */
     newer: z.object({ id: z.string(), title: z.string() }).nullable().default(null),
@@ -713,6 +713,13 @@ export const ArtifactDetail = z
   })
   .meta({ id: 'ArtifactDetail' })
 export type ArtifactDetail = z.infer<typeof ArtifactDetail>
+
+/** The plans of one document as they stand now, read apart from the document so that the document never waits for them. */
+export const ArtifactPlansView = z.object({
+  plans: z.array(ArtifactPlanLine),
+  newer: z.object({ id: z.string(), title: z.string() }).nullable(),
+})
+export type ArtifactPlansView = z.infer<typeof ArtifactPlansView>
 
 /** A named set of artifacts with one lead page; pinned, it leads the Artifacts screen. */
 export const CollectionView = z

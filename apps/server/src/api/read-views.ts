@@ -1,4 +1,4 @@
-import { ErrorBody, ResolvedView, type ViewReadId, ViewSpec } from '@software-factory/contract'
+import { ArtifactPlansView, ErrorBody, ResolvedView, type ViewReadId, ViewSpec } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import { idOf } from '../kernel/ids.ts'
@@ -7,6 +7,7 @@ import { callerOf, memberOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { failed, type OpenProjects, readTokenSees } from './checkpoints.ts'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
+import type { ArtifactPlans } from '../read/artifact-plans.ts'
 
 /** How long one reading of a view is served again: a figure is at most this old. */
 const VIEW_CACHE_MS = 60_000
@@ -73,72 +74,91 @@ export const viewRoutes = (
   openProjects: OpenProjects | undefined,
   transport: ViewTransport,
   now: () => Date = () => new Date(),
+  plans: (artifactId: string) => Promise<ArtifactPlans> = async () => ({ plans: [], newer: null }),
 ) => {
   const cache: Cache = new Map()
-  return new Elysia({ prefix: '/v1' }).get(
-    '/artifacts/:id/view',
-    async ({ params, request }) => {
-      const id = idOf('artifact', params.id)
-      if (!id) return failure(404, `no artifact ${params.id}`, 'not_found')
-      const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: null })
-      const redact = callerOf(request) === 'read'
-      // a database that did not answer is a 503 to retry, never a missing artifact
-      if (!result.ok) {
-        const unanswered = result.error.kind === 'timeout' || result.error.kind === 'gone'
-        return redact && !unanswered ? failure(404, `no artifact ${params.id}`, 'not_found') : failed(result.error)
-      }
-      const { artifact, revision, content } = result.value
-      if (redact && !readTokenSees(artifact, openProjects ? await openProjects() : [])) {
-        return failure(404, `no artifact ${params.id}`, 'not_found')
-      }
-      if (artifact.format !== 'view')
-        return failure(422, `${params.id} is not a view: its format is ${artifact.format}`, 'not_a_view')
-      let raw: unknown
-      try {
-        raw = JSON.parse(content)
-      } catch {
-        return failure(422, `revision ${revision} of ${params.id} is not JSON`, 'invalid_view')
-      }
-      const spec = ViewSpec.safeParse(raw)
-      if (!spec.success) {
-        const first = spec.error.issues[0]
-        return failure(
-          422,
-          `revision ${revision} of ${params.id} is no view: ${first?.path.join('.') ?? ''} ${first?.message ?? ''}`.trim(),
-          'invalid_view',
-        )
-      }
-
-      const at = now().getTime()
-      for (const [key, held] of cache) if (at - held.at >= VIEW_CACHE_MS) cache.delete(key)
-      const key = `${artifact.id}@${revision}|${callerOf(request)}|${memberOf(request) ?? ''}`
-      let held = cache.get(key)
-      if (!held) {
-        const resolvedAt = new Date(at).toISOString()
-        const view = resolveBlocks(spec.data, readerFor(transport, request)).then((blocks) =>
-          ResolvedView.parse({
-            artifact: artifact.id,
-            revision,
-            version: spec.data.version,
-            title: spec.data.title,
-            resolvedAt,
-            blocks,
-          }),
-        )
-        held = { at, view }
-        if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value ?? '')
-        cache.set(key, held)
-        view.catch(() => cache.delete(key))
-      }
-      return Response.json(await held.view)
-    },
-    {
-      response: { 200: ResolvedView, ...errorResponses(404, 422, 503) },
-      detail: {
-        operationId: 'read.artifact-view',
-        summary:
-          "a view (an artifact of the format view) with its figures filled in: its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer. Each block answers its bindings with a status (ok, no_such_path, read_failed); a block with one that is not ok degrades to a plain table of what resolved, never to an invented number. The same artifact, revision and caller are served from one reading for 60 seconds. 404 for an artifact the caller may not see, 422 when it is no view",
+  // a document's plans are read apart from it, which never waits for the roadmap; the read token gets no route to them
+  return new Elysia({ prefix: '/v1' })
+    .get(
+      '/artifacts/:id/plans',
+      async ({ params }) => {
+        const id = idOf('artifact', params.id) ?? idOf('decision', params.id)
+        if (!id) return failure(404, `no artifact ${params.id}`, 'not_found')
+        return Response.json(ArtifactPlansView.parse(await plans(id)))
       },
-    },
-  )
+      {
+        response: { 200: ArtifactPlansView, ...errorResponses(404) },
+        // a document's plans are read apart from it, which never waits for the roadmap; the read token gets no route to them
+        detail: {
+          'x-cli': { hidden: true },
+          summary: 'the plans of an artifact as they stand now, and the newest document of one of them',
+        },
+      },
+    )
+    .get(
+      '/artifacts/:id/view',
+      async ({ params, request }) => {
+        const id = idOf('artifact', params.id)
+        if (!id) return failure(404, `no artifact ${params.id}`, 'not_found')
+        const result = await uses.artifact({ artifactId: id as string as ArtifactId, revision: null })
+        const redact = callerOf(request) === 'read'
+        // a database that did not answer is a 503 to retry, never a missing artifact
+        if (!result.ok) {
+          const unanswered = result.error.kind === 'timeout' || result.error.kind === 'gone'
+          return redact && !unanswered ? failure(404, `no artifact ${params.id}`, 'not_found') : failed(result.error)
+        }
+        const { artifact, revision, content } = result.value
+        if (redact && !readTokenSees(artifact, openProjects ? await openProjects() : [])) {
+          return failure(404, `no artifact ${params.id}`, 'not_found')
+        }
+        if (artifact.format !== 'view')
+          return failure(422, `${params.id} is not a view: its format is ${artifact.format}`, 'not_a_view')
+        let raw: unknown
+        try {
+          raw = JSON.parse(content)
+        } catch {
+          return failure(422, `revision ${revision} of ${params.id} is not JSON`, 'invalid_view')
+        }
+        const spec = ViewSpec.safeParse(raw)
+        if (!spec.success) {
+          const first = spec.error.issues[0]
+          return failure(
+            422,
+            `revision ${revision} of ${params.id} is no view: ${first?.path.join('.') ?? ''} ${first?.message ?? ''}`.trim(),
+            'invalid_view',
+          )
+        }
+
+        const at = now().getTime()
+        for (const [key, held] of cache) if (at - held.at >= VIEW_CACHE_MS) cache.delete(key)
+        const key = `${artifact.id}@${revision}|${callerOf(request)}|${memberOf(request) ?? ''}`
+        let held = cache.get(key)
+        if (!held) {
+          const resolvedAt = new Date(at).toISOString()
+          const view = resolveBlocks(spec.data, readerFor(transport, request)).then((blocks) =>
+            ResolvedView.parse({
+              artifact: artifact.id,
+              revision,
+              version: spec.data.version,
+              title: spec.data.title,
+              resolvedAt,
+              blocks,
+            }),
+          )
+          held = { at, view }
+          if (cache.size >= CACHE_ENTRIES) cache.delete(cache.keys().next().value ?? '')
+          cache.set(key, held)
+          view.catch(() => cache.delete(key))
+        }
+        return Response.json(await held.view)
+      },
+      {
+        response: { 200: ResolvedView, ...errorResponses(404, 422, 503) },
+        detail: {
+          operationId: 'read.artifact-view',
+          summary:
+            "a view (an artifact of the format view) with its figures filled in: its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer. Each block answers its bindings with a status (ok, no_such_path, read_failed); a block with one that is not ok degrades to a plain table of what resolved, never to an invented number. The same artifact, revision and caller are served from one reading for 60 seconds. 404 for an artifact the caller may not see, 422 when it is no view",
+        },
+      },
+    )
 }

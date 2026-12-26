@@ -42,7 +42,7 @@ import { refreshOwnerReads } from '@/lib/needs'
 import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient } from '@/queries/client'
-import { useArtifact, useArtifactView, useIssue } from '@/queries/detail'
+import { useArtifact, useArtifactPlans, useArtifactView, useIssue } from '@/queries/detail'
 import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
@@ -185,6 +185,7 @@ const PANE_TOC = 1100
 
 function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: ArtifactViewProps) {
   const primary = useArtifact(id, revision)
+  const planState = useArtifactPlans(id)
   const screen = useScreen(primary)
   // opening an artifact is the owner's look at it (a peek and a pre-chosen item are a glance): the revision shown is marked seen, and the lists refresh
   const shown = peek || glance ? undefined : primary.data?.revision
@@ -407,7 +408,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
         className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}
       >
         <ArtifactMeta detail={detail} now={now} peek={peek} />
-        <LiveLine detail={detail} asOf={primary.isError ? primary.dataUpdatedAt : null} peek={peek} />
+        <LiveLine detail={detail} plans={planState} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's; no basalt-ui gap */}
           <h1
@@ -439,7 +440,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, peek, glance }: Artifac
               compare={compare}
               onCompare={(next) => pick({ compare: next })}
             />
-            <AboutDocument detail={detail} />
+            <AboutDocument detail={detail} plans={planState.data?.plans ?? []} />
             {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
           </div>
         </div>

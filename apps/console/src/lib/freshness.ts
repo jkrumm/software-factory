@@ -78,6 +78,7 @@ const LABELS: Record<string, string> = {
   'artifact-view': 'Artifact',
   'artifact-list': 'Artifacts',
   'artifact-collections': 'Collections',
+  'artifact-plans': 'Artifact plans',
   'project-setup': 'Project setup',
 }
 

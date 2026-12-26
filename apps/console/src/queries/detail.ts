@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import { fetchArtifact, fetchArtifactView, fetchIssue } from '@/lib/api'
+import { fetchArtifact, fetchArtifactPlans, fetchArtifactView, fetchIssue } from '@/lib/api'
 import { polled, retryUnlessMissing, streamFed, streamFedUnlessMissing, warm } from './client.ts'
 import { prefetchDecision } from './needs.ts'
 
@@ -13,6 +13,20 @@ export const artifactQuery = (id: string, revision?: number) =>
     }),
     streamFed,
   )
+
+/** One document's plans as they stand now: read apart from the document, which never waits for them; they follow the change stream. */
+const artifactPlansQuery = (id: string) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['artifact-plans', id],
+      queryFn: ({ signal }) => fetchArtifactPlans(id, signal),
+    }),
+    streamFed,
+  )
+
+export function useArtifactPlans(id: string) {
+  return useQuery(artifactPlansQuery(id))
+}
 
 /** `reread` fetches the read again as it mounts, whatever the stream last said: a card reads its artifact as it opens. */
 export function useArtifact(id: string, revision?: number, enabled = true, reread = false) {
