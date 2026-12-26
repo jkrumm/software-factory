@@ -1,6 +1,6 @@
 import { NOW_WORDS, PlanRoadmapModel, type MachinesModel, type NowModel } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
+import { atWorkFixture, limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
 import { machinesFixture } from '../../../tests/e2e/machines-fixture.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 import {
@@ -23,7 +23,9 @@ import { hhmm, open, type Reading, tickWords } from '../src/lib/sealed.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
 const HOUR = 3_600_000
-const read = (model: NowModel | undefined, now = NOW, isError = false) => nowReadings({ data: model, isError }, now)
+const work = atWorkFixture({ now: NOW })
+const read = (model: NowModel | undefined, now = NOW, isError = false) =>
+  nowReadings({ data: model, isError }, now, { data: model && work, isError })
 const seen = <T>(reading: Reading<T>) => ({ state: reading.state, value: open(reading) })
 const must = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined) throw new Error('nothing to look at')
@@ -90,7 +92,8 @@ describe('how old a figure is', () => {
     expect(one.shipped.state).toBe('old')
     expect(one.clock.state).toBe('old')
     expect(one.headline.state).toBe('live')
-    expect(one.atWork.state).toBe('live')
+    // the head's at work turns grey with the belt, which shows the shipped count of the clock too
+    expect(one.atWork.state).toBe('old')
     expect(seen(one.split)).toEqual({ state: 'failed', value: null })
   })
 })

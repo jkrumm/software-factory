@@ -93,6 +93,11 @@ function minutesOf(members: readonly [Item, ...Item[]], words: ReadonlyMap<strin
   return said.length === 0 ? null : Math.max(...said)
 }
 
+/** The Issues a matter is about: its items' own and those joined to them. */
+const aboutOf = (members: readonly Item[]): string[] => [
+  ...new Set(members.flatMap((one) => [...(one.issue ? [one.issue] : []), ...(one.joinedIssues ?? [])])),
+]
+
 function matterOf(
   members: readonly [Item, ...Item[]],
   words: ReadonlyMap<string, number>,
@@ -144,6 +149,7 @@ function matterOf(
     endsAt: end?.at ?? null,
     atEnd,
     holds: { issues, rows: Math.max(...members.map((one) => one.holds.rows)) },
+    about: aboutOf(members),
   }
 }
 
@@ -224,9 +230,7 @@ export function laterMatters(needs: ScopedNeeds): LaterMatter[] {
     return {
       ids: members.map((one) => one.id),
       members,
-      issues: [
-        ...new Set(members.flatMap((one) => [...(one.issue ? [one.issue] : []), ...(one.joinedIssues ?? [])])),
-      ] as IssueId[],
+      issues: aboutOf(members) as IssueId[],
       taken: taken ?? null,
     }
   })

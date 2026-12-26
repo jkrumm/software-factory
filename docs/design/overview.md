@@ -24,10 +24,11 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 |-|-|-|-|
 | Rooms: the names from `lib/rooms.ts`, this one's sentence under them, and when the page was read | top | top | top |
 | Sentence | left, 8 of 12 | 1 | 1 |
+| Belt of stations (under the sentence) | left | 4 | 4, a line per station |
 | Counts: Queued (can start, cannot yet), At work (and proving, and the window's average), Shipped in the window | right, on top | 2 | 3 |
 | Slots: Look at, Yours, Settled without you, Went wrong, Ask | right, under the counts, in this order | Yours and Look at 3, the rest last | Yours and Look at 2, the rest last |
 | Loads: one line with a small meter each for the mini, the MacBook, the VPS and GitHub's reads of the hour | left | 4 | 4 |
-| Clock: shipped per bucket as grey bars, agents at work, what is queued, each on its own scale | left | 5 | 5 |
+| Clock: shipped per bucket as grey bars, agents at work, what is queued, each on its own scale; low below a wide column, so it stands whole on the first screen of a small desk | left | 5 | 5 |
 | Products: one row each on the clock's columns | under the clock | 6 | 6, without bars and "Lasts" |
 
 An empty slot is not drawn. Today Yours is filled, with the first five matters of `GET /v1/yours`, their
@@ -52,10 +53,33 @@ changes it reads once a minute. The top right says by which way it reads and whe
 
 **Old and missing.** Every figure carries the time of its reading. After two and a half minutes without a new one it turns grey
 with "read 14:10"; one that was never read is a dash with "not read". The clock ends where its reading ended and the rest is
-hatched, "not known". Each part grows old on its own. Nothing here turns a missing figure into zero.
+hatched, "not known". Each part grows old on its own, save the agents at work: the head's figure and
+the belt count from two reads and turn grey together where either is old. Nothing here turns a missing figure into zero.
 
 **Color.** Grey is normal. No series has a color, and no legend stands where the axis names the series. Amber is kept for a
-limit beside an act that helps; no such act is on the page yet, so nothing is amber.
+limit beside an act that helps: the belt outlines a stuck square where a matter of his is about that change or holds it back.
+
+## The belt
+
+Between the sentence and the clock: **Queued** (can start, cannot yet), **Building**, **Checking**, **Reviewing**, **Landing**,
+**Going live**, **Shipped 24 h**, and **Proving** apart at the end. **Not known** is a last narrow station, absent while empty.
+
+- One solid square per agent. Stuck (longer than nine of ten) is a stronger grey, with an amber outline only where a matter of
+  his is about the change or holds it back. More than 24 in a station is the number and a bar; Queued is its number and the share that can start.
+- The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
+  the ramp at Queued.
+- Pointing at a square says title, product and since when. A square opens the agent's page (`agentHref`, `lib/rooms.ts`), a
+  station the list filtered to it. One tab stop, the arrows walk the squares. By touch the whole station is the target.
+- Head and belt count the agents from one answer (`GET /v1/at-work`); where one of the two answers is old both turn grey. The
+  belt stacks as lines in a narrow column.
+
+## The list (`/at-work`)
+
+Question: where do the agents stand, and which one stays too long? Behind the belt. Rows: an agent. Columns: what is being
+built, product, station, at this station, in all, usually. Grouped by station in the belt's order, the longest at its station
+first; a stuck one says "42 min, usually 6 min". Station and product filters stand in the address. Below, closed: Aside
+(what waits, with the reason) and Proving with its end. On a phone two lines a row, product, station
+and time on the second.
 
 **Later rows.** A product's own page, the limit band and the marks on it, the card in the rail, and what fills the slots.
 

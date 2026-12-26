@@ -2,7 +2,8 @@ import type { NowWindow } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
-import { fetchHost, fetchNow } from '@/lib/api'
+import { fetchAtWork, fetchHost, fetchNow } from '@/lib/api'
+import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
 import { githubLoad, machineLoads, nowReadings, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
@@ -28,6 +29,12 @@ export const nowQuery = (window: NowWindow, since?: string) =>
     streamFed,
   )
 
+/** Every agent at work; a step's start and a test slot are no change of the stream, the safety read brings them. */
+const atWorkQuery = liveQuery(
+  queryOptions({ queryKey: ['at-work'], queryFn: ({ signal }) => fetchAtWork(signal) }),
+  streamFed,
+)
+
 /** GitHub's budget moves by the minute and the read carries a day of samples: once a minute is enough. */
 const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
 const hostQuery = liveQuery(
@@ -47,11 +54,22 @@ function useMain<D>({ data, isPending, error }: { data: D | undefined; isPending
   return { query: { data, isError: screen === 'failed' }, note: useScreenNote(screen, error) }
 }
 
+/** The head and the belt: the figures of the agents at work and their stations come from one answer of `/v1/at-work`. */
 export function useNowReadings(window: NowWindow) {
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
   const { query, note } = useMain(shotState(useQuery(nowQuery(window, since))))
-  return { now: nowReadings(query, now), note }
+  const work = shotState(useQuery(atWorkQuery))
+  const yours = useYours()
+  // an act of his on the change makes a stuck square amber
+  const acts = actsOf(yours.data)
+  return { now: nowReadings(query, now, work), belt: beltReading(query, work, acts, now), note }
+}
+
+export function useAtWorkReading() {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useQuery(atWorkQuery)))
+  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
 }
 
 export function useLoadReadings() {

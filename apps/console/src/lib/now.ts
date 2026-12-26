@@ -1,4 +1,5 @@
 import {
+  type AtWork,
   type HostHistoryModel,
   LIMIT_NOW_STALE_MS,
   type MachineEntry,
@@ -274,8 +275,20 @@ function usualAtWork(buckets: NowModel['buckets']): string | null {
 
 const words = (n: number | null): string | null => (n === null ? null : count(n))
 
+/** The agents at work are counted from two answers: where a part of either is old, head and belt both turn grey. */
+export const agentsOld = (now: NowModel, work: AtWork, clock: number): boolean =>
+  isOld(now.at, clock) ||
+  isOld(work.at, clock) ||
+  [now.parts.work, now.parts.queue, now.parts.clock].some(
+    (part) => part.state !== 'ok' || (part.readAt !== null && isOld(part.readAt, clock)),
+  )
+
 /** The Overview's figures, each with the reading it came from: a part that failed or grew old takes only its own along. */
-export function nowReadings(query: { data: NowModel | undefined; isError: boolean }, now: number): NowReadings {
+export function nowReadings(
+  query: { data: NowModel | undefined; isError: boolean },
+  now: number,
+  work: { data: AtWork | undefined; isError: boolean },
+): NowReadings {
   const model = query.data
   if (model === undefined) return every(query.isError ? FAILED : LOADING)
   const { counts, parts, limit } = model
@@ -290,6 +303,11 @@ export function nowReadings(query: { data: NowModel | undefined; isError: boolea
     at: limited?.readAt ?? model.at,
     old: isOld(model.at, now) || (limited !== null && isOld(limited.readAt, now, LIMIT_NOW_STALE_MS)),
   })
+  // the agents at work and the changes in their Watch are counted by the belt's answer, so head and belt agree
+  const atWork = (count_: (model: AtWork) => number): Reading<string> => {
+    if (!work.data) return work.isError ? FAILED : LOADING
+    return seal(count(count_(work.data)), { at: work.data.at, old: agentsOld(model, work.data, now) })
+  }
   const { canStart, cannotYet, shipped } = counts
   return {
     page: seal(true as const, { at: model.at, old: isOld(model.at, now) }),
@@ -299,8 +317,8 @@ export function nowReadings(query: { data: NowModel | undefined; isError: boolea
       parts.queue,
       canStart === null || cannotYet === null ? null : { canStart: count(canStart), cannotYet: count(cannotYet) },
     ),
-    atWork: of(parts.work, words(counts.atWork)),
-    proving: of(parts.work, words(counts.proving)),
+    atWork: atWork((model) => model.agents.length),
+    proving: atWork((model) => model.proving.length),
     usual: of(parts.clock, usualAtWork(model.buckets)),
     shipped: of(parts.clock, words(shipped)),
     shippedIn: of(parts.clock, WINDOW_WORDS[model.window]),
