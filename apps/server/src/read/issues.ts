@@ -15,6 +15,7 @@ import { DEFAULT_PROGRAM, Filer, standingOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type { SQL } from 'bun'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
+import { currentSheet, type SheetRecord } from '../kernel/sheet.ts'
 import { filedByOf } from './filing-agent.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
 import { shipShown } from './ship-shown.ts'
@@ -493,8 +494,8 @@ export async function issueDetail(
   const { cards, leads } = await build(deps, [row], input.quota, input.queue)
   const card = cards[0]
   if (!card) return undefined
-  const events: { at: Date; kind: string; payload: unknown; actor: string }[] = await sql`
-    SELECT at, kind, payload, actor FROM factory.issue_events
+  const events: SheetRecord[] = await sql`
+    SELECT at, kind, payload, actor, version, key FROM factory.issue_events
     WHERE issue_id = ${row.id} AND result = 'applied' ORDER BY version`
   const timeline: ReadTimelineLine[] = events.map((event) => {
     const attempt = isRecord(event.payload) ? event.payload.attempt : undefined
@@ -539,6 +540,7 @@ export async function issueDetail(
     loadShipping(sql, row.id),
   ])
   const ownerGates = await loadOwnerGates(sql, row.id)
+  const { facts } = currentSheet(events).sheet
   const started = events.findLast((event) => event.kind === 'lead_started')
   const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
   const filer = Filer.safeParse(row.filed?.filer)
@@ -546,6 +548,7 @@ export async function issueDetail(
   const shown = ship ? await shipShown(ship.payload, deps.keptPicture) : null
   return {
     ...card,
+    ...(facts.length > 0 ? { facts } : {}),
     filer: filer.success ? filer.data : null,
     plan: row.plan,
     ranOn: ranOn && {

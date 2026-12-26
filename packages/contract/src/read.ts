@@ -397,6 +397,8 @@ export const ReadGateLine = z
 export type ReadGateLine = z.infer<typeof ReadGateLine>
 
 export const ReadIssueDetail = ReadIssueCard.extend({
+  /** the filed facts as they stand, amendments included, in filing order; absent with none, and always for the read token */
+  facts: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
   /** the Issue's owner gates, oldest first; absent with none */
   ownerGates: z.array(ReadGateLine).optional(),
   /** who filed it: the calling session and its folder, the plan row or the signal's source; null when the filing said none, and always for the read token */
