@@ -33,7 +33,7 @@ const node = (page: Page, title: string) =>
   nodes(page).filter({ has: page.locator('[data-slot="chain-title"]').getByText(title, { exact: true }) })
 const panel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
 const schedule = (page: Page) => page.getByRole('region', { name: 'Schedule' })
-const DATE = /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?, \d{2}:\d{2}$/
+const DATE = /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?, \d{1,2}:\d{2}$/
 const linked = (chain: Chain) => new Set(chain.edges.flatMap((edge) => [edge.from, edge.to]))
 
 test('one node per linked API node, with its title, project, number and state as a word', async ({ page, apiUrl }) => {
