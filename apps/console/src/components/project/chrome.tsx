@@ -124,7 +124,7 @@ export function ProjectChrome({ page }: { page: ProjectPageModel }) {
       <div className="flex flex-wrap-reverse items-center justify-between gap-x-4 gap-y-2 border-b">
         <ProjectTabs name={page.name} />
         <nav aria-label="This project in other screens" className="flex flex-wrap gap-x-4 gap-y-1 pb-1 text-sm">
-          <Link to="/" className={LINK}>
+          <Link to="/pulse" className={LINK}>
             Pulse
           </Link>
           <Link to="/work" search={projectWorkSearch(page.name) as never} className={LINK}>

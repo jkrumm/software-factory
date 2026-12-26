@@ -3,25 +3,26 @@ import { badge, chip, expectLive, nav } from './shell-support.ts'
 import { askHands, yoursCount } from './seed.ts'
 
 const PLACES = [
-  { label: 'Pulse', path: '/', key: 'O' },
+  { label: 'Factory', path: '/', key: 'O' },
   { label: 'Reading', path: '/reading', key: 'A' },
   { label: 'Yours', path: '/yours', key: 'Y' },
   { label: 'Work', path: '/work', key: 'C' },
-  { label: 'Factory', path: '/factory', key: 'F' },
+  { label: 'Pulse', path: '/pulse', key: 'P' },
+  { label: 'Figures', path: '/factory', key: 'F' },
 ] as const
 
-test('the root is the Pulse, the badge is the API count and no id leaks onto the page', async ({ page, apiUrl }) => {
+test('the root is the Overview, the badge is the API count and no id leaks onto the page', async ({ page, apiUrl }) => {
   const count = await yoursCount(apiUrl)
   expect(count).toBeGreaterThan(1)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await expect(page.getByTestId('overview-counts')).toBeVisible()
   await expect(badge(page)).toHaveText(String(count))
   // no internal id reaches the screen
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
-test('every address a screen had before the five places leads to the place that took it', async ({ page }) => {
+test('every address a screen had before leads to the place that took it', async ({ page }) => {
   for (const [from, to] of [
     ['/flow', /\/$/],
     ['/chain', /\/work\?.*as=chain/],
@@ -40,7 +41,7 @@ test('every address a screen had before the five places leads to the place that 
   }
 })
 
-test('the five places open from the rail, and from G then O, A, Y, C and F', async ({ page }) => {
+test('the six places open from the rail, and from G then O, A, Y, C, P and F', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of PLACES) {
     await nav(page)
@@ -87,8 +88,8 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   await expect(dialog).toBeVisible()
   const input = dialog.getByRole('combobox')
   await expect(input).toBeFocused()
-  await input.fill('go to factory')
-  await expect(dialog.getByRole('option', { name: /Go to Factory/ })).toHaveAttribute('data-highlighted', '')
+  await input.fill('go to figures')
+  await expect(dialog.getByRole('option', { name: /Go to Figures/ })).toHaveAttribute('data-highlighted', '')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(page).toHaveURL(/\/factory$/)

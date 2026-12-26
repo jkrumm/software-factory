@@ -8,6 +8,14 @@ export const LIVE_SAFETY_MS = 60_000
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
 
+/**
+ * The Overview's read (`now`) follows the stream at its own pace: read this long after a change, so a burst is one read,
+ * and never sooner than `NOW_GAP_MS` after the last read began. Together with the read itself a change is on screen within
+ * 5 seconds.
+ */
+export const NOW_AFTER_MS = 250
+export const NOW_GAP_MS = 4_000
+
 /** A query whose last answer was a 404 stops polling: nothing changes under a number that no Issue has. */
 export const unlessMissing = (every: number, status: number | null): number | false => (status === 404 ? false : every)
 
@@ -82,7 +90,7 @@ const issueAffected: RootRule = (change, key) => {
 }
 
 const anyChange: RootRule = () => true
-/** Left to its own cadence (`ROADMAP_DEBOUNCE_MS`). A gap in the stream still refetches it. */
+/** Left to its own cadence (`ROADMAP_DEBOUNCE_MS`; `now`: the pacer of `live.ts`). A gap in the stream still refetches it. */
 const debouncedRoot: RootRule = () => false
 
 /**
@@ -90,6 +98,7 @@ const debouncedRoot: RootRule = () => false
  * (not in the stream), a project's setup, the host history and the throughput read are not pushed: no change refetches them.
  */
 const BY_ROOT: Record<string, RootRule> = {
+  now: debouncedRoot,
   needs: listsAffected,
   yours: listsAffected,
   flow: listsAffected,
@@ -114,6 +123,9 @@ const BY_ROOT: Record<string, RootRule> = {
   'capacity-loop': anyChange,
   ...Object.fromEntries(AGGREGATE_ROOTS.map((root) => [root, anyChange])),
 }
+
+/** Whether a change can alter what `/v1/now` counts. */
+export const altersNow = (change: Change): boolean => listsAffected(change, ['now'])
 
 export const STREAM_ROOTS = Object.keys(BY_ROOT)
 

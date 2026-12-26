@@ -31,6 +31,18 @@ works for (a Decision's `class` field is that word's only other use; no screen s
 answer, the checkpoints loop, the heal pass, finder, exclusive step, kind, resource), and the old phrases
 fail the build.
 
+## The factory now
+
+What the Overview and its rooms count, from `GET /v1/now`. The sentences are those of `NOW_WORDS` (`packages/contract/src/now.ts`); `apps/console/test/now.test.ts` holds the two together.
+
+| Word | Means | Retires |
+|-|-|-|
+| **Overview** | The page the Console opens on (`/`): what holds the factory back, three counts, the load of the machines, one clock and what is yours (`docs/design/overview.md`) | |
+| **Room** (Overview) | A page behind the Overview that answers one question of its own; `apps/console/src/lib/rooms.ts` is the one place of their names | |
+| **Queued** | Changes no agent has yet. | |
+| **At work** | Agents that build, check, review or land right now. | |
+| **Shipped** | Changes that closed as done or healed in this window. | |
+
 ## December words
 
 The December design (lens D5, Words) fixes one word per thing. A word in a **Retires** cell is retired.
@@ -123,7 +135,7 @@ Retired by the December design. A word joins the retired-word check only once no
 | **Test slot** | A lease on the host's test capacity that `factory slot run` takes for a `make check`, test or e2e step; it waits while the host is busy and records what the step cost. A step whose own runs show it is short does not wait in line or for the load | |
 | **Bench** | A step kept on the mini after a run off it was red where the mini was green. One non-default branch's red keeps that branch there for an hour; a second branch's of the same test within a week, a third branch's on that host within six hours, or the default branch's, keeps every run there: an hour, doubling with each such repeat within a week up to seven days, halved by a green run off the mini (`kernel/remote-bench.ts`) | Hold, for this place (remote hold) |
 | **Reaper** | The loop that ends, by session key and worktree path, the processes a closed lead attempt left behind | |
-| **Class** | The group a host process works for: `lead`, `step`, `tenant`, `factory`, `system`, `owner`, `other`, and `unseen` for the busy CPU no process holds (Memory by class on the Factory page). The word's one sense in prose; a Decision's `class` is a field name only | Class, for a kind of finding (finder), a step one at a time host-wide (exclusive step), a refusal, error or heartbeat (kind), a lane (resource) |
+| **Class** | The group a host process works for: `lead`, `step`, `tenant`, `factory`, `system`, `owner`, `other`, and `unseen` for the busy CPU no process holds (Memory by class on the Figures page). The word's one sense in prose; a Decision's `class` is a field name only | Class, for a kind of finding (finder), a step one at a time host-wide (exclusive step), a refusal, error or heartbeat (kind), a lane (resource) |
 
 ## Where work stands
 
@@ -286,19 +298,19 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Caller** | Who a request comes from, decided by its token alone: `owner`, `orchestrator`, `hermes`, `agent`, `machine`, `signal`, `read` or `member`. What each may do: `docs/guide/running.md`, Callers | |
 | **Flow** | The read model of Issues by state over time (`GET /v1/flow`), read by Work and the projects; **Chain** is its graph | |
 | **Work** | The Console's one place for every Issue (`/work`): four counts, then the tabs **Moving**, **Held**, **Done** and the **chain** | Board, for Flow |
-| **Pulse** | The Console's home screen (`/`): Activity, Runway, Building, Done and Later, with Needs you beside them (`docs/design/pulse.md`) | |
+| **Pulse** | The Console's home screen until the Overview took `/`, now at `/pulse`: Activity, Runway, Building, Done and Later, with Needs you beside them (`docs/design/pulse.md`) | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 
 ## The host
 
-The figures the Factory page leads with, read once a minute from the host (`top`, `vm_stat`, `sysctl`). A figure the host could not read is a dash, never zero.
+The figures the Figures page leads with, read once a minute from the host (`top`, `vm_stat`, `sysctl`). A figure the host could not read is a dash, never zero.
 
 | Word | Means | Retires |
 |-|-|-|
 | **CPU busy** | The share of all the host's cores that were working (user plus system time), percent, from `top`. 100 % is every core fully used, the rest is idle. It says how much of the machine is in use, where **Load** says how many threads wanted it. What to do: near 100 % for many minutes while Issues wait on the host means the host is the limit; read Load next, and wait rather than start more | |
 | **Memory used** | The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure | |
-| **Swap used** | The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Factory page to find what writes memory out; a full but steady swap needs nothing | |
-| **Memory pressure** | The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on the Factory page to see what holds the memory; new test slots are held back until it is normal again | |
+| **Swap used** | The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Figures page to find what writes memory out; a full but steady swap needs nothing | |
+| **Memory pressure** | The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on the Figures page to see what holds the memory; new test slots are held back until it is normal again | |
 | **Load** | The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk | |
 | **Load ceiling** | The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Not started Issues waited; a ceiling that is crossed every day is the next improvement to file | |
 
@@ -312,7 +324,7 @@ Every number on a Console card has a word here or in a table above, and its defi
 | **Turns** | How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in History | |
 | **Tokens out** | The tokens a lead's sessions wrote, from the usage data, summed over the attempts; the tokens read in and the cache are beneath it. What to do: a high figure on a small Issue is a lead that rewrote a lot; compare the attempts | |
 | **Cache read share** | The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in History for a restart or a compaction | |
-| **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open the Factory page and read what keeps Issues from starting | |
+| **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open the Figures page and read what keeps Issues from starting | |
 | **Binding reason** | The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason | |
 | **Issues closed** | How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next. | |
 | **Test slot wait** | How long a step waited for a test slot before it ran: the median over the window and its 90th percentile. What to do: a 90th percentile past 10 minutes with the load low means the base slots are too few; raise them in the settings in force. | |

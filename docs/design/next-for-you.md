@@ -1,6 +1,6 @@
 # Pulse: Needs you
 
-The owner, on the home screen: what needs me now?
+The owner, on the Pulse (`/pulse`): what needs me now?
 
 - Surface: one short card, Needs you, under the Runway block in the right column at the desk, first on the tablet and the
   phone (`pulse.md`). The name is the nav item's.

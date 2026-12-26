@@ -2,7 +2,7 @@ import type { ProjectIndexModel, ProjectIndexRow, ReasonCount } from '@software-
 import { format } from './format.ts'
 
 /**
- * The Projects section of the Factory page: which projects have something to look at and why. A line carries three
+ * The Projects section of the Figures page: which projects have something to look at and why. A line carries three
  * figures, the Issues left, the hygiene findings and the production sentence; a project with none of them is folded into
  * one line. The read is `GET /v1/projects` (`ProjectIndexRow`), the screen `components/factory/projects.tsx`.
  */

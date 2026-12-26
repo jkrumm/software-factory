@@ -3,10 +3,11 @@ import { Link } from '@tanstack/react-router'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { TONE_TEXT, type Tone } from '@/components/kit/tone'
-import { machineNotes, modeLabel, quotaAtReset } from '@/lib/accounts'
+import { Part } from '@/components/overview/part'
+import { machineNotes, modeLabel } from '@/lib/accounts'
 import { loginWarning } from '@/lib/capacity'
 import { subscriptionFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
@@ -20,7 +21,7 @@ import {
   subscriptionRows,
   type Word,
 } from '@/lib/subscriptions'
-import { useKpis } from '@/queries/figures'
+import { useQuotaReading } from '@/queries/now'
 import { RowSteer } from './steer'
 
 const QUIET = 'text-sm text-muted-foreground'
@@ -70,11 +71,13 @@ function AccountLine({
   view,
   row,
   now,
+  old,
   open,
 }: {
   view: AccountsView
   row: SubscriptionRow
   now: Date
+  old: boolean
   open: (id: string) => void
 }) {
   const note = [
@@ -113,31 +116,28 @@ function AccountLine({
         </span>
       </div>
       <div className="order-5 justify-self-end">
-        <RowSteer account={row.account} />
+        {old ? null : (
+          <span data-act>
+            <RowSteer account={row.account} />
+          </span>
+        )}
       </div>
     </DividedItem>
   )
 }
 
-/** Quota used at reset over the last 7 days, the figure read beside queue wait; nothing is weighted here. */
-function useQuotaFact(): string {
-  const kpis = useKpis(7)
-  if (!kpis.data) return '–'
-  const found = quotaAtReset(kpis.data.kpis)
-  if (found === null) return '–'
-  if ('unread' in found) return found.unread
-  return `${Math.round(found.share * 100)} % over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'}`
-}
-
-/** The offers that run, the accounts soonest reset first, and what ends by itself. A row opens its account beside the page. */
-export function Accounts({ view, now }: { view: AccountsView; now: Date }) {
+/**
+ * The offers that run, the accounts soonest reset first, and what ends by itself. A row opens its account beside the page;
+ * an `old` reading offers no Fill first, which rests on its figures.
+ */
+export function Accounts({ view, now, old }: { view: AccountsView; now: Date; old: boolean }) {
   const [, setOpen] = useControl(subscriptionFilters.field.account)
   const rows = subscriptionRows(view, now)
   const offers = view.offers ?? []
   const done = doneWithoutYou(view, now)
   const notes = machineNotes(view)
   const off = view.accounts.filter((a) => !a.enabled)
-  const quota = useQuotaFact()
+  const quota = useQuotaReading()
   return (
     <>
       {offers.length === 0 ? null : (
@@ -180,11 +180,16 @@ export function Accounts({ view, now }: { view: AccountsView; now: Date }) {
           ) : (
             <DividedList label="Accounts">
               {rows.map((row) => (
-                <AccountLine key={row.id} view={view} row={row} now={now} open={(id) => setOpen(id)} />
+                <AccountLine key={row.id} view={view} row={row} now={now} old={old} open={(id) => setOpen(id)} />
               ))}
             </DividedList>
           )}
-          {quota === '–' ? null : <Facts rows={[{ label: 'Quota used at reset', value: quota }]} />}
+          <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+            <span className="text-muted-foreground">Quota used at reset</span>
+            <Part name="quota" reading={quota} height={20} className="flex items-baseline gap-2">
+              {(words) => <span>{words}</span>}
+            </Part>
+          </div>
           {off.length === 0 ? null : <p className={QUIET}>Not in service: {off.map((a) => a.id).join(', ')}</p>}
         </div>
       </Section>
@@ -206,7 +211,7 @@ export function Accounts({ view, now }: { view: AccountsView; now: Date }) {
   )
 }
 
-/** The Factory page's part of it: the answer in a sentence, which opens the page. */
+/** The Figures page's part of it: the answer in a sentence, which opens the page. */
 export function SubscriptionsLink({ query, now }: { query: UseQueryResult<AccountsView>; now: Date }) {
   return (
     <Section title="Subscriptions">

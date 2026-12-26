@@ -10,6 +10,7 @@ import { Select } from 'basalt-ui/ui/select'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Status } from 'basalt-ui/ui/status'
 import { Lozenge } from '@/components/kit'
+import { PageStamp, Part } from '@/components/overview/part'
 import { meterPercent, meterTone, TONE_TEXT, type Tone } from '@/components/kit/tone'
 import {
   defaultHoldModel,
@@ -26,6 +27,7 @@ import {
   modeUntil,
 } from '@/lib/accounts'
 import { ageWords } from '@/lib/age'
+import type { Reading } from '@/lib/sealed'
 import { fullRange } from '@/lib/capacity'
 import { subscriptionFilters } from '@/lib/filters'
 import { resetWords } from '@/lib/strip'
@@ -225,7 +227,17 @@ function Logins({ lines, readAt, now }: { lines: LoginLine[]; readAt: string | n
   )
 }
 
-function AccountBody({ account, view, now }: { account: AccountRow; view: AccountsView; now: Date }) {
+function AccountBody({
+  account,
+  view,
+  now,
+  old,
+}: {
+  account: AccountRow
+  view: AccountsView
+  now: Date
+  old: boolean
+}) {
   const full = fullRange(account, now)
   return (
     <article aria-label={`Account ${account.id}`} data-account={account.id} className="grid min-w-0 gap-6">
@@ -236,12 +248,14 @@ function AccountBody({ account, view, now }: { account: AccountRow; view: Accoun
           {account.leads.length} {account.leads.length === 1 ? 'lead' : 'leads'} running
         </span>
       </div>
-      <p data-testid="forecast">
-        <span className={QUIET}>Likely full </span>
-        <span className="font-semibold">{full.text}</span>
-        {full.sub ? <span className="text-muted-foreground">, {full.sub}</span> : null}
-        {account.closed ? <span className={QUIET}> · closed: {account.closed.why}</span> : null}
-      </p>
+      {old ? null : (
+        <p data-testid="forecast">
+          <span className={QUIET}>Likely full </span>
+          <span className="font-semibold">{full.text}</span>
+          {full.sub ? <span className="text-muted-foreground">, {full.sub}</span> : null}
+          {account.closed ? <span className={QUIET}> · closed: {account.closed.why}</span> : null}
+        </p>
+      )}
       <Logins lines={loginLines(view, account.id, now)} readAt={view.health?.at ?? null} now={now} />
       <Section title="Limits">
         <div className="grid min-w-0 gap-4">
@@ -253,7 +267,13 @@ function AccountBody({ account, view, now }: { account: AccountRow; view: Accoun
         <Ledger account={account} />
       </Section>
       <Section title="Steer this account">
-        <Actions account={account} />
+        {old ? (
+          <p className={QUIET}>Waits for a new reading.</p>
+        ) : (
+          <div data-act>
+            <Actions account={account} />
+          </div>
+        )}
       </Section>
     </article>
   )
@@ -261,15 +281,22 @@ function AccountBody({ account, view, now }: { account: AccountRow; view: Accoun
 
 /**
  * Everything of one account beside the page: the forecast, the logins per machine, each limit and lane, the last resets
- * and the four intents with their expiry. The URL names the open account, so a link opens it.
+ * and the four intents with their expiry. The URL names the open account, so a link opens it. It opens outside the page, so
+ * it takes the reading itself: an old one is grey with its time here too, with no forecast and nothing to steer.
  */
-export function AccountSheet({ view, now }: { view: AccountsView; now: Date }) {
+export function AccountSheet({ reading, now }: { reading: Reading<AccountsView>; now: Date }) {
   const [id] = subscriptionFilters.field.account.useValue()
-  const account = view.accounts.find((a) => a.id === id)
   return (
     <Sheet state={subscriptionFilters.field.account}>
-      <SheetContent title={account ? account.id : 'Account'}>
-        {account ? <AccountBody account={account} view={view} now={now} /> : <p>No account named {id}.</p>}
+      <SheetContent title={id === '' ? 'Account' : id}>
+        {reading.state === 'old' ? <PageStamp reading={reading} way="Live" /> : null}
+        <Part name="account" reading={reading} height={480} stamp={false}>
+          {(view, { old }) => {
+            const account = view.accounts.find((a) => a.id === id)
+            if (!account) return <p>No account named {id}.</p>
+            return <AccountBody account={account} view={view} now={now} old={old} />
+          }}
+        </Part>
       </SheetContent>
     </Sheet>
   )

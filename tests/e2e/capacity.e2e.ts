@@ -26,7 +26,7 @@ const controls = (page: Page) =>
     .filter({ has: page.getByRole('heading', { name: 'Machines', level: 2 }) })
     .locator('[data-slot="section-controls"]')
 const settled = async (page: Page) => {
-  await expect(page.getByRole('heading', { name: 'Factory', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Figures', level: 1 })).toBeVisible()
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await networkQuiet(page)
 }

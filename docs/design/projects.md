@@ -1,6 +1,6 @@
 # Projects
 
-## On the Factory page
+## On the Figures page
 
 Who opens it: the owner, checking whether any project needs a look.
 The question: which projects have something, and what. The answer is a list, the worst first, of the projects that have Issues left, hygiene findings or something in production; the clean ones are one folded line.

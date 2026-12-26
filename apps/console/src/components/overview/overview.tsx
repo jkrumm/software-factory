@@ -1,0 +1,105 @@
+import { useIsRestoring } from '@tanstack/react-query'
+import { useControl } from 'basalt-ui'
+import { filterSlot, spec } from 'basalt-ui/controls'
+import { usePhone, useSizeClass } from 'basalt-ui/page'
+import { Clock } from '@/components/overview/clock'
+import { Counts } from '@/components/overview/counts'
+import { Loads } from '@/components/overview/loads'
+import { PageStamp } from '@/components/overview/part'
+import { RoomsEdge } from '@/components/overview/rooms'
+import { Sentence } from '@/components/overview/sentence'
+import { type SlotNodes, Slots } from '@/components/overview/slots'
+import { Yours } from '@/components/overview/yours'
+import { Page, PageHeader } from '@/components/page'
+import { useConnection } from '@/lib/connection'
+import { overviewFilters } from '@/lib/filters'
+import { ROOMS } from '@/lib/rooms'
+import { useLoadReadings, useNowReadings, useYoursReading } from '@/queries/now'
+
+const [ROOM] = ROOMS
+
+/**
+ * The first screen (`docs/design/overview.md`): what holds the factory back, three counts, the load of the machines and one
+ * clock, with what is his beside them. Two columns on the desk; one on a tablet and a phone, where the phone puts what is
+ * his before the figures. Every part reads and grows old on its own.
+ */
+export function Overview() {
+  const [window] = useControl(overviewFilters.field.window)
+  const { now, note } = useNowReadings(window)
+  const loads = useLoadReadings()
+  const yours = useYoursReading()
+  const { label } = useConnection()
+  const size = useSizeClass()
+  const phone = usePhone()
+  // while the snapshot is restored no query has run
+  const restoring = useIsRestoring()
+
+  const header = (
+    <PageHeader
+      title={ROOM.name}
+      {...(note ? { note } : {})}
+      controls={filterSlot([spec(overviewFilters.field.window, 'Window', { as: 'segmented' })])}
+    />
+  )
+  if (restoring) return <Page fluid>{header}</Page>
+
+  const top = (
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+      <RoomsEdge here={ROOM} />
+      <PageStamp reading={now.page} way={label} />
+    </div>
+  )
+  const sentence = <Sentence reading={now.headline} />
+  const counts = <Counts now={now} />
+  const meters = <Loads machines={loads.machines} github={loads.github} />
+  const chart = <Clock reading={now.clock} />
+  const slots: SlotNodes = { yours: <Yours reading={yours} /> }
+
+  if (size === 'expanded')
+    return (
+      <Page fluid>
+        {header}
+        <div className="flex min-w-0 flex-col gap-6">
+          {top}
+          <div className="grid grid-cols-12 items-start gap-8">
+            <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-6">
+              {sentence}
+              {meters}
+              {chart}
+            </div>
+            <div data-testid="overview-side" className="col-span-4 flex min-w-0 flex-col gap-8">
+              {counts}
+              <Slots nodes={slots} />
+            </div>
+          </div>
+        </div>
+      </Page>
+    )
+
+  return (
+    <Page fluid>
+      {header}
+      <div data-testid="overview-column" className="flex min-w-0 flex-col gap-6">
+        {top}
+        {sentence}
+        {phone ? (
+          <>
+            <Slots nodes={slots} only={['yours', 'look']} />
+            {counts}
+            {meters}
+            {chart}
+            <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
+          </>
+        ) : (
+          <>
+            {counts}
+            <Slots nodes={slots} only={['yours', 'look']} />
+            {meters}
+            {chart}
+            <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
+          </>
+        )}
+      </div>
+    </Page>
+  )
+}

@@ -77,7 +77,7 @@ const order = (page: Page) => lines(page).evaluateAll((els) => els.map((el) => e
 const RANK: Record<string, number> = { clean: 0, open: 1, standing: 2, regressed: 3, incident: 4 }
 const left = (row: IndexRow) => row.counts.work.notStarted + row.counts.work.inWork
 
-test('the Factory page lists the projects that need a look, the worst first, and folds the rest', async ({
+test('the Figures page lists the projects that need a look, the worst first, and folds the rest', async ({
   page,
   apiUrl,
 }) => {
@@ -252,7 +252,7 @@ test('five tabs, each an address, with the plan and the findings counted', async
   }
   // the other screens, filtered to the project
   const others = page.getByRole('navigation', { name: 'This project in other screens' })
-  await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/')
+  await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/pulse')
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
   await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/reading?project=${PROJECT}`)
   await page.goto(`/projects/${PLANNED}`)

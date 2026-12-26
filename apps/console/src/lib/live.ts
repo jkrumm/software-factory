@@ -7,7 +7,10 @@ import { ApiError } from './api.ts'
 import {
   affected,
   AGGREGATE_ROOTS,
+  altersNow,
   LIVE_SAFETY_MS,
+  NOW_AFTER_MS,
+  NOW_GAP_MS,
   POLL_MS,
   ROADMAP_DEBOUNCE_MS,
   STREAM_ROOTS,
@@ -53,6 +56,40 @@ export interface LiveHooks {
   dropped: () => void
 }
 
+const REAL_CLOCK: Scheduler = {
+  set: (run, ms) => setTimeout(run, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  now: () => Date.now(),
+}
+
+/**
+ * Reads the Overview again after a change at its own pace (`NOW_AFTER_MS`, `NOW_GAP_MS`). A read already on its way may have
+ * begun before the change, so it is let finish and one more follows; it is never cancelled, or a busy factory would starve it.
+ */
+export function createNowPacer(client: QueryClient, clock: Scheduler = REAL_CLOCK) {
+  const queryKey = ['now']
+  let timer: unknown
+  let lastRead = -Infinity
+  const read = () => {
+    timer = undefined
+    if (client.isFetching({ queryKey, type: 'active' }) > 0) {
+      timer = clock.set(read, NOW_AFTER_MS)
+      return
+    }
+    lastRead = clock.now()
+    void client.invalidateQueries({ queryKey }, { cancelRefetch: false })
+  }
+  return {
+    changed() {
+      timer ??= clock.set(read, Math.max(NOW_AFTER_MS, lastRead + NOW_GAP_MS - clock.now()))
+    },
+    stop() {
+      if (timer !== undefined) clock.clear(timer)
+      timer = undefined
+    },
+  }
+}
+
 /**
  * The change stream bound to the cache; `start` opens it (`main.tsx`, at boot). The channel reconnects with backoff, on `online` and
  * when the tab shows again, resumes from the last cursor and starts over on a 410, and replaces a connection that stayed
@@ -65,10 +102,15 @@ export function createLive(
   { url = '/v1/stream', ...seam }: { url?: string; transport?: Transport; scheduler?: Scheduler } = {},
 ): { start: () => () => void } {
   const channel = createChannel({ url, resume: { param: 'since' }, greeting: GREETING, schema: Frame, ...seam })
+  const pacer = createNowPacer(client, seam.scheduler)
   const binding = bindInvalidation(client, channel, {
     roots: STREAM_ROOTS,
     aggregates: AGGREGATE_ROOTS,
     greeting: GREETING,
+    // writes nothing: it only sees every change before the map does
+    patch: (frame) => {
+      if (altersNow(frame.data)) pacer.changed()
+    },
     map: (frame) => affected(frame.data),
     ...(seam.scheduler && { scheduler: seam.scheduler }),
   })
@@ -85,6 +127,7 @@ export function createLive(
       const stop = binding.start()
       return () => {
         offStatus()
+        pacer.stop()
         stop()
       }
     },

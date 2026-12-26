@@ -105,6 +105,7 @@ test('a review opened after a hover shows its artifact with no skeleton', async 
 const SCREENS = [
   { name: 'needs-you', path: '/needs-you' },
   { name: 'overview', path: '/' },
+  { name: 'pulse', path: '/pulse' },
   { name: 'work', path: '/work' },
   { name: 'factory', path: '/factory' },
   { name: 'artifact', path: () => `/artifacts/${JSON.parse(process.env.E2E_ARTIFACTS ?? '{}').shotReport}` },

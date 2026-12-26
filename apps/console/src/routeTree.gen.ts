@@ -19,6 +19,7 @@ import { Route as FlowRouteImport } from './routes/flow'
 import { Route as ImproveRouteImport } from './routes/improve'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
+import { Route as PulseRouteImport } from './routes/pulse'
 import { Route as SubscriptionsRouteImport } from './routes/subscriptions'
 import { Route as TargetsRouteImport } from './routes/targets'
 import { Route as ThroughputRouteImport } from './routes/throughput'
@@ -88,6 +89,11 @@ const KitRoute = KitRouteImport.update({
 const NeedsYouRoute = NeedsYouRouteImport.update({
   id: '/needs-you',
   path: '/needs-you',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PulseRoute = PulseRouteImport.update({
+  id: '/pulse',
+  path: '/pulse',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SubscriptionsRoute = SubscriptionsRouteImport.update({
@@ -207,6 +213,7 @@ export interface FileRoutesByFullPath {
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/pulse': typeof PulseRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
@@ -239,6 +246,7 @@ export interface FileRoutesByTo {
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/pulse': typeof PulseRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
@@ -272,6 +280,7 @@ export interface FileRoutesById {
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/needs-you': typeof NeedsYouRoute
+  '/pulse': typeof PulseRoute
   '/subscriptions': typeof SubscriptionsRoute
   '/targets': typeof TargetsRoute
   '/throughput': typeof ThroughputRoute
@@ -306,6 +315,7 @@ export interface FileRouteTypes {
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/pulse'
     | '/subscriptions'
     | '/targets'
     | '/throughput'
@@ -338,6 +348,7 @@ export interface FileRouteTypes {
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/pulse'
     | '/subscriptions'
     | '/targets'
     | '/throughput'
@@ -370,6 +381,7 @@ export interface FileRouteTypes {
     | '/improve'
     | '/kit'
     | '/needs-you'
+    | '/pulse'
     | '/subscriptions'
     | '/targets'
     | '/throughput'
@@ -404,6 +416,7 @@ export interface RootRouteChildren {
   ImproveRoute: typeof ImproveRoute
   KitRoute: typeof KitRoute
   NeedsYouRoute: typeof NeedsYouRoute
+  PulseRoute: typeof PulseRoute
   SubscriptionsRoute: typeof SubscriptionsRoute
   TargetsRoute: typeof TargetsRoute
   ThroughputRoute: typeof ThroughputRoute
@@ -486,6 +499,13 @@ declare module '@tanstack/react-router' {
       path: '/needs-you'
       fullPath: '/needs-you'
       preLoaderRoute: typeof NeedsYouRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pulse': {
+      id: '/pulse'
+      path: '/pulse'
+      fullPath: '/pulse'
+      preLoaderRoute: typeof PulseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/subscriptions': {
@@ -690,6 +710,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImproveRoute: ImproveRoute,
   KitRoute: KitRoute,
   NeedsYouRoute: NeedsYouRoute,
+  PulseRoute: PulseRoute,
   SubscriptionsRoute: SubscriptionsRoute,
   TargetsRoute: TargetsRoute,
   ThroughputRoute: ThroughputRoute,

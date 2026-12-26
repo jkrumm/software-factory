@@ -129,6 +129,7 @@ const PATHS = [
   '/needs-you',
   '/yours',
   '/',
+  '/pulse',
   '/work',
   '/work?as=held',
   '/work?as=done',
