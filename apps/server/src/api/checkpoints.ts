@@ -19,6 +19,7 @@ import {
   ErrandApproveReply,
   ErrandBody,
   ErrandCheckReply,
+  ErrandApproveBody,
   ErrandDoneBody,
   ErrandList,
   ErrandReply,
@@ -53,6 +54,7 @@ import type { ChangedSinceSeen } from '../domains/checkpoints/seen.ts'
 import { defaultAt } from '../domains/checkpoints/decision.ts'
 import type { Permission } from '../domains/checkpoints/permission.ts'
 import { cardNotice, missingOf } from '../kernel/errand-card.ts'
+import { wordsNotice } from '../kernel/plain-words.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,
@@ -983,6 +985,7 @@ export const checkpointRoutes = (
             issue: result.value.issue,
             ...joinedNothing(result.value),
             ...(result.value.notice ? { notice: result.value.notice } : {}),
+            wordsNotice: wordsNotice({ act: raw.summary, ifLeft: raw.ifLeft }),
             // a raise that stored a new Errand, once: a replay or a join says nothing
             ...(result.value.result === 'applied' ? { cardNotice: cardNotice(result.value.errand.card ?? null) } : {}),
             ...(result.value.open?.length
@@ -1057,6 +1060,8 @@ export const checkpointRoutes = (
           ...(body.confirmedBy ? { confirmedBy: body.confirmedBy } : {}),
           ...(body.outcome ? { outcome: body.outcome } : {}),
           ...(body.run ? { run: body.run } : {}),
+          // a delegate's or a lead's done has its own rule for the check
+          ...(body.look ? { look: true } : {}),
         })
         if (!result.ok) return failed(result.error)
         return Response.json(
@@ -1064,6 +1069,7 @@ export const checkpointRoutes = (
             result: result.value.result,
             errand: errandView(result.value.errand),
             issue: result.value.issue,
+            ...(result.value.check ? { check: result.value.check } : {}),
           }),
         )
       },
@@ -1222,11 +1228,11 @@ export const checkpointRoutes = (
     )
     .post(
       '/errands/:id/approve',
-      async ({ params, request }) => {
+      async ({ params, body, request }) => {
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
         const relayedBy = delegateActorOf(request) === 'orchestrator' ? ('orchestrator' as const) : undefined
-        const result = await uses.approveErrand({ errandId: id, relayedBy })
+        const result = await uses.approveErrand({ errandId: id, relayedBy, words: body?.note })
         if (!result.ok) return failed(result.error)
         // answers at once: the command runs on and records what it came to
         void result.value.done
@@ -1234,6 +1240,7 @@ export const checkpointRoutes = (
       },
       {
         params: Id,
+        body: ErrandApproveBody,
         response: RESPONSES(ErrandApproveReply, 400, 404, 409, 422, 503),
         detail: {
           operationId: 'errand.approve',
@@ -1294,6 +1301,7 @@ export const checkpointRoutes = (
             ...joinedNothing(result.value),
             ...(result.value.result === 'applied' ? { cardNotice: cardNotice(result.value.errand.card ?? null) } : {}),
             notice: result.value.notice,
+            wordsNotice: wordsNotice({ act: body.text?.split('\n')[0], ifLeft: body.ifLeft }),
           }),
         )
       },

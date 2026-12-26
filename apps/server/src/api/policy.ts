@@ -342,7 +342,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/pause', byThread(OWNER)),
   rule('POST', '/issues/:id/answer', OWNER),
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
-  rule('POST', '/v1/gates/:id/answer', OWNER),
+  rule('POST', '/v1/gates/:id/answer', byConsole(OWNER)),
   rule('POST', '/v1/decisions/:id/answer', byConsole(OWNER)),
   rule('POST', '/v1/permissions/:id/withdraw', OWNER_AND_DELEGATE),
   rule('POST', '/v1/decisions/:id/change', byConsole(OWNER)),

@@ -13,6 +13,7 @@ import { readableText } from '../kernel/readable-text.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
 import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
+import { plainAct, plainText } from '../kernel/plain-words.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
 
 /**
@@ -103,24 +104,40 @@ function matterOf(
     item
   const issues = [...new Set(members.flatMap((one) => one.holds.issues))]
   const checks = members.map((one) => one.closing?.checks ?? 'none')
+  const product = first(members, (one) => one.product)
+  const carded = members.find((one) => one.card?.steps)
+  const atEnd = plainText(end?.what ?? null)
+  // every word on the page is one he can read: a machine's stays under "The whole text" (`plain-words.ts`)
+  const said = members
+    .flatMap((one) => one.exchange ?? [])
+    .toSorted((a, b) => a.at.localeCompare(b.at))
+    .flatMap((line) => {
+      const words = plainText(line.words)
+      return words === null ? [] : [{ ...line, words }]
+    })
   return {
     since: item.since,
     id: item.id,
     ids: members.map((one) => one.id),
     kind: item.kind,
-    act: item.kind === 'errand' ? item.title : `${VERBS[item.kind]}: ${item.title}`,
-    product: first(members, (one) => one.product),
+    act: plainAct(item.kind === 'errand' ? item.title : `${VERBS[item.kind]}: ${item.title}`, product),
+    product,
+    asked: members.map((one) => one.since).toSorted()[0] ?? item.since,
+    need: members.find((one) => one.need === 'approval')?.need ?? first(members, (one) => one.need),
+    command: placed.kind === 'errand' ? placed.command : null,
+    said,
     minutes: minutesOf(members, words),
     group: groupOf(placed),
     place: placed.doThis.where,
-    whyYou: item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge,
-    ifYouLeave: first(members, ifLeft),
-    // as `read needs` words them: it marks steps the factory wrote. Else the steps of the member that says where
-    steps: (members.find((one) => one.card?.steps) ?? placed).doThis.steps,
-    doneMeans: first(members, (one) => one.card?.doneWhen),
+    whyYou: plainText(item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge),
+    ifYouLeave: plainText(first(members, ifLeft)),
+    // a card's own steps only: the general sentences of `read needs` name buttons this page does not have
+    steps: (carded?.card?.steps ?? []).flatMap((step) => plainText(step) ?? []),
+    stepsWritten: carded?.card?.from.steps === 'screen',
+    doneMeans: plainText(first(members, (one) => one.card?.doneWhen)),
     checks: checks.includes('doneWhen') ? 'doneWhen' : checks.includes('check') ? 'check' : 'none',
     endsAt: end?.at ?? null,
-    atEnd: end?.what ?? null,
+    atEnd,
     holds: { issues, rows: Math.max(...members.map((one) => one.holds.rows)) },
   }
 }

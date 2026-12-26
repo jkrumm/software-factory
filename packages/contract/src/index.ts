@@ -204,6 +204,7 @@ export {
   ErrandApproveReply,
   ERRAND_NEEDS,
   ErrandCheckReply,
+  ErrandApproveBody,
   ErrandDoneBody,
   ErrandTurnBackBody,
   MatterLaterBody,

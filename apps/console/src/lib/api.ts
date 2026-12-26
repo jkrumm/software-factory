@@ -16,6 +16,8 @@ import {
   DeskPushReply,
   ErrandApproveReply,
   ErrandReply,
+  GateAnswer,
+  MatterLaterReply,
   ErrorBody,
   FlowModel,
   FlowTrendSeries,
@@ -303,9 +305,17 @@ export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_ne
     { ...(note ? { note } : {}), ...(outcome === 'done' ? {} : { outcome }) },
     ErrandReply,
   )
+/** "It is done" from the matter: the server runs the check before it closes; one that disagrees keeps it open and says so. */
+export const lookAndFinishErrand = (id: string, note: string) =>
+  postJson(`/v1/errands/${encodeURIComponent(id)}/done`, { ...(note ? { note } : {}), look: true }, ErrandReply)
+export const answerGate = (id: string, answer: string) =>
+  postJson(`/v1/gates/${encodeURIComponent(id)}/answer`, { answer }, GateAnswer)
+/** "Not now": the matter leaves the list until the time, or until the MacBook is in use. */
+export const putMatterLater = (id: string, body: { until: string } | { sign: 'macbook' }, words: string) =>
+  postJson(`/v1/matters/${encodeURIComponent(id)}/later`, { ...body, ...(words ? { words } : {}) }, MatterLaterReply)
 /** The owner's Approve on an `approval` Errand: the server runs its command on the mini; what it came to lands on the Errand. */
-export const approveErrand = (id: string) =>
-  postJson(`/v1/errands/${encodeURIComponent(id)}/approve`, {}, ErrandApproveReply)
+export const approveErrand = (id: string, note = '') =>
+  postJson(`/v1/errands/${encodeURIComponent(id)}/approve`, note ? { note } : {}, ErrandApproveReply)
 /** The button "Push what waits to my MacBook": the desk pass now, as on his return. */
 export const pushDesk = () => postJson('/v1/desk/push', {}, DeskPushReply)
 export const turnBackErrand = (id: string, note: string) =>

@@ -3,6 +3,7 @@ import '@/lib/zod-csp'
 import { RouterProvider } from '@tanstack/react-router'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { defaultShouldDehydrateQuery } from '@tanstack/react-query'
+import { ToastHost } from 'basalt-ui/page'
 import { BasaltProvider, routerDefaults } from 'basalt-ui/router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -91,6 +92,7 @@ createRoot(root).render(
         timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
       >
         <RouterProvider router={router} />
+        <ToastHost />
       </BasaltProvider>
     </PersistQueryClientProvider>
   </StrictMode>,

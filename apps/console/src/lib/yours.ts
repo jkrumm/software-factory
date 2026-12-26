@@ -1,4 +1,4 @@
-import type { Matter, YoursGroup, YoursModel } from '@software-factory/contract'
+import type { Matter, YoursGroup } from '@software-factory/contract'
 
 /** The groups of the page in their order, as the read sorts its matters. */
 export const GROUP_TITLE: Record<YoursGroup, string> = {
@@ -27,10 +27,65 @@ export function sittingWords(matters: readonly Pick<Matter, 'minutes'>[]): strin
   return known.length === matters.length ? sum : `${sum} and more`
 }
 
-/** The ids of the open matter: the matter's own, also of one put off; an id that names no matter stands alone. */
-export function idsOfOpen(yours: Pick<YoursModel, 'matters' | 'later'>, open: string): readonly string[] {
-  const matter = [...yours.matters, ...yours.later].find((one) => one.ids.includes(open))
-  return matter?.ids ?? [open]
+const HOUR = 60 * 60_000
+const MORNING = 9
+const EVENING = 19
+
+/** A day at an hour, `days` from `now` in the reader's own zone. */
+const dayAt = (now: Date, days: number, hour: number): Date => {
+  const at = new Date(now)
+  at.setDate(at.getDate() + days)
+  at.setHours(hour, 0, 0, 0)
+  return at
+}
+
+/** The times "Not now" offers: tonight only while it is still to come, then tomorrow and next Monday morning. */
+export function laterTimes(now: Date): { label: 'Tonight' | 'Tomorrow' | 'Monday'; until: Date }[] {
+  const tonight = dayAt(now, 0, EVENING)
+  return [
+    ...(tonight.getTime() - now.getTime() > HOUR ? [{ label: 'Tonight' as const, until: tonight }] : []),
+    { label: 'Tomorrow' as const, until: dayAt(now, 1, MORNING) },
+    { label: 'Monday' as const, until: dayAt(now, (8 - now.getDay()) % 7 || 7, MORNING) },
+  ]
+}
+
+/** A date of the picker (`2027-01-04`) as that morning; null for a day that is not to come. */
+export function laterDay(value: string, now: Date): Date | null {
+  const match = /^(\d{4})-(\d\d)-(\d\d)$/.exec(value)
+  if (!match) return null
+  const at = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), MORNING)
+  return at.getTime() > now.getTime() ? at : null
+}
+
+const NEEDS_WORDS = { secret: 'needs Touch ID', approval: 'needs your yes', hands: null, place: null } as const
+
+/** "2 minutes", "at the MacBook, needs Touch ID": the parts, a missing one left out. */
+export function effortWords(matter: Pick<Matter, 'minutes' | 'place' | 'need'>): { time: string | null; rest: string } {
+  const where = matter.place === '' ? null : matter.place.charAt(0).toLowerCase() + matter.place.slice(1)
+  return {
+    time: matter.minutes === null ? null : `${matter.minutes} ${matter.minutes === 1 ? 'minute' : 'minutes'}`,
+    rest: [where, matter.need === null ? null : NEEDS_WORDS[matter.need]].filter((part) => part !== null).join(', '),
+  }
+}
+
+/** The line under the steps: who looks, only where something does. */
+export function checkLine(checks: Matter['checks']): string | null {
+  const gone = 'When it is done, this goes away by itself.'
+  if (checks === 'doneWhen') return `I look every quarter of an hour while you are here. ${gone}`
+  return checks === 'check' ? gone : null
+}
+
+const HIS = new Set(['owner', 'orchestrator', 'owner:hermes'])
+/** Whether a line of what was said before is his own. */
+export const saidByHim = (who: string): boolean => HIS.has(who)
+
+/** A step's web address and its backticked name or line: what gets a button. */
+export function stepParts(step: string): { words: string; url: string | null; copy: string | null } {
+  return {
+    words: step.replace(/`([^`]+)`/g, '$1'),
+    url: /https?:\/\/[^\s)>"'`]*[^\s)>"'`.,;:]/.exec(step)?.[0] ?? null,
+    copy: /`([^`]+)`/.exec(step)?.[1] ?? null,
+  }
 }
 
 export const intakeWords = (intake: number): string =>

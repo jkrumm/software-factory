@@ -955,6 +955,11 @@ export const ErrandDoneBody = z
      */
     outcome: z.enum(['done', 'not_needed', 'answered']).optional(),
     /**
+     * run the Errand's check before closing: one that still says the step is needed keeps it open, and the reply carries
+     * `check`. Without it the owner's done closes whatever the check says.
+     */
+    look: z.boolean().optional(),
+    /**
      * who confirmed the work and how (the operator's report, the file or page that was looked at). The orchestrator may close
      * an Errand only with it, only as `done`; it is recorded as the orchestrator's close and the lead reads the evidence. The
      * owner's own close ignores it.
@@ -1017,6 +1022,12 @@ export const ErrandTurnBackBody = z
     self: z.boolean().optional(),
   })
   .meta({ id: 'ErrandTurnBackBody' })
+
+/** The owner's yes; `note` is what he wrote with it, kept with what the run came to. */
+export const ErrandApproveBody = z
+  .object({ note: z.string().trim().min(1).max(2000).optional() })
+  .optional()
+  .meta({ id: 'ErrandApproveBody' })
 
 /**
  * A handed-back or answered Errand returned as the same matter: exactly one of `tried` and `say`. The other fields are
@@ -1208,6 +1219,7 @@ export const ErrandRequestReply = z
     cardNotice: JoinedNothing.cardNotice,
     /** the ask belongs to no product, or names a project or plan the factory does not know; it is taken all the same */
     notice: z.string().optional(),
+    wordsNotice: z.string().optional(),
   })
   .meta({ id: 'ErrandRequestReply' })
 
@@ -1290,7 +1302,9 @@ export const ErrandReply = z
     ...JoinedNothing,
     /** a raise whose `thing` is of a kind the factory does not know; it is stored as given */
     notice: z.string().optional(),
-    /** a raise whose check did not exit 0 on its first run: its exit and output, and what to do (close it, raise again under a new --call) */
+    /** a request or raise whose act or "if you leave it" holds a machine's words (a hash, a path, a flag) */
+    wordsNotice: z.string().optional(),
+    /** a raise whose check did not exit 0 on its first run, or a done with `look` the check disagrees with: its exit and output, and what to do */
     check: z.object({ exit: z.number().int().nullable(), output: z.string(), next: z.string() }).optional(),
   })
   .meta({ id: 'ErrandReply' })

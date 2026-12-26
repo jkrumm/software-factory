@@ -1,0 +1,118 @@
+import type { ErrandList, Matter, NeedItem } from '@software-factory/contract'
+import { Link } from '@tanstack/react-router'
+import { useFormat } from 'basalt-ui'
+import { cn } from 'basalt-ui/core/cn'
+import { Facts, Heading } from 'basalt-ui/page'
+import { buttonVariants } from 'basalt-ui/ui/button'
+import { Fold } from '@/components/kit'
+import { checkLine, effortWords, saidByHim } from '@/lib/yours'
+import { useErrands } from '@/queries/needs'
+import { Reply } from './reply.tsx'
+import { Steps } from './steps.tsx'
+
+/**
+ * One matter: what to do, why him, what happens if he leaves it, the steps and the reply. A field nobody filled is left
+ * out, and every word here is one a person reads (the read took the machine's out); the old text stands closed below.
+ */
+export function MatterView({
+  matter,
+  items,
+  onDone,
+}: {
+  matter: Matter
+  /** the items behind the matter, for what only they carry: the documents, the gate's answers and the whole text */
+  items: readonly NeedItem[]
+  onDone: () => void
+}) {
+  const f = useFormat()
+  const { data } = useErrands()
+  const effort = effortWords(matter)
+  const documents = items.filter((item) => item.kind === 'review' || item.kind === 'comment')
+  const check = checkLine(matter.checks)
+  const facts = [
+    ...(matter.whyYou === null ? [] : [{ label: 'Why you', value: matter.whyYou }]),
+    ...(matter.ifYouLeave === null && matter.endsAt === null
+      ? []
+      : [
+          {
+            label: 'If you leave it',
+            value: [
+              matter.ifYouLeave ?? matter.atEnd,
+              matter.endsAt === null ? null : `Ends ${f.dateTime(new Date(matter.endsAt), 'long')}`,
+            ]
+              .filter((part) => part !== null)
+              .join(' '),
+          },
+        ]),
+  ]
+  return (
+    <article aria-label={matter.act} className="grid min-w-0 gap-4" data-testid="matter">
+      <div className="grid gap-1">
+        <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+          {matter.product === null ? null : <span>{matter.product}</span>}
+          <span>asked {f.dateTime(new Date(matter.asked), 'long')}</span>
+        </p>
+        <Heading level={2} size="headline" className="wrap-anywhere">
+          {matter.act}
+        </Heading>
+        {effort.time === null && effort.rest === '' ? null : (
+          <p className="flex flex-wrap gap-x-3 text-sm">
+            {effort.time === null ? null : <span className="font-medium">{effort.time}</span>}
+            {effort.rest === '' ? null : <span className="text-muted-foreground">{effort.rest}</span>}
+          </p>
+        )}
+      </div>
+      {facts.length === 0 ? null : <Facts layout="beside" rows={facts} />}
+      {documents.map((item) => (
+        <Link
+          key={item.id}
+          to="/artifacts/$id"
+          params={{ id: item.id }}
+          data-peek="off"
+          className={cn(buttonVariants({ variant: 'primary' }), 'justify-self-start')}
+        >
+          Open the document
+        </Link>
+      ))}
+      <Steps steps={matter.steps} command={matter.command} />
+      {matter.stepsWritten ? (
+        <p className="text-sm text-muted-foreground">The factory wrote these steps for you.</p>
+      ) : null}
+      {check === null ? null : <p className="text-sm text-muted-foreground">{check}</p>}
+      {matter.said.length === 0 ? null : (
+        <ul className="grid gap-1 text-sm text-muted-foreground">
+          {matter.said.map((line) => (
+            <li key={`${line.at} ${line.words}`} className="wrap-anywhere">
+              {saidByHim(line.who) ? `You: ${line.words}, ${f.date(new Date(line.at), 'long')}.` : line.words}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Reply key={matter.id} matter={matter} items={items} onDone={onDone} />
+      <Fold title="The whole text" quiet>
+        <div className="grid gap-2 pt-2 text-sm wrap-anywhere whitespace-pre-wrap">
+          {items.map((item) => (
+            <WholeText key={item.id} item={item} errands={data?.errands ?? []} />
+          ))}
+        </div>
+      </Fold>
+    </article>
+  )
+}
+
+/** Everything the factory holds about one item, as it was written: the machine's words too. */
+function WholeText({ item, errands }: { item: NeedItem; errands: ErrandList['errands'] }) {
+  const errand = errands.find((entry) => entry.id === item.id)
+  const run = errand?.lastRun
+  const lines = [
+    errand?.summary ?? item.title,
+    errand?.detail ?? item.summary,
+    item.judge,
+    item.tried,
+    item.screenWait,
+    item.command,
+    ...(item.gate?.answers ?? []).map(({ answer, does }) => `${answer}: ${does}`),
+    run ? [run.head, run.tail].filter(Boolean).join('\n') : null,
+  ]
+  return <div className="grid gap-2">{[...new Set(lines)].map((line) => (line ? <p key={line}>{line}</p> : null))}</div>
+}
