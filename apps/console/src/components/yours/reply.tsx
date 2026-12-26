@@ -63,7 +63,7 @@ export function Reply({ matter, items, onDone }: { matter: Matter; items: readon
     send: async ({ run, said: stored }) => ({ reply: await run(), said: stored }),
     keys: KEYS,
     onSent: ({ reply, said: stored }) => {
-      if (reply && reply.errand.doneAt === null) setSeen(reply.check ?? null)
+      if (reply?.errand.doneAt === null) setSeen(reply.check ?? null)
       else finished(stored)
     },
     onConflict: () => finished(GONE),
