@@ -1197,6 +1197,19 @@ describe('the clock', () => {
     expect(await isNew()).toBe(true)
   })
 
+  test('a look that falls due during a turn is not typed into it, and goes to a fresh agent after', async () => {
+    const thread = await quietChat()
+    value(await every(thread))
+    const typed = core.typed.length
+    await turnStarts(thread)
+    await hour()
+    expect(await beat()).toMatchObject([{ thread, did: 'held' }])
+    expect(core.typed.length).toBe(typed)
+    await turnEnds(thread, 'done')
+    expect(await beat()).toMatchObject([{ thread, did: 'typed', started: true }])
+    expect(await sessions(thread)).toMatchObject([{ end_why: 'fresh' }, { end_why: null }])
+  })
+
   test('at an hour or more each look starts a fresh agent; under an hour it does not', async () => {
     const thread = await quietChat()
     value(await every(thread))

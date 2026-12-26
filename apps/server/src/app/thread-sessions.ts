@@ -314,15 +314,17 @@ export function threadSessions(deps: ThreadSessionDeps) {
   }
 
   /**
-   * Only looks of a rhythm wait, stored after this agent started, and it rests at its prompt: the next one starts from the
-   * notes.
+   * Only looks of a rhythm wait, stored after this agent started: once it rests at its prompt the next one starts from the
+   * notes. With his draft in the box nothing is closed, and `point` says the draft holds the line.
    */
-  async function looksWait(chat: DueThread, seated: Seated): Promise<Result<boolean>> {
+  async function looksWait(chat: DueThread, seated: Seated): Promise<Result<'no' | 'busy' | 'fresh'>> {
     const { session } = seated
     const stale = chat.open.every((m) => m.lookAt && m.lookAt > session.startedAt)
-    if (!stale || !atPrompt(seated) || session.background) return ok(false)
+    if (!stale) return ok('no')
+    if (!atPrompt(seated) || session.background) return ok('busy')
     const draft = await ownerDraft(chat.thread)
-    return draft.ok ? ok(!draft.value) : draft
+    if (!draft.ok) return draft
+    return ok(draft.value ? 'no' : 'fresh')
   }
 
   /** What one pass makes of a live session. */
@@ -341,7 +343,9 @@ export function threadSessions(deps: ThreadSessionDeps) {
     if (session.lastHook === 'api_error') return recover(chat, seated)
     const fresh = await looksWait(chat, seated)
     if (!fresh.ok) return fresh
-    return fresh.value ? ok({ end: 'fresh' }) : point(chat, seated, false)
+    // a look is never typed into the old agent's turn: it waits for the fresh one
+    if (fresh.value === 'busy') return ok({ did: 'held', why: 'a look waits for a fresh agent' })
+    return fresh.value === 'fresh' ? ok({ end: 'fresh' }) : point(chat, seated, false)
   }
 
   /** Closes the chat's terminal and ends the session's row with the reason. */
