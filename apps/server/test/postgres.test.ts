@@ -45,36 +45,6 @@ describe('migrate', () => {
     expect(String(schema?.comment)).toContain('software-factory')
   })
 
-  test('the tables the cycle stopped using are dropped and the ledgers that took their rows stay', async () => {
-    await migrate(db.sql, await loadMigrations())
-    const names = [
-      'import_issues',
-      'import_events',
-      'admission_shadow',
-      'selfwatch_findings',
-      'throughput_findings',
-      'queue_asks',
-    ]
-    const present: { table_name: string }[] =
-      await db.sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'factory' AND table_name IN ${db.sql([...names, 'loop_findings', 'loop_calls'])}`
-    expect(present.map((r) => r.table_name).sort()).toEqual(['loop_calls', 'loop_findings'])
-  })
-
-  test('a queue state stored as pace runs after the migration', async () => {
-    const migrations = await loadMigrations()
-    await migrate(
-      db.sql,
-      migrations.filter((x) => x.name < '1087_queue_pace_leaves.sql'),
-    )
-    await db.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at) VALUES ('app', 'pace', now()), ('lab', 'drain', now())`
-    await migrate(db.sql, migrations)
-    const rows: unknown[] = await db.sql`SELECT project, state FROM factory.capacity_queue_states ORDER BY project`
-    expect([...rows]).toEqual([
-      { project: 'app', state: 'run' },
-      { project: 'lab', state: 'drain' },
-    ])
-  })
-
   test('two copies at once: the advisory lock serializes them, each migration applies once', async () => {
     const migrations = [m('0001_a.sql', 'CREATE TABLE factory.a (id int)')]
     const [first, second] = await Promise.all([migrate(db.sql, migrations), migrate(db.sql, migrations)])

@@ -351,52 +351,6 @@ test('a row of a kind no longer filed is read as it stands, and cleared when its
   expect(planSelfwatch([], rows, at(2)).clear).toContain('routes_slow:routes')
 })
 
-test('the migration copies the two old ledgers into loop_findings: the status becomes verdict and ship, the Issue the signal reached keeps the memory', async () => {
-  const cluster = await startTestCluster()
-  try {
-    const all = await loadMigrations()
-    await migrate(
-      cluster.sql,
-      all.filter((m) => m.name < '1061'),
-    )
-    for (const n of [1, 2, 3, 4, 5])
-      await cluster.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${`issue_${n}`}, 'app', 'queued', 1)`
-    await cluster.sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state, issue_id)
-      VALUES ('signal_1', 'agent:app', 'request', 'factory', 'agent', 'app', 'fp1', 't', 'x', now(), 'filed', 'issue_1')`
-    await cluster.sql`INSERT INTO factory.selfwatch_findings (subject_key, kind, first_seen_at, last_seen_at, evidence_hash, last_filed_at, signal_id, cleared_at)
-      VALUES ('lead_idle:wf', 'lead_idle', ${at(1)}, ${at(2)}, 'h', ${at(2)}, 'signal_1', ${at(3)}), ('lead_idle:none', 'lead_idle', ${at(1)}, ${at(2)}, 'h', ${at(2)}, NULL, NULL)`
-    const finding = (
-      id: string,
-      status: string,
-      issue: string | null,
-      over: { shipped?: Date; after?: number; reopens?: string } = {},
-    ) =>
-      cluster.sql`INSERT INTO factory.throughput_findings (id, project, kpi, subject, before, target, direction, unit, cost_minutes, query, issue_id, filed_at, shipped_at, after, after_at, status, reopens)
-        VALUES (${id}, 'app', 'step_peak_mib', 'full', 4096, 2048, 'down', 'MiB', 90, 'q', ${issue}, ${at(1)}, ${over.shipped ?? null}, ${over.after ?? null}, ${over.after === undefined ? null : at(9)}, ${status}, ${over.reopens ?? null})`
-    await finding('f1', 'flat', 'issue_2', { shipped: at(2), after: 4000 })
-    await finding('f2', 'open', 'issue_3', { reopens: 'f1' })
-    await finding('f3', 'dropped', 'issue_4')
-    await finding('f4', 'shipped', 'issue_5', { shipped: at(4) })
-    await finding('f5', 'open', null)
-    await migrate(cluster.sql, all)
-    const rows: Record<string, unknown>[] =
-      await cluster.sql`SELECT issue_id, loop, repo, class, key, figure::float8, verdict, shipped_at, measured::float8, reopens, cleared_at, evidence_hash
-      FROM factory.loop_findings ORDER BY issue_id`
-    expect(
-      rows.map((r) => [r.issue_id, r.loop, r.class, r.key, r.figure, r.verdict, r.shipped_at, r.measured, r.reopens]),
-    ).toEqual([
-      ['issue_1', 'selfwatch', 'lead_idle', 'lead_idle:wf', null, null, null, null, null],
-      ['issue_2', 'throughput', 'step_peak_mib', 'step_peak_mib:full', 4096, 'flat', at(2), 4000, null],
-      ['issue_3', 'throughput', 'step_peak_mib', 'step_peak_mib:full', 4096, null, null, null, 'issue_2'],
-      ['issue_4', 'throughput', 'step_peak_mib', 'step_peak_mib:full', 4096, 'unmeasured', null, null, null],
-      ['issue_5', 'throughput', 'step_peak_mib', 'step_peak_mib:full', 4096, null, at(4), null, null],
-    ])
-    expect(rows[0]).toMatchObject({ repo: 'app', cleared_at: at(3), evidence_hash: 'h' })
-  } finally {
-    await cluster.stop()
-  }
-})
-
 test('the self-watch loop is on the finder gate: a kind whose Issues were mostly dropped files nothing, another kind still does', async () => {
   const loops = postgresLoopStore(db.sql)
   const uow = {

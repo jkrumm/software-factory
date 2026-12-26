@@ -72,6 +72,7 @@ exit "$STEP_EXIT"`,
   costs = []
   redCounts = false
   server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
       if (request.method === 'DELETE') return Response.json({ released: true })

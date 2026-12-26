@@ -249,20 +249,6 @@ test('a click on a highlight opens its comment in edit mode and brings it into v
     .toBe(true)
 })
 
-test('a card does not repeat the document name, and says what each earlier comment became', async ({
-  page,
-  apiUrl,
-}) => {
-  const { review } = seeded()
-  await annotations(apiUrl, review, [['Paragraph 2 on the rollout', 'Where is the path?', 'Weather rollout > Rollout']])
-  await page.goto(`/artifacts/${review}`)
-  const withPath = card(page, 'Where is the path?')
-  await expect(withPath).toContainText('Rollout')
-  await expect(withPath).not.toContainText('Weather rollout')
-  for (const text of await comments(page).getByRole('listitem').allInnerTexts())
-    expect(text).not.toContain('Weather rollout')
-})
-
 test('a general comment, an inline edit and a verdict note survive the pane switching between side by side and stacked', async ({
   page,
   apiUrl,

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DoneModel, UPKEEP_CLASSES } from '@software-factory/contract'
@@ -69,11 +69,11 @@ const done = async (query: string, token = TOKENS.owner) => {
   return DoneModel.parse(await response.json())
 }
 const window = (from: Date, to: Date) => `?from=${from.toISOString()}&to=${to.toISOString()}`
+const dir = mkdtempSync(join(tmpdir(), 'done-'))
 const visitRows = async () => JSON.stringify(await db.sql`SELECT * FROM factory.console_visit`)
 
 beforeAll(async () => {
   db = await startMigratedCluster()
-  const dir = mkdtempSync(join(tmpdir(), 'done-'))
   const productsFile = join(dir, 'products.json')
   writeFileSync(productsFile, JSON.stringify({ products: [{ name: 'platform', repos: ['app', 'lib'] }] }))
   app = createApp({
@@ -103,7 +103,10 @@ beforeAll(async () => {
   await closed('issue_10', 'app', 'you', 0.5) // closes late in the window
   await closed('issue_11', '/elsewhere/x', 'you', 3) // no project
 })
-afterAll(() => db.stop())
+afterAll(async () => {
+  await db.stop()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 test('totals are planned plus upkeep, and equal the ship split of the same window', async () => {
   const answer = await done(window(ago(24), NOW))

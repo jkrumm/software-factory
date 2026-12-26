@@ -20,6 +20,8 @@ const COLUMNS = [
     priority: 1,
     sub: (row) => row.product,
     width: 18,
+    // a long plan name keeps one line with an ellipsis: wrapped, an unbroken word widens the table past its card
+    wrap: false,
   }),
   c.status('standing', {
     header: 'Stands',

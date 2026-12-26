@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { CapacityLoopModel, ThroughputModel } from '@software-factory/contract'
 import { seedFinding } from '../seed-ledger.ts'
 import { type TestCluster } from '@software-factory/tests/pg'
@@ -127,7 +130,11 @@ beforeAll(async () => {
     await closed(`issue_${100 + Number(day.slice(3))}${day.slice(0, 2)}`, t(`${day}T09:00`))
   }
 })
-afterAll(() => db.stop())
+const scratch = mkdtempSync(join(tmpdir(), 'epoch-'))
+afterAll(async () => {
+  await db.stop()
+  rmSync(scratch, { recursive: true, force: true })
+})
 
 describe('the throughput read counts nothing before the epoch', () => {
   const read = (epoch: Date | null, over: Record<string, unknown> = {}) =>
@@ -277,11 +284,10 @@ describe('the epoch itself', () => {
 
   test('the tracked file is one ISO time; a bad file is an error, never a fallback', async () => {
     expect(loadEpoch().getTime()).toBeGreaterThan(0)
-    const dir = await Bun.$`mktemp -d`.text()
-    const bad = `${dir.trim()}/throughput.json`
+    const bad = `${scratch}/throughput.json`
     await Bun.write(bad, '{"epoch":"yesterday"}')
     expect(() => loadEpoch(bad)).toThrow()
-    expect(() => loadEpoch(`${dir.trim()}/missing.json`)).toThrow()
+    expect(() => loadEpoch(`${scratch}/missing.json`)).toThrow()
   })
 })
 

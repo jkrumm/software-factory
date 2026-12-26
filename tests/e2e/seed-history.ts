@@ -1,4 +1,4 @@
-import { admit, admitted, fileIssue, loseLead, stateOf, tick } from '../scenarios/flow.ts'
+import { admit, admitted, fileIssue, loseLead, must, stateOf, tick } from '../scenarios/flow.ts'
 import type { Lab } from '../scenarios/planning/lab.ts'
 import { api } from './seed.ts'
 
@@ -10,12 +10,6 @@ export interface SeededHistory {
   rich: string
   /** an Issue that is working now, with a live lead */
   working: string
-}
-
-const must = async (lab: Lab, args: string[]): Promise<string> => {
-  const run = await lab.cli(args)
-  if (run.code !== 0) throw new Error(`factory ${args.join(' ')} exited ${run.code}: ${run.err}`)
-  return run.out
 }
 
 /**

@@ -1,8 +1,8 @@
-import { expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { afterAll, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { readProjectGroups } from '../../src/read/project-groups.ts'
 import { type ProductProject, productOfAbout, productsOf } from '../../src/read/products.ts'
 import { readProductsFile } from '../../src/read/roadmap.ts'
@@ -20,6 +20,7 @@ writeFileSync(
   }),
 )
 const groups = await readProjectGroups(groupsFile)
+afterAll(() => rmSync(dirname(groupsFile), { recursive: true, force: true }))
 
 const projects: ProductProject[] = [
   { name: 'basalt-ui', repo: '/src/basalt-ui', work: false },

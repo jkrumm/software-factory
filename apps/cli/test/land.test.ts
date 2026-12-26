@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { gone } from './gone.ts'
 import { BRANCH, calls, git, land, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
@@ -22,7 +23,7 @@ describe('factory land', () => {
     // stdout is data: the landed commits and nothing else
     expect(result.out).toMatch(/^ {2}[0-9a-f]+ feat: the feature\n$/)
     expect(await calls()).toContain(`gh pr merge 7 --squash --match-head-commit ${head}`)
-    expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.merge.lock'))).toBe(true)
   })
 
   test('a merge that answers 504 after it went through ends the first run rc=0', async () => {

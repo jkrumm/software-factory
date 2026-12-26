@@ -11,7 +11,7 @@ import type { Caller } from '../harness.ts'
 export type Fields = Record<string, string>
 
 export interface ClientRequest {
-  client: 'herdr-glance' | 'hermes' | 'iris' | 'agw' | 'repo-scripts' | 'devhost-health'
+  client: 'herdr-glance' | 'hermes' | 'agw' | 'repo-scripts' | 'devhost-health'
   /** where the client makes the call (file:line under ~/SourceRoot) */
   source: string
   /** the call as the client writes it */
@@ -101,7 +101,6 @@ const OVERVIEW_ROOT: Fields = {
 const GLANCE = 'software-factory/integrations/herdr/jk-glance/main.js'
 const HERMES_SKILL = 'hermes-agent/skills/fleet/SKILL.md'
 const HERMES_OPS = 'hermes-agent/scripts/hermes-ops.sh'
-const IRIS = 'iris/server/src/adapters/factory-http.ts'
 const AGW = 'agent-workflows/packages/host/src/fleet/factory.ts'
 
 export const REQUESTS: readonly ClientRequest[] = [
@@ -239,28 +238,6 @@ export const REQUESTS: readonly ClientRequest[] = [
     token: 'read',
     root: { health: 'array' },
     each: { health: { short: 'string', summary: 'string' } },
-  },
-
-  // -- Iris: HTTP with the full token ---------------------------------------------------------------------------------
-  {
-    client: 'iris',
-    source: `${IRIS}:160`,
-    call: 'GET /v1/overview',
-    via: 'http',
-    http: { method: 'GET', path: '/v1/overview' },
-    token: 'owner',
-    root: { builtAt: 'string', asks: 'array', health: 'array' },
-    each: { asks: ASK, health: HEALTH },
-  },
-  {
-    client: 'iris',
-    source: `${IRIS}:175`,
-    call: 'GET /v1/issues/{number}',
-    via: 'http',
-    http: { method: 'GET', path: '/v1/issues/{d}' },
-    token: 'owner',
-    root: { asks: 'array' },
-    each: { asks: { options: 'array', answer: 'string|null', question: 'string' } },
   },
 
   // -- agw `agents` --------------------------------------------------------------------------------------------------
