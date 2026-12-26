@@ -118,6 +118,14 @@ beforeAll(async () => {
   await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
     VALUES ('h_work', 'lead-8', 'issue_8', 1, 'turn_started', ${ago(80)}, ${ago(80)})`
   await teamEvent('queue-manager', 'paused', { target: 'queue-manager', reason: 'too loud', by: 'owner' })
+  await teamEvent('queue-manager', 'referred', { to: 'planning', about: 'x', ask: 'y', by: ago(-60).toISOString() })
+  for (const [name, loopName] of [
+    ['throughput-review', 'throughput-review'],
+    ['t2', 'telemetry-review'],
+  ] as const)
+    await sql`INSERT INTO factory.loop_calls (key, loop, repo, subject, round, claimed_at, lease_until, outcome, finished_at)
+      VALUES (${`call_${name}`}, ${loopName}, 'app', 's', 1, ${ago(30)}, ${ago(20)}, 'answered', ${ago(25)})`
+  await issue(9, { actor: 'factory', payload: { loop: 'telemetry' } })
   await teamEvent('queue-manager', 'shift_logged', { shift: 'x', endState: 'acted', line: 'moved secret along' })
 })
 afterAll(() => db.stop())
@@ -130,7 +138,13 @@ const read = async () =>
       productsFile,
       queueReasons: () => Promise.resolve(new Map()),
       members: flowMembers(sql, ['queue-manager', 'basalt-maintainer']),
-      loops: () => [loop('hygiene'), loop('steward', { intervalMs: 0 }), loop('leads')],
+      loops: () => [
+        loop('hygiene'),
+        loop('throughput'),
+        loop('telemetry-review'),
+        loop('steward', { intervalMs: 0 }),
+        loop('leads'),
+      ],
     }),
   )
 
@@ -140,7 +154,7 @@ describe('flow map', () => {
     const of = new Map(sources.map((s) => [s.source, [s.came, s.became, s.without, s.waiting]]))
     expect(of.get('chats')).toEqual([4, 3, 1, 0])
     expect(of.get('plans')).toEqual([1, 1, 0, 0])
-    expect(of.get('upkeep')).toEqual([1, 1, 0, 0])
+    expect(of.get('upkeep')).toEqual([2, 2, 0, 0])
     expect(of.get('alerts')).toEqual([3, 1, 1, 1])
     expect(of.get('agents')).toEqual([1, 1, 0, 0])
     expect(sources.reduce((total, s) => total + s.came, 0)).toBe(cameIn)
@@ -152,7 +166,7 @@ describe('flow map', () => {
   test('counts the stations, finds the jam and names no work repo in a move', async () => {
     const { stations, jam, moves } = await read()
     expect(stations.map((s) => s.station)).toEqual([...FLOW_MAP_STATIONS])
-    expect(stations.find((s) => s.station === 'can_start')?.count).toBe(5)
+    expect(stations.find((s) => s.station === 'can_start')?.count).toBe(6)
     expect(stations.find((s) => s.station === 'building')).toMatchObject({ count: 2, usualMinutes: 2 })
     expect(jam).toBe('building')
     expect(moves.map((m) => m.issue)).toContain('issue_7')
@@ -174,6 +188,10 @@ describe('flow map', () => {
     expect(by.get('basalt-maintainer')).toMatchObject({ state: 'asleep', lastLine: null, acts: 0 })
     expect(by.get('hygiene')).toMatchObject({ state: 'asleep', nextAt: ago(0).toISOString(), acts: 1 })
     expect(by.get('steward')).toMatchObject({ state: 'off', nextAt: null })
+    // a referral and a logged shift
+    expect(by.get('queue-manager')?.acts).toBe(2)
+    expect(by.get('throughput')?.acts).toBe(1)
+    expect(by.get('telemetry-review')?.acts).toBe(2)
     expect(by.has('leads')).toBe(false)
   })
 })

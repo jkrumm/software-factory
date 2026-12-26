@@ -291,19 +291,26 @@ async function readBack(tx: SQL, from: Date) {
   return BackRow.parse(rows[0])
 }
 
+/** The names a call or a filing is stored under, where they differ from the loop's. */
+const LOOP_ALIASES: Record<string, string> = { 'throughput-review': 'throughput', telemetry: 'telemetry-review' }
+
 /** What each judging loop did since `from`: its asks, the Issues it filed, the signals the screen read. */
 async function readLoopActs(tx: SQL, from: Date): Promise<Map<string, number>> {
   const rows: unknown[] = await tx`
     SELECT loop, count(*) AS n FROM factory.loop_calls WHERE finished_at >= ${from} GROUP BY loop
     UNION ALL
-    SELECT regexp_replace(payload->>'loop', '^throughput-review$', 'throughput'), count(*) FROM factory.issue_events
+    SELECT payload->>'loop', count(*) FROM factory.issue_events
       WHERE kind = 'filed' AND version = 1 AND at >= ${from} AND payload ? 'loop' GROUP BY 1
     UNION ALL
-    SELECT 'screen', count(*) FROM factory.intake_signals WHERE screened_at >= ${from}`
+    SELECT 'screen', count(*) FROM factory.intake_signals WHERE screened_at >= ${from}
+    UNION ALL
+    SELECT 'errands', count(*) FROM factory.errands
+      WHERE needed_at >= ${from} OR (done_at >= ${from} AND closed_kind = 'not_needed')`
   const acts = new Map<string, number>()
   for (const raw of rows) {
     const row = ActRow.parse(raw)
-    acts.set(row.loop, (acts.get(row.loop) ?? 0) + row.n)
+    const loop = LOOP_ALIASES[row.loop] ?? row.loop
+    acts.set(loop, (acts.get(loop) ?? 0) + row.n)
   }
   return acts
 }

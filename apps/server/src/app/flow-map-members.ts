@@ -1,7 +1,7 @@
 import type { FlowMapModel } from '@software-factory/contract'
 import { actList, type FieldWrite } from '../domains/team/acts.ts'
 import { foldTeam, pausedBy, shiftRunning, type TeamEvent } from '../domains/team/record.ts'
-import { type MemberName, memberActor } from '../kernel/events.ts'
+import type { MemberName } from '../kernel/events.ts'
 import type { Charter } from '../read/flow-map.ts'
 
 export interface MemberFacts {
@@ -33,12 +33,10 @@ export function memberStanding(
       : shiftRunning(own)
         ? (['awake', 'in a shift'] as const)
         : (['asleep', waiting ? 'a wake waits for its next shift' : 'waits for a wake'] as const)
-  // the record names only members the kernel knows; a charter added before that has no acts yet
-  const actor = memberActor(id as MemberName)
+  // `actList` knows the members the kernel names; a charter added before that has no field writes yet
   const acts =
     actList(facts.writes, id as MemberName, facts.from).length +
-    own.filter((event) => event.kind === 'shift_logged' && event.at >= facts.from).length +
-    facts.events.filter((event) => event.kind === 'referred' && event.member === actor && event.at >= facts.from).length
+    own.filter((event) => (event.kind === 'shift_logged' || event.kind === 'referred') && event.at >= facts.from).length
   return {
     id,
     kind: 'member',
