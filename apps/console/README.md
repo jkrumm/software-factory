@@ -10,7 +10,7 @@ Pulse `/`, Reading `/reading`, Needs you (with its count), then Work `/work` and
 icons only up to 1199 px. Below 840 px the section bar holds Pulse, Reading, Needs you and Work, and More the rest.
 The header holds the page name, "N need you" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
 stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
-`GET /v1/host`); host and account figures are on the Factory page.
+`GET /v1/host`); host figures are on the Factory page, account figures on the Subscriptions page.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's

@@ -61,7 +61,8 @@ Subscriptions page's.
 
 - **Rail** (two sections with no heading, so the gap between them is the rule, and the breadcrumb starts at the page; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
   "Factory" (on the open rail), the search row (the palette), then the five places: Pulse, Reading, Needs you (its count), a rule, Work,
-  Factory. Nothing stands under them. A project has no place of its own: its page is reached from the Factory page's Projects section, the roadmap and the palette. Subscriptions has no rail row: it is reached from the Factory page, the palette and `g` `s`.- **Section bar** (below 840 px): Pulse, Reading, Needs you (its count), Work and More; More opens the rail with
+  Factory. Nothing stands under them. A project has no place of its own: its page is reached from the Factory page's Projects section, the roadmap and the palette. Subscriptions has no rail row: it is reached from the Factory page, the palette and `g` `s`.
+- **Section bar** (below 840 px): Pulse, Reading, Needs you (its count), Work and More; More opens the rail with
   Factory.
 - **Header.** The page's name, "N need you" only while N is not zero (not on a phone, where the bar's badge says it) and
   the connection (Polling, Reconnecting, Offline) only while it is not live. Under it, only when true: a stuck update (two

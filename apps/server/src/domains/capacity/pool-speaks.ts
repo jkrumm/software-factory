@@ -7,7 +7,7 @@ const UNUSED_SHARE = 1 / 3
 
 /**
  * True only while the accounts run short within a week, a third goes unused while plans are open, or only the owner's
- * hands help (a failing login).
+ * hands help (a failing login, a blocked subscription).
  */
 export function poolSpeaks(
   status: Pick<AccountsStatus, 'accounts' | 'health'> & { pool: NonNullable<AccountsStatus['pool']> },
@@ -18,7 +18,8 @@ export function poolSpeaks(
   const out = pool.runs_out.usual
   if (out !== null && Date.parse(out) - now.getTime() < SOON_MS) return true
   if (status.accounts.some((a) => a.enabled && !a.auth_ok)) return true
-  if (status.health?.rows.some((row) => row.state === 'fail')) return true
+  // a machine out of reach (`reach`) is asleep or off: the accounts are no worse for it
+  if (status.health?.rows.some((row) => row.state === 'fail' && row.check !== 'reach')) return true
   const units = pool.each.reduce((sum, a) => sum + a.units, 0)
   const unused = pool.each.reduce((sum, a) => sum + (a.units * a.unused) / 100, 0)
   return plansOpen && units > 0 && unused / units >= UNUSED_SHARE
