@@ -66,7 +66,7 @@ export class ApiError extends Error {
     /** what the API said about it (`ErrorBody.error`), when it said anything */
     readonly detail: string | null = null,
   ) {
-    super(`${path} answered ${status}`)
+    super(detail ?? `${path} answered ${status}`)
     this.name = 'ApiError'
   }
 }
