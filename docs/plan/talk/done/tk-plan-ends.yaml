@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-plans
   - tk-runner-ends
+issue: 11727
+outcome: done
 facts:
   why: |-
     He asked 17 times in 14 days whether something is finished. An agent that lands a plan and hears nothing of its end leaves the next step to him again. And he runs agents that look every hour, as Throughput does: that clock lives inside the session (`/loop`) and dies with it. On 25 December at 03:01 a second watch had to restart the first.
