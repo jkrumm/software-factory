@@ -10,6 +10,7 @@ export const SCREENS = [
   { to: '/needs-you', label: 'Needs you', key: 'N', nav: true },
   { to: '/work', label: 'Work', key: 'C', nav: true },
   { to: '/factory', label: 'Factory', key: 'F', nav: true },
+  { to: '/subscriptions', label: 'Subscriptions', key: 'S', nav: false },
 ] as const satisfies ReadonlyArray<{
   to: string
   label: string

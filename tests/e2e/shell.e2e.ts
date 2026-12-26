@@ -26,7 +26,7 @@ test('every address a screen had before the five places leads to the place that 
     ['/flow', /\/$/],
     ['/chain', /\/work\?.*as=chain/],
     ['/artifacts', /\/reading$/],
-    ['/accounts', /\/factory$/],
+    ['/accounts', /\/subscriptions$/],
     ['/throughput', /\/factory$/],
     ['/capacity', /\/factory$/],
     ['/targets', /\/factory$/],

@@ -541,9 +541,11 @@ the rule holds back reads as one that stops burning. The goal it measures is the
 - **Ahead**, 28 days, hour by hour: each hour takes the pace times the factor from the account whose reset is soonest; a reset
   records what is left there as expired and fills it; what no account can give is lost.
 - **Result**: `days` (what is left at the end of each, `low` at the busy pace, `usual`, `high` at the quiet one, and the
-  factor), `expiring` (the same three per weekly reset, without the account's name), `runs_out` (the hour the pool is first
+  factor), `expiring` (the same three per weekly reset, without the account's name; `each` names them by id), `runs_out` (the hour the pool is first
   empty at the usual and at the busy pace, or null), `left_now`, and `week_percent`: what seven usual days need of one week's
-  capacity at factor 1.
+  capacity at factor 1. For a page that draws it: `past` (what was left every six hours of the last 14 days, from the newest
+  sample of each account at that time), `changes` (the dates ahead at which the factor changes) and `each` (per account, at
+  the usual pace: percent used now, next reset, the percent that expires there, and the hour it is empty before that).
 
 **Factors** (`src/factors.json`): a list of `{from, to, factor, note}`, ISO times that do not overlap; while one holds, usage
 counts `factor` times as much toward a weekly limit. An agent adds a line from the provider's page; the package asks nobody.

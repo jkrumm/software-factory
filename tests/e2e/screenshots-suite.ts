@@ -18,6 +18,7 @@ const SCREENS = [
   { name: 'project-argo-setup', path: '/projects/argo/setup' },
   { name: 'chain', path: '/work?as=chain' },
   { name: 'factory', path: '/factory' },
+  { name: 'subscriptions', path: '/subscriptions' },
   { name: 'factory-30', path: '/factory?days=30' },
   { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const

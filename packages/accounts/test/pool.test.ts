@@ -128,6 +128,24 @@ describe('forecastPool', () => {
     expect(r.pool!.week_percent).toBe(140)
   })
 
+  test('what a page draws: the days behind, each account at its reset, and the dated changes ahead', () => {
+    const factors: Factors = { list: [{ from: NOW - DAY, to: NOW + 2 * DAY, factor: 0.5, note: 'n' }], warning: null }
+    const { pool } = forecastPool({
+      nowMs: NOW,
+      accounts: [account('a', { w: 10 }), account('b', { units: 2, w: 100 })],
+      lines: [...lines('a', 14, 5), ...lines('b', 14, 5)],
+      factors,
+    })
+    expect(pool!.past.length).toBeGreaterThan(50)
+    expect(pool!.past.at(-1)).toEqual({ at: new Date(NOW).toISOString(), left: pool!.left_now })
+    expect(pool!.changes).toEqual([{ at: new Date(NOW + 2 * DAY).toISOString(), factor: 1 }])
+    const [a, b] = pool!.each
+    expect(a).toMatchObject({ id: 'a', used: 10, full_at: null, reset: new Date(NOW + 3 * DAY).toISOString() })
+    expect(b).toMatchObject({ id: 'b', used: 100, full_at: new Date(NOW).toISOString(), unused: 0 })
+    // the rows add up to the pool
+    expect(pool!.each.reduce((sum, e) => sum + (e.units * (100 - e.used)) / 100, 0)).toBeCloseTo(pool!.left_now, 6)
+  })
+
   test('a week that ended since the sample was taken counts as full', () => {
     const r = forecastPool({
       nowMs: NOW,

@@ -1,69 +1,119 @@
-import type { AccountRow, AccountsView } from '@software-factory/contract'
+import type { AccountsView } from '@software-factory/contract'
+import { Link } from '@tanstack/react-router'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { col, DataTable, useDataTable } from 'basalt-ui/table'
-import { Facts, Section } from 'basalt-ui/page'
-import { filterSlot, spec } from 'basalt-ui/controls'
-import { TONE_TEXT } from '@/components/kit/tone'
-import { limitsOf, machineNotes, modeLabel, quotaAtReset } from '@/lib/accounts'
-import { fullRange, loginWarning, routingWords, weekTone } from '@/lib/capacity'
-import { factoryFilters } from '@/lib/filters'
+import { useControl } from 'basalt-ui'
+import { cn, vars } from 'basalt-ui/core/cn'
+import { DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
+import { TONE_TEXT, type Tone } from '@/components/kit/tone'
+import { machineNotes, modeLabel, quotaAtReset } from '@/lib/accounts'
+import { loginWarning } from '@/lib/capacity'
+import { subscriptionFilters } from '@/lib/filters'
+import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
-import { type LoginEnd, loginEnds } from '@/lib/login-ends'
-import { useKpis } from '@/queries/figures'
 import { resetWords } from '@/lib/strip'
+import {
+  doneWithoutYou,
+  offerWords,
+  sentence,
+  type SubscriptionRow,
+  subscriptionRows,
+  type Word,
+} from '@/lib/subscriptions'
+import { useKpis } from '@/queries/figures'
 import { RowSteer } from './steer'
 
-interface Row {
-  id: string
-  note: string
-  week: number | null
-  login: string
-  full: string
-  reset: string
-  routing: string
-  account: AccountRow
+const QUIET = 'text-sm text-muted-foreground'
+const TONES: Record<Word, Tone> = {
+  fine: 'good',
+  unused: 'neutral',
+  full: 'neutral',
+  short: 'warn',
+  none: 'neutral',
+  paused: 'warn',
+  open: 'neutral',
 }
 
-const c = col<Row>()
+/** The week of one account: used solid, the forecast at its reset outlined, a tick where even use would stand. */
+function WeekBar({ row }: { row: SubscriptionRow }) {
+  if (row.used === null) return <div aria-hidden className="h-2 rounded-full bg-muted" />
+  const dead = row.word === 'none'
+  return (
+    <div
+      data-bar
+      className="relative h-2 rounded-full bg-muted"
+      style={vars({ '--used': `${row.used}%`, '--ahead': `${row.ahead ?? 0}%`, '--even': `${row.even ?? 0}%` })}
+    >
+      <span className="sr-only">
+        {[
+          row.ahead === null ? null : `${row.ahead} % at the reset`,
+          row.even === null ? null : `even use stands at ${row.even} %`,
+        ]
+          .filter((part) => part !== null)
+          .join(', ')}
+      </span>
+      {row.ahead === null ? null : (
+        <span className="absolute inset-y-0 left-0 w-(--ahead) rounded-full border border-muted-foreground" />
+      )}
+      <span
+        className={cn(
+          'absolute inset-y-0 left-0 w-(--used) rounded-full',
+          dead ? 'bg-muted-foreground' : 'bg-foreground',
+        )}
+      />
+      {row.even === null ? null : <span className="absolute -inset-y-1 left-(--even) w-0.5 bg-primary" />}
+    </div>
+  )
+}
 
-const columns = [
-  c.entity('id', { header: 'Account', sub: (row) => row.note, priority: 1 }),
-  c.meter('week', { header: 'Week used', max: 100, format: (v) => `${v} %`, tone: weekTone, priority: 2 }),
-  c.text('login', { header: 'Login ends', priority: 2 }),
-  c.text('full', { header: 'Likely full', priority: 2 }),
-  c.text('reset', { header: 'Reset', priority: 3 }),
-  c.text('routing', { header: 'Routing', priority: 3 }),
-  c.cell('steer', {
-    header: 'Steer',
-    priority: 1,
-    width: 28,
-    value: (row) => row.id,
-    text: () => 'Fill first, Pause',
-    render: (_value, row) => <RowSteer account={row.account} />,
-  }),
-]
-
-/** One account as its row reads it: the mode in force and a failing login under its name. */
-function rowOf(view: AccountsView, account: AccountRow, lane: string, now: Date, ends: Map<string, LoginEnd>): Row {
-  const weekly = limitsOf(account).find((l) => l.key === 'weekly_all')
-  const full = fullRange(account, now)
-  const routing = routingWords(account, lane)
-  const login = loginWarning(view, account.id, now)
-  const end = ends.get(account.id)
-  const mode = account.mode.kind === 'normal' ? null : modeLabel(account.mode)
-  const leads = account.leads.length === 0 ? null : `${account.leads.length} running`
-  return {
-    id: account.id,
-    note: [account.plan, mode, leads, login].filter((part) => part !== null).join(' · '),
-    week: weekly?.percent ?? null,
-    login: end === undefined ? '–' : end.days === null ? end.text : `${end.text}, ${end.status}`,
-    full: full.sub === null ? full.text : `${full.text}, ${full.sub}`,
-    reset: weekly?.resetsAt ? resetWords(weekly.resetsAt, now, 'short') : '–',
-    // an open lane says its place; a closed one says why, which the owner has to act on
-    routing:
-      account.lanes[lane]?.open === false && routing.sub !== '' ? `${routing.text}, ${routing.sub}` : routing.text,
-    account,
-  }
+function AccountLine({
+  view,
+  row,
+  now,
+  open,
+}: {
+  view: AccountsView
+  row: SubscriptionRow
+  now: Date
+  open: (id: string) => void
+}) {
+  const note = [
+    row.plan,
+    row.account.mode.kind === 'normal' ? null : modeLabel(row.account.mode),
+    row.account.leads.length === 0 ? null : `${row.account.leads.length} running`,
+    loginWarning(view, row.id, now),
+  ].filter((part) => part !== null)
+  return (
+    <DividedItem className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @regular:grid-cols-[2fr_5fr_1fr_3fr_2fr]">
+      <div data-account={row.id} data-word={row.word} className="grid min-w-0 justify-items-start gap-0.5">
+        <Button type="button" variant="ghost" size="sm" data-keynav onClick={() => open(row.id)}>
+          {row.id}
+        </Button>
+        <span className={cn('px-3', QUIET)}>{note.join(' · ')}</span>
+      </div>
+      <div className="order-last col-span-2 min-w-0 px-3 @regular:order-none @regular:col-span-1">
+        <WeekBar row={row} />
+      </div>
+      <span
+        className={cn('text-right text-md font-semibold tabular-nums', row.word === 'none' && 'text-muted-foreground')}
+      >
+        {row.used === null ? '–' : `${row.used} %`}
+      </span>
+      <div className="grid min-w-0 gap-0.5 px-3">
+        <span className={cn('text-sm', TONE_TEXT[TONES[row.word]])}>{row.words}</span>
+        <span className={QUIET}>
+          {row.readAt !== null
+            ? `read ${resetWords(row.readAt, now, 'short', true)}`
+            : row.reset === null
+              ? 'no reset'
+              : `resets ${resetWords(row.reset, now, 'short', true)}`}
+        </span>
+      </div>
+      <div className="justify-self-end">
+        <RowSteer account={row.account} />
+      </div>
+    </DividedItem>
+  )
 }
 
 /** Quota used at reset over the last 7 days, the figure read beside queue wait; nothing is weighted here. */
@@ -76,70 +126,92 @@ function useQuotaFact(): string {
   return `${Math.round(found.share * 100)} % over ${found.resets} ${found.resets === 1 ? 'reset' : 'resets'}`
 }
 
-/**
- * One row per account in service, in the order the lane gives them: week used, when it is likely full, its reset, where
- * the lane sends it, and Fill first and Pause on the row. A row opens the account's detail beside the page.
- */
-export function Subscriptions({ query, lane, now }: { query: UseQueryResult<AccountsView>; lane: string; now: Date }) {
-  const view = query.data
-  const [open, setOpen] = factoryFilters.field.account.useValue()
-  const inService = view?.accounts.filter((a) => a.enabled) ?? []
-  const off = view?.accounts.filter((a) => !a.enabled) ?? []
-  const ends = new Map((view ? loginEnds(view, now) : []).map((end) => [end.id, end]))
-  const rows = view
-    ? inService
-        .toSorted((a, b) => (a.lanes[lane]?.position ?? 99) - (b.lanes[lane]?.position ?? 99))
-        .map((account) => rowOf(view, account, lane, now, ends))
-    : undefined
-  const table = useDataTable({
-    id: 'accounts',
-    label: 'Accounts',
-    columns,
-    ...(rows ? { data: rows } : {}),
-    getRowId: (row) => row.id,
-    mode: { kind: 'client' },
-    phase: query,
-    bodyRows: 3,
-    phone: 'fields',
-    empty: { cause: 'No account is in service. Add one with claude-account add, then verify it.' },
-    onRowActivate: (row) => setOpen(row.id),
-    ...(open === '' ? {} : { activeRowId: open }),
-  })
+/** The offers that run, the accounts soonest reset first, and what ends by itself. A row opens its account beside the page. */
+export function Accounts({ view, now }: { view: AccountsView; now: Date }) {
+  const [, setOpen] = useControl(subscriptionFilters.field.account)
+  const rows = subscriptionRows(view, now)
+  const offers = view.offers ?? []
+  const done = doneWithoutYou(view, now)
+  const notes = machineNotes(view)
+  const off = view.accounts.filter((a) => !a.enabled)
   const quota = useQuotaFact()
-  const controls = view
-    ? filterSlot([
-        spec(factoryFilters.field.lane, 'Lane', { options: view.lanes.map((name) => ({ value: name, label: name })) }),
-      ])
-    : undefined
-  const notes = view ? machineNotes(view) : []
   return (
-    <Section
-      title="Accounts"
-      info={[
-        LANGUAGE.subscription,
-        `Quota used at reset: ${LANGUAGE['quota used at reset']}`,
-        ...(off.length === 0
-          ? []
-          : ['Switch an account that is not in service on with claude-account verify --enable.']),
-      ]}
-      {...(controls ? { controls } : {})}
-    >
-      <div className="grid min-w-0 gap-3">
-        {notes.length === 0 ? null : (
-          <ul aria-label="Machines" className="grid gap-1 text-sm">
-            {notes.map((note) => (
-              <li key={note.key} className={TONE_TEXT[note.tone]}>
-                {note.words}
+    <>
+      {offers.length === 0 ? null : (
+        <Section title="Offers that run">
+          <ul aria-label="Offers" className="grid gap-1 text-sm">
+            {offers.map((offer) => {
+              const { words, ends } = offerWords(offer)
+              return (
+                <li key={offer.id} className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="min-w-0">{words}</span>
+                  <span className="text-muted-foreground">{ends}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </Section>
+      )}
+      <Section
+        title="Accounts"
+        info={[
+          LANGUAGE.subscription,
+          `Quota used at reset: ${LANGUAGE['quota used at reset']}`,
+          ...(off.length === 0
+            ? []
+            : ['Switch an account that is not in service on with claude-account verify --enable.']),
+        ]}
+      >
+        <div className="grid min-w-0 gap-3 @container">
+          {notes.length === 0 ? null : (
+            <ul aria-label="Machines" className="grid gap-1 text-sm">
+              {notes.map((note) => (
+                <li key={note.key} className={TONE_TEXT[note.tone]}>
+                  {note.words}
+                </li>
+              ))}
+            </ul>
+          )}
+          {rows.length === 0 ? (
+            <p className={QUIET}>No account is in service. Add one with claude-account add, then verify it.</p>
+          ) : (
+            <DividedList label="Accounts">
+              {rows.map((row) => (
+                <AccountLine key={row.id} view={view} row={row} now={now} open={(id) => setOpen(id)} />
+              ))}
+            </DividedList>
+          )}
+          {quota === '–' ? null : <Facts rows={[{ label: 'Quota used at reset', value: quota }]} />}
+          {off.length === 0 ? null : <p className={QUIET}>Not in service: {off.map((a) => a.id).join(', ')}</p>}
+        </div>
+      </Section>
+      <Section title="Done without you">
+        {done.length === 0 ? (
+          <p className={QUIET}>Nothing is set that ends by itself.</p>
+        ) : (
+          <ul aria-label="Done without you" className="grid gap-1 text-sm">
+            {done.map((line) => (
+              <li key={line.key} className="flex flex-wrap items-baseline gap-x-3">
+                <span className="min-w-0">{line.words}</span>
+                <span className="text-muted-foreground">{line.ends}</span>
               </li>
             ))}
           </ul>
         )}
-        <DataTable table={table} />
-        {quota === '–' ? null : <Facts rows={[{ label: 'Quota used at reset', value: quota }]} />}
-        {off.length === 0 ? null : (
-          <p className="text-sm text-muted-foreground">Not in service: {off.map((account) => account.id).join(', ')}</p>
-        )}
-      </div>
+      </Section>
+    </>
+  )
+}
+
+/** The Factory page's part of it: the answer in a sentence, which opens the page. */
+export function SubscriptionsLink({ query, now }: { query: UseQueryResult<AccountsView>; now: Date }) {
+  return (
+    <Section title="Subscriptions">
+      <p>
+        <Link to="/subscriptions" className="underline underline-offset-4">
+          {query.data ? sentence(query.data, now) : format.number(Number.NaN)}
+        </Link>
+      </p>
     </Section>
   )
 }

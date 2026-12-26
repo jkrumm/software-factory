@@ -447,6 +447,9 @@ export const STATUS_SCHEMA = {
         'per_day',
         'week_percent',
         'left_now',
+        'past',
+        'changes',
+        'each',
         'days',
         'expiring',
         'runs_out',
@@ -464,6 +467,22 @@ export const STATUS_SCHEMA = {
         },
         week_percent: num,
         left_now: num,
+        past: {
+          type: 'array',
+          items: { type: 'object', required: ['at', 'left'], properties: { at: str, left: num } },
+        },
+        changes: {
+          type: 'array',
+          items: { type: 'object', required: ['at', 'factor'], properties: { at: str, factor: num } },
+        },
+        each: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['id', 'units', 'used', 'reset', 'unused', 'full_at'],
+            properties: { id: str, units: num, used: num, reset: STR_OR_NULL, unused: num, full_at: STR_OR_NULL },
+          },
+        },
         days: {
           type: 'array',
           items: {

@@ -49,6 +49,15 @@ export interface Pool {
   /** the percent of one week's capacity that seven usual days need at factor 1 */
   week_percent: number
   left_now: number
+  /** what was left every six hours of the basis, oldest first, the last one now; a time before every account had a sample is left out */
+  past: { at: string; left: number }[]
+  /** the dates ahead at which the factor changes, with the factor from then on */
+  changes: { at: string; factor: number }[]
+  /**
+   * per account counted, at the usual pace: the percent used now, its next reset (null: no week running), the percent that
+   * expires there and, when it is empty before that, the hour it is
+   */
+  each: { id: string; units: number; used: number; reset: string | null; unused: number; full_at: string | null }[]
   /** per day ahead: its end, the factor over it (hourly mean) and what is left then */
   days: { at: string; factor: number; left: Band }[]
   /** per weekly reset ahead: what expires unused then, at the busy (low), usual and quiet (high) pace */
@@ -126,8 +135,19 @@ export function simulatePool(i: {
   factors: readonly Factor[]
   perDay: number
   days: number
-}): { left: number[]; expired: { at: number; units: number }[]; runsOut: number | null } {
+}): {
+  left: number[]
+  expired: { at: number; units: number }[]
+  runsOut: number | null
+  /** per account, in the order given: what expires at its first reset and when it was empty before that */
+  first: { unused: number; fullAt: number | null }[]
+} {
   const held = i.accounts.map((a) => heldOf(a, i.nowMs))
+  const first = held.map((a): { unused: number; fullAt: number | null } => ({
+    unused: 0,
+    fullAt: a.left <= 1e-9 ? i.nowMs : null,
+  }))
+  const seen = held.map(() => false)
   const left: number[] = []
   const expired: { at: number; units: number }[] = []
   let runsOut: number | null = null
@@ -140,16 +160,55 @@ export function simulatePool(i: {
       want -= take
     }
     if (want > 1e-9 && runsOut === null) runsOut = from
-    for (const a of held) {
+    for (const [k, a] of held.entries()) {
+      const own = requiredAt(first, k)
+      if (!seen[k] && a.left <= 1e-9 && own.fullAt === null) own.fullAt = from
       if (a.reset === null || a.reset > from + HOUR_MS) continue
+      if (!seen[k]) {
+        own.unused = a.left
+        seen[k] = true
+      }
       expired.push({ at: a.reset, units: a.left })
       a.left = a.units
       a.reset += WEEK_H * HOUR_MS
     }
     if (h % 24 === 23) left.push(held.reduce((s, a) => s + a.left, 0))
   }
-  return { left, expired, runsOut }
+  return { left, expired, runsOut, first }
 }
+
+/** What all accounts had left every six hours of the last `days` days, from the newest sample of each at that time. */
+function pastLeft(i: PoolInput, days: number, leftNow: number): Pool['past'] {
+  const byAccount = i.accounts.map((a) => ({
+    units: a.units,
+    lines: i.lines.filter((l) => l.id === a.id && l.w !== null).sort((p, q) => p.ts - q.ts),
+    next: 0,
+  }))
+  const out: Pool['past'] = []
+  for (let t = i.nowMs - days * DAY_MS; t < i.nowMs; t += 6 * HOUR_MS) {
+    let left = 0
+    let known = true
+    for (const a of byAccount) {
+      while ((a.lines[a.next]?.ts ?? Infinity) <= t) a.next++
+      const l = a.lines[a.next - 1]
+      if (!l) {
+        known = false
+        continue
+      }
+      const used = l.w_reset !== null && l.w_reset * 1000 <= t ? 0 : Math.min(100, l.w ?? 0)
+      left += (a.units * (100 - used)) / 100
+    }
+    if (known) out.push({ at: iso(t), left: round2(left) })
+  }
+  return [...out, { at: iso(i.nowMs), left: leftNow }]
+}
+
+/** The times in the days ahead at which the factor in force is another one. */
+const changesAhead = (list: readonly Factor[], from: number, to: number): Pool['changes'] =>
+  [...new Set(list.flatMap((f) => [f.from, f.to]))]
+    .filter((at) => at > from && at < to && factorAt(list, at) !== factorAt(list, at - 1))
+    .sort((a, b) => a - b)
+    .map((at) => ({ at: iso(at), factor: factorAt(list, at) }))
 
 /** The pool's forecast, or why there is none (fewer than seven days of samples, no account). */
 export function forecastPool(i: PoolInput): PoolResult {
@@ -180,6 +239,7 @@ export function forecastPool(i: PoolInput): PoolResult {
     usual: round2(mid),
     high: round2(high),
   })
+  const leftNow = round2(i.accounts.reduce((s, a) => s + heldOf(a, i.nowMs).left, 0))
   return {
     reason: null,
     pool: {
@@ -189,7 +249,21 @@ export function forecastPool(i: PoolInput): PoolResult {
       basis_days: basis,
       per_day: { quiet: round2(perDay.quiet), usual: round2(perDay.usual), busy: round2(perDay.busy) },
       week_percent: Math.round((perDay.usual * 7 * 100) / units),
-      left_now: round2(i.accounts.reduce((s, a) => s + heldOf(a, i.nowMs).left, 0)),
+      left_now: leftNow,
+      past: pastLeft(i, POOL_BASIS_DAYS, leftNow),
+      changes: changesAhead(i.factors.list, i.nowMs, i.nowMs + POOL_AHEAD_DAYS * DAY_MS),
+      each: i.accounts.map((a, k) => {
+        const h = heldOf(a, i.nowMs)
+        const own = requiredAt(usual.first, k)
+        return {
+          id: a.id,
+          units: a.units,
+          used: Math.round(((a.units - h.left) / a.units) * 100),
+          reset: h.reset === null ? null : iso(h.reset),
+          unused: h.reset === null ? 0 : Math.round((own.unused / a.units) * 100),
+          full_at: own.fullAt === null ? null : iso(own.fullAt),
+        }
+      }),
       days: usual.left.map((mid, d) => ({
         at: iso(i.nowMs + (d + 1) * DAY_MS),
         factor: round2(meanFactor(i.factors.list, i.nowMs + d * DAY_MS, i.nowMs + (d + 1) * DAY_MS)),

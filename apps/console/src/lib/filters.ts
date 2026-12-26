@@ -75,8 +75,15 @@ type DaysWord = ReturnType<typeof daysWord>
 const DAYS_WORDS = WINDOW_DAYS.map(daysWord)
 const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
 
+/** The Subscriptions page's one address field: the account whose detail is open; empty: none. */
+export const subscriptionFilters = defineControls({
+  id: 'subscriptions',
+  scope: 'page',
+  fields: { account: field.string('') },
+})
+
 /**
- * The Factory page's filters: the lane the accounts show, the account whose detail is open, the machines' window
+ * The Factory page's filters: the machines' window
  * (`hours`), the targets' window (`days`) and the queue-over-time chart's series. The old Capacity and Targets
  * addresses redirect here with theirs.
  */
@@ -84,10 +91,6 @@ export const factoryFilters = defineControls({
   id: 'factory',
   scope: 'page',
   fields: {
-    /** the lane whose order the accounts show; leads start in `bulk` */
-    lane: field.string('bulk'),
-    /** the account whose detail is open; empty: none */
-    account: field.string(''),
     hours: field
       .enum(HOURS_WORDS, hoursWord(DEFAULT_THROUGHPUT_WINDOW), {
         aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),
