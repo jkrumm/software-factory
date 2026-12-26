@@ -312,6 +312,12 @@ describe('the library', () => {
     await step('two', 'two-a', true)
     await file('first', { days: 2, plans: ['app/one'], collection: 'collection_plans' })
     await file('second', { days: 1, plans: ['app/two'], collection: 'collection_plans' })
+    // a page of a shelf stays a document though its Issue is a row that reads a figure
+    await sql`UPDATE factory.plan_rows SET head = head || '{"measures": "a figure"}'::jsonb WHERE key = 'two-a'`
+    await sql`INSERT INTO factory.issues (id, repo, state, title, kind, origin, filed_at, updated_at, version, seat, size, checkpoint, attempt)
+      VALUES ('issue_3', 'app', 'queued', 't', 'feature', 'factory', ${NOW}, ${NOW}, 1, '"lead"', 'm', 'none', 1)`
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('app', 'two-a', 'issue_3', ${NOW})`
+    await sql`UPDATE factory.artifacts SET issue_id = 'issue_3' WHERE id = ${id('second')}`
 
     expect((await read()).current.map((group) => [group.plan, ids(group.documents)])).toEqual([
       ['app/two', ['second']],

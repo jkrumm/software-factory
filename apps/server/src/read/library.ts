@@ -292,7 +292,7 @@ export async function readLibrary(
 
   /** a lead's figure of a measure row: a line at its plan, not a document of the list */
   const isMeasurement = ({ page, pages }: Entry): boolean =>
-    !page.has_lead &&
+    page.collection_id === null &&
     page.issue_id !== null &&
     measured.has(page.issue_id) &&
     !pages.some((p) => asked(p) || p.owner_commented)
