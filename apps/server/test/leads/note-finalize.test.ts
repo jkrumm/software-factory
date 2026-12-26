@@ -339,17 +339,22 @@ describe('note_lead', () => {
   })
 
   /** The wake answers an error, yet the session came up in terminal `t9` and began a turn; the retry settles the note. */
-  async function settleTimedOutWake(issue: IssueId, effect: Parameters<typeof noteLead>[1], beforeRetry?: () => void) {
+  /** The wake answers a timeout and the session comes up in another terminal all the same. */
+  async function wakeTimesOutButComesUp(effect: Parameters<typeof noteLead>[1]) {
     w.terminals.reviveError = portError('timeout', 'hc timed out')
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
     const [before] = w.terminals.terminals.get('lead-1-1') ?? []
     if (!before) throw new Error('the lead had no terminal')
     w.terminals.terminals.set('lead-1-1', [{ ...before, address: 't9', tab: 'tab-9', space: 'space-9', live: true }])
+    w.terminals.reviveError = null
+  }
+
+  async function settleTimedOutWake(issue: IssueId, effect: Parameters<typeof noteLead>[1], beforeRetry?: () => void) {
+    await wakeTimesOutButComesUp(effect)
     await w.db.sql`
       INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
       VALUES ('lead-1-1:turn_started:9', 'lead-1-1', ${issue}, 1, 'turn_started',
         ${new Date(w.clock.now().getTime() + 1_000)}, ${w.clock.now()})`
-    w.terminals.reviveError = null
     beforeRetry?.()
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
   }
@@ -371,6 +376,26 @@ describe('note_lead', () => {
       dormant_at: null,
     })
     expect(w.terminals.typed).toHaveLength(0)
+  })
+
+  test('a timed-out wake retried before any turn stores the new terminal and types there', async () => {
+    const { issue, effect } = await wokenByTimer()
+    await wakeTimesOutButComesUp(effect)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(await leadRow(issue)).toMatchObject({ terminal: 't9', tab: 'tab-9', space: 'space-9', dormant_at: null })
+    expect(w.terminals.typed).toMatchObject([{ terminal: 't9' }])
+  })
+
+  test('so does a shell restart that timed out, which left no dormant mark', async () => {
+    const { issue, effect } = await wokenByTimer()
+    await w.db.sql`UPDATE factory.lead_attempts SET dormant_at = NULL`
+    const [before] = w.terminals.terminals.get('lead-1-1') ?? []
+    if (!before) throw new Error('the lead had no terminal')
+    w.terminals.terminals.set('lead-1-1', [{ ...before, live: true, agent: false }])
+    await wakeTimesOutButComesUp(effect)
+    w.terminals.terminals.set('lead-1-1', [{ ...before, address: 't9', tab: 'tab-9', space: 'space-9', live: true, agent: true }])
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(await leadRow(issue)).toMatchObject({ terminal: 't9', tab: 'tab-9', space: 'space-9' })
   })
 
   test('a moved lead whose wake is settled that way is on the new account: the next note ends no session', async () => {

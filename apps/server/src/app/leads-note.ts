@@ -2,7 +2,7 @@ import { holdsClaim, WAKE_RETRY_MS } from '../domains/capacity/claims.ts'
 import { movedNote, noteText } from '../domains/leads/note.ts'
 import { leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
-import type { Delivery } from '../domains/leads/ports.ts'
+import type { Delivery, LeadStore, TerminalInfo } from '../domains/leads/ports.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -41,6 +41,8 @@ type Look =
   | { done: false; turnAt: Date; terminal: string }
   | {
       done: false
+      /** the terminal on the row */
+      terminal: string
       delivery: Pick<Delivery, 'claimedAt' | 'sentAt' | 'text'>
       working: boolean
       /** the Issue waits on a Decision: a note planned before it and delivered now (any other wait has nothing to take) */
@@ -93,6 +95,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       }
       return ok({
         done: false,
+        terminal: row.terminal,
         delivery: existing,
         working,
         waiting,
@@ -111,6 +114,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
     const dormant = dormantOf(row, loaded.issue, view.claudeSession)
     return ok({
       done: false,
+      terminal: row.terminal,
       delivery: { claimedAt, sentAt: null, text },
       working,
       waiting,
@@ -123,7 +127,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   if (!looked.ok) return looked
   if (looked.value.done) return ok(undefined)
   if ('turnAt' in looked.value) return settleByTurn(deps, { issue, attempt, name, deliveryKey, ...looked.value })
-  const { delivery, working, waiting, asleepIn, dormant, resume, idleSince } = looked.value
+  const { delivery, terminal, working, waiting, asleepIn, dormant, resume, idleSince } = looked.value
 
   const found = await deps.terminals.find(name)
   if (!found.ok) return found
@@ -245,8 +249,14 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       ...(!dormant && movedTo ? { account: movedTo } : {}),
     })
   }
-  // Dormant but its process never ended (the quiesce failed): the lead runs, so the mark goes and the note is typed.
-  if (dormant) await clearDormant(deps, issue, attempt)
+  // The lead runs, so a dormant mark goes (its quiesce failed, or its wake answered an error), and a session that came up
+  // in a new terminal before any turn is stored where it runs.
+  if (dormant || live.address !== terminal) {
+    await deps.uow.run(async ({ leads }) => {
+      await recordLive(deps, leads, { issue, attempt, live, terminal })
+      return ok(undefined)
+    })
+  }
 
   const now = deps.clock.now().getTime()
   const force = now - delivery.claimedAt.getTime() >= deps.forceNoteAfterMs
@@ -275,9 +285,8 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
 
 /**
  * The delivery a turn proved. A resumed session's first turn is that proof too, after a wake that answered an error: the
- * lead runs again, in a terminal the row does not know yet, which is stored as the wake's success stores it. Its account
- * was stored before the start, and the seat may have moved since. The row's own terminal still live is a note typed:
- * nothing moved.
+ * lead runs again, maybe in a terminal the row does not know yet (`recordLive`). Its account was stored before the start,
+ * and the seat may have moved since.
  */
 async function settleByTurn(
   deps: LeadDeps,
@@ -287,17 +296,30 @@ async function settleByTurn(
   const found = await deps.terminals.find(input.name)
   if (!found.ok) return found
   const live = found.value.find((terminal) => terminal.live && terminal.agent)
-  const restarted = live && live.address !== input.terminal ? live : null
   return deps.uow.run(async ({ leads }) => {
     await leads.markTyped(deliveryKey, input.turnAt, false)
-    if (live) await leads.markAgentFound(issue, attempt, deps.clock.now())
-    await leads.markRevived(
-      issue,
-      attempt,
-      restarted ? { address: restarted.address, tab: restarted.tab, space: restarted.space } : undefined,
-    )
+    await recordLive(deps, leads, { issue, attempt, live, terminal: input.terminal })
     return ok(undefined)
   })
+}
+
+/**
+ * The row of a lead found running: no dormant mark, and a session that runs in another terminal than the row's is stored
+ * as the wake's success stores it. The row's own terminal still live moved nothing.
+ */
+async function recordLive(
+  deps: LeadDeps,
+  leads: LeadStore,
+  input: { issue: IssueId; attempt: number; live: TerminalInfo | undefined; terminal: string },
+): Promise<void> {
+  const { issue, attempt, live } = input
+  const restarted = live && live.address !== input.terminal ? live : null
+  if (live) await leads.markAgentFound(issue, attempt, deps.clock.now())
+  await leads.markRevived(
+    issue,
+    attempt,
+    restarted ? { address: restarted.address, tab: restarted.tab, space: restarted.space } : undefined,
+  )
 }
 
 /**
@@ -339,12 +361,6 @@ const dormantOf = (row: AttemptRow, issue: Issue, session: string | null): Dorma
 const markSent = (deps: LeadDeps, key: string, at: Date | null) =>
   deps.uow.run(async ({ leads }) => {
     await leads.markSent(key, at)
-    return ok(undefined)
-  })
-
-const clearDormant = (deps: LeadDeps, issue: IssueId, attempt: number) =>
-  deps.uow.run(async ({ leads }) => {
-    await leads.markRevived(issue, attempt)
     return ok(undefined)
   })
 
