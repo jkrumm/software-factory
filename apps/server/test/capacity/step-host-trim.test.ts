@@ -479,9 +479,9 @@ describe('the trim of a host with volumes', () => {
     'echo "$@" >> "$HOME/docker.log"',
     'case "$1 $2" in',
     '  "ps -q") cat "$HOME/running" 2>/dev/null ;;',
-    '  "ps -aq") grep -qx "${4#volume=}" "$HOME/mounted" 2>/dev/null && echo held ;;',
-    '  "volume ls") want="${5#label=factory.copy}"; want="${want#=}"',
-    '    for v in "$HOME"/volumes/*; do [ -f "$v" ] || continue; [ -z "$want" ] || [ "$(cat "$v")" = "$want" ] || continue; echo "${v##*/}"; done ;;',
+    `  "ps -aq") grep -qx "\${4#volume=}" "$HOME/mounted" 2>/dev/null && echo held ;;`,
+    `  "volume ls") want="\${5#label=factory.copy}"; want="\${want#=}"`,
+    `    for v in "$HOME"/volumes/*; do [ -f "$v" ] || continue; [ -z "$want" ] || [ "$(cat "$v")" = "$want" ] || continue; echo "\${v##*/}"; done ;;`,
     '  "volume inspect") cat "$HOME/volumes/$5" ;;',
     '  "volume rm") ! grep -qx "$3" "$HOME/mounted" 2>/dev/null && rm "$HOME/volumes/$3" ;;',
     '  "system df") for v in "$HOME"/volumes/*; do [ -f "$v" ] && echo "$(cat "$v") 1.5GB"; done ;;',
@@ -540,7 +540,13 @@ describe('the trim of a host with volumes', () => {
     const younger = copy('basalt-ui', 4, 0.3)
     const only = copy('argo', 1, 0.95)
     const result = trimmed()
-    expect([newest, oldest, older, younger, only].map((dir) => existsSync(dir))).toEqual([true, false, false, true, true])
+    expect([newest, oldest, older, younger, only].map((dir) => existsSync(dir))).toEqual([
+      true,
+      false,
+      false,
+      true,
+      true,
+    ])
     expect(result.out).toContain('trim: removed 2 copies for the disk line, the disk is at 70 percent')
   })
 

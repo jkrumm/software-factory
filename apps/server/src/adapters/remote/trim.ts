@@ -210,7 +210,7 @@ function pressureLines(input: { root: string; diskPct: number }): string[] {
     `  ${dfLine(true)}`,
     '  [ -n "$used" ] || echo "trim: the docker disk\'s use was not readable, no further copy removed"',
     'done',
-    '[ "$pressed" -eq 0 ] || echo "trim: removed $pressed copies for the disk line, the disk is at ${used:-an unread} percent"',
+    `[ "$pressed" -eq 0 ] || echo "trim: removed $pressed copies for the disk line, the disk is at \${used:-an unread} percent"`,
   ]
 }
 
