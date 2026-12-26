@@ -14,6 +14,7 @@ facts:
   change: |-
     - The server makes one chat "Just talk", once, as soon as chats are on for any product. It has no product, stands first in the list, and cannot be ended, joined, moved or renamed; the pass that ends chats leaves it out.
     - Its address is /chats/talk as well as its number, so that a link of Iris or a shortcut on the phone needs no number.
+    - Its agent starts in the main checkout of the brain (his notes) and not in the factory's: a session takes the instructions of the folder it starts in, and those of the factory would make every talk one about the factory. FACTORY_THREAD_REPOS names both.
     - Its agent has a charter of its own, config/thread/talk.md, at most 60 lines: talk with him, in his language, as long or short as the talk is; think along, disagree, ask back. It does not steer toward a plan, does not count what is open and does not report. It may look up anything he asks about: the state of every product, his notes, the web. It files, plans or changes something only when he says so in that talk. How answers are stored, and what is his word and what is not, stays as in charter.md: one text for both, not two copies.
     - It writes the notes of the chat for itself, so that a fresh agent knows what they talked about: what he told, what he thinks about, what he wants to come back to. No five headings.
     - Under an answer, on hover or by a long press: "Make this its own chat". It splits the talk there, asks for the product with the picker of New chat, and leaves one line with a link.
@@ -27,5 +28,6 @@ facts:
   decided: |-
     - One such chat and not one per mood: he wants a place to go to, not a list. This plan's.
     - It has the same rights as every chat, so "do that" works without changing the place. This plan's.
+    - A Claude Code session like every chat, not Hermes: Hermes narrates, answers and routes in short, on API credits; this one thinks along on the subscription and shares store, page and rights with the other chats. Hermes stays behind Iris. This plan's.
   not: |-
     A coordinator over the other chats. Messages it writes on its own. A voice in the Console: he speaks through Iris.
