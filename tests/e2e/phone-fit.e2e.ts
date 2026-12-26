@@ -3,6 +3,7 @@ import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
 import type { SeededHistory } from './seed-history.ts'
+import type { SeededChat } from './seed-thread.ts'
 import { api } from './seed.ts'
 
 /**
@@ -136,6 +137,7 @@ const PATHS = [
   '/work?as=done',
   '/work?as=chain',
   '/library',
+  '/chats',
   '/reading',
   '/projects/argo',
   '/projects/argo/plan',
@@ -163,6 +165,13 @@ for (const viewport of VIEWPORTS) {
         expect(await overhang(page)).toEqual([])
       })
     }
+
+    test('a chat of a whole day stays inside the viewport', async ({ page }) => {
+      const { day } = JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
+      await page.goto(`/chats/${day}`)
+      await settle(page)
+      expect(await overhang(page)).toEqual([])
+    })
 
     test('every tab of an Issue page stays inside the viewport, with a long title', async ({ page }) => {
       const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory

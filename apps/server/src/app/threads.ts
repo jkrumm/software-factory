@@ -495,9 +495,11 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     const projects = stored.map((p) => ({ name: p.name, repo: p.repo, work: isWorkRepo(p.name, open) }))
     const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
     const reposBySlug = new Map<string, Set<string>>()
+    const names = new Map<string, string>()
     for (const { name } of projects) {
       const product = products.productOf(name)
       const slug = productSlug(product)
+      names.set(slug, product)
       reposBySlug.set(slug, new Set([...(reposBySlug.get(slug) ?? []), ...products.reposOf(product)]))
     }
     const offWhy = (slug: string): string | null => {
@@ -511,7 +513,13 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       const slug = productSlug(products.productOf(project?.name ?? repo))
       return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork: offWhy(slug) !== null }
     }
-    return { reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])], offWhy, rightsRepo }
+    const nameOf = (slug: string): string => names.get(slug) ?? slug
+    return {
+      reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])],
+      nameOf,
+      offWhy,
+      rightsRepo,
+    }
   }
 
   const post =
@@ -952,6 +960,16 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
           reposOf,
         }),
       )
+    },
+
+    /** the products a chat may be started for now, in the order `FACTORY_THREADS` names them */
+    products: async (): Promise<Result<{ product: string; name: string }[], PortError>> => {
+      if (listed.length === 0) return ok([])
+      const file = await productsFile()
+      return uow.run(async ({ planning }) => {
+        const { offWhy, nameOf } = await productsNow(planning, file)
+        return ok(listed.filter((slug) => offWhy(slug) === null).map((slug) => ({ product: slug, name: nameOf(slug) })))
+      })
     },
 
     /** every chat that is on, the open ones first; no probe is on a list */

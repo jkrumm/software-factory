@@ -1,0 +1,212 @@
+import type { Page, Route } from '@playwright/test'
+import { SQL } from 'bun'
+import { expect, test } from './fixtures.ts'
+import { addMessage, makeChat, type SeededChat } from './seed-thread.ts'
+
+/**
+ * The chat pages against the real server: what is written here is read back from the table, and the agent is played by
+ * writing its times and answer into the same table.
+ */
+
+// a service worker's fetches pass `page.route` by
+test.use({ serviceWorkers: 'block' })
+
+const database = () => new SQL(process.env.E2E_DATABASE_URL ?? '')
+const seeded = () => JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
+
+interface Row {
+  n: number
+  thread: number
+  author: string
+}
+
+async function withSql<T>(work: (sql: SQL) => Promise<T>): Promise<T> {
+  const sql = database()
+  try {
+    return await work(sql)
+  } finally {
+    await sql.end()
+  }
+}
+
+const rowsOf = (text: string): Promise<Row[]> =>
+  withSql(async (sql) => sql`SELECT n::int, thread, author FROM factory.thread_messages WHERE text = ${text}`)
+
+const chatOf = (title: string) => withSql((sql) => makeChat(sql, title, new Date()))
+
+const box = (page: Page) => page.getByRole('textbox', { name: 'Message' })
+const newBox = (page: Page) => page.getByRole('textbox', { name: 'New chat' })
+const said = (page: Page, text: string) => page.getByTestId('talk-message').filter({ hasText: text }).last()
+
+async function write(page: Page, text: string): Promise<void> {
+  await box(page).fill(text)
+  await box(page).press('Enter')
+}
+
+/** The agent takes and answers, as its take and its closing text would store it. */
+const answer = (row: Row, text: string) =>
+  withSql(async (sql) => {
+    await addMessage(sql, row.thread, {
+      id: `thread:answer:${row.n}`,
+      kind: 'answer',
+      author: 'thread',
+      text,
+      at: new Date(),
+      to: row.n,
+    })
+    await sql`UPDATE factory.thread_messages SET answered_at = now() WHERE n = ${row.n}`
+  })
+
+test('a new chat is received, read and answered under the message', async ({ page }) => {
+  await page.goto('/chats?for=argo')
+  await newBox(page).fill('Is the filter bar live?')
+  await newBox(page).press('Enter')
+  await expect(page).toHaveURL(/\/chats\/\d+$/)
+  await expect(said(page, 'Is the filter bar live?')).toContainText('Received')
+  const [row] = await rowsOf('Is the filter bar live?')
+  if (!row) throw new Error('not stored')
+  expect(row.author).toBe('owner')
+  await expect(page.getByTestId('talk-line')).toHaveText('Starting an agent')
+
+  await withSql(async (sql) => sql`UPDATE factory.thread_messages SET taken_at = now() WHERE n = ${row.n}`)
+  await expect(said(page, 'Is the filter bar live?')).toContainText('Reading since')
+  await withSql(async (sql) => {
+    await sql`
+      INSERT INTO factory.thread_sessions (thread, key, started_at, last_hook, last_hook_at)
+      VALUES (${row.thread}, ${`thread-${row.thread}`}, now(), 'turn_started', now())`
+  })
+  await expect(page.getByTestId('talk-line')).toContainText('Working for')
+
+  await answer(row, 'Yes, since this morning.')
+  await expect(said(page, 'Is the filter bar live?')).toContainText('Answered')
+  await expect(said(page, 'Is the filter bar live?')).toContainText('Yes, since this morning.')
+  await expect(page.getByTestId('talk-line')).not.toContainText('Working for')
+})
+
+test('a send whose answer is lost and a server gone for 10 seconds store one message', async ({ page }) => {
+  const thread = await chatOf('Outage')
+  let gone: number | undefined
+  const post = async (route: Route) => {
+    if (gone === undefined) {
+      // the server takes it, the page never hears: then nothing reaches it for 10 seconds
+      gone = Date.now() + 10_000
+      await route.fetch()
+      await route.abort('connectionreset')
+      return
+    }
+    if (Date.now() < gone) await route.abort('connectionrefused')
+    else await route.continue()
+  }
+  await page.goto(`/chats/${thread}`)
+  await page.route(`**/v1/threads/${thread}/messages`, post)
+  await page.route(`**/v1/threads/${thread}`, async (route) => {
+    if (gone !== undefined && Date.now() < gone) await route.abort('connectionrefused')
+    else await route.continue()
+  })
+  await write(page, 'Ship the dark mode today.')
+  await expect(page.getByTestId('talk-pending')).toContainText('Sending')
+  await expect(page.getByTestId('talk-line')).toContainText('What you write is kept and sent')
+  await expect(page.getByTestId('talk-pending')).toHaveCount(0, { timeout: 30_000 })
+  await expect(said(page, 'Ship the dark mode today.')).toContainText('Received')
+  expect(await rowsOf('Ship the dark mode today.')).toHaveLength(1)
+})
+
+test('a half-written text stays with its chat while he opens another', async ({ page }) => {
+  const one = await chatOf('Draft one')
+  await chatOf('Draft two')
+  await page.goto(`/chats/${one}`)
+  await box(page).pressSequentially('Half a thought')
+  await page
+    .getByRole('link', { name: 'Chats' })
+    .first()
+    .click()
+    .catch(() => page.goto('/chats'))
+  await page
+    .getByTestId('chat-list')
+    .getByRole('link', { name: /Draft two/ })
+    .click()
+  await expect(box(page)).toHaveValue('')
+  await page.goto(`/chats/${one}`)
+  await expect(box(page)).toHaveValue('Half a thought')
+})
+
+test('9,000 characters arrive whole', async ({ page }) => {
+  const thread = await chatOf('Long')
+  const long = `Long report. ${'word '.repeat(1797)}end`
+  expect(long.length).toBeGreaterThan(9_000)
+  await page.goto(`/chats/${thread}`)
+  await write(page, long)
+  await expect(page.getByTestId('talk-pending')).toHaveCount(0)
+  expect(await rowsOf(long)).toHaveLength(1)
+})
+
+test('a cold link opens a chat that has ended, and a text held for a reason says so', async ({ page }) => {
+  await page.goto(`/chats/${seeded().ended}`)
+  await expect(said(page, 'Is the old import screen still there?')).toBeVisible()
+  await expect(page.getByText('This chat ended.')).toBeVisible()
+  const thread = await chatOf('Held')
+  await page.goto(`/chats/${thread}`)
+  await write(page, 'Are you there?')
+  await expect(said(page, 'Are you there?')).toContainText('Received')
+  // the world's runner writes its own reason as it tries: the stuck one is written again until the page shows it
+  const held = said(page, 'Are you there?').getByTestId('talk-held')
+  await expect
+    .poll(async () => {
+      await withSql(
+        async (sql) => sql`UPDATE factory.thread_messages SET held_why = 'stuck: no login' WHERE thread = ${thread}`,
+      )
+      return (await held.allInnerTexts()).join()
+    })
+    .toBe('Stuck: no login')
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
+test('older messages load on scrolling up and the line he reads stays', async ({ page }) => {
+  const thread = await withSql(async (sql) => {
+    const made = await makeChat(sql, 'Five hundred', new Date(Date.now() - 600 * 60_000))
+    await sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      SELECT 'many-' || i, ${made}, 'thread', 'news', 'Line number ' || i, now() - (600 - i) * interval '1 minute'
+      FROM generate_series(1, 500) AS i`
+    return made
+  })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(`**/v1/threads/${thread}?before=*`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`/chats/${thread}`)
+  const scroller = page.getByRole('region', { name: 'Conversation' })
+  await expect(page.getByText('Line number 500', { exact: true })).toBeVisible()
+  const top = page.getByText('Line number 451', { exact: true })
+  // up to the top of what is held: the page before it is asked for, and held back here
+  await expect
+    .poll(async () => {
+      await scroller.evaluate((node) => node.scrollBy(0, -2000))
+      return (await top.count()) > 0 && (await scroller.evaluate((node) => node.scrollTop)) === 0
+    })
+    .toBe(true)
+  await expect(top).toBeInViewport()
+  const first = page.getByText('Line number 452', { exact: true })
+  const before = (await first.boundingBox())?.y
+  release()
+  await expect(page.getByText('Line number 450', { exact: true })).toBeAttached()
+  await expect.poll(async () => (await first.boundingBox())?.y).toBeCloseTo(before ?? 0, 0)
+})
+
+test.describe('on the mini itself', () => {
+  test.use({ extraHTTPHeaders: {} })
+
+  test('the page reads and a send is refused in words', async ({ page }) => {
+    await page.goto(`/chats/${seeded().day}`)
+    await expect(said(page, 'Where does the queue stand?')).toBeAttached()
+    await write(page, 'From the mini.')
+    await expect(page.getByTestId('talk-pending')).toContainText(
+      'Write from another device: on the mini the factory cannot tell you from a program.',
+    )
+    expect(await rowsOf('From the mini.')).toHaveLength(0)
+  })
+})

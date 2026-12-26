@@ -181,7 +181,11 @@ function railOf(listed: readonly Listed[]): ReadonlySet<number> {
 }
 
 /** The list of the chats given; an ended one with nothing new is in it only when it ended in the last `ended` days. */
-export function chatsOf(input: { now: Date; chats: readonly ChatFacts[]; ended?: number | undefined }): ThreadsView {
+export function chatsOf(input: {
+  now: Date
+  chats: readonly ChatFacts[]
+  ended?: number | undefined
+}): Omit<ThreadsView, 'on'> {
   const { now, ended } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats
