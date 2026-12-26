@@ -14,10 +14,12 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { helperEnv, runHelper } from '../../src/adapters/intake/process.ts'
 import { runProcess } from '../../src/adapters/process.ts'
 import { createApp } from '../../src/api/app.ts'
+import { auth } from '../../src/api/auth.ts'
 import { requestTelemetry } from '../../src/api/telemetry.ts'
 import { createLoopRunner, createSaid, declareLoop, passLoop } from '../../src/app/loops/runner.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { leadToken } from '../../src/kernel/member-token.ts'
 import { PassStopped } from '../../src/kernel/pass-stop.ts'
 import { boundedRead } from '../../src/read/bounded.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -571,6 +573,22 @@ describe('the API', () => {
     expect(recording.spans).toHaveLength(1)
     return recording.spans[0]
   }
+
+  test("a lead's own token puts the lead on the span, the shared one none, and neither token is in it", async () => {
+    const tokens = { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' }
+    const own = leadToken(tokens.owner, 'lead-12-3')
+    const authed = new Elysia()
+      .use(requestTelemetry())
+      .use(auth(tokens))
+      .get('/capacity', () => 'ok')
+    for (const token of [own, tokens.agent]) {
+      await authed.handle(new Request('http://localhost/capacity', { headers: { authorization: `Bearer ${token}` } }))
+      await Bun.sleep(10)
+    }
+    expect(recording.spans.map((span) => span.attributes['factory.lead'])).toEqual(['lead-12-3', undefined])
+    expect(recording.spans.map((span) => span.attributes['factory.caller'])).toEqual(['agent', 'agent'])
+    expect(JSON.stringify(recording.spans.map((span) => span.attributes))).not.toContain(own.split('.')[1])
+  })
 
   test('a 200 is one server span named by method and route, its status unset and no log', async () => {
     expect((await call('/v1/ok')).status).toBe(200)

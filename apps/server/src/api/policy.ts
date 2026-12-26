@@ -8,7 +8,9 @@ import type { MemberName } from '../kernel/events.ts'
  * `FACTORY_SIGNAL_TOKEN` (Hermes' filing), `FACTORY_ORCHESTRATOR_TOKEN` (the owner's delegate agent), `FACTORY_HERMES_TOKEN` (Hermes with the owner's verbs) and `FACTORY_READ_TOKEN` are optional, and a caller whose token is not set does not exist. Every token is at least 16
  * characters and all are different (`settings.ts`). A member of a team (`MEMBER_NAMES`) has a token derived, not stored:
  * the hex of HMAC-SHA256 keyed by `FACTORY_TOKEN` over `member:<name>` (`kernel/member-token.ts`); it resolves to the
- * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A token is
+ * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A lead's own
+ * token, `<key>.<hex>` for its terminal key `lead-<issue>-<attempt>`, is derived the same way over `lead:<key>` and resolves
+ * to the caller `agent`: the same rows as `FACTORY_AGENT_TOKEN`, with the lead named on the request's span. A token is
  * compared in constant time. The agent behind a product's conversation is the caller `thread`: its token is derived the same
  * way (`kernel/thread-token.ts`) from the number of a chat, and `threadOf` gives the number. It is on every
  * `GET` row a member is on bar `GET /v1/packet/:member`, with a member's view, and on the take, say, landed, notes and name
