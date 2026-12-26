@@ -39,6 +39,10 @@ const when = (iso: string, now: Date): string =>
     ? resetWords(iso, now, 'long', true)
     : resetWords(iso, now, 'long', true).replace(' ', ` ${day(iso)} `)
 
+/** A week that is only forecast to fill says from when, so the word never denies the figure beside it. */
+const fullWords = (used: number, from: string | null, now: Date): string =>
+  used >= FULL || from === null ? 'Full and others have room' : `Full from ${when(from, now)}, others have room`
+
 /** The weekly window of an account: percent used, reset and when the sample was taken. */
 function weekly(account: AccountRow, at: string): { used: number | null; reset: string | null; read: string | null } {
   const limit = limitsOf(account).find((l) => l.key === 'weekly_all')
@@ -82,7 +86,7 @@ function rowOf(view: AccountsView, account: AccountRow, now: Date): Subscription
       ...base,
       ahead: ahead ? 100 : null,
       word: short ? 'short' : 'full',
-      words: short ? 'Short' : 'Full and others have room',
+      words: short ? 'Short' : fullWords(week.used, ahead?.full_at ?? null, now),
     }
   }
   if (account.mode.kind === 'paused') return { ...base, word: 'paused', words: modeLabel(account.mode) }
