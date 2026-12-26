@@ -234,8 +234,8 @@ describe('artifact search', () => {
     }
   })
 
-  test('over HTTP the owner and an agent search, and the read token gets 403', async () => {
-    const id: ArtifactId = await report('Served', 'a searchable sentence')
+  test('over HTTP the owner and an agent search, a comma too, and the read token gets 403', async () => {
+    const id: ArtifactId = await report('Served', 'a searchable, readable sentence')
     await fill()
     const TOKENS = {
       owner: 'owner-token-0123456789',
@@ -256,6 +256,13 @@ describe('artifact search', () => {
           headers: { authorization: `Bearer ${token}` },
         }),
       )
+    const comma = await app.handle(
+      new Request(`http://localhost/v1/artifacts/search?q=${encodeURIComponent('searchable, readable sentence')}`, {
+        headers: { authorization: `Bearer ${TOKENS.owner}` },
+      }),
+    )
+    expect(comma.status).toBe(200)
+    expect(ArtifactSearch.parse(await comma.json()).results.map((hit) => hit.id)).toEqual([id])
     for (const token of [TOKENS.owner, TOKENS.agent]) {
       const answer = await get(token)
       expect(answer.status).toBe(200)
