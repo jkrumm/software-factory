@@ -1,6 +1,8 @@
 title: "A full repo names its limit and who set it"
 kind: chore
 prio: 0
+issue: 11322
+outcome: done
 facts:
   why: |-
     22 Issues waited for Shutterflow's limit of two while the mini was half idle, and no screen said that a setting of the owner held them. The list says "Repo claim", the message "no claim free in the repo: the repo runs 2 of 2 leads". Neither says where the 2 comes from. The language file already calls it a place, "claim in code".
