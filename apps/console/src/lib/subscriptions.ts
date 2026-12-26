@@ -37,7 +37,7 @@ const day = (iso: string): string => format.date(new Date(iso), 'day', { month: 
 const when = (iso: string, now: Date): string =>
   new Date(iso).getTime() - now.getTime() < 6 * 24 * HOUR
     ? resetWords(iso, now, 'long', true)
-    : `${resetWords(iso, now, 'long', true).replace(' ', ` ${day(iso)} `)}`
+    : resetWords(iso, now, 'long', true).replace(' ', ` ${day(iso)} `)
 
 /** The weekly window of an account: percent used, reset and when the sample was taken. */
 function weekly(account: AccountRow, at: string): { used: number | null; reset: string | null; read: string | null } {
