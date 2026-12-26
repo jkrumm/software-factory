@@ -5,6 +5,8 @@ seat: { tier: opus, effort: medium, why: "Seat: opus because about 90,000 events
 after:
   - sg-hook-trial
   - sg-hook-live
+issue: 11503
+outcome: done
 facts:
   why: |-
     In one real session of 25 December the terminal showed a spinner for 10 of 16 minutes and a flood of 30 edits in one second; the agent's own three sentences told the story. Claude Code hands out each sentence and each act. The trial sg-hook-trial says by which way.

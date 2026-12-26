@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { defaultLiveDir } from '@software-factory/contract/spool'
 import * as z from 'zod'
 import { DEFAULT_PROGRAM, type LeadProgram } from '../../domains/leads/ports.ts'
+import { STAMP_EVENT } from '../../domains/leads/story.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { errorAttrs, reportLine } from '../../kernel/telemetry.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
@@ -51,9 +52,13 @@ const NAME_ONLY_SKILLS = [
   'upgrade-deps',
 ]
 
-/** The hook events that carry what a lead says and does (`domains/leads/live.ts` reads them). */
+/**
+ * The hook events that carry what a lead or a chat's agent says and does (`domains/leads/live.ts` and `story.ts` read them).
+ * `PreToolUse` says what runs now: a call of ten minutes is told by nothing else before it ends.
+ */
 const LIVE_EVENTS = [
   'MessageDisplay',
+  'PreToolUse',
   'PostToolUse',
   'PostToolUseFailure',
   'PostCompact',
@@ -64,40 +69,44 @@ const LIVE_EVENTS = [
 const shellQuoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
 /**
- * A hook command that appends its input and a newline to the session's live file: shell built-ins, `cat` and `rm` only, no
- * `factory` and no `bun`. It prints nothing and exits 0.
+ * A hook command that appends its input and a newline to the session's live file: shell built-ins, `cat`, `date` and `rm`
+ * only, no `factory` and no `bun`. It prints nothing and exits 0.
  */
 const liveCommand = (dir: string, append: string): string =>
   `[ -n "$FACTORY_SESSION" ] && { f=${shellQuoted(dir)}/"$FACTORY_SESSION".jsonl; ${append}; } 2>/dev/null; exit 0`
 
-/** Claude Code waits for `MessageDisplay` whatever `async` says, one call at a time: a plain append. */
+/** Claude Code waits for `MessageDisplay` whatever `async` says, one call at a time: a plain append, and no time of its own. */
 const APPEND = `printf '%s\\n' "$(cat)" >>"$f"`
 
 /**
  * Parallel tool calls append at once, and an input of some kilobytes leaves a shell in several writes that run into each
  * other's. So it is staged in a file of this process and appended by one `cat` of it, in one write up to `cat`'s block
  * (measured on macOS: whole at 200 KB, some broken at 1 MB, as a screenshot's answer can be). The reader skips and counts
- * such a line. Nobody waits for it.
+ * such a line. Nobody waits for it. No hook input says when it was, so a line with the time follows each in the same write.
  */
-const STAGED_APPEND = 't="$f.$$"; { cat; echo; } >"$t" && cat "$t" >>"$f"; rm -f "$t"'
+const STAGED_APPEND = `t="$f.$$"; { cat; echo; date +'{"hook_event_name":"${STAMP_EVENT}","at":%s}'; } >"$t" && cat "$t" >>"$f"; rm -f "$t"`
+
+/** The hooks that keep a session's live file. */
+const liveHooks = (liveDir: string) => {
+  const live = (append: string) => [
+    { hooks: [{ type: 'command', command: liveCommand(liveDir, append), async: true, timeout: 1 }] },
+  ]
+  return Object.fromEntries(
+    LIVE_EVENTS.map((event) => [event, live(event === 'MessageDisplay' ? APPEND : STAGED_APPEND)]),
+  )
+}
 
 /**
  * A lead's `--settings`: a layer over the user's own settings, for this session only. It talks to no one, so it carries
  * neither the owner's memory index nor the output style written for his chats. Its hooks add to the user's own.
  */
-const leadSettings = (liveDir: string): string => {
-  const live = (append: string) => [
-    { hooks: [{ type: 'command', command: liveCommand(liveDir, append), async: true, timeout: 1 }] },
-  ]
-  return JSON.stringify({
+const leadSettings = (liveDir: string): string =>
+  JSON.stringify({
     autoMemoryEnabled: false,
     outputStyle: 'default',
     skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
-    hooks: Object.fromEntries(
-      LIVE_EVENTS.map((event) => [event, live(event === 'MessageDisplay' ? APPEND : STAGED_APPEND)]),
-    ),
+    hooks: liveHooks(liveDir),
   })
-}
 
 /** The live files' directory, the owner's alone. A lead starts without it: only what it says is then lost. */
 async function makeLiveDir(dir: string): Promise<void> {
@@ -110,16 +119,23 @@ async function makeLiveDir(dir: string): Promise<void> {
 }
 
 /** A team member's or a chat agent's own arguments: its charter, the tools it is refused, its settings. */
-const memberArgs = (member: {
-  charter: string
-  disallowedTools: readonly string[]
-  settings?: Readonly<Record<string, unknown>>
-}): string[] => [
-  '--append-system-prompt-file',
-  member.charter,
-  ...(member.disallowedTools.length > 0 ? ['--disallowedTools', ...member.disallowedTools] : []),
-  ...(member.settings ? ['--settings', JSON.stringify(member.settings)] : []),
-]
+const memberArgs = (
+  member: {
+    charter: string
+    disallowedTools: readonly string[]
+    settings?: Readonly<Record<string, unknown>>
+    live?: true
+  },
+  liveDir: string,
+): string[] => {
+  const settings = member.live ? { ...member.settings, hooks: liveHooks(liveDir) } : member.settings
+  return [
+    '--append-system-prompt-file',
+    member.charter,
+    ...(member.disallowedTools.length > 0 ? ['--disallowedTools', ...member.disallowedTools] : []),
+    ...(settings ? ['--settings', JSON.stringify(settings)] : []),
+  ]
+}
 
 const expand = (dir: string, home: string): string => dir.replace(/^~(?=\/|$)/, home)
 
@@ -156,7 +172,12 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     effort: string
     prompt: string
     session?: string
-    member?: { charter: string; disallowedTools: readonly string[]; settings?: Readonly<Record<string, unknown>> }
+    member?: {
+      charter: string
+      disallowedTools: readonly string[]
+      settings?: Readonly<Record<string, unknown>>
+      live?: true
+    }
   }): string[] => [
     bin,
     '--dangerously-skip-permissions',
@@ -165,7 +186,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     '--effort',
     input.effort,
     '--strict-mcp-config',
-    ...(input.member ? memberArgs(input.member) : ['--settings', settings]),
+    ...(input.member ? memberArgs(input.member, liveDir) : ['--settings', settings]),
     ...(input.session ? ['--resume', input.session] : []),
     // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
     ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),

@@ -31,6 +31,7 @@ import type { IssueWriteError } from './issues.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import type { LeadGuard } from './lead-guard.ts'
 import type { LeadRevivals } from './lead-revivals.ts'
+import type { SessionEvents } from './session-events.ts'
 import type { ThreadHooks } from './thread-hooks.ts'
 import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -67,6 +68,8 @@ export interface LeadDeps {
   transcripts: Transcripts
   /** the live files of the leads' hooks; unset, the tick removes none */
   live?: LiveFiles
+  /** the stories read from them; unset, none is kept */
+  stories?: SessionEvents
   /** a note that waited this long for the lead's turn to end is typed into its working turn */
   forceNoteAfterMs: number
   /** a terminal lost this soon after the lead started or last spoke is not yet called gone */

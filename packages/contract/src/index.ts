@@ -260,9 +260,12 @@ export {
   LeadVerbAnswer,
   MAX_DEFER_GATES,
   SESSION_STATES,
+  SessionStory,
   StopCheck,
   StopCheckBody,
   TickAnswer,
+  WORK_KINDS,
+  type WorkKind,
 } from './leads.ts'
 export { isStorable } from './storable.ts'
 export {

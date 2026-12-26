@@ -579,6 +579,7 @@ async function serve(booted: Booted): Promise<void> {
     clock: systemClock,
     ids: systemIds,
     threadUow: uow,
+    storiesUow: uow,
     threadDesk: conversations.desk,
     settings: leadSettings,
     version: settings.version,
@@ -951,6 +952,7 @@ async function serve(booted: Booted): Promise<void> {
     openProjects: () => loadOpenProjects(sql),
     sessionFacts: (sessions) => readSessionFacts(sql, sessions),
     leads: leads.routes,
+    story: leads.story,
     loops: Object.assign(runner, { pushDesk }),
     read: readApi,
     roadmap: {
