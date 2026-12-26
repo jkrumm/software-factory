@@ -54,10 +54,18 @@ const first = <T>(members: readonly Item[], of: (item: Item) => T | null | undef
   return null
 }
 
+/**
+ * A row's words without the time `read needs` writes into them (UTC, to the minute): a matter carries its end as
+ * `endsAt`, and each screen says it in the owner's own zone.
+ */
+const untimed = (words: string): string =>
+  words.replace(/ \(due since [^)]*\)| (?:on|from|since) \d{4}-\d\d-\d\d \d\d:\d\d UTC/g, '')
+
 const endOf = (item: Item, now: Date): { at: string; what: string | null } | null => {
   // a comment ask keeps its date until he opens the document: once passed, nothing more is coming
   if (item.kind === 'comment' && item.defaultAt !== null && Date.parse(item.defaultAt) <= now.getTime()) return null
-  if (item.defaultAt !== null) return { at: item.defaultAt, what: item.doThis.ends }
+  if (item.defaultAt !== null)
+    return { at: item.defaultAt, what: item.doThis.ends === null ? null : untimed(item.doThis.ends) }
   const expires = item.closing?.expiresAt
   return expires ? { at: expires, what: 'The request expires and is closed.' } : null
 }
@@ -65,7 +73,7 @@ const endOf = (item: Item, now: Date): { at: string; what: string | null } | nul
 function ifLeft(item: Item): string | null {
   if (item.kind === 'errand') return item.card?.ifHeLeavesIt ?? null
   if (item.kind === 'gate') return item.summary
-  if (item.doThis.ends !== null) return item.doThis.ends
+  if (item.doThis.ends !== null) return untimed(item.doThis.ends)
   return item.kind === 'comment' ? null : 'Its Issue waits until you answer.'
 }
 

@@ -132,6 +132,24 @@ test('a matter has the product the products file gives its repo, as `read needs`
   expect(yours.matters[0]?.product).toBe('Agent stack')
 })
 
+test('a pending default stands in the row without its UTC time: `endsAt` carries it', async () => {
+  await errand('errand_1', 'Sign in', { expiresAt: at(20) })
+  const needs = await readNeeds(sql, NOW)
+  const [item] = needs.items
+  const decision = {
+    ...item!,
+    kind: 'decision' as const,
+    defaultAt: at(20).toISOString(),
+    doThis: { ...item!.doThis, ends: 'The factory takes "pino" on 2026-12-25 12:20 UTC if you have not answered.' },
+  }
+  const yours = await readYours(sql, { ...needs, items: [decision] }, undefined)
+  expect(yours.matters[0]).toMatchObject({
+    ifYouLeave: 'The factory takes "pino" if you have not answered.',
+    atEnd: 'The factory takes "pino" if you have not answered.',
+    endsAt: at(20).toISOString(),
+  })
+})
+
 test('a comment ask whose time passed is no coming end', async () => {
   await sql`INSERT INTO factory.artifacts (id, key, kind, format, author, repo, title, created_at, comments_by)
     VALUES ('artifact_2', 'key_a2', 'report', 'markdown', 'lead', 'app', 'Old', ${at(-6000)}, ${at(-4000)})`
