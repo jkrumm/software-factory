@@ -21,7 +21,7 @@ facts:
   acceptance: |-
     - `bun test apps/server/test/threads.test.ts apps/console/test/about.test.ts --bail`: six chips refused with the number; an unknown read is stored and printed without a command; take prints value, time and command; a value of a work repo never leaves for the read token.
     - `make e2e E2E_FILES="talk"`: a chip from a plan step lands in the box, a half-written text stays, a chip removed by keyboard, back to its place; a wish from the Overview with a picture, and its draft after a visit elsewhere.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with three chips in the box and in a message, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with three chips in the box and in a message, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     The chip carries the reading and its command, no picture: the agent can check it. This plan's.
   not: |-

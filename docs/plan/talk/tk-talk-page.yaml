@@ -27,7 +27,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="talk phone-fit"`: a new chat, received, reading, answered; the server gone for 10 seconds during Send stores one message; a half-written text stays with its chat when he opens another and comes back; 9,000 characters; a cold link to an ended chat opens it.
     - `bun test apps/server/test/threads.test.ts apps/server/test/console.test.ts --bail`: from a tailnet address the author is `owner`; with the mini's own address or none and no token 401; with the owner's token on the API `host`.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, over a seeded day of 30 messages, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, over a seeded day of 30 messages, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     "B1 yes but without FaceID of course" (the owner, 2026-12-25): no prompt before a message.
     The address is the chat's number: a title changes. This plan's.

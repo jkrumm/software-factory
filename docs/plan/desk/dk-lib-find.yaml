@@ -21,7 +21,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="palette library artifact"` passes: Enter on empty, a word of the body, a German word, a comment, a passage opened in a Markdown and in an HTML document, a slow answer that arrives late is dropped, the search away.
     - `bun test apps/console/test/palette.test.ts --bail` passes.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - One search for documents, Issues, projects and commands; chats join it in plan talk. This plan's.
   not: |-

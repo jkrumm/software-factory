@@ -1,0 +1,25 @@
+title: "One read tells how work comes in, where it stands and which standing agent acts on it"
+prio: 43
+seat: { role: lead, moveUp: true }
+needs: []
+facts:
+  why: |-
+    "Maybe it would also be nice for the factory to see the structure with the queue manager, the throughput manager, the steward, agents and so on, and how the issues are coming in there and flowing, that they are all live or so" (the owner, 2026-12-26). The parts are in five reads, and no read says where work came from in the last day.
+  what: |-
+    - GET /v1/at-work (stations), GET /v1/now (queued, shipped), GET /v1/team (members: state, last line, pause, wakes), the loops with their last run (apps/server/src/read/loops.ts, packages/contract/src/loops.ts), signals and who filed an Issue (apps/server/src/read/signals.ts, filing-agent.ts, filer-row.ts), regressions and fixes (read/fix-follow.ts), team/<member>.md (charters), config/team.json.
+    - New apps/server/src/read/flow-map.ts and apps/server/test/read-models/flow-map.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts. The old `GET /v1/flow` is another thing: look at it, take what fits, leave it.
+  change: |-
+    1. GET /v1/flow-map?window=24h|7d (`factory read flow-map`, SHARED, before `GET /v1/*`), kept 5 seconds.
+    2. `sources`: his chats and his own filings, plans, alerts and signals, upkeep loops, marks and comments, other agents: how many came in, how many of them became work, how many were settled or dropped without. They add up to all that came in; what fits none is `other`.
+    3. `stations`: queued (can start, cannot yet), then the stations of /v1/at-work in its order with count, longest and usual time; live; proving. `jam`: the station whose oldest is furthest past its usual time, or null.
+    4. `moves`: the last 50 steps from one station to the next with Issue, product and time, so a page can show movement without guessing.
+    5. `back`: what came back in the window: reds at landing, rollbacks, repairs filed.
+    6. `standing`: every standing agent and judging loop: name on screen, one sentence what it does (first line of its charter; for a loop from packages/contract/src/loops.ts), the station or source it acts on, awake, asleep, paused or off with the reason, its last line with time, when it runs next, acts in the window. A member added later appears by its charter alone, with no change here.
+    7. Work repos only in counts.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/flow-map.test.ts --bail` passes: the sources add up, an Issue filed by a chat, a plan, a loop and an alert each at its source; a paused member; a member with no shift yet; a jam and none; a work repo.
+    - After the deploy the ship note has the live answer in plain form and its time, median under 500 ms.
+  decided: |-
+    - Everything comes from the record by code; no model writes a sentence. This plan's.
+  not: |-
+    The page: ov-flow-room. Making the throughput session a member: its own plan.

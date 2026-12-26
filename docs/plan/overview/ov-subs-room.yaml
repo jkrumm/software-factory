@@ -25,7 +25,7 @@ facts:
     8. At 390: sentence, chart, rows.
   acceptance: |-
     - `bun test apps/console/test/accounts.test.ts --bail` and `make e2e E2E_FILES="subscriptions capacity-accounts phone-fit"` pass (new tests/e2e/subscriptions.e2e.ts): each word, all closed at once, no forecast, the rows add up to the pool.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - A full account is no fault while another has room. This plan's.
     - It waits for his word on the prototype like every page and it is the first page built after it, since usage counts in full from 4 January, 01:00 Berlin. It does not wait for the Overview. This plan's.

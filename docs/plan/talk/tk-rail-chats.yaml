@@ -21,11 +21,12 @@ facts:
     - Work and Factory stand folded under "Before" until their successors are two weeks old.
     - Each row is a real link (new tab, copied address). Arrows and Enter move in it, Esc goes one step out.
     - Phone: no rail. The bar has five places and no More (`mobileBar` of ov-bui-shell): Factory, Yours with its count, the microphone, Chats, Find. Chats is /chats with the same rows, 44 px high at least.
-    - The microphone hands over to Iris: look in the repo iris for an address or an intent that opens a recording and names a destination. There is one: a link with the chat he is in. There is none: the button opens New chat with the field focused, so the keyboard's dictation serves, and the lead writes one row for iris with `factory plan put`.
+    - The microphone hands over to Iris with `iris://record?to=factory&chat=<n>` (row tk-iris-talk). Until that is live, and on every device that is no iPhone, the middle place is New chat with the field focused, so the keyboard's dictation serves.
+    - Tablet (DESIGN.md "Tablet"): lying at 1280 the rail is icons and opens over the page; standing at 800 the bar of the phone serves.
     - The rows of one product are a part of their own, so the product's page can show them.
   acceptance: |-
     - `bun test apps/console/test/screens.test.ts apps/console/test/palette.test.ts --bail` and `make e2e E2E_FILES="shell keyboard talk phone-fit"`: 80 chats fit in one screen height at 1200; a chat at work, one with a question, one ended and unread; pinned; a row under the pointer stays while an answer arrives; reading clears the dot on a second open page; every old address still lands; the five places at 390, the handover with and without Iris, a cold link and Back.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with 80 seeded chats and with four, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with 80 seeded chats and with four, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     The rail is this plan's; card and Yours are filled by the plans overview and desk. This plan's.
   not: |-

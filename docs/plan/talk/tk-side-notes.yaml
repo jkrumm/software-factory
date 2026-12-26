@@ -24,7 +24,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="talk phone-fit"`: a changed line is in the next version; a change over a stale base shows both; the line of a fresh agent opens its text; Stop ends the rhythm; twelve empty looks are one line.
     - `bun test apps/server/test/console.test.ts apps/server/test/policy.test.ts --bail` with the new writes (notes, rhythm off).
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with notes of 8,000 characters and three changes of agent, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with notes of 8,000 characters and three changes of agent, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     The hand-over is shown and asks nothing of him. This plan's, after lens p07.
   not: |-

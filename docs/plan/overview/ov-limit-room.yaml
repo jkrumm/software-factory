@@ -17,7 +17,7 @@ facts:
     Beside the limit
     1. One line under the head of the Overview: "Its cure is built next" (Undo, Why) or "Its cure is being built since 15:10" or "Its cure went live at 14:20, the figure is read tomorrow" or "No repair is written yet; the throughput agent is on it". Undo takes the place back at once and says what goes first now; "Build it next" (build-next.tsx) then stands there. No amber: the factory handles it.
     The room
-    2. Route `/limit?at=<hour>`: the present limit, or that hour's. Head: the name, since when, the proof; for a corrected hour both words.
+    2. Route `/bottleneck?at=<hour>`, the name Bottleneck on the top edge: the present limit, or that hour's. Head: the name, since when, the proof; for a corrected hour both words.
     3. "Who uses it", one form per kind: processor and memory: the cores or GB by kind of work; merge line: a small track of three changes on it, today and with the cure; places: the rule, who set it, what waits for it, "3 places until 08:00"; CI: jobs against the 40; accounts: a link to Subscriptions; the rest: the parts as a list.
     4. "The rest is not the limit": each other kind with its figure of the same hour, so "is it the only one?" has an answer.
     5. "What held it back": hours by kind over the window, in the band's colours.
@@ -26,7 +26,7 @@ facts:
     8. At 390: head, who uses it, cure, tried.
   acceptance: |-
     - `make e2e E2E_FILES="overview limit phone-fit"` passes (new tests/e2e/limit.e2e.ts): each kind, an old hour, an unknown hour, a limit without a cure, the four sentences and Undo, the question answered both ways.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - The room answers with facts of the record; the words "why" come from the kind, no model. This plan's.
     - For the present limit there is no button to start the cure: it goes by itself. ONE design.

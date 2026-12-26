@@ -22,7 +22,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="talk"`: a landed plan of 12 steps is a card; its progress moves without a reload; Stop and Go on change the stored state once each; a second landing adds a line.
     - `bun test apps/server/test/policy.test.ts apps/server/test/threads.test.ts --bail`: the list of the Console's writes has these two more.
-    - Look: a shot round (basalt-design skill) at 1800x1200 and 390, dark and light, with a running, a stopped and a finished plan, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
+    - Look: a shot round (basalt-design skill) at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, with a running, a stopped and a finished plan, beside the drawing, read by the basalt-design-reviewer: no P1 open. The picture at 1800 goes with the ship (`issue ship --picture`) and so reaches him.
   decided: |-
     "autonomy maximum" (the owner, 2026-12-25): the plan runs, Stop stands there. This plan's reading.
   not: |-

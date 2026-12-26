@@ -3,24 +3,21 @@ kind: feature
 prio: 60
 seat: { role: lead, moveUp: true }
 needs:
-  - tk-thread-runner
-  - tk-thread-rights
+  - tk-chat-trial
   - tk-talk-page
 facts:
   why: |-
-    Tests with a fake terminal do not show whether a message comes back from the real one and how fast. Twelve questions show it; then he can use it, while notes, plans and the rest still land behind it.
+    tk-chat-trial shows that the chain answers. What he feels is the page over it: how long nothing happens after Send, and what stands there meanwhile.
   what: |-
-    New apps/cli/src/thread-doctor.ts (pattern: apps/cli/src/mark-doctor.ts) and apps/cli/test/thread-doctor.test.ts. Changed: apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, apps/server/src/api/policy.ts, packages/contract/src/threads.ts, packages/contract/src/verb-docs-lead.ts, docs/operations.md. On the mini: FACTORY_THREADS in ~/.config/factory/env, read at a start (`make deploy`).
+    `factory thread doctor` (tk-chat-trial), apps/console/src/routes/chats.$id.tsx and components/talk (tk-talk-page), docs/operations.md. On the mini: FACTORY_THREADS in ~/.config/factory/env, read at a start (`make deploy`).
   change: |-
-    - `POST /v1/threads/probe` {product, case} opens a chat of its own with a message of the author `probe`, its text from a fixed list in the server. Leads may call it. Probe chats are on no list and in no figure and are ended after the run.
-    - `factory thread doctor <product> [--case n | --all]` runs twelve cases: two cold starts, eight plain status questions, one during a turn, one after its terminal was ended. For each: load, seconds to taken and to answered, answers stored, tokens of the take. By hand only, never in make verify.
-    - Set `FACTORY_THREADS=argo`, run `--all` when the one-minute load is under 60, waiting three hours at most, else at the lowest seen. All answered once and in order: set `argo,factory` and ask the Factory one question. Only a lost or doubled answer keeps it off.
+    - `factory thread doctor --all` for Argo and the Factory once more against the version with the page; FACTORY_THREADS is `argo,factory`.
+    - From the page itself, on a device of the tailnet and not on the mini (a browser on the MacBook, or the shared Chrome with the tailnet's address): one new chat, one follow-up while it works, one after its agent was ended. What he sees in each second until the answer stands in the ship note.
     - docs/operations.md: on and off, what each state means, ending a session by hand, and the residual in one place: a full session that any device let onto the Console's door can order.
     - One Errand to him, two lines: the address, and what does not work yet (a plan in the chat, more products).
   acceptance: |-
-    - All twelve answered exactly once and in order, the table in the ship note with the median to the answer over the ten warm ones (target: under 60 seconds here, under 30 with the notes and the state of tk-chat-notes).
-    - The lead compares the eight status answers with `factory plan show` and names each as correct or wrong, with the cause.
-    - `bun test apps/cli/test/thread-doctor.test.ts` passes. With FACTORY_THREADS empty the page says that chats are off.
+    - Every message is answered once and in order; from Send to the first sign of life under 3 seconds, to the first words under 20 in a warm chat, or the ship names what holds it.
+    - With FACTORY_THREADS empty the page says that chats are off.
   decided: |-
     The Factory and Argo first, before notes and plans: he can use it days earlier. This plan's.
   not: |-

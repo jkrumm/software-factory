@@ -17,14 +17,14 @@ facts:
     1. Queued (can start, cannot yet), Building, Checking, Reviewing, Landing, Going live, Shipped 24 h; Proving apart at the end in small. One solid square per agent; stuck ones have an amber outline only where an act helps, else a darker grey. Over 24 in a station: the number and a bar. The station that is the present limit is outlined.
     2. Pointing at a square: title, product, since when. A click opens the change in the panel, Enter as a page; a click on the station opens the list filtered to it.
     3. Not known is a last narrow station, absent while empty. Head and belt count from one answer; where one part is old, both turn grey. At 390 the stations are lines with their number.
-    The list, route `/at-work`, behind "Now"
+    The list, route `/at-work`, behind Overview
     4. Columns: what is being built, product, station, how long at this station, how long in all, its usual time. Grouped by station in the belt's order; in a group the longest first. Stuck ones say so: "42 min, usually 6". The filters station and product stand in the address.
     5. Below, closed: "Aside" (waits for him, a timer, another change, with the reason) and "Proving" with its end date.
     6. A square and a row open through one function, `agentHref` in lib/rooms.ts: /agents/<id> once tk-side-agents is live, the panel of the change until then. "Write to it" stands on that page (tk-agent-write), not here.
     7. At 390: two lines a row, station and time on the second.
   acceptance: |-
     - `make e2e E2E_FILES="overview at-work peek keyboard phone-fit"` passes: 0, 9 and 60 agents, a jam at landing, a station not known, an old reading, arrows from square to square, order in a group, filter in the address, Back restores the scroll.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - The stations are fixed: one agent does the whole change, a drawing of handoffs would be a lie. A list, no board of cards: ONE design.
   not: |-

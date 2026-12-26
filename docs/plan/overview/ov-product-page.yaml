@@ -27,14 +27,14 @@ facts:
     3. "What its users have": the live change with its date and "406 changes stand behind it"; not known where the read says so.
     4. Its own clock: shipped, at work, queued on the hours of the Overview; the shipped changes a person can see below it, those with a picture first.
     5. "Moves": open plans with state and steps, the changes at work with their station, what can start with "Build it next".
-    6. Its way: its bar from Way to production, median filed to live, its largest lost time.
+    6. Its way: its bar from Delivery, median filed to live, its largest lost time.
     7. At the right its chats, the rows of tk-rail-chats: open ones first, then "9 ended" with their first line, and New chat with this product chosen; below them its documents from GET /v1/library?product= (dk-lib-read) in the rows of the Library: current by plan, at most eight, then "All 23". Nothing there, nothing drawn.
     8. "Stop all work here" and "Go on": the act of `queue set drain --paused` as a sentence into its chat, by `SayInChat` where tk-ask-owner is live, else the command to copy.
     9. A product with one quiet repo is one screen of facts, never an empty box.
     10. At 390: head, users, moves, chats, documents, clock.
   acceptance: |-
     - `make e2e E2E_FILES="products projects phone-fit"` passes (new tests/e2e/products.e2e.ts): three repos, one quiet repo, a paused one, old addresses, a name nobody knows.
-    - Pictures at 1800 by 1200 and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. The four go with the ship, so he sees them.
   decided: |-
     - By product, not by repo: his words are about products. This plan's.
     - A work repo has no page here; its old address shows Checks and Setup alone.

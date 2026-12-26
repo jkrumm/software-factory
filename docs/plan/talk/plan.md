@@ -15,10 +15,16 @@ decided:
     words: "ours usually wants waaayy more autonomy and less friciton and way more agentic enablement and autonomy maximum"
   - date: 2026-12-25
     words: "amazing UX for the new factory including plan chats and artifacts etc. inside it nicely wired [...] highly polished and very very readable [...] so I can ditch Herdr"
+  - date: 2026-12-26
+    words: "I just hope that it actually turns out feasible to build in this way, and it will be like this, basically"
+  - date: 2026-12-26
+    words: "really wondering about the chat implementation, how we really work with cloud code chats and bundle them and render them and interact with them and so on [...] I really, really hope that you can really greatly, deeply plan that."
+  - date: 2026-12-26
+    words: "maybe we should leave the voice transcription to native apps. And then just push it into there."
 chunks:
   The ground: [console, record, chat, hook, runner, lib]
   The agent: [thread]
-  Talking: [look, talk, rail, all, files, ask, new]
+  Talking: [look, talk, for, iris, rail, all, files, ask, new]
   Beside the talk: [side, send, result]
   Planning in it: [plan]
   Agents at work: [agent]
@@ -45,8 +51,8 @@ pointer and never the text. The session runs `factory thread take` (the receipt)
 stores it, one block a message. A message may be read twice and is answered once.
 
 **Order.** The rows without a look start at once. The rows that draw a page wait on one edge, tk-look-word: his word on the prototype,
-and silence builds nothing. The plans overview and desk hang their pages on the same edge, so he is asked once.
-First use is tk-talk-live, with ten rows before it and five one after the other: he talks to the Factory and Argo. Then plans that run
+which he gave on 26 December (gate_85). The plans overview and desk hang their pages on the same edge, so he is asked once.
+tk-chat-trial comes before the page: the first run of the whole chain against a real terminal, so the page is built on what really arrives. First use is tk-talk-live: he talks to the Factory and Argo. Then plans that run
 from the chat, the rail, every product (tk-all-on), and what stands beside the talk. The page of a building agent (tk-side-agents)
 needs no chat and comes early.
 

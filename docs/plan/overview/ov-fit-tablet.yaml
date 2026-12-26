@@ -1,0 +1,30 @@
+title: "Every page works on his tablet, lying and standing, by touch"
+prio: 33
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-products
+  - ov-page-card
+  - tk-side-plan
+  - tk-rail-chats
+  - dk-yours-page
+  - dk-lib-page
+facts:
+  why: |-
+    "I will also use it on a tablet, probably also in landscape mode a lot or vertical [...] Lenovo Tab M11" (the owner, 2026-12-26). Each page is tested at these sizes when it is built; nobody has gone through a whole day on them, with a keyboard on the screen and a thumb.
+  what: |-
+    - Lenovo Tab M11: 1920 by 1200, 11 inch, Android. Taken as 1280 by 800 and 800 by 1280 CSS pixels, less the browser's bars; measured by nobody yet.
+    - apps/console/src/components/shell.tsx, components/talk/*, tests/e2e/phone-fit.e2e.ts (390, 900 and 1800 today), apps/console/DESIGN.md "Tablet", basalt-ui AppShell (window classes at 840 and 1200), apps/console/vite.config.ts (the installed app).
+    - Drawing: scene 16 of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html.
+  change: |-
+    1. phone-fit gains 1280 by 800 and 800 by 1280 with touch: no overflow, no target under 44 px, nothing that only hover shows.
+    2. Go through the fifteen scenes of the drawing at both sizes on the seeded world and repair what does not hold: the rail as icons that opens over the page, talk and side panel beside each other lying, the panel as a sheet standing, the writing box above the screen keyboard, a drag over hours by finger.
+    3. Turning the tablet keeps page, scroll and draft.
+    4. The installed app: icon, name, its own window on Android, the iPhone and the Mac; links to the Console open in it where the system allows.
+    5. A gap of the library is a row there.
+  acceptance: |-
+    - `make e2e E2E_FILES="phone-fit talk overview yours"` passes at the new sizes, with a turn in the middle of a draft.
+    - Fifteen scenes at both sizes as pictures, read by the basalt-design-reviewer with no P1 open; they go with the ship.
+  decided: |-
+    - The middle of the bar is the microphone on the iPhone and New chat elsewhere: Iris runs on Apple devices only. This plan's.
+  not: |-
+    An app of our own for Android.

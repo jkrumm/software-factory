@@ -1,0 +1,27 @@
+title: "Iris records for a chat of the factory and puts the words there"
+kind: feature
+repo: iris
+prio: 40
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-talk-page
+facts:
+  why: |-
+    "maybe we should leave the voice transcription to native apps. And then just push it into there." (the owner, 2026-12-26). He speaks most of his longer wishes. Iris records and transcribes well, but no address starts a recording, and none says where the words go.
+  what: |-
+    In the repo iris: the scheme `iris` (CFBundleURLSchemes in apple/project.yml), `ConversationLink` in IrisCore (today `iris://memo/<id>[?focus=keyboard|voice]`), apple/Iris/IrisApp.swift (onOpenURL), apple/Iris/ConversationRouter.swift, apple/Iris/Intents/StartMemoIntent.swift, apple/IrisMac, the server's step after a transcript is done, docs/TDD.md "Deep link". On the factory's side: the write of a message and of a new chat (tk-talk-page, docs/operations.md "The Console listener").
+  change: |-
+    - `iris://record?to=factory&chat=12` (or `&product=argo` for a new chat, or neither) opens the app and records at once; on the iPhone and on the Mac.
+    - When the transcript is done its text goes to that chat as his message, with the memo's id as the message's id, so a retry never doubles it. It is not sent to Hermes as well. The memo says "Sent to the chat" and opens it.
+    - It goes the way a message from his own device goes, so the factory stores him as the author. Can the factory not tell that from the server of Iris on the mini, the app on the device sends it itself.
+    - The factory away: it is kept and sent later, and the memo says so.
+    - After the end Iris offers the way back to the chat.
+    - In the share sheet and as an action of a finished memo: "Send to a factory chat", with the open chats to choose from.
+  acceptance: |-
+    - The repo's tests with new cases: each form of the address, an unknown chat, the factory away and back, a retry, a memo without the parameter goes its old way.
+    - Live once on the simulator against the deployed factory with a chat of the author `probe` or a throwaway chat, removed after; the ship has the seconds from Stop to the message in the chat.
+  decided: |-
+    Iris carries the voice, the Console has no microphone of its own. His word of 25 and 26 December.
+    Raw words, no cleaning up by a model on the way: the agent reads them as they are. This plan's.
+  not: |-
+    Reading answers aloud. Android: there the keyboard's dictation serves.

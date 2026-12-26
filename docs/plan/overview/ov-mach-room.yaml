@@ -1,0 +1,31 @@
+title: "Machines: how loaded each one is now, what runs there and who waits for it"
+prio: 44
+seat: { role: lead, moveUp: true }
+needs:
+  - ov-page-top
+facts:
+  why: |-
+    "I'm not sure if we can just easily see the loads of the machines." (the owner, 2026-12-26). In the drawing the loads stood in two rooms, half in each. He looks at them when the factory is slow and when he wonders whether the VPS and the MacBook help.
+  what: |-
+    - Today's reads: GET /v1/machines (state, load against its ceiling, memory, steps running and waiting), GET /v1/machine-use?hours=, factory.host_samples, capacity_slots, github_budget, ci_runs.job_spans; apps/server/src/read/machines.ts, machine-use.ts, github-budget.ts. Issue 11422 made the 40 jobs at GitHub a setting.
+    - New apps/server/src/read/places.ts and apps/server/test/read-models/places.test.ts, apps/server/src/api/read-models.ts, apps/server/src/api/policy.ts, packages/contract/src/read-models.ts, packages/contract/src/verb-docs-lead.ts; new apps/console/src/routes/machines.tsx, new apps/console/src/components/overview/machines.tsx, lib/rooms.ts, lib/policy.ts, new tests/e2e/machines.e2e.ts. Today's sections: apps/console/src/components/factory/machines.tsx, components/capacity/machines.tsx.
+    - Drawing: room Machines of ~/.local/state/lenses-factory-next-2026-12/deep/design/two/index.html. It decides the look, this row the content.
+  change: |-
+    1. New read/places.ts, GET /v1/places?window=24h|7d (`factory read places`, SHARED, before `GET /v1/*`). Per place (the mini, the MacBook, the VPS, GitHub's Linux and Mac jobs, GitHub's reads): used and limit now, state with its reason, what runs there (step, product, since), who waits, used share per hour of the window, minutes at the limit. A machine that does not answer has `since`. A work repo only as a count.
+    2. Route `/machines`, the name Machines on the top edge.
+    3. Head: one sentence built in code from the read: "The mini is full, the VPS and the MacBook have room", with the reason why the waiting work cannot go there when the record has it.
+    4. One block per machine, the fullest first: load now against its limit as a large meter, memory, the last 24 hours as a chart on one clock for all, what runs now with product and since when, who waits. GitHub's jobs and reads the same in small.
+    5. A click on an hour carries the hour to the other rooms (`?at=`); a click on a machine opens it (ov-way-place).
+    6. It moves by itself: read again every 5 seconds while the page is on screen, not at all in a hidden tab.
+    7. The meters of the Overview (ov-page-top) take their figures from this read and lead here.
+    8. At 390: the sentence, then a line with a meter per place; the hours one tap below.
+  acceptance: |-
+    - `bun test apps/server/test/read-models/places.test.ts --bail` passes: a machine away, one over its ceiling, no reading, a work repo as a count.
+    - After the deploy the ship note has the live head, and the figures beside `factory read machines` of the same minute; median under 300 ms.
+    - `make e2e E2E_FILES="machines overview phone-fit"` passes: full, idle, one away, an old reading, the same figure in the Overview and here.
+    - Pictures at 1800 by 1200, at 1280 by 800 and 800 by 1280 by touch, and at 390 wide, dark and light, on the seeded world, read by the basalt-design-reviewer with no P1 open. They go with the ship, so he sees them.
+  decided: |-
+    - A room of its own, taken out of Delivery and Bottleneck: his word of 26 December. The cut is this plan's.
+    - No map of machines and no list of processes: a machine is its load, its work and its line. This plan's.
+  not: |-
+    One machine in depth and the switch of the MacBook: ov-way-place. Which hour was held back by what: ov-clock-band. New machines: plan lh.

@@ -28,7 +28,7 @@ facts:
   acceptance: |-
     - `bun test apps/server/test/loops/desk.test.ts apps/server/test/console.test.ts apps/server/test/policy.test.ts apps/server/test/checkpoints --bail --parallel=4` passes: a push of one, of an Errand without a command (refused by name), of a closed one, twice at once (one dialog); an Errand nobody waits for (no page), one that holds a plan, an end tonight, two returns in an hour, three commands waiting (one notice, no dialog), an incident's.
     - `make e2e E2E_FILES="yours"` passes: three matters, one ended by its check, one skipped, one done; a reload in the middle.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
     - The ship note gives the pages of the last seven days as they were and as the rule would have sent them.
   decided: |-
     - The command shown is the one that runs: the push takes the Errand's id, never a command from the page. This plan's.

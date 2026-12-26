@@ -24,7 +24,7 @@ facts:
   acceptance: |-
     - `make e2e E2E_FILES="artifact-review artifact-marks artifact-panes artifact-occurrence phone-fit"` passes: five marks at their heights, two on one line, one on a picture, an answer that arrives, a rewrite, 20 answered and one open, the card on the phone, a failed send with its words kept.
     - `bun test apps/console/test/review.test.ts apps/console/test/artifact.test.ts --bail` passes.
-    - A shot round at 1800x1200 and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
+    - A shot round at 1800x1200, 1280x800 and 800x1280 (by touch) and 390, dark and light, on real data, read by the basalt-design-reviewer: no P1 open on the page. The pictures are on the pull request and the ship carries one (`--picture`), so he sees it with the ship.
   decided: |-
     - A state is a word, never a colour alone; only "In the text" is green. This plan's.
   not: |-
