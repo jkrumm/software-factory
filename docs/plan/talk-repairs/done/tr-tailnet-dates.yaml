@@ -4,6 +4,9 @@ prio: 20
 repo: dotfiles
 after:
   - dotfiles:sw-dot-dead-make
+issue: 11738
+outcome: done
+closed: 2026-12-26T05:03:06.036Z
 facts:
   why: |-
     The network keys of the iPhone and the MacBook end on 1 February 2027, ten days before the owner leaves for three weeks. When the phone's key lapses, every way to reach him is gone. The health check, every five minutes, reads the mini's own key only.

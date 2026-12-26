@@ -5,6 +5,9 @@ repo: dotfiles
 seat: { role: lead, moveUp: true }
 after:
   - dotfiles:sw-dot-resume-identity
+issue: 11325
+outcome: done
+closed: 2026-12-26T05:57:47.295Z
 facts:
   why: |-
     When the terminal layer's holder dies, every program ends and the core puts a login shell in its place. A script of 617 lines (hc-resume) then types the resume line into it; ten conversations took 27 seconds after the reboot of 14 December. The core can do it itself if the program has told it how (OSC 7577): in a trial on 25 December three of three conversations were back in 7.4 seconds, none twice. Claude Code does not tell it.

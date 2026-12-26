@@ -3,6 +3,9 @@ kind: feature
 repo: basalt-ui
 prio: 38
 seat: { role: lead, moveUp: true }
+issue: 11859
+outcome: done
+closed: 2026-12-26T12:46:09.631Z
 facts:
   why: |-
     basalt-ui draws a diff only as a code block with coloured lines: no line numbers of old and new, no marked words, no folded context. Fifteen changed files are hard to read that way, and most so on a phone.

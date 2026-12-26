@@ -5,6 +5,9 @@ repo: home
 after:
   - home:sw-home-deploy
   - home:sw-home-alerts-again
+issue: 11662
+outcome: done
+closed: 2026-12-26T01:14:17.462Z
 facts:
   why: |-
     `make verify` fails when any accessory's battery is at 15 % or lower. Every change to this repo then meets the same battery: in four days it made five requests to the owner, raised by the leads of three Issues and one agent. A battery says nothing about the change.

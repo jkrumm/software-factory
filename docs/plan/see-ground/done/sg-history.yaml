@@ -5,6 +5,9 @@ prio: 20
 needs:
   - sg-limit-hour
   - sg-changes
+issue: 11565
+outcome: done
+closed: 2026-12-25T22:53:42.608Z
 facts:
   why: |-
     Both records start empty on the day they ship. The hours since 22 December and 48 changes since 3 December were read by hand on 25 December, with their sources. Without them the first page would be blank for a month.

@@ -2,7 +2,7 @@ title: "A release proves its tree once: its notes, its stamp commit and its full
 kind: chore
 repo: basalt-ui
 prio: 30
-seat: {tier: opus, effort: medium, why: "Seat: opus because a wrong rule here lets a red master read as green"}
+seat: { tier: opus, effort: medium, why: "Seat: opus because a wrong rule here lets a red master read as green" }
 after:
   - basalt-ui:sw-buib-check-scripts
   - basalt-ui:sw-buia-pack-once
@@ -17,6 +17,9 @@ paths:
   - "scripts/ci-plan.test.ts"
   - ".github/workflows/ci.yml"
   - "docs/validation.md"
+issue: 11638
+outcome: done
+closed: 2026-12-26T03:00:45.962Z
 facts:
   why: |-
     Since the fixes of 24 December a proven merge costs one short job. Of the 10 full push runs after 11:30 UTC that day, 8 came from the release flow:

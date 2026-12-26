@@ -7,6 +7,9 @@ after:
   - vps:sw-vps-blind-alerts
   - vps:sw-vps-check-gaps
   - dotfiles-private:sw-sec-vps-runner-net
+issue: 11614
+outcome: done
+closed: 2026-12-26T00:07:51.279Z
 facts:
   why: |-
     Test steps the mini sends to the VPS run under the same login as deploys. A mistake in a step should not be able to reach a service. The CI runners on the same machine already have a user and a rootless Docker of their own; steps get the same.

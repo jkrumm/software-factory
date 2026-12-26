@@ -3,6 +3,9 @@ kind: feature
 prio: 25
 repo: dotfiles
 seat: { role: lead, moveUp: true }
+issue: 11323
+outcome: done
+closed: 2026-12-26T09:54:13.066Z
 facts:
   why: |-
     The mini's 1Password service account may read and write every item of every vault the mini's list names, also vaults of machines that keep an account of their own. Lens n11 (24 December 2026) calls it the first thing to cut. Vault access of an account cannot be changed later, so the owner makes a new one, once, with his Touch ID. This row prepares that act.

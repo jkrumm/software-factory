@@ -3,6 +3,9 @@ kind: feature
 repo: basalt-ui
 prio: 63
 seat: { role: lead, moveUp: true }
+issue: 11860
+outcome: done
+closed: 2026-12-26T13:40:27.249Z
 facts:
   why: |-
     basalt-ui has the message, the Markdown and the box, but nothing that holds a conversation. VirtualList places rows by heights given to it and never measures them, so answers of unknown height make it drift.

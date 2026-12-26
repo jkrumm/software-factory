@@ -13,6 +13,9 @@ paths:
   - "Makefile"
   - "AGENTS.md"
   - "docs/development.md"
+issue: 11665
+outcome: done
+closed: 2026-12-26T02:04:57.651Z
 facts:
   why: |-
     1. The job ui runs for every change of lane app, which holds apps/api and deploy. About 12 % of pull request runs touch none of the room, its packages or the screen suites: about 45 job-minutes a day.

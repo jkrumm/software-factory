@@ -12,6 +12,9 @@ paths:
   - "scripts/ci-proven.test.ts"
   - ".github/workflows/ci.yml"
   - ".github/actions/setup/action.yml"
+issue: 11692
+outcome: done
+closed: 2026-12-26T06:42:24.378Z
 facts:
   why: |-
     node-cli and gate both build and pack the package and install it into scratch apps. node-cli was never the only red job in 583 red runs of 30 days; folding it saves about 40 s in each of some 119 runs a day and one of the 40 hosted places. The headless shell cache is keyed on bun.lock and saved per pull request: 87 of 90 entries, 10.8 GB, 21 of the pull requests' own never read. That can push out the WebKit packages, whose download takes ten minutes and more.

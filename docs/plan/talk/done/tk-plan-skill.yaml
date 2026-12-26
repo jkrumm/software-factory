@@ -6,6 +6,9 @@ seat: { role: lead }
 needs:
   - tk-thread-plans
   - sg-doc-session
+issue: 11728
+outcome: done
+closed: 2026-12-26T04:31:32.541Z
 facts:
   why: |-
     The skill starts a tab of its own, asks in the terminal and ends by recording his verdicts with his rights. In a chat there is no tab, he reads only the closing text, and those rights are refused.
