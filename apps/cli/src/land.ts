@@ -312,9 +312,17 @@ function createdBefore(run: HeadRun, asked: Date): boolean {
 const short = (sha: string) => sha.slice(0, 7)
 const lastLines = (text: string, n = 8) => text.trim().split('\n').slice(-n).join('\n')
 
-/** The end of a job's log: the lines up to its last error mark, else its last ones, without the timestamps. */
+/** Terminal escape sequences, read as text: a CSI (colours, cursor moves), an OSC (a title, a link, ended by BEL or ST), and any ESC left over. */
+const ESC = String.fromCharCode(27)
+const ESCAPE_SEQUENCE = new RegExp(
+  `${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}\\][^\\u0007${ESC}]*(?:\\u0007|${ESC}\\\\)|${ESC}`,
+  'g',
+)
+
+/** The end of a job's log: the lines up to its last error mark, else its last ones, without the timestamps and escape sequences. */
 function logTail(log: string): string {
   const lines = log
+    .replace(ESCAPE_SEQUENCE, '')
     .trimEnd()
     .split('\n')
     .map((line) => line.replace(/^.*?\d{4}-\d\d-\d\dT[\d:.]+Z /, ''))
@@ -2781,7 +2789,9 @@ class Lander {
     return {
       job: first.name,
       url: first.link,
-      tail: job ? await this.jobLog(['gh', 'api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`]) : '',
+      tail: job
+        ? await this.jobLog(['gh', 'api', '--allow-escape-sequences', `repos/{owner}/{repo}/actions/jobs/${job}/logs`])
+        : '',
     }
   }
 

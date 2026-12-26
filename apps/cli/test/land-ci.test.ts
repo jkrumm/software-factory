@@ -320,6 +320,23 @@ describe('factory land', () => {
     expect(await calls()).not.toContain('gh pr merge')
   })
 
+  test('a red job whose log holds terminal colours shows its failing test names, never the escape sequences', async () => {
+    await writeFile(
+      join(state, 'checks'),
+      '[{"name":"unit","bucket":"fail","link":"https://github.com/o/app/actions/runs/1/job/1"}]',
+    )
+    await writeFile(
+      join(state, 'job-log'),
+      '2026-01-01T00:00:00.0000000Z \u001b[31m FAIL \u001b[0msrc/load.spec.ts > loads the page\n' +
+        '2026-01-01T00:00:00.5000000Z \u001b[38:5:196mred\u001b[0m \u001b]8;;https://example.com\u0007link\u001b]8;;\u0007\n' +
+        '2026-01-01T00:00:01.0000000Z ##[error]Process completed with exit code 1.\n',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('src/load.spec.ts > loads the page')
+    expect(result.err).not.toContain('\u001b')
+  })
+
   test('a cancelled CI run is superseded: the success run behind it is the CI of the head', async () => {
     await writeFile(
       join(state, 'head-runs'),
