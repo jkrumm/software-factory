@@ -19,6 +19,7 @@ import {
   emptyCache,
   forecastWeekly,
   importLines,
+  loadHistories,
   readLedger,
   readSampleLines,
   rank,
@@ -56,6 +57,19 @@ const L = (
   mode: null,
   rule: 'v1.10',
   ...o,
+})
+
+describe('the histories of several accounts', () => {
+  test('one read, grouped by account: each has its own lines and resets, one with no line has none', () => {
+    const dir = tmp()
+    importLines(dir, [L('me', 0, 90, 100), L('me', 101, 2, 268), L('me2', 90, 30, 100)])
+    const h = loadHistories(['me', 'me2', 'iu'], T0 + 102 * HMS, dir)
+    expect(h.me.lines.map((l) => l.id)).toEqual(['me', 'me'])
+    expect(h.me.resets.map((e) => e.id)).toEqual(['me'])
+    expect(h.me.week.map((p) => p.w)).toEqual([2])
+    expect(h.me2.lines).toHaveLength(1)
+    expect(h.iu).toEqual({ lines: [], week: [], resets: [] })
+  })
 })
 
 describe('the reset ledger', () => {

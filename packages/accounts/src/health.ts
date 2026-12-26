@@ -20,6 +20,8 @@ export interface HealthRow {
 
 interface UsageAcct {
   id: string
+  /** false: the account was removed or not yet verified, so it is not graded; absent (an older peer) = graded */
+  enabled?: boolean
   auth_ok: boolean
   /** Present only while the usage endpoint refuses the subscription with HTTP 403 (`usage --json`'s `blocked`). */
   blocked?: { since_s: number; detail: string | null } | null
@@ -83,7 +85,7 @@ export function gradeMachine(
   const via = d.via
   const hint = via ? ` (via ${via})` : ''
   const dflt = d.usage.default_account ?? 'iu'
-  for (const a of d.usage.accounts) {
+  for (const a of d.usage.accounts.filter((u) => u.enabled !== false)) {
     const exp = d.expiry?.accounts.find((e) => e.id === a.id)
     if (!a.auth_ok) {
       rows.push({

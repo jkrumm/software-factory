@@ -179,10 +179,20 @@ export function machineSnapshot(peer: HostPeer | null): ReturnType<typeof parseS
   return { ...parseSnapshot(r.stdout), via: 'ssh' }
 }
 
-/** Runs the `notify` command of the wake block ({message}) when the picture of non-ok rows changed, at most once per 12 h for the same one. */
-export function notifyIfChanged(rows: HealthRow[], nowMs: number, notify: string) {
+const NOTIFY_TIMEOUT_MS = 30_000
+
+/**
+ * Runs the `notify` command of the wake block ({message}) when the picture of non-ok rows changed, at most once per 12 h
+ * for the same one. Only a command that exits 0 within the time limit is stamped: a failed one runs again next time.
+ */
+export function notifyIfChanged(
+  rows: HealthRow[],
+  nowMs: number,
+  notify: string,
+  o: { dir?: string; timeoutMs?: number } = {},
+) {
   const sig = healthSignature(rows)
-  const stamp = join(cacheDir(), 'health-notified.json')
+  const stamp = join(o.dir ?? cacheDir(), 'health-notified.json')
   const prev = parseJson(
     (() => {
       try {
@@ -197,7 +207,13 @@ export function notifyIfChanged(rows: HealthRow[], nowMs: number, notify: string
     .filter((r) => r.state !== 'ok')
     .map((r) => `${r.machine}/${r.id}: ${r.detail}`)
     .join('; ')
-  spawnSync('sh', ['-c', renderCommand(notify, { message: bad.slice(0, 200) })])
+  const sent = boundedSpawnSync('sh', ['-c', renderCommand(notify, { message: bad.slice(0, 200) })], {
+    timeoutMs: o.timeoutMs ?? NOTIFY_TIMEOUT_MS,
+  })
+  if (sent.error || sent.status !== 0) {
+    console.error(`claude-account: wake notice not sent (${sent.error?.message ?? `rc=${sent.status}`})`)
+    return
+  }
   try {
     mkdirSync(dirname(stamp), { recursive: true })
     writeFileSync(stamp, JSON.stringify({ sig, ts: nowMs }))

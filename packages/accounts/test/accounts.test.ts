@@ -2391,6 +2391,8 @@ describe('CLI (isolated HOME)', () => {
   chmodSync(join(bin, 'security'), 0o755)
   writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nexit 255\n') // the peer is unreachable by default (ssh reads the real ~/.ssh/config whatever $HOME says)
   chmodSync(join(bin, 'ssh'), 0o755)
+  writeFileSync(join(bin, 'hc'), '#!/bin/sh\nexit 1\n') // no core here: the real hc would reach the peer through it
+  chmodSync(join(bin, 'hc'), 0o755)
   const registry = join(home, 'registry.json')
   writeFileSync(registry, JSON.stringify({ ...reg(false), host: OWNER_HOST })) // iu only: the second account is disabled; the owner's host block keeps his adapters
   const base = {
@@ -2401,6 +2403,7 @@ describe('CLI (isolated HOME)', () => {
     CLAUDE_ACCOUNTS_PICKS: join(home, 'picks.jsonl'),
     CLAUDE_ACCOUNTS_SECURITY_BIN: join(bin, 'security'),
     CLAUDE_ACCOUNTS_SSH: join(bin, 'ssh'),
+    CLAUDE_ACCOUNTS_HC: join(bin, 'hc'),
     PATH: `${bin}:${process.env.PATH}`,
   }
   delete (base as Record<string, string | undefined>).CLAUDE_CONFIG_DIR
@@ -2507,6 +2510,16 @@ describe('CLI (isolated HOME)', () => {
     const bad = cli(['expiry', '--ids', 'nope'], env)
     expect(bad.rc).toBe(2)
     expect(bad.err).toContain('unknown account nope')
+  })
+
+  test('refresh --ids fails on an unknown id and names a disabled one', () => {
+    seed(60_000)
+    const unknown = cli(['refresh', '--ids', 'iu,nope'])
+    expect(unknown.rc).toBe(2)
+    expect(unknown.err).toContain('--ids: unknown account nope')
+    const disabled = cli(['refresh', '--ids', 'me'])
+    expect(disabled.rc).toBe(0)
+    expect(disabled.err).toContain('refresh --ids: me disabled, not sampled')
   })
 
   test("refresh --all imports the peer's usage over ssh once (BatchMode), counts it as a fresh sample, and survives a dead peer", () => {

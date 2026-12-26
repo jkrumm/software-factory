@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gradeMachine, readHealthCache, writeHealthCache } from '../src/index.ts'
+import { notifyIfChanged } from '../src/owner.ts'
 
 const dirs: string[] = []
 const tmp = () => {
@@ -44,6 +45,20 @@ describe('a login row carries when the login ends', () => {
     ])
   })
 
+  test('a disabled account is not graded; a row without the field is', () => {
+    const rows = gradeMachine('mini', {
+      usage: {
+        default_account: 'iu',
+        accounts: [
+          { id: 'me', enabled: false, auth_ok: false, age_s: null },
+          { id: 'me2', auth_ok: false, age_s: null },
+        ],
+      },
+      expiry: { accounts: [] },
+    })
+    expect(rows.map((r) => r.id)).toEqual(['me2'])
+  })
+
   test('an unreadable expiry has no date', () => {
     const [row] = gradeMachine('mini', {
       usage: { default_account: 'iu', accounts: [{ id: 'me', auth_ok: true, age_s: 30 }] },
@@ -51,6 +66,25 @@ describe('a login row carries when the login ends', () => {
     })
     expect(row).toMatchObject({ state: 'warn', detail: 'login expiry unreadable' })
     expect(row).not.toHaveProperty('ends_at')
+  })
+})
+
+describe('the wake notice', () => {
+  const rows = gradeMachine('mini', { usage: null, expiry: null })
+
+  test('only a command that exits 0 in time is stamped', () => {
+    const dir = tmp()
+    const sent = join(dir, 'sent')
+    const stamp = join(dir, 'health-notified.json')
+    notifyIfChanged(rows, NOW, 'exit 1', { dir })
+    const started = performance.now()
+    notifyIfChanged(rows, NOW, 'sleep 30', { dir, timeoutMs: 1_000 })
+    expect(performance.now() - started).toBeLessThan(20_000)
+    expect(existsSync(stamp)).toBe(false)
+    notifyIfChanged(rows, NOW, `echo >> "${sent}"`, { dir })
+    notifyIfChanged(rows, NOW + 1, `echo >> "${sent}"`, { dir })
+    expect(readFileSync(sent, 'utf8')).toBe('\n')
+    expect(existsSync(stamp)).toBe(true)
   })
 })
 
