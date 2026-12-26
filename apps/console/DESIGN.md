@@ -402,7 +402,7 @@ The words a person reads are part of the screen, built with its layout. They fol
 "UI and product surfaces") and `docs/language.md`; `bun run --cwd apps/console copy` (in `make check`, with `test/copy.test.ts`)
 holds what a script can hold.
 
-The words on a place are counted: `make words` prints the words a person reads in the main area of Pulse, Reading, Needs you, Work
+The words on a place are counted: `make words` prints the words a person reads in the main area of Pulse, Reading, Yours, Work
 and Factory at 1800 by 1200 over the seeded world (a hidden or clipped element and a closed tooltip do not count). A place keeps
 to 60 percent of the count before the text sweep (docs/plan/console-simplify, cs-text-sweep); a definition goes in a tooltip,
 never on the page. The one exception is the legend of the Pulse's Timeline view, which keys the axis marks in words.
