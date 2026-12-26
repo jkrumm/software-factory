@@ -104,7 +104,9 @@ async function trustIn(
       if (now.ctimeNs !== before.ctimeNs) continue
       // ctime is stamped on a coarse tick on some hosts: a write in the same tick as the stat leaves it as it was. So the
       // content is read again too, and a file that reads differently from what was parsed is read again.
+      at.step = 'read'
       if ((await read(path)) !== text) continue
+      at.step = 'rename'
       await rename(temporary, path)
       return
     } finally {
