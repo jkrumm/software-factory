@@ -9,8 +9,8 @@ import { PageStamp } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
-import { Yours } from '@/components/overview/yours'
 import { Page, PageHeader } from '@/components/page'
+import { YoursBlock } from '@/components/yours/block'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
@@ -54,7 +54,7 @@ export function Overview() {
   const counts = <Counts now={now} window={window} />
   const meters = <Loads machines={loads.machines} github={loads.github} />
   const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
-  const slots: SlotNodes = { yours: <Yours reading={yours} /> }
+  const slots: SlotNodes = { yours: <YoursBlock reading={yours} /> }
 
   if (size === 'expanded')
     return (

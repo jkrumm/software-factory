@@ -105,6 +105,6 @@ export function useYoursReading() {
   return readingOf(shotState(useYours()), now, (model) => ({
     // a list the factory cannot check is as old as its last check
     at: model.blindSince ?? model.asOf,
-    value: yoursOf(model),
+    value: yoursOf(model, now),
   }))
 }

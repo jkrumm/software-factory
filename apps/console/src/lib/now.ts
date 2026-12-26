@@ -13,6 +13,7 @@ import {
 } from '@software-factory/contract'
 import { format } from './format.ts'
 import { machineWords } from './machines.ts'
+import { endsSoon, matterLine } from './yours.ts'
 import { productsReading, type ProductsTable } from './now-products.ts'
 import { FAILED, hhmm, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
 
@@ -355,26 +356,29 @@ export function githubLoad({ github }: Pick<HostHistoryModel, 'github'>, now: nu
 
 // -- yours ----------------------------------------------------------------------------------------------------------------------
 
-/** The lines the column shows before it says how many more there are. */
-const YOURS_ROOM = 5
+/** The rows the column shows before it says how many more there are. */
+const YOURS_ROOM = 4
 
 export interface Yours {
-  /** what the empty list says */
   sentence: string
-  lines: { id: string; act: string; time: string }[]
+  /** `ends`: the time of an end within a day, else null */
+  lines: { id: string; act: string; line: string; time: string; ends: string | null }[]
   more: string | null
 }
 
-/** His matters in the read's own order, so the lines and the rest add up to the count in the header. */
-export function yoursOf({ head, matters }: Pick<YoursModel, 'head' | 'matters'>): Yours {
-  const more = head.count - Math.min(matters.length, YOURS_ROOM)
+/** His matters, one that ends within a day first, then the read's order; the rows and the rest add up to the count. */
+export function yoursOf({ head, matters }: Pick<YoursModel, 'head' | 'matters'>, now: number): Yours {
+  const lines = matters.toSorted((a, b) => Number(endsSoon(b, now)) - Number(endsSoon(a, now))).slice(0, YOURS_ROOM)
+  const more = head.count - lines.length
   return {
     sentence: `${head.sentence}.`,
-    lines: matters.slice(0, YOURS_ROOM).map(({ id, act, minutes }) => ({
-      id,
-      act,
-      time: minutes === null ? 'no time' : `${minutes} min`,
+    lines: lines.map((matter) => ({
+      id: matter.id,
+      act: matter.act,
+      line: matterLine(matter),
+      time: matter.minutes === null ? 'no time' : `${matter.minutes} min`,
+      ends: endsSoon(matter, now) ? matter.endsAt : null,
     })),
-    more: more > 0 ? `${count(more)} more on Yours` : null,
+    more: more > 0 ? `${count(more)} more` : null,
   }
 }
