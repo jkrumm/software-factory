@@ -216,7 +216,7 @@ a third queues. Such a holder takes no slot from another step and paces no load 
 
 **Already green.** A green run of the last 24 hours answers a repeat of the same step, command, environment, directory and tree. One line names it, and the call exits 0 with no slot (`apps/cli/src/green.ts`, `greenStep` in `apps/server/src/app/capacity-slots.ts`). The tree is the tracked and untracked files as `.gitignore` leaves them. Only the newest run of that step in that directory can answer, and a run that changed the tree answers nobody.
 
-A call always runs when that run was red. It runs too when it redirects, names a URL or an outside path, installs packages or pins a host. So does an Apple step. So does a step that needs `mac`, `apple`, `secrets`, `services`, `network` or `git` (its history is outside the tree), or one that carries git-ignored paths. A missing `returns` file makes it run.
+A call always runs when that run was red. It runs too when it redirects, names a URL or an outside path, reads a secret, installs packages or pins a host. So does an Apple step. So does a step that needs `mac`, `apple`, `secrets`, `services`, `network` or `git` (its history is outside the tree), or one that carries git-ignored paths. A missing `returns` file makes it run.
 
 `--again` runs it anyway, for example to reproduce a flake. Documents count like code. Answers are counted in `factory.step_answers`.
 
@@ -436,6 +436,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `make -n SHELL=/usr/bin/true` (no recipe line runs; the Makefile's own `$(shell …)` still does, outside the slot), so a URL from the Makefile or the environment keeps it on the mini too;
   lines that only `echo` or `printf` are skipped (one with a command substitution is still judged). Not seen: a URL only an `export` or the program's own config names, or
   one behind a recursive `$(MAKE)`.
+  A command that reads a secret (an `op://` reference, or `op` or `secrets-run` as a program in it or in a shell's `-c` line) stays on the mini too, judged by its own text only; a step that needs one inside a Makefile declares `needs: [secrets]`.
   A redirect of the whole line of a `<shell> -c` command (`> f`, `>> f`, `&> f`, `2>&1`; `apps/cli/src/redirect.ts`) is taken off and
   written on the mini from the output that streams back, so its target keeps nothing home; a redirect of one part of a line to an
   absolute path does. A shell by its path as a word of its own (`/bin/zsh -c`, how the test-slot hook wraps a typed command) travels as `bash`, and `<project> make <target>`, the name that hook gives, goes on trial like an unnamed step (`stepRuleOf`).

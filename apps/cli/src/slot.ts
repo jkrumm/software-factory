@@ -33,6 +33,7 @@ import {
   pathOutside,
   remoteUrl,
   makeRemoteUrl,
+  namesSecret,
   portableCommand,
   portableShell,
   repoBunOf,
@@ -711,12 +712,16 @@ async function slotRun(
       : await makeRemoteUrl(travelling, cwd, io.env))
   if (url !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command reaches ${url}, and a step off the mini has no network; it runs on the mini\n`)
+  const secret = namesSecret(command)
+  if (secret && pin !== undefined && pin !== 'mini')
+    io.err(`factory: the command reads a secret, and none leaves the mini; it runs on the mini\n`)
   // the server cannot see package.json: the bun a step that names none runs with off the mini; no worktree names none
   const repoBun = repoBunOf(repoRoot)
   // a hold for one branch's red is judged by the branch the step runs on
   const branch = cwd === undefined ? null : await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'])
   const keptHome = (): string | null => {
     if (cwd === undefined) return 'the caller has no working directory'
+    if (secret) return 'it reads a secret, and none leaves the mini'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
     if (kept !== null) return `the command redirects a part of its line to ${kept}, which a step host does not return`
     if (url !== null) return `the command reaches ${url}, and a step off the mini has no network`
@@ -732,6 +737,7 @@ async function slotRun(
     repoRoot !== null &&
     outside === null &&
     url === null &&
+    !secret &&
     redirect === null &&
     kept === null &&
     pin === undefined &&

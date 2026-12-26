@@ -16,6 +16,7 @@ import {
   redOf,
   pathOutside,
   remoteUrl,
+  namesSecret,
   isHostPath,
   isStepId,
   parsePhases,
@@ -271,6 +272,31 @@ describe.each([false, true])('box: %p', (box) => {
       expect(remoteUrl([`echo $(curl ${next})`])).toBe(next)
       expect(remoteUrl(['echo `curl http://localhost`; true $(curl http://127.0.0.1)'])).toBeNull()
       expect(remoteUrl(['sh', '-c', `curl "http://$HOST/x" "http://\${H:-x}"`])).toBeNull()
+    })
+
+    test('a command that reads a secret is one by its own text: a reference, or op or secrets-run as a program', () => {
+      for (const command of [
+        ['secrets-run', 'run', '--env-file=x', '--', 'make', 'e2e'],
+        ['sh', '-c', 'op read op://a/b/c'],
+        ['bash', '-c', 'x=$(op read y)'],
+        ['env', 'A=1', '/bin/zsh', '-c', 'cd x && A="b c" op run -- make x'],
+        ['A=1', 'op', 'run', '--', 'make', 'x'],
+        ['sh', '-lc', 'true; env B=2 /usr/local/bin/secrets-run read y'],
+        ['make', 'e2e', 'REF=op://a/b/c'],
+        ['bash', '-o', 'pipefail', '-c', 'secrets-run run --env-file=x -- make e2e'],
+        ['sh', '-e', '-c', 'op read y'],
+        ['/bin/zsh', '-c', "bash -c 'secrets-run run --env-file=x -- make e2e'"],
+        ['sh', '-c', "cd x && bash -o pipefail -c 'op'"],
+      ])
+        expect(namesSecret(command)).toBe(true)
+      for (const command of [
+        ['make', 'stop'],
+        ['echo', 'secrets-runner'],
+        ['rg', 'op', 'src'],
+        ['sh', '-c', 'rg op src | cat apps/op/file'],
+        ['cat', '/x/op/file'],
+      ])
+        expect(namesSecret(command)).toBe(false)
     })
 
     test('a quoted path inside the worktree is one path inside it; a route or a pattern is none', () => {
