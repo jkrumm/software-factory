@@ -67,11 +67,39 @@ test("an account's reset, a dated wait of today and not of tomorrow", () => {
     title: 'Finances stays archived',
     date: iso(hours),
     his,
+    by: 'issue_7',
   })
   expect(
     datesOf(facts({ accounts: accounts([], [account('me2', 2)]), dated: [dated(4, false), dated(23, true)] })),
   ).toEqual([
     { at: iso(2), kind: 'account_reset', words: 'me2 starts a new week', needsHim: false, target: '/subscriptions' },
     { at: iso(4), kind: 'dated', words: 'Finances stays archived', needsHim: false, target: '/issues/issue_7' },
+  ])
+})
+
+test("an owner gate's default is one date, and the Issues behind one root share theirs", () => {
+  const wait = (ref: string, by: string, hours: number, his: boolean) => ({
+    ref,
+    by,
+    project: 'argo',
+    title: ref,
+    date: iso(hours),
+    his,
+  })
+  const dates = datesOf(
+    facts({
+      gates: [{ due: ahead(3) }],
+      dated: [
+        wait('issue_1', 'issue_1', 3, true),
+        wait('issue_2', 'issue_1', 3, true),
+        wait('issue_4', 'issue_3', 5, false),
+        wait('issue_3', 'issue_3', 5, false),
+        wait('issue_5', 'issue_3', 5, false),
+      ],
+    }),
+  )
+  expect(dates.map((date) => [date.kind, date.words])).toEqual([
+    ['gate', 'your default is taken'],
+    ['dated', 'issue_3'],
   ])
 })

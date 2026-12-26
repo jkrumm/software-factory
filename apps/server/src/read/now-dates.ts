@@ -13,7 +13,22 @@ export interface DateFacts {
   /** open owner gates with a default that is still to be taken */
   gates: readonly { due: Date }[]
   /** waits of open plans that end on a date */
-  dated: readonly { ref: string; project: string; title: string; date: string; his: boolean }[]
+  dated: readonly { ref: string; project: string; title: string; date: string; his: boolean; by: string }[]
+}
+
+/**
+ * One entry per wait: every Issue behind one root carries its date, so the root's own stands for them all; and a wait on
+ * him that ends when an owner gate's default is taken is that gate's date, not a second one under the Issue's title.
+ */
+function ownWaits(dated: DateFacts['dated'], gates: DateFacts['gates']): DateFacts['dated'] {
+  const taken = new Set(gates.map((gate) => gate.due.getTime()))
+  const waits = new Map<string, DateFacts['dated'][number]>()
+  for (const wait of dated) {
+    if (wait.his && taken.has(Date.parse(wait.date))) continue
+    const key = `${wait.by} ${wait.date}`
+    if (wait.ref === wait.by || !waits.has(key)) waits.set(key, wait)
+  }
+  return [...waits.values()]
 }
 
 const RESET_PAGE = 'https://claude.ai/settings/usage'
@@ -79,7 +94,7 @@ export function datesOf({ now, aheadMs, zone, accounts, github, gates, dated }: 
       needsHim: true,
       target: '/yours',
     })),
-    ...dated.flatMap((wait): NowDate[] =>
+    ...ownWaits(dated, gates).flatMap((wait): NowDate[] =>
       dayKey(new Date(wait.date), zone) === dayKey(now, zone)
         ? [
             {
