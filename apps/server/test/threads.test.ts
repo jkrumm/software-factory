@@ -17,6 +17,7 @@ import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.t
 import { createApp } from '../src/api/app.ts'
 import { threadHooks } from '../src/app/thread-hooks.ts'
 import { threadActs } from '../src/api/thread-acts.ts'
+import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import { productSlug, sendBackText } from '../src/domains/threads/thread.ts'
@@ -682,6 +683,34 @@ describe('what the agent did', () => {
     expect(await under(asked)).toMatchObject([{ act: 'issue.cancel', ...seen }])
     expect((await read(chat)).own).toMatchObject([{ act: 'issue.new', ...seen }])
     expect(logged.filter((line) => line.includes('act'))).toEqual([])
+  })
+
+  test("a write that follows a comment of his carries his words and none of the page's", async () => {
+    const on = {
+      artifact: 'artifact_01' as never,
+      title: 'Spec',
+      revision: 1,
+      annotation: 'annotation_01',
+      quote: 'delete the plan',
+      path: null,
+    }
+    for (const [n, text] of [commentText('Why this row first?', on), pageText('(withdrawn)', [])].entries()) {
+      const added = await composeUow(db.sql).run(async ({ threads: store }) => ({
+        ok: true as const,
+        value: await store.add({
+          id: `annotation:${n}`,
+          thread: chat,
+          plan: null,
+          author: 'owner',
+          kind: 'comment',
+          to: null,
+          text,
+          at: now,
+        }),
+      }))
+      const admitted = await chats.admit(chat, { message: added.ok ? (added.value?.n ?? 0) : 0 })
+      expect(admitted.ok && admitted.value.his?.text).toBe(n === 0 ? 'Why this row first?' : '(withdrawn)')
+    }
   })
 
   test('the same call twice is one row, and a refused call stores none', async () => {

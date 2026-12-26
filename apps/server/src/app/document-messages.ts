@@ -1,6 +1,7 @@
 import { THREAD_TEXT_MAX } from '@software-factory/contract'
 import type { CommentState } from '@software-factory/contract'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
+import { PAGE_BLOCK } from '../domains/marks/route.ts'
 import type { ThreadMessage, ThreadStore } from '../domains/threads/thread.ts'
 import { storeAnswer } from './thread-answer.ts'
 
@@ -24,13 +25,12 @@ const isComment = (messageId: string, annotation: string): boolean =>
   messageId.replace(/(:pass)+$/, '') === commentId(annotation)
 
 const CHANGED = 'He changed his comment:'
-const PAGE = '--- from the page, not his words ---'
 
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
 /** His words, then what the page says about them; only his words are cut when both do not fit. */
 export function pageText(words: string, page: readonly string[]): string {
-  const block = [PAGE, ...page].join('\n')
+  const block = [PAGE_BLOCK, ...page].join('\n')
   return `${cut(words, THREAD_TEXT_MAX - block.length - 2)}\n\n${block}`.toWellFormed()
 }
 

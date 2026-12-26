@@ -72,7 +72,7 @@ export function batchFacts(
   }
 }
 
-/** The line that ends what the owner wrote in a chat's message of marks: all below it was read off the page. */
+/** The line that ends what the owner wrote in a message of marks or of a comment: all below it was read off the page. */
 export const PAGE_BLOCK = '--- from the page, not his words ---'
 
 const PAGE_CUT = '(cut: `factory mark show <id>` has the rest)'
@@ -113,9 +113,9 @@ export function chatText(marks: readonly MarkRecord[], max: number): string {
   return `${cutTo(whole, room)}${tail}`
 }
 
-/** The part of a chat's message of marks the owner wrote: what a quote of his word may carry. */
+/** The part of such a message the owner wrote: what a quote of his word may carry. A block may have no line. */
 export function hisPart(text: string): string {
-  const at = text.indexOf(`\n\n${PAGE_BLOCK}\n`)
+  const at = text.indexOf(`\n\n${PAGE_BLOCK}`)
   return at === -1 ? text : text.slice(0, at)
 }
 
