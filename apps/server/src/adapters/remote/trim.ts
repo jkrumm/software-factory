@@ -35,11 +35,18 @@
  * removes the `~/exp<issue>` and `~/agw<issue>` directories of the Issues the factory says are closed (any age, as root, so
  * a container's files go too); the VPS has no factory CLI, so the probe lists the directories and passes the closed ids.
  *
+ * On a host with volumes a copy's `node_modules` volume counts into its size and into the total held against the cap, goes
+ * with the copy (first: a volume a container holds keeps its copy), and both size rules keep the most recently used copy of
+ * each project. Over `DISK_TRIM_PCT`, after the images and the build cache, copies go least recently used first whatever
+ * their age until the disk is under the line.
+ *
  * Both scripts flush before their ssh session ends (`FLUSH_ON_EXIT`): what they removed and read is dirty in its cgroup.
  *
- * The slot and cache parts do nothing while a step container runs or when docker does not answer, so they never remove what
- * an install is reading; the exp part runs regardless of a running step or an unanswering docker, and uses docker only for the
- * root-owned fallback. A step that starts mid-trim and meets a removed copy fails as a host failure and runs on the mini.
+ * The slot and cache parts do nothing when docker does not answer, or while a step container runs; only a host with volumes
+ * over `DISK_TRIM_PCT` is trimmed beside its steps, and then the bun cache (an install may read it) and the bare
+ * repositories are left. A running step's copy is kept by its fresh `.run` and its mounted volume. The exp part runs
+ * regardless of a running step or an unanswering docker, and uses docker only for the root-owned fallback. A step that starts
+ * mid-trim and meets a removed copy fails as a host failure and runs on the mini.
  */
 import {
   BOX_DIR_LABEL,
@@ -164,6 +171,48 @@ function volumeCacheLines(cacheLoop: readonly string[], root: string): string[] 
 /** The docker disk's use in percent as `df` says it: the steps VM's own where docker runs in one, else the home's. */
 const dfLine = (volumes: boolean): string =>
   `used=$(${volumes ? 'colima ssh -p steps -- df -Pk /var/lib/docker 2>/dev/null' : 'df -Pk .'} | awk 'NR==2 { sub("%", "", $5); print $5 }')`
+
+/**
+ * Adds what each slot copy's `node_modules` volumes take to `$sizes`, under the copy's path, and their sum to `$shared`.
+ * A warm box's volume is not a copy's: the box reaper ends it.
+ */
+function volumeSizeLines(root: string): string[] {
+  const format = `{{range .Volumes}}{{.Label "${STEP_COPY_LABEL}"}} {{.Size}}{{println}}{{end}}`
+  // docker says `1.366GB` (decimal units), and `-1B` for a volume it could not measure
+  const toKib = [
+    '$1 ~ /^[^\\/]+\\/[0-9]+$/ {',
+    '  unit = $2; sub(/^[-0-9.]+/, "", unit)',
+    '  times = unit == "kB" ? 1e3 : unit == "MB" ? 1e6 : unit == "GB" ? 1e9 : unit == "TB" ? 1e12 : 1',
+    '  if ($2 + 0 > 0) printf "%d\\t%s/%s\\n", ($2 + 0) * times / 1024, root, $1',
+    '}',
+  ].join('\n')
+  return [
+    `if listed=$(docker system df -v --format ${shq(format)}); then`,
+    `  shares=$(printf '%s\\n' "$listed" | awk -v root=${shq(root)} ${shq(toKib)})`,
+    `  sizes=$(printf '%s\\n%s\\n' "$sizes" "$shares")`,
+    `  shared="$(printf '%s\\n' "$shares" | awk '{ sum += $1 } END { print sum + 0 }') KiB of it in copy volumes"`,
+    'else',
+    '  echo "trim: the volume sizes were not readable, the cap counts the folder alone"',
+    '  shared="its copy volumes not counted"',
+    'fi',
+  ]
+}
+
+/** Over the disk line, copies go least recently used first whatever their age, one of each project kept, until under it. */
+function pressureLines(input: { root: string; diskPct: number }): string[] {
+  return [
+    'pressed=0',
+    `for run in $(ls -dtr ${input.root}/*/[0-9]*.run 2>/dev/null); do`,
+    `  [ -n "$used" ] && [ "$used" -gt ${input.diskPct} ] || break`,
+    '  spare "$run" || continue',
+    '  drop "$run" || continue',
+    '  pressed=$((pressed + 1))',
+    `  ${dfLine(true)}`,
+    '  [ -n "$used" ] || echo "trim: the docker disk\'s use was not readable, no further copy removed"',
+    'done',
+    '[ "$pressed" -eq 0 ] || echo "trim: removed $pressed copies for the disk line, the disk is at ${used:-an unread} percent"',
+  ]
+}
 
 /** The step images no step will use again, or none lately; only the factory's own names under its own label. */
 function imageLines(root: string): string[] {
@@ -321,6 +370,10 @@ export function trimScript(input: {
     FLUSH_ON_EXIT,
     ...scratch,
     `[ -d ${root} ] || exit 0`,
+    // before anything is removed: whether the disk is over its line decides what a running step stops
+    dfLine(volumes),
+    'tight=0',
+    `[ -z "$used" ] || [ "$used" -le ${diskPct} ] || tight=1`,
     // docker not answering reads as "a step may be running": fail closed
     `running=$(docker ps -q --filter label=${input.stepLabel}) || { echo "trim: docker did not answer, no slot copy or cache entry removed"; exit 0; }`,
     // a warm box with a run is a running step too: its install reads the cache and its checkout the bare repository
@@ -329,13 +382,31 @@ export function trimScript(input: {
     '  ! busy "$box" running || running=$box',
     'done',
     `for lock in ${root}/*/box-*.lock; do [ ! -d "$lock" ] || ! busy "\${lock%.lock}" none || running=$lock; done`,
-    '[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }',
+    'beside=0',
+    ...(volumes
+      ? [
+          'if [ -n "$running" ]; then',
+          '  [ "$tight" = 1 ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }',
+          '  beside=1',
+          '  echo "trim: a step is running, the bun cache and the bare repositories are left"',
+          'fi',
+        ]
+      : ['[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }']),
     'copies=0; entries=0',
     // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it. The `.run` goes only
     // after its copy is gone: without it no later pass would find the copy
     'drop() {',
     '  proj=$(dirname "$1")',
     '  copy="$proj/$(basename "$1" .run)"',
+    ...(volumes
+      ? [
+          // the volume first: one a container still holds keeps its copy
+          `  for volume in $(docker volume ls -q --filter label=${STEP_COPY_LABEL}="\${copy#${root}/}"); do`,
+          '    [ -z "$(docker ps -aq --filter volume="$volume")" ] || return 1',
+          '    docker volume rm "$volume" >/dev/null 2>&1 || { echo "trim: volume $volume was not removed"; return 1; }',
+          '  done',
+        ]
+      : []),
     '  rm -rf "$copy"',
     '  [ ! -e "$copy" ] || { echo "trim: $copy was not removed"; return 1; }',
     '  rm -rf "$1" && copies=$((copies + 1))',
@@ -344,16 +415,21 @@ export function trimScript(input: {
     // `rmdir` fails while the project has another slot; the copy is gone all the same
     '  return 0',
     '}',
+    // a copy the size rules may take: none a step is setting up, and with volumes never a project's last
+    'spare() {',
+    `  [ -z "$(find "$1" -maxdepth 0 -mmin -${SETUP_MINUTES})" ] || return 1`,
+    ...(volumes ? ['  set -- "$(dirname "$1")"/[0-9]*.run', '  [ $# -gt 1 ]'] : []),
+    '}',
     `age=${copyDays}`,
-    dfLine(volumes),
-    'tight=0',
-    `[ -z "$used" ] || [ "$used" -le ${diskPct} ] || { age=${Math.min(PRESSURE_IDLE_DAYS, copyDays)}; tight=1; }`,
+    `[ "$tight" = 0 ] || age=${Math.min(PRESSURE_IDLE_DAYS, copyDays)}`,
     `for run in ${root}/*/[0-9]*.run; do`,
     '  [ -d "$run" ] || continue',
     '  [ -z "$(find "$run" -maxdepth 0 -mtime -"$age")" ] || continue',
     '  drop "$run"',
     'done',
-    ...(volumes ? volumeCacheLines(cacheLoop, root) : [`cache=${root}/.cache/bun`, ...cacheLoop]),
+    ...(volumes
+      ? ['if [ "$beside" = 0 ]; then', ...volumeCacheLines(cacheLoop, root), 'fi', ...orphanVolumeLines(root)]
+      : [`cache=${root}/.cache/bun`, ...cacheLoop]),
     // One walk gives the total and each copy's share: every further walk of the tree takes minutes on a busy host. A
     // copy's `node_modules` hardlinks the cache, which stays; du counts a file once per call, so the cache first and then
     // the copies, newest first, gives each copy what its removal frees once the older ones are gone.
@@ -362,19 +438,22 @@ export function trimScript(input: {
     // a copy whose `.run` is gone is never removed here, and still counts
     `for dir in ${root}/*/[0-9]*; do case "$dir" in *.run) ;; *) [ -d "$dir.run" ] || set -- "$@" "$dir" ;; esac; done`,
     `sizes=$(du -sk "$@" ${root}/*.git 2>/dev/null)`,
+    ...(volumes ? volumeSizeLines(root) : []),
     `held=$(printf '%s\\n' "$sizes" | awk '{ sum += $1 } END { print sum + 0 }')`,
     // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
     `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
     `  [ "$held" -gt ${rootCapKib} ] || break`,
-    `  [ -z "$(find "$run" -maxdepth 0 -mmin -${SETUP_MINUTES})" ] || continue`,
+    '  spare "$run" || continue',
     `  size=$(printf '%s\\n' "$sizes" | awk -F '\\t' -v copy="\${run%.run}" -v run="$run" '$2 == copy || $2 == run { sum += $1 } END { print sum + 0 }')`,
     '  drop "$run" || continue',
     '  held=$((held - size))',
     'done',
-    ...(volumes ? orphanVolumeLines(root) : []),
     ...imageLines(root),
-    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB"`,
-    // last: the longest part, and nothing above depends on it
+    ...(volumes ? pressureLines({ root, diskPct }) : []),
+    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB${volumes ? ', $shared' : ''}"`,
+    // last: the longest part, and nothing above depends on it. A running step reads the packs
+    'if [ "$beside" = 0 ]; then',
     ...gcLines(root),
+    'fi',
   ].join('\n')
 }

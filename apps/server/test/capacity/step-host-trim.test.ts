@@ -470,6 +470,102 @@ describe("the step host's docker disk", () => {
   })
 })
 
+describe('the trim of a host with volumes', () => {
+  /**
+   * A docker whose volumes are files (`<copy with dots>` holding the copy it belongs to), so a removal is seen by the
+   * `df` of a stub `colima`: `base` percent plus ten for each volume left. A name in `$HOME/mounted` is held by a container.
+   */
+  const DOCKER = [
+    'echo "$@" >> "$HOME/docker.log"',
+    'case "$1 $2" in',
+    '  "ps -q") cat "$HOME/running" 2>/dev/null ;;',
+    '  "ps -aq") grep -qx "${4#volume=}" "$HOME/mounted" 2>/dev/null && echo held ;;',
+    '  "volume ls") want="${5#label=factory.copy}"; want="${want#=}"',
+    '    for v in "$HOME"/volumes/*; do [ -f "$v" ] || continue; [ -z "$want" ] || [ "$(cat "$v")" = "$want" ] || continue; echo "${v##*/}"; done ;;',
+    '  "volume inspect") cat "$HOME/volumes/$5" ;;',
+    '  "volume rm") ! grep -qx "$3" "$HOME/mounted" 2>/dev/null && rm "$HOME/volumes/$3" ;;',
+    '  "system df") for v in "$HOME"/volumes/*; do [ -f "$v" ] && echo "$(cat "$v") 1.5GB"; done ;;',
+    'esac',
+    'exit 0',
+  ].join('\n')
+
+  function host(base: number): void {
+    mkdirSync(join(home, 'bin'), { recursive: true })
+    mkdirSync(join(home, 'volumes'), { recursive: true })
+    const df = `used=$((${base} + 10 * $(ls "$HOME/volumes" | wc -l)))`
+    writeFileSync(join(home, 'bin/colima'), `#!/bin/sh\n${df}\necho h; echo "/dev/vdb1 100 50 50 $used% /var"\n`, {
+      mode: 0o755,
+    })
+  }
+  function copy(project: string, n: number, days: number): string {
+    slot(project, n, days)
+    writeFileSync(join(home, 'volumes', `factory-modules.${project}.${n}.linux-arm64`), `${project}/${n}\n`)
+    return join(home, 'factory-steps', project, String(n))
+  }
+  const volume = (project: string, n: number): boolean =>
+    existsSync(join(home, 'volumes', `factory-modules.${project}.${n}.linux-arm64`))
+  const trimmed = (input: Partial<Parameters<typeof trimScript>[0]> = {}) =>
+    run(DOCKER, trim({ volumes: true, diskPct: 75, ...input }))
+
+  test('beside a running step an unused copy goes with its volume, and nothing of the running step is touched', () => {
+    host(60)
+    const running = copy('basalt-ui', 1, 0.5)
+    const unused = copy('basalt-ui', 2, 3)
+    writeFileSync(join(home, 'running'), 'abc123\n')
+    writeFileSync(join(home, 'mounted'), 'factory-modules.basalt-ui.1.linux-arm64\n')
+    const cached = entry('left-pad@1.3.0@@@1', 20)
+    const result = trimmed()
+    expect(result.code).toBe(0)
+    expect(result.out).toContain('a step is running, the bun cache and the bare repositories are left')
+    expect([existsSync(unused), existsSync(`${unused}.run`), volume('basalt-ui', 2)]).toEqual([false, false, false])
+    expect([existsSync(join(running, 'package.json')), volume('basalt-ui', 1)]).toEqual([true, true])
+    expect(existsSync(cached)).toBe(true)
+  })
+
+  test('a copy whose volume a container holds stays, however long its slot is idle', () => {
+    host(70)
+    const held = copy('basalt-ui', 1, 3)
+    copy('basalt-ui', 2, 2)
+    writeFileSync(join(home, 'mounted'), 'factory-modules.basalt-ui.1.linux-arm64\n')
+    trimmed()
+    expect([existsSync(held), volume('basalt-ui', 1)]).toEqual([true, true])
+  })
+
+  test('over the line the least recently used copies go first, one per project stays, and it stops under the line', () => {
+    host(40)
+    // five volumes read 90 percent: two removals bring it to 70
+    const newest = copy('basalt-ui', 1, 0.1)
+    const oldest = copy('basalt-ui', 2, 0.9)
+    const older = copy('basalt-ui', 3, 0.8)
+    const younger = copy('basalt-ui', 4, 0.3)
+    const only = copy('argo', 1, 0.95)
+    const result = trimmed()
+    expect([newest, oldest, older, younger, only].map((dir) => existsSync(dir))).toEqual([true, false, false, true, true])
+    expect(result.out).toContain('trim: removed 2 copies for the disk line, the disk is at 70 percent')
+  })
+
+  test('under the line a running step stops the trim, and a copy used within the week stays', () => {
+    host(10)
+    const idle = copy('basalt-ui', 1, 3)
+    copy('basalt-ui', 2, 0.5)
+    writeFileSync(join(home, 'running'), 'abc123\n')
+    expect(trimmed().out).toContain('no slot copy or cache entry removed')
+    rmSync(join(home, 'running'))
+    expect(trimmed().out).toContain('removed 0 idle slot copies')
+    expect(existsSync(idle)).toBe(true)
+  })
+
+  test("a copy's volume counts into the total, and the summary names the volumes' share", () => {
+    host(10)
+    const older = copy('basalt-ui', 1, 3)
+    const newer = copy('basalt-ui', 2, 2)
+    // 1.5 GB a volume: two are 2.8 GiB, over a ceiling the folder alone is far under
+    const result = trimmed({ rootCapGib: 2 })
+    expect([existsSync(older), existsSync(newer), volume('basalt-ui', 1)]).toEqual([false, true, false])
+    expect(result.out).toMatch(/holds \d+ KiB of 2097152 KiB, 2929686 KiB of it in copy volumes/)
+  })
+})
+
 describe('the closed-Issue sweep of the step host', () => {
   /** A stub sweep script that records its arguments, and a `sudo` that runs what it is given (the real one needs a password-less root). */
   function sweepHost(): string {

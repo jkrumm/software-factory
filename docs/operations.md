@@ -353,8 +353,13 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` (a runner's test result line aside: a test
   may be named so) is a placement fault: it runs on the mini,
   benches nothing and asks for a trim.
-- **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running): a slot copy idle 7 days goes, one idle a day
-  while the host's disk is over 75 %, and while the step directory is over 30 GiB copies go least recently used first; the bun
+- **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running, but see below for the MacBook): a slot
+  copy idle 7 days goes, one idle a day while the host's disk is over 75 %, and while the step directory is over 30 GiB copies go
+  least recently used first. On a host with volumes a copy's `node_modules` volume counts into its size and into the 30 GiB and
+  goes with it, neither size rule takes a project's last copy, and over 75 % of docker's disk copies go least recently used first
+  whatever their age, after the images and the build cache, until the disk is under the line. Over that line it is also trimmed
+  while steps run: a copy whose volume a container holds or whose `.run` is 15 minutes old or younger stays, and the bun cache
+  and the bare repositories are left until no step runs. The bun
   cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. At the
   end it runs `git gc` (prune age a day, low priority) on one bare repository over 20 packs or 500 MiB, each at most once a day. It is the only packing there: every
   step's prepare turns git's own maintenance off in the bare repository, which would replace packs under a running step. Of
