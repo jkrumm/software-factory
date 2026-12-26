@@ -5,7 +5,7 @@ Every name a settings loader reads from the environment: its default in the code
 | Name | Default | What it tunes | Loader |
 |-|-|-|-|
 | `DATABASE_URL` | required | the Postgres database the server stores into (secrets-run supplies it) | `apps/server/src/settings.ts` |
-| `FACTORY_AGENT_TOKEN` | unset | the token a lead's terminal calls the API with, never the owner's; the one reader of it: the leads' settings take it from here | `apps/server/src/settings.ts` |
+| `FACTORY_AGENT_TOKEN` | unset | the shared agent token, never the owner's: a shell that dropped its own lead token resolves it; each lead's own is derived from FACTORY_TOKEN, so unsetting or rotating this one cuts off only a lead still running on it | `apps/server/src/settings.ts` |
 | `FACTORY_AGW_BIN` | `'agw'` | the agw binary the server calls for agent work | `apps/server/src/settings.ts` |
 | `FACTORY_API_DETECT_MS` | `45_000` | a turn open and silent this long has its transcript read for an API error | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_API_PROBE_MS` | `20_000` | how often a session's transcript is read for an API error, at most | `apps/server/src/adapters/leads/settings.ts` |
