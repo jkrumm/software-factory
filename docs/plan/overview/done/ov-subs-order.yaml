@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-subs-room
   - sg-week-spend
+issue: 11949
+outcome: done
 facts:
   why: |-
     Every kind of work has the same ceiling, so the last points of a week are his only by luck: from 4 January his usual pace needs about one and a half weeks a week. A night of research took 27 percent of a week and building all seven days 41, and no page says so.
