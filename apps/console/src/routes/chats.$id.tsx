@@ -9,7 +9,7 @@ import { AgentLine } from '@/components/talk/agent-line'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage } from '@/lib/api'
-import { draftStore, openMessage, placeStore, refusalOf, talkItems } from '@/lib/talk'
+import { CHATS_OFF, draftStore, openMessage, placeStore, refusalOf, talkItems } from '@/lib/talk'
 import { threadKey, useOlder, useThread, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -25,14 +25,19 @@ function ChatPage() {
 }
 
 function NoChat() {
+  const off = useThreads().data?.on.length === 0
   return (
     <Page>
       <PageBar title="Chat" />
-      <EmptyState
-        title="No chat here"
-        cause="Its number is not one of the chats that are on."
-        action={{ label: 'All chats', href: navTarget(linkOptions({ to: '/chats' })) }}
-      />
+      {off ? (
+        <EmptyState title="Chats are off" cause={CHATS_OFF} />
+      ) : (
+        <EmptyState
+          title="No chat here"
+          cause="Its number is not one of the chats that are on."
+          action={{ label: 'All chats', href: navTarget(linkOptions({ to: '/chats' })) }}
+        />
+      )}
     </Page>
   )
 }
@@ -64,6 +69,8 @@ function Chat({ thread }: { thread: number }) {
     if (newest !== undefined) markThreadRead(thread, newest).catch(() => undefined)
   }, [thread, newest])
 
+  // the last read stays held when the chats go off: the list's empty answer is what says so
+  if (names?.length === 0) return <NoChat />
   if (!data) {
     if (query.error instanceof ApiError && query.error.status === 404) return <NoChat />
     return (
