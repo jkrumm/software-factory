@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 after:
   - sw-sf-agent-text
   - tr-alert-moves
+issue: 11403
+outcome: done
 facts:
   why: |-
     Whether a fix held cannot be decided by code today. In a trial over 35 shipped alert fixes a person reading closing prose could judge 28; code alone about 18, because the alert's name is its threshold ("argo-api errors >= 3" was mail, finance, a provider and a probe in turn). An alert that recovered by itself stores no cause at all.

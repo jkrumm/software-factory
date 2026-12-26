@@ -447,7 +447,12 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           key: keyOf('closed', 'signal', issue.id, 'healed', ...(reopens > 0 ? [reopens] : [])),
           event: {
             kind: 'closed',
-            payload: { attempt: null, outcome: 'healed', reason: `${signal.source} is up again: ${signal.title}` },
+            payload: {
+              attempt: null,
+              outcome: 'healed',
+              reason: `${signal.source} is up again: ${signal.title}`,
+              cause: 'recovered before a lead looked',
+            },
             actor: 'factory',
           },
         })

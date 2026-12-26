@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { EFFORTS, TIERS } from './roles.ts'
+import { causeFields } from './cause.ts'
 import { Measured } from './measurement.ts'
 
 /** What an Issue's last accepted ship shows of the change. */
@@ -171,6 +172,7 @@ export const ShipBody = z
       .describe('an idea for later: "<idea>. Why: <evidence>"; repeatable, stored as given'),
     /** the figures of a measurement row, stored as given on the shipped event */
     measured: Measured.optional(),
+    ...causeFields,
     look: z
       .url({ protocol: /^https?$/ })
       .max(2000)

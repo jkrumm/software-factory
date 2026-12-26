@@ -1006,7 +1006,7 @@ export function shipNotice(data: unknown): string {
       : []),
     ...(decidedKept
       ? [
-          'decided: this repeat of the call states other --decided, --idea or --measured entries than the first ship stored: the stored lines stand, a stated line is never replaced (`factory issue show <id> --format json` lists the stored decided and idea lines under shipping, no figures)',
+          'decided: this repeat of the call states other --decided, --idea, --measured, --cause or --operation entries than the first ship stored: the stored lines stand, a stated line is never replaced (`factory issue show <id> --format json` lists the stored decided and idea lines under shipping, no figures)',
         ]
       : []),
     ...(shownKept

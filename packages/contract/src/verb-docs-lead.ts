@@ -378,7 +378,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue ship 5128 --call ship-1 --met "Check passed" --not-met "Not live"',
     index: ['agent'],
     flags:
-      ' [also --met|--not-met "<proof|why>" once per acceptance line, --decided "<choice>. Revert: <how>", --idea "<idea>. Why: <evidence>", --repo <name> --commit <sha>]',
+      ' [also --met|--not-met "<proof|why>" once per acceptance line, --decided "<choice>. Revert: <how>", --idea "<idea>. Why: <evidence>", --repo <name> --commit <sha>, --cause, --operation]',
   },
   'issue show': {
     task: 'read',

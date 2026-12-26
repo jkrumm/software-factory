@@ -6,8 +6,10 @@ import {
   ISSUE_OUTCOMES,
   ISSUE_SIZES,
   LaneName,
+  CAUSE_MAX_CHARS,
   MAX_AFTER_IDS,
   MAX_DEFER_GATES,
+  OPERATION_MAX_CHARS,
   Measured,
   SEAT_WHY_MAX,
   SEEN_BY,
@@ -20,6 +22,20 @@ import { ChangedFact, Sheet } from '../../kernel/sheet.ts'
 
 const text = z.string().trim().min(1)
 const attempt = z.number().int().min(1)
+/** What caused the fault and which operation failed, on a `shipped` and a `closed`; absent: not said. */
+const storedCause = {
+  cause: z.string().min(1).max(CAUSE_MAX_CHARS).optional(),
+  operation: z.string().min(1).max(OPERATION_MAX_CHARS).optional(),
+}
+
+/** The two fields as an event stores them: cut here, a blank one left out. */
+export function causeOf(given: { cause?: string; operation?: string }): { cause?: string; operation?: string } {
+  const cut = (value: string | undefined, max: number) =>
+    value?.replaceAll('\0', '').trim().slice(0, max).toWellFormed().trim()
+  const cause = cut(given.cause, CAUSE_MAX_CHARS)
+  const operation = cut(given.operation, OPERATION_MAX_CHARS)
+  return { ...(cause ? { cause } : {}), ...(operation ? { operation } : {}) }
+}
 const issueRef = z.custom<IssueId>((value) => typeof value === 'string' && idOf('issue', value) !== null, {
   message: 'not an Issue id',
 })
@@ -273,6 +289,7 @@ export const PAYLOADS = {
     idea: z.array(z.string().min(1).max(500)).max(20).optional(),
     /** the figures a measurement row's lead stated */
     measured: Measured.optional(),
+    ...storedCause,
     /** the address to look at the change, where it runs, and whether the lead tried it in use or only tested it */
     look: z.string().max(2000).optional(),
     live: z.string().min(1).max(500).optional(),
@@ -304,6 +321,7 @@ export const PAYLOADS = {
     outcome: z.enum(ISSUE_OUTCOMES).extract(['done', 'dropped', 'healed']),
     reason: text,
     measured: Measured.optional(),
+    ...storedCause,
   }),
 } as const
 

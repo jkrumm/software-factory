@@ -3,6 +3,7 @@ import { IssueRefInput, MAX_AFTER_IDS } from './issues.ts'
 import { EVENT_KINDS } from './spool.ts'
 import { isStorable } from './storable.ts'
 import { Measured } from './measurement.ts'
+import { causeFields } from './cause.ts'
 import { ResolvedSeat } from './seat.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
 
@@ -49,6 +50,7 @@ export const CloseBody = z
     outcome: z.enum(ISSUE_OUTCOMES).extract(['done', 'dropped']),
     reason: Reason,
     measured: Measured.optional(),
+    ...causeFields,
     call: Call,
   })
   .meta({ id: 'CloseBody' })

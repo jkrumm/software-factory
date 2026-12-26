@@ -8,6 +8,7 @@ import {
   type Signal,
   type SignalRequest,
   textFacts,
+  CAUSELESS_NOTICE,
 } from '@software-factory/contract'
 import { type LightFacts, lightRule } from '../../src/domains/leads/light.ts'
 import { fingerprintOf } from '../../src/domains/intake/rules.ts'
@@ -30,6 +31,7 @@ import { composeUow } from '../../src/compose-store.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
+import { recordNotices } from '../../src/app/quality-ship.ts'
 import type { ClosedIssue, Received, RepoSignals, Triaged } from '../../src/domains/intake/model.ts'
 import type {
   IntakeTopology,
@@ -586,8 +588,39 @@ describe('a stateful source: one episode per subject', () => {
     const healed = done(await intake.receive(up('kuma', 'api', 'e2')))
     expect(healed).toMatchObject({ outcome: 'amended', detail: 'healed', issue: 'issue_1' })
     expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'closed', outcome: 'healed' }])
+    const [closed] = await db.sql`SELECT payload FROM factory.issue_events WHERE kind = 'closed'`
+    expect(closed?.payload).toMatchObject({ cause: 'recovered before a lead looked' })
+    expect(closed?.payload).not.toHaveProperty('operation')
     // a down after the close files anew
     expect(done(await intake.receive(down('kuma', 'api', 'e3')))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+  })
+
+  test('only an Issue an alert filed is told that it ends without a cause', async () => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    const request: Received = {
+      signal: alertSignal({
+        source: 'agent:argo',
+        kind: 'request',
+        origin: 'factory',
+        trust: 'agent',
+        repo: 'vps',
+        title: 'Improve the retry',
+        fingerprint: 'a:retry',
+      }),
+      alert: null,
+    }
+    expect(done(await intake.receive(request))).toMatchObject({ outcome: 'filed', issue: 'issue_2' })
+    const noticeOf = (id: string) =>
+      uow.run(async ({ work, planning, intake: store }) =>
+        ok(
+          await recordNotices(
+            { work, planning, intake: store },
+            { issueId: id as IssueId, payload: {}, measures: false },
+          ),
+        ),
+      )
+    expect(await noticeOf('issue_1')).toEqual(ok({ notice: CAUSELESS_NOTICE }))
+    expect(await noticeOf('issue_2')).toEqual(ok({}))
   })
 
   test('an up on an Issue filed as work and joined by an alert leaves it open: only an alert-filed Issue heals', async () => {

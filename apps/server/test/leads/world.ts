@@ -6,6 +6,7 @@ import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { postgresQualityStore } from '../../src/adapters/quality/store.ts'
 import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
 import { postgresCapacityStore } from '../../src/adapters/postgres/capacity-store.ts'
+import { postgresIntakeStore } from '../../src/adapters/intake/store.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { fileIn, recordIn } from '../../src/app/issues.ts'
@@ -419,6 +420,7 @@ export async function startWorld(): Promise<World> {
     planning: postgresPlanningStore(tx),
     capacity: postgresCapacityStore(tx),
     reads: readIssues(tx),
+    intake: postgresIntakeStore(tx),
   }))
   const repos: Repos = {
     locate: async (repo) => (world.repoError ? err(world.repoError) : ok(`/roots/${repo}`)),

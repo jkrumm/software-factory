@@ -19,6 +19,7 @@ import type {
   LeadProgram,
 } from '../domains/leads/ports.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
+import type { AlertFiled } from './quality-ship.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay, type AppliedRecord } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -35,7 +36,7 @@ import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /** The stores the leads' use cases use in one transaction: the Issue's events, the lead's own tables, and (read only) what the Issue shipped. */
-export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: QualityStore }>
+export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: QualityStore; intake: AlertFiled }>
 
 /** Everything the leads' use cases need; `main.ts` composes it, the scenarios and tests bring fakes of the ports. */
 export interface LeadDeps {

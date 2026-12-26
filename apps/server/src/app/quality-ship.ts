@@ -4,6 +4,7 @@ import {
   type Measurement,
   SEEN_BY,
   type SeenBy,
+  CAUSELESS_NOTICE,
   TIERS,
   type Tier,
   UNMEASURED_NOTICE,
@@ -34,7 +35,8 @@ import {
   regressedOnCi,
 } from '../domains/quality/watch.ts'
 import type { QualityStore, StoredEvidence, UndisposedAnnotation, UndisposedMark } from '../domains/quality/store.ts'
-import type { AnyIssueEvent } from '../domains/work/events.ts'
+import type { IntakeStore } from '../domains/intake/ports.ts'
+import { type AnyIssueEvent, causeOf } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -42,6 +44,7 @@ import type { Clock } from '../kernel/clock.ts'
 import { type IdSource, type IssueId, issueNumber } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import { filedByAlert } from './intake-kit.ts'
 import { type IssueWriteError, type Recorded, recordIn } from './issues.ts'
 import { type MeasureReads, measuresRow } from './measured.ts'
 import { moveUpIfDue } from './move-up.ts'
@@ -50,8 +53,14 @@ import type { UnitOfWork } from './unit-of-work.ts'
 /** The stores the quality use cases write: the Issue's own, and the quality domain's. */
 export type QualityUnit = UnitOfWork<{ work: WorkStore; quality: QualityStore; planning: MeasureReads }>
 
+/** What tells an Issue an alert filed, for the notice of a ship or close without a cause. */
+export type AlertFiled = Pick<IntakeStore, 'subjectsOfIssue' | 'alertFacts'>
+
+/** The unit of `ship`: it also reads whether an alert filed the Issue. */
+type ShipUnit = UnitOfWork<{ work: WorkStore; quality: QualityStore; planning: MeasureReads; intake: AlertFiled }>
+
 export interface ShipDeps {
-  uow: QualityUnit
+  uow: ShipUnit
   clock: Clock
   ids: IdSource
   commits: Commits
@@ -95,6 +104,9 @@ export interface ShipInput {
   idea?: readonly string[]
   /** the figures of a measurement row, stored as given on the shipped event; unset or empty: none */
   measured?: readonly Measurement[]
+  /** what caused the fault and which operation failed, as given: cut before they are stored */
+  cause?: string
+  operation?: string
   /** the address to look at the change */
   look?: string
   /** where it runs, in words */
@@ -118,7 +130,7 @@ export interface ShipAnswer {
   acceptanceKept?: boolean
   /** a repeat of the call that states Decided or Idea lines other than the first ship stored: the stored lines stand */
   decidedKept?: boolean
-  /** a measurement row shipped without figures */
+  /** a measurement row shipped without figures, or an alert's Issue without a cause */
   notice?: string
   /** a repeat of the call that states another look, live, tried or picture than the first ship stored: the stored ones stand */
   shownKept?: boolean
@@ -180,6 +192,7 @@ const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, pict
     ...(input.decided?.length ? { decided: [...input.decided] } : {}),
     ...(input.idea?.length ? { idea: [...input.idea] } : {}),
     ...(input.measured?.length ? { measured: [...input.measured] } : {}),
+    ...causeOf(input),
     ...(input.look ? { look: input.look } : {}),
     ...(input.live ? { live: input.live } : {}),
     ...(input.tried ? { tried: input.tried } : {}),
@@ -234,9 +247,21 @@ const sameTexts = (stored: unknown, stated: readonly string[] | undefined): bool
   return have.length === want.length && have.every((text, i) => text === want[i])
 }
 
-/** Whether a repeat states Decided, Idea or measured entries the stored `shipped` event does not hold: an event is never rewritten. */
-function statesOtherLines(payload: unknown, input: Pick<ShipInput, 'decided' | 'idea' | 'measured'>): boolean {
-  const stored = (payload ?? {}) as { decided?: unknown; idea?: unknown; measured?: readonly Measurement[] }
+/** Whether a repeat states Decided, Idea, measured, cause or operation the stored `shipped` event does not hold: an event is never rewritten. */
+function statesOtherLines(
+  payload: unknown,
+  input: Pick<ShipInput, 'decided' | 'idea' | 'measured' | 'cause' | 'operation'>,
+): boolean {
+  const stored = (payload ?? {}) as {
+    decided?: unknown
+    idea?: unknown
+    measured?: readonly Measurement[]
+    cause?: unknown
+    operation?: unknown
+  }
+  const cause = causeOf(input)
+  if ((['cause', 'operation'] as const).some((field) => cause[field] !== undefined && cause[field] !== stored[field]))
+    return true
   const stated = (input.decided?.length ?? 0) + (input.idea?.length ?? 0) + (input.measured?.length ?? 0) > 0
   return (
     stated &&
@@ -250,10 +275,33 @@ function statesOtherLines(payload: unknown, input: Pick<ShipInput, 'decided' | '
 
 const figures = (m: Measurement): string => JSON.stringify([m.figure, m.before, m.target, m.now, m.verdict])
 
-/** The notice of an accepted ship: the row measures and the stored `shipped` event holds no figures. */
-async function unmeasured(planning: MeasureReads, issueId: IssueId, payload: unknown): Promise<{ notice?: string }> {
-  const stored = (payload ?? {}) as { measured?: unknown }
-  return !stored.measured && (await measuresRow(planning, issueId)) ? { notice: UNMEASURED_NOTICE } : {}
+/**
+ * Whether an alert filed the Issue. `filedByAlert` alone is also true for a request's or a loop's finding, which keeps
+ * its fingerprint as a first subject: only an alert leaves a `down` behind that subject.
+ */
+async function alertStandsBehind(stores: { work: WorkStore; intake: AlertFiled }, issueId: IssueId): Promise<boolean> {
+  const subjects = await stores.intake.subjectsOfIssue(issueId)
+  const first = [...subjects].sort((a, b) => a.id - b.id)[0]
+  if (!first || !filedByAlert((await stores.work.history(issueId)) ?? [], subjects)) return false
+  return (await stores.intake.alertFacts(issueId)).some((alert) => alert.subject === first.subject)
+}
+
+/**
+ * The notice of an accepted ship or a close, from the stored event: a measuring row without figures (a ship and a close
+ * as done), and an Issue an alert filed without a cause. A record that is missing is said, never refused.
+ */
+export async function recordNotices(
+  stores: { work: WorkStore; planning: MeasureReads; intake: AlertFiled },
+  input: { issueId: IssueId; payload: unknown; measures: boolean },
+): Promise<{ notice?: string }> {
+  const stored = (input.payload ?? {}) as { measured?: unknown; cause?: unknown }
+  const notices: string[] = []
+  if (input.measures && !stored.measured && (await measuresRow(stores.planning, input.issueId)))
+    notices.push(UNMEASURED_NOTICE)
+  if (!stored.cause) {
+    if (await alertStandsBehind(stores, input.issueId)) notices.push(CAUSELESS_NOTICE)
+  }
+  return notices.length > 0 ? { notice: notices.join('\n') } : {}
 }
 
 const sameLines = (
@@ -632,7 +680,7 @@ export async function shipIssue(
       storedCommits && repoOf
         ? await provenAcceptance(deps, { repo: repoOf, acceptance: input.acceptance, commits: storedCommits })
         : input.acceptance
-    return deps.uow.run(async ({ work, quality, planning }) => {
+    return deps.uow.run(async ({ work, quality, planning, intake }) => {
       // the stored event stands: a repeat writes no picture and records nothing new
       const recorded = await recordIn(work, deps, { issueId: input.issueId, key: eventKey, event: shipped(input) })
       if (!recorded.ok) return recorded
@@ -654,7 +702,10 @@ export async function shipIssue(
         ...(decidedKept ? { decidedKept } : {}),
         ...(resultOf(recorded.value) === 'refused'
           ? {}
-          : await unmeasured(planning, input.issueId, recorded.value.event.payload)),
+          : await recordNotices(
+              { work, planning, intake },
+              { issueId: input.issueId, payload: recorded.value.event.payload, measures: true },
+            )),
       })
     })
   }
@@ -670,7 +721,7 @@ export async function shipIssue(
   const picture = verdict.accepted && input.picture !== undefined ? await storePicture(deps, input.picture) : null
   const seen = verdict.accepted ? seenOfShip(input, { upkeep, deploys: verdict.commits.deploys }) : undefined
   const event = shipped(input, seen, picture?.name)
-  return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning }) => {
+  return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning, intake }) => {
     const at = deps.clock.now()
     const ship = {
       id: deps.ids.next('ship'),
@@ -706,7 +757,10 @@ export async function shipIssue(
     ]
     await quality.recordShip({ ...ship, result: 'accepted', detail: null }, evidence)
     if (seenLive) await quality.sawLive(eventKey, { at, by: 'ship', commit: seenLive })
-    const notice = await unmeasured(planning, input.issueId, recorded.value.event.payload)
+    const notice = await recordNotices(
+      { work, planning, intake },
+      { issueId: input.issueId, payload: recorded.value.event.payload, measures: true },
+    )
     return ok({
       result,
       detail: null,
