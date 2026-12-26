@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
-import { markedVisit } from '@/lib/away'
+import { markingVisit } from '@/lib/away'
 import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, markVisit } from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
@@ -48,8 +48,9 @@ export function useVisitMark(): void {
       const before = lastMark
       lastMark = at
       letterDay = undefined
+      const marked = markingVisit()
       markVisit(letter)
-        .then(markedVisit)
+        .then(marked)
         .catch(() => {
           lastMark = before
           letterDay ??= letter

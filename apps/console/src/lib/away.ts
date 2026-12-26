@@ -18,15 +18,29 @@ const tab: StorageLike | undefined = globalThis.sessionStorage
 
 const away = persisted<Away | null>('console:away', { version: 1, initial: null, ...(tab ? { storage: tab } : {}) })
 
-/** A visit mark answered: an absence of two hours or more is kept, a shorter one changes nothing. */
-export function markedVisit({ awayFrom, awayMs }: { awayFrom: string | null; awayMs: number }): void {
-  if (awayFrom !== null && awayMs >= NOW_AWAY_MS) away.set({ since: awayFrom, until: Date.now() + SHOWN_MS })
+// how often he has left the first screen: a mark's answer may arrive after he did
+let leaves = 0
+
+/**
+ * Called as a visit mark is posted; its answer goes to the returned function. An absence of two hours or more is kept,
+ * unless he left the first screen while the mark was on its way; a shorter one changes nothing.
+ */
+export function markingVisit(): (answer: { awayFrom: string | null; awayMs: number }) => void {
+  const posted = leaves
+  return ({ awayFrom, awayMs }) => {
+    if (leaves === posted && awayFrom !== null && awayMs >= NOW_AWAY_MS)
+      away.set({ since: awayFrom, until: Date.now() + SHOWN_MS })
+  }
 }
 
 /** He opened another place. */
 export function leftTheHead(): void {
+  leaves += 1
   if (away.get()) away.set(null)
 }
+
+/** The kept absence, for a test; the screen reads it with `useAwaySince`. */
+export const keptAway = (): string | undefined => away.get()?.since
 
 export function useAwaySince(): string | undefined {
   const [kept] = useControl(away)

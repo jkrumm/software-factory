@@ -54,7 +54,10 @@ async function readAway(sql: SQL, since: Date, rowOf: (repo: string) => string |
   const open = new Map<string, { repo: string; at: Date }>()
   for (const row of [...began(incidents).filter((one) => one.open), ...began(regressions)]) open.set(row.issue_id, row)
   const repaired = new Set(
-    [...began(incidents).filter((one) => !one.open && one.outcome !== 'dropped'), ...began(healed)]
+    [
+      ...began(incidents).filter((one) => !one.open && (one.outcome === 'done' || one.outcome === 'healed')),
+      ...began(healed),
+    ]
       .map((row) => row.issue_id)
       .filter((id) => !open.has(id)),
   )

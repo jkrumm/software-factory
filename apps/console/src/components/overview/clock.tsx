@@ -200,7 +200,14 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
       }),
     [points],
   )
-  const ticks = useMemo(() => clockTicks({ start, end, bucket }), [start, end, bucket])
+  // an hour that already stands behind now is not named again ahead of it
+  const ticks = useMemo(
+    () =>
+      clockTicks({ start, end, bucket }).filter(
+        (at, i, all) => all.findIndex((other) => tickWords(other, bucket) === tickWords(at, bucket)) === i,
+      ),
+    [start, end, bucket],
+  )
   // the reading ended here: what came after is hatched, never a zero
   const unknown = { from: readAt, to: clock.present }
   const now = old ? null : readAt
