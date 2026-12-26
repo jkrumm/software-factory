@@ -66,6 +66,13 @@ async function whileClosing<T>(errandId: string, work: () => Promise<T>): Promis
   return running
 }
 
+test('a request with no Issue is not answered with an Errand a close is ending', async () => {
+  const first = (await request()).errand
+  const next = await whileClosing(first.id, () => request({ text: 'Unlock it for the backup' }))
+  expect(next.result).toBe('applied')
+  expect(next.errand.id).not.toBe(first.id)
+})
+
 for (const [name, raw] of [
   ['the same request again', {}],
   ['a request with the same command', { text: 'Unlock it for the backup' }],

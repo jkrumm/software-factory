@@ -3053,7 +3053,7 @@ function requestedErrand(
     /** Whether a match still stands: one a close ended since it was read does not, and the lead must not join it. */
     const standsForJoin = async (errandId: ErrandId): Promise<boolean> =>
       // the Errand before the join, the order of every close: errand, then Issue
-      !raiser || !(await errands.lockErrand(errandId))?.doneAt
+      !(await errands.lockErrand(errandId))?.doneAt
     const joinLead = async (errandId: ErrandId): Promise<void> => {
       if (!raiser || !input.issue) return
       await errands.joinErrand({
