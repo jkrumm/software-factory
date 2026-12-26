@@ -85,21 +85,24 @@ function AccountLine({
   ].filter((part) => part !== null)
   return (
     <DividedItem className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @regular:grid-cols-[2fr_5fr_1fr_3fr_2fr]">
-      <div data-account={row.id} data-word={row.word} className="grid min-w-0 justify-items-start gap-0.5">
+      <div data-account={row.id} data-word={row.word} className="order-1 grid min-w-0 justify-items-start gap-0.5">
         <Button type="button" variant="ghost" size="sm" data-keynav onClick={() => open(row.id)}>
           {row.id}
         </Button>
         <span className={cn('px-3', QUIET)}>{note.join(' · ')}</span>
       </div>
-      <div className="order-last col-span-2 min-w-0 px-3 @regular:order-none @regular:col-span-1">
+      <div className="order-3 col-span-2 min-w-0 px-3 @regular:order-2 @regular:col-span-1">
         <WeekBar row={row} />
       </div>
       <span
-        className={cn('text-right text-md font-semibold tabular-nums', row.word === 'none' && 'text-muted-foreground')}
+        className={cn(
+          'order-2 text-right text-md font-semibold tabular-nums @regular:order-3',
+          row.word === 'none' && 'text-muted-foreground',
+        )}
       >
         {row.used === null ? '–' : `${row.used} %`}
       </span>
-      <div className="grid min-w-0 gap-0.5 px-3">
+      <div className="order-4 grid min-w-0 gap-0.5 px-3">
         <span className={cn('text-sm', TONE_TEXT[TONES[row.word]])}>{row.words}</span>
         <span className={QUIET}>
           {row.readAt !== null
@@ -109,7 +112,7 @@ function AccountLine({
               : `resets ${resetWords(row.reset, now, 'short', true)}`}
         </span>
       </div>
-      <div className="justify-self-end">
+      <div className="order-5 justify-self-end">
         <RowSteer account={row.account} />
       </div>
     </DividedItem>

@@ -28,6 +28,25 @@ const SEEDS: Seed[] = [
   { id: 'old', plan: 'max', units: 1, used: 40, resetIn: 100, unused: 0, shape: 'dead' },
 ]
 
+/** What is left at the end of each of 28 days: a steady use, the soonest reset drawn from first, each reset filling its account. */
+function poolAhead(seeds: Seed[]): number[] {
+  const held = seeds.map((s) => ({ units: s.units, left: (s.units * (100 - s.used)) / 100, reset: s.resetIn }))
+  return Array.from({ length: 28 }, (_, day) => {
+    let want = 0.3
+    for (const a of held.toSorted((x, y) => x.reset - y.reset)) {
+      const take = Math.min(a.left, want)
+      a.left -= take
+      want -= take
+    }
+    for (const a of held) {
+      if (a.reset > (day + 1) * 24) continue
+      a.left = a.units
+      a.reset += 168
+    }
+    return held.reduce((sum, a) => sum + a.left, 0)
+  })
+}
+
 /** A view with one account of each word over a month's pool; `full` closes every account, `forecast` false gives none. */
 function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean } = {}, now = Date.now()): AccountsView {
   const iso = (ms: number) => new Date(now + ms).toISOString()
@@ -53,7 +72,7 @@ function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean }
   const counted = seeds.filter((s) => s.shape !== 'dead')
   const units = counted.reduce((sum, s) => sum + s.units, 0)
   const left = counted.reduce((sum, s) => sum + (s.units * (100 - s.used)) / 100, 0)
-  const wave = (day: number) => Math.max(0, units * (over.full && day < 2 ? 0 : 0.75 - ((day % 7) * units) / 30))
+  const ahead = poolAhead(counted)
   const pool: NonNullable<AccountsView['pool']> = {
     method: 'pool-days-v1',
     units,
@@ -78,12 +97,14 @@ function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean }
       reset: iso(s.resetIn * HOUR),
       full_at: s.used >= 100 ? iso(0) : null,
     })),
-    days: Array.from({ length: 28 }, (_, i) => ({
+    days: ahead.map((left, i) => ({
       at: iso((i + 1) * DAY),
       factor: i < 8 ? 0.5 : 1,
-      left: { low: wave(i) * 0.6, usual: wave(i), high: Math.min(units, wave(i) * 1.3) },
+      left: { low: left * 0.8, usual: left, high: Math.min(units, left * 1.15) },
     })),
-    expiring: [30, 54, 78, 198, 222, 246].map((h) => ({ at: iso(h * HOUR), low: 0, usual: 0.2, high: 0.4 })),
+    expiring: counted.flatMap((s) =>
+      [0, 7].map((days) => ({ at: iso(s.resetIn * HOUR + days * DAY), low: 0, usual: 0.2, high: 0.4 })),
+    ),
     runs_out: over.full ? { usual: iso(0), busy: iso(0) } : { usual: null, busy: null },
     warning: null,
     speaks: over.full === true,
@@ -117,7 +138,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await expect(row(page, 'me')).toContainText('Full and others have room')
   await expect(row(page, 'old')).toContainText('No reading')
   await expect(row(page, 'old')).toContainText('read ')
-  await expect(answer(page)).toContainText(/^Enough until \d+ \w+\. About \d+ % of this week will go unused\.$/)
+  await expect(answer(page)).toContainText(/^Enough until \d+ \w+\. About \d+\s% of this week will go unused\.$/)
   // soonest reset first
   await expect(page.locator('[data-account]')).toHaveCount(4)
   expect(

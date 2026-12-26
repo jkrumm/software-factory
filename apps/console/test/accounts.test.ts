@@ -305,7 +305,7 @@ describe('subscriptions', () => {
       0,
     )
     const v = view(rows, { units: 3, left_now: left })
-    expect(chartPoints(v.pool!).at(-1)?.usual).toBeCloseTo((1.5 / 3) * 100, 1)
+    expect(chartPoints(v.pool as NonNullable<typeof v.pool>).at(-1)?.usual).toBeCloseTo((1.5 / 3) * 100, 1)
   })
 
   test('done without you: what ends by itself, with its end', () => {
