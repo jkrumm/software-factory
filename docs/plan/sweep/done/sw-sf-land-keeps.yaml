@@ -4,6 +4,8 @@ prio: 20
 after:
   - sw-ci-sf-land
   - agent-workflows:sw-hist-cli-accepts
+issue: 11677
+outcome: done
 facts:
   why: |-
     - When a rebase has to renumber a migration again, factory land runs git reset --hard. It checks for a clean tree only at its start, so an edit made during the wait is gone without a word.
