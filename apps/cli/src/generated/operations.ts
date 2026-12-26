@@ -4978,7 +4978,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'products', flag: 'products', kind: 'string', repeatable: true, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     bodySchema: ThreadNewBody,
     responses: {
       200: ThreadView,
@@ -5153,7 +5153,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'plan', flag: 'plan', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     bodySchema: ThreadSendBody,
     responses: {
       200: ThreadMessageView,
