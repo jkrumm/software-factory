@@ -20,6 +20,9 @@ const KINDS = [
   ['the word "Errand"', ERRAND],
 ] as const
 
+/** What a step that holds a machine's words says on the page; the step itself reads under The whole text. */
+export const HIDDEN_STEP = 'This step reads under The whole text.'
+
 const URL_PATTERN = /\bhttps?:\/\/[^\s)>"'`]+/g
 
 /** `/login` behind "type" is a command of his, not a path. */
@@ -65,7 +68,8 @@ export function plainAct(title: string, product: string | null): string {
     .replace(SETTING, '')
     .replace(ID, '')
     .replace(ERRAND, 'request')
-    .replace(/\(\s*\)/g, '')
+    // "(build <hash>)" leaves no "(build )" behind
+    .replace(/\(\s*(?:(?:build|commit|version|revision|sha)\s*)?\)/gi, '')
     .replace(/\s+([,.;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '')
