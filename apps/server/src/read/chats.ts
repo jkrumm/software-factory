@@ -12,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { END_IDS } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
 import { NOTHING_NEW } from '../kernel/nothing-new.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
@@ -130,6 +131,7 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
   if (state === 'asks' && facts.question) return short(openingOf(facts.question.text))
   if (state === 'stuck' && facts.held) return short(heldWords(facts.held.why))
   if (facts.unread) return short(openingOf(facts.unread.text))
+  if (state === 'ended' && facts.endWhy) return short(facts.endWhy)
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
   const plan = planOf(facts.plans)?.now?.sentence
   if (plan) return short(plan)
@@ -286,7 +288,9 @@ export async function readChatFacts(
   const ids = chats.map((chat) => chat.thread)
   // an answer to a rhythm's look that says there is nothing new is folded: no dot, no line in the list
   const shown = sql`NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
-    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, 'rhythm:')))`
+    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, 'rhythm:')))
+    AND NOT starts_with(m.id, ${END_IDS}::text)
+    AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
   const [factRows, planRows] = (await Promise.all([
     sql`
       SELECT t.thread, t.end_why, t.pinned_at IS NOT NULL AS pinned,

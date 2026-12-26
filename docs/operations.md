@@ -10,7 +10,7 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the twenty-eight write verbs below and the toolbar's calls under `/marks`.
+- It answers 405 to anything but `GET` and `HEAD`, bar the thirty-four write verbs below and the toolbar's calls under `/marks`.
 - `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
   process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
   `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
@@ -79,7 +79,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those twenty-eight writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those thirty-four writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
 nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
 that holds the repo. The `origin` check compares with the
@@ -189,6 +189,7 @@ and no OpenAPI route.
   - `errand check`: it runs a shell command. `loop run`: it runs the loop again.
   - `issue answer`: the server ignores its `call`, so a repeat could answer another open Decision with the same words.
   - `issue replan`: a removed edge asked again answers `unknown_edge`, so an applied removal would read as failed.
+  - `thread join` and `thread undo`: a repeat of one that happened is refused, so it would read as failed.
   - `team refer`: each call to a member makes a new referral and, unless the receiver is paused, wakes it.
   - The rest name no `call` or `key`, so the server cannot know a repeat: `accounts mode`,
     `away end`, `away set`, `artifact annotate`, `artifact annotation-reply`,
@@ -794,7 +795,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its twenty-eight `WRITES` verbs
+  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its thirty-four `WRITES` verbs
   (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the

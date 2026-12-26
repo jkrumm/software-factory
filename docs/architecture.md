@@ -357,7 +357,7 @@ it as `host`, not as the owner's word; the read token never reads the words, and
 only.
 
 `GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
-asks, stuck, works, waits, quiet; ended once it ended), one sentence made by code from the record, the build rows of the
+asks, stuck, works, waits, quiet; ended once it ended, as under "A chat ends"), one sentence made by code from the record, the build rows of the
 plans it holds (off the roadmap, kept 30 s) and `shown`, whether the rail has it (at most fifteen). Chats stand by product
 and inside one by when they were made, so none moves. His read mark and pins are `POST /v1/threads/:thread/read|pin|unpin`,
 the owner's and the Console's.
@@ -397,13 +397,17 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 - **Draft.** Text in the input box is the owner's: nothing is typed and `held_why` is `draft` until the box is empty. The grey hint of a fresh session and the runner's own line, which an interrupt puts back into the box, are no draft.
 - **Side by side.** A pass leaves out the chats another pass works on, so a slow start holds no other chat. Nothing here resets, cleans or switches the shared checkout.
 
+**A chat ends** (`domains/threads/ending.ts`, `app/thread-ending.ts`). The pass that wakes the chats looks once a minute at every open one. It may end when no message is open, no question to him stands, no background work, rhythm or open Issue it filed (its own and those of chats joined into it) holds it, and none of its plans is building or waiting (one that waits for a dated reading does not hold it; one the roadmap does not carry holds it for its first day). With plans it is asked once the last is over and its news stored, without one after two quiet days: one message of `factory`, id `end:<thread>:<since>`, "Nothing is open here. Close it." The agent answers with `factory thread end --out --waits --yours` (refused while something it has not seen keeps the chat open). After an hour with no answer, at once with no account, code writes the three lines from the plans, dates and open matters. A pinned chat is never ended by itself; `POST /v1/threads/:thread/end` without lines is his End, at any time: the agent is closed, plans go on, the rhythm ends. The lines raise no dot; an ended chat with anything else unread stays in the list. It keeps messages, notes and plans, and a message of his or the stop of one of its plans opens it with a fresh agent.
+
+**A chat moves** (`app/thread-moves.ts`; callers: the owner, the Console, its own agent). `split` {n, id} makes a chat of the same product that begins with message n and a copy of the notes; `join` {into} moves plans, rhythm and open messages, sends the other agent both pages as one message, and ends the chat "Went on in <title>"; `undo` puts it back within the hour unless a moved message was answered; `move` {product} gives another home; `pass` {n, to | new} (`factory thread pass`) stores his open message whole in the other chat, answered once, there. A read gives such a message `from` or `passed`.
+
 **Ending an agent** (`domains/threads/keep.ts`). Every row keeps why it ended (`end_why`), and what the decision needs lies on it too, so a restart starts no count anew.
 
 - `quiet`: nothing open, no background work, no running turn, no hook and no change of the screen (kept as a hash) for 60 minutes; 15 when the last model call read over 200,000 tokens. Text in the input box keeps it.
 - `account`: a `limit_stop` marks the account (`windows.hit`), and a fresh agent starts on another one. With none open the messages wait as `no account until <time>` and go in by themselves then.
 - `hang`: a message open, the agent not at its prompt and no sign for 20 minutes (interrupt, close); or three lines typed without an answer.
 - `crash`: the terminal is gone, or an API error that three `continue`, each after 60 seconds, did not heal.
-- `asked`: the chat went off (its product left the list).
+- `asked`: the chat went off (its product left the list), or ended. One that closed its own chat may finish its turn for 2 minutes.
 - `fresh`: only looks of a rhythm of an hour or more wait, stored after the agent started, and it rests at its prompt; while its turn or background work runs the look is held, never typed into it.
 
 **What wakes it on its own** (`app/thread-wakes.ts`, in the `threads` loop before the runner). Both are a message of the author `factory`, stored with what was seen or looked at, so a restart stores none twice.

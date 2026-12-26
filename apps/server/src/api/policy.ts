@@ -39,6 +39,8 @@ import type { MemberName } from '../kernel/events.ts'
  * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
+ * - chat moves: `POST /v1/threads/:thread/end|split|join|undo|move|pass` pass the owner, the orchestrator, the Console and
+ *   the chat's own agent (held to its chat in the handler).
  * - thread: `POST /v1/threads/:thread/take|say|landed|rhythm|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
  *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
  *   agent's (the page as its writer's); `landed` refuses them in its handler.
@@ -314,6 +316,13 @@ export const POLICY: readonly Rule[] = [
   // the chat's page and title: its handlers refuse another chat
   rule('PUT', '/v1/threads/:thread/notes', THREAD),
   rule('POST', '/v1/threads/:thread/name', THREAD),
+  // closing and moving a chat: his screen, his token and the chat's own agent
+  rule('POST', '/v1/threads/:thread/end', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/split', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/join', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/undo', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/move', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/pass', byConsole(THREAD)),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),

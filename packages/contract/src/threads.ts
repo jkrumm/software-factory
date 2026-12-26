@@ -243,7 +243,19 @@ export const ThreadView = z
   .object({
     ...chatShape,
     /** each with what it led to */
-    messages: z.array(ThreadMessageView.extend({ acts: z.array(ThreadActView) })),
+    messages: z.array(
+      ThreadMessageView.extend({
+        acts: z.array(ThreadActView),
+        /** the chat (and message) it was moved, passed or split from */
+        from: z.object({ thread: z.number().int(), n: z.number().int().nullable() }).optional(),
+        /** the chat it went on to: it is answered there */
+        passed: z.object({ thread: z.number().int(), title: z.string() }).optional(),
+      }),
+    ),
+    /** of an ended chat: why, its three lines, and the chat it was joined into */
+    ended: z
+      .object({ why: z.string().nullable(), lines: z.string().nullable(), joinedInto: z.number().int().nullable() })
+      .optional(),
     /** what the agent did on its own idea, in the time of these messages */
     own: z.array(ThreadActView),
     /** the changes of agent in that time, oldest first */
@@ -374,6 +386,64 @@ export const ThreadNotesBody = z
     base: z.number().int().min(0).optional(),
   })
   .meta({ id: 'ThreadNotesBody' })
+
+/** Closes a chat with its three lines; he may give none, and code writes them. */
+export const ThreadEndBody = z
+  .strictObject({
+    /** what came out */
+    out: z.string().min(1).max(500).optional(),
+    /** what waits, or nothing */
+    waits: z.string().min(1).max(500).optional(),
+    /** what is his, or nothing */
+    yours: z.string().min(1).max(500).optional(),
+  })
+  .meta({ id: 'ThreadEndBody' })
+
+/** `ended` is false when it had ended before. */
+export const ThreadEndedView = z
+  .object({ thread: z.number().int(), ended: z.boolean(), lines: z.string().nullable() })
+  .meta({ id: 'ThreadEndedView' })
+
+export const ThreadSplitBody = z
+  .strictObject({
+    /** the message the new chat begins with */
+    n: z.number().int().min(1),
+    /** made by the sender: the same id again answers the same chat */
+    id: Name,
+  })
+  .meta({ id: 'ThreadSplitBody' })
+
+export const ThreadSplitView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadSplitView' })
+
+export const ThreadJoinBody = z.strictObject({ into: ThreadNumber }).meta({ id: 'ThreadJoinBody' })
+export const ThreadJoinedView = z
+  .object({ thread: z.number().int(), into: z.number().int() })
+  .meta({ id: 'ThreadJoinedView' })
+
+export const ThreadUndoView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadUndoView' })
+
+export const ThreadMoveBody = z
+  .strictObject({
+    /** the new home product's slug; null: a chat over several */
+    product: Name.nullable(),
+  })
+  .meta({ id: 'ThreadMoveBody' })
+export const ThreadMovedView = z
+  .object({ thread: z.number().int(), product: z.string().nullable() })
+  .meta({ id: 'ThreadMovedView' })
+
+export const ThreadPassBody = z
+  .strictObject({
+    /** the message of this chat to pass on */
+    n: z.number().int().min(1),
+    /** the chat it goes to; or `new` */
+    to: ThreadNumber.optional(),
+    new: z.boolean().optional(),
+  })
+  .meta({ id: 'ThreadPassBody' })
+export const ThreadPassedView = z
+  .object({ thread: z.number().int(), n: z.number().int() })
+  .meta({ id: 'ThreadPassedView' })
 
 export const ThreadNameBody = z
   .strictObject({

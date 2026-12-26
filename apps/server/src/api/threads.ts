@@ -1,5 +1,16 @@
 import {
   ErrorBody,
+  ThreadEndBody,
+  ThreadEndedView,
+  ThreadJoinBody,
+  ThreadJoinedView,
+  ThreadMoveBody,
+  ThreadMovedView,
+  ThreadPassBody,
+  ThreadPassedView,
+  ThreadSplitBody,
+  ThreadSplitView,
+  ThreadUndoView,
   ThreadLandedBody,
   ThreadLandedView,
   ThreadListQuery,
@@ -57,6 +68,9 @@ export function refused(error: ThreadError | PortError): Response {
       )
     case 'text':
       return failure(422, error.detail, 'invalid_request')
+    case 'kept':
+    case 'move':
+      return failure(409, error.detail, 'refused')
     case 'taken':
       return failure(409, `the id ${error.id} is another chat's message`, 'refused')
     case 'unknown_message':
@@ -113,11 +127,19 @@ const chat = (thread: Thread) => ({
 const rhythmView = (rhythm: ThreadPage['rhythm']) =>
   rhythm && { ...rhythm, next: rhythm.next?.toISOString() ?? null, last: rhythm.last?.toISOString() ?? null }
 const actView = (act: ThreadPage['own'][number]) => ({ ...act, at: act.at.toISOString() })
-const page = ({ thread, messages, own, renewals, more, rhythm }: ThreadPage): Response =>
+const page = ({ thread, messages, own, renewals, more, rhythm, ending }: ThreadPage): Response =>
   Response.json(
     ThreadView.parse({
       ...chat(thread),
-      messages: messages.map((m) => ({ ...view(m), acts: m.acts.map(actView) })),
+      messages: messages.map((m) => ({
+        ...view(m),
+        acts: m.acts.map(actView),
+        ...(m.travel?.from ? { from: m.travel.from } : {}),
+        ...(m.travel?.passed ? { passed: m.travel.passed } : {}),
+      })),
+      ...(thread.endedAt
+        ? { ended: { why: ending.endWhy, lines: ending.endWords, joinedInto: ending.joinedInto } }
+        : {}),
       own: own.map(actView),
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
@@ -132,6 +154,23 @@ const PLANS_FRESH_MS = 30_000
 
 const marked = (done: Result<ThreadMarks, ThreadError | PortError>): Response =>
   done.ok ? Response.json(ThreadMarkView.parse(done.value)) : refused(done.error)
+
+/**
+ * A write on a chat by his screen, his token or the chat's own agent: another chat's agent is refused, and the answer is
+ * the use case's.
+ */
+const onChat = async <T>(
+  { request, thread }: { request: Request; thread: number },
+  threads: Threads | undefined,
+  view: z.ZodType,
+  work: (chats: Threads) => Promise<Result<T, ThreadError | PortError>>,
+): Promise<Response> => {
+  const refusal = foreign(request, thread)
+  if (refusal) return refusal
+  if (!threads) return unwired()
+  const done = await work(threads)
+  return done.ok ? Response.json(view.parse(done.value)) : refused(done.error)
+}
 
 /** The chats over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
 export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined) => {
@@ -435,6 +474,91 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.say',
           summary: 'say a question or news in a chat; a question with --to closes that message',
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/end',
+      async ({ params, body, request }) => {
+        const { out, waits, yours } = body
+        const lines =
+          out !== undefined && waits !== undefined && yours !== undefined ? { out, waits, yours } : undefined
+        return onChat({ request, thread: params.thread }, threads, ThreadEndedView, (chats) =>
+          chats.end(params.thread, { lines, agent: callerOf(request) === 'thread' }),
+        )
+      },
+      {
+        params: ByNumber,
+        body: ThreadEndBody,
+        response: { 200: ThreadEndedView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.end', summary: 'close a chat with three lines; a message opens it again' },
+      },
+    )
+    .post(
+      '/threads/:thread/split',
+      async ({ params, body, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadSplitView, (chats) =>
+          chats.split(params.thread, body),
+        ),
+      {
+        params: ByNumber,
+        body: ThreadSplitBody,
+        response: { 200: ThreadSplitView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.split',
+          summary: 'a new chat that begins with message n and a copy of the notes',
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/join',
+      async ({ params, body, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadJoinedView, (chats) =>
+          chats.join(params.thread, body),
+        ),
+      {
+        params: ByNumber,
+        body: ThreadJoinBody,
+        response: { 200: ThreadJoinedView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.join', summary: 'go on in another chat: plans, rhythm and open messages move' },
+      },
+    )
+    .post(
+      '/threads/:thread/undo',
+      async ({ params, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadUndoView, (chats) => chats.undo(params.thread)),
+      {
+        params: ByNumber,
+        response: { 200: ThreadUndoView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.undo', summary: 'put a joined chat back, within the hour' },
+      },
+    )
+    .post(
+      '/threads/:thread/move',
+      async ({ params, body, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadMovedView, (chats) =>
+          chats.move(params.thread, body),
+        ),
+      {
+        params: ByNumber,
+        body: ThreadMoveBody,
+        response: { 200: ThreadMovedView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.move', summary: 'give a chat another home product' },
+      },
+    )
+    .post(
+      '/threads/:thread/pass',
+      async ({ params, body, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadPassedView, (chats) =>
+          chats.pass(params.thread, { n: body.n, to: body.to, fresh: body.new }),
+        ),
+      {
+        params: ByNumber,
+        body: ThreadPassBody,
+        response: { 200: ThreadPassedView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.pass',
+          summary: 'hand a message to another chat (--to) or to a new one (--new)',
         },
       },
     )

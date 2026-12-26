@@ -22,6 +22,8 @@ const lookOf = (entry: PlanRoadmapModel['entries'][number]): PlanLook => ({
       : entry.now.state === 'waiting' && entry.now.holder === 'stopped'
         ? 'stopped'
         : 'other',
+  holds: entry.now.state === 'building' || (entry.now.state === 'waiting' && entry.now.holder !== 'date'),
+  until: entry.now.until === null ? null : new Date(entry.now.until),
   since: entry.now.since === null ? null : new Date(entry.now.since),
   rows: [],
   card: null,
@@ -64,6 +66,8 @@ export async function readPlanNews(sql: SQL, refs: readonly string[], options: O
     ref: done.plan,
     name: done.name,
     state: 'over',
+    holds: false,
+    until: null,
     since: new Date(done.at),
     rows: [],
     card: done.card,

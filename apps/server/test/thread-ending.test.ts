@@ -1,0 +1,295 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { defaultProject } from '@software-factory/contract/project'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
+import { threadWakes } from '../src/app/thread-wakes.ts'
+import { threads } from '../src/app/threads.ts'
+import { composeUow } from '../src/compose-store.ts'
+import { type EndingFacts, holdsOf, mayEnd } from '../src/domains/threads/ending.ts'
+import type { PlanLook } from '../src/domains/threads/news.ts'
+import type { Result } from '../src/kernel/result.ts'
+import { readChatFacts, chatsOf as listOf } from '../src/read/chats.ts'
+import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
+
+const T0 = new Date('2026-12-25T10:00:00Z')
+const PRODUCTS = { products: [{ name: 'Argo', repos: ['argo'] }] }
+const MIN = 60_000
+const DAY = 24 * 60 * MIN
+
+let db: TestCluster
+let now = T0
+const clock = { now: () => now }
+const pass = (ms: number) => {
+  now = new Date(now.getTime() + ms)
+}
+let looks: PlanLook[]
+let sent = 0
+
+const chatsOf = () =>
+  threads({
+    uow: composeUow(db.sql),
+    clock,
+    listed: ['argo', 'software-factory'],
+    productsFile: async () => PRODUCTS,
+    planLooks: async (refs) => looks.filter((look) => refs.includes(look.ref)),
+    log: () => {},
+  })
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+})
+afterAll(async () => {
+  await db.stop()
+})
+beforeEach(async () => {
+  await resetMigrated(db.sql)
+  for (const name of ['argo', 'software-factory'])
+    await postgresPlanningStore(db.sql).saveProject({
+      name,
+      repo: `/src/${name}`,
+      source: 'file',
+      project: defaultProject(name),
+      projectSha: null,
+      projectError: null,
+      projectWarnings: [],
+      plan: null,
+      planSha: null,
+      planError: null,
+      planWarnings: [],
+      branch: null,
+      syncedAt: T0,
+    })
+  now = T0
+  looks = []
+})
+
+function value<T>(result: Result<T, unknown>): T {
+  if (!result.ok) throw new Error(JSON.stringify(result.error))
+  return result.value
+}
+const chats = () => chatsOf()
+const begun = async (product: string | null = 'argo') => {
+  const page = value(
+    await chats().create({ id: `m${++sent}`, text: 'his words', product, products: [], author: 'host' }),
+  )
+  return { thread: page.thread.thread, n: page.messages[0]?.n ?? 0 }
+}
+const send = async (thread: number, text = 'more words') =>
+  value(await chats().send(thread, { id: `m${++sent}`, text, author: 'host' })).n
+const answer = async (thread: number, to: number) => value(await chats().answer(thread, { to, text: 'done' }))
+/** a chat whose first message has its answer */
+const answered = async () => {
+  const chat = await begun()
+  await answer(chat.thread, chat.n)
+  return chat.thread
+}
+const rows = async (
+  thread: number,
+): Promise<{ n: number; id: string; kind: string; author: string; text: string; answered: boolean }[]> =>
+  db.sql`SELECT n::int AS n, id, kind, author, text, answered_at IS NOT NULL AS answered
+    FROM factory.thread_messages WHERE thread = ${thread} ORDER BY n`
+const chatRow = async (thread: number) =>
+  (
+    await db.sql`SELECT ended_at, end_why, end_words, joined_into, product, products FROM factory.threads WHERE thread = ${thread}`
+  )[0]
+
+const look = (plan: string, over: Partial<PlanLook> = {}): PlanLook => ({
+  ref: `argo/${plan}`,
+  name: plan,
+  state: 'other',
+  holds: true,
+  until: null,
+  since: now,
+  rows: [],
+  card: null,
+  ...over,
+})
+const hold = async (thread: number, plan: string, seen: string | null = null) => {
+  await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since, seen)
+    VALUES (${thread}, 'argo', ${plan}, ${now}, ${seen})`
+}
+const wakes = () =>
+  threadWakes({
+    clock,
+    uow: composeUow(db.sql),
+    chats: chats().list,
+    news: async (refs) => looks.filter((one) => refs.includes(one.ref)),
+  })
+/** a look a minute on, with a fresh server each time */
+const woken = async (ms = 61_000) => {
+  pass(ms)
+  return value(await wakes().tick())
+}
+const asks = async (thread: number) =>
+  (await rows(thread)).filter((r) => r.id.startsWith(`end:${thread}:`) && r.kind === 'message')
+
+const clear: EndingFacts = {
+  pinned: false,
+  open: 0,
+  question: null,
+  background: false,
+  rhythm: false,
+  issues: [],
+  plans: [],
+  since: T0,
+  answer: null,
+}
+const later = new Date(T0.getTime() + 3 * DAY)
+
+describe('what holds a chat', () => {
+  test('nothing holds a quiet one', () => {
+    expect(holdsOf(clear, new Map(), later)).toEqual([])
+    expect(mayEnd(clear, new Map(), later)).toBe(true)
+  })
+
+  test.each<[string, Partial<EndingFacts>]>([
+    ['an open message', { open: 1 }],
+    ['a question to him', { question: 'which?' }],
+    ['background work', { background: true }],
+    ['a rhythm', { rhythm: true }],
+    ['an Issue it filed', { issues: ['issue_1'] }],
+    ['a plan the roadmap does not carry yet', { plans: [{ ref: 'argo/x', since: later, seen: null }] }],
+  ])('%s holds it', (_, held) => {
+    expect(holdsOf({ ...clear, ...held }, new Map(), later)).toHaveLength(1)
+    expect(mayEnd({ ...clear, ...held }, new Map(), later)).toBe(false)
+  })
+
+  test('a plan building or waiting holds it, one with only a dated reading does not', () => {
+    const facts = { ...clear, plans: [{ ref: 'argo/talk', since: T0, seen: 'other' }] }
+    expect(mayEnd(facts, new Map([['argo/talk', look('talk')]]), later)).toBe(false)
+    expect(mayEnd(facts, new Map([['argo/talk', look('talk', { holds: false, until: later })]]), later)).toBe(true)
+  })
+
+  test('a plan that is over holds it until its news is stored', () => {
+    const over = new Map([['argo/talk', look('talk', { state: 'over', holds: false })]])
+    const facts = { ...clear, plans: [{ ref: 'argo/talk', since: T0, seen: 'other' }] }
+    expect(mayEnd(facts, over, later)).toBe(false)
+    expect(mayEnd({ ...clear, plans: [{ ref: 'argo/talk', since: T0, seen: 'over' }] }, over, later)).toBe(true)
+  })
+
+  test('pinned is never closed by itself', () => {
+    expect(mayEnd({ ...clear, pinned: true }, new Map(), later)).toBe(false)
+  })
+})
+
+describe('a chat that ends by itself', () => {
+  test('without a plan it is asked after two quiet days, once', async () => {
+    const thread = await answered()
+    expect(await woken(2 * DAY - 2 * MIN)).toEqual([])
+    expect(await woken(3 * MIN)).toEqual([thread])
+    expect((await asks(thread)).map((r) => r.text.split('\n')[0])).toEqual(['Nothing is open here. Close it.'])
+    expect(await woken()).toEqual([])
+    expect(await asks(thread)).toHaveLength(1)
+  })
+
+  test('with a plan it is asked once the plan is over and its news answered', async () => {
+    const thread = await answered()
+    await hold(thread, 'talk', 'other')
+    looks = [look('talk')]
+    expect(await woken()).toEqual([])
+    looks = [look('talk', { state: 'over', holds: false })]
+    expect(await woken()).toEqual([thread]) // the news
+    expect(await asks(thread)).toHaveLength(0)
+    await answer(thread, (await rows(thread)).at(-1)?.n ?? 0)
+    expect(await woken()).toEqual([thread])
+    expect(await asks(thread)).toHaveLength(1)
+  })
+
+  test('its agent ends it with three lines, which raise no dot, and a message opens it again', async () => {
+    const thread = await answered()
+    await woken(2 * DAY + MIN)
+    const lines = { out: 'the queue reads in 40 ms', waits: 'nothing', yours: 'nothing' }
+    const done = value(await chats().end(thread, { agent: true, lines }))
+    expect(done).toMatchObject({ ended: true, lines: 'Out: the queue reads in 40 ms\nWaits: nothing\nYours: nothing' })
+    expect((await asks(thread))[0]?.answered).toBe(true)
+    expect(await chatRow(thread)).toMatchObject({ end_why: 'Closed by its agent' })
+    await db.sql`UPDATE factory.threads SET read_n = ${1_000}`
+    const list = async () => {
+      const facts = await readChatFacts(db.sql, value(await chats().list()), async () => new Map())
+      return listOf({ now, chats: facts }).threads
+    }
+    expect(await list()).toEqual([])
+    expect(value(await chats().end(thread, { agent: false }))).toMatchObject({ ended: false })
+    await send(thread)
+    expect(await chatRow(thread)).toMatchObject({ ended_at: null, end_why: null, end_words: null })
+    expect(await list()).toHaveLength(1)
+  })
+
+  test('one with something unread ends and stays in the list', async () => {
+    const thread = await answered()
+    await woken(2 * DAY + MIN)
+    await woken(61 * MIN)
+    expect(await chatRow(thread)).toMatchObject({ end_why: 'Nothing was open' })
+    const facts = await readChatFacts(db.sql, value(await chats().list()), async () => new Map())
+    expect(listOf({ now, chats: facts }).threads).toHaveLength(1)
+  })
+
+  test('no answer within an hour: code writes the lines from what it holds', async () => {
+    const thread = await answered()
+    await woken(2 * DAY + MIN)
+    expect(await woken(58 * MIN)).toEqual([])
+    expect(await woken(3 * MIN)).toEqual([thread])
+    expect((await chatRow(thread)).end_words).toBe('Out: done\nWaits: nothing\nYours: nothing')
+  })
+
+  test('with no account to run on it, code closes it at once', async () => {
+    const thread = await answered()
+    await woken(2 * DAY + MIN)
+    await db.sql`UPDATE factory.thread_messages SET held_why = 'no account is open' WHERE id LIKE 'end:%'`
+    expect(await woken()).toEqual([thread])
+    expect((await chatRow(thread)).ended_at).not.toBeNull()
+  })
+
+  test('two passes at once close it once', async () => {
+    const thread = await answered()
+    await woken(2 * DAY + MIN)
+    pass(61 * MIN)
+    await Promise.all([wakes().tick(), wakes().tick()])
+    expect((await rows(thread)).filter((r) => r.id.includes(':lines:'))).toHaveLength(1)
+  })
+
+  test('pinned is left, and he ends it while its plan runs', async () => {
+    const thread = await answered()
+    value(await chats().pin(thread, true))
+    expect(await woken(3 * DAY)).toEqual([])
+    await hold(thread, 'talk', 'other')
+    looks = [look('talk')]
+    const done = value(await chats().end(thread, { agent: false }))
+    expect(done.lines).toContain('Waits: plan talk goes on')
+    expect(await chatRow(thread)).toMatchObject({ end_why: 'Closed by you' })
+  })
+
+  test('the agent cannot end it over a message it has not seen', async () => {
+    const thread = await answered()
+    await send(thread)
+    const refused = await chats().end(thread, { agent: true, lines: { out: 'a', waits: 'b', yours: 'c' } })
+    expect(refused).toMatchObject({ ok: false, error: { kind: 'kept' } })
+    value(await chats().take(thread))
+    expect(
+      value(await chats().end(thread, { agent: true, lines: { out: 'a', waits: 'b', yours: 'c' } })),
+    ).toMatchObject({
+      ended: true,
+    })
+  })
+
+  test('an Issue filed by a chat joined twice over still holds the last one', async () => {
+    const [a, b, c] = [await answered(), await answered(), await answered()]
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'argo', 'queued', 1)`
+    value(await chats().record(a, { act: 'issue.new', target: 'issue_1', message: null }))
+    value(await chats().join(a, { into: b }))
+    value(await chats().join(b, { into: c }))
+    await db.sql`UPDATE factory.thread_messages SET answered_at = ${now} WHERE thread = ${c}`
+    pass(3 * DAY)
+    await wakes().tick()
+    expect(await asks(c)).toEqual([])
+  })
+
+  test('an open Issue it filed holds it, a closed one does not', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'argo', 'queued', 1)`
+    value(await chats().record(thread, { act: 'issue.new', target: 'issue_1', message: null }))
+    expect(await woken(3 * DAY)).toEqual([])
+    await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = 'issue_1'`
+    expect(await woken()).toEqual([thread])
+  })
+})

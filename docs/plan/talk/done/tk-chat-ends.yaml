@@ -6,6 +6,8 @@ needs:
   - tk-plan-ends
   - tk-chat-list
   - tk-chat-notes
+issue: 11768
+outcome: done
 facts:
   why: |-
     He closes agents by hand, which would be about 25 chats a week, and 17 messages in 14 days ask whether something is done. A list that only grows becomes the row of tabs he wants to leave. On 18 December three research runs stood in three tabs on one subject, and he needed a fourth session to join them. A wish written in the wrong place must cost him nothing.
