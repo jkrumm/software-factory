@@ -7,7 +7,7 @@ import { spoolFileName } from '@software-factory/contract/spool'
 import { SpoolReplayer } from '../../src/adapters/leads/spool.ts'
 import { recordHook, replayLines, stopCheck } from '../../src/app/leads-hooks.ts'
 import { startLead } from '../../src/app/leads-start.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 import { startLead as startEffect } from '../../src/domains/work/effects.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { BASE, startWorld, type World } from './world.ts'
@@ -171,6 +171,114 @@ describe('hook events', () => {
     })
     await recordHook(w.deps, line('turn_started', 2))
     expect(await issueRow(issue)).toEqual({ state: 'waiting', wait_reason: 'decision' })
+  })
+})
+
+describe('starting over shells', () => {
+  /** `count` leads over shells, and a start that waits until the test lets its round go. */
+  async function shells(count: number, fails: number[] = []) {
+    for (let i = 0; i < count; i++) await running()
+    for (const [name, terminals] of w.terminals.terminals) {
+      w.terminals.terminals.set(
+        name,
+        terminals.map((t) => ({ ...t, agent: false })),
+      )
+      await recordHook(w.deps, line('session_started', 1, { claudeSessionId: `c-${name}` }, name))
+    }
+    w.clock.advance(60_000)
+    const parked: (() => void)[] = []
+    const started: string[] = []
+    const rounds: number[] = []
+    let open = 0
+    let most = 0
+    const revive = w.terminals.revive.bind(w.terminals)
+    const deps = {
+      ...w.deps,
+      terminals: Object.assign(Object.create(w.terminals) as World['terminals'], {
+        revive: async (input: Parameters<typeof revive>[0]) => {
+          const nth = started.push(input.key)
+          most = Math.max(most, ++open)
+          await new Promise<void>((go) => parked.push(go))
+          open--
+          return fails.includes(nth) ? err(portError('timeout', 'no proof')) : revive(input)
+        },
+      }),
+    }
+    /** lets one round go after another until the passes are done; `between` runs while a round is parked */
+    const drain = async (passes: Promise<unknown>[], between = () => {}) => {
+      const state = { done: false }
+      const all = Promise.all(passes).finally(() => {
+        state.done = true
+      })
+      // awaited below: a pass that rejects is no unhandled rejection meanwhile
+      all.catch(() => {})
+      while (!state.done) {
+        // A round is full at three, or is what is left once no further start arrives.
+        for (let waited = 0; parked.length < 3 && waited < 100 && !state.done; waited++) await Bun.sleep(5)
+        if (parked.length === 0) continue
+        rounds.push(parked.length)
+        between()
+        for (const go of parked.splice(0)) go()
+      }
+      await all
+    }
+    return { deps, drain, started, rounds, most: () => most }
+  }
+
+  test('seven leads start in three rounds of at most three, and none twice with two passes running', async () => {
+    const t = await shells(7)
+    await t.drain([followLeads(t.deps), followLeads(t.deps)])
+    expect(t.rounds).toEqual([3, 3, 1])
+    expect(t.most()).toBe(3)
+    expect(t.started).toHaveLength(7)
+    expect(new Set(t.started).size).toBe(7)
+  })
+
+  test('a start that fails leaves the others started and counts for its own lead only', async () => {
+    const t = await shells(4, [2])
+    await t.drain([followLeads(t.deps)])
+    expect(w.terminals.revived).toHaveLength(3)
+    const rows = await w.db.sql`SELECT revive_tries FROM factory.lead_attempts ORDER BY revive_tries`
+    expect(rows.map((row: { revive_tries: number }) => row.revive_tries)).toEqual([0, 0, 0, 1])
+  })
+
+  test('a start that throws ends the pass only after every other lead had its turn', async () => {
+    const t = await shells(4)
+    const inner = t.deps.terminals.revive
+    let nth = 0
+    t.deps.terminals.revive = async (input) => {
+      if (++nth === 1) throw new Error('boom')
+      return inner(input)
+    }
+    const pass = followLeads(t.deps)
+    pass.catch(() => {})
+    await expect(t.drain([pass])).rejects.toThrow('boom')
+    expect(w.terminals.revived).toHaveLength(3)
+  })
+
+  test('once the pass has no time left, a freed place starts nothing', async () => {
+    const t = await shells(5)
+    await t.drain([followLeads(t.deps)], () => w.clock.advance(60_000))
+    expect(t.started).toHaveLength(3)
+  })
+
+  test('an aborted pass starts nothing more', async () => {
+    const t = await shells(5)
+    const stop = new AbortController()
+    await t.drain([followLeads(t.deps, stop.signal)], () => stop.abort())
+    expect(t.started).toHaveLength(3)
+  })
+
+  test('a lead whose agent is back by the time its place is free is left alone', async () => {
+    const t = await shells(4)
+    await t.drain([followLeads(t.deps)], () => {
+      const last = [...w.terminals.terminals.keys()].at(-1) ?? ''
+      w.terminals.terminals.set(
+        last,
+        (w.terminals.terminals.get(last) ?? []).map((terminal) => ({ ...terminal, agent: true })),
+      )
+    })
+    expect(t.started).toHaveLength(3)
   })
 })
 
