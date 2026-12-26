@@ -154,7 +154,7 @@ function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean }
       order: ['research', 'building', 'you'],
       ceilings: [80, 90, 100],
       active: false,
-      used_percent: 34,
+      used_percent: Math.round((1 - left / units) * 100),
       runs_out: null,
       ends_at: null,
       held: [],
@@ -293,13 +293,13 @@ test('a full week is one bar with what nobody can name, and a small seat shows i
   await expect(spend.getByRole('table')).toHaveCount(0)
   await spend.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
   const seats = page.getByRole('table', { name: 'What one percent buys' })
-  await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText(/240.*50.*95 %.*9 %/)
-  await expect(seats.getByRole('row', { name: /^Opus high/ })).toHaveText(/^Opus high\s*12\s*–\s*–\s*–$/)
+  await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText(/240 changes.*50.*95 %.*9 %/)
+  await expect(seats.getByRole('row', { name: /^Opus high/ })).toHaveText(/^Opus high\s*12 changes\s*–\s*–\s*–$/)
   await expect(page.getByRole('table', { name: 'By product' }).getByRole('row', { name: /^Factory/ })).toContainText(
     /40 %.*80.*0.5 %/,
   )
   await page.getByRole('button', { name: 'Last 4 weeks' }).click()
-  await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText('960')
+  await expect(seats.getByRole('row', { name: /^Sonnet medium/ })).toContainText('960 changes')
 })
 
 test('the usage records away say since when, and the rest of the page stands', async ({ page, apiUrl }) => {

@@ -32,7 +32,7 @@ function Products({ rows }: { rows: Spend['products'] }) {
     <StaticTable
       size="sm"
       aria-label="By product"
-      head={['Product', 'Of a week', 'Shipped', 'Each']}
+      head={['Product', 'Of a week', 'Shipped', 'Per ship']}
       numericColumns={[1, 2, 3]}
       rows={rows.map((row) => [
         row.name,
@@ -49,12 +49,14 @@ function Seats({ rows }: { rows: Spend['seats'] }) {
     <StaticTable
       size="sm"
       aria-label="What one percent buys"
-      head={['Who builds', 'Changes', 'For 1 %', 'Passed first', 'Fixed in 3 days']}
-      numericColumns={[1, 2, 3, 4]}
+      head={['Who builds', 'For 1 %', 'Passed', 'Fixed again']}
+      numericColumns={[1, 2, 3]}
       caption={`Shares from ${SHARES_FROM} changes on.`}
       rows={rows.map((row) => [
-        row.seat,
-        format.number(row.changes),
+        <div key={row.seat} className="grid">
+          <span>{row.seat}</span>
+          <span className={QUIET}>{format.number(row.changes)} changes</span>
+        </div>,
         fine(row.perPercent, 0),
         share(row.firstPassed),
         share(row.fixedAgain),
@@ -103,7 +105,7 @@ export function WeekSpend({ model, now }: { model: WeekSpendModel; now: Date }) 
             <Collapsible>
               <CollapsibleTrigger variant="row">By product, and what 1 % buys</CollapsibleTrigger>
               <CollapsibleContent>
-                <div className="grid items-start gap-6 pt-3 @wide:grid-cols-2">
+                <div className="grid max-w-3xl gap-6 pt-3">
                   <Products rows={spend.products} />
                   <Seats rows={spend.seats} />
                 </div>
