@@ -73,15 +73,19 @@ function box(name: string, options: { used?: number; container?: boolean; run?: 
 
 const listed = () => parseBoxes(sh(listScript({ root: 'factory-steps', kind: 'server' })).stdout)
 
-/** One pass of the reaper over the fake host; the host's two lines are given. */
-async function tend(host: { memory?: number; disk?: number } = {}): Promise<string[]> {
+/**
+ * One pass of the reaper over the fake host; the host's two lines are given. `disk` as a list is one reading per look at
+ * the disk (the listing, then after each removal).
+ */
+async function tend(host: { memory?: number; disk?: number | number[] } = {}): Promise<string[]> {
   const said: string[] = []
+  const readings = [host.disk ?? 0].flat()
   const run: RunProcess = async (command) => {
     const script = command.at(-1) ?? ''
     const done = sh(script)
     const stdout = done.stdout
       .replace(/^memory .*$/m, `memory ${host.memory ?? 0}`)
-      .replace(/^disk .*$/m, `disk ${host.disk ?? 0}`)
+      .replace(/^disk .*$/m, () => `disk ${(readings.length > 1 ? readings.shift() : readings[0]) ?? 0}`)
     return { exit: done.code, stdout }
   }
   await boxReaper({
@@ -110,7 +114,7 @@ describe('the boxes of a step host', () => {
     expect(existsSync(join(home, ran))).toBe(true)
   })
 
-  test('pressure ends idle boxes only: not one with a run, one being set up or one just used', async () => {
+  test('pressure ends settled boxes only: not one with a run, one being set up or one just used', async () => {
     const idle = box('1a', { used: 5 })
     const running = box('1b', { used: 90, run: 'going' })
     const locked = box('1c', { used: 90 })
@@ -121,9 +125,29 @@ describe('the boxes of a step host', () => {
     for (const dir of [running, locked, fresh]) expect(existsSync(join(home, dir))).toBe(true)
   })
 
-  test('the disk line ends an idle box too', async () => {
-    const idle = box('2a', { used: 5 })
-    expect(await tend({ disk: 90 })).toEqual([`box ${idle} ended: the disk line`])
+  test('at 76 % a box used 5 minutes ago stays: the trim line is not the boxes line', async () => {
+    const dir = box('2a', { used: 5 })
+    expect(await tend({ disk: 76 })).toEqual([])
+    expect(existsSync(join(home, dir))).toBe(true)
+  })
+
+  test('over the higher line the least recently used box goes first, and the look stops once under it', async () => {
+    const newest = box('2b', { used: 5 })
+    const oldest = box('2c', { used: 20 })
+    const middle = box('2d', { used: 10, run: 'ended' })
+    expect(await tend({ disk: [84, 82] })).toEqual([`box ${oldest} ended: the disk line`])
+    for (const dir of [newest, middle]) expect(existsSync(join(home, dir))).toBe(true)
+    expect(await tend({ disk: [88, 83, 80] })).toEqual([
+      `box ${middle} ended: the disk line`,
+      `box ${newest} ended: the disk line`,
+    ])
+  })
+
+  test('the boxes that are over anyway go first: none in use ends if that brought the disk under', async () => {
+    const idle = box('2e', { used: 45 })
+    const used = box('2f', { used: 5 })
+    expect(await tend({ disk: [90, 80] })).toEqual([`box ${idle} ended: idle`])
+    expect(existsSync(join(home, used))).toBe(true)
   })
 
   test('no box is left once its worktree is removed: container, checkout, volume and run directory go', async () => {
@@ -150,7 +174,7 @@ describe('the boxes of a step host', () => {
 
   test('the removal looks again: a caller that came back keeps the box', () => {
     const dir = box('5a', { used: 1 })
-    expect(sh(endScript([{ dir, why: 'idle' }])).stdout).toBe('')
+    expect(sh(endScript([{ dir, why: 'idle' }], 'server')).stdout).not.toContain('ended')
     expect(existsSync(join(home, dir))).toBe(true)
   })
 
@@ -158,7 +182,7 @@ describe('the boxes of a step host', () => {
     box('6a', { used: 45, run: 'going' })
     expect(listed().boxes).toMatchObject([{ busy: true, idle: true, settled: true, left: false }])
     const [found] = listed().boxes
-    expect(found && overOf(found, { memory: true, disk: true, worktreeExists: () => false })).toBeNull()
+    expect(found && overOf(found, { memory: true, worktreeExists: () => false })).toBeNull()
   })
 
   test('the retention touches nothing while a box has a run', () => {
