@@ -346,6 +346,7 @@ describe('a lead program', () => {
       USAGE_LANE: 'team-x',
       FACTORY_ROLE: 'member-x',
     })
+    expect(terminal.env.CARGO_BUILD_JOBS).toBeUndefined()
     expect(terminal.argv.slice(-4)).toEqual(['--append-system-prompt-file', charter, '--disallowedTools', 'Edit'])
     expect(terminal.argv).not.toContain('--settings')
   })

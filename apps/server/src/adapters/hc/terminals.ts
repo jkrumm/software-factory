@@ -77,7 +77,7 @@ const sha = (text: string): string => createHash('sha256').update(text).digest('
 
 /**
  * How many compiles and tests one Rust build of a lead runs at once: a third of the mini's 12 cores, where cargo and the test
- * harnesses take all of them each. With several leads building at once the minutes over load 72 were the compiler's (NL95).
+ * harnesses take all of them each. With several leads building at once the minutes over load 72 were the compiler's (NL96).
  */
 const BUILD_FAN_OUT = { CARGO_BUILD_JOBS: '4', RUST_TEST_THREADS: '4', NEXTEST_TEST_THREADS: '4' }
 
@@ -778,7 +778,7 @@ export class HcTerminals implements Terminals {
     const token = input.member?.token ?? leads ?? this.options.agentToken
     return {
       // Before the project's switches, so a project may say otherwise.
-      ...BUILD_FAN_OUT,
+      ...(parseLeadKey(input.key) ? BUILD_FAN_OUT : {}),
       // The project's own switches next: every variable below is the factory's and wins over a name of the same spelling.
       ...input.env,
       ...own.value,

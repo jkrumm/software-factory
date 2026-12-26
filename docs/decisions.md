@@ -879,7 +879,7 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   minutes, 60 frees 174 over 192 runs that used 39 CPU minutes, 90 frees 177. The two places, the 2 GiB, and the hold by memory and
   swap stay. Revert: the one constant (`SHORT_STEP_CPU_S`). Count after a day: waiting minutes of names with a p90 of 30 to 60 CPU
   seconds, and the load trip minutes.
-- **NL95 A lead's Rust builds take a third of the cores (Issue 11572, 2026-12-26).** The mini is full most of the day (about 10
+- **NL96 A lead's Rust builds take a third of the cores (Issue 11572, 2026-12-26).** The mini is full most of the day (about 10
   of 12 cores busy, one-minute load p50 30, p90 57, max 169 over 24 hours against a ceiling of 36). The load gate holds new
   leads and steps beyond the three base slots; it stops nothing that runs, and each cargo build took all 12 cores. In the
   minutes over load 72 the compiler cache server and its `rustc` used 1.22 cores against 0.11 in minutes at or under 36, the
@@ -887,4 +887,5 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   4; a project's `env` still wins, and a step on a step host does not get them. Cost: a lone cold build on an idle mini is
   slower. Not taken: a lower load ceiling (the running work is what exceeds it). The largest single spike (289, 24 December
   21:00 to 00:00Z) was the owner's own sessions, which no admission rule holds. Revert: the one constant (`BUILD_FAN_OUT`).
-  Count after a day: minutes over load 72 (4 % of the 24 hours to 26 December 09:50Z) and the slowest Rust checks.
+  The stated ceiling for a day with a full queue: one-minute load at or under 72 (6 per core) in 99 % of its minutes (96 % in
+  the 24 hours to 26 December 09:50Z). Count after a day: that share, and the slowest Rust checks.
