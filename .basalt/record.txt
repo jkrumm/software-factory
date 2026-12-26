@@ -2,9 +2,12 @@
 # Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
 seam cell apps/console/src/components/reading/table.tsx
 seam cell apps/console/src/components/reading/table.tsx
+seam cell apps/console/src/lib/at-work-table.ts
+seam cell apps/console/src/lib/at-work-table.ts
 seam cell apps/console/src/lib/work-table.tsx
 seam cell apps/console/src/lib/work-table.tsx
 seam control-kind apps/console/src/lib/pick-control.tsx
+seam custom-field apps/console/src/lib/at-work-table.ts
 seam custom-field apps/console/src/lib/work-table.tsx
 seam custom-marks apps/console/src/components/overview/clock.tsx
 seam custom-series apps/console/src/components/overview/clock.tsx
@@ -48,6 +51,7 @@ waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console'
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/needs/desk.tsx -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word; no basalt-ui gap
+waiver basalt/tw-off-law apps/console/src/components/overview/belt.tsx -- the amber outline is a state mark on a square, no part draws one; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/pulse/list-card.tsx -- the dot beside a line's title, whose own words carry the state: a Status would add a second word; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/reading/table.tsx -- the unread dot beside a title, whose own bold and "Unread" words carry the state: a Status would add a second word; no basalt-ui gap
 waiver basalt/untrusted-markdown apps/console/src/components/needs/exhibit.tsx -- an SVG, not text: Pele escapes the lead's labels and `drawn` refuses one that holds anything that runs; no basalt-ui gap
