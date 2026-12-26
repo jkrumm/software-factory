@@ -68,7 +68,7 @@ A caller is decided by its bearer token alone, and one table says which caller e
 | `owner` | `FACTORY_TOKEN`, required | every route, including the person-only ones |
 | `orchestrator` | `FACTORY_ORCHESTRATOR_TOKEN` | the owner's rights bar those, so the log tells them apart |
 | `hermes` | `FACTORY_HERMES_TOKEN` | the owner's verbs bar the owner's own judgment and hands (a verdict, an Errand approve, an annotation, the read and visit marks), an Errand's done, the away record, the holds on marks and the team record; recorded as `owner:hermes` |
-| `agent` | `FACTORY_AGENT_TOKEN` | a lead's verbs on its own Issue, and reads |
+| `agent` | `FACTORY_AGENT_TOKEN`, and each lead's own, derived from `FACTORY_TOKEN`, never stored | a lead's verbs on its own Issue, and reads |
 | `machine` | `FACTORY_DOOR_TOKEN` | alerts, feedback and door reports |
 | `signal` | `FACTORY_SIGNAL_TOKEN` | filing signals, as one narrow filer |
 | `read` | `FACTORY_READ_TOKEN` | reads, and never a work repo's words; one artifact's content by id, never a work repo's or a Decision's |

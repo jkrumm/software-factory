@@ -15,7 +15,7 @@ const token = z.string().min(MIN_TOKEN_CHARS, `must be at least ${MIN_TOKEN_CHAR
 const Env = z.object({
   /** the owner's API token; the server refuses to start with fewer than 16 characters */
   FACTORY_TOKEN: token,
-  /** the token a lead's terminal calls the API with, never the owner's; the one reader of it: the leads' settings take it from here */
+  /** the shared agent token, never the owner's: a shell that dropped its own lead token resolves it; each lead's own is derived from FACTORY_TOKEN, so unsetting or rotating this one cuts off only a lead still running on it */
   FACTORY_AGENT_TOKEN: token.optional(),
   /** the token a door (a machine) calls the API with */
   FACTORY_DOOR_TOKEN: token.optional(),

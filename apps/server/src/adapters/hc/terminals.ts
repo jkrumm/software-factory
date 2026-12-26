@@ -10,6 +10,7 @@ import {
   type TerminalInfo,
   type Terminals,
 } from '../../domains/leads/ports.ts'
+import { parseLeadKey } from '../../domains/leads/names.ts'
 import { kindOfApiError } from '../../domains/leads/apierror.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
@@ -25,8 +26,10 @@ export interface HcTerminalsOptions {
   programs: readonly LeadProgram[]
   /** `USAGE_LANE` of the terminal, how the usage record tells the sessions apart */
   usageLane?: string
-  /** `FACTORY_TOKEN` of the terminal: the agent token, so a lead's `factory` calls the API as a lead */
+  /** `FACTORY_TOKEN` of a terminal that is no member's and no lead's: the shared agent token */
   agentToken?: string
+  /** `FACTORY_TOKEN` of a lead's terminal, made for its key: the API takes it as `agent` and records which lead called */
+  leadToken?: (key: string) => string
   /** `FACTORY_URL` of the terminal: the API's loopback address */
   apiUrl?: string
   processTimeoutMs?: number
@@ -764,8 +767,9 @@ export class HcTerminals implements Terminals {
   private async environment(program: LeadProgram, input: StartTerminal): Promise<Record<string, string>> {
     const own = await program.environment(input.account)
     if (!own.ok) throw new Permanent(own.error.detail)
-    // A member calls the API as itself and is counted in its own usage lane; a lead as a lead.
-    const token = input.member?.token ?? this.options.agentToken
+    // A member calls the API as itself and is counted in its own usage lane; a lead as a lead, under a token of its own.
+    const leads = parseLeadKey(input.key) ? this.options.leadToken?.(input.key) : undefined
+    const token = input.member?.token ?? leads ?? this.options.agentToken
     return {
       // The project's own switches first: every variable below is the factory's and wins over a name of the same spelling.
       ...input.env,

@@ -125,6 +125,25 @@ describe('the stop key', () => {
   })
 })
 
+describe("a terminal's token", () => {
+  test("a lead's is made for its key, any other key keeps the shared one", async () => {
+    const hc = new HcTerminals({
+      bin: join(dir, 'hc'),
+      programs: [claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir }), stub],
+      agentToken: 'shared-agent-token',
+      leadToken: (key) => `own-${key}`,
+      deliverWaitMs: 50,
+      pollMs: 10,
+    })
+    const tokenOf = async (key: string, extra: Partial<StartTerminal> = {}) => {
+      await hc.start(input(key, { program: 'stub', ...extra }))
+      return only(key).env.FACTORY_TOKEN
+    }
+    expect(await tokenOf('lead-7-2')).toBe('own-lead-7-2')
+    expect(await tokenOf('probe-7')).toBe('shared-agent-token')
+  })
+})
+
 describe('a lead program', () => {
   test('a brief with the OpenCode section keeps the verb index and no order to read help first', () => {
     const verbs = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n')

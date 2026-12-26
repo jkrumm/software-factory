@@ -127,7 +127,7 @@ export interface LeadSettings {
   quiesceAfterMs: number
   /** failed resumes of a dormant session after which its lead is called gone */
   maxReviveTries: number
-  /** `FACTORY_TOKEN` of a lead's terminal: the agent token, never the owner's; unset, the lead's CLI will answer 401 */
+  /** the shared agent token, never the owner's: `FACTORY_TOKEN` of a terminal that is no lead's and no member's (a lead gets its own, `leadToken`) */
   agentToken: string | undefined
   /** `FACTORY_URL` of a lead's terminal: the API's loopback address; unset without a port */
   apiUrl: string | undefined
