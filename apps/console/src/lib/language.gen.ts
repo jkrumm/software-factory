@@ -102,7 +102,7 @@ export const LANGUAGE = {
   'fix commit':
     "A commit on a project's default branch whose subject is a conventional fix, stored by the fix-causes loop and blamed for what it repaired (docs/loops.md, fix-causes)",
   'fix-follow':
-    "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI",
+    "A shipped Issue whose code lines another Issue's fix or revert commit changed: three lines or more that are 30 % of the fix, found by blame (factory read fix-follow). The share of shipped Issues followed within 72 hours is a KPI. The same read says for each shipped Issue an alert filed whether its fault came back by day 3 and day 7 after the close",
   flow: 'The read model of Issues by state over time (GET /v1/flow), read by Work and the projects; Chain is its graph',
   friction: 'Any counted waste: an avoidable touch, a refusal, an undelivered note',
   gate: 'A wait outside the chain: a date, a release, a pull request or the owner. A gate on the owner holds an Issue on one question: a plan row states its answers, what each does and the default with the date the factory takes it for the owner; factory gate answer ends it, and without a default nothing else does. Not the owner gate checkpoint, where the lead owes a Spec',

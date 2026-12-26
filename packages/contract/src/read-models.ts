@@ -1310,6 +1310,21 @@ export type FixFollowFigures = z.infer<typeof FixFollowFigures>
 
 export const FixFollowGroup = z.strictObject({ key: z.string(), ...figure }).meta({ id: 'FixFollowGroup' })
 
+/** Whether the fault an alert filed came back by a day after its Issue closed (`read/fix-follow.ts`). */
+export const FAULT_VERDICTS = ['quiet', 'same', 'other', 'unclear', 'not due'] as const
+export type FaultVerdict = (typeof FAULT_VERDICTS)[number]
+
+export const AlertFix = z
+  .strictObject({
+    issue: z.string(),
+    repo: z.string(),
+    shippedAt: at,
+    day3: z.enum(FAULT_VERDICTS),
+    day7: z.enum(FAULT_VERDICTS),
+  })
+  .meta({ id: 'AlertFix' })
+export type AlertFix = z.infer<typeof AlertFix>
+
 export const FixFollowModel = z
   .strictObject({
     at,
@@ -1317,6 +1332,8 @@ export const FixFollowModel = z
     /** when the oldest landed range read landed; null while there is none */
     since: at.nullable(),
     total: FixFollowFigures,
+    /** the shipped Issues an alert filed, newest ship first */
+    alerts: z.array(AlertFix),
     /** per repo, most ships first */
     repos: z.array(FixFollowGroup),
     /** by the tier of the Issue's first lead */

@@ -545,7 +545,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read fix-follow': {
     task: 'read',
-    line: 'ships followed by fixes',
+    line: 'ships followed by fixes, alerts back',
     example: 'factory read fix-follow --days 7 --format plain',
     index: ['read', 'hermes'],
   },

@@ -1398,7 +1398,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.fix-follow',
           summary:
-            "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart",
+            "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart; alerts: each shipped Issue an alert filed, and whether its fault came back by day 3 and day 7 after the close",
         },
       },
     )

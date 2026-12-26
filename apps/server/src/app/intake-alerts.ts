@@ -1,4 +1,4 @@
-import { alertEndedBy, type Evidence, evidenced } from '../domains/intake/evidence.ts'
+import { alertEndedBy, didNotHold, type Evidence, evidenced } from '../domains/intake/evidence.ts'
 import {
   type Alert,
   type HealRule,
@@ -405,7 +405,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
         ? await afterQuiet(s, withHeal, withHeal.alert as Alert, latest, before)
         : withHeal
     const retitled = await retuned(s, stillRed, stillRed.alert as Alert, ctx.causeOwner ?? null)
-    const filing = evidenced(retitled, alert.facts, ctx.evidence ?? null, ctx.quietOver ? null : now)
+    const told = didNotHold(retitled, ctx.evidence ?? null, now)
+    const filing = evidenced(told, alert.facts, ctx.evidence ?? null, ctx.quietOver ? null : now)
     // It fired before any change now watched, so a moved alert proves nothing against one.
     if (!moved) {
       const watched = await regressWatched(s, r, alert)

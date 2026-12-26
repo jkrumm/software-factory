@@ -6,6 +6,8 @@ after:
   - sw-sf-lead-cost
 needs:
   - tr-cause-field
+issue: 11664
+outcome: done
 facts:
   why: |-
     A fix counts as proven after a median of 18 minutes. Of 23 alert fixes older than three days, 7 fired again within three days, 3 of them from the same cause; six of the 16 called gone fired again between day three and day seven. Nothing stores or shows it, and the next lead is not told that the last fix did not hold.
