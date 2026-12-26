@@ -322,6 +322,8 @@ export interface SubjectState {
   open: boolean
   /** when the newest Issue of the subject was filed; the pending `down`'s opening when nothing was filed yet */
   since: Date
+  /** the commit the newest `down` of the subject names, where its facts carry one (the `checks` source) */
+  downSha?: string
 }
 
 export interface Writeback {

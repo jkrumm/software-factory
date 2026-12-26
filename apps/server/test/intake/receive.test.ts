@@ -2813,6 +2813,33 @@ describe('app feedback through the door', () => {
 })
 
 describe("the poller's view of a source", () => {
+  test('an open checks subject names the commit of its red, filed or still settling', async () => {
+    projects[0] = project('vps', { sources: ['checks'] })
+    const red = (subject: string, sha: string): Received => {
+      const filed = down('checks', subject, `down@${sha}`, 'vps')
+      return { ...filed, alert: { ...filed.alert, subject, event: `down@${sha}`, status: 'down', facts: { sha } } }
+    }
+    done(await intake.receive(red('o/r:ci', 'abc')))
+    const subjects = await intake.sink.subjects('checks', 'o/r:')
+    expect(subjects.ok && subjects.value.map((s) => [s.subject, s.downSha])).toEqual([['o/r:ci', 'abc']])
+    // as a down filed after a heal rule's grace holds it
+    const healed = down('checks', 'o/r:e2e', 'down@def')
+    done(
+      await intake.receive({
+        ...healed,
+        alert: {
+          ...healed.alert,
+          subject: 'o/r:e2e',
+          event: 'down@def',
+          status: 'down',
+          facts: { details: { sha: 'def' }, settle: {} },
+        },
+      }),
+    )
+    const after = await intake.sink.subjects('checks', 'o/r:e2e')
+    expect(after.ok && after.value.map((s) => s.downSha)).toEqual(['def'])
+  })
+
   test('subjects says which are open (a pending down is open) and write-backs wait for the Issue to close', async () => {
     projects[0] = project('vps', { sources: ['checks'] })
     done(await intake.receive(down('checks', 'o/r:ci', 'down@1', 'vps')))

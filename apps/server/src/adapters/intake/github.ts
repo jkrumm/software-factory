@@ -210,7 +210,12 @@ function issueReceived(
  * closed Issues. The issue text is someone else's and is data:
  * the repo of a signal is the project's, never read from it, and nothing of it reaches a URL or a command.
  */
-export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass(): Promise<void> } {
+export function githubPoller(deps: GithubPollerDeps): {
+  enabled: boolean
+  pass(): Promise<void>
+  /** why the checks of `<owner>/<repo>` were not read whole the last time they were due; null where they were */
+  unread(repo: string): string | null
+} {
   const log = deps.log ?? ((line: string) => console.error(line))
   const warn = deps.warn ?? deps.log ?? ((line: string) => reportLine('warn', line, 'github.upstream_fault'))
   let limited = false
@@ -227,6 +232,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     else if (typeof status === 'number' && status >= 500) warn(line)
     else log(line)
   }
+  /** per repo, why the last read of its checks was not whole */
+  const unreadRepos = new Map<string, string>()
+  /** why the last pass stopped before it had read every repo's checks */
+  let cut: string | null = null
   const enabled = Boolean(deps.token)
   if (!enabled) log('github intake is off: FACTORY_GITHUB_TOKEN not set')
   const api = (deps.apiUrl ?? GITHUB_API).replace(/\/+$/, '')
@@ -388,7 +397,11 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
    * What each red Actions job of the head says, read when its `down` is first seen: not for a subject that is open already,
    * and not again while the head stays red under a closed Issue.
    */
-  async function evidenceOf(repo: string, checks: Check[], open: Set<string>): Promise<Map<Check, JobEvidence>> {
+  async function evidenceOf(
+    repo: string,
+    checks: Check[],
+    open: ReadonlyMap<string, unknown>,
+  ): Promise<Map<Check, JobEvidence>> {
     const before = jobsRead.get(repo)
     const kept = new Map<string, JobEvidence>()
     const found = new Map<Check, JobEvidence>()
@@ -465,11 +478,22 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     return { runs, statuses, statusSha }
   }
 
+  /** What `healFromBranch` did with the open subjects the head had no conclusion for. */
+  interface Healed {
+    /** false where a read failed, so a heal may be missing */
+    whole: boolean
+    /** the names the head still runs whose newest concluded word on the branch is green */
+    green: Set<string>
+  }
+
   /**
    * A check of a workflow nobody pushes to runs on the sha it was dispatched at, and a release's own commits skip CI, so
-   * the head never carries it again. For an open subject with no check of its name on the head that says anything, the newest
+   * the head never carries it again; on a busy branch a new commit lands before the head's own run concludes. For an open
+   * subject the head has no conclusion for, the newest
    * run of each workflow on the branch speaks, by its finished jobs even while the run is open: green in some and red in none reads `up`, a red keeps it down.
    * Where none of them ran a job of the name, the newest run of each workflow that did speaks instead.
+   * Where the head still runs the name, a green heals only from the commit of the red or a later one (a re-run of the red
+   * head must not be healed by the run before it), and the shards of its family the head still runs are read back too.
    * A failed read logs a line and leaves the subject as it was.
    */
   async function healFromBranch(
@@ -477,26 +501,42 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
     branch: string,
     head: Awaited<ReturnType<typeof headChecks>>,
     checks: Map<string, Check>,
-    open: Set<string>,
-  ): Promise<void> {
-    // a finished check run that says nothing of the code (skipped, cancelled, neutral) is not on the head for this purpose
-    const saysOnHead = (item: (typeof head.runs)[number]) =>
-      item.status !== 'completed' || conclusionVerdict(item.conclusion) !== undefined
-    const onHead = new Set(
-      [...head.runs.filter(saysOnHead).map((item) => item.name), ...head.statuses.map((s) => s.context)].map(checkName),
+    open: ReadonlyMap<string, string | null>,
+  ): Promise<Healed> {
+    const concluded = new Set(
+      [
+        ...head.runs.filter((item) => item.status === 'completed' && conclusionVerdict(item.conclusion)),
+        ...head.statuses.filter((s) => statusVerdict(s.state)).map((s) => ({ name: s.context })),
+      ].map((item) => checkName(item.name)),
     )
+    // a finished check run that says nothing of the code (skipped, cancelled, neutral) is not running on the head
+    const running = new Set(
+      [
+        ...head.runs.filter((item) => item.status !== 'completed').map((item) => item.name),
+        ...head.statuses.filter((s) => !statusVerdict(s.state)).map((s) => s.context),
+      ]
+        .map(checkName)
+        .filter((name) => !concluded.has(name)),
+    )
+    const healed: Healed = { whole: true, green: new Set() }
     const prefix = `${repo}:`
-    const absent = new Set([...open].filter((s) => s.startsWith(prefix)).map((s) => s.slice(prefix.length)))
-    for (const name of onHead) absent.delete(name)
-    if (absent.size === 0) return
+    const absent = new Set([...open.keys()].filter((s) => s.startsWith(prefix)).map((s) => s.slice(prefix.length)))
+    for (const name of concluded) absent.delete(name)
+    if (absent.size === 0) return healed
+    const families = new Set([...absent].filter((name) => running.has(name)).map(shardFamilyOf))
+    families.delete(null)
+    for (const name of running) if (families.has(shardFamilyOf(name))) absent.add(name)
+    const failedRead = (error: unknown, step: string): Healed => {
+      failed(error, `github intake: ${repo} ${step} ${statusOf(error)}`)
+      return { whole: false, green: healed.green }
+    }
     let jobs: Awaited<ReturnType<typeof commitReads.branchJobsOf>>
     try {
       jobs = await commitReads.branchJobsOf(repo, branch, absent, checkName)
     } catch (error) {
-      failed(error, `github intake: ${repo} branch-runs ${statusOf(error)}`)
-      return
+      return failedRead(error, 'branch-runs')
     }
-    if (!jobs) return
+    if (!jobs) return { ...healed, whole: false }
     for (const name of absent) {
       const same = jobs.filter((job) => job.status === 'completed' && checkName(job.name) === name)
       const verdicts = same.map((job) => conclusionVerdict(job.conclusion))
@@ -513,33 +553,51 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         ...(green.workflow_name ? { workflowName: green.workflow_name } : {}),
       })
     }
-    await healStatusFromBranch(repo, branch, absent, jobs, checks)
+    healed.whole = await healStatusFromBranch(repo, branch, { absent, running }, jobs, checks)
+    // no entry of a running name is the head's own: each came from the branch
+    for (const name of absent) {
+      const up = running.has(name) ? checks.get(name) : undefined
+      if (!up) continue
+      healed.green.add(name)
+      const subject = `${prefix}${name}`
+      if (!open.has(subject)) continue
+      const red = open.get(subject)
+      try {
+        if (red && (await commitReads.atOrAfter(repo, up.sha, red))) continue
+      } catch (error) {
+        checks.delete(name)
+        return failedRead(error, 'compare')
+      }
+      checks.delete(name)
+    }
+    return healed
   }
 
   /**
    * A commit status the head does not carry: the newest of the branch's recent commits that carries its context speaks,
    * green heals it, and red or pending keeps it down. A check run carrying it keeps it down and never heals it: check runs
-   * heal from the Actions jobs alone. A name a run on the branch has a job for is that job's to say.
+   * heal from the Actions jobs alone. A name a run on the branch has a job for is that job's to say. A name the head still
+   * runs is passed over where it has not concluded. False where a read failed.
    */
   async function healStatusFromBranch(
     repo: string,
     branch: string,
-    absent: Set<string>,
+    { absent, running }: { absent: Set<string>; running: Set<string> },
     jobs: CheckRunItem[],
     checks: Map<string, Check>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const named = new Set(jobs.map((job) => checkName(job.name)))
     const unsaid = new Set([...absent].filter((name) => !named.has(name)))
-    if (unsaid.size === 0) return
+    if (unsaid.size === 0) return true
     let commits: string[]
     try {
       commits = await commitReads.recentCommitsOf(repo, branch)
     } catch (error) {
       failed(error, `github intake: ${repo} branch-commits ${statusOf(error)}`)
-      return
+      return false
     }
     for (const sha of commits) {
-      if (unsaid.size === 0) return
+      if (unsaid.size === 0) return true
       const runs = await commitReads.runsOf(repo, sha).then(
         (read) => read.runs,
         (error: unknown) => {
@@ -547,9 +605,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           return null
         },
       )
-      if (!runs) return
+      if (!runs) return false
       // a check run of the name ends the walk for it, whatever its state: it keeps the subject down and never heals it
-      for (const run of runs) unsaid.delete(checkName(run.name))
+      for (const run of runs)
+        if (run.status === 'completed' || !running.has(checkName(run.name))) unsaid.delete(checkName(run.name))
       const statuses = await commitReads.statusesOf(repo, sha).then(
         (read) => read.statuses,
         (error: unknown) => {
@@ -557,9 +616,10 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
           return null
         },
       )
-      if (!statuses) return
+      if (!statuses) return false
       for (const status of statuses) {
         const name = checkName(status.context)
+        if (running.has(name) && !statusVerdict(status.state)) continue
         if (!unsaid.delete(name)) continue
         if (statusVerdict(status.state) !== 'green') continue
         checks.set(name, {
@@ -572,6 +632,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         })
       }
     }
+    return true
   }
 
   /**
@@ -628,15 +689,24 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       step = 'episodes'
       const open = await openChecks(repo)
       step = 'branch-runs'
-      await healFromBranch(repo, branch, head, checks, open)
+      const healed = await healFromBranch(repo, branch, head, checks, open)
       step = 'episodes'
-      const unsettled = new Set(
-        head.runs
-          .filter((item) => item.status !== 'completed' || conclusionVerdict(item.conclusion) === 'red')
-          .map((item) => shardFamilyOf(item.name)),
-      )
+      const unsettledOf = (settled: ReadonlySet<string>) =>
+        new Set(
+          head.runs
+            .filter((item) =>
+              item.status === 'completed'
+                ? conclusionVerdict(item.conclusion) === 'red'
+                : !settled.has(checkName(item.name)),
+            )
+            .map((item) => shardFamilyOf(item.name)),
+        )
+      const onHead = unsettledOf(new Set())
+      // a green read back for a name the head still runs is judged with its family's last conclusions
+      const onBranch = unsettledOf(healed.green)
       const recovered = (check: Check): boolean => {
         const family = shardFamilyOf(check.name)
+        const unsettled = healed.green.has(checkName(check.name)) ? onBranch : onHead
         return open.has(`${repo}:${checkName(check.name)}`) && (family === null || !unsettled.has(family))
       }
       const sent = [...checks.values()]
@@ -648,21 +718,24 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       const workflows = await workflowsOf(repo, sent)
       // nothing is filed from a refused read: a filed subject is never read again, so the next pass files it whole
       if (limited) return []
+      if (healed.whole) unreadRepos.delete(repo)
+      else unreadRepos.set(repo, 'a read of its branch failed')
       return sent.map((check) => checkReceived(project, repo, branch, check, evidence.get(check), workflows.get(check)))
     } catch (error) {
       failed(error, `github intake: ${repo} ${step} ${statusOf(error)}`)
+      unreadRepos.set(repo, `the ${step} read failed (${statusOf(error)})`)
       return []
     }
   }
 
-  /** The `checks` subjects of one repo with an Issue that is not closed or a `down` waiting to settle. */
-  async function openChecks(repo: string): Promise<Set<string>> {
+  /** The `checks` subjects of one repo with an Issue that is not closed or a `down` waiting to settle, with the red's commit. */
+  async function openChecks(repo: string): Promise<Map<string, string | null>> {
     const subjects = await deps.sink.subjects('checks', `${repo}:`)
     if (!subjects.ok) {
       log(`github intake: ${repo} open checks unknown (${subjects.error.kind})`)
-      return new Set()
+      return new Map()
     }
-    return new Set(subjects.value.filter((s) => s.open).map((s) => s.subject))
+    return new Map(subjects.value.filter((s) => s.open).map((s) => [s.subject, s.downSha ?? null]))
   }
 
   /**
@@ -835,6 +908,7 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
       if (deps.low?.()) {
         if (!waiting) warn('github intake: waits, under 15 % of the GitHub budget is left')
         waiting = true
+        cut = 'under 15 % of the GitHub budget is left'
         return
       }
       waiting = false
@@ -844,7 +918,11 @@ export function githubPoller(deps: GithubPollerDeps): { enabled: boolean; pass()
         if (!swept) swept = await sweepBacklog(polled.value)
         await pollProjects(polled.value)
       } else log(`github intake: projects unknown (${polled.error.kind})`)
+      cut = limited ? "GitHub's rate limit" : null
       if (!limited) await writeBack()
+    },
+    unread(repo) {
+      return cut ?? (limited ? "GitHub's rate limit" : (unreadRepos.get(repo) ?? null))
     },
   }
 }

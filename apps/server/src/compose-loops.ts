@@ -325,7 +325,7 @@ export function composeLoops(ctx: LoopContext) {
           timing: { ...DEFAULT_TIMING, retryMs: settings.quality.retryMs, recheckMs: settings.quality.recheckMs },
           checksFrom: new Date(ctx.startedAt.getTime() + settings.quality.graceMs),
           signal: ctx.draining,
-          alerts: (issueId) => alertStatesOf(uow, issueId),
+          alerts: (issueId) => alertStatesOf(uow, issueId, (repo) => ctx.intake.unreadChecks(repo)),
         }),
       summary: (w) => `checked ${w.checked}, passed ${w.passed}, regressed ${w.regressed}`,
     }),

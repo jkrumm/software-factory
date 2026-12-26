@@ -17,6 +17,13 @@ function failureOf(error: IntakeError): PortError {
   return portError('refused', `${error.kind}: ${'detail' in error ? error.detail : JSON.stringify(error)}`)
 }
 
+/** A `down` filed after a heal rule's grace holds its own facts under `details` (`intake-alerts.ts`). */
+const downShaOf = (facts: unknown): { downSha?: string } => {
+  const held = facts as { sha?: unknown; details?: { sha?: unknown } | null } | null | undefined
+  const sha = held?.sha ?? held?.details?.sha
+  return typeof sha === 'string' ? { downSha: sha } : {}
+}
+
 /** What the pollers ask: the red default branch, the subjects of a source, the writebacks, and the receive they push into. */
 export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
   const { deps } = d
@@ -73,14 +80,20 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
           const issue = await loadIssue(s.work, subject.issueId)
           // A quiet subject still wants its `up`: that is what ends the quiet early.
           const quiet = subject.upAt === null && issue !== null && quietUntil(issue, clock.now()) !== null
-          states.set(subject.subject, {
-            subject: subject.subject,
-            open: quiet || isOpen(issue),
-            since: subject.filedAt,
-          })
+          const open = quiet || isOpen(issue)
+          const facts = open
+            ? (await s.intake.alertFacts(subject.issueId)).find((alert) => alert.subject === subject.subject)?.facts
+            : undefined
+          states.set(subject.subject, { subject: subject.subject, open, since: subject.filedAt, ...downShaOf(facts) })
         }
         for (const subject of await s.intake.pendingSubjects(source, prefix)) {
-          states.set(subject.subject, { subject: subject.subject, open: true, since: subject.openedAt })
+          const waiting = await s.intake.pendingOf(source, subject.subject)
+          states.set(subject.subject, {
+            subject: subject.subject,
+            open: true,
+            since: subject.openedAt,
+            ...downShaOf(waiting?.received.alert?.facts),
+          })
         }
         return ok([...states.values()])
       })

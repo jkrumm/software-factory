@@ -42,6 +42,8 @@ export interface AlertState {
   subject: string
   upAt: Date | null
   windowMs: number
+  /** why its source could not be read lately: a `down` that may be long over */
+  unread?: string
 }
 
 const minutes = (ms: number): string => `${Math.round(ms / 60_000)} min`
@@ -50,14 +52,20 @@ const minutes = (ms: number): string => `${Math.round(ms / 60_000)} min`
  * The check named `alert` of a Watch on an Issue that an alert filed: the change is not live until the alert's subject says so.
  * Red while any subject is `down` (retried, then a regression, as any red check); blocked while every subject is up but one for
  * less than its window (looked at again, never a regression); green once each has been up through one window. Null: the Issue
- * has no alert subject to wait for.
+ * has no alert subject to wait for. While every `down` subject's source could not be read, it is blocked too, until
+ * `unreadUntil`: past it the red counts as any other.
  */
-export function alertCheck(alerts: readonly AlertState[], now: Date): Check | null {
+export function alertCheck(alerts: readonly AlertState[], now: Date, unreadUntil?: Date): Check | null {
   if (alerts.length === 0) return null
   const name = 'alert'
   const down = alerts.filter((alert) => alert.upAt === null)
-  if (down.length > 0)
+  if (down.length > 0) {
+    if (unreadUntil && now < unreadUntil && down.every((alert) => alert.unread)) {
+      const why = down.map((alert) => `${alert.subject} (${alert.unread})`).join(', ')
+      return { name, ok: false, blocked: true, detail: `still down, but its source was not read: ${why}` }
+    }
     return { name, ok: false, detail: `still down: ${down.map((alert) => alert.subject).join(', ')}` }
+  }
   const waiting = alerts.filter((alert) => alert.upAt !== null && now.getTime() < alert.upAt.getTime() + alert.windowMs)
   if (waiting.length > 0) {
     return {

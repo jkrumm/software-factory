@@ -21,6 +21,8 @@ export interface ComposedIntake {
   api: IntakeApi
   /** the door's health lines (a refused or silent source, an unrouted monitor that stays down); what the read API shows */
   doorLines(finishedMs: number): Promise<string[]>
+  /** why the GitHub poller did not read a repo's checks whole (`githubPoller.unread`); null where it did */
+  unreadChecks(repo: string): string | null
   /** starts the pollers and the heal pass on their schedules; `draining` is the server's drain, which ends a pass in flight */
   start(draining?: AbortSignal): void
   /** stops them and waits for the pass in flight, `graceMs` at most */
@@ -94,6 +96,7 @@ export async function composeIntake(input: {
   const stops: ((graceMs?: number) => Promise<void>)[] = []
   return {
     api: intake,
+    unreadChecks: (repo: string) => github.unread(repo),
     async doorLines(finishedMs) {
       const lines = await intake.healthLines(finishedMs)
       if (!lines.ok) throw new Error(`the door's lines could not be read: ${JSON.stringify(lines.error)}`)

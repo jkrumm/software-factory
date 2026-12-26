@@ -873,6 +873,50 @@ test('github CI: a red is cleared by the last green run of the failed check work
   expect(await cleared()).toEqual({ ok: true, value: 'next' })
 })
 
+test('github CI: a red only a dispatch runs is cleared by an older green dispatch that short pushes crowd out', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const check = (conclusion: string) => ({
+    name: 'quality-matrix (4/4)',
+    head_sha: 'x',
+    status: 'completed',
+    conclusion,
+    html_url: 'https://github.com/o/app/actions/runs/7/job/1',
+  })
+  const nightly = { workflow_runs: [{ path: '.github/workflows/ci.yml', head_sha: 'c26' }] }
+  const pushes = { workflow_runs: [{ path: '.github/workflows/ci.yml', head_sha: 'c40' }] }
+  // 40 later commits, newest first: c26 is past the 20 oldest and before the 10 newest
+  const log = Array.from({ length: 40 }, (_, i) => ({ sha: `c${40 - i}`, parents: [{ sha: `c${39 - i}` }] }))
+  log[39] = { sha: 'c1', parents: [{ sha: 'red' }] }
+  const routes: Record<string, unknown> = {
+    '/repos/o/app': { default_branch: 'master' },
+    '/repos/o/app/commits': log,
+    '/repos/o/app/actions/runs/7': { workflow_id: 9, event: 'workflow_dispatch' },
+    '/repos/o/app/compare/red...c26': { status: 'ahead' },
+    '/repos/o/app/compare/red...c40': { status: 'ahead' },
+  }
+  const statuses = (sha: string) => ({ sha, statuses: [] })
+  for (const sha of ['red', ...log.map((one) => one.sha)]) {
+    routes[`/repos/o/app/commits/${sha}/check-runs`] = { check_runs: [] }
+    routes[`/repos/o/app/commits/${sha}/status`] = statuses(sha)
+  }
+  routes['/repos/o/app/commits/red/check-runs'] = { check_runs: [check('failure')] }
+  const answer = github(routes)
+  const fetch = (async (input: string | URL | Request) => {
+    const url = new URL(String(input))
+    if (url.pathname !== '/repos/o/app/actions/workflows/9/runs') return answer(input)
+    return Response.json(url.searchParams.get('event') === 'workflow_dispatch' ? nightly : pushes)
+  }) as typeof globalThis.fetch
+  const cleared = () =>
+    githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch, log: () => {} }).clearedBy({
+      repo: repo.path,
+      sha: 'red',
+    })
+  routes['/repos/o/app/commits/c26/check-runs'] = { check_runs: [check('success')] }
+  expect(await cleared()).toEqual({ ok: true, value: 'c26' })
+  routes['/repos/o/app/commits/c26/check-runs'] = { check_runs: [check('failure')] }
+  expect(await cleared()).toEqual({ ok: true, value: null })
+})
+
 test('agw review: only a covered commit at standard or deep makes a range with a light leftover reviewed', async () => {
   const sha = (c: string) => c.repeat(40)
   const statusOf = async (required: string) => {

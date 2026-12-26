@@ -221,14 +221,15 @@ The step hosts, placement, the MacBook host, the pressure line, runs, results an
   a subject still `down` when the hold ended changed nothing and the watch passed. Now each subject (`intake_subjects` rows with a stored alert `down`; a loop's
   finding is none) is one check named `alert`, run with the rest: red while one is down (retried, then a regression), held (`blocked`) while every subject is up for less than
   one alert window, green after. The window is the newest `down`'s `facts.window` end minus start (HyperDX's evaluation interval), between a minute and an hour,
-  else 5 minutes (Kuma sends none). A new `down` that files its own incident while another Issue of the repo is watched also regresses that Issue, with the alert's text (`regressWatched`), unless the alert's window ended before its ship. The check is never `inherited`: a change that reaches nothing cannot bring a subject back.
+  else 5 minutes (Kuma sends none). A new `down` that files its own incident while another Issue of the repo is watched also regresses that Issue, with the alert's text (`regressWatched`), unless the alert's window ended before its ship. The check is never `inherited`: a change that reaches nothing cannot bring a subject back. A `checks` subject whose repo the poller's last read did not finish (a failed read, GitHub's rate limit, the budget wait; `githubPoller.unread`, held in memory) makes the check blocked while every `down` subject is so, for the same 6 h past the window as an unreachable host.
+  The `checks` poller reads the head of the default branch. An open subject the head has no conclusion for (absent, or still running) is read from the branch's newest concluded jobs and statuses; for one still running, a green counts only from the red's commit or a later one, and a matrix family is judged by each shard's last conclusion.
 - **Unreached reds** (deploy mode `make`): where every accepted ship deploys nothing and holds only inert paths, a still-red target or probe is stored
   `inherited`, not a regression: it reads the live system the change did not reach (`domains/quality/watch.ts`).
 - **Inherited reds**: a `make` target that failed the same way before the ship, or in another Issue's regressed watch in the last day, counts green and
   is never retried (one red, one owner). A CI red whose merged commit's first parent was red on the same check is inherited the same way. The watch of a `--repo` ship takes and gives no verify baseline.
 - **A cleared CI red** (`Ci.clearedBy`): a later commit containing a red commit that is green, with each failed check passing there, clears it
   (`clearingCommit`). Read first: the commits of the newest 3 successful runs, on the branch, of each workflow that ran a
-  failed check (a nightly proves a red however far the branch has moved); then the oldest 20 and the newest 10 later commits.
+  failed check, of any event and of the failed run's own (a nightly or a dispatch proves a red however far the branch has moved); then the oldest 20 and the newest 10 later commits.
 - **CI of a pull-request repo** (`ship: via: pr`): Verify reads the default branch's CI for the exact merged commit (`mergedSha`). Running or not yet
   visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red (queued for a runner only: past four hours); none after 10 min passes with that said. A pass whose CI
   could not be read is marked `unread` and counted apart (`read/ci-unread.ts`). A pending CI wins over a red `make verify` until it settles.
