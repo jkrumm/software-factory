@@ -10,6 +10,7 @@ import type {
   ThreadSession,
   ThreadStore,
 } from '../../domains/threads/thread.ts'
+import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
 
 const ThreadRow = z.object({
@@ -187,6 +188,27 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
   const one = (rows: unknown[]): Thread | null => (rows[0] === undefined ? null : threadOf(rows[0]))
 
   return {
+    async shownBy() {
+      const rows: unknown[] = await tx`
+        SELECT p.thread, e.payload->>'look' AS look FROM ${issuePlanRows(tx)}
+        JOIN factory.issue_events e
+          ON e.issue_id = issue_plan.issue_id AND e.kind = 'shipped' AND e.result = 'applied'
+        JOIN factory.thread_plans p ON p.project || '/' || p.plan = issue_plan.plan
+        WHERE p.until IS NULL AND e.payload->>'look' IS NOT NULL
+        ORDER BY e.at DESC`
+      return rows.map((raw) => z.object({ thread: z.number().int(), look: z.string() }).parse(raw))
+    },
+
+    async talkedIn(product, since) {
+      const rows: unknown[] = await tx`
+        SELECT t.thread FROM factory.threads t
+        JOIN factory.thread_messages m ON m.thread = t.thread
+        WHERE t.ended_at IS NULL AND ${product} = ANY (t.products) AND m.stored_at >= ${since}
+          AND (m.kind = 'marks' OR (m.kind IN ('message', 'comment') AND m.author = 'owner'))
+        GROUP BY t.thread ORDER BY max(m.n) DESC`
+      return rows.map((raw) => ThreadRow.pick({ thread: true }).parse(raw).thread)
+    },
+
     async first(thread) {
       return first(await tx`SELECT * FROM factory.thread_messages WHERE thread = ${thread} ORDER BY n LIMIT 1`)
     },

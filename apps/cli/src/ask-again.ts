@@ -59,6 +59,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'mark.hold',
   'mark.release',
   'mark.reply',
+  // the same marks have their Issue: it answers `filed: false`
+  'mark.file',
   // the body's own id names the chat or the message: the same id again answers the stored one
   'thread.new',
   'thread.send',

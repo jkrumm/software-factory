@@ -37,6 +37,9 @@ const onEdges = (id: unknown, body: Fields): WriteRefs => ({
  * so a new row in `policy.ts` comes with its entry.
  */
 const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>> = {
+  // a mark of a chat is of a product whose chats are on; the use case holds it to the caller's own chat
+  'POST /v1/marks/:id/reply': () => ({}),
+  'POST /v1/marks/file': () => ({}),
   'POST /issues': (_, body) => ({ repos: words(body.repo), issues: issues(body.after), plans: words(body.plan) }),
   'POST /v1/issues/:id/amend': onIssue,
   'POST /issues/:id/cancel': (id, body) => ({ issues: issues(id, body.by), movedFrom: body.by ? issues(id) : [] }),

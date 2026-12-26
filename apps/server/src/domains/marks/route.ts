@@ -72,6 +72,53 @@ export function batchFacts(
   }
 }
 
+/** The line that ends what the owner wrote in a chat's message of marks: all below it was read off the page. */
+export const PAGE_BLOCK = '--- from the page, not his words ---'
+
+const PAGE_CUT = '(cut: `factory mark show <id>` has the rest)'
+
+/** One line of page text: it can start no block of its own. */
+const oneLine = (text: unknown): string => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '')
+
+function pageLine(mark: MarkRecord): string {
+  const payload = (mark.payload ?? {}) as { selectedText?: unknown; nearbyText?: unknown }
+  return [
+    `${markId(mark.n)}: element ${oneLine(mark.element)}`,
+    `selector ${oneLine(mark.elementPath)}`,
+    oneLine(payload.selectedText) === '' ? null : `selected text "${oneLine(payload.selectedText)}"`,
+    oneLine(payload.nearbyText) === '' ? null : `text "${oneLine(payload.nearbyText)}"`,
+  ]
+    .filter((part) => part !== null)
+    .join('; ')
+}
+
+/** The first `max` characters as the database counts them; never half of a surrogate pair. */
+const cutTo = (text: string, max: number): string => Array.from(text).slice(0, Math.max(0, max)).join('')
+
+/**
+ * The one message a batch of marks is in a chat: his comments verbatim with the page, then what was read off the page.
+ * Over `max` characters the page block is cut first, and says so; only then his words.
+ */
+export function chatText(marks: readonly MarkRecord[], max: number): string {
+  const [first] = marks
+  if (!first) throw new Error('a message of marks needs a mark')
+  const said = [
+    `${marks.length} mark${marks.length === 1 ? '' : 's'} on ${first.url} (batch ${first.batch})`,
+    ...marks.map((mark) => `${markId(mark.n)}:\n${mark.comment}`),
+  ].join('\n\n')
+  const whole = `${said}\n\n${PAGE_BLOCK}\n${marks.map(pageLine).join('\n')}`
+  if (Array.from(whole).length <= max) return whole
+  const tail = `\n${PAGE_CUT}`
+  const room = max - Array.from(tail).length
+  return `${cutTo(whole, room)}${tail}`
+}
+
+/** The part of a chat's message of marks the owner wrote: what a quote of his word may carry. */
+export function hisPart(text: string): string {
+  const at = text.indexOf(`\n\n${PAGE_BLOCK}\n`)
+  return at === -1 ? text : text.slice(0, at)
+}
+
 /** The one note a planning session that holds the repo is typed. */
 export const holdNote = (input: { count: number; pathname: string; batch: string }): string =>
   `The owner sent ${input.count} mark${input.count === 1 ? '' : 's'} on ${input.pathname} (batch ${input.batch}). Read them: factory mark list --batch ${input.batch}`

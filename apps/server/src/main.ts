@@ -715,7 +715,12 @@ async function serve(booted: Booted): Promise<void> {
     blobs: fileBlobStore(checkpointSettings.blobDir),
     copies,
   }
-  const send = marksSend({ ...writes, file: (input) => fileNewIssue(filing, input), type: leads.type })
+  const send = marksSend({
+    ...writes,
+    file: (input) => fileNewIssue(filing, input),
+    type: leads.type,
+    chat: conversations.sendMarks,
+  })
   const { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
     team: {
@@ -916,7 +921,7 @@ async function serve(booted: Booted): Promise<void> {
     routes,
     refusals: postgresRefusalSink(sql, (message) => reportLine('error', message, 'refusals.not_counted')),
     planning: planning.planning,
-    marks: marksVerbs({ ...writes, hears: leads.hears }),
+    marks: marksVerbs({ ...writes, hears: leads.hears, fromChat: send.fromChat }),
     threads: conversations,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),

@@ -1,3 +1,4 @@
+import { issuePlanRows } from './issue-plan.ts'
 import { documentIdsIn } from '../../kernel/document-refs.ts'
 import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
@@ -793,11 +794,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         issues.length === 0
           ? []
           : await tx`
-              SELECT i.id AS issue_id, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
-              FROM factory.issues i
-              LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
-              LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
-              WHERE i.id IN ${tx(issues)} AND coalesce(i.plan, f.plan, r.plan) IS NOT NULL`
+              SELECT issue_id, plan FROM ${issuePlanRows(tx)}
+              WHERE issue_id IN ${tx(issues)} AND plan IS NOT NULL`
       const landings: { plan: string; session: string; at: Date }[] =
         sessions.length === 0
           ? []

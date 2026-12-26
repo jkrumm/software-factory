@@ -38,6 +38,8 @@ function factory(fault: Fault = {}) {
     batch: 'batch_1',
     issue: null,
     holder: null,
+    chat: null,
+    message: null,
     disposition: null,
     note: null,
     reopens: null,

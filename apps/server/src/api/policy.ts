@@ -159,7 +159,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/artifact-collections', byThread(LEAD)),
   rule('POST', '/v1/artifact-collections/:id', byThread(LEAD)),
   rule('POST', '/v1/artifacts/:id/annotations/:annotationId/reply', byThread(LEAD)),
-  rule('POST', '/v1/marks/:id/reply', LEAD),
+  rule('POST', '/v1/marks/:id/reply', byThread(LEAD)),
+  // the agent of a chat files the marks sent to it
+  rule('POST', '/v1/marks/file', THREAD),
   rule('POST', '/v1/sessions/:session/note', byThread(SHARED)),
   rule('POST', '/issues/:id/ship', LEAD),
   rule('POST', '/issues/:id/withdraw', LEAD),

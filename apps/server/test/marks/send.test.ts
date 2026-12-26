@@ -110,7 +110,7 @@ function draft(sessionId: string, comment: string, over: Partial<NewMark> = {}):
 }
 
 const submit = (pathname = '/') =>
-  send.submit({ repo: REPO, url: `${ORIGIN}${pathname}`, origin: ORIGIN, pathname, viewport: VIEWPORT })
+  send.submit({ repo: REPO, url: `${ORIGIN}${pathname}`, origin: ORIGIN, pathname, viewport: VIEWPORT, author: 'host' })
 
 async function draftsOn(pathname: string, ...comments: string[]) {
   const session = await openSession(pathname)

@@ -96,6 +96,8 @@ export function textRefusal(text: string): string | null {
 
 /** The start of the ids the server makes; a sender's id never starts so. */
 export const OWN_IDS = 'thread:'
+/** What the id of a message of marks starts with: the server's own too (`app/marks-send.ts`). */
+export const MARKS_IDS = 'marks:'
 
 /** The id of the answer to a message: a message has one. */
 export const answerId = (to: number): Key => `${OWN_IDS}answer:${to}` as Key
@@ -198,7 +200,7 @@ export type ReadThreadAct = ThreadAct & { title: string | null; state: string | 
 export const LANDED_ACT = 'plan.landed'
 /** The act of a write that brought a product into the chat: its target is the product's slug. */
 export const JOIN_ACT = 'thread.product'
-const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile'])
+const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile', 'mark.file'])
 
 /** How many Issues and plan rows an act brought in: an Issue filed is one, a landing its added rows. */
 export const filedBy = (act: Pick<ThreadAct, 'act' | 'detail'>): number => {
@@ -338,6 +340,16 @@ export interface HeldPlan {
 }
 
 export interface ThreadStore {
+  /**
+   * The chats holding a plan of an Issue that shipped with an address to look at, with that address; the newest ship
+   * first. Open and ended chats alike.
+   */
+  shownBy(): Promise<{ thread: number; look: string }[]>
+  /**
+   * The open chats that touch `product` in which the owner wrote, or a mark was sent, since `since`: the one written in
+   * last first.
+   */
+  talkedIn(product: string, since: Date): Promise<number[]>
   /** the chat's first message; null: none */
   first(thread: number): Promise<ThreadMessage | null>
   /** the newest version of the page; null: nobody has written one */

@@ -9,8 +9,11 @@ import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, portError, type Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import type { NewIssueInput } from './issue-new.ts'
+import type { Threads } from './threads.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
+/** How long a mark in a chat's message may stay with no answer and no Issue before `routeUnrouted` files it. */
+const CHAT_UNFILED_MS = 30 * 60_000
 /** How long a sent batch may wait with no Issue and no holder before `routeUnrouted` takes it: the Send's own routing is under way. */
 const UNROUTED_GRACE_MS = 60_000
 /** What `Terminals.type` says of a terminal that has finished (adapters/hc/terminals.ts: "<terminal> has finished; nothing was typed"). */
@@ -26,11 +29,30 @@ export interface MarksSendDeps {
   file(input: NewIssueInput): Promise<Result<{ issue: { id: IssueId }; filed: boolean }, unknown>>
   /** types into the terminal of a hold; it opens no transaction */
   type: Terminals['type']
+  /** sends a batch to the chat its page belongs to; absent: no chats are wired */
+  chat?: Threads['sendMarks'] | undefined
 }
+
+/** Who a Send's message is from: the owner's own device, else the host. */
+export type SendAuthor = 'owner' | 'host'
+
+export type MarkFileError =
+  /** no sent mark of this batch that the caller may file */
+  | { kind: 'unknown_batch'; batch: string }
+  | { kind: 'not_in_batch'; batch: string; n: number }
+  /** every named mark is answered and none has an Issue */
+  | { kind: 'nothing_open'; batch: string }
 
 interface Routed {
   routed: MarkSubmitAnswer['routed']
   issue: IssueId | null
+}
+
+/** What `fromChat` made of its marks: `filed` false for a repeat. */
+export interface FiledMarks {
+  issue: IssueId
+  marks: number[]
+  filed: boolean
 }
 
 const NONE: Routed = { routed: 'none', issue: null }
@@ -47,9 +69,10 @@ function byBatch(marks: readonly MarkRecord[]): Map<string, MarkRecord[]> {
 
 /**
  * What Send does with the marks the owner made on a page (plan marks D7, D8, D16): the page's drafts become one batch, and
- * the batch goes to the planning session that holds the repo as one typed note, or else becomes one Issue with his words
- * verbatim. A sent mark is never left with neither (`routeUnrouted` takes any that is). The note is typed and the Issue
- * filed outside any transaction, each under a key, so a repeated call files nothing twice.
+ * the batch goes to the chat its page belongs to as one message; where no chat of the product is on, to the planning
+ * session that holds the repo as one typed note, or else it becomes one Issue with his words verbatim. A sent mark is
+ * never left with nobody (`routeUnrouted` takes any that is, and any a chat left open for 30 minutes). The note is typed
+ * and the Issue filed outside any transaction, each under a key, so a repeated call files nothing twice.
  */
 export function marksSend(deps: MarksSendDeps) {
   const { uow, clock, ids } = deps
@@ -117,7 +140,8 @@ export function marksSend(deps: MarksSendDeps) {
   }
 
   /**
-   * One batch's marks go to the holder (when `hold`) or become one Issue under `issueKey`. A probe is never routed.
+   * One batch's marks go to their page's chat or the holder (when `hold`), else become one Issue under `issueKey`. A probe
+   * is never routed.
    * A typing that fails, like no hold, files the Issue.
    */
   async function routeBatch(input: {
@@ -125,9 +149,16 @@ export function marksSend(deps: MarksSendDeps) {
     marks: readonly MarkRecord[]
     issueKey: Key
     hold: boolean
+    author: SendAuthor
   }): Promise<Result<Routed, PortError>> {
     const marks = input.marks.filter((mark) => !isProbe(mark.comment))
     if (marks.length === 0) return ok(NONE)
+    const [first] = marks
+    if (input.hold && deps.chat && first) {
+      const sent = await deps.chat({ repo: first.repo, batch: input.batch, marks, author: input.author })
+      if (!sent.ok) return sent
+      if (sent.value !== null) return ok({ routed: 'chat', issue: null })
+    }
     if (input.hold && (await toHolder(marks, input.batch))) return ok({ routed: 'holder', issue: null })
     const issue = await fileIssue(marks, input.issueKey)
     if (!issue.ok) return issue
@@ -158,8 +189,9 @@ export function marksSend(deps: MarksSendDeps) {
       origin: string
       pathname: string
       viewport: MarkSubmitBody['viewport']
+      author: SendAuthor
     }): Promise<Result<MarkSubmitAnswer, PortError>> {
-      const { repo, url, origin, pathname, viewport } = input
+      const { repo, url, origin, pathname, viewport, author } = input
       const sent = await uow.run(async ({ marks }) => {
         const at = clock.now()
         const session = await marks.session({ id: ids.next('marksession'), repo, origin, pathname, url, at })
@@ -177,14 +209,18 @@ export function marksSend(deps: MarksSendDeps) {
       const { taken, earlier } = sent.value
       const batch = taken[0]?.batch
       if (batch) {
-        const routed = await routeBatch({ batch, marks: taken, issueKey: key('marks', batch), hold: true })
+        const routed = await routeBatch({ batch, marks: taken, issueKey: key('marks', batch), hold: true, author })
         return routed.ok ? ok(answerOf(batch, taken.length, routed.value)) : routed
       }
       // a batch whose first routing failed has no Issue and no holder yet: the repeat takes it again, under the same keys
       // older than the window routeUnrouted uses: a first Send still typing or filing has not recorded either yet
       const settled = clock.now().getTime() - UNROUTED_GRACE_MS
       const waiting = earlier.filter(
-        (mark) => mark.issueId === null && mark.holder === null && (mark.sentAt?.getTime() ?? 0) < settled,
+        (mark) =>
+          mark.issueId === null &&
+          mark.holder === null &&
+          mark.thread === null &&
+          (mark.sentAt?.getTime() ?? 0) < settled,
       )
       const earlierBatch = earlier[0]?.batch
       if (earlierBatch && waiting.length > 0) {
@@ -193,6 +229,7 @@ export function marksSend(deps: MarksSendDeps) {
           marks: waiting,
           issueKey: key('marks', earlierBatch),
           hold: true,
+          author,
         })
         if (!routed.ok) return routed
         if (routed.value.routed !== 'none') return ok(answerOf(earlierBatch, 0, routed.value))
@@ -202,13 +239,16 @@ export function marksSend(deps: MarksSendDeps) {
         ? { routed: 'issue', issue }
         : earlier.some((mark) => mark.holder !== null)
           ? { routed: 'holder', issue: null }
-          : NONE
+          : earlier.some((mark) => mark.thread !== null)
+            ? { routed: 'chat', issue: null }
+            : NONE
       return ok(answerOf(earlier[0]?.batch ?? null, 0, routed))
     },
 
     /**
      * Every sent batch that reached no Issue and no holder in 60 s goes through the routing again. Sent marks of a holder
-     * whose hold has ended (released, expired, its terminal gone) and that nobody answered become one Issue.
+     * whose hold has ended (released, expired, its terminal gone) and that nobody answered become one Issue, as do those of
+     * a chat's message with no answer and no Issue after 30 minutes.
      */
     async routeUnrouted(): Promise<Result<{ batches: number; failed: number }, PortError>> {
       const now = clock.now()
@@ -221,21 +261,24 @@ export function marksSend(deps: MarksSendDeps) {
           if (!live.has(mark.repo)) live.set(mark.repo, (await store.liveHold(mark.repo, now))?.terminal ?? null)
           if (live.get(mark.repo) !== mark.holder) ended.push(mark)
         }
-        return { waiting, ended }
+        const unfiled = await store.unfiledInChats(new Date(now.getTime() - CHAT_UNFILED_MS))
+        return { waiting, ended, unfiled }
       })
       if (!look.ok) return look
       let batches = 0
       let failed = 0
       const done = new Set<string>()
+      // a Send's author is gone by now: the message of a late one is the host's, which is nobody's word
       const passes = [
         { marks: look.value.waiting, hold: true },
         { marks: look.value.ended, hold: false },
+        { marks: look.value.unfiled, hold: false },
       ]
       for (const { marks, hold } of passes) {
         for (const [batch, group] of byBatch(marks)) {
           if (done.has(batch)) continue
           done.add(batch)
-          const routed = await routeBatch({ batch, marks: group, issueKey: key('marks', batch), hold })
+          const routed = await routeBatch({ batch, marks: group, issueKey: key('marks', batch), hold, author: 'host' })
           if (routed.ok) batches += 1
           else {
             failed += 1
@@ -246,6 +289,43 @@ export function marksSend(deps: MarksSendDeps) {
         }
       }
       return ok({ batches, failed })
+    },
+
+    /**
+     * One Issue of a batch's open marks, or of those named: what the agent of a chat files (`thread`: only marks sent to
+     * its chat). The same marks again answer the Issue they have.
+     */
+    async fromChat(
+      this: void,
+      input: {
+        batch: string
+        ns?: readonly number[] | undefined
+        thread?: number | undefined
+      },
+    ): Promise<Result<FiledMarks, MarkFileError | PortError>> {
+      const { batch, thread } = input
+      const look = await read((store) => store.list({ batch, limit: LOOK_LIMIT }))
+      if (!look.ok) return look
+      const mine = look.value
+        .filter((mark) => thread === undefined || mark.thread === thread)
+        .filter((mark) => mark.sentAt !== null && !isProbe(mark.comment))
+        .toSorted((a, b) => a.n - b.n)
+      if (mine.length === 0) return err({ kind: 'unknown_batch', batch })
+      const strange = input.ns?.find((n) => !mine.some((mark) => mark.n === n))
+      if (strange !== undefined) return err({ kind: 'not_in_batch', batch, n: strange })
+      const named = input.ns ? mine.filter((mark) => input.ns?.includes(mark.n)) : mine
+      const open = named.filter((mark) => mark.issueId === null && mark.disposition === null && mark.closedAt === null)
+      const numbers = (marks: readonly MarkRecord[]) => marks.map((mark) => mark.n)
+      if (open.length === 0) {
+        const filed = named.find((mark) => mark.issueId !== null)?.issueId
+        return filed
+          ? ok({ issue: filed, marks: numbers(named.filter((mark) => mark.issueId === filed)), filed: false })
+          : err({ kind: 'nothing_open', batch })
+      }
+      const issue = await fileIssue(open, key('marks', batch, 'file', numbers(open).join('-')))
+      if (!issue.ok) return issue
+      const moved = await read((store) => store.routeMarks(numbers(open), { issueId: issue.value }))
+      return moved.ok ? ok({ issue: issue.value, marks: numbers(open), filed: true }) : moved
     },
 
     /**

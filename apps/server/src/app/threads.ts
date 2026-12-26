@@ -1,6 +1,7 @@
 import {
   THREAD_PAGE,
   THREAD_TAKE_MAX,
+  THREAD_TEXT_MAX,
   THREAD_TITLE_CUT,
   type ThreadAuthor,
   type ThreadLandedBody,
@@ -13,6 +14,9 @@ import type { ErrandStore } from '../domains/errands/ports.ts'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import type { ErrandId } from '../domains/errands/errand.ts'
 import type { CheckpointStore, CollectionStore } from '../domains/checkpoints/ports.ts'
+import { type MarkRecord, pageOf as markPageOf } from '../domains/marks/mark.ts'
+import type { MarkStore } from '../domains/marks/ports.ts'
+import { chatText, hisPart } from '../domains/marks/route.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { planStatus } from '../domains/planning/slate.ts'
 import { rightsOf, type RightsRepo } from '../domains/threads/rights.ts'
@@ -25,6 +29,7 @@ import {
   filedBy,
   JOIN_ACT,
   LANDED_ACT,
+  MARKS_IDS,
   OWN_IDS,
   PACE_DAYS,
   paceId,
@@ -53,6 +58,7 @@ import {
 } from '../domains/threads/notes.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { productsOf } from '../read/products.ts'
 import {
@@ -69,6 +75,7 @@ import type { UnitOfWork } from './unit-of-work.ts'
 export interface ThreadsDeps {
   uow: UnitOfWork<{
     threads: ThreadStore
+    marks: Pick<MarkStore, 'toChat'>
     work: Pick<WorkStore, 'history'>
     checkpoints: Pick<CheckpointStore, 'artifact' | 'artifactLinks' | 'permissions'>
     errands: Pick<ErrandStore, 'errand' | 'joinsOf'>
@@ -101,6 +108,29 @@ export interface ThreadsDeps {
 export interface ThreadDesk {
   chats: DueThread[]
   reposOf: (product: string) => readonly string[]
+}
+
+/** How long a chat the owner wrote in stays the one his marks on its product go to. */
+const MARKS_TALK_DAYS = 14
+
+/** The page an address is on, for comparing: origin and path without a closing slash; null for no URL. */
+const samePage = (url: string): string | null => {
+  const page = markPageOf(url)
+  return page && `${page.origin}${page.pathname.replace(/\/+$/, '')}`
+}
+
+/** A batch of sent marks, on its way to a chat. */
+export interface ChatMarks {
+  repo: string
+  batch: string
+  marks: readonly MarkRecord[]
+  author: Extract<ThreadAuthor, 'owner' | 'host'>
+}
+
+/** Where a batch of marks went: the chat and the message in it. */
+export interface SentToChat {
+  thread: number
+  message: number
 }
 
 /** how often the runner's look starts a reading of the chats' state */
@@ -198,7 +228,7 @@ export async function storeAnswer(
 }
 
 /** The starts of the ids only the server makes. */
-const SERVER_IDS = [OWN_IDS, 'annotation:', 'verdict:']
+const SERVER_IDS = [OWN_IDS, MARKS_IDS, 'annotation:', 'verdict:']
 
 const idRefusal = (id: string): string | null => {
   const start = SERVER_IDS.find((own) => id.startsWith(own))
@@ -663,8 +693,70 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     kick: () => kick?.(),
   }
 
+  /**
+   * The open chat a page's marks belong to, the first that fits: the one that holds the plan of the Issue whose ship
+   * carries the page's address, else the one of the product written in last within MARKS_TALK_DAYS; null: none.
+   */
+  async function chatOfPage(store: ThreadStore, offOf: OffOf, product: string, url: string): Promise<number | null> {
+    const open = async (number: number): Promise<boolean> => {
+      const chat = await store.thread(number)
+      return chat !== null && chat.endedAt === null && !offOf(chat)
+    }
+    const page = samePage(url)
+    for (const shown of await store.shownBy()) {
+      if (samePage(shown.look) === page && (await open(shown.thread))) return shown.thread
+    }
+    const since = new Date(clock.now().getTime() - MARKS_TALK_DAYS * DAY_MS)
+    for (const number of await store.talkedIn(product, since)) if (await open(number)) return number
+    return null
+  }
+
   return {
     documents,
+
+    /**
+     * Stores a batch of marks as one message of its page's chat (`chatOfPage`), in a new chat of the product where none
+     * fits, and notes chat and message on each mark. The same batch again is the same message. null: no chat for the
+     * repo's product is on.
+     */
+    sendMarks: async ({ repo, batch, marks, author }: ChatMarks): Promise<Result<SentToChat | null, PortError>> => {
+      const [first] = marks
+      if (!first || listed.length === 0) return ok(null)
+      const sent = await run<SentToChat | null, never>(async (store, offOf, stores, _reposOf, rightsRepo) => {
+        const { product, work } = rightsRepo(repo)
+        if (work || offOf({ product, products: [product] })) return ok(null)
+        const id = key('marks', batch)
+        let message = await store.byId(id)
+        if (!message) {
+          const at = clock.now()
+          let number = await chatOfPage(store, offOf, product, first.url)
+          if (number === null) {
+            number = await store.open({ madeId: id, product, products: [product], at })
+            if (number === null) return ok(null)
+            await store.name(number, Array.from(`Marks on ${first.pathname}`).slice(0, THREAD_TITLE_CUT).join(''))
+          }
+          await store.lock(number)
+          message = await store.add({
+            id,
+            thread: number,
+            plan: null,
+            author,
+            kind: 'marks',
+            to: null,
+            text: chatText(marks, THREAD_TEXT_MAX),
+            at,
+          })
+          message ??= await store.byId(id)
+        }
+        if (!message) return ok(null)
+        await stores.marks.toChat(
+          marks.map((mark) => mark.n),
+          { thread: message.thread, message: message.n },
+        )
+        return ok({ thread: message.thread, message: message.n })
+      })
+      return sent.ok && sent.value !== null ? kicked(sent) : sent
+    },
 
     /**
      * Whether the agent of a chat may make this write (`domains/threads/rights.ts`), before it happens. Only a chat that
@@ -688,7 +780,11 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
         const message = given === null ? null : await store.get(given)
         const his =
           message?.thread === number && message.author === 'owner'
-            ? { n: message.n, text: message.text, at: message.storedAt }
+            ? {
+                n: message.n,
+                text: message.kind === 'marks' ? hisPart(message.text) : message.text,
+                at: message.storedAt,
+              }
             : null
         return ok({ joins: rights.joins, his })
       })

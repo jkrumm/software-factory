@@ -56,7 +56,7 @@ dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Co
   `origin` (403; there is no per-request identity, so a page in the owner's browser could send one), and at most 64 KiB
   (413).
 - It can never start a session, and never cancels, reopens or files an Issue by its own words, bar `/marks`, which the
-  marks listener answers: a Send there may file one Issue per batch, through the marks path only. Promote files one only
+  marks listener answers: a Send there may file one Issue per batch or store one chat message, through the marks path only. Promote files one only
   from a signal already held; dismiss files nothing.
 - `/frame.html` and `/frame/*`, the artifact's sandboxed frame, are served under their own CSP (scripts, no network);
   the page keeps `script-src 'self'`.
@@ -104,11 +104,20 @@ and no OpenAPI route.
   it puts one label (`packages/marks-bar/src/panel.ts`): "Mark this page" opens the toolbar by its shortcut and "<n> answered"
   lists the answers; the label hides while the toolbar is open, the offline line stays above it, and Astro's dev toolbar is
   hidden on the page (never turned off: the marks read the source attributes it writes).
-- `POST submit` is Send: the page's drafts become one batch (`app/marks-send.ts`). Where a planning session holds the repo
+- `POST submit` is Send: the page's drafts become one batch (`app/marks-send.ts`). Where chats are on for the repo's
+  product, the batch becomes one message of the kind `marks` (id `marks:<batch>`) in one chat, the first that fits: the open
+  chat holding the plan of the Issue whose ship carries this page's address (origin and path), the open chat of the product
+  written in last within 14 days (a message of the owner's, his comment on a document, or a Send), else a new chat titled by the page. His comments
+  stand verbatim above the line `--- from the page, not his words ---`, element, selector and page text below it (cut first
+  over 20,000 characters; a quote of his word ends above it). Its author is `owner` when the tailnet's proxy brought the
+  Send in from another device (`api/tailnet-peer.ts`), else `host`; nothing is refused for that. Each mark keeps chat and
+  message. The chat's agent answers a mark that is a question and files the rest with `factory mark file --batch <id>
+  [--marks <n,n>]` (one Issue of the named marks; a repeat files nothing twice); a mark with no answer and no Issue 30
+  minutes after its message is filed by the factory. With no chat for the product, where a planning session holds the repo
   (`mark_holds`) it is typed one note (forced, so a working session queues it); with no live hold, a hold that is gone or a
   note that does not arrive, the factory files one Issue itself (actor `factory`, kind chore, lead seat, key `marks:<batch>`) with
-  his comments verbatim. A `[probe]` mark is never routed. `routeUnrouted` (a batch unrouted for 60 s, or held by a hold that
-  ended with the mark unanswered) and `refileMarks` (an Issue's marks that ended unanswered, or `applied` with no ship: filed
+  his comments verbatim. A `[probe]` mark is never routed. `routeUnrouted` (a batch unrouted for 60 s, held by a hold that
+  ended with the mark unanswered, or left in a chat's message for 30 minutes) and `refileMarks` (an Issue's marks that ended unanswered, or `applied` with no ship: filed
   again once, then lost) run in the checkpoints pass (`app/marks-close.ts`), which also sets `closed_at`, the mark leaving
   the page: the answered marks of an Issue that shipped and closed done, the deferred and declined ones of any other close.
   `factory issue ship` and a close as done are refused while a mark of the Issue has no answer. A repeated Send meanwhile routes its page's newest batch again if
@@ -122,11 +131,11 @@ and no OpenAPI route.
   `crop failed: <reason>` on the mark and block nothing; `GET /v1/marks/:id/crops/before|after` serves the file (never to the
   read token).
 - The other side is on the factory's API (`api/marks-verbs.ts`, rows in `policy.ts`; the read token reads none):
-  `factory mark list|show|reply|hold|release`. `list` is `--state open` unless told otherwise (sent, no answer; `all` alone
+  `factory mark list|show|reply|file|hold|release`. The agent of a chat replies to and files the marks sent to its chat alone. `list` is `--state open` unless told otherwise (sent, no answer; `all` alone
   lists drafts), and a lead's is its own Issue's. A reply needs a note (1 to 600 characters): an Issue's mark is answered
   by the Issue's current attempt and stays open until the page is told, a later reply replacing the earlier one; a held
-  batch's mark takes any caller and is closed by the reply; a sent mark with neither Issue nor holder is 409 `not routed
-  yet`. `hold` takes a repo's next batches for 12 hours (the orchestrator's and the owner's), `release` ends it. A terminal hears a note
+  batch's or a chat's mark is closed by the reply (a chat's agent answers its own chat's alone); a sent mark with no Issue,
+  holder or chat is 409 `not routed yet`. `hold` takes a repo's next batches, where no chat takes them, for 12 hours (the orchestrator's and the owner's), `release` ends it. A terminal hears a note
   when its command is the agent, or when it is a shell without the label `factory.program` from which the core reports
   `claude-code` (a session the owner started by hand); `hold` of any other is refused (422) and no hold is taken.
 

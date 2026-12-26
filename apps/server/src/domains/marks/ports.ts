@@ -90,6 +90,10 @@ export interface MarkStore {
   route(batch: string, to: MarkRoute): Promise<MarkRecord[]>
   /** the given marks that are sent and unanswered go to an Issue or a holder; the rest of their batch stays as it is */
   routeMarks(ns: readonly number[], to: MarkRoute): Promise<MarkRecord[]>
+  /** the given marks that reached nobody yet keep the chat and message their batch went to */
+  toChat(ns: readonly number[], to: { thread: number; message: number }): Promise<void>
+  /** sent marks of a chat with no answer and no Issue whose message was stored before `before`; no probe */
+  unfiledInChats(before: Date): Promise<MarkRecord[]>
   /** the lead's answer on a sent or answered mark */
   dispose(
     n: number,

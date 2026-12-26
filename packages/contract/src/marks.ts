@@ -47,6 +47,9 @@ export const MarkView = z
     /** the Issue number it was routed to */
     issue: z.number().int().nullable(),
     holder: z.string().nullable(),
+    /** the chat its batch was sent to, and the number of the message there */
+    chat: z.number().int().nullable(),
+    message: z.number().int().nullable(),
     disposition: z.enum(DISPOSITIONS).nullable(),
     note: z.string().nullable(),
     /** the closed mark of the same element this one reopens */
@@ -130,12 +133,13 @@ export type MarkSubmitBody = z.infer<typeof MarkSubmitBody>
 
 /**
  * What a Send became: the batch (null when the page has no sent mark at all), how many drafts it took (0 for a repeat),
- * and where the batch went: a planning session that holds the repo (`holder`), an Issue, or nowhere yet (`none`).
+ * and where the batch went: the page's chat (`chat`), a planning session that holds the repo (`holder`), an Issue, or
+ * nowhere yet (`none`).
  */
 export const MarkSubmitAnswer = z.object({
   batch: z.string().nullable(),
   marks: z.number().int().min(0),
-  routed: z.enum(['holder', 'issue', 'none']),
+  routed: z.enum(['chat', 'holder', 'issue', 'none']),
   issue: z.number().int().nullable(),
 })
 export type MarkSubmitAnswer = z.infer<typeof MarkSubmitAnswer>
@@ -175,6 +179,24 @@ export const MarkReplyBody = z
   })
   .meta({ id: 'MarkReplyBody' })
 export type MarkReplyBody = z.infer<typeof MarkReplyBody>
+
+/** One Issue of a batch's open marks, or of those `marks` names (`3,4` or `mark_3,mark_4`). */
+export const MarkFileBody = z
+  .object({
+    batch: z.string().min(1).max(200),
+    marks: z
+      .string()
+      .regex(/^(mark_)?[1-9][0-9]*(,(mark_)?[1-9][0-9]*)*$/, 'marks are <n> or mark_<n>, split by commas')
+      .optional(),
+  })
+  .meta({ id: 'MarkFileBody' })
+export type MarkFileBody = z.infer<typeof MarkFileBody>
+
+/** The Issue and the marks in it; `filed` is false when they had it already. */
+export const MarkFileReply = z
+  .object({ issue: z.string(), marks: z.array(z.string()), filed: z.boolean() })
+  .meta({ id: 'MarkFileReply' })
+export type MarkFileReply = z.infer<typeof MarkFileReply>
 
 /** A terminal takes a repo's sent marks for 12 hours. */
 export const HoldBody = z

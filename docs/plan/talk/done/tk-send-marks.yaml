@@ -4,6 +4,8 @@ prio: 42
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-rights
+issue: 11592
+outcome: done
 facts:
   why: |-
     Judging a result is the owner's largest job, about a quarter of his desk time. Today a Send goes to whichever terminal took the repo for 12 hours, or becomes an Issue he hears nothing of.

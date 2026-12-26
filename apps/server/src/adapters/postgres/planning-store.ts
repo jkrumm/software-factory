@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { GateOption } from '@software-factory/contract'
+import { issuePlanRows } from './issue-plan.ts'
 import { type Edge, type EdgeEvent, type EdgeSource, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
 import {
@@ -552,12 +553,9 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
 
     async issuePlans() {
       const rows: unknown[] = await tx`
-        SELECT i.id AS issue_id, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
-        FROM factory.issues i
-        LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
-        LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
-        WHERE i.state <> 'closed' AND coalesce(i.plan, f.plan, r.plan) IS NOT NULL
-        ORDER BY i.id`
+        SELECT issue_id, plan FROM ${issuePlanRows(tx)}
+        WHERE state <> 'closed' AND plan IS NOT NULL
+        ORDER BY issue_id`
       return new Map(
         rows.map((raw) => {
           const row = IssuePlanRow.parse(raw)
