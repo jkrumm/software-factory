@@ -49,8 +49,10 @@ export const StoryState = z.object({
   aside: Stretch.nullable(),
   /** the last stretch, once a sentence ended it: the agent is still at it until it does something else */
   last: Stretch.nullable(),
-  /** the agent's calls that have begun and not ended */
-  running: z.array(z.object({ id: z.string(), work: z.enum(WORK_KINDS), prompt: z.string().nullable() })),
+  /** the agent's calls that have begun and not ended; `over`: it spoke since, so a call a hook denied, which never ends, holds nothing up */
+  running: z.array(
+    z.object({ id: z.string(), work: z.enum(WORK_KINDS), prompt: z.string().nullable(), over: z.boolean() }),
+  ),
   /** calls whose end came before their beginning */
   ended: z.array(z.string()),
   message: z
@@ -331,7 +333,7 @@ class Fold {
   /** Ends the work once nothing runs and nothing was heard for `QUIET_MS`: by the next event's time or by the clock, alike. */
   quiet(now: number): void {
     const s = this.state
-    if (s.heardAt === null || s.running.length > 0 || now - s.heardAt < QUIET_MS) return
+    if (s.heardAt === null || s.running.some((call) => !call.over) || now - s.heardAt < QUIET_MS) return
     this.tell()
     this.endStretch()
     s.last = null
@@ -353,6 +355,7 @@ class Fold {
     if (s.message?.id !== id) {
       this.tell()
       this.endStretch()
+      for (const call of s.running) call.over = true
       s.message = { id, at, parts: [], last: null }
     }
     const message = s.message
@@ -388,7 +391,7 @@ class Fold {
     if (agent) return
     const work = workOf(tool, hook.tool_input, textOf(hook.cwd))
     if (!work) return
-    s.running.push({ id, work: work.work, prompt })
+    s.running.push({ id, work: work.work, prompt, over: false })
     this.act(id, work, at, at)
   }
 

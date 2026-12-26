@@ -172,6 +172,16 @@ describe('the fold', () => {
     expect(presentStep(running, at(1_200))).toMatchObject({ work: 'checking', since: at(0), name: 'make check' })
   })
 
+  test('a call a hook denied never ends, and holds nothing up once the agent spoke', () => {
+    const denied = fold(
+      pre('b1', 0, 'Bash', { command: 'make check' }) +
+        said('m1', 0, 'Refused; I wait.', true) +
+        lines('Unknown', 5, {}),
+    ).state
+    expect(presentStep(denied, at(604))).toMatchObject({ work: 'checking' })
+    expect(presentStep(denied, at(605))).toBeNull()
+  })
+
   test('a call an interruption cut off does not run on in the next prompt', () => {
     const text =
       pre('b1', 0, 'Bash', { command: 'make check' }) +
