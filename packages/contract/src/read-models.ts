@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { AT_WORK_STATIONS } from './at-work.ts'
 import { QueueReason, QueueStatesView } from './capacity.ts'
 import { ERRAND_CARD_FIELDS, ErrandCard, ErrandExchange } from './checkpoints.ts'
 import { DoThis } from './do-this.ts'
@@ -362,6 +363,89 @@ export const FlowTrend = z
     shippedDaily30: z.array(z.number().int()).length(30),
   })
   .meta({ id: 'FlowTrend' })
+
+/** Where work comes in from (`GET /v1/flow-map`), in the order a page lists them. */
+export const FLOW_SOURCES = ['chats', 'plans', 'alerts', 'upkeep', 'marks', 'agents', 'other'] as const
+export type FlowSourceKey = (typeof FLOW_SOURCES)[number]
+export const FLOW_MAP_WINDOWS = ['24h', '7d'] as const
+export type FlowMapWindow = (typeof FLOW_MAP_WINDOWS)[number]
+/** The stations of a change, from queued to proving; those between are `AT_WORK_STATIONS` in their order. */
+export const FLOW_MAP_STATIONS = ['can_start', 'cannot_yet', ...AT_WORK_STATIONS, 'live', 'proving'] as const
+export type FlowMapStationKey = (typeof FLOW_MAP_STATIONS)[number]
+
+const count = z.number().int().min(0)
+
+export const FlowMapQuery = z.object({ window: z.enum(FLOW_MAP_WINDOWS).optional() })
+
+export const FlowMapModel = z
+  .strictObject({
+    at,
+    window: z.enum(FLOW_MAP_WINDOWS),
+    /** what came in during the window; each row's `came` is `became` + `without` + `waiting`, and the rows add up to `cameIn` */
+    cameIn: count,
+    sources: z.array(
+      z.strictObject({
+        source: z.enum(FLOW_SOURCES),
+        name: z.string(),
+        came: count,
+        /** it has an Issue, or joined one, that is not closed without a lead */
+        became: count,
+        /** dismissed, or its Issue closed before any lead started */
+        without: count,
+        /** not decided yet */
+        waiting: count,
+      }),
+    ),
+    stations: z.array(
+      z.strictObject({
+        station: z.enum(FLOW_MAP_STATIONS),
+        /** null: it could not be read (the queue's reasons); for `live`, what shipped in the window */
+        count: count.nullable(),
+        longestMinutes: z.number().min(0).nullable(),
+        usualMinutes: z.number().min(0).nullable(),
+      }),
+    ),
+    /** the station whose oldest is furthest past its usual time */
+    jam: z.enum(FLOW_MAP_STATIONS).nullable(),
+    /** the last 50 steps from one station to the next, oldest first; a work repo's are not among them */
+    moves: z.array(
+      z.strictObject({
+        issue: z.string(),
+        product: z.string(),
+        at: z.string(),
+        from: z.string(),
+        to: z.string(),
+      }),
+    ),
+    /** what came back in the window */
+    back: z.strictObject({
+      redLandings: count,
+      regressions: count,
+      /** the factory's own deploys that restarted, failed and were put back; null: the deploy log could not be read */
+      rollbacks: count.nullable(),
+      /** bug and incident Issues filed */
+      repairs: count,
+    }),
+    standing: z.array(
+      z.strictObject({
+        id: z.string(),
+        kind: z.enum(['member', 'loop']),
+        name: z.string(),
+        does: z.string(),
+        /** the station or source it acts on; null where its charter names none */
+        actsOn: z.string().nullable(),
+        state: z.enum(['awake', 'asleep', 'paused', 'off']),
+        reason: z.string().nullable(),
+        /** null before the first; `text` null where it names a work repo */
+        lastLine: z.strictObject({ at: z.string(), text: z.string().nullable() }).nullable(),
+        /** null: it is woken by events, or it is off */
+        nextAt: z.string().nullable(),
+        acts: count,
+      }),
+    ),
+  })
+  .meta({ id: 'FlowMapModel' })
+export type FlowMapModel = z.infer<typeof FlowMapModel>
 
 export const FlowModel = z
   .strictObject({

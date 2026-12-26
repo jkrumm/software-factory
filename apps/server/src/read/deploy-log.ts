@@ -47,6 +47,18 @@ export function deployDays(text: string, window: { from: Date; to: Date }): Depl
   return [...days.values()].sort((a, b) => a.day.localeCompare(b.day))
 }
 
+/** The deploys in `[from, to)` that stopped the server, failed and put the old release back. */
+export function rollbacksIn(text: string, window: { from: Date; to: Date }): number {
+  return text.split('\n').filter((line) => {
+    const match = LINE.exec(line)
+    if (match?.[2] !== 'end') return false
+    const [, at = '', , , rest = ''] = match
+    const ended = new Date(at)
+    if (ended < window.from || ended >= window.to) return false
+    return /\bunreachable_s=/.test(rest) && Number(/\brc=(\d+)/.exec(rest)?.[1] ?? 0) !== 0
+  }).length
+}
+
 /** `deployDays` of the log under `dataDir`; a log that is not there (a dev server, a new host) has no days. */
 export async function readDeployDays(
   dataDir: string | undefined,

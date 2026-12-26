@@ -425,6 +425,7 @@ export {
   HygieneCandidate,
   HygieneFinding,
   HygieneRequest,
+  JUDGING_LOOPS,
   TELEMETRY_FINDING_TYPES,
   TELEMETRY_SEVERITIES,
   TELEMETRY_STATUSES,

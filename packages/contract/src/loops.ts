@@ -421,6 +421,48 @@ export const LOOP_NAMES = [
 ] as const
 export type LoopName = (typeof LOOP_NAMES)[number]
 
+/**
+ * The loops that judge or file work, as `GET /v1/flow-map` shows them beside the team's members: the name on screen,
+ * what each does and the source or station of the map it acts on. The other loops keep the books and are not shown.
+ */
+export const JUDGING_LOOPS = {
+  triage: {
+    name: 'Triage',
+    does: 'Turns a new signal into an Issue, joins it to one, or settles it.',
+    actsOn: 'alerts',
+  },
+  screen: {
+    name: 'Screen',
+    does: "Reads an agent's finding or outside text before it may become work.",
+    actsOn: 'agents',
+  },
+  steward: {
+    name: 'Steward',
+    does: 'For a stalled Issue, wakes the agent, requeues, delays or drops it.',
+    actsOn: 'building',
+  },
+  errands: {
+    name: 'Errand check',
+    does: 'Checks whether an errand waiting for a person is still needed.',
+    actsOn: 'cannot_yet',
+  },
+  hygiene: {
+    name: 'Hygiene',
+    does: 'Sweeps a repo for stale, sloppy code or docs and files findings.',
+    actsOn: 'upkeep',
+  },
+  throughput: {
+    name: 'Throughput review',
+    does: 'Finds where the factory loses time and files a fix.',
+    actsOn: 'upkeep',
+  },
+  'telemetry-review': {
+    name: 'Telemetry review',
+    does: "Reads a product's telemetry against its code and files faults.",
+    actsOn: 'upkeep',
+  },
+} as const satisfies Partial<Record<LoopName, { name: string; does: string; actsOn: string }>>
+
 export const LoopView = z
   .object({
     name: z.enum(LOOP_NAMES),
