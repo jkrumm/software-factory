@@ -1,0 +1,172 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { NowModel, SHIPPED_PAGE, ShippedModel } from '@software-factory/contract'
+import type { TestCluster } from '@software-factory/tests/pg'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createApp } from '../../src/api/app.ts'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
+
+const NOW = new Date('2026-12-06T12:20:00Z')
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+const TOKENS = {
+  owner: 'owner-token-0123456789',
+  agent: 'agent-token-0123456789',
+  machine: 'door-token-0123456789',
+  read: 'read-token-0123456789',
+}
+
+let db: TestCluster
+let dir: string
+let productsFile: string
+let issues = 0
+let events = 0
+const kept = new Set(['kept.png'])
+
+async function event(id: string, kind: string, version: number, payload: object, at: Date) {
+  await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES (${`ev_${++events}`}, ${id}, ${`k_${events}`}, ${kind}, ${JSON.stringify(payload)}::text::jsonb,
+      'factory', ${at}, 'applied', ${version}, ${kind === 'filed' ? 'queued' : 'closed'})`
+}
+
+interface Closed {
+  repo: string
+  /** milliseconds before `NOW` */
+  ago: number
+  outcome?: 'done' | 'healed' | 'dropped'
+  /** the payload of each ship, oldest first */
+  ships?: object[]
+  plan?: string
+}
+
+async function closed({ repo, ago, outcome = 'done', ships = [], plan }: Closed): Promise<string> {
+  const id = `issue_${++issues}`
+  const at = new Date(NOW.getTime() - ago)
+  await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, closed_at, version, title, plan)
+    VALUES (${id}, ${repo}, 'closed', ${outcome}, ${at}, ${ships.length + 1}, ${`Change ${issues}`}, ${plan ?? null})`
+  await event(id, 'filed', 1, { title: id }, new Date(at.getTime() - HOUR))
+  for (const [i, ship] of ships.entries()) await event(id, 'shipped', i + 2, ship, at)
+  return id
+}
+
+const app = () =>
+  createApp({
+    tokens: TOKENS,
+    health: { read: () => Promise.reject(new Error('unused')) },
+    log: () => {},
+    readModels: { sql: db.sql, now: () => NOW, productsFile },
+    shipped: { sql: db.sql, now: () => NOW, productsFile, keptPicture: async (name) => kept.has(name) },
+  })
+
+const get = (path: string, token = TOKENS.owner) =>
+  app().handle(new Request(`http://localhost/v1/${path}`, { headers: { authorization: `Bearer ${token}` } }))
+
+const shipped = async (query: Record<string, string> = {}) =>
+  ShippedModel.parse(await (await get(`shipped?${new URLSearchParams(query).toString()}`)).json())
+
+const ids: Record<string, string> = {}
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+  dir = await mkdtemp(join(tmpdir(), 'shipped-test-'))
+  productsFile = join(dir, 'products.json')
+  await Bun.write(productsFile, JSON.stringify({ products: [{ name: 'Suite', repos: ['app', 'kit'] }] }))
+  await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES
+    ('app', '/src/app', 'file', '{}'::jsonb), ('kit', '/src/kit', 'file', '{}'::jsonb), ('full', '/src/full', 'file', '{}'::jsonb),
+    ('secret', '/src/secret', 'file', '{}'::jsonb)`
+  await db.sql`UPDATE factory.planning_projects SET project = '{"work": true}'::jsonb WHERE name = 'secret'`
+  await db.sql`INSERT INTO factory.plans (id, project, plan, blob, commit, synced_at)
+    VALUES ('app/overview', 'app', 'overview', 'b', 'c', ${NOW})`
+
+  ids.him = await closed({
+    repo: 'app',
+    ago: HOUR,
+    plan: 'app/overview',
+    // a later ship without a look or picture keeps the earlier ones and takes its own word
+    ships: [{ seenBy: 'others', look: 'https://example.com/a', picture: 'kept.png' }, { seenBy: 'him' }],
+  })
+  ids.deleted = await closed({ repo: 'kit', ago: 2 * HOUR, ships: [{ seenBy: 'others', picture: 'gone.png' }] })
+  ids.unsaid = await closed({ repo: 'full', ago: 3 * HOUR, ships: [{}] })
+  ids.bare = await closed({ repo: 'full', ago: 4 * HOUR, outcome: 'healed' })
+  ids.agents = await closed({ repo: 'app', ago: 30 * 60_000, ships: [{ seenBy: 'agents' }] })
+  await closed({ repo: 'app', ago: 5 * HOUR, ships: [{ seenBy: 'nobody', seenByFrom: 'code' }] })
+  await closed({ repo: 'secret', ago: HOUR, ships: [{ seenBy: 'others', look: 'https://example.com/secret' }] })
+  await closed({ repo: 'app', ago: HOUR, outcome: 'dropped' })
+  await closed({ repo: '/elsewhere', ago: HOUR })
+  // a week before: more than a page of one group
+  for (let i = 0; i < SHIPPED_PAGE + 5; i++)
+    await closed({ repo: 'kit', ago: 3 * DAY + i * 60_000, ships: [{ seenBy: 'library' }] })
+})
+afterAll(async () => {
+  await db.stop()
+  await rm(dir, { recursive: true, force: true })
+})
+
+const since = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
+
+test('what a person can see comes first, nobody folds to a count and a work repo is one count', async () => {
+  const model = await shipped()
+  expect(model.lines.map((line) => line.issue)).toEqual(
+    [ids.deleted, ids.him, ids.unsaid, ids.bare, ids.agents].map(String),
+  )
+  expect(model.counts).toEqual({ others: 1, him: 1, library: 0, agents: 1, nobody: 1, notSaid: 2 })
+  expect([model.otherWork, model.dropped, model.total, model.next]).toEqual([1, 1, 7, null])
+  expect(JSON.stringify(model)).not.toContain('secret')
+  expect(model.products).toEqual(['full', 'Suite'])
+})
+
+test('a line carries its product, plan, address and whether the picture is still kept', async () => {
+  const { lines } = await shipped()
+  expect(lines.find((line) => line.issue === ids.him)).toMatchObject({
+    product: 'Suite',
+    project: 'app',
+    plan: 'overview',
+    seenBy: 'him',
+    look: 'https://example.com/a',
+    picture: true,
+  })
+  expect(lines.find((line) => line.issue === ids.deleted)).toMatchObject({ picture: false, look: null })
+  expect(lines.find((line) => line.issue === ids.unsaid)).toMatchObject({ seenBy: null, plan: null })
+})
+
+test('the sum is what GET /v1/now counts in the same window', async () => {
+  for (const [window, ms] of [
+    ['24h', DAY],
+    ['7d', 7 * DAY],
+  ] as const) {
+    const now = NowModel.parse(await (await get(`now?window=${window}`)).json())
+    const model = await shipped({ from: since(ms) })
+    expect(model.total).toBe(now.counts.shipped ?? -1)
+    const { others, him, library, agents, nobody, notSaid } = model.counts
+    expect(others + him + library + agents + nobody + notSaid + model.otherWork).toBe(model.total)
+  }
+})
+
+test('filters: a product, one group, and nobody only when asked for', async () => {
+  const full = await shipped({ product: 'full' })
+  expect([full.total, full.otherWork, full.lines.length]).toEqual([2, 0, 2])
+  expect((await shipped({ seenBy: 'him' })).lines.map((line) => line.issue)).toEqual([String(ids.him)])
+  const nobody = await shipped({ seenBy: 'nobody' })
+  expect([nobody.lines.length, nobody.counts.him]).toEqual([1, 1])
+})
+
+test('an hour with none is an empty list', async () => {
+  const model = await shipped({ from: since(12 * HOUR), to: since(11 * HOUR) })
+  expect([model.total, model.lines, model.next]).toEqual([0, [], null])
+})
+
+test('the second page takes up where the first ended', async () => {
+  const query = { from: since(7 * DAY), seenBy: 'library' }
+  const first = await shipped(query)
+  expect(first.lines.length).toBe(SHIPPED_PAGE)
+  const second = await shipped({ ...query, cursor: first.next ?? '' })
+  expect([second.lines.length, second.next]).toEqual([5, null])
+  expect(new Set([...first.lines, ...second.lines].map((line) => line.issue)).size).toBe(SHIPPED_PAGE + 5)
+})
+
+test('a bad window or cursor is refused, and the read token gets nothing', async () => {
+  expect((await get('shipped?from=2026-01-01T00:00:00Z')).status).toBe(422)
+  expect((await get('shipped?cursor=nonsense')).status).toBe(422)
+  expect((await get('shipped', TOKENS.read)).status).toBe(403)
+})

@@ -159,7 +159,10 @@ function monday(day: string): string {
 const SeenRow = z.object({ issue_id: z.string(), seen: z.string().nullable(), source: z.string().nullable() })
 
 /** What each Issue's last ship says of who sees the change; an Issue with no ship or no known word is left out. */
-async function seenOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, { word: SeenBy; byCode: boolean }>> {
+export async function seenOf(
+  sql: SQL,
+  ids: readonly IssueId[],
+): Promise<Map<string, { word: SeenBy; byCode: boolean }>> {
   if (ids.length === 0) return new Map()
   const rows: unknown[] = await sql`
     SELECT DISTINCT ON (issue_id) issue_id, payload->>'seenBy' AS seen, payload->>'seenByFrom' AS source

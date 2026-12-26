@@ -13,6 +13,7 @@ import globalSetup from './global-setup.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
 import { githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
+import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 
 const APP = join(import.meta.dir, '..', '..', 'apps', 'console')
 const OUT = '.shots/seeded'
@@ -29,6 +30,10 @@ try {
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url)
+      if (url.pathname === '/v1/shipped') return Response.json(shippedFixture(url.searchParams))
+      const picture = /^\/v1\/issues\/(9\d{3})\/picture$/.exec(url.pathname)
+      if (picture)
+        return new Response(pictureFixture(Number(picture[1])), { headers: { 'content-type': 'image/svg+xml' } })
       if (url.pathname === '/v1/plan-roadmap') return Response.json(roadmapOf(Date.now()))
       // the seeded world configures no step host
       if (url.pathname === '/v1/machines') return Response.json(machinesFixture())

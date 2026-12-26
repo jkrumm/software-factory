@@ -47,6 +47,7 @@ import {
   NeedsModel,
   NowModel,
   type NowWindow,
+  ShippedModel,
   YoursModel,
   PulseModel,
   ReadIssueCards,
@@ -197,6 +198,9 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
  */
 export const fetchNow = (window: NowWindow, signal?: AbortSignal) =>
   getJson(`/v1/now?window=${window}`, NowModel, signal)
+/** What shipped, one page of the list; `search` is `shippedSearch`'s. */
+export const fetchShipped = (search: string, signal?: AbortSignal) =>
+  getJson(`/v1/shipped?${search}`, ShippedModel, signal)
 /** Each standing team member and the line of its last shift. */
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** How long the queued work lasts, per project and in all. */

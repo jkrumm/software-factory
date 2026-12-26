@@ -1,3 +1,4 @@
+import { Link, type LinkProps } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { useNow } from 'basalt-ui'
 import type { ReactNode } from 'react'
@@ -76,11 +77,14 @@ export function Figure({
   label,
   word,
   reading,
+  list,
   children,
 }: {
   label: string
   word: InfoHintProps['word']
   reading: Reading<string>
+  /** where the list the number counted opens: a number of it is a link */
+  list?: LinkProps
   children: ReactNode
 }) {
   return (
@@ -89,7 +93,18 @@ export function Figure({
         {label} <InfoHint word={word} />
       </p>
       <Part name={word} reading={reading} height={36} className="flex flex-col">
-        {(value) => <span className="text-display font-semibold tabular-nums">{value}</span>}
+        {(value) =>
+          list ? (
+            <Link
+              {...list}
+              className="w-fit rounded-sm text-display font-semibold tabular-nums focus-ring hover:underline"
+            >
+              {value}
+            </Link>
+          ) : (
+            <span className="text-display font-semibold tabular-nums">{value}</span>
+          )
+        }
       </Part>
       <div className="flex flex-col text-xs text-muted-foreground tabular-nums">{children}</div>
     </div>

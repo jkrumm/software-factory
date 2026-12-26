@@ -34,6 +34,7 @@ import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type DoneDeps, doneRoutes } from './read-done.ts'
+import { type ShippedDeps, shippedRoutes } from './read-shipped.ts'
 import { type ProductsDeps, productsRoutes } from './read-products.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
@@ -100,6 +101,8 @@ export interface ApiDeps {
   team?: TeamApi
   /** what was done in a fixed window, `GET /v1/done`; unbound, the route answers 503 */
   done?: DoneDeps
+  /** the list of what shipped, `GET /v1/shipped`; unbound, the route answers 503 */
+  shipped?: ShippedDeps
   /** which change each product's users have, `GET /v1/products/live`; unbound, the route answers 503 */
   products?: ProductsDeps
   /** the `factory mark` verbs; unbound, the routes answer 503 */
@@ -169,8 +172,11 @@ export function createApp(deps: ApiDeps) {
   /** how a view reaches the reads it binds to, filled once the routes exist (below) */
   const views: ViewTransport = { paths: new Map() }
   const line = readLine()
-  // two reads in one plugin: the chain below is as long as Elysia's types can follow
-  const dayReads = new Elysia().use(doneRoutes(deps.done)).use(productsRoutes(deps.products))
+  // the day's reads in one plugin: the chain below is as long as Elysia's types can follow
+  const dayReads = new Elysia()
+    .use(doneRoutes(deps.done))
+    .use(shippedRoutes(deps.shipped))
+    .use(productsRoutes(deps.products))
   const app = new Elysia()
     .use(
       deps.docs

@@ -119,6 +119,8 @@ export async function readProductRows(sql: SQL, productsPath: string) {
     /** the project a product's row leads to: its first repo that is no work repo */
     firstProject: (product: string): string =>
       products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product,
+    /** the project a repo is one of; undefined: none the factory knows */
+    projectName: (repo: string): string | undefined => projectOf(projects, repo)?.name,
     /** null: no project the factory knows */
     rowOf: (repo: string): string | null => {
       const project = projectOf(projects, repo)

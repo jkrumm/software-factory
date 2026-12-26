@@ -1,4 +1,4 @@
-import { NEED_KINDS, NOW_WINDOWS } from '@software-factory/contract'
+import { NEED_KINDS, NOW_WINDOWS, SHIPPED_GROUPS } from '@software-factory/contract'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
@@ -30,6 +30,22 @@ export const overviewFilters = defineControls({
   fields: {
     window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
     at: field.string('', { history: 'push' }),
+  },
+})
+
+/**
+ * The list behind "shipped": the Overview's window, or a stretch of its clock (`from`, `to`, which then stand over the
+ * window), one product and one group of who sees it. An empty string is "All".
+ */
+export const shippedFilters = defineControls({
+  id: 'shipped',
+  scope: 'page',
+  fields: {
+    window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
+    from: field.string('', { history: 'push' }),
+    to: field.string('', { history: 'push' }),
+    product: field.string(''),
+    seenBy: field.enum(['', ...SHIPPED_GROUPS], '', { history: 'push' }),
   },
 })
 

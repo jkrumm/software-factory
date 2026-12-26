@@ -1,10 +1,16 @@
+import type { NowWindow } from '@software-factory/contract'
 import { Figure, Part } from '@/components/overview/part'
+import { listOf } from '@/lib/shipped'
 import type { NowReadings } from '@/lib/now'
 
 /** Queued, at work, shipped: the three counts, each with what it splits into. */
 export function Counts({
   now,
+  window,
 }: {
+  /** the window of the figures, for the list behind "shipped" */
+  window: NowWindow
+
   now: Pick<NowReadings, 'queued' | 'split' | 'atWork' | 'proving' | 'usual' | 'shipped' | 'shippedIn'>
 }) {
   return (
@@ -33,7 +39,7 @@ export function Counts({
           {(usual) => `usually ${usual}`}
         </Part>
       </Figure>
-      <Figure label="Shipped" word="shipped" reading={now.shipped}>
+      <Figure label="Shipped" word="shipped" reading={now.shipped} list={listOf({ window })}>
         <Part name="shipped-in" reading={now.shippedIn} height={16} stamp={false}>
           {(window) => `in ${window}`}
         </Part>

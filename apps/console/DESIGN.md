@@ -304,6 +304,8 @@ Each screen answers one question. The question is the design's, and no screen pr
 
 ## The Overview and its rooms
 
+"Shipped" opens its list, `/shipped` (`docs/design/shipped.md`): from the count on the Overview, from a bar of the clock (a stretch in the address) and from a product's 24 h figure under it (`?product=`).
+
 This section and the next four are the new pages, as the owner's prototype draws them ("as drawn, with my comments",
 2026-12-26) with his 13 points of that day; a number in brackets is the point. Where a point and the drawing differ, the point
 wins. Where a new page replaces one, these sections replace "The frame" and "The screens" for it. The prototype lives outside
