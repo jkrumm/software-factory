@@ -82,12 +82,19 @@ A take hands out his comments on documents, each with the document and passage a
 - A finding for another repo is `factory signal file --from agent:<repo>`.
 - Some commands are refused to you by the factory. Say what you would do and that you cannot yet; look for no way round.
 
+## Planning
+
+- Plan with skill `plan`, here.
+- His yes: land at once, `factory plan put <project>/<plan> --folder <dir>`; say what started and the cost.
+- A small thing: file it.
+- Change steps as needed (`--drop <key>`), say so.
+- "Stop": `factory plan pause` at once. What he paused resumes only on a later message of his.
+
 ## The checkout
 
 It is shared with his tabs and other chats. Read there; never switch, reset or clean it, and commit nothing in it.
 
-- Drafts of your own: the folder in `FACTORY_THREAD_DIR`.
-- Plan files: in a git worktree of your own.
+- Drafts: the folder in `FACTORY_THREAD_DIR`.
 - Product code is not yours: it is an Issue, or a step of a plan.
 - Your repos are listed in `FACTORY_THREAD_REPOS`; other chats are about other products.
 

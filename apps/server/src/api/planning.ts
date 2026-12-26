@@ -58,9 +58,10 @@ import type { PassResult } from '../app/planning-pass.ts'
 import type { SyncResult } from '../app/planning-sync.ts'
 import type { ProjectState } from '../app/planning-views.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
-import type { CollabActor, OwnerActor } from '../kernel/events.ts'
+import { threadActor, type CollabActor, type OwnerActor, type ThreadActor } from '../kernel/events.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { callerOf, collabActorOf, ownerActorOf } from './auth.ts'
+import { callerOf, collabActorOf, ownerActorOf, threadOf } from './auth.ts'
+import { threadCallOf } from './thread-gate.ts'
 import { callerFilerOf } from './filer.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
@@ -80,6 +81,8 @@ rowStatesMatch satisfies true
 
 /** The use cases the routes call, bound in `main.ts`. */
 export interface PlanningApi {
+  /** the closed plans of one project, as `<project>/<plan>` */
+  closedPlans(project: string): Promise<Result<string[], PortError>>
   /** `signal` aborted, no further query is sent and the call throws its reason */
   projects(signal?: AbortSignal): Promise<Result<ProjectState[], PortError>>
   /** `landed`: the plan row the caller just landed, kept with its session before the sync reads anything */
@@ -144,13 +147,15 @@ export interface PlanningApi {
     plan: string
     to: RankTarget
     reason: string
-    actor: OwnerActor
+    actor: OwnerActor | ThreadActor
   }): Promise<Result<Slated, SlateError | PortError>>
   setPlanStatus(input: {
     plan: string
     verb: SlateVerb
     reason: string
-    actor: OwnerActor
+    actor: OwnerActor | ThreadActor
+    /** the owner's message the agent of a chat follows */
+    his?: { n: number; at: Date } | null | undefined
   }): Promise<Result<Slated, SlateError | PortError>>
 }
 
@@ -250,7 +255,7 @@ function slateFailure(error: SlateError | PortError): Failure {
       body: failure(`no plan ${error.plan}: a plan is <project>/<folder under docs/plan>`, 'not_found'),
     }
   }
-  if (error.kind === 'plan_closed' || error.kind === 'ranked_beside_itself') {
+  if (error.kind === 'plan_closed' || error.kind === 'ranked_beside_itself' || error.kind === 'his_hold') {
     return { status: 409, body: failure(error.detail, 'refused') }
   }
   return { status: 503, body: failure(`unavailable: ${error.detail}`, 'unavailable') }
@@ -274,6 +279,7 @@ const view = ({ project, plan }: ProjectState): ProjectView =>
     syncedAt: project.syncedAt?.toISOString() ?? null,
     leads: project.project.leads,
     lanes: project.project.lanes,
+    work: isWorkProject({ project, plan }),
     slotRun: project.project.slots.run ?? null,
     checks: project.project.checks,
     ciAfterPush: ciAfterPush(project.project),
@@ -502,7 +508,10 @@ export const planningRoutes = (
         const projects = await api.projects()
         if (!projects.ok) return status(503, failureOf(projects.error).body)
         const found = projects.value.find((p) => p.project.name === params.name)
-        return found ? status(200, view(found)) : status(404, failure(`no project ${params.name}`, 'not_found'))
+        if (!found) return status(404, failure(`no project ${params.name}`, 'not_found'))
+        const closedPlans = await api.closedPlans(found.project.name)
+        if (!closedPlans.ok) return status(503, failureOf(closedPlans.error).body)
+        return status(200, { ...view(found), closedPlans: closedPlans.value })
       },
       {
         params: z.object({ name: z.string() }),
@@ -944,7 +953,13 @@ export const planningRoutes = (
     .use(slateRoutes(api, unbound))
 }
 
-/** The slate's writes (`app/planning-slate.ts`): the owner's and the orchestrator's, never a member's or a lead's. */
+/** Who a slate write is recorded as: the agent of a chat under its own actor, else an owner actor. */
+function slateActorOf(request: Request): OwnerActor | ThreadActor {
+  const thread = threadOf(request)
+  return thread === null ? ownerActorOf(request) : threadActor(thread)
+}
+
+/** The slate's writes (`app/planning-slate.ts`): the owner's, the orchestrator's and a chat's agent's, never a member's or a lead's. */
 function slateRoutes(api: PlanningApi | undefined, unbound: ErrorBody) {
   const answer = (slated: Slated) => PlanSlateAnswer.parse(slated)
   const routes = new Elysia().post(
@@ -958,7 +973,7 @@ function slateRoutes(api: PlanningApi | undefined, unbound: ErrorBody) {
       ]
       const [to] = targets
       if (!to || targets.length > 1) return status(422, failure('give exactly one of top, above or below', 'refused'))
-      const ranked = await api.rankPlan({ plan: body.plan, to, reason: body.reason, actor: ownerActorOf(request) })
+      const ranked = await api.rankPlan({ plan: body.plan, to, reason: body.reason, actor: slateActorOf(request) })
       if (!ranked.ok) {
         const out = slateFailure(ranked.error)
         return status(out.status, out.body)
@@ -981,7 +996,12 @@ function slateRoutes(api: PlanningApi | undefined, unbound: ErrorBody) {
       `/v1/plans/${verb}`,
       async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const set = await api.setPlanStatus({ ...body, verb, actor: ownerActorOf(request) })
+        const set = await api.setPlanStatus({
+          ...body,
+          verb,
+          actor: slateActorOf(request),
+          his: threadCallOf(request)?.his,
+        })
         if (!set.ok) {
           const out = slateFailure(set.error)
           return status(out.status, out.body)

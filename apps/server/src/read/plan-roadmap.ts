@@ -40,6 +40,7 @@ import { readPlanRows } from './plan-rows.ts'
 import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readDrains } from './roadmap.ts'
+import { readAgentPausedPlans } from './set-by-you.ts'
 import { shortNameOf } from './short-name.ts'
 
 export { shortNameOf }
@@ -83,6 +84,8 @@ export interface PlanRoadmapFacts {
   /** the read rows by key: the figure the row names, null when only its template says it reads */
   measures: ReadonlyMap<string, string | null>
   status: Exclude<PlanStatus, 'closed' | 'later'>
+  /** paused by a chat's agent on its own */
+  agentPause?: boolean
   graph: PlanGraphModel
   /** when each closed Issue closed, the plan's and those its rows wait for */
   closedAt: ReadonlyMap<string, Date>
@@ -373,7 +376,7 @@ function entryOf(
       closedAt: closedAt.get(one.node.id) ?? null,
     })
   })
-  const parked = facts.status === 'active' ? null : { kind: facts.status }
+  const parked = facts.status === 'active' ? null : { kind: facts.status, agent: facts.agentPause === true }
 
   return {
     now: planStateOf({ now, parked, rows: stateRows }),
@@ -632,6 +635,7 @@ export async function readPlanRoadmap(
       graphs.flatMap(({ graph }) => [...graph.nodes.map((node) => node.id), ...graph.edges.map((edge) => edge.from)]),
     ),
   ].filter((id) => id.startsWith('issue_'))
+  const agentPaused = await readAgentPausedPlans(sql)
   const [planRows, drains, gateRows, closeRows] = await Promise.all([
     sql`SELECT id, title, name, about, outcome FROM factory.plans` as Promise<unknown[]>,
     readDrains(sql, now),
@@ -756,6 +760,7 @@ export async function readPlanRoadmap(
         drained: drains.has(WHOLE_QUEUE) || built.every((one) => drains.has(one)),
         measures: measuresOf(rows),
         status: plan.status,
+        agentPause: agentPaused.has(plan.plan),
         graph,
         closedAt,
         gates,

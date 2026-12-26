@@ -19,6 +19,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { OPERATIONS } from '../apps/cli/src/generated/operations.ts'
 import { permits, ruleFor } from '../apps/server/src/api/policy.ts'
+import { VERB_DOCS } from '../packages/contract/src/verb-docs.ts'
 import { MEMBER_NAMES, type MemberName } from '../apps/server/src/kernel/events.ts'
 
 const ROOT = join(import.meta.dir, '..')
@@ -154,6 +155,11 @@ export function problemsOf(member: string, text: string): string[] {
 
 export const THREAD_CHARTER_MAX = 6 * 1024
 
+/** The hand-written verbs a chat's agent runs (`plan put`): no operation serves one, so its `callers` say who may. */
+const THREAD_HAND_WRITTEN: ReadonlySet<string> = new Set(
+  VERB_DOCS.filter((doc) => doc.callers?.includes('thread')).map((doc) => doc.command),
+)
+
 /** The problems of the charter of a chat's agent. */
 export function threadProblemsOf(text: string): string[] {
   const problems: string[] = []
@@ -162,13 +168,13 @@ export function threadProblemsOf(text: string): string[] {
   // a span is a command of this CLI when it says `factory` or names one bare (`queue set`)
   const named = [...text.matchAll(/`(factory )?([a-z][a-z-]*) ([a-z][a-z-]*)/g)]
     .map(([, prefix, noun, verb]) => ({ prefix, command: `${noun} ${verb}` }))
-    .filter(({ prefix, command }) => prefix || COMMANDS.has(command))
+    .filter(({ prefix, command }) => prefix || COMMANDS.has(command) || THREAD_HAND_WRITTEN.has(command))
     .map(({ command }) => command)
   if (named.length === 0) problems.push('names no factory command')
   for (const command of new Set(named)) {
     const operation = COMMANDS.get(command)
     if (!operation) {
-      problems.push(`"${command}" is no command of the CLI`)
+      if (!THREAD_HAND_WRITTEN.has(command)) problems.push(`"${command}" is no command of the CLI`)
       continue
     }
     const rule = ruleFor(operation.method, operation.path.replace(/\{(\w+)\}/g, ':$1'))

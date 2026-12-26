@@ -262,7 +262,7 @@ export const LANGUAGE = {
   sitting: 'One planning session with the owner, run by the /plan skill: he decides before the work, not inside it',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
   slate:
-    'Every synced plan with its status (active, later, paused, shelved, closed) and one rank order across all repos, both the fold of the plan events the owner writes (factory plan rank, pause, resume, close); a plan is made later by its plan.md (factory plan shelve); a plan never ranked is last and unranked',
+    "Every synced plan with its status (active, later, paused, shelved, closed) and one rank order across all repos, both the fold of the plan events the owner or the agent of a chat writes (factory plan rank, pause, resume, close; a pause on the owner's word is undone by him, or by the agent on a later message of his); a plan is made later by its plan.md (factory plan shelve); a plan never ranked is last and unranked",
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it, or his verdict, as a note. Only an owner gate's waits for him. A Replan's is answered by the factory's looks_good and its reason (stored as the outcome settled) unless a row its block names under plan is a gate",
   stale: 'A Needs you item that has waited more than 24 hours',
   'stale waits':

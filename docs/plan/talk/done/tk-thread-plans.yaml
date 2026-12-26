@@ -4,6 +4,8 @@ prio: 55
 seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-rights
+issue: 11594
+outcome: done
 facts:
   why: |-
     Planning is most of what his tabs are for. The plan skill ends in plan files, a commit, a push and four commands, and the server refuses this caller the last ones. He agrees in the chat; from there on the agent does the rest.

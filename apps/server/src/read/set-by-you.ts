@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { hisHold, PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
 import type { TimedSetting } from '../kernel/until.ts'
 import { drainLapsed, queueSwitchWords, type SetByYou } from '@software-factory/contract'
 import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
@@ -16,6 +17,12 @@ const SwitchRow = z.object({
   set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
+})
+const PlanEventRow = z.object({
+  plan_id: z.string(),
+  kind: z.enum(PLAN_EVENT_KINDS),
+  actor: z.string(),
+  reason: z.string().nullable(),
 })
 const PauseRow = z.object({
   id: z.string(),
@@ -64,6 +71,18 @@ export async function readAgentPauses(sql: SQL): Promise<ReadonlySet<string>> {
     ) e ON true
     WHERE i.state = 'waiting' AND i.wait_reason = 'paused' AND ${agentOwnPause(sql)}`
   return new Set(rows.map((raw) => z.object({ id: z.string() }).parse(raw).id))
+}
+
+/** The plans whose pause is a chat agent's own: no text says the owner set it. */
+export async function readAgentPausedPlans(sql: SQL): Promise<ReadonlySet<string>> {
+  const rows: unknown[] = await sql`
+    SELECT plan_id, kind, actor, reason FROM factory.plan_events WHERE kind <> 'ranked' ORDER BY id`
+  const byPlan = Map.groupBy(
+    rows.map((raw) => PlanEventRow.parse(raw)),
+    (row) => row.plan_id,
+  )
+  const own = [...byPlan].filter(([, events]) => planStatus(events) === 'paused' && hisHold(events) === null)
+  return new Set(own.map(([plan]) => plan))
 }
 
 /**

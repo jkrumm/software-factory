@@ -118,6 +118,10 @@ export const ProjectView = z
     repo: z.string(),
     /** `file`: the last valid `project.yaml`; `local`: the last valid host-local project file, for a repo with no committed one; `defaults`: there is none */
     source: z.enum(['file', 'local', 'defaults']),
+    /** a work repo (no `project.yaml`, or `work: true`): a chat's agent lands no plan there; absent from a server before it was sent */
+    work: z.boolean().optional(),
+    /** the project's closed plans, as `<project>/<plan>`: they file nothing, ever. Sent by `project show` only */
+    closedPlans: z.array(z.string()).optional(),
     branch: z.string().nullable(),
     syncedAt: z.string().nullable(),
     /** how many leads may work in the repo at once */

@@ -490,10 +490,10 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'plan put': {
     task: 'plan',
-    line: 'add or change one row of a plan and land it',
+    line: 'land a row of a plan, or a whole plan from a folder',
     example: 'factory plan put software-factory/demo demo-step --row @demo-step.yaml',
-    callers: ['owner', 'orchestrator', 'agent'],
-    index: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'agent', 'thread'],
+    index: ['owner', 'orchestrator', 'thread'],
   },
   'plan promote': {
     task: 'plan',

@@ -9,6 +9,7 @@ import { rowWarnings } from '@software-factory/contract/plan'
 import { fullRef, type PlanOf, type PlanRow, rowStatuses, type RowStatus } from '../domains/planning/plan.ts'
 import type { PlanEvent, PlanRecord, PlanRowRecord } from '../domains/planning/plan-tables.ts'
 import { planStatus, type PlanStatus } from '../domains/planning/slate.ts'
+import { hisHold } from '../kernel/plan-status.ts'
 import type { StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { LaterSince } from '../kernel/plan-later.ts'
@@ -114,7 +115,10 @@ function throughSplits(plans: ServedPlan[], splits: ReadonlyMap<string, string[]
 const slateStatusOf = (id: string, events: readonly PlanEvent[], later: LaterSince): PlanStatus =>
   later.has(id) ? 'later' : planStatus(events.filter((event) => event.plan === id))
 
-/** The folder rows nothing is filed for, with why: a broken row file, or a plan later, shelved or closed on the slate. */
+/**
+ * The folder rows nothing is filed for, with why: a broken row file, a plan later, shelved or closed on the slate, or one
+ * paused on the owner's word (`hisHold`). A pause of an agent's own holds the filed Issues back and files them.
+ */
 function blockedRows(
   plans: readonly ServedPlan[],
   events: readonly PlanEvent[],
@@ -126,10 +130,11 @@ function blockedRows(
         if (plan === null) return []
         const id = `${project}/${plan}`
         const status = slateStatusOf(id, events, later)
+        const stopped = status === 'paused' && hisHold(events.filter((event) => event.plan === id)) !== null
         const why =
           error !== null
             ? `broken row file: ${error}`
-            : status === 'later' || status === 'shelved' || status === 'closed'
+            : status === 'later' || status === 'shelved' || status === 'closed' || stopped
               ? `plan ${id} is ${status}: its rows are not filed`
               : null
         return why === null ? [] : [[`${project}:${row.key}`, why] as const]

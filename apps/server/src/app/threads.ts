@@ -80,7 +80,10 @@ export interface ThreadsDeps {
     checkpoints: Pick<CheckpointStore, 'artifact' | 'artifactLinks' | 'permissions'>
     errands: Pick<ErrandStore, 'errand' | 'joinsOf'>
     collections: Pick<CollectionStore, 'collection'>
-    planning: Pick<PlanningStore, 'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows' | 'edges'>
+    planning: Pick<
+      PlanningStore,
+      'projects' | 'plans' | 'planEvents' | 'planRows' | 'filedRows' | 'edges' | 'issuePlans'
+    >
     reads: Parameters<typeof laterPlansOf>[0]['reads']
   }>
   clock: Clock
@@ -565,8 +568,21 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
   /** Every repo a write concerns, or why it is refused whatever the repo. */
   const reposOfWrite = async (stores: Stores, refs: WriteRefs): Promise<Result<string[], ThreadError>> => {
     const { work, planning, checkpoints, collections } = stores
-    const repos = [...(refs.repos ?? []), ...(refs.plans ?? []).map((plan) => plan.split('/')[0] ?? plan)]
+    const repos = [...(refs.repos ?? [])]
     const issues = new Set(refs.issues)
+    // a plan reaches every repo its rows name by `repo:` and every repo one of its Issues was filed in
+    const plans = new Set(refs.plans)
+    for (const id of plans) {
+      const [project = id, plan] = id.split('/')
+      repos.push(project)
+      for (const row of await planning.planRows(project, plan)) {
+        const target = (row.head as { repo?: unknown } | null)?.repo
+        if (typeof target === 'string') repos.push(target)
+      }
+    }
+    if (plans.size > 0) {
+      for (const [issue, plan] of await planning.issuePlans()) if (plans.has(plan)) issues.add(issue)
+    }
     for (const session of refs.sessions ?? []) {
       // a key that names no lead is the route's to refuse
       const lead = parseLeadKey(session)

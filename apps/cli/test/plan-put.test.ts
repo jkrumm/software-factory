@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { BIN, calls, dir, git, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
 
@@ -48,13 +48,21 @@ beforeEach(async () => {
 case "$1 $2" in
   "land "*|"plan check") exec bun ${BIN} "$@" ;;
   "plan show") cat "$LAND_STATE/plan-show" ;;
-  "project show") cat "$LAND_STATE/project-show" ;;
+  "project show") cat "$LAND_STATE/project-show-$3" 2>/dev/null || cat "$LAND_STATE/project-show" ;;
   "issue show") cat "$LAND_STATE/issue-show" ;;
+  "plan list") cat "$LAND_STATE/plan-list" ;;
+  "project sync"|"plan pass") echo '{}' ;;
+  "read seats") cat "$LAND_STATE/seats" ;;
 esac
 `,
   )
   await writeFile(join(state, 'project-show'), JSON.stringify({ repo: work, branch: 'origin/master' }))
   await writeFile(join(state, 'plan-show'), JSON.stringify({ rows: [] }))
+  await writeFile(join(state, 'plan-list'), JSON.stringify({ plans: [] }))
+  await writeFile(
+    join(state, 'seats'),
+    JSON.stringify({ seats: { rows: [{ seat: 'lead', tier: null, effort: null, costPerIssue: 1.25 }] } }),
+  )
   await onOrigin({
     'project.yaml': 'name: app\nship:\n  - { via: push }\n',
     Makefile: 'check:\n\t@echo ran >> "$(LAND_STATE)/checked"\n',
@@ -64,7 +72,11 @@ esac
 })
 
 function put(key: string, file = 'one.yaml', args: string[] = []) {
-  const proc = Bun.spawn(['bun', BIN, 'plan', 'put', 'app/demo', key, '--row', `@${join(dir, file)}`, ...args], {
+  return run(['app/demo', key, '--row', `@${join(dir, file)}`, ...args])
+}
+
+function run(args: string[], extra: Record<string, string> = {}) {
+  const proc = Bun.spawn(['bun', BIN, 'plan', 'put', ...args], {
     cwd: work,
     env: {
       ...process.env,
@@ -78,6 +90,7 @@ function put(key: string, file = 'one.yaml', args: string[] = []) {
       FACTORY_LAND_FETCH_PAUSE_MS: '1',
       FACTORY_URL: 'http://127.0.0.1:1',
       FACTORY_TOKEN: 'test-token',
+      ...extra,
     },
     stdout: 'pipe',
     stderr: 'pipe',
@@ -207,6 +220,177 @@ exit 0
     const stopped = await run.done
     expect(stopped.code).toBe(143)
     expect(await masterOf()).toBe(before)
+    await expectClean()
+  })
+})
+
+/** A draft folder of the given files, written fresh. */
+async function draft(files: Record<string, string>): Promise<string> {
+  const folder = await mkdtemp(join(dir, 'draft-'))
+  for (const [name, text] of Object.entries(files)) await writeFile(join(folder, name), text)
+  return folder
+}
+
+const rowFiles = (keys: readonly string[]) => Object.fromEntries(keys.map((key) => [`${key}.yaml`, row(key)]))
+const folderPut = (folder: string, args: string[] = [], env: Record<string, string> = {}) =>
+  run(['app/big', '--folder', folder, ...args], env).done
+const CHAT = { FACTORY_THREAD: '12', FACTORY_MESSAGE: '7' }
+const projectShow = (extra: object) =>
+  writeFile(join(state, 'project-show'), JSON.stringify({ repo: work, branch: 'origin/master', ...extra }))
+
+describe('factory plan put --folder', () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => `big-${String(i + 1).padStart(2, '0')}`)
+
+  test('a new plan of twelve rows is one commit, told to the chat; the same folder again is unchanged', async () => {
+    await projectShow({ work: false })
+    const folder = await draft({ 'plan.md': PLAN_MD, ...rowFiles(twelve), 'notes.md': 'mine\n' })
+    const before = await masterOf()
+    const landed = await folderPut(folder, [], CHAT)
+    expect([landed.code, landed.err.includes('plan put:')]).toEqual([0, false])
+    expect(await git(origin, 'rev-list', '--count', `${before}..master`)).toBe('1')
+    expect(await git(origin, 'log', '--format=%B', '-1', 'master')).toBe(
+      'docs(plan): land app/big\n\nTalk: 12, message 7',
+    )
+    expect((await git(origin, 'ls-tree', '--name-only', 'master', 'docs/plan/big/')).split('\n')).toHaveLength(13)
+    expect(landed.out).toContain('rows: 12 added')
+    expect(landed.out).toContain('seats: lead 12')
+    expect(landed.out).toContain('cost: about 15.00 dollars')
+    expect(landed.out).toContain('stop: factory plan pause app/big')
+    expect(await calls()).toContain('factory project sync --fetch true --landed app/big/big-01')
+    expect(await calls()).toContain(
+      `factory thread landed 12 --plan app/big --commit ${await masterOf()} --added 12 --changed 0 --dropped 0 --dollars 15 --message 7`,
+    )
+
+    const again = await folderPut(folder, [], CHAT)
+    expect([again.code, again.out.trim()]).toEqual([0, 'unchanged: app/big'])
+    expect(await git(origin, 'rev-list', '--count', `${before}..master`)).toBe('1')
+    await expectClean()
+  })
+
+  test('one row changed and one dropped, the rest untouched; a done key is skipped; a started row is named', async () => {
+    const seed = Object.fromEntries(['big-a', 'big-b', 'big-c'].map((k) => [`docs/plan/big/${k}.yaml`, row(k)]))
+    await onOrigin({
+      'docs/plan/big/plan.md': PLAN_MD,
+      ...seed,
+      'docs/plan/big/done/big-old.yaml': 'issue: 3\ntitle: Old\n',
+    })
+    await writeFile(
+      join(state, 'plan-show'),
+      JSON.stringify({ rows: [{ key: 'big-a', plan: 'big', issue: 'issue_9', state: 'open' }] }),
+    )
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ lead: 'lead-9-1', insights: { attempts: 1 } }))
+    const folder = await draft({
+      'big-a.yaml': row('A, changed').replace('facts:', 'seat: { role: light }\nfacts:'),
+      'big-old.yaml': row('Old'),
+    })
+    const before = await masterOf()
+    const landed = await folderPut(folder, ['--drop', 'big-b'])
+    if (landed.code !== 0) throw new Error(landed.err)
+    expect(landed.out).toContain('1 changed (big-a), 1 dropped (big-b)')
+    expect(landed.out).toContain('skipped, done: big-old')
+    expect(landed.out).toContain(
+      'big-a is Issue 9; its lead hears the new facts; the change of title and seat no longer applies',
+    )
+    expect((await git(origin, 'diff', '--name-status', before, 'master')).split('\n').sort()).toEqual([
+      'D\tdocs/plan/big/big-b.yaml',
+      'M\tdocs/plan/big/big-a.yaml',
+    ])
+    await expectClean()
+  })
+
+  test('a broken row, a closed plan and, for a chat, a work repo land nothing', async () => {
+    const before = await masterOf()
+    const broken = await folderPut(await draft({ 'plan.md': PLAN_MD, 'big-a.yaml': 'title: A\nnonsense: true\n' }))
+    expect([broken.code, broken.err]).toEqual([2, expect.stringContaining('docs/plan/big/big-a.yaml:')])
+    const folder = await draft({ 'plan.md': PLAN_MD, ...rowFiles(['big-a']) })
+    for (const shown of [{ work: true }, {}]) {
+      await projectShow(shown)
+      const refused = await folderPut(folder, [], CHAT)
+      expect([refused.code, refused.err]).toEqual([2, expect.stringContaining('work repo')])
+    }
+    await projectShow({ closedPlans: ['app/big'] })
+    const closed = await folderPut(folder)
+    expect([closed.code, closed.err]).toEqual([2, expect.stringContaining('land the work as a new plan')])
+    expect(await masterOf()).toBe(before)
+    await expectClean()
+  })
+
+  test('a chat lands nothing on a work repo, by one row or by a row that names one', async () => {
+    const before = await masterOf()
+    await projectShow({ work: false })
+    await writeFile(join(state, 'project-show-day-job'), JSON.stringify({ repo: work, work: true }))
+    const aimed = row('A').replace('facts:', 'repo: day-job\nfacts:')
+    const byFolder = await folderPut(await draft({ 'plan.md': PLAN_MD, 'big-a.yaml': aimed }), [], CHAT)
+    expect([byFolder.code, byFolder.err]).toEqual([2, expect.stringContaining('day-job is a work repo')])
+    await writeFile(join(dir, 'aimed.yaml'), aimed)
+    const byRow = await run(['app/demo', 'demo-one', '--row', `@${join(dir, 'aimed.yaml')}`], CHAT).done
+    expect([byRow.code, byRow.err]).toEqual([2, expect.stringContaining('day-job is a work repo')])
+    // rewriting a row that names a work repo, without its `repo:`, is refused too
+    await onOrigin({ 'docs/plan/demo/demo-one.yaml': row('Old').replace('facts:', 'repo: day-job\nfacts:') })
+    const seeded = await masterOf()
+    expect(seeded).not.toBe(before)
+    const moved = await run(['app/demo', 'demo-one', '--row', `@${join(dir, 'one.yaml')}`], CHAT).done
+    expect([moved.code, moved.err]).toEqual([2, expect.stringContaining('day-job is a work repo')])
+    await projectShow({ work: true })
+    const inIt = await run(['app/demo', 'demo-one', '--row', `@${join(dir, 'one.yaml')}`], CHAT).done
+    expect([inIt.code, inIt.err]).toEqual([2, expect.stringContaining('app is a work repo')])
+    expect(await masterOf()).toBe(seeded)
+    // a row already there that names a work repo is not dropped from a chat either
+    await projectShow({ work: false })
+    await onOrigin({ 'docs/plan/big/plan.md': PLAN_MD, 'docs/plan/big/big-w.yaml': aimed })
+    const there = await masterOf()
+    const dropped = await folderPut(await draft({}), ['--drop', 'big-w'], CHAT)
+    expect([dropped.code, dropped.err]).toEqual([2, expect.stringContaining('day-job is a work repo')])
+    expect(await masterOf()).toBe(there)
+    await expectClean()
+  })
+
+  test('a chat makes no paused plan later, which would end the pause', async () => {
+    await projectShow({ work: false })
+    await onOrigin({ 'docs/plan/big/plan.md': PLAN_MD })
+    await writeFile(join(state, 'plan-list'), JSON.stringify({ plans: [{ plan: 'app/big', status: 'paused' }] }))
+    const before = await masterOf()
+    const later = PLAN_MD.replace('---\n\nWhy', 'later: {}\n---\n\nWhy')
+    const refused = await folderPut(await draft({ 'plan.md': later }), [], CHAT)
+    expect([refused.code, refused.err]).toEqual([2, expect.stringContaining('making it later would end that')])
+    expect(await masterOf()).toBe(before)
+    await expectClean()
+  })
+
+  test('a chat starts a later plan only on a message of his, and a dropped key that is no row is named', async () => {
+    await projectShow({ work: false })
+    const later = PLAN_MD.replace('---\n\nWhy', 'later: {}\n---\n\nWhy')
+    await onOrigin({ 'docs/plan/big/plan.md': later })
+    const before = await masterOf()
+    const folder = await draft({ 'plan.md': PLAN_MD, ...rowFiles(['big-a']) })
+    const own = await folderPut(folder, [], { FACTORY_THREAD: '12', FACTORY_MESSAGE: '' })
+    expect([own.code, own.err]).toEqual([2, expect.stringContaining('only a message of his starts it')])
+    expect(await masterOf()).toBe(before)
+    const said = await folderPut(folder, ['--drop', 'big-zz'], CHAT)
+    expect(said.code).toBe(0)
+    expect(said.out).toContain('not dropped, no such row: big-zz')
+    await expectClean()
+  })
+
+  test('a chat lands a plan.md alone over no row that names a work repo', async () => {
+    await projectShow({ work: false })
+    await writeFile(join(state, 'project-show-day-job'), JSON.stringify({ repo: work, work: true }))
+    const later = PLAN_MD.replace('---\n\nWhy', 'later: {}\n---\n\nWhy')
+    const aimed = row('A').replace('facts:', 'repo: day-job\nfacts:')
+    await onOrigin({ 'docs/plan/big/plan.md': later, 'docs/plan/big/big-w.yaml': aimed })
+    const before = await masterOf()
+    const refused = await folderPut(await draft({ 'plan.md': PLAN_MD }), [], CHAT)
+    expect([refused.code, refused.err]).toEqual([2, expect.stringContaining('day-job is a work repo')])
+    expect(await masterOf()).toBe(before)
+    await expectClean()
+  })
+
+  test('a later plan lands and says it files nothing', async () => {
+    await writeFile(join(state, 'plan-list'), JSON.stringify({ plans: [{ plan: 'app/big', status: 'later' }] }))
+    const later = PLAN_MD.replace('---\n\nWhy', 'later: {}\n---\n\nWhy')
+    const landed = await folderPut(await draft({ 'plan.md': later, ...rowFiles(['big-a']) }))
+    expect(landed.code).toBe(0)
+    expect(landed.out).toContain('filed nothing: the plan is later')
     await expectClean()
   })
 })

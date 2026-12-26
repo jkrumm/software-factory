@@ -259,6 +259,11 @@ describe('a work repo', () => {
       [`/issues/${mine}/supersede`, { by: work }],
       ['/planning/after', { issue: work, after: [mine] }],
       ['/planning/unafter', { issue: mine, after: [work] }],
+      ['/v1/plans/rank', { plan: 'day-job/x', top: true, reason: 'x' }],
+      ['/v1/plans/rank', { plan: 'poker/x', above: 'day-job/x', reason: 'x' }],
+      ['/v1/plans/pause', { plan: 'day-job/x', reason: 'x' }],
+      ['/v1/plans/resume', { plan: 'day-job/x', reason: 'x' }],
+      ['/v1/plans/close', { plan: 'day-job/x', reason: 'x' }],
       ['/v1/artifacts', { repo: 'day-job', title: 'T', content: '# T' }],
       ['/v1/artifacts/artifact_work/links', { issue: mine }],
       ['/v1/artifacts/artifact_work/revisions', { content: '# T2' }],
@@ -297,6 +302,67 @@ describe('a work repo', () => {
     expect(spec.status).toBe(403)
     expect(await chatProducts()).toEqual(['planning-poker'])
     expect((await issueRow(work))?.state).toBe('settling')
+  })
+})
+
+describe('plans', () => {
+  test('a landing stands under his message and the plan is the chat’s', async () => {
+    const message = await said('yes, build it')
+    const response = await post(`/v1/threads/${chat}/landed`, {
+      plan: 'poker/dark-mode',
+      commit: 'a'.repeat(40),
+      added: 2,
+      changed: 0,
+      dropped: 0,
+      message,
+    })
+    expect(response.status).toBe(200)
+    expect([...(await db.sql`SELECT project, plan FROM factory.thread_plans WHERE thread = ${chat}`)]).toEqual([
+      { project: 'poker', plan: 'dark-mode' },
+    ])
+    const acts = await db.sql`SELECT act, message::int AS message FROM factory.thread_acts`
+    expect([...acts]).toContainEqual({ act: 'plan.landed', message })
+  })
+
+  test('a plan with a row or an Issue in a work repo takes no slate write', async () => {
+    await postgresPlanningStore(db.sql).savePlanRow({
+      project: 'poker',
+      key: 'theirs',
+      plan: 'mixed',
+      path: 'docs/plan/mixed/theirs.yaml',
+      open: true,
+      blob: 'b',
+      commit: 'c',
+      head: { title: 'theirs', repo: 'day-job' },
+      facts: null,
+      paths: [],
+      parseError: null,
+      syncedAt: T0,
+    })
+    for (const verb of ['pause', 'resume', 'close', 'rank']) {
+      const response = await post(`/v1/plans/${verb}`, {
+        plan: 'poker/mixed',
+        reason: 'x',
+        ...(verb === 'rank' ? { top: true } : {}),
+      })
+      expect({ verb, status: response.status, answer: await response.json() }).toMatchObject({
+        verb,
+        status: 403,
+        answer: { error: expect.stringContaining('work repo') },
+      })
+    }
+  })
+
+  test('a slate write, a sync and a pass are admitted, and no sync or pass is an act', async () => {
+    // this app has no planning use cases: 503 says the gate let the write through
+    for (const [path, body] of [
+      ['/v1/plans/pause', { plan: 'iris/x', reason: 'stop' }],
+      ['/planning/pass', {}],
+      ['/projects/sync', {}],
+    ] as const) {
+      expect({ path, status: (await post(path, body)).status }).toEqual({ path, status: 503 })
+    }
+    expect(await db.sql`SELECT act FROM factory.thread_acts`).toEqual([])
   })
 })
 
