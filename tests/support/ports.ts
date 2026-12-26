@@ -32,13 +32,15 @@ async function isFree(port: number): Promise<boolean> {
   }
 }
 
+/** Scans the slice once from a random start and wraps, so a busy range costs one probe per port, never a retry of the same one. */
 export async function freePort(): Promise<number> {
   const { low, span } = portSlice()
-  for (let attempt = 0; attempt < 1_000; attempt++) {
-    const port = low + Math.floor(Math.random() * span)
+  const start = Math.floor(Math.random() * span)
+  for (let step = 0; step < span; step++) {
+    const port = low + ((start + step) % span)
     if (issuedPorts.has(port) || !(await isFree(port))) continue
     issuedPorts.add(port)
     return port
   }
-  throw new Error(`no free TCP port in ${low}-${low + span - 1} after 1000 tries`)
+  throw new Error(`no free TCP port in ${low}-${low + span - 1}: all ${span} taken`)
 }
