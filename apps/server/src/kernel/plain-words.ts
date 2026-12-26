@@ -48,7 +48,7 @@ export function plainAct(title: string, product: string | null): string {
   const urls: string[] = []
   const held = title.replace(URL_PATTERN, (url) => {
     urls.push(url)
-    return `\u0000${urls.length - 1}\u0000`
+    return `\uE000${urls.length - 1}\uE000`
   })
   const cut = held
     .replace(PATH, (found) => found.split('/').findLast((part) => part !== '') ?? '')
@@ -61,7 +61,7 @@ export function plainAct(title: string, product: string | null): string {
     .replace(/\s+([,.;:])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '')
-    .replace(/\u0000(\d+)\u0000/g, (_, n: string) => urls[Number(n)] ?? '')
+    .replace(/\uE000(\d+)\uE000/g, (_, n: string) => urls[Number(n)] ?? '')
   return cut === '' ? `One step for you${product === null ? '' : ` in ${product}`}` : cut
 }
 
