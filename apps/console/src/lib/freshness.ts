@@ -42,6 +42,7 @@ const LABELS: Record<string, string> = {
   host: 'GitHub reads',
   needs: 'Needs you',
   yours: 'Yours',
+  shipped: 'Shipped',
   // the open cards Needs you titles its items with; the palette's full list shares the root and never polls
   'issue-cards': 'Needs you',
   done: 'Done',

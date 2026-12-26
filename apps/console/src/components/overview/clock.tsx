@@ -1,3 +1,4 @@
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import {
@@ -112,6 +113,9 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
   const gutter = phone ? GUTTER : NAME_WIDTH
   const kept = at === '' ? null : pointAt(clock, at)
   const open = (point: ClockPoint | null | undefined) => setAt(point?.key ?? '')
+  const navigate = useNavigate()
+  // a bar of what shipped opens the list it counted; the other panes keep the hour open here
+  const listed = (point: ClockPoint) => ({ to: '/shipped' as const, search: point.counted })
   const panesRef = useRef<HTMLDivElement>(null)
   // with a focus handle the chart steps by the arrow keys but proposes nothing on Enter, upstream:issue_11929
   const held = focus.index === null ? null : points[focus.index]
@@ -166,7 +170,13 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
                   focus={scope}
                   // the line under the clock reads the bucket for all three
                   tooltip={false}
-                  selection={{ selected: kept, onSelect: open }}
+                  selection={{
+                    selected: kept,
+                    onSelect: (point) => {
+                      if (key === 'shipped' && point && point.shipped > 0) void navigate(listed(point))
+                      else open(point)
+                    },
+                  }}
                   refLines={
                     now
                       ? [{ value: now, axis: 'x', color: SERIES.ink, ...(index === 0 ? { label: hhmm(now) } : {}) }]
@@ -219,6 +229,14 @@ function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: b
       />
       <p data-testid="overview-hour" className="min-h-5 text-sm text-muted-foreground tabular-nums">
         {focus.readout(clockLine(clock, at), (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`)}
+        {kept && focus.index === null && kept.shipped > 0 ? (
+          <>
+            {' '}
+            <Link {...listed(kept)} className="inline-flex min-h-6 items-center rounded-sm underline focus-ring">
+              See what shipped
+            </Link>
+          </>
+        ) : null}
       </p>
       <Products reading={products} scope={scope} phone={phone} plans={plans} />
     </div>

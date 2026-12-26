@@ -187,6 +187,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'lead story': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'session note': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
   'read ship-split': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'read shipped': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'signal list': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read since': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read since-visit': ['owner', 'console'],

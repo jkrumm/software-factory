@@ -36,7 +36,9 @@ plans under it. A row opens `/projects/<name>` of its first repo. An hour pointe
 
 **Window and hour.** Day by the hour, 7 days by 3 hours, 30 days by the day (`?window=`), in the page bar because it governs
 Shipped and the clock. A bucket opened on the clock stands in the address (`?at=2026-12-26T09:00Z`) and its three figures
-in the line under the clock; a link to an hour the window does not hold says so.
+in the line under the clock; a link to an hour the window does not hold says so. A click on a bar of Shipped opens its changes instead (`/shipped`,
+`docs/design/shipped.md`); Enter and the other panes keep the hour open, which then links to them, as a product's 24 h
+figure links to its own.
 
 **Fresh.** The page follows the change stream: a change is on screen within 5 seconds, a burst is one read, and without
 changes it reads once a minute. The top right says by which way it reads and when it last did. Figures change in place.

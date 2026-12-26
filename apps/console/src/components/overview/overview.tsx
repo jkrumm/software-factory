@@ -51,7 +51,7 @@ export function Overview() {
     </div>
   )
   const sentence = <Sentence reading={now.headline} />
-  const counts = <Counts now={now} />
+  const counts = <Counts now={now} window={window} />
   const meters = <Loads machines={loads.machines} github={loads.github} />
   const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
   const slots: SlotNodes = { yours: <Yours reading={yours} /> }

@@ -202,6 +202,8 @@ export const POLICY: readonly Rule[] = [
   // the now read: the Console, the owner's agents and the leads; the read token has the pulse
   rule('GET', '/v1/now', SHARED),
   rule('GET', '/v1/limit', SHARED),
+  // the list behind "shipped": titles and addresses, as the now read; a work repo is one count
+  rule('GET', '/v1/shipped', SHARED),
   // every agent at work: titles and plans, which the read token gets from the read models alone
   rule('GET', '/v1/at-work', SHARED),
   rule('GET', '/v1/flow-map', SHARED),

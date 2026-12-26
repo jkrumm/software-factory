@@ -82,6 +82,8 @@ export interface ClockPoint {
   at: Date
   from: Date
   to: Date
+  /** what its figures count, as the read cut it; a running bucket has no end */
+  counted: { from: string; to: string | undefined }
   shipped: number
   atWork: number
   queued: number
@@ -121,6 +123,7 @@ export function clockOf(model: NowModel, now: number): Clock | null {
         at: new Date((from + to) / 2),
         from: new Date(from),
         to: new Date(from + size),
+        counted: { from: b.from, to: b.running ? undefined : b.to },
         shipped: b.shipped,
         atWork: b.atWork,
         queued: b.queued,

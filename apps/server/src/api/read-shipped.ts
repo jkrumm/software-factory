@@ -1,0 +1,70 @@
+import { ErrorBody, SHIPPED_FROM_MAX_DAYS, ShippedModel, ShippedQuery } from '@software-factory/contract'
+import type { SQL } from 'bun'
+import { Elysia } from 'elysia'
+import type { KeptPicture } from '../read/ship-shown.ts'
+import { cursorAt, readShipped } from '../read/shipped.ts'
+import { errorResponses } from './errors.ts'
+import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
+
+/** What the shipped list reads from. */
+export interface ShippedDeps {
+  sql: SQL
+  /** the products file; unset, `config/products.json` */
+  productsFile?: string
+  /** whether a ship's picture is still kept (`Pictures.has`); absent, no line has one */
+  keptPicture?: KeptPicture
+  now?: () => Date
+}
+
+const unavailable = Response.json(
+  ErrorBody.parse({ error: 'the shipped read is not wired in this process', code: 'unavailable' }),
+  { status: 503 },
+)
+
+const invalid = (error: string, code: string) => Response.json(ErrorBody.parse({ error, code }), { status: 422 })
+
+const DAY_MS = 86_400_000
+
+/**
+ * `GET /v1/shipped`: the list behind "shipped". Not the read token's (`policy.ts`); a work repo is one count for every
+ * caller. Unbound (the OpenAPI document alone), it answers 503.
+ */
+export const shippedRoutes = (deps: ShippedDeps | undefined) =>
+  new Elysia({ prefix: '/v1' }).get(
+    '/shipped',
+    async ({ query }) => {
+      if (!deps) return unavailable
+      const now = (deps.now ?? (() => new Date()))()
+      const from = query.from === undefined ? new Date(now.getTime() - DAY_MS) : new Date(query.from)
+      const to = query.to === undefined ? undefined : new Date(query.to)
+      // a minute of grace: a page asks for "30 days back" by its own clock
+      if (from.getTime() < now.getTime() - SHIPPED_FROM_MAX_DAYS * DAY_MS)
+        return invalid(`from: at most ${SHIPPED_FROM_MAX_DAYS} days back`, 'invalid_window')
+      if (to && from.getTime() > to.getTime()) return invalid('from: an instant no later than to', 'invalid_window')
+      if (query.cursor !== undefined && cursorAt(query.cursor) === null)
+        return invalid('cursor: the next of an earlier answer', 'invalid_cursor')
+      return Response.json(
+        ShippedModel.parse(
+          await readShipped(deps.sql, {
+            now,
+            from,
+            to,
+            product: query.product,
+            seenBy: query.seenBy,
+            cursor: query.cursor,
+            productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+            keptPicture: deps.keptPicture,
+          }),
+        ),
+      )
+    },
+    {
+      query: ShippedQuery,
+      response: { 200: ShippedModel, ...errorResponses(422, 503) },
+      detail: {
+        operationId: 'read.shipped',
+        summary:
+          "the changes that shipped from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. 200 lines, then `next` as `cursor`",
+      },
+    },
+  )

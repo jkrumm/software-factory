@@ -9,6 +9,7 @@ import { OldStamp, Part } from '@/components/overview/part'
 import { bucketName, type ClockPoint } from '@/lib/now'
 import type { PlanLine, ProductRow, ProductsTable } from '@/lib/now-products'
 import type { Reading } from '@/lib/sealed'
+import { listOf } from '@/lib/shipped'
 
 // The products under the clock: a list of links with fixed column widths, not a table, since its bars stand in the clock's
 // own columns. The name column is the clock's axis gutter and the figure columns are the room the clock leaves at its right.
@@ -75,12 +76,33 @@ function Lasts({ lasts }: Pick<ProductRow, 'lasts'>) {
   )
 }
 
-function Figures({ day, atWork, queued }: Pick<ProductRow, 'day' | 'atWork' | 'queued'>) {
+function Figures({
+  day,
+  atWork,
+  queued,
+  listed,
+}: Pick<ProductRow, 'day' | 'atWork' | 'queued'> & {
+  /** the product whose count opens the list it counted */
+  listed?: string
+}) {
   return (
     <>
       <div data-column="day" className="w-9 shrink-0 text-right font-medium tabular-nums">
-        {day}
-        <span className="sr-only">{day ? ' shipped in 24 hours' : null}</span>
+        {listed && day ? (
+          // above the row's own link
+          <Link
+            {...listOf({ window: '24h', product: listed })}
+            className="relative z-1 inline-flex min-h-6 min-w-6 items-center justify-end rounded-sm focus-ring hover:underline"
+          >
+            {day}
+            <span className="sr-only"> shipped in 24 hours by {listed}</span>
+          </Link>
+        ) : (
+          <>
+            {day}
+            <span className="sr-only">{day ? ' shipped in 24 hours' : null}</span>
+          </>
+        )}
       </div>
       <div data-column="at-work" className="w-13 shrink-0 text-right tabular-nums">
         {atWork}
@@ -118,7 +140,7 @@ function Row({ row, table, scope, phone, plans }: { row: ProductRow } & ListProp
             <Lasts lasts={row.lasts} />
           </>
         )}
-        <Figures day={row.day} atWork={row.atWork} queued={row.queued} />
+        <Figures day={row.day} atWork={row.atWork} queued={row.queued} {...(project ? { listed: row.name } : {})} />
         {phone ? null : (
           <div
             data-column="own"
