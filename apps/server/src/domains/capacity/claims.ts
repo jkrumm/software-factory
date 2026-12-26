@@ -1,3 +1,4 @@
+import { MAX_LEADS } from '@software-factory/contract/project'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { PLACES_MARK } from '../../kernel/places.ts'
 
@@ -73,14 +74,20 @@ export function claimRoom(input: {
       const held = input.holders.map((h) => h.issue)
       const list = held.map((id) => `Issue ${issueNumber(id)}`).join(', ')
       const owedList = ahead.length > 0 ? `; ${ahead.length} resumed lead(s) are served first` : ''
-      const count = input.counted ? `; ${leads} is ${PLACES_MARK}, which follows its merge window` : ''
+      const source = input.counted
+        ? `${leads} is ${PLACES_MARK}, which follows its merge window`
+        : leads >= MAX_LEADS
+          ? `${leads} is the default`
+          : `${leads} is the limit in its project file (\`leads:\`)`
       const of = `${all} of ${leads}${candidate.urgent ? '+1' : ''}`
       const runs = input.override
         ? `${of} places, ${input.override} (${list || 'none'})`
-        : `the repo runs ${of} leads (${list || 'none'})`
+        : `it runs ${of} leads (${list || 'none'})`
+      // an override says itself who set the number
+      const why = input.override ? '' : `; ${source}`
       return {
         granted: false,
-        message: `${runs}${owedList}${count}`,
+        message: `${runs}${owedList}${why}`,
         heldBy: held,
       }
     }
