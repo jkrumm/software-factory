@@ -6,6 +6,8 @@ needs:
   - tk-look-word
 after:
   - tk-chat-store
+issue: 11894
+outcome: done
 facts:
   why: |-
     "the artifacts are so hard to find and not linked well etc." What came out of a plan stands in its Issues, its pull requests, its Reports and on some page, and he looks for it in four places. One card, always at the same place, ends that.
