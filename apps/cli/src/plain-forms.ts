@@ -13,6 +13,7 @@ import {
   threadTakeText,
   UPKEEP_CLASSES,
   YOURS_GROUPS,
+  FAULT_VERDICTS,
 } from '@software-factory/contract'
 import type {
   LimitsView,
@@ -25,6 +26,7 @@ import type {
   DoneModel,
   ProductsLiveModel,
   FlowModel,
+  FixFollowModel,
   FollowUpsModel,
   NeedsModel,
   YoursModel,
@@ -270,6 +272,31 @@ export function seatsPlain(data: unknown): string {
     ...mix.lightBySize.map((row) => [row.size, row.issues, row.movedUp, percent(row.movedUpShare)].join('\t')),
   ]
   return [...lines, '', plain(rest)].join('\n')
+}
+
+/**
+ * `read fix-follow --format plain`: per verdict, the alert fixes that read it at day 3 and at day 7, and of the day 7
+ * ones those still quiet at day 3; then one line per alert fix, then the followed-by-a-fix figures.
+ */
+export function fixFollowPlain(data: unknown): string {
+  const { alerts, ...rest } = data as FixFollowModel
+  return [
+    `alert fixes shipped in ${rest.days}d: ${alerts.length}`,
+    ['verdict', 'day3', 'day7', 'day7-after-quiet-day3'].join('\t'),
+    ...FAULT_VERDICTS.map((verdict) =>
+      [
+        verdict,
+        alerts.filter((fix) => fix.day3 === verdict).length,
+        alerts.filter((fix) => fix.day7 === verdict).length,
+        alerts.filter((fix) => fix.day7 === verdict && fix.day3 === 'quiet').length,
+      ].join('\t'),
+    ),
+    '',
+    ['issue', 'repo', 'shipped', 'day3', 'day7'].join('\t'),
+    ...alerts.map((fix) => [fix.issue, fix.repo, fix.shippedAt.slice(0, 10), fix.day3, fix.day7].join('\t')),
+    '',
+    plain(rest),
+  ].join('\n')
 }
 
 /** The text folded to one line and cut at `max` characters, by character: the server's read/plain.ts cuts at a word instead. */

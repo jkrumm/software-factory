@@ -150,8 +150,8 @@ triage outcome (`docs/language.md`).
   never fires again, so its alert waits for the day's end. Three Issues with no ship in seven days make the next
   one `Fix or retune the alert: <subject>` in the project the last closing note names. No source sends a severity.
 - **Evidence** (`domains/intake/evidence.ts`): a `down` Issue starts with `history` (the subject's last ten `down` and `up` events and its
-  firings in 24 h and 7 d), `before` (its last three Issues: outcome, shipped, 300 characters of the closing reason) and, for a log
-  alert, `look` (the `agw hdx query` commands and the window's error spans). All from the factory's own record; no outside service.
+  firings in 24 h and 7 d), `before` (its last three Issues: outcome, shipped and when, 300 characters each of the closing reason and the stated cause) and, for a log
+  alert, `look` (the `agw hdx query` commands and the window's error spans). All from the factory's own record; no outside service. A down filed within seven days of a ship of the subject also ends its text with "The fix of issue_N … did not hold" and that cause (`didNotHold`).
 - **Amend or new.** A loop finding is matched by its key alone (`findingKeyOf`): an open Issue of that key takes it as a note; one closed
   within its repeat window (24 h, or `LoopFinding.repeatWindowMs`) counts a repeat; else it files anew. Other signals that clearly overlap an
   open Issue's title amend it. One that states its own `acceptance:` and matches an Issue whose lead has started

@@ -28,10 +28,38 @@ export interface Firings {
 
 export interface EarlierIssue {
   issue: string
+  /** its cause is told only to an Issue of the same repo: a moved or retuned alert files elsewhere */
+  repo: string
   /** how it closed, or its state while it is not closed */
   outcome: string
   shipped: boolean
   reason: string | null
+  /** what its lead stated as the cause, on the ship or the close */
+  cause: string | null
+  /** when it last shipped; null: never */
+  shippedAt: string | null
+}
+
+/** An alert back within this long of a ship says that the fix did not hold. */
+const HELD_MS = 7 * 24 * 60 * 60_000
+
+/** The alert as filed again after a fix: its text says which Issue's fix did not hold, and the cause that Issue stated. */
+export function didNotHold(received: Received, evidence: Evidence | null, now: Date): Received {
+  if (!evidence || evidence === 'unread') return received
+  const earlier = evidence.before.find(
+    (one) =>
+      one.repo === received.signal.repo &&
+      one.shippedAt !== null &&
+      now.getTime() - Date.parse(one.shippedAt) <= HELD_MS,
+  )
+  if (!earlier?.shippedAt) return received
+  const cause = earlier.cause?.replace(/[.\s]+$/, '')
+  const said = [
+    `The fix of ${earlier.issue}, shipped ${earlier.shippedAt.slice(0, 10)}, did not hold.`,
+    ...(cause ? [`Its cause was: ${cause}.`] : []),
+  ].join(' ')
+  const { signal } = received
+  return { ...received, signal: { ...signal, text: [signal.text, said].filter(Boolean).join('\n\n') } }
 }
 
 /** What the factory's own record says of a subject; `unread` when it could not be read. */
@@ -198,9 +226,10 @@ export function evidenced(
     ...(evidence && evidence !== 'unread'
       ? {
           history: historyOf(evidence.firings, filing),
-          before: evidence.before.map((earlier) => ({
+          before: evidence.before.map(({ repo, cause, ...earlier }) => ({
             ...earlier,
             reason: earlier.reason?.slice(0, REASON_CHARS) ?? null,
+            cause: repo === received.signal.repo ? (cause?.slice(0, REASON_CHARS) ?? null) : null,
           })),
         }
       : {}),

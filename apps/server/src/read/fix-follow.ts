@@ -1,9 +1,10 @@
 // Fix-follow: of the shipped Issues, those another Issue's fix followed. The links come from the blame of each fix and
-// revert commit (`app/loops/fix-follow.ts`). A work repo (`isWorkRepo`) is not counted and not named, for any caller.
+// revert commit (`app/loops/fix-follow.ts`). Beside them, for each shipped Issue an alert filed: did its fault come back
+// (`readAlertFixes`), from the stored signals. A work repo (`isWorkRepo`) is not counted and not named, for any caller.
 
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { FixFollowFigures, FixFollowModel } from '@software-factory/contract'
+import type { AlertFix, FaultVerdict, FixFollowFigures, FixFollowModel } from '@software-factory/contract'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
 const HOUR_MS = 3_600_000
@@ -135,6 +136,116 @@ export function followGroups(
     .toSorted((a, b) => b.ships - a.ships || a.key.localeCompare(b.key))
 }
 
+const AlertShip = z.object({
+  issue_id: z.string(),
+  repo: z.string(),
+  closed_at: z.date().nullable(),
+  shipped_at: z.date(),
+})
+
+const Down = z.object({
+  origin: z.string(),
+  received_at: z.date(),
+  issue_id: z.string().nullable(),
+  /** the signal's state: `filed` and `promoted` are the down an Issue of its own was made from */
+  state: z.string(),
+})
+
+const Operation = z.object({ issue_id: z.string(), operation: z.string() })
+
+/** A later `down` of one of an Issue's subjects; `filed`: its own Issue was made from it. */
+interface LaterDown {
+  at: Date
+  issue: string | null
+  filed: boolean
+}
+
+/**
+ * The verdict `days` after the close, `operations` what each Issue stated. A down has an Issue of its own when its
+ * Issue was filed from one of these downs; on any other Issue, or on none, it was held or joined.
+ */
+function faultVerdict(
+  fix: { closedAt: Date | null; operation: string | undefined },
+  downs: readonly LaterDown[],
+  operations: ReadonlyMap<string, string>,
+  days: number,
+  now: Date,
+): FaultVerdict {
+  if (!fix.closedAt) return 'not due'
+  const from = fix.closedAt.getTime()
+  const to = from + days * 24 * HOUR_MS
+  if (now.getTime() < to) return 'not due'
+  const within = downs.filter((down) => down.at.getTime() > from && down.at.getTime() <= to)
+  if (within.length === 0) return 'quiet'
+  const own = new Set(within.flatMap((down) => (down.filed ? [down.issue] : [])))
+  const norm = (text: string | undefined) => text?.toLowerCase()
+  const said = within.map((down) =>
+    down.issue !== null && own.has(down.issue) ? norm(operations.get(down.issue)) : undefined,
+  )
+  const mine = norm(fix.operation)
+  if (mine !== undefined && said.includes(mine)) return 'same'
+  return mine === undefined || said.includes(undefined) ? 'unclear' : 'other'
+}
+
+/**
+ * Each Issue an alert filed (a stored `down` it was filed from) that last shipped in [from, now), with its verdicts for
+ * day 3 and day 7 after it closed. Derived on each read: nothing is stored.
+ */
+export async function readAlertFixes(sql: SQL, w: { from: Date; now: Date }): Promise<AlertFix[]> {
+  const rows: unknown[] = await sql`
+    WITH shipped AS (
+      SELECT issue_id, max(at) AS shipped_at FROM factory.issue_events
+      WHERE kind = 'shipped' AND result = 'applied' AND at >= ${w.from} AND at < ${w.now}
+      GROUP BY issue_id)
+    SELECT s.issue_id, i.repo, i.closed_at, s.shipped_at
+    FROM shipped s JOIN factory.issues i ON i.id = s.issue_id
+    WHERE EXISTS (SELECT 1 FROM factory.intake_signals g
+      WHERE g.issue_id = s.issue_id AND g.state IN ('filed', 'promoted') AND g.alert->>'status' = 'down')
+    ORDER BY s.shipped_at DESC, s.issue_id`
+  const open = await loadOpenProjects(sql)
+  const ships = rows.map((row) => AlertShip.parse(row)).filter((ship) => !isWorkRepo(ship.repo, open))
+  if (ships.length === 0) return []
+  const ids = sql(ships.map((ship) => ship.issue_id))
+  // every down of a subject of these Issues since the first ship of the window
+  const downRows: unknown[] = await sql`
+    SELECT u.issue_id AS origin, g.received_at, g.issue_id, g.state
+    FROM factory.intake_subjects u
+    JOIN factory.intake_signals g ON g.source = u.source AND g.alert->>'subject' = u.subject
+    WHERE u.issue_id IN ${ids} AND g.alert->>'status' = 'down' AND g.received_at > ${w.from}`
+  const downs = downRows.map((row) => Down.parse(row))
+  const stated = [
+    ...new Set([
+      ...ships.map((ship) => ship.issue_id),
+      ...downs.flatMap((down) => (down.issue_id ? [down.issue_id] : [])),
+    ]),
+  ]
+  const operationRows: unknown[] = await sql`
+    SELECT DISTINCT ON (issue_id) issue_id, payload->>'operation' AS operation FROM factory.issue_events
+    WHERE issue_id IN ${sql(stated)} AND kind IN ('shipped', 'closed') AND result = 'applied'
+      AND payload->>'operation' IS NOT NULL
+    ORDER BY issue_id, version DESC`
+  const operations = new Map(
+    operationRows.map((row) => Operation.parse(row)).map((row) => [row.issue_id, row.operation]),
+  )
+  const laterOf = Map.groupBy(downs, (down) => down.origin)
+  return ships.map((ship) => {
+    const fix = { closedAt: ship.closed_at, operation: operations.get(ship.issue_id) }
+    const later = (laterOf.get(ship.issue_id) ?? []).map((down) => ({
+      at: down.received_at,
+      issue: down.issue_id,
+      filed: down.state === 'filed' || down.state === 'promoted',
+    }))
+    const by = (days: number) => faultVerdict(fix, later, operations, days, w.now)
+    return {
+      issue: ship.issue_id,
+      repo: ship.repo,
+      shippedAt: ship.shipped_at.toISOString(),
+      day3: by(3),
+      day7: by(7),
+    }
+  })
+}
+
 export async function readFixFollow(sql: SQL, input: { now: Date; days: number }): Promise<FixFollowModel> {
   const from = new Date(input.now.getTime() - input.days * 24 * HOUR_MS)
   const ships = await readFollowShips(sql, { from, to: input.now })
@@ -146,6 +257,7 @@ export async function readFixFollow(sql: SQL, input: { now: Date; days: number }
     days: input.days,
     since: since?.toISOString() ?? null,
     total: followFigures(ships, input.now),
+    alerts: await readAlertFixes(sql, { from, now: input.now }),
     repos: followGroups(ships, input.now, (ship) => ship.repo),
     bySeat: followGroups(ships, input.now, (ship) => ship.seat ?? 'unknown'),
     byFiles: FILE_GROUPS.map((group) => ({

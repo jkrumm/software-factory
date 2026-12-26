@@ -43,7 +43,7 @@ import type {
 } from '../../src/domains/intake/ports.ts'
 import { createEvidence } from '../../src/app/intake-evidence.ts'
 import { alertsDownOf, alertStatesOf } from '../../src/app/quality-alerts.ts'
-import { alertWindowMs, DEFAULT_ALERT_WINDOW_MS, evidenced } from '../../src/domains/intake/evidence.ts'
+import { alertWindowMs, DEFAULT_ALERT_WINDOW_MS, didNotHold, evidenced } from '../../src/domains/intake/evidence.ts'
 import { signalLines } from '../../src/domains/leads/brief.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -1413,6 +1413,63 @@ describe("what an alert's Issue starts with", () => {
     expect(await factsOf('issue_3')).toMatchObject({ history: { firings7d: 3 } })
   })
 
+  const fixed = async (cause?: string) => {
+    done(await intake.receive(down('kuma', 'api', 'e1')))
+    const id = 'issue_1' as IssueId
+    await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await send(id, 'shipped', { kind: 'shipped', payload: { attempt: 1, ...(cause ? { cause } : {}) }, actor: 'lead' })
+    await send(id, 'passed', { kind: 'watch_passed', payload: { watch: 1 }, actor: 'factory' })
+    done(await intake.receive(up('kuma', 'api', 'u1')))
+  }
+  const textAfter = async (days: number) => {
+    clock.advance(days * 24 * 60 * MINUTE)
+    done(await intake.receive(down('kuma', 'api', 'e2')))
+    const [row] = await db.sql`SELECT text FROM factory.intake_signals WHERE issue_id = 'issue_2' AND state = 'filed'`
+    return String(row?.text)
+  }
+
+  test('an alert back within seven days of a ship says the fix did not hold, and its cause', async () => {
+    await fixed('The pool was too small.')
+    expect(await textAfter(6)).toEndWith(
+      'The fix of issue_1, shipped 2026-03-01, did not hold. Its cause was: The pool was too small.',
+    )
+  })
+
+  test('with no cause stored only the first sentence is said', async () => {
+    await fixed()
+    expect(await textAfter(1)).toEndWith('The fix of issue_1, shipped 2026-03-01, did not hold.')
+  })
+
+  test('a fault that returns on day 8 gets no sentence', async () => {
+    await fixed('The pool was too small.')
+    expect(await textAfter(8)).not.toContain('did not hold')
+  })
+
+  test('an alert filed in another repo hears neither the sentence nor the cause', () => {
+    const before = [
+      {
+        issue: 'issue_1',
+        repo: 'vps',
+        outcome: 'done',
+        shipped: true,
+        reason: null,
+        cause: 'The pool was too small.',
+        shippedAt: clock.now().toISOString(),
+      },
+    ]
+    const evidence = { firings: { events: [], day: 0, week: 0 }, before }
+    const elsewhere = down('kuma', 'api', 'e1', 'argo')
+    const filed = evidenced(didNotHold(elsewhere, evidence, clock.now()), {}, evidence, clock.now())
+    expect(filed.signal.text).toBe('')
+    expect(filed.alert?.facts).toMatchObject({ before: [{ issue: 'issue_1', cause: null }] })
+  })
+
+  test('an unread history says neither sentence', () => {
+    const filed = didNotHold(down('kuma', 'api', 'e1'), 'unread', clock.now())
+    expect(filed.signal.text).toBe('')
+  })
+
   test('a history read the server refuses costs the history, never the alert', async () => {
     await db.sql`ALTER TABLE factory.intake_subjects RENAME COLUMN up_at TO gone`
     try {
@@ -1429,9 +1486,12 @@ describe("what an alert's Issue starts with", () => {
     const log = `${'(pass) a case\n'.repeat(280)}##[error]Process completed with exit code 2.`
     const before = Array.from({ length: 3 }, (_, n) => ({
       issue: `issue_${n}`,
+      repo: 'vps',
       outcome: 'done',
       shipped: true,
       reason: 'r'.repeat(300),
+      cause: null,
+      shippedAt: null,
     }))
     const url = 'https://github.com/jkrumm/software-factory/actions/runs/46263012777/job/141346690760'
     const steps = ['Run make test-unit UNIT_SHARD=2/2', 'Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752']

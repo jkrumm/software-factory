@@ -43,6 +43,7 @@ import {
   weekSpendPlain,
   limitsPlain,
   seatsPlain,
+  fixFollowPlain,
   shipNotice,
   staleWaitsPlain,
   teamPlain,
@@ -407,6 +408,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: throughputPlain,
   },
   'read.seats': { plain: seatsPlain },
+  'read.fix-follow': {
+    help: 'alerts: each shipped Issue an alert filed, at day 3 and day 7 after it closed, from the stored signals of its subjects. quiet: no down. same: a down filed an Issue that names the same operation. other: it names another. unclear: an operation is missing, or the down was held or joined. not due: the day has not come, or the Issue is open.',
+    plain: fixFollowPlain,
+  },
   'read.horizon': {
     help: 'The days of planned supply, per product and in all: the ready and work-blocked Issues of the plans over the Issues the product shipped a day in the last 7 days (one in 7 days when it shipped none), floored by the longest remaining chain, each Issue at the median working time of its seat tier; a date wait adds nothing. It promises no date. --format plain prints all, then one line per product (product, days, supply, shipped in 7 days, critical path, why it reads 0).',
     plain: horizonPlain,
