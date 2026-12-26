@@ -8,6 +8,7 @@ import type { Recorded } from '../../src/app/issues.ts'
 import { moveUpIfDue } from '../../src/app/move-up.ts'
 import { replay } from '../../src/domains/work/machine.ts'
 import { HANDOVER_WAIT_MS } from '../../src/domains/leads/light.ts'
+import { notDeployed } from '../../src/domains/quality/watch.ts'
 import {
   type Effect,
   type EffectKind,
@@ -110,6 +111,35 @@ const words = (text: string | null): Partial<LeadDeps> => ({
 })
 
 describe('a filed lead-row seat with moveUp', () => {
+  /** Two refused ships of attempt 1 on record, then what the second one asks of the move-up. */
+  async function refusedTwice(details: readonly [string, string]) {
+    const issue = await leadWithMoveUp()
+    for (const [i, detail] of details.entries())
+      await w.db.sql`
+        INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, detail, reported)
+        VALUES (${`${issue}-s${i}`}, ${issue}, 1, ${`${issue}-ship${i}`}, ${w.clock.now()}, 'refused', ${detail}, '[]')`
+    await w.deps.uow.run(({ work, quality }) => moveUpIfDue({ work, quality }, w.deps, { issueId: issue }))
+    return moved(issue)
+  }
+
+  const notDeployedYet = notDeployed(
+    'deployed 111111111111 does not hold ffffffffffff, where the work landed',
+    'example',
+  )
+  const shippedAlready = 'it shipped: the watch is on, and verify ends it'
+  const decisionOpen = 'it waits for the answer to a Decision (decision_01: answered by the Judge)'
+
+  test('two ordering slips move no lead up', async () => {
+    expect(await refusedTwice([notDeployedYet, shippedAlready])).toEqual([])
+    await w.reset()
+    expect(await refusedTwice([decisionOpen, notDeployedYet])).toEqual([])
+  })
+
+  test('two other refusals still move the lead up', async () => {
+    const other = 'ship refused: nothing of factory/1-1 is on origin/master yet'
+    expect(await refusedTwice([other, other])).toMatchObject([{ why: 'the lead’s ship was refused 2 times' }])
+  })
+
   test('a block after a backoff is the awaited event not come: it does not move the lead up', async () => {
     const issue = await leadWithMoveUp()
     const block = (name: string) =>

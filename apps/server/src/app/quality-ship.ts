@@ -570,7 +570,10 @@ async function judge(
   }
   // The Watch would fail on a landed commit the deployed version lacks: say so now, with the missing step. Only a version
   // that is readable and lacks the commit refuses; one that cannot be read is the Watch's to report, never the ship's.
-  const deployedAt = verdict.commits.landedAt
+  // A lead that named no commit is held to its own merge, which another lead's later merge does not move. Named commits
+  // keep the tip: their merge can be older than a later land of the same lead.
+  const deployedAt =
+    input.commits.length === 0 ? (verdict.commits.mergedSha ?? verdict.commits.landedAt) : verdict.commits.landedAt
   let seenLive: string | undefined
   if (deployedAt && verdict.commits.deploys && project.ok && project.value.deployMode === 'make') {
     const ran = await deps.proof.run(

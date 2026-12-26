@@ -40,7 +40,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   stalled:
     "A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`)",
   moved_up:
-    "A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice",
+    "A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, an ordering slip not counted, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice",
   handed_over:
     '`factory land` reached the merge window of a lead above the light row: its attempt ends and a session on the light row lands the Issue in the same worktree, once; `back`: that session could not land and gives it to the seat that built it',
   woken: 'A wait that needs no person ended; it names the wait',

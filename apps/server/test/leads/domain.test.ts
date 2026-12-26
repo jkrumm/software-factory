@@ -399,7 +399,7 @@ describe('the brief', () => {
     expect(blocker).toContain('plan row')
     expect(land).toContain('opens the pull request itself')
     expect(land).toContain('push and open nothing before it')
-    expect(land).toContain('ship only once its file ends `rc=0`')
+    expect(land).toContain('ship only once its file ends `rc=0` and you have deployed.')
     expect(land).toContain('Run text people read through the `prose` skill before the first review.')
     expect(filing).toContain('why; what, with paths; change; acceptance; decided; not.')
   })

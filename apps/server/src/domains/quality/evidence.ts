@@ -12,9 +12,10 @@ export interface ReviewRange {
 /** What the commits a ship names are: where they landed, what they touched. Read from git, never from the lead. */
 export interface CommitRead {
   /**
-   * `origin/<default>` as it stood when the commits were proven landed: one sha that holds every commit named. What a
-   * deployed version must hold, whatever a squash or a rebase did to the branch's own commits. Null when nothing was
-   * proven landed.
+   * `origin/<default>` as it stood when the commits were proven landed: one sha that holds every commit named, whatever a
+   * squash or a rebase did to the branch's own commits. What a deployed version must hold for a ship that named its
+   * commits; a ship that named none, and the Watch, ask it for `mergedSha`, and for this only where that is null. Null
+   * when nothing was proven landed.
    */
   landedAt: string | null
   /**

@@ -1738,6 +1738,27 @@ describe('the watch', () => {
       expect(value(await ship(issueId, 'call-2')).result).toBe('applied')
     })
 
+    test('a ship that names no commit is held to its own merge, not to the tip another lead moved', async () => {
+      project = { ...project, deployMode: 'make' }
+      checkoutAnswer = ok({
+        repo: '/repo/example',
+        branch: 'factory/1-1',
+        cut: 'c'.repeat(40),
+        issueCut: 'c'.repeat(40),
+        branches: [{ branch: 'factory/1-1', cut: 'c'.repeat(40) }],
+      })
+      landedAnswer = ok({ commits: [SHA], held: true, base: 'origin/master' })
+      expect(value(await ship(await working(), 'call-1', 1, [])).result).toBe('applied')
+      expect(proofInputs).toMatchObject([{ version: { landedAt: 'e'.repeat(40) } }])
+    })
+
+    test('a ship that names its commit asks for the tip where git found no merge commit too', async () => {
+      project = { ...project, deployMode: 'make' }
+      commitAnswer = ok(landed({ mergedSha: null }))
+      value(await ship(await working(), 'call-1'))
+      expect(proofInputs).toMatchObject([{ version: { landedAt: 'f'.repeat(40) } }])
+    })
+
     test('a version that cannot be read never refuses: the Watch reports it', async () => {
       project = { ...project, deployMode: 'make' }
       proofAnswer = () => ok([{ name: 'deployed version', ok: false, detail: 'make version exit 2' }])
@@ -1995,8 +2016,26 @@ describe('the watch', () => {
     const issueId = await watching()
     clock.advance(30 * 60_000)
     value(await checkWatches(watchDeps({ proof: spy })))
-    expect(seen).toEqual([{ landedAt: 'f'.repeat(40) }])
+    expect(seen).toEqual([{ landedAt: 'e'.repeat(40) }])
     expect((await stateOf(issueId)).state).toBe('closed')
+  })
+
+  test('the version check asks for the tip where the ship found no merge commit', async () => {
+    const seen: unknown[] = []
+    const spy: Proof = {
+      run: async (input) => {
+        seen.push(input.version)
+        return ok([])
+      },
+    }
+    project = { ...project, deployMode: 'make' }
+    commitAnswer = ok(landed({ mergedSha: null }))
+    await watching()
+    // the ship's own proof run is not the Watch's
+    seen.length = 0
+    clock.advance(30 * 60_000)
+    value(await checkWatches(watchDeps({ proof: spy })))
+    expect(seen).toEqual([{ landedAt: 'f'.repeat(40) }])
   })
 
   test('the ci check is asked for the commit that merged the change, not the tip the ship found', async () => {
@@ -2033,7 +2072,7 @@ describe('the watch', () => {
 
     seen.length = 0
     const unlanded = await working()
-    commitAnswer = ok(landed({ landedAt: null }))
+    commitAnswer = ok(landed({ landedAt: null, mergedSha: null }))
     value(await ship(unlanded))
     await runEffects()
     clock.advance(30 * 60_000)
