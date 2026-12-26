@@ -16,7 +16,7 @@ export async function shellReady(page: Page): Promise<void> {
 }
 
 /** The count in the header's "needs you" link (the desk, and only while something waits; the phone has it on its section bar). */
-export const badge = (page: Page) => page.getByTestId('header-needs').locator('span')
+export const badge = (page: Page) => page.getByTestId('header-yours').locator('span')
 
 /** The rail on the desk, or the section bar on the phone. */
 export const nav = (page: Page) => page.getByRole('navigation', { name: 'Primary' })

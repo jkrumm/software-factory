@@ -2,13 +2,13 @@
 
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
-basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Reading, Needs you, Work, Factory
+basalt-ui's `AppShell`, the command palette, and the screens (Pulse, Reading, Yours, Work, Factory
 and the Issue page; a project's page opens from the Factory page's Projects section). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with two sections (no headings; the gap is the rule),
-Pulse `/`, Reading `/reading`, Needs you (with its count), then Work `/work` and Factory `/factory`;
-icons only up to 1199 px. Below 840 px the section bar holds Pulse, Reading, Needs you and Work, and More the rest.
-The header holds the page name, "N need you" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
+Pulse `/`, Reading `/reading`, Yours `/yours` (with its count), then Work `/work` and Factory `/factory`;
+icons only up to 1199 px. Below 840 px the section bar holds Pulse, Reading, Yours and Work, and More the rest.
+The header holds the page name, "N yours" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
 stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
 `GET /v1/host`); host figures are on the Factory page, account figures on the Subscriptions page.
 
@@ -51,10 +51,14 @@ It lists no Issues: an old `?show=`, `?state=`, `?project=` or `?origin=` link o
 
 **The page never scrolls sideways.** The Shell's `main` clips the x axis (`overflow-x-hidden`), a table too wide for the screen scrolls inside its own container, and text that cannot break wraps anywhere. `tests/e2e/flow.e2e.ts` asserts it at the four sizes (1800x1200, 1280x800, 1180x820, 390x844), and with long titles at 1024x768, 1280x800 and 390x844.
 
+## Yours
+
+`/yours` (`routes/yours.tsx`, `components/yours/list.tsx`; page plan `docs/design/yours.md`) is `GET /v1/yours`: its sentence, then the matters in three groups (Here, At the MacBook with its minutes, With your hands), one row per matter with the minutes at the right and an end within a day in amber with its time. `?item=<id>` opens a matter beside the list (a sheet on the phone) as Needs you draws it (`NeedDetail`). Nothing his: the sentence alone. A list that cannot be checked (`blindSince`) or a read that failed says since when. It marks his visit like Needs you, and the rail's badge and the header count are the read's count. `/needs-you` stays, linked at the foot of the page.
+
 ## Needs you
 
 `/needs-you` holds only what waits on the owner: the list below, with the item he selected beside it. It shows no band of what changed since his last visit and no load line.
-**The visit marker** lives on the server and no read moves it; the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30 quiet minutes, a return after two hours starts the desk pass). `useVisitMark` posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link names its day and is sent even inside that gap), never on focus alone and never from a poll; no other screen posts.
+**The visit marker** lives on the server and no read moves it; the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30 quiet minutes, a return after two hours starts the desk pass). `useVisitMark` posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link names its day and is sent even inside that gap), never on focus alone and never from a poll; only Yours and Needs you post.
 
 The list has three groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the one number of the rail's badge, the section bar, the header and the view link, and the Herdr bar's (the page note appears only while a filter is on: "Showing 3 of 10"). **Intake** follows under its own
 heading with its own count: quarantined signals and long waits. **Set by you** (`components/needs/set-by-you.tsx`) ends the

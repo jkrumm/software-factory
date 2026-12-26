@@ -91,6 +91,7 @@ const debouncedRoot: RootRule = () => false
  */
 const BY_ROOT: Record<string, RootRule> = {
   needs: listsAffected,
+  yours: listsAffected,
   flow: listsAffected,
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
   chain: listsAffected,

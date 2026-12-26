@@ -41,10 +41,10 @@ export async function askHands(url: string, text = 'Plug in the sensor'): Promis
   })
 }
 
-/** The number every surface shows: `counts.yours`. */
-export async function needsCount(url: string): Promise<number> {
-  const model = await api<{ counts: { yours: number } }>(url, '/v1/needs')
-  return model.counts.yours
+/** The number every surface shows: the matters of `read yours`. */
+export async function yoursCount(url: string): Promise<number> {
+  const model = await api<{ head: { count: number } }>(url, '/v1/yours')
+  return model.head.count
 }
 
 /** one repo per lead the seed starts: a project takes one lead at a time */

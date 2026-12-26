@@ -14,7 +14,7 @@ import { settled } from './settled.ts'
 const PLACES: Record<string, string> = {
   Pulse: '/',
   Reading: '/reading',
-  'Needs you': '/needs-you',
+  Yours: '/yours',
   Work: '/work',
   Factory: '/factory',
 }

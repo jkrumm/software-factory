@@ -1,17 +1,17 @@
 import { expect, test } from './fixtures.ts'
 import { badge, chip, expectLive, nav } from './shell-support.ts'
-import { askHands, needsCount } from './seed.ts'
+import { askHands, yoursCount } from './seed.ts'
 
 const PLACES = [
   { label: 'Pulse', path: '/', key: 'O' },
   { label: 'Reading', path: '/reading', key: 'A' },
-  { label: 'Needs you', path: '/needs-you', key: 'N' },
+  { label: 'Yours', path: '/yours', key: 'Y' },
   { label: 'Work', path: '/work', key: 'C' },
   { label: 'Factory', path: '/factory', key: 'F' },
 ] as const
 
 test('the root is the Pulse, the badge is the API count and no id leaks onto the page', async ({ page, apiUrl }) => {
-  const count = await needsCount(apiUrl)
+  const count = await yoursCount(apiUrl)
   expect(count).toBeGreaterThan(1)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
@@ -40,7 +40,7 @@ test('every address a screen had before the five places leads to the place that 
   }
 })
 
-test('the five places open from the rail, and from G then O, A, N, C and F', async ({ page }) => {
+test('the five places open from the rail, and from G then O, A, Y, C and F', async ({ page }) => {
   await page.goto('/needs-you')
   for (const { label, path } of PLACES) {
     await nav(page)
@@ -61,16 +61,16 @@ test.describe('with nothing waiting on the owner', () => {
   test.use({ serviceWorkers: 'block' })
 
   test('the header has no count', async ({ page }) => {
-    await page.route('**/v1/needs*', async (route) => {
+    await page.route('**/v1/yours*', async (route) => {
       const response = await route.fetch()
-      const body = (await response.json()) as { counts: { yours: number } }
-      body.counts.yours = 0
+      const body = (await response.json()) as { head: { count: number } }
+      body.head.count = 0
       await route.fulfill({ response, json: body })
     })
     await page.goto('/work')
     await expectLive(page)
     await expect(nav(page)).toBeVisible()
-    await expect(page.getByTestId('header-needs')).toHaveCount(0)
+    await expect(page.getByTestId('header-yours')).toHaveCount(0)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 })
@@ -116,7 +116,7 @@ test('a new thing that waits on the owner moves the badge without a reload, and 
   apiUrl,
 }) => {
   await page.goto('/needs-you')
-  const before = await needsCount(apiUrl)
+  const before = await yoursCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before))
   await expectLive(page)
   await page.evaluate('window.__kept = true')
@@ -134,7 +134,7 @@ test.describe('without the event stream', () => {
   test('the chip says Polling and the count still follows within the polling interval', async ({ page, apiUrl }) => {
     await page.route('**/v1/stream*', (route) => route.abort())
     await page.goto('/needs-you')
-    const before = await needsCount(apiUrl)
+    const before = await yoursCount(apiUrl)
     await expect(chip(page)).toHaveText(/Polling/)
     await expect(badge(page)).toHaveText(String(before))
 

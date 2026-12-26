@@ -3,7 +3,7 @@ import { AppShell, type GlobalAction } from 'basalt-ui/shell'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HeaderConnection } from '@/components/header/connection'
-import { NeedsCount } from '@/components/header/needs-count'
+import { YoursCount } from '@/components/header/yours-count'
 import { Logo } from '@/components/logo'
 import { Notices } from '@/components/notices'
 import { ConsolePalette } from '@/components/palette'
@@ -11,7 +11,7 @@ import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
 import { NAV } from '@/lib/nav'
 import { prefetchPalette } from '@/queries/palette'
-import { useNeeds } from '@/queries/needs'
+import { useYours } from '@/queries/yours'
 import { useRecordVisits } from '@/lib/recent'
 
 /** The palette's 550 KB lists wait this long after the page is idle, so they never share the first seconds with what the screen shows. */
@@ -52,7 +52,7 @@ function PeekSurface() {
 
 /** The header: the page's name (the shell's breadcrumb), what waits on the owner when anything does, and the connection when it is not live. */
 const HEADER_ACTIONS: readonly GlobalAction[] = [
-  { id: 'needs', label: 'Needs you', kind: 'custom', mobile: 'hidden', render: () => <NeedsCount /> },
+  { id: 'yours', label: 'Yours', kind: 'custom', mobile: 'hidden', render: () => <YoursCount /> },
   { id: 'connection', label: 'Connection', kind: 'custom', render: () => <HeaderConnection /> },
 ]
 
@@ -60,7 +60,7 @@ const BRAND = { name: 'Factory', logo: Logo }
 
 export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const count = useNeeds().data?.counts.yours ?? 0
+  const count = useYours().data?.head.count ?? 0
   usePalettePrefetch()
   useRecordVisits()
   useListKeys()
@@ -70,7 +70,7 @@ export function Shell() {
       nav={NAV}
       brand={BRAND}
       storageKey="console-rail"
-      badges={count > 0 ? { needs: { count } } : {}}
+      badges={count > 0 ? { yours: { count } } : {}}
       globalActions={HEADER_ACTIONS}
       search={{ onOpen: () => setPaletteOpen(true) }}
       titleCount={count > 0 ? count : undefined}

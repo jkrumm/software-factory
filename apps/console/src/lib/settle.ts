@@ -16,7 +16,9 @@ export function useSettle<V, R = unknown>(options: {
 }) {
   const client = useQueryClient()
   const connection = useConnection()
-  const refresh = () => Promise.all(options.keys.map((queryKey) => client.invalidateQueries({ queryKey })))
+  // his list is made of what `needs` reads: an answer that changes the one changes the other
+  const keys = options.keys.some(([root]) => root === 'needs') ? [...options.keys, ['yours']] : options.keys
+  const refresh = () => Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })))
   const mutation = useMutation({
     mutationFn: options.send,
     onSuccess: async (reply) => {

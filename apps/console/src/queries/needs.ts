@@ -34,7 +34,7 @@ let letterDay: string | undefined = (() => {
 /**
  * The owner's visit mark, the only thing that moves the server's visit marker. Posts once when the tab is visible and the
  * owner touched it (pointerdown, keydown, or a wheel or touch move: a scroll event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link also names its day): never on
- * focus alone, never from a poll or a stream change. Only the Needs-you screen mounts it.
+ * focus alone, never from a poll or a stream change. Yours and Needs you mount it.
  */
 export function useVisitMark(): void {
   useEffect(() => {

@@ -50,6 +50,13 @@ export const needsFilters = defineControls({
   },
 })
 
+/** Yours has no filter: its one field is the open matter, the deep link `/yours?item=<id>`, one step of history. */
+export const yoursControls = defineControls({
+  id: 'yours',
+  scope: 'page',
+  fields: { item: field.string('', { history: 'push' }) },
+})
+
 export const readingFilters = defineControls({
   id: 'reading',
   scope: 'page',
