@@ -43,7 +43,7 @@ test("the runway's figures say how long the work lasts, shipped in 24 h and what
   await expect(page.getByTestId('pulse-plan-more')).toHaveCount(0)
 })
 
-test('at the desk Activity, Building and Done stand left of the runway and Needs you, with no page action', async ({
+test('at the desk Activity, Building, Done and Later stand left of the runway and Needs you, with no page action', async ({
   page,
 }) => {
   await routePlans(page)
@@ -62,6 +62,14 @@ test('at the desk Activity, Building and Done stand left of the runway and Needs
   // the chart stands over the plans being built, those over the ones done; the runway over Needs you
   expect((await box('pulse-activity')).y).toBeLessThan((await box('pulse-building')).y)
   expect((await box('pulse-building')).y).toBeLessThan((await box('pulse-done')).y)
+  expect((await box('pulse-done')).y).toBeLessThan((await box('pulse-later')).y)
+  // the initiative's plan leads, the rest follow by product
+  const later = page.getByTestId('pulse-later').locator('tbody tr')
+  await expect(later).toHaveCount(2)
+  await expect(later.nth(0)).toContainText('Audit log')
+  await expect(later.nth(0)).toContainText('Trusted by teams')
+  await expect(later.nth(0)).toContainText('Jul to Dec 2027')
+  await expect(later.nth(1)).toContainText('when the broker is moved')
   expect((await box('pulse-waits')).y).toBeGreaterThan((await box('pulse-runway')).y)
   for (const id of REMOVED) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect(page.locator('[data-action-id="where-we-stand"]')).toHaveCount(0)

@@ -8,19 +8,20 @@ needs him. It is a condensed view he keeps open on a landscape tablet and the de
 - Question: does the factory have work, and if not, what do I plan next?
 - Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Not started in Activity over time.
 - Rows: a bucket of time (Activity); a project with work filed (Runway); a plan a lead builds (Building); a plan built or
-  finished (Done); one act or hold of his (Needs you).
+  finished (Done); a plan waiting in git (Later); one act or hold of his (Needs you).
 - Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues not started; build
   rows done of all per plan.
 - Reference: one day of filed work, under which a project or the whole factory is the one to plan next; the mean of the
   full days before today for what shipped; the 24 h mean for leads at work.
 
-Four blocks with one word each: **Activity**, **Runway**, **Building**, **Done**, and Needs you beside them.
+Five blocks with one word each: **Activity**, **Runway**, **Building**, **Done**, **Later**, and Needs you beside them.
 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
 | Activity: shipped bars and leads at work (left axis, Issues), Not started (right axis); 24 h by the hour, 7 d in 3 h, 30 d by the day | left column (6 of 12), 448 px tall | under the runway | under the runway |
 | Building: one row per plan a lead builds | left, under Activity | under Activity | under Activity |
-| Done: plans finished in 14 days, then those built or set for a date | left, under Building | last | last |
+| Done: plans finished in 14 days, then those built or set for a date | left, under Building | under Building | under Building |
+| Later: plans written and waiting in git, each initiative's in its order, then by product; not drawn when there is none | left, under Done | last | last |
 | Runway: four figures over one row per project with work | right column (6 of 12), on top | under Needs you | under Needs you |
 | Needs you: his acts, four lines, and the Issues held behind them | right, under the runway | first | first |
 
@@ -28,6 +29,9 @@ The page bar holds the title only: no action and no control. The one control on 
 
 A paused product is one neutral line over the blocks (`<Alert>`), in the server's words: since when, by whom, that only
 security fixes start there, and how many Issues wait. No paused product: nothing.
+
+Later's question is what waits and when it could start: Plan, Group, Rows and When are its columns. About and Release
+stand in the row's side panel where the half column has no room, as do the outcome on the phone, where the group stands under the name, and Rows on a narrow card.
 
 ## Activity
 

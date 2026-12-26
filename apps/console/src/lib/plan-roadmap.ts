@@ -3,7 +3,9 @@ import {
   type PlanRoadmapDone,
   type PlanRoadmapEntry,
   type PlanRoadmapInitiative,
+  type PlanRoadmapLater,
   type PlanRoadmapMark,
+  type PlanRoadmapWindow,
   type PlanRoadmapModel,
   type PlanNow,
   shownPlanGroups,
@@ -256,6 +258,81 @@ export function doneRows(model: PlanRoadmapModel): DoneRow[] {
     ),
   ].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
   return [...finished, ...open]
+}
+
+/** One plan the Later table draws: written and waiting, none of its rows filed. */
+export interface LaterRow {
+  plan: string
+  name: string
+  product: string
+  outcome: string | null
+  /** the initiative that names it, else its product */
+  group: string
+  about: string
+  rows: number
+  when: string
+  /** "after <plan name>" or "You promote" */
+  release: string
+}
+
+/** A month of a window (`YYYY-MM`) as its short name and its year. */
+const monthParts = (month: string): { name: string; year: string } => {
+  const [name = '', year = ''] = format.date(Date.parse(`${month}-01`), 'month', { timeZone: 'UTC' }).split(' ')
+  return { name: name.slice(0, 3), year }
+}
+
+/** The months aimed at: "Jul to Dec 2027", "Nov 2027 to Feb 2028" or "from Jul 2027". */
+export function monthsWords(window: PlanRoadmapWindow): string {
+  const from = monthParts(window.from)
+  if (window.to === null) return `from ${from.name} ${from.year}`
+  const to = monthParts(window.to)
+  if (window.to === window.from) return `${from.name} ${from.year}`
+  const start = from.year === to.year ? from.name : `${from.name} ${from.year}`
+  return `${start} to ${to.name} ${to.year}`
+}
+
+/** The names of the plans a later plan waits for, as far as the read holds them; else their ids. */
+function releaseWords(model: PlanRoadmapModel, plan: PlanRoadmapLater): string {
+  if (plan.releasedBy === 'owner') return 'You promote'
+  const names = new Map(
+    [...model.initiatives.flatMap((one) => one.plans), ...model.recent, ...model.entries, ...model.later].map(
+      (one) => [one.plan, one.name] as const,
+    ),
+  )
+  return `after ${plan.after.map((id) => names.get(id) ?? id).join(', ') || 'another plan'}`
+}
+
+/**
+ * The later plans: each initiative's in its file's order, then the rest by product, inside a product by the first month
+ * aimed at (none last) and name.
+ */
+export function laterRows(model: PlanRoadmapModel): LaterRow[] {
+  const places = new Map(
+    model.initiatives.flatMap((one) => one.plans.map((plan) => plan.plan)).map((id, at) => [id, at]),
+  )
+  const placeOf = (plan: PlanRoadmapLater): number => places.get(plan.plan) ?? places.size
+  const initiatives = new Map(model.initiatives.map((one) => [one.id, one.name]))
+  // every month is `YYYY-MM`, so the text orders them; a plan with none sorts after every year
+  const fromOf = (plan: PlanRoadmapLater): string => plan.window?.from ?? '9999-99'
+  return model.later
+    .toSorted(
+      (a, b) =>
+        placeOf(a) - placeOf(b) ||
+        a.product.localeCompare(b.product) ||
+        fromOf(a).localeCompare(fromOf(b)) ||
+        a.name.localeCompare(b.name),
+    )
+    .map((one) => ({
+      plan: one.plan,
+      name: one.name,
+      product: one.product,
+      outcome: one.outcome,
+      group: (one.initiative ? initiatives.get(one.initiative) : undefined) ?? one.product,
+      about: one.about.join(', '),
+      rows: one.rows,
+      when: one.window ? monthsWords(one.window) : (one.when ?? 'No date'),
+      release: releaseWords(model, one),
+    }))
 }
 
 /** The open plans that stand on Done, themselves or in their group's line: a count of plans, not of lines. */

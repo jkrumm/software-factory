@@ -5,6 +5,8 @@ import {
   doneRows,
   endAt,
   isBuilding,
+  laterRows,
+  monthsWords,
   openOnDone,
   markLine,
   pausedCount,
@@ -271,4 +273,78 @@ test('an over group stays 14 days; a later one has no line and its plans stand a
   expect(planDetailOf(withGroup(over('2026-11-01T00:00:00Z')), 'group:app/sweep')).toBeNull()
   const later = withGroup(group({ now: { ...now, state: 'later' } }))
   expect(buildingRows(later, NOW).map((row) => row.plan)).toEqual(['app/a', 'app/alone'])
+})
+
+const later = (
+  plan: string,
+  over: Partial<PlanRoadmapModel['later'][number]> = {},
+): PlanRoadmapModel['later'][number] => ({
+  plan,
+  product: plan.split('/')[0] ?? plan,
+  name: plan.split('/')[1] ?? plan,
+  about: [],
+  outcome: null,
+  now: { ...now, state: 'later' },
+  window: null,
+  when: null,
+  after: [],
+  releasedBy: 'owner',
+  rows: 1,
+  initiative: null,
+  ...over,
+})
+
+const initiative = (plans: string[]): PlanRoadmapModel['initiatives'][number] => ({
+  id: 'app/trust',
+  name: 'Trust',
+  outcome: 'Teams trust it.',
+  window: null,
+  now: { ...now, state: 'later' },
+  built: 0,
+  total: 2,
+  over: 0,
+  overAt: null,
+  card: null,
+  plans: plans.map((plan) => ({
+    plan,
+    name: plan.split('/')[1] ?? plan,
+    phase: 'later',
+    state: 'later',
+    built: 0,
+    total: 1,
+  })),
+})
+
+test("Later lists an initiative's plans in its file's order, then the rest by product, month and name", () => {
+  const rows = laterRows({
+    ...model([]),
+    initiatives: [initiative(['zoo/second', 'app/first'])],
+    later: [
+      later('web/undated'),
+      later('app/first', { initiative: 'app/trust' }),
+      later('web/dated', { window: { from: '2027-07', to: null } }),
+      later('api/one'),
+      later('zoo/second', { initiative: 'app/trust' }),
+    ],
+  })
+  expect(rows.map((row) => row.plan)).toEqual(['zoo/second', 'app/first', 'api/one', 'web/dated', 'web/undated'])
+  expect(rows.map((row) => row.group)).toEqual(['Trust', 'Trust', 'api', 'web', 'web'])
+})
+
+test('a later plan says when it is aimed at and what releases it', () => {
+  expect(monthsWords({ from: '2027-07', to: '2027-12' })).toBe('Jul to Dec 2027')
+  expect(monthsWords({ from: '2027-11', to: '2028-02' })).toBe('Nov 2027 to Feb 2028')
+  expect(monthsWords({ from: '2027-07', to: '2027-07' })).toBe('Jul 2027')
+  expect(monthsWords({ from: '2027-07', to: null })).toBe('from Jul 2027')
+  const [aimed, worded, undated] = laterRows({
+    ...model([entry()]),
+    later: [
+      later('app/a', { window: { from: '2027-07', to: null }, releasedBy: 'after', after: ['app/launch'] }),
+      later('app/b', { when: 'when it is quiet' }),
+      later('app/c'),
+    ],
+  })
+  expect(aimed).toMatchObject({ when: 'from Jul 2027', release: 'after Launch' })
+  expect(worded).toMatchObject({ when: 'when it is quiet', release: 'You promote' })
+  expect(undated?.when).toBe('No date')
 })
