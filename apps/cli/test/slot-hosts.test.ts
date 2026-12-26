@@ -98,6 +98,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   busy = 0
   learned = false
   server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
       const place = new URL(request.url).pathname

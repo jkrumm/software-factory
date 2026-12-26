@@ -4,20 +4,13 @@ import { isBuilding } from '../../apps/console/src/lib/plan-roadmap.ts'
 import { lowEndWords, runwayRows } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
-import { manyPlansOf, routePlans } from './roadmap-fixture.ts'
+import { manyPlansOf, roadmapOf, routePlans } from './roadmap-fixture.ts'
 import { api } from './seed.ts'
 
 /**
  * The Pulse against the seeded server: its regions in the three window classes. The files run in order (`artifact`,
  * `flow`, `needs-you`, ...): the live test adds Issues, and the others read the counts from the API at the moment they run.
  */
-const STATES = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
-
-interface Flow {
-  states: Record<(typeof STATES)[number], { issues: { title: string }[] }>
-  closedRecently: { title: string }[]
-}
-
 const LISTS = ['pulse-activity', 'pulse-runway', 'pulse-building', 'pulse-done', 'pulse-waits'] as const
 
 /** The blocks the Pulse no longer draws: the Products board, the Engine card, To plan, the week grid and the old ones. */
@@ -309,8 +302,21 @@ const pageHeight = (page: Page): Promise<number> =>
     return scroller ? window.innerHeight - scroller.clientHeight + scroller.scrollHeight : 0
   })()`)
 
+/** A read with every string under one of `keys` replaced by `long`. */
+const lengthenedWith = (long: string, value: unknown, keys: string[]): unknown => {
+  if (Array.isArray(value)) return value.map((item) => lengthenedWith(long, item, keys))
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inner]) => [
+      key,
+      keys.includes(key) && typeof inner === 'string' ? long : lengthenedWith(long, inner, keys),
+    ]),
+  )
+}
+
 test.describe('content as long as the live data', () => {
   const LONG = `Console: phone clipping still live on Improve and every other screen, ${'unbreakable_'.repeat(8)}`
+  const lengthened = (read: unknown, keys: string[]) => lengthenedWith(LONG, read, keys)
   for (const viewport of [
     { width: 1024, height: 768 },
     { width: 1280, height: 800 },
@@ -320,19 +326,34 @@ test.describe('content as long as the live data', () => {
       page,
     }) => {
       await page.setViewportSize(viewport)
-      await page.route('**/v1/flow', async (route) => {
-        const response = await route.fetch()
-        const body = (await response.json()) as Flow
-        for (const state of STATES)
-          for (const item of body.states[state].issues) {
-            item.title = LONG
-          }
-        for (const item of body.closedRecently) item.title = LONG
-        await route.fulfill({ response, json: body })
-      })
+      // the reads the Pulse draws; the roadmap is the fixture's (the seeded world has no plan folder), then lengthened too
+      for (const read of ['/v1/needs', '/v1/pulse'])
+        await page.route(`**${read}`, async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({ response, json: lengthened(await response.json(), ['title', 'words']) })
+        })
+      await page.route('**/v1/plan-roadmap', (route) =>
+        route.fulfill({ json: lengthened(roadmapOf(Date.now()), ['title', 'name']) }),
+      )
       await page.goto('/')
       await expect(page.getByTestId('pulse-runway')).toBeVisible()
       await networkQuiet(page)
+      for (const id of ['pulse-building', 'pulse-done', 'pulse-waits']) {
+        const titles = page.getByTestId(id).getByText(LONG)
+        await expect(titles.first()).toBeVisible()
+        // a card clips what it holds, so the page never scrolls for a title: each one must wrap or end in an ellipsis
+        const cut = await titles.evaluateAll((elements, card) => {
+          const right = document.querySelector(`[data-testid="${card}"]`)?.getBoundingClientRect().right ?? 0
+          return elements.filter(
+            (element) =>
+              element.getBoundingClientRect().right > right + 1 ||
+              (element.scrollWidth > element.clientWidth + 1 &&
+                element.clientWidth > 0 &&
+                getComputedStyle(element).textOverflow !== 'ellipsis'),
+          ).length
+        }, id)
+        expect(cut, `long titles cut off in ${id}`).toBe(0)
+      }
       const measured = await reach(page)
       expect(measured.scrollWidth).toBe(measured.innerWidth)
       expect(measured.mainScroll).toBe(measured.mainClient)

@@ -23,6 +23,7 @@ import {
   work,
   notPushedYet,
 } from './land-support.ts'
+import { gone } from './gone.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
@@ -262,7 +263,7 @@ exec "$LAND_REAL_GIT" "$@"
     } finally {
       await seen.stop()
     }
-    expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.merge.lock'))).toBe(true)
     expect(seen.bodies).toEqual([])
   })
 

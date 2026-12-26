@@ -99,6 +99,7 @@ cd "$HOME/factory-steps/p/1" && exec "$@"`,
   git('commit', '-qm', 'base')
   put('mini', `${repo}\n`)
   server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {
       if (request.method !== 'PUT') return Response.json({ released: true })

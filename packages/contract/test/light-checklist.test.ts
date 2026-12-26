@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
 import {
   FACTS_EXAMPLE,
   filingAdvice,
@@ -104,25 +103,4 @@ test('a facts note read back as text gives the same items as the facts it came f
   ].join('\n')
   expect(lightChecklist(textFacts(text))).toEqual(['not'])
   expect(lightChecklist(textFacts(text.replace('not: null', 'not: ')))).toEqual(['not'])
-})
-
-describe('five real plan-row Issues', () => {
-  const rows = JSON.parse(readFileSync(new URL('./fixtures/plan-row-facts.json', import.meta.url), 'utf8')) as {
-    issue: number
-    row: string
-    facts: Record<string, string>
-  }[]
-
-  test('are read as the checklist reads them', () => {
-    const result = Object.fromEntries(rows.map((r) => [`issue_${r.issue} ${r.row}`, lightChecklist(r.facts)]))
-    console.log(JSON.stringify(result, null, 2))
-    expect(result).toEqual({
-      'issue_5181 wv-health-rule': ['check'],
-      'issue_5161 cli-issue-show-plain': [],
-      'issue_5159 cli-error-fix': ['paths'],
-      'issue_5180 wv-ship-split': ['paths', 'check', 'scope'],
-      'issue_5173 pl-light-checklist': ['paths', 'check', 'choice', 'scope'],
-    })
-    expect(lightAdvice(rows[0]?.facts ?? {})).toContain('put a command in acceptance')
-  })
 })

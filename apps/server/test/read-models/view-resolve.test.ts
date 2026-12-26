@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DoneModel, ResolvedView, RoadmapModel, VIEW_READ_IDS, type ViewSpec } from '@software-factory/contract'
@@ -33,7 +33,8 @@ const ago = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000)
 let db: TestCluster
 let app: ReturnType<typeof createApp>
 const ids = sequentialIds()
-const blobs = fileBlobStore(mkdtempSync(join(tmpdir(), 'view-blobs-')))
+const dir = mkdtempSync(join(tmpdir(), 'view-'))
+const blobs = fileBlobStore(join(dir, 'blobs'))
 
 async function closed(id: string, repo: string, title: string, hoursAgo: number) {
   await db.sql`INSERT INTO factory.issues (id, repo, state, version, outcome) VALUES (${id}, ${repo}, 'closed', 2, 'done')`
@@ -91,7 +92,6 @@ const opened = async (id: string, token = TOKENS.owner) => {
 
 beforeAll(async () => {
   db = await startMigratedCluster()
-  const dir = mkdtempSync(join(tmpdir(), 'view-'))
   const productsFile = join(dir, 'products.json')
   writeFileSync(productsFile, JSON.stringify({ products: [{ name: 'platform', repos: ['app'] }] }))
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
@@ -120,7 +120,10 @@ beforeAll(async () => {
   await closed('issue_2', 'app', 'Plain title two', 4)
   await closed('issue_3', 'work-app', 'Secret work title', 3)
 })
-afterAll(() => db.stop())
+afterAll(async () => {
+  await db.stop()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe('a view opened by the owner', () => {
   test('the figures equal those reads called directly, and the sentence is filled from them', async () => {

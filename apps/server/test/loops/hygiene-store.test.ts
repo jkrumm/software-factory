@@ -110,25 +110,6 @@ test('a friction pass keeps its lists as arrays', async () => {
   })
 })
 
-test('migration 1140 turns stored strings into objects and leaves objects alone', async () => {
-  // the old write: a bare `::jsonb` over JSON text stores a jsonb string
-  const text = (v: unknown) => JSON.stringify(v)
-  await db.sql`INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed, lifecycle, fixes)
-    VALUES ('old', 'a', ${ago(DAY)}, 'r', ${text({ ref: 'r', scope: 'daily' })}::jsonb, ${text({ outcome: 'skipped' })}::jsonb,
-      ${text([])}::jsonb, ${text([])}::jsonb, ${text([])}::jsonb, ${text([])}::jsonb, ${text([])}::jsonb)`
-  const { readFile } = await import('node:fs/promises')
-  const sql = await readFile(new URL('../../migrations/1140_jsonb_strings_to_objects.sql', import.meta.url), 'utf8')
-  await db.sql.unsafe(sql)
-  expect(await typesOf('hygiene_passes', ['report', 'judgment', 'filed', 'lifecycle'])).toEqual({
-    report: 'object',
-    judgment: 'object',
-    filed: 'array',
-    lifecycle: 'array',
-  })
-  const [row] = await db.sql`SELECT report->>'scope' AS scope FROM factory.hygiene_passes`
-  expect(row.scope).toBe('daily')
-})
-
 test('a scripted fix start is counted in its window by repo, and a start that returned is the one that ended', async () => {
   const store = postgresHygieneStore(db.sql)
   await store.startFix('a', 'pass_1', ago(2 * HOUR))

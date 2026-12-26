@@ -1,6 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { gone } from './gone.ts'
 import { calls, git, land, locks, masterOf, origin, state, useLandWorld, work } from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
@@ -334,7 +335,7 @@ describe('factory land', () => {
     expect(failed.err).toContain('land: push: refused:')
     expect(failed.err).toContain('land: next: factory land again')
     expect(await masterOf()).toBe(before)
-    expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.merge.lock'))).toBe(true)
 
     await rm(join(state, 'reject'))
     const again = await land().done

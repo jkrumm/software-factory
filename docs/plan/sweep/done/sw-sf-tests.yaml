@@ -1,6 +1,8 @@
 title: "Tests that cannot fail are repaired, and tests of old migrations go"
 kind: chore
 prio: 0
+issue: 10831
+outcome: done
 facts:
   why: |-
     - The test for a forged frame message lacks a field, so the message is dropped before the check it is meant to prove.

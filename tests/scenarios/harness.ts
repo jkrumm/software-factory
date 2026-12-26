@@ -84,9 +84,13 @@ export async function startWorldOn(db: TestCluster): Promise<World> {
         .filter(Boolean)
         .map((line) => FakeCall.parse(JSON.parse(line))),
     stop: async () => {
-      const drift = world.checkRows ? await rowDrift(db) : null
-      await db.stop()
-      await rm(bin, { recursive: true, force: true })
+      let drift: string | null = null
+      try {
+        drift = world.checkRows ? await rowDrift(db) : null
+      } finally {
+        await db.stop()
+        await rm(bin, { recursive: true, force: true })
+      }
       if (drift) throw new Error(drift)
     },
   }

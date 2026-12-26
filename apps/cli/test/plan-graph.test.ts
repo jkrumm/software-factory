@@ -217,6 +217,7 @@ describe('factory plan graph on a folder and the live chain', () => {
 
   test('--live reads the plan from the server, and --critical marks the longest remaining chain', async () => {
     const server = Bun.serve({
+      hostname: '127.0.0.1',
       port: 0,
       fetch: (request) =>
         new URL(request.url).search === '?plan=app%2Ftables'

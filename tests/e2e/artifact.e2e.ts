@@ -401,7 +401,9 @@ test.describe('an HTML artifact', () => {
     await page.evaluate(
       "window.forged = 0; addEventListener('message', (event) => { if (event.data?.quote === 'forged') window.forged += 1 })",
     )
-    await page.evaluate("window.postMessage({ type: 'factory.select', quote: 'forged', path: '' }, '*')")
+    await page.evaluate(
+      "window.postMessage({ type: 'factory.select', quote: 'forged', path: '', rect: { top: 0, bottom: 1, left: 0 } }, '*')",
+    )
     await expect.poll(() => page.evaluate('window.forged')).toBe(1)
     await expect(page.getByRole('form', { name: 'Comment on the selection' })).toHaveCount(0)
     expect(await detail(apiUrl, report)).toEqual(before)

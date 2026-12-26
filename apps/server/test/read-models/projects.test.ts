@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   emptyWorkCounts,
   openOfCounts,
@@ -207,7 +207,10 @@ beforeAll(async () => {
   await event('issue_13', 2, 'regressed', ago(24 * 12), { to: 'waiting' })
   await event('issue_13', 3, 'regressed', ago(2), { to: 'waiting' })
 })
-afterAll(() => db.stop())
+afterAll(async () => {
+  await db.stop()
+  rmSync(dirname(groupsFile), { recursive: true, force: true })
+})
 
 test("the built-in probes and the judgment key prefix are the hygiene loop's", () => {
   expect([...BUILT_IN_PROBES]).toEqual(PROBES.filter((probe) => probe !== 'probe'))

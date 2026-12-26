@@ -277,45 +277,7 @@ describe('Hermes, filing with the signal token', () => {
   })
 })
 
-describe('Iris', () => {
-  test('GET /v1/issues/{n}: the open question is the last ask without an answer, with its options', async () => {
-    const detail = (await (await http(`/v1/issues/${number(deciding)}`)).json()) as {
-      asks: { options: string[]; answer: string | null }[]
-    }
-    const open = detail.asks.findLast((ask) => ask.answer == null)
-    expect(open?.options).toEqual(['Ship the quick fix', 'Redesign the form'])
-  })
-
-  // iris/server/src/adapters/factory-http.ts:182: POST /issues/{n}/answer {id, answer}, parsed as {issue: int, state, duplicate}
-  test('POST /issues/{n}/answer answers the Decision; the answer reaches the lead; a repeat is not a second answer', async () => {
-    const before =
-      v.w.terminals().find((t) => t.labels['factory.key'] === `lead-${number(deciding)}-1`)?.sent.length ?? 0
-    const answered = await http(`/issues/${number(deciding)}/answer`, {
-      method: 'POST',
-      body: { id: 'iris-call-1', answer: 'Ship the quick fix' },
-    })
-    expect(answered.status).toBe(200)
-    const ack = (await answered.json()) as {
-      decision: { id: string; answer: string | null }
-      issue: { id: string; state: string } | null
-    }
-    expect(fieldsOf(ack, { decision: 'object', issue: 'object|null' })).toEqual([])
-    expect(ack.decision.answer).toBe('Ship the quick fix')
-    // The new ack is {decision, issue: {id, state, ...}}: Iris' AnswerAck wants {issue: number, state, duplicate} (package 9).
-
-    await v.w.tick()
-    const terminal = v.w.terminals().find((t) => t.labels['factory.key'] === `lead-${number(deciding)}-1`)
-    expect((terminal?.sent ?? []).slice(before).join('\n')).toContain('Ship the quick fix')
-
-    const again = await http(`/issues/${number(deciding)}/answer`, {
-      method: 'POST',
-      body: { id: 'iris-call-1', answer: 'Ship the quick fix' },
-    })
-    // A second answer finds no open Decision: 409 no_open_decision where the old ack said `duplicate: true` (package 9: Iris).
-    expect(again.status).toBe(409)
-    expect(((await again.json()) as { code: string }).code).toBe('no_open_decision')
-  })
-
+describe('the event stream', () => {
   test('GET /v1/stream: hello, then issue events, and a resume loses and doubles nothing', async () => {
     const first = frames(await http('/v1/stream', { headers: { accept: 'text/event-stream' } }))
     const hello = await first.until((frame) => frame.event === 'hello')
@@ -364,15 +326,6 @@ describe('Iris', () => {
     await header.close()
     expect(header.seen.filter((frame) => frame.event !== 'hello').map((frame) => frame.id)).toEqual(resumed)
   }, 60_000)
-})
-
-describe('the repo scripts', () => {
-  test('scripts/verify.sh: GET /spawns without a token is 401, `factory health` is exit 0', async () => {
-    expect((await http('/spawns', { as: 'none' })).status).toBe(401)
-    const health = await call(v, ['health'])
-    expect(health.code).toBe(0)
-    expect(health.json).toMatchObject({ status: 'ok', version: 'scenario' })
-  })
 })
 
 describe('auth', () => {

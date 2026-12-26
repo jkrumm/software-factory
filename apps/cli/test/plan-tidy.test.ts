@@ -14,6 +14,7 @@ let answer: (() => Response) | null = null
 beforeAll(async () => {
   dir = await mkdtemp('/tmp/factory-cli-tidy-')
   server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: () =>
       answer

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { gone } from './gone.ts'
 import { startTimeOf } from '../src/pid-lock.ts'
 
 const BIN = join(import.meta.dir, '..', 'bin', 'factory.ts')
@@ -89,7 +90,7 @@ describe('factory deploy-lock', () => {
 
   test('releases the lock when the command ends', async () => {
     await start('app', ['true']).done
-    expect(await Bun.file(join(locks, 'app.lock')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.lock'))).toBe(true)
     expect((await start('app', ['true']).done).code).toBe(0)
   })
 
@@ -120,7 +121,7 @@ describe('factory deploy-lock', () => {
     const result = await start('app', marker('a', '0')).done
     expect(result.code).toBe(0)
     expect(await marksOf()).toEqual(['a start', 'a end'])
-    expect(await Bun.file(join(locks, 'app.lock.reclaim')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.lock.reclaim'))).toBe(true)
   })
 
   test('a lock names its holder by pid and start time while the command runs, and is gone after', async () => {
@@ -129,7 +130,7 @@ describe('factory deploy-lock', () => {
     const target = await readlink(join(locks, 'app.lock'))
     expect(target).toBe(`${run.proc.pid}@${startTimeOf(run.proc.pid)}`)
     await run.done
-    expect(await Bun.file(join(locks, 'app.lock')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.lock'))).toBe(true)
   })
 
   test('a live pid under another start time is a dead holder and is reclaimed', async () => {
@@ -290,7 +291,7 @@ describe('factory merge-lock', () => {
     const lines = await marksOf()
     expect(lines.indexOf('a end')).toBeLessThan(lines.indexOf('b start'))
     expect(lines.indexOf('a start')).toBeLessThan(lines.indexOf('d end'))
-    expect(await Bun.file(join(locks, 'app.merge.lock')).exists()).toBe(false)
+    expect(await gone(join(locks, 'app.merge.lock'))).toBe(true)
   })
 
   test('a live holder and a tiny wait: exit 75 naming the merge lock', async () => {

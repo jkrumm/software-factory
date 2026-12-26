@@ -7,6 +7,7 @@ import {
   MAX_FACTS_BYTES,
   type SignalAck,
 } from '@software-factory/contract'
+import { freePort } from '../../../tests/support/ports.ts'
 import { createDoor, doorTokenFrom, fileViaHttp, type Filed, MAX_BODY_BYTES, reportViaHttp } from '../src/door.ts'
 
 const KUMA_TOKEN = 'kuma-token-0123456789-abcdef'
@@ -342,14 +343,6 @@ describe('a server that is restarting', () => {
   const TOKEN = 'door-token-0123456789'
   const input = AlertRequest.parse({ source: 'kuma', monitor: 'm', event: 'e', status: 'down', title: 't', facts: {} })
   const listen = (port: number, fetch: () => Response) => Bun.serve({ hostname: '127.0.0.1', port, fetch })
-  /** A port that was just free, so a connection to it is refused. */
-  const freePort = async (): Promise<number> => {
-    const probe = listen(0, () => new Response())
-    const { port } = probe
-    await probe.stop(true)
-    if (port === undefined) throw new Error('the probe server has no port')
-    return port
-  }
 
   test('an alert posted while it is down is filed once it listens again', async () => {
     const port = await freePort()
