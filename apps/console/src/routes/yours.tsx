@@ -80,7 +80,7 @@ function Yours() {
             if (!open) closeItem()
           }}
         >
-          {matter ? <SheetContent title={matter.product ?? 'Yours'}>{view}</SheetContent> : null}
+          {matter ? <SheetContent title="Yours">{view}</SheetContent> : null}
         </Sheet>
       ) : null}
     </Page>

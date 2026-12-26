@@ -1,11 +1,11 @@
 import type { ErrandList, Matter, NeedItem } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { useFormat } from 'basalt-ui'
+import { useFormat, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { Facts, Heading } from 'basalt-ui/page'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { Fold } from '@/components/kit'
-import { checkLine, effortWords, saidByHim } from '@/lib/yours'
+import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
 import { useErrands } from '@/queries/needs'
 import { Reply } from './reply.tsx'
 import { Steps } from './steps.tsx'
@@ -27,6 +27,8 @@ export function MatterView({
   const f = useFormat()
   const { data } = useErrands()
   const effort = effortWords(matter)
+  const now = useNow(60_000)
+  const when = (iso: string) => whenWords(new Date(iso), new Date(now), f)
   const documents = items.filter((item) => item.kind === 'review' || item.kind === 'comment')
   const check = checkLine(matter.checks)
   const facts = [
@@ -36,21 +38,18 @@ export function MatterView({
       : [
           {
             label: 'If you leave it',
-            value: [
-              matter.ifYouLeave ?? matter.atEnd,
-              matter.endsAt === null ? null : `Ends ${f.dateTime(new Date(matter.endsAt), 'long')}`,
-            ]
+            value: [matter.ifYouLeave ?? matter.atEnd, matter.endsAt === null ? null : `Ends ${when(matter.endsAt)}`]
               .filter((part) => part !== null)
               .join(' '),
           },
         ]),
   ]
   return (
-    <article aria-label={matter.act} className="grid min-w-0 gap-4" data-testid="matter">
+    <article aria-label={matter.act} className="grid max-w-3xl min-w-0 gap-4" data-testid="matter">
       <div className="grid gap-1">
         <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
           {matter.product === null ? null : <span>{matter.product}</span>}
-          <span>asked {f.dateTime(new Date(matter.asked), 'long')}</span>
+          <span>asked {when(matter.asked)}</span>
         </p>
         <Heading level={2} size="headline" className="wrap-anywhere">
           {matter.act}
@@ -62,7 +61,10 @@ export function MatterView({
           </p>
         )}
       </div>
-      {facts.length === 0 ? null : <Facts layout="beside" rows={facts} />}
+      {/* one list a fact: the two read one under the other at every width */}
+      {facts.map((fact) => (
+        <Facts key={fact.label} layout="stacked" rows={[fact]} />
+      ))}
       {documents.map((item) => (
         <Link
           key={item.id}

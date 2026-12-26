@@ -27,6 +27,17 @@ export function sittingWords(matters: readonly Pick<Matter, 'minutes'>[]): strin
   return known.length === matters.length ? sum : `${sum} and more`
 }
 
+/** "today, 15:47", "tomorrow, 02:00", else the date: in the reader's own zone and format. */
+export function whenWords(
+  at: Date,
+  now: Date,
+  f: { date: (at: Date, style: 'long') => string; time: (at: Date) => string },
+): string {
+  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000)
+  const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : f.date(at, 'long')
+  return `${day}, ${f.time(at)}`
+}
+
 const HOUR = 60 * 60_000
 const MORNING = 9
 const EVENING = 19

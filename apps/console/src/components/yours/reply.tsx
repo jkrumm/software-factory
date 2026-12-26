@@ -19,7 +19,7 @@ import {
 } from '@/lib/api'
 import { optionIndex } from '@/lib/needs'
 import { useSettle } from '@/lib/settle'
-import { laterDay, laterTimes } from '@/lib/yours'
+import { laterDay, laterTimes, stepParts } from '@/lib/yours'
 import { useDecision } from '@/queries/needs'
 
 const KEYS = [['needs'], ['errands']]
@@ -181,7 +181,12 @@ export function Reply({ matter, items, onDone }: { matter: Matter; items: readon
                 Approve
               </Button>
             ) : (
-              <Button variant="primary" disabled={busy} loading={act.pending} onClick={done}>
+              <Button
+                variant={matter.steps.some((step) => stepParts(step).url !== null) ? 'secondary' : 'primary'}
+                disabled={busy}
+                loading={act.pending}
+                onClick={done}
+              >
                 It is done
               </Button>
             )}
@@ -263,7 +268,7 @@ function Choices({
 }) {
   const ordered = choices.toSorted((a, b) => Number(b.recommended) - Number(a.recommended))
   return (
-    <div className="grid gap-2" data-testid="matter-choices">
+    <div className="grid gap-4" data-testid="matter-choices">
       {ordered.map((choice, index) => (
         <div key={choice.answer} className="grid gap-1">
           <Button

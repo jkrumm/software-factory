@@ -7,7 +7,9 @@ import { stepParts } from '@/lib/yours'
 export function Steps({ steps, command }: { steps: readonly string[]; command: string | null }) {
   const rows = [
     ...steps.map((step) => ({ key: step, ...stepParts(step) })),
-    ...(command === null ? [] : [{ key: command, words: 'Run this command', url: null, copy: command }]),
+    ...(command === null
+      ? []
+      : [{ key: command, words: 'Run the command. It reads under The whole text.', url: null, copy: command }]),
   ]
   if (rows.length === 0) return null
   return (
@@ -19,11 +21,18 @@ export function Steps({ steps, command }: { steps: readonly string[]; command: s
               <span className="w-6 shrink-0 text-center text-sm text-muted-foreground tabular-nums">{index + 1}</span>
               <span className="min-w-48 flex-1 wrap-anywhere">{row.words}</span>
               {row.url === null ? null : (
-                <a href={row.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: 'sm' })}>
+                <a
+                  href={row.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ size: 'sm', variant: index === 0 ? 'primary' : 'secondary' })}
+                >
                   Open
                 </a>
               )}
-              {row.copy === null ? null : <CopyButton value={row.copy} />}
+              {row.copy === null ? null : (
+                <CopyButton value={row.copy} showLabel label={row.words} variant="secondary" />
+              )}
             </div>
           </DividedItem>
         ))}
