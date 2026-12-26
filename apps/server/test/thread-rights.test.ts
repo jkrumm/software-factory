@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
@@ -99,7 +100,7 @@ beforeEach(async () => {
   }
   // every check still says the step is needed
   const checks = { run: async () => ({ exit: 1, output: '' }) }
-  errandDeps = { ...writes, checks } as unknown as Parameters<typeof checkpointUses>[0]
+  errandDeps = { ...writes, checks, blobs: fileBlobStore(dir) } as unknown as Parameters<typeof checkpointUses>[0]
   app = createApp({
     tokens: TOKENS,
     checkpoints: checkpointUses(errandDeps),
@@ -218,6 +219,60 @@ describe('filing', () => {
     const acts = await db.sql`SELECT target FROM factory.thread_acts WHERE act = 'artifact.new' ORDER BY id`
     expect(acts.map((row: { target: string }) => row.target)).toEqual(ids)
     expect(await postgresThreadStore(db.sql).writerOf(ids[1] ?? '')).toBe(chat)
+  })
+
+  test('each artifact and collection write is an act with its id and title, two under one message as two', async () => {
+    const message = await said('write it down')
+    const idOfMade = async (path: string, body: object, field: 'artifact' | 'collection') => {
+      const response = await post(path, body, { message })
+      expect({ path, status: response.status }).toEqual({ path, status: 200 })
+      return ((await response.json()) as Record<typeof field, { id: string }>)[field].id
+    }
+    const report = (title: string) => idOfMade('/v1/artifacts', { repo: 'poker', title, content: title }, 'artifact')
+    const collection = (title: string, add: string[]) =>
+      idOfMade('/v1/artifact-collections', { title, repo: 'poker', add, key: title }, 'collection')
+    const first = await report('Findings')
+    const second = await report('More findings')
+    const set = await collection('Evidence', [first])
+    const other = await collection('Other evidence', [second])
+    const marked = await post(
+      `/v1/artifacts/${first}/annotations`,
+      { quote: 'Findings', comment: 'why?' },
+      { owner: true },
+    )
+    expect(marked.status).toBe(200)
+    const [annotation] = (await db.sql`SELECT id FROM factory.annotations`) as { id: string }[]
+    const issue = (await filed('poker', 'linked', { owner: true })).issue
+
+    const writes: [string, object, string][] = [
+      [`/v1/artifacts/${first}/links`, { issue }, 'artifact.link'],
+      [`/v1/artifacts/${first}/annotations/${annotation?.id}/reply`, { disposition: 'applied', note: 'x' }, ''],
+      [`/v1/artifacts/${first}/revisions`, { content: 'again' }, ''],
+      [`/v1/artifacts/${first}/retire`, {}, ''],
+      [`/v1/artifacts/${first}/restore`, {}, ''],
+      [`/v1/artifact-collections/${set}`, { title: 'All evidence' }, ''],
+      [`/v1/artifact-collections/${set}/pin`, {}, ''],
+      [`/v1/artifact-collections/${set}/unpin`, {}, ''],
+    ]
+    for (const [path, body] of writes) {
+      expect({ path, status: (await post(path, body, { message })).status }).toEqual({ path, status: 200 })
+    }
+
+    const response = await app.handle(
+      new Request(`http://localhost/v1/threads/${chat}`, { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+    )
+    const acts = ThreadView.parse(await response.json()).messages.find((m) => m.n === message)?.acts ?? []
+    const report1 = { target: first, title: 'Findings' }
+    const set1 = { target: set, title: 'All evidence' }
+    expect(acts.map(({ target, title }) => ({ target, title }))).toEqual([
+      report1,
+      { target: second, title: 'More findings' },
+      set1,
+      { target: other, title: 'Other evidence' },
+      ...Array.from({ length: 5 }, () => report1),
+      ...Array.from({ length: 3 }, () => set1),
+    ])
+    expect(new Set(acts.map((a) => `${a.act} ${a.target}`)).size).toBe(12)
   })
 
   test("another product's cancel is taken and the product joins the chat", async () => {

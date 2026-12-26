@@ -165,7 +165,7 @@ export const ThreadActView = z
   .object({
     /** the operation id (`issue.cancel`), or `plan.landed` */
     act: z.string(),
-    /** what it acted on: an Issue, a plan at a commit, an artifact; empty when the act names nothing */
+    /** what it acted on: an Issue, a plan at a commit, an artifact, a collection; empty when the act names nothing */
     target: z.string(),
     title: z.string().nullable(),
     state: z.string().nullable(),

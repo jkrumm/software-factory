@@ -29,7 +29,13 @@ function targetOf(route: string, params: unknown, made: Record<string, unknown>,
   if (named) return /^\/(v1\/)?issues\//.test(route) && /^\d+$/.test(named) ? `issue_${named}` : named
   const body = fields(sent)
   return (
-    text(fields(made.artifact).id) ?? text(made.issue) ?? text(made.id) ?? text(body.plan) ?? text(body.issue) ?? ''
+    text(fields(made.artifact).id) ??
+    text(fields(made.collection).id) ??
+    text(made.issue) ??
+    text(made.id) ??
+    text(body.plan) ??
+    text(body.issue) ??
+    ''
   )
 }
 
