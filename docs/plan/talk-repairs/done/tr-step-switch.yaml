@@ -2,6 +2,9 @@ title: "Test steps run on the VPS under their own login"
 kind: chore
 prio: 10
 seat: { role: lead, moveUp: true }
+issue: 11631
+outcome: dropped
+closed: 2026-12-26
 after:
   - sw-host-start-figure
   - dotfiles-private:sw-sec-step-mounts
@@ -26,6 +29,7 @@ facts:
     - Twenty later runs of any project on the VPS: none held by a fault of the host.
     - The way back (the old target) stands in docs/operations.md with a placeholder.
   decided: |-
+    - Dropped: the proof of tr-step-login failed (issue 11614, its first acceptance line: no --user passes both the folder and initdb on the VPS, so the folder and the cluster cannot share one login). Closed dropped, not held: a plan row has no hold key, and the row's own decided line says it does not start. Revert: git mv back to talk-repairs/, delete the issue, outcome and closed keys, and name the arrangement that passed.
     - Eight days after of-box-on: of-box-read compares that week with the one before on the same hosts, and a new login in it would spoil the figures. After sw-sec-step-mounts, which changes the same mounts and the trim script. Row sw-err-sf-box-line also edits probe.ts: whoever lands second rebases. This plan's.
     - More than a quarter slower than before: switch back, close dropped and say so. This plan's.
     - Read at da1200dbd on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
