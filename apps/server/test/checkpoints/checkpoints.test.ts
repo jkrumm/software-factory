@@ -2049,7 +2049,6 @@ describe('errands', () => {
     // without the look his done stands, today's way
     const closed = value(await finishErrand(looked, { errandId: raised.errand.id, note: null }))
     expect(closed.errand.doneAt).not.toBeNull()
-    exit = 0
     const again = value(
       await raiseErrand(looked, {
         issueId,
@@ -2057,7 +2056,6 @@ describe('errands', () => {
         raw: { ...APPROVE, summary: 'Sign the other build', doneWhen: 'test -f other' },
       }),
     )
-    exit = 1
     value(await screenErrands(looked))
     exit = 0
     const agreed = value(await finishErrand(looked, { errandId: again.errand.id, note: null, look: true }))
