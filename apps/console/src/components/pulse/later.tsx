@@ -114,7 +114,8 @@ export function Later() {
         info={INFO}
         phase={query}
         // every row: long text wraps to three lines, and a box taller than its rows takes their height
-        bodySize={{ rows: (rows?.length ?? 6) * 3 + 1 }}
+        // while the read runs the box is as tall as Done's, not three lines for each row it does not know yet
+        bodySize={{ rows: rows ? rows.length * 3 + 1 : 9 }}
         footer={
           rows
             ? ([
