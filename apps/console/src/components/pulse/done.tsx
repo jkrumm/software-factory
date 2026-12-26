@@ -14,14 +14,17 @@ const INFO = [
 
 const c = col<DoneRow>()
 
+// An unbroken word gets break points: at 390 the name wraps, and one long word would else push Built off the card.
+const breakable = (name: string) => name.replace(/\S{16}(?=\S)/g, '$&\u200B')
+
 const COLUMNS = [
   c.entity('name', {
     header: 'Plan',
     priority: 1,
     sub: (row) => row.product,
+    // the product stands under the name: beside a wrapped name it has no width left at 390
+    stacked: true,
     width: 18,
-    // a long plan name keeps one line with an ellipsis: wrapped, an unbroken word widens the table past its card
-    wrap: false,
   }),
   c.status('standing', {
     header: 'Stands',
@@ -50,7 +53,7 @@ const COLUMNS = [
 export function Done({ now }: { now: number }) {
   const query = shotState(usePlanRoadmap())
   const model = query.data
-  const rows = model ? doneRows(model) : undefined
+  const rows = model ? doneRows(model).map((row) => ({ ...row, name: breakable(row.name) })) : undefined
   const table = useDataTable({
     id: 'pulse-done',
     label: 'Done',
@@ -73,9 +76,9 @@ export function Done({ now }: { now: number }) {
         headingLevel={2}
         info={INFO}
         phase={query}
-        // two rows of slack for a name that wraps: a box taller than its rows takes their height, so it leaves no band
-        // every row, no scroll inside the card: the list is at most two weeks of plans
-        bodySize={{ rows: (rows?.length ?? 6) + 3 }}
+        // every row, no scroll inside the card: the list is at most two weeks of plans. A name wraps at 390, so the box
+        // declares two table rows per plan: a box taller than its rows takes their height, so it leaves no band
+        bodySize={{ rows: rows ? rows.length * 2 + 3 : 9 }}
         footer={
           model && rows
             ? ([

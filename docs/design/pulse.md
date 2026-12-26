@@ -81,7 +81,7 @@ plans stand as themselves. The footers still count plans.
 A `DataTable` of the plans that are not being built: first the plans whose last row closed in the last 14 days (a joined
 Issue counts in what shipped, never in the date), the latest first (`recent` of `GET /v1/plan-roadmap`; Over), then the open
 ones by their nearest date (Proving until the measurements' date, or Waiting with what for: another plan, a release, a pull
-request, a date, a held row). Every row shows; the card scrolls nothing. The footer counts the finished plans and the ones
+request, a date, a held row). A row's product stands under its name, and a long name wraps, so Built is whole on a phone. Every row shows; the card scrolls nothing. The footer counts the finished plans and the ones
 still open. A plan stays open while a row is held, also one held for a paused product.
 
 ## The plan panel
