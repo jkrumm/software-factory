@@ -3,7 +3,7 @@ import { defaultProject } from '@software-factory/contract/project'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
-import { atPrompt, inputBoxText } from '../src/adapters/programs/claude-code-screen.ts'
+import { aboveStatusLine, atPrompt, inputBoxText } from '../src/adapters/programs/claude-code-screen.ts'
 import { createSaid } from '../src/app/loops/runner.ts'
 import { THREADS_LOOP, threadsLoop } from '../src/app/loops/threads.ts'
 import { threadHooks } from '../src/app/thread-hooks.ts'
@@ -1067,6 +1067,28 @@ describe('the box of a fresh session', () => {
     expect(inputBoxText(screen('Try "a" and then b'))).toBe('Try "a" and then b')
     expect(inputBoxText(screen('Try the other one'))).toBe('Try the other one')
   })
+})
+
+// the idle chat of 2026-12-26 whose hour began anew at 56 and at 60 minutes
+test('a redrawn status line is no change of the screen, a word in the box or above it is one', () => {
+  const rule = '─'.repeat(40)
+  const seen = (over: { said?: string; box?: string; status?: string }) =>
+    aboveStatusLine(
+      [
+        over.said ?? '[#79] three wait',
+        rule,
+        `❯ ${over.box ?? ''}`,
+        rule,
+        over.status ?? '  88% | 56min',
+        '  argo',
+      ].join('\n'),
+    )
+  expect(seen({ status: '  88% cold | 1h 0min' })).toBe(seen({}))
+  expect(seen({ said: '[#80] two wait' })).not.toBe(seen({}))
+  expect(seen({ box: 'a draft' })).not.toBe(seen({}))
+  // no input box: all of it counts
+  for (const whole of ['a start in progress', [rule, 'a table', rule, 'its end'].join('\n')])
+    expect(aboveStatusLine(whole)).toBe(whole)
 })
 
 test('a wake that fails holds no chat back', async () => {

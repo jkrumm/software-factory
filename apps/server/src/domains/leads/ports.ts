@@ -137,6 +137,8 @@ export interface LeadProgram {
   inputText?(screen: string): string
   /** The box of a program that needs no read-back (Claude Code), for `holdsDraft`'s `owner` read only. */
   boxText?(screen: string): string
+  /** The screen without what the program redraws by itself while nothing happens (Claude Code's status line). */
+  withoutStatus?(screen: string): string
   /** the keys that answer a question the screen shows before the program runs (Claude Code's on a resume under another account); null: none, or none placed for sure */
   startAnswer(screen: string): string[] | null
   /**
@@ -187,7 +189,7 @@ export interface Terminals {
   }): Promise<Result<'typed' | 'busy'>>
   /** whether an agent in the terminal would hear typed text, by the check `type` makes; the error says why not. Types nothing */
   hears(terminal: string): Promise<Result<void>>
-  /** what the terminal's screen shows now */
+  /** what the terminal's screen shows now, without Claude Code's status line: a change says the agent did something */
   screen(terminal: string): Promise<Result<string>>
   /** presses the terminal's stop key (`hc interrupt`); `still_working`: the program went on */
   interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>>

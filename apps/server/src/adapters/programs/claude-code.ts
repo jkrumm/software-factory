@@ -7,7 +7,7 @@ import { STAMP_EVENT } from '../../domains/leads/story.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { errorAttrs, reportLine } from '../../kernel/telemetry.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
-import { accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
+import { aboveStatusLine, accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
 import { type ReadConfig, trustFolder, type TrustFile } from './claude-code-trust.ts'
 
 export interface ClaudeCodeOptions {
@@ -271,6 +271,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     runs: (args) => args[0] === bin,
     atPrompt,
     boxText: inputBoxText,
+    withoutStatus: aboveStatusLine,
     apiErrorPrompt(screen) {
       if (apiErrorAbove(screen) === null || !atPrompt(screen, { pressOnly: true })) return 'none'
       return inputBoxText(screen) === '' ? 'empty' : 'draft'
