@@ -60,9 +60,7 @@ function queueByReason(
     .toSorted((a, b) => b.hours - a.hours || a.kind.localeCompare(b.kind))
   const perDay = (kind: string) =>
     utcDays(window.from, window.to).map((day) => {
-      const hours = days
-        .filter((d) => d.day === day && reasonOf(d.kind) === kind)
-        .reduce((sum, d) => sum + d.hours, 0)
+      const hours = days.filter((d) => d.day === day && reasonOf(d.kind) === kind).reduce((sum, d) => sum + d.hours, 0)
       return { day, hours: round(hours, 2) }
     })
   return { byReason, perDay }
