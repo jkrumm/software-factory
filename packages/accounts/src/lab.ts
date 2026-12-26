@@ -1,81 +1,9 @@
-// The policy lab's reports (packages/accounts/docs/accounts.md §The policy lab): the shadow log's line and its disagreement rate, the live
+// The policy lab's reports (packages/accounts/docs/accounts.md §The policy lab): the live
 // result per policy from the reset ledger, and the text of `simulate` and `compare`. Pure: the CLI reads and writes the files.
 import { type ResetEntry } from './history.ts'
 import { type LoadModel } from './load-model.ts'
-import {
-  type Cache,
-  type PickResult,
-  type PolicyName,
-  type Registry,
-  POLICY_NAMES,
-  accountUnits,
-  isPolicyName,
-  livePolicy,
-  pickWith,
-  policyOfRule,
-  required,
-} from './policy.ts'
+import { type PolicyName, type Registry, accountUnits, policyOfRule, required } from './policy.ts'
 import { type Comparison, type ReplayRow, type Scenario, type SimResult } from './sim.ts'
-
-/** One live pick and what every other policy would have picked on the same snapshot and the same random draws. */
-export interface ShadowLine {
-  ts: string
-  lane: string
-  policy: PolicyName
-  picked: string
-  /** the policies asked */
-  shadowed: PolicyName[]
-  /** those that would have picked another account, and which */
-  differs: Partial<Record<PolicyName, string>>
-}
-
-/**
- * The shadow line of a live pick: each other policy decides over the same snapshot and replays the live pick's random
- * draws (`draws`), so a difference is the policy's and not the dice's. A draw it needs beyond those reads as 0.5.
- */
-export function shadowLine(
-  reg: Registry,
-  cache: Cache,
-  lane: string,
-  nowMs: number,
-  live: PickResult,
-  draws: number[],
-): ShadowLine {
-  const policy = livePolicy(reg)
-  const shadowed = POLICY_NAMES.filter((p) => p !== policy)
-  const differs: Partial<Record<PolicyName, string>> = {}
-  for (const p of shadowed) {
-    let i = 0
-    const other = pickWith(p, { reg, cache, lane, nowMs, rng: () => draws[i++] ?? 0.5 })
-    if (other.picked !== live.picked) differs[p] = other.picked
-  }
-  return { ts: new Date(nowMs).toISOString(), lane, policy, picked: live.picked, shadowed, differs }
-}
-
-export interface Disagreement {
-  policy: PolicyName
-  /** live picks it was asked about, and how many it would have answered differently */
-  picks: number
-  differs: number
-  rate: number
-}
-
-/** Per policy, the share of the live picks it would have answered with another account. */
-export function disagreement(lines: unknown[]): Disagreement[] {
-  const n = new Map<PolicyName, { picks: number; differs: number }>()
-  for (const raw of lines) {
-    const l = raw as Partial<ShadowLine> | null
-    if (!l || !Array.isArray(l.shadowed) || typeof l.differs !== 'object' || l.differs === null) continue
-    for (const p of l.shadowed) {
-      if (!isPolicyName(p)) continue
-      const c = n.get(p) ?? { picks: 0, differs: 0 }
-      c.picks++
-      if (Object.hasOwn(l.differs, p)) c.differs++
-      n.set(p, c)
-    }
-  }
-  return [...n].map(([policy, c]) => ({ policy, ...c, rate: c.picks ? c.differs / c.picks : 0 }))
-}
 
 export interface LiveResult {
   /** the policy the ledger's rule names; `unrecorded` for weeks from before the rule was written down */
@@ -131,7 +59,6 @@ export function compareText(
   c: Comparison,
   model: LoadModel,
   live: LiveResult[],
-  shadow: Disagreement[],
   replayed: { states: number; rows: ReplayRow[] } = { states: 0, rows: [] },
 ): string {
   const policies = [...new Set(c.cells.map((x) => x.policy))]
@@ -175,8 +102,5 @@ export function compareText(
     out.push(
       `  ${l.policy}: ${l.resets} resets, used at reset ${pct(l.used)}, closed ${l.closedHours.toFixed(1)} h before the reset on average`,
     )
-  out.push('', 'shadow log (a pick not made has no outcome, so only how often a policy would have picked otherwise):')
-  if (!shadow.length) out.push('  no shadow line yet')
-  for (const s of shadow) out.push(`  ${s.policy}: ${s.differs} of ${s.picks} live picks differ (${pct(s.rate)})`)
   return out.join('\n')
 }

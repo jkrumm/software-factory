@@ -2,7 +2,7 @@
 // part of the CLI contract: other tools (usage tracker, extension, dashboards) read them.
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 /** What a guarded test run refused (tests/support/state-guard.ts fails the run on it, also when the caller swallowed the error). */
 export const refusedHomePaths: string[] = []
@@ -44,9 +44,6 @@ export const registryWritePath = () => {
 export const cacheDir = () => process.env.CLAUDE_ACCOUNTS_CACHE_DIR ?? join(home(), '.cache', 'claude-accounts')
 export const picksPath = () =>
   process.env.CLAUDE_ACCOUNTS_PICKS ?? join(home(), '.local', 'share', 'claude-accounts', 'picks.jsonl')
-
-/** The policy lab's shadow log (packages/accounts/docs/accounts.md §The policy lab): beside the pick log, whose shape it leaves alone. */
-export const shadowPath = () => process.env.CLAUDE_ACCOUNTS_SHADOW ?? join(dirname(picksPath()), 'shadow.jsonl')
 
 /** The mode overrides (packages/accounts/docs/accounts.md §Modes): state, not cache, so it sits beside the pick log. */
 export const modesPath = () =>

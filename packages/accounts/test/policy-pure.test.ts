@@ -8,7 +8,6 @@ const PURE = [
   'health.ts',
   'modes.ts',
   'load-model.ts',
-  'laxity.ts',
   'measure.ts',
   'sim.ts',
   'lab.ts',

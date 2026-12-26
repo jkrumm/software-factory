@@ -47,7 +47,7 @@ A `--` flag its verb does not declare (in its usage line, or at the start of a d
   `units` default from the plan (ultra 4 / 2, max 1 / 1).
 - `homeLanes`: the lanes whose spawns start here; an exact lane name wins over a `prefix:*` wildcard. `loginBrowser`: the app a
   re-login opens (data for the relogin command). `enabled: false` ships an account dark until its login exists.
-- `policy`: the live picking policy (§The policy lab), absent = `v1.9`. `host`: the optional adapters, §The host block.
+- `policy`: the live picking policy (§The policy lab), absent = `v1.11`. `host`: the optional adapters, §The host block.
 - `fable`, `drain`, `version` and an account's `mode`: §Modes. Unknown top-level keys are ignored, so a registry with keys this package does not know still reads.
 - The ids are letters, digits, `_` and `-` (they name cache files); `spill` is reserved.
 
@@ -56,7 +56,7 @@ A `--` flag its verb does not declare (in its usage line, or at the start of a d
 | Module | What it holds |
 |-|-|
 | `policy.ts` | The pure rule: types, `pick`, `rank`, `eligible`, `accountWeight`, `modeOf`, `reserveBudget`, `launchAccount`, the sample merge and parsers, `observedReset`, login grades, `dueIds`, `reloginCandidates`. No file, process, network or clock access (`test/policy-pure.test.ts` fails on one); the clock and the random source are arguments |
-| `load-model.ts`, `laxity.ts`, `sim.ts`, `lab.ts`, `measure.ts` | Pure: the policy lab (§The policy lab): the measured load model (`load-model.json`), laxity, the simulation and `compare`'s verdict, the reports and the shadow line, the measurement `scripts/measure-load.ts` writes |
+| `load-model.ts`, `sim.ts`, `lab.ts`, `measure.ts` | Pure: the policy lab (§The policy lab): the measured load model (`load-model.json`), the simulation and `compare`'s verdict, the reports, the measurement `scripts/measure-load.ts` writes |
 | `modes.ts` | Pure: the override records, their expiry, `resolveModes` and `applyModes` (§Modes) |
 | `history.ts`, `history-store.ts` | The sample line, the reset replay and the forecast (pure); the monthly sample log and the ledger on disk (§History) |
 | `status.ts` | Pure: `buildStatus`, its schema, the plain lines (§status) |
@@ -627,24 +627,12 @@ does not know is refused at load. Every policy is rule v1.9 with its expiring-ca
 |-|-|
 | `v1.9` | bulk lanes only: the earliest weekly reset among accounts resetting within 72 h (rules v1.9 and v1.10) |
 | `v1.11` | `v1.9`, and the interactive lane serves an account that is behind before its home (§The picker) |
-| `laxity` | the **due** account with the least slack, else v1.9's step |
-| `laxity-pure` | the due account with the least slack, and no fixed 72 h step |
-| `v1.9-cool` | v1.9's step, skipping an account whose 5 h window is at 60 % or more |
-
-**Laxity** (`laxity.ts`): an account's slack is the hours to its weekly reset minus the hours it needs to fill the rest of its
-week to 100 %, hour by hour at the rate it can absorb: the smaller of what its 5 h window lets through (one full window every
-5 h, the measured weekly points per 5 h point times its session units) and the bulk lanes' share of the pool's demand on the
-measured day and week curve. Due means a slack of 0 h or less. The live picker reads the measured demand; the simulation hands
-it the demand it simulates.
 
 **The sample log's `rule`** is `v1.11` under the default policy and `v1.11+<policy>` under another one, so the reset ledger
 records which policy each week ran under; a bare older rule (`v1.10`) ran `v1.9`. `compare` groups the ledger by it (weeks
 before 2026-11-19 carry no rule: `unrecorded`).
 
-**The shadow log** `~/.local/share/claude-accounts/shadow.jsonl` (`$CLAUDE_ACCOUNTS_SHADOW`, beside the pick log, which keeps its
-shape): every live pick (not `--dry`) appends `{ts, lane, policy, picked, shadowed: [the other policies], differs: {<policy>:
-<account>}}`. Each other policy decides over the same snapshot and replays the live pick's random draws, so a difference is the
-policy's, not the dice's. `compare` reports it as a disagreement rate only: a pick that was not made has no outcome.
+**Removed (2026-12-26):** The policies `laxity`, `laxity-pure` and `v1.9-cool` and the shadow log are gone. The policies were rejected on 2026-11-19 (the finding below), and `v1.11` has been the default since 2026-12-01. A registry that names one of the three is refused at load. The shadow log, `shadow.jsonl`, was written on every live pick to compare them. You can delete a `shadow.jsonl` left beside the pick log.
 
 ### The load model
 
@@ -697,7 +685,7 @@ work on capacity that is about to expire. Tried and rejected on the same run: th
 on the grid), thresholds of 10 and 40 % (blocks more at 0.85, or gains nothing at 0.7), and the 5 h window criterion alone
 (it never picks a Max at 42 % with 45 h left). `registry.policy: "v1.9"` switches the step off.
 
-**Finding (2026-11-19, the model above): no candidate beats v1.9, which stays live.**
+**Finding (2026-11-19, the model above): no candidate beats v1.9, which stayed live; all three are rejected and removed.**
 
 | Candidate | Used at reset (v1.9 94.45 %) | Paired gain | Moved sessions (v1.9 73245) | Blocked at <= 1.0 |
 |-|-|-|-|-|
@@ -712,8 +700,7 @@ order in which accounts fill, not how full they end: a Max at 0.156 per 5 h poin
 72 h horizon that already serves the soonest reset. Without the fixed horizon
 (`laxity-pure`) the due step starts an account only when it can just barely fill, so a dip in demand leaves it short: less
 quota used, though far fewer sessions moved (the 72 h step piles bulk work on one Max until its 5 h window walls). `v1.9-cool`
-keeps v1.9's use within the noise and moves a third fewer sessions; it loses only on the "more used" count. The shadow log records
-how often each would have picked otherwise, so the next round has live disagreement beside the simulation.
+keeps v1.9's use within the noise and moves a third fewer sessions; it loses only on the "more used" count.
 
 ## The factory server
 
@@ -726,7 +713,7 @@ moves them). The package stays independent of the server: `claude-account` works
 | `readStatus({ nowMs, paths, history })` | `status --json` as a value. Each poll stores, per account, the windows beside the lane verdict for `bulk`: open, place, reason, why not, when it opens; `GET /v1/accounts` returns it whole |
 | `wallResetAt(row, nowMs)` (`status.ts`) | the reset of the window nearest its ceiling when within 10 points of it: what a lead that ran into a wall waits for |
 | `setModeOverride` / `clearModeOverride` | `POST` and `DELETE /v1/accounts/:id/mode`, the owner's (`factory accounts mode <id> <mode> [--until <iso|reset>] [--for <model>] [--why <text>]`); written to the override file, so `claude-account mode` sees it |
-| `readQuotaAtReset({ weeks })` / `quotaUsedAtReset` (`history.ts`) | the figure `quota_at_reset` beside the KPI `queue_wait_p90`: per week, the capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, from the reset ledger |
+| `readQuotaAtResetIn({ from, to })` / `quotaUsedAtResetIn` (`history.ts`) | the figure `quota_at_reset` beside the KPI `queue_wait_p90`: over any span, the capacity-weighted mean of the weekly percent each account stood at when its weekly window reset, from the reset ledger |
 
 What stays the server's: one new lead per quota sample on an account whose 5-hour window is above 70 %,
 that a usage sample older than 30 minutes, or a missing one, admits nothing, the 401 mark of an account, and moving a walled lead.
@@ -748,7 +735,7 @@ the code swallowed it.
 
 `bun test packages/accounts`: the ported unit tests of the dotfiles picker (rule, cache files, refresh, login expiry, the CLI against fakes), the
 three-week simulation on the guessed load (`sim.test.ts`: it fails when a rule change wastes quota), the policy lab on the measured
-one (`lab.test.ts`: the load model's shape and its measurement, laxity, the verdict rule, the shadow log), the owner's adapters
+one (`lab.test.ts`: the load model's shape and its measurement, the verdict rule, the live ledger rows), the owner's adapters
 against fakes and the bundle.
 `test/parity.test.ts` runs one fixture registry, cache and clock through this CLI for every verb and lane
 (257 cases, each stdout, exit code and, for a writing verb, the files it left) and holds it to `test/fixtures/parity-golden.json`,
@@ -762,6 +749,6 @@ The package's `src` type-checks under the root `noUncheckedIndexedAccess` (the s
 The spawn integration (`c`, `rd`, `cf`), the keepalive and heartbeat jobs, the statusline hook, the login logistics and the
 attribution of usage stay in dotfiles and call these verbs. No new rule, window or account setting
 was added by the port (`subs-package`); registry v2 and the modes came with `subs-model-v2` (§Modes). The history, the forecast and the status verb came with `subs-read-model` (§History, §status); the server reads the accounts in-process from `src/read.ts` since `subs-server` (§The factory server), and the Console reads them through the server's `GET /v1/accounts`. The policy lab (`subs-policy-lab`) added policies, the measured load model, `simulate`,
-`compare` and the shadow log; it does not re-measure the model on a schedule (`measure-load.ts` by hand, and the file is
+`compare` and a shadow log of live picks (removed, §The policy lab); it does not re-measure the model on a schedule (`measure-load.ts` by hand, and the file is
 committed) and judges no policy on live outcomes, which need weeks of a policy actually live. Onboarding (`subs-onboard`) does not run the login itself (it is a browser the user signs in with: `add` prints the command) and
 does not delete anything on `remove`; a peer needs no more than ssh and its own `claude-account`, there is no sync service.

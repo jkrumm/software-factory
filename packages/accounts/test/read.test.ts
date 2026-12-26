@@ -10,7 +10,6 @@ import {
   clearModeOverride,
   liveAccounts,
   loadRegistry,
-  quotaUsedAtReset,
   quotaUsedAtResetIn,
   readQuotaAtResetIn,
   readStatus,
@@ -164,13 +163,6 @@ describe('quota used at reset', () => {
       percent: null,
       resets: 0,
     })
-  })
-
-  test('per week: the last block ends at now, the oldest comes first', () => {
-    const entries = [entry('a', 24, 80), entry('a', 24 * 9, 40)]
-    const weeks = quotaUsedAtReset({ entries, weeklyUnits: { a: 1 }, nowMs: NOW, weeks: 2 })
-    expect(weeks.map((w) => w.percent)).toEqual([40, 80])
-    expect(weeks[1]?.to).toBe(NOW)
   })
 
   test('reads the ledger of the history directory and the capacity of the registry', () => {

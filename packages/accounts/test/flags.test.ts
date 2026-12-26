@@ -26,7 +26,6 @@ const env: Record<string, string> = {
   CLAUDE_ACCOUNTS_REGISTRY: registry,
   CLAUDE_ACCOUNTS_CACHE_DIR: join(home, 'cache'),
   CLAUDE_ACCOUNTS_PICKS: join(home, 'picks.jsonl'),
-  CLAUDE_ACCOUNTS_SHADOW: join(home, 'shadow.jsonl'),
   CLAUDE_ACCOUNTS_HISTORY: join(home, 'history'),
   CLAUDE_ACCOUNTS_MODES: join(home, 'modes.json'),
   CLAUDE_ACCOUNTS_SECURITY_BIN: join(bin, 'security'),
