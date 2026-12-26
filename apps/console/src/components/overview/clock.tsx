@@ -9,12 +9,15 @@ import {
   type Series,
   text,
   useChartFocus,
+  useFocusScope,
 } from 'basalt-ui/charts'
 import { alpha, BASALT } from 'basalt-ui/tokens'
+import { usePhone } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { useMemo, useRef } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { Part } from '@/components/overview/part'
+import { NAME_WIDTH, Products, TRAIL_ROOM } from '@/components/overview/products'
 import { overviewFilters } from '@/lib/filters'
 import {
   bucketName,
@@ -28,6 +31,7 @@ import {
   pointWords,
   scaleTicks,
 } from '@/lib/now'
+import type { PlanLine, ProductsTable } from '@/lib/now-products'
 import { hhmm, type Reading, tickWords } from '@/lib/sealed'
 
 /** One cursor and one gutter for the three panes, so an hour is one column in each. */
@@ -90,12 +94,22 @@ const seriesOf = ({ key, title }: (typeof PANES)[number]): Series<ClockPoint> =>
         y: (point) => point[key],
       }
 
-function ClockChart({ clock, old }: { clock: ClockModel; old: boolean }) {
+interface UnderTheClock {
+  products: Reading<ProductsTable>
+  plans: Reading<Record<string, PlanLine[]>>
+}
+
+function ClockChart({ clock, old, products, plans }: { clock: ClockModel; old: boolean } & UnderTheClock) {
   const [at, setAt] = useControl(overviewFilters.field.at)
   const { points, bucket, start, end, readAt } = clock
-  const focus = useChartFocus(points, {
+  // one focus for the clock and the product rows: an hour is pointed at in both, and a hover renders no table
+  const scope = useFocusScope(points, {
     announce: (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`,
   })
+  const focus = useChartFocus(scope)
+  const phone = usePhone()
+  // under the clock stand the rows of the products: the axis gutter is their name column, the right side their figures
+  const gutter = phone ? GUTTER : NAME_WIDTH
   const kept = at === '' ? null : pointAt(clock, at)
   const open = (point: ClockPoint | null | undefined) => setAt(point?.key ?? '')
   const panesRef = useRef<HTMLDivElement>(null)
@@ -126,7 +140,7 @@ function ClockChart({ clock, old }: { clock: ClockModel; old: boolean }) {
         flat
         height="tall"
         chart={() => (
-          <div className="flex h-full min-w-0 flex-col">
+          <div className={cn('flex h-full min-w-0 flex-col', !phone && TRAIL_ROOM)}>
             {panes.map(({ key, title, grow, scale, top, series }, index) => (
               <div key={key} className={cn('min-h-0 min-w-0 basis-0', grow)}>
                 <CartesianChart
@@ -144,12 +158,12 @@ function ClockChart({ clock, old }: { clock: ClockModel; old: boolean }) {
                       ? { ticks: [] }
                       : { ticks, tickFormat: (x: Date) => tickWords(x, bucket) }),
                   }}
-                  y={{ title, gutter: GUTTER, domain: [0, top], ticks: scale }}
+                  y={{ title, gutter, domain: [0, top], ticks: scale }}
                   series={series}
                   // the axis names the one series of its pane
                   naming="legend"
                   cursor={CURSOR}
-                  focus={focus}
+                  focus={scope}
                   // the line under the clock reads the bucket for all three
                   tooltip={false}
                   selection={{ selected: kept, onSelect: open }}
@@ -206,16 +220,17 @@ function ClockChart({ clock, old }: { clock: ClockModel; old: boolean }) {
       <p data-testid="overview-hour" className="min-h-5 text-sm text-muted-foreground tabular-nums">
         {focus.readout(clockLine(clock, at), (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`)}
       </p>
+      <Products reading={products} scope={scope} phone={phone} plans={plans} />
     </div>
   )
 }
 
-/** What shipped, who was at work and what was queued, on one time axis with a scale for each. */
-export function Clock({ reading }: { reading: Reading<ClockModel> }) {
+/** What shipped, who was at work and what was queued, on one time axis with a scale for each, and the products under it. */
+export function Clock({ reading, products, plans }: { reading: Reading<ClockModel> } & UnderTheClock) {
   return (
-    <div data-testid="overview-clock" data-shot="overview-clock" className="min-w-0">
+    <div data-testid="overview-clock" data-shot="overview-clock" className="@container min-w-0">
       <Part name="clock" reading={reading} height={HEIGHT}>
-        {(clock, { old }) => <ClockChart clock={clock} old={old} />}
+        {(clock, { old }) => <ClockChart clock={clock} old={old} products={products} plans={plans} />}
       </Part>
     </div>
   )

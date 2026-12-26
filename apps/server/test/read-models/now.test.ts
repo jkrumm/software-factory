@@ -152,6 +152,8 @@ test("shipped24h and lasts are the runway's", async () => {
   expect(productIn(now, 'full').lastsHours).toBe(runway.projects.find((p) => p.project === 'full')?.hours ?? -1)
   expect(productIn(now, 'Suite').lastsHours).toBeGreaterThan(0)
   expect(productIn(now, 'idle').lastsHours).toBe(0)
+  // the project a product's row opens: its first repo, its own name where it is one repo
+  expect([productIn(now, 'Suite').project, productIn(now, 'idle').project]).toEqual(['app', 'idle'])
   expect((await get('now?window=2h', TOKENS.agent)).status).toBe(422)
   expect((await get('now', TOKENS.read)).status).toBe(403)
 })

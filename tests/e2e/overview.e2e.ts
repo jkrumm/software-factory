@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { SQL } from 'bun'
 import type { NowModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
+import { roadmapOf } from './roadmap-fixture.ts'
 import { limitFixture, nowFixture, serveNow, unknownLimitFixture } from './now-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
@@ -97,7 +98,7 @@ test('a bucket opened on the clock stands in the address, and Back takes it and 
   await expect(hour(page)).not.toContainText('so far')
 
   const scroller = page.locator('main')
-  await scroller.evaluate((el) => el.scrollTo({ top: 200 }))
+  await scroller.evaluate((el) => el.scrollTo({ top: 120 }))
   const top = await scroller.evaluate((el) => el.scrollTop)
   expect(top).toBeGreaterThan(0)
   await page.getByRole('link', { name: 'Load of the machines and GitHub' }).click()
@@ -170,6 +171,77 @@ test('Yours shows the first of his matters, counts as the header does, and opens
   await expect(badge(page)).toHaveText(String(head.count))
   await list.getByRole('link').first().click()
   await expect(page).toHaveURL((url) => url.pathname === '/yours' && url.searchParams.get('item') === first.id)
+})
+
+const rows = (page: Page) => page.getByTestId('product-row')
+const shown = async (page: Page, column: string) => {
+  const texts = await page.getByTestId('overview-products').locator(`[data-column="${column}"]`).allInnerTexts()
+  return texts.reduce((sum, text) => sum + Number(/\d+/.exec(text)?.[0] ?? 0), 0)
+}
+
+test('40 products: sixteen rows on the clock’s own columns, the rest in one line, and the columns add up', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await serveNow(page, { productCount: 40 })
+  await page.goto('/')
+  await expect(rows(page)).toHaveCount(17)
+  await expect(rows(page).last()).toContainText('Other work')
+  const fold = page.getByTestId('products-fold').getByRole('button')
+  await expect(fold).toHaveText(/^24 more, \d+ shipped$/)
+  expect(await shown(page, 'day')).toBe(216)
+  expect(await shown(page, 'at-work')).toBe(32)
+  expect(await shown(page, 'queued')).toBe(212)
+  // the bars stand on the clock's columns: they begin and end where its plot does
+  const bars = await rows(page).first().locator('[data-column="bars"]').boundingBox()
+  const plot = await page.getByTestId('overview-clock').getByText('06:00', { exact: true }).last().boundingBox()
+  expect(bars && plot && plot.x > bars.x && plot.x < bars.x + bars.width).toBe(true)
+  // opened in place, and the sums hold
+  await fold.click()
+  await expect(rows(page)).toHaveCount(41)
+  expect(await shown(page, 'day')).toBe(216)
+  // an hour pointed at in a row is the hour the line under the clock reads
+  const before = await hour(page).innerText()
+  await rows(page)
+    .first()
+    .locator('[data-column="bars"]')
+    .hover({ position: { x: 4, y: 10 } })
+  await expect(hour(page)).not.toHaveText(before)
+})
+
+test('a row opens its product', async ({ page }) => {
+  await serveNow(page, { productCount: 40 })
+  await page.goto('/')
+  await rows(page)
+    .first()
+    .click({ position: { x: 4, y: 4 } })
+  await expect(page).toHaveURL(/\/projects\/alpha$/)
+})
+
+test('4 products: each with its open plans', async ({ page }) => {
+  await page.route('**/v1/plan-roadmap*', (route) => route.fulfill({ json: roadmapOf(Date.now()) }))
+  await serveNow(page, { productCount: 4 })
+  await page.goto('/')
+  await expect(rows(page)).toHaveCount(4)
+  await expect(page.getByTestId('products-fold')).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Open plans of alpha' })).toContainText('Launch the export')
+})
+
+test('a Sunday without a ship: those at work keep their rows', async ({ page }) => {
+  await serveNow(page, { productCount: 40, noShip: true })
+  await page.goto('/')
+  await expect(page.getByTestId('products-fold').getByRole('button')).toHaveText(/ more, 0 shipped$/)
+  await expect(rows(page).first().locator('[data-column="day"]')).toHaveText(/^0/)
+  expect(await shown(page, 'at-work')).toBe(32)
+})
+
+test('the phone reads a product, its day, who is at work and what is queued, without the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await serveNow(page, { productCount: 40 })
+  await page.goto('/')
+  await expect(rows(page)).toHaveCount(17)
+  await expect(page.getByTestId('overview-products').locator('[data-column="bars"]')).toHaveCount(0)
+  expect(await shown(page, 'queued')).toBe(212)
 })
 
 /** An Issue filed an hour ago and closed done now: the rows a ship leaves, with the change they send on the stream. */

@@ -1,4 +1,4 @@
-import { NOW_WORDS, type MachinesModel, type NowModel } from '@software-factory/contract'
+import { NOW_WORDS, PlanRoadmapModel, type MachinesModel, type NowModel } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { limitFixture, nowFixture, unknownLimitFixture } from '../../../tests/e2e/now-fixture.ts'
 import { machinesFixture } from '../../../tests/e2e/machines-fixture.ts'
@@ -18,6 +18,8 @@ import {
   scaleTicks,
   yoursOf,
 } from '../src/lib/now.ts'
+import { plansByProduct, productsTableOf, type ProductRow } from '../src/lib/now-products.ts'
+import { roadmapOf } from '../../../tests/e2e/roadmap-fixture.ts'
 import { hhmm, open, type Reading, tickWords } from '../src/lib/sealed.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
@@ -32,7 +34,7 @@ const day = (patch = {}) => nowFixture({ now: NOW, ...patch })
 
 describe('the words', () => {
   test("the Console's glossary says each word of the read with the read's own sentence", () => {
-    for (const { word, sentence } of [NOW_WORDS.queued, NOW_WORDS.atWork, NOW_WORDS.shipped])
+    for (const { word, sentence } of [NOW_WORDS.queued, NOW_WORDS.atWork, NOW_WORDS.shipped, NOW_WORDS.lasts])
       expect(LANGUAGE[word as keyof typeof LANGUAGE], word).toStartWith(sentence)
   })
 })
@@ -224,5 +226,77 @@ describe('yours', () => {
 
   test('nothing is his: the sentence of the read, no line and no rest', () => {
     expect(list([], 'Nothing is yours')).toEqual({ sentence: 'Nothing is yours.', lines: [], more: null })
+  })
+})
+
+describe('the products under the clock', () => {
+  const table = (patch: Parameters<typeof day>[0]) => {
+    const model = day(patch)
+    return { model, table: productsTableOf(model, must(clockOf(model, NOW))) }
+  }
+  const figure = (words: string) => Number(words.replaceAll(',', ''))
+  const every = ({ rows, folded, other }: ReturnType<typeof table>['table']): ProductRow[] => [
+    ...rows,
+    ...(folded?.rows ?? []),
+    ...(other ? [other] : []),
+  ]
+  /** what the page shows: the rows, the folded line and the other work */
+  const column = (of: ReturnType<typeof table>['table'], key: 'day' | 'atWork' | 'queued') =>
+    [...of.rows, ...(of.folded ? [of.folded] : []), ...(of.other ? [of.other] : [])].reduce(
+      (sum, row) => sum + figure(row[key]),
+      0,
+    )
+
+  test('40 products: sixteen rows by what shipped, the rest in one line, and every column adds up to the head', () => {
+    const { model, table: got } = table({ productCount: 40 })
+    expect(got.rows).toHaveLength(16)
+    const window = got.rows.map((row) => row.bars.reduce((sum, n) => sum + n, 0))
+    expect(window).toEqual(window.toSorted((a, b) => b - a))
+    expect(got.rows[0]?.name).toBe('alpha')
+    expect(must(got.folded).label).toMatch(/^24 more, \d+ shipped$/)
+    expect(column(got, 'day')).toBe(must(model.counts.shipped24h))
+    expect(column(got, 'atWork')).toBe(must(model.counts.atWork))
+    expect(column(got, 'queued')).toBe(must(model.counts.queued))
+    expect(must(got.other).name).toBe('Other work')
+    model.buckets.forEach((bucket, i) => {
+      expect(every(got).reduce((sum, row) => sum + (row.bars[i] ?? 0), 0)).toBe(bucket.shipped)
+    })
+    expect(got.most).toBe(Math.max(...every(got).flatMap((row) => row.bars)))
+  })
+
+  test('4 products: every one has its row, with its plans, and nothing folds', () => {
+    const { table: got } = table({ productCount: 4 })
+    expect(got.rows.map((row) => row.name)).toEqual(['alpha', 'beta', 'gamma', 'delta'])
+    expect([got.folded, got.other, got.plans]).toEqual([null, null, true])
+    const plans = plansByProduct(PlanRoadmapModel.parse(roadmapOf(NOW)))
+    expect(must(plans.alpha).map((line) => line.name)).toContain('Launch the export')
+    expect(must(must(plans.alpha)[0]).words).toMatch(/^\d+ of \d+ built\. /)
+  })
+
+  test('a Sunday without a ship keeps those at work and folds the rest', () => {
+    const { model, table: got } = table({ productCount: 40, noShip: true })
+    expect(got.rows.length).toBeGreaterThan(0)
+    for (const row of got.rows) expect([row.day, row.atWork === '0']).toEqual(['0', false])
+    expect(must(got.folded).label).toEndWith(' more, 0 shipped')
+    expect(column(got, 'atWork')).toBe(must(model.counts.atWork))
+    expect(got.most).toBe(1)
+  })
+
+  test('lasts is drawn up to 48 hours and then only said; its own limit only where it is another', () => {
+    const { table: got } = table({ productCount: 40, limit: limitFixture(NOW) })
+    const named = (name: string) => must(got.rows.find((row) => row.name === name))
+    const [alpha, gamma, delta] = [named('alpha'), named('gamma'), named('delta')]
+    expect(alpha.lasts).toEqual({ words: '17 h', share: 17 / 48 })
+    expect(gamma.lasts).toEqual({ words: '3 d', share: null })
+    expect([gamma.own, delta.own]).toEqual(['merge line full', null])
+    const held = table({ productCount: 40, limit: { ...limitFixture(NOW), kind: 'line' } }).table
+    expect(must(held.rows.find((row) => row.name === 'gamma')).own).toBeNull()
+  })
+
+  test('two hours after the reading the bars end where it did', () => {
+    const model = day({ productCount: 4 })
+    expect(productsTableOf(model, must(clockOf(model, NOW + 2 * HOUR))).gaps).toBe(2)
+    expect(read(model, NOW + 2 * HOUR).products.state).toBe('old')
+    expect(read(model).products.state).toBe('live')
   })
 })

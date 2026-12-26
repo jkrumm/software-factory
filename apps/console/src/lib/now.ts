@@ -12,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import { format } from './format.ts'
 import { machineWords } from './machines.ts'
+import { productsReading, type ProductsTable } from './now-products.ts'
 import { FAILED, hhmm, isOld, join, LOADING, type Reading, seal, timeWords } from './sealed.ts'
 
 // The Overview's words and figures as pure functions over its reads (`GET /v1/now`, `/v1/machines`, `/v1/host`,
@@ -232,6 +233,7 @@ export interface NowReadings {
   /** the window `shipped` counts */
   shippedIn: Reading<string>
   clock: Reading<Clock>
+  products: Reading<ProductsTable>
 }
 
 const every = (reading: Reading<never>): NowReadings => ({
@@ -245,6 +247,7 @@ const every = (reading: Reading<never>): NowReadings => ({
   shipped: reading,
   shippedIn: reading,
   clock: reading,
+  products: reading,
 })
 
 /** The mean of the buckets, each by its length; null: no time was read. */
@@ -293,6 +296,7 @@ export function nowReadings(query: { data: NowModel | undefined; isError: boolea
     shipped: of(parts.clock, words(shipped)),
     shippedIn: of(parts.clock, WINDOW_WORDS[model.window]),
     clock: of(parts.clock, clockOf(model, now)),
+    products: productsReading(model, clockOf(model, now), now),
   }
 }
 
