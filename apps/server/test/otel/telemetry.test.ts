@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { startTestCluster } from '@software-factory/tests/pg'
@@ -46,6 +46,7 @@ beforeEach(async () => {
 afterEach(async () => {
   restore()
   recording.stop()
+  setSystemTime()
   await rm(dir, { recursive: true, force: true })
 })
 
@@ -54,6 +55,7 @@ const FIXED_EVENT_NAME = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/
 
 const isFailed = (span: RecordedSpan | undefined) => span?.status.code === SpanStatusCode.ERROR
 
+const FROZEN_AT = new Date('2026-01-01T00:00:00Z')
 const TITLE = 'Rotate the Postgres password of the work repo'
 const NOTE = 'the owner said: do it before friday'
 
@@ -268,7 +270,10 @@ describe('what a pass records', () => {
     await runProcess(['/usr/bin/false'], 5_000)
     expect(recording.spans).toHaveLength(0)
     await tracePass('leads', async () => {
+      // the clock stands still for the fast exit, so host load cannot make it slow; the sleep takes 1.1 s whatever the host
+      setSystemTime(FROZEN_AT)
       await runProcess(['/usr/bin/false'], 5_000)
+      setSystemTime()
       await runProcess(['/bin/sh', '-c', 'sleep 1.1; exit 3'], 5_000)
       await runProcess(['/bin/sleep', '5'], 50)
       return ok('x')
@@ -648,7 +653,10 @@ describe('the API', () => {
   })
 
   test('a slot call answered in time leaves no span, a refused one and a slow one do', async () => {
+    // the clock stands still while the call is answered and recorded (`call` waits a tick after), so host load cannot make it slow
+    setSystemTime(FROZEN_AT)
     await call('/slots/a', 'PUT')
+    setSystemTime()
     expect(recording.spans).toHaveLength(0)
     await call('/slots/refused', 'PUT')
     await call('/slots/slow', 'PUT')
