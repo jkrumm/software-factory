@@ -1,4 +1,5 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { agentOver } from '@/lib/agent'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
 import { Heading } from 'basalt-ui/page'
@@ -88,7 +89,7 @@ function AgentLink({ issue }: { issue: ReadIssueDetail }) {
   return (
     <p className="text-sm">
       <Link to="/agents/$id" params={{ id: session.id }} className="underline">
-        {session.state === 'dead' || issue.state === 'closed' ? 'What its agent said' : 'Watch its agent'}
+        {agentOver(issue, session.id) ? 'What its agent said' : 'Watch its agent'}
       </Link>
     </p>
   )

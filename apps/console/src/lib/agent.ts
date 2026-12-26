@@ -1,4 +1,4 @@
-import type { IssueSpans, ReadIssueDetail, SessionStory, WorkKind } from '@software-factory/contract'
+import type { IssueSpans, ReadIssueDetail, SessionStory, ThreadAgentState, WorkKind } from '@software-factory/contract'
 import { WORK_KINDS } from '@software-factory/contract'
 import { format } from './format.ts'
 import { isFile, PHASE_WORD, type StoryEntry } from './work-lines.ts'
@@ -51,6 +51,24 @@ const minutes = (ms: number): number => Math.floor(ms / 60_000)
 
 export const clockTime = (iso: string): string => format.time(new Date(iso))
 
+/**
+ * An attempt's agent is over once its Issue closed or a later attempt took over. A dead session alone is not the end:
+ * the factory ends the process of a lead that waits and starts it again.
+ */
+export function agentOver(issue: Pick<ReadIssueDetail, 'state' | 'sessions'>, session: string): boolean {
+  if (issue.state === 'closed' || issue.sessions.at(-1)?.id !== session) return true
+  if (issue.state === 'waiting' || issue.state === 'watching') return false
+  return issue.sessions.at(-1)?.state === 'dead'
+}
+
+/** A chat's agent with no turn open says where it stands, whatever its story last did. */
+const CHAT_STANDS: Partial<Record<ThreadAgentState, Omit<Present, 'since'>>> = {
+  starting: { words: 'Starting up', tone: 'live' },
+  helpers: { words: 'Its helpers are at work', tone: 'live' },
+  resting: { words: 'Asleep until it is written to. It wakes by itself', tone: 'wait' },
+  error: { words: "Stopped at a limit or a fault of the model's service", tone: 'wait' },
+}
+
 export function presentStep(input: {
   now: number
   present: SessionStory['present']
@@ -59,8 +77,12 @@ export function presentStep(input: {
   /** the Issue's state and wait; absent for a chat's agent */
   issue?: Pick<ReadIssueDetail, 'state' | 'reason' | 'waitingOnOwner' | 'summary' | 'edges'>
   card?: Pick<Card, 'state' | 'summary'>
+  /** a chat's agent */
+  agent?: { state: ThreadAgentState; since: string }
 }): Present {
-  const { now, present, heardAt, station, issue, card } = input
+  const { now, present, heardAt, station, issue, card, agent } = input
+  const stands = agent ? CHAT_STANDS[agent.state] : undefined
+  if (agent && stands) return { ...stands, since: agent.since }
   if (issue?.waitingOnOwner) return { words: 'Waits for you', since: station?.since ?? null, tone: 'wait' }
   if (issue?.state === 'waiting') {
     const awaited = issue.edges.after.filter((edge) => edge.open && !edge.satisfied)

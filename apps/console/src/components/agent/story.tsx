@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/page'
 import { PhaseBar, TimeBar } from './steps-bar'
 import { WorkLines } from './work-lines'
 import {
+  agentOver,
   changedFiles,
   clockTime,
   lastSentenceOf,
@@ -59,11 +60,7 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
   const now = useNow(1_000)
   const detail = useIssue(issue)
   const card = detail.data?.sessions.find((one) => one.id === session)
-  const over =
-    detail.data !== undefined &&
-    (detail.data.state === 'closed' ||
-      card?.state === 'dead' ||
-      (card !== undefined && detail.data.sessions.at(-1)?.id !== session))
+  const over = detail.data !== undefined && card !== undefined && agentOver(detail.data, session)
   const story = useStory(session, !over)
   const spans = useSpans(Number(issue))
   const screen = useScreen(story)
@@ -142,7 +139,13 @@ function ChatAgent({ session, thread }: { session: string; thread: number }) {
   const over = chat.data.agent === null
   const present = over
     ? null
-    : presentStep({ now, present: story.data.present, heardAt: story.data.heardAt, station: null })
+    : presentStep({
+        now,
+        present: story.data.present,
+        heardAt: story.data.heardAt,
+        station: null,
+        agent: chat.data.agent ?? undefined,
+      })
   return (
     <Layout
       back={<span className="text-sm text-muted-foreground">The agent of a chat</span>}

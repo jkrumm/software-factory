@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { phases, presentStep, timeline } from '../src/lib/agent.ts'
+import { agentOver, phases, presentStep, timeline } from '../src/lib/agent.ts'
 import { type StoryEntry, workLines } from '../src/lib/work-lines.ts'
 
 let n = 0
@@ -93,6 +93,18 @@ describe('the bar and the present step', () => {
         },
       }).words,
     ).toBe('Asleep until Issue 9 is done. It wakes by itself')
+  })
+
+  test('a waiting agent whose process was ended is asleep, and a resting chat agent is not at work', () => {
+    const sessions = [{ id: 'lead-7-1', state: 'dead' }] as Parameters<typeof agentOver>[0]['sessions']
+    expect(agentOver({ state: 'waiting', sessions }, 'lead-7-1')).toBe(false)
+    expect(agentOver({ state: 'working', sessions }, 'lead-7-1')).toBe(true)
+    expect(agentOver({ state: 'waiting', sessions }, 'lead-7-0')).toBe(true)
+    const present = { work: 'checking' as const, since: '2026-12-26T16:01:00.000Z', count: 1, name: 'make check' }
+    const agent = { state: 'resting' as const, since: present.since }
+    expect(presentStep({ now: at('16:05'), present, heardAt: present.since, station: null, agent }).words).toBe(
+      'Asleep until it is written to. It wakes by itself',
+    )
   })
 
   test('a wait the agent did not work through is hatched in the time bar', () => {

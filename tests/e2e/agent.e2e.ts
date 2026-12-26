@@ -93,7 +93,13 @@ const change = async (page: Page, path: RegExp, edit: (body: Record<string, neve
   })
 
 test('asleep says until what, and that it wakes by itself', async ({ page }) => {
-  await change(page, /\/v1\/issues\/\d+$/, (body) => ({ ...body, state: 'waiting', reason: 'dependency' }))
+  // the factory ends the process of a lead that waits: its session reads dead, and it is still asleep
+  await change(page, /\/v1\/issues\/\d+$/, (body) => ({
+    ...body,
+    state: 'waiting',
+    reason: 'dependency',
+    sessions: (body.sessions as object[]).map((one) => ({ ...one, state: 'dead' })),
+  }))
   await page.goto(`/agents/${session()}`)
   await expect(now(page)).toContainText('Asleep until what it waits on is done. It wakes by itself')
 })
