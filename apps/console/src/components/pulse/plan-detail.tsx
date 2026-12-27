@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { StatCell } from 'basalt-ui/cards'
 import { MiniBars } from 'basalt-ui/charts'
 import { shotState } from 'basalt-ui/data'
@@ -239,9 +240,11 @@ function GroupOfPlans({ group }: { group: PlanRoadmapInitiative }) {
  * it shipped in 14 days, its chunks and the dates and gates ahead. A group's line opens its plans. It reads the roadmap the
  * tables read.
  */
-export function PlanDetailBody({ plan, now }: { plan: string; now: number }) {
+export function PlanDetailBody({ plan, now, missing }: { plan: string; now: number; missing?: ReactNode }) {
   const query = shotState(usePlanRoadmap())
   const found = query.data ? planDetailOf(query.data, plan) : null
+  // a caller that knows the plan says it itself where the roadmap has no card of it
+  if (missing !== undefined && query.data && found === null) return missing
   return (
     <div data-testid="plan-detail" className="flex min-w-0 flex-col gap-4 p-4">
       <QueryState

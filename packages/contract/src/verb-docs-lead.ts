@@ -606,6 +606,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read shipped --seenBy him --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'read look-at': {
+    task: 'read',
+    line: 'what there is for the owner to check out, at most five',
+    example: 'factory read look-at --format plain',
+    index: ['owner', 'orchestrator', 'hermes', 'read'],
+  },
   'read finders': {
     task: 'read',
     line: 'finding kinds, their counts and outcomes',

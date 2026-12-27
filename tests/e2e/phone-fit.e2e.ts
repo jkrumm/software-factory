@@ -129,6 +129,7 @@ const PATHS = [
   '/subscriptions',
   '/shipped',
   '/queue',
+  '/look',
   '/needs-you',
   '/yours',
   '/',

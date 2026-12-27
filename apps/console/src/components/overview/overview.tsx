@@ -11,12 +11,20 @@ import { PageStamp } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
+import { LookAtBlock } from '@/components/yours/look-at'
 import { Page, PageHeader } from '@/components/page'
 import { YoursBlock } from '@/components/yours/block'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
-import { useFaultReadings, useLoadReadings, useNowReadings, usePlansReading, useYoursReading } from '@/queries/now'
+import {
+  useFaultReadings,
+  useLoadReadings,
+  useLookAtReading,
+  useNowReadings,
+  usePlansReading,
+  useYoursReading,
+} from '@/queries/now'
 
 const [ROOM] = ROOMS
 
@@ -30,6 +38,7 @@ export function Overview() {
   const { now, belt, note } = useNowReadings(window)
   const loads = useLoadReadings()
   const yours = useYoursReading()
+  const look = useLookAtReading()
   const plans = usePlansReading()
   const faults = useFaultReadings()
   const { label } = useConnection()
@@ -60,6 +69,7 @@ export function Overview() {
   const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
   const broken = <FaultCards reading={faults.cards} />
   const slots: SlotNodes = {
+    look: <LookAtBlock reading={look} />,
     yours: <YoursBlock reading={yours} />,
     ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
   }

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { keptAway, leftTheHead, markingVisit } from '../src/lib/away.ts'
+import { endsTheHead, keptAway, leftTheHead, markingVisit } from '../src/lib/away.ts'
 
 const night = { awayFrom: '2026-12-25T23:10:00.000Z', awayMs: 9 * 3_600_000 }
 
@@ -21,4 +21,12 @@ test('a mark answered after he left the first screen keeps nothing', () => {
 test('two hours less a minute keeps nothing', () => {
   markingVisit()({ awayFrom: night.awayFrom, awayMs: 2 * 3_600_000 - 60_000 })
   expect(keptAway()).toBeUndefined()
+})
+
+test('the absence stands on the Overview and on /look, and ends on any other place', () => {
+  expect(endsTheHead('/', '/look')).toBe(false)
+  expect(endsTheHead('/look', '/')).toBe(false)
+  expect(endsTheHead('/', '/work')).toBe(true)
+  expect(endsTheHead('/look', '/issues/1')).toBe(true)
+  expect(endsTheHead('/work', '/look')).toBe(false)
 })

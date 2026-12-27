@@ -35,6 +35,7 @@ import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type DoneDeps, doneRoutes } from './read-done.ts'
 import { type ShippedDeps, shippedRoutes } from './read-shipped.ts'
+import { type LookAtDeps, lookAtRoutes } from './read-look-at.ts'
 import { type ProductsDeps, productsRoutes } from './read-products.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
@@ -103,6 +104,8 @@ export interface ApiDeps {
   done?: DoneDeps
   /** the list of what shipped, `GET /v1/shipped`; unbound, the route answers 503 */
   shipped?: ShippedDeps
+  /** `GET /v1/look-at` and `POST /v1/looked`; unbound, the routes answer 503 */
+  lookAt?: LookAtDeps
   /** which change each product's users have, `GET /v1/products/live`; unbound, the route answers 503 */
   products?: ProductsDeps
   /** the `factory mark` verbs; unbound, the routes answer 503 */
@@ -176,6 +179,7 @@ export function createApp(deps: ApiDeps) {
   const dayReads = new Elysia()
     .use(doneRoutes(deps.done))
     .use(shippedRoutes(deps.shipped))
+    .use(lookAtRoutes(deps.lookAt))
     .use(productsRoutes(deps.products))
   const app = new Elysia()
     .use(

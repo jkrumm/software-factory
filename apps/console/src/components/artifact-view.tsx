@@ -43,6 +43,7 @@ import { refreshOwnerReads } from '@/lib/needs'
 import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient } from '@/queries/client'
+import { rereadLookAt } from '@/queries/look-at'
 import { useArtifact, useArtifactPlans, useArtifactView, useIssue } from '@/queries/detail'
 import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
@@ -226,7 +227,12 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   useEffect(() => {
     if (shown === undefined) return
     void markArtifactRead(id, { revision: shown, opened: true })
-      .then(() => refreshOwnerReads(queryClient, 'artifact-list', 'artifact-collections', 'library'))
+      .then(() =>
+        Promise.all([
+          refreshOwnerReads(queryClient, 'artifact-list', 'artifact-collections', 'library'),
+          rereadLookAt(),
+        ]),
+      )
       .catch(() => undefined)
   }, [id, shown])
   const other = useArtifact(id, compare, compare !== undefined)

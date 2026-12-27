@@ -1,0 +1,117 @@
+import type { Page } from '@playwright/test'
+import type { LookAtEntry, LookAtModel } from '@software-factory/contract'
+import { pictureFixture } from './shipped-fixture.ts'
+
+// "Look at" as `GET /v1/look-at` answers it. The seeded world keeps no pictures, so the entries are served here; an entry
+// he opens (`POST /v1/looked`) is listed under `seen` from then on, as the server does it.
+
+const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
+
+const entry = (over: Partial<LookAtEntry> & Pick<LookAtEntry, 'id' | 'kind' | 'title'>): LookAtEntry => ({
+  product: 'argo',
+  plan: null,
+  line: over.title,
+  picture: null,
+  at: ago(2),
+  address: `/issues/${over.id.replace('issue_', '')}`,
+  look: null,
+  minutes: null,
+  ...over,
+})
+
+export const lookEntries = (): LookAtEntry[] => [
+  entry({
+    id: 'issue_9001',
+    kind: 'answer',
+    title: 'Mail',
+    line: 'Both your marks are fixed',
+    picture: '/v1/issues/9001/picture',
+    look: 'https://example.com/mail',
+  }),
+  entry({
+    id: 'argo/desk',
+    kind: 'plan',
+    title: 'Desk',
+    line: '35 of 37 built, both figures met',
+    address: '/projects/argo/plan',
+  }),
+  entry({
+    id: 'artifact_1',
+    kind: 'document',
+    title: 'The factory you talk to',
+    line: 'One page you write to, and it answers.',
+    address: '/artifacts/artifact_1',
+    minutes: 4,
+  }),
+]
+
+/** More than five, for the design round (`make shot`): long lines, a result, a second document and a row with no picture. */
+export const shotLookEntries = (): LookAtEntry[] => [
+  ...lookEntries(),
+  entry({
+    id: 'issue_9002',
+    kind: 'result',
+    title: 'argo',
+    line: 'The export page shows what failed, why it failed and offers to try it again',
+    picture: '/v1/issues/9002/picture',
+  }),
+  entry({
+    id: 'artifact_2',
+    kind: 'document',
+    title: 'Plan: queue storage',
+    line: 'Where the queue lives, what it costs and what we give up with each of the two ways.',
+    address: '/artifacts/artifact_2',
+    minutes: 7,
+  }),
+  entry({ id: 'issue_9003', kind: 'answer', title: 'Planning Poker', line: 'Your mark is fixed' }),
+  entry({
+    id: 'issue_9004',
+    kind: 'result',
+    title: 'Draw',
+    line: 'Unsaved edits survive reopening',
+    picture: '/v1/issues/9004/picture',
+  }),
+]
+
+export const shotLookedEntries = (): LookAtEntry[] => [
+  entry({ id: 'issue_9005', kind: 'result', title: 'Iris', line: 'A reply is read aloud', at: ago(20) }),
+  entry({
+    id: 'artifact_3',
+    kind: 'document',
+    title: 'Study: mail retries',
+    address: '/artifacts/artifact_3',
+    minutes: 5,
+    at: ago(30),
+  }),
+]
+
+export async function serveLookAt(
+  page: Page,
+  { entries = lookEntries(), gone = [] }: { entries?: LookAtEntry[]; gone?: string[] } = {},
+): Promise<void> {
+  const looked = new Set<string>()
+  await page.route('**/v1/look-at*', (route) => {
+    const search = new URL(route.request().url()).searchParams
+    const seen = search.get('seen') === 'true'
+    const listed = entries.filter((one) => looked.has(one.id) === seen)
+    const shown = seen || search.get('all') === 'true' ? listed : listed.slice(0, 5)
+    const model: LookAtModel = {
+      at: new Date().toISOString(),
+      entries: shown,
+      more: listed.length - shown.length,
+      minutes: listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0),
+    }
+    return route.fulfill({ json: model })
+  })
+  await page.route('**/v1/looked', (route) => {
+    const { subject } = route.request().postDataJSON() as { subject: string }
+    looked.add(subject)
+    return route.fulfill({ json: { subject, at: new Date().toISOString() } })
+  })
+  await page.route('**/v1/issues/*/picture', (route) => {
+    const number = new URL(route.request().url()).pathname.split('/').at(-2) ?? ''
+    return gone.includes(`issue_${number}`)
+      ? route.fulfill({ status: 404, json: { error: 'no picture', code: 'not_found' } })
+      : route.fulfill({ contentType: 'image/svg+xml', body: pictureFixture(Number(number)) })
+  })
+}
