@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test'
 import type { LookAtEntry, LookAtModel } from '@software-factory/contract'
+import { suiteNow } from './fixtures.ts'
 import { pictureFixture } from './shipped-fixture.ts'
 
 // "Look at" as `GET /v1/look-at` answers it. The seeded world keeps no pictures, so the entries are served here; an entry
 // he opens (`POST /v1/looked`) is listed under `seen` from then on, as the server does it.
 
-const ago = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString()
+const ago = (hours: number): string => new Date(suiteNow() - hours * 3_600_000).toISOString()
 
 const entry = (over: Partial<LookAtEntry> & Pick<LookAtEntry, 'id' | 'kind' | 'title'>): LookAtEntry => ({
   product: 'argo',
@@ -96,7 +97,7 @@ export async function serveLookAt(
     const listed = entries.filter((one) => looked.has(one.id) === seen)
     const shown = seen || search.get('all') === 'true' ? listed : listed.slice(0, 5)
     const model: LookAtModel = {
-      at: new Date().toISOString(),
+      at: new Date(suiteNow()).toISOString(),
       entries: shown,
       more: listed.length - shown.length,
       minutes: listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0),
@@ -106,7 +107,7 @@ export async function serveLookAt(
   await page.route('**/v1/looked', (route) => {
     const { subject } = route.request().postDataJSON() as { subject: string }
     looked.add(subject)
-    return route.fulfill({ json: { subject, at: new Date().toISOString() } })
+    return route.fulfill({ json: { subject, at: new Date(suiteNow()).toISOString() } })
   })
   await page.route('**/v1/issues/*/picture', (route) => {
     const number = new URL(route.request().url()).pathname.split('/').at(-2) ?? ''

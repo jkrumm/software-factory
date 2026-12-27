@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { NowModel, PulseModel } from '@software-factory/contract'
-import { expect, test } from './fixtures.ts'
+import { expect, suiteNow, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { lookEntries, serveLookAt } from './look-fixture.ts'
 import {
@@ -168,7 +168,7 @@ test('a part that is old is grey with its time and takes no other part along', a
 
 test('a cold link opens its window and its hour; the window is a filter of the address', async ({ page }) => {
   await serveNow(page)
-  const day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10)
+  const day = new Date(suiteNow() - 3 * 86_400_000).toISOString().slice(0, 10)
   await page.goto(`/?window=7d&at=${day}T09:00Z`)
   await expect(part(page, 'shipped-in')).toHaveText('in 7 days')
   await expect(hour(page)).toHaveText(/ \d{1,2}:\d\d to \d{1,2}:\d\d: \d+ shipped, /)
@@ -328,7 +328,7 @@ test('a row opens its product', async ({ page }) => {
 })
 
 test('4 products: each with its open plans', async ({ page }) => {
-  await page.route('**/v1/plan-roadmap*', (route) => route.fulfill({ json: roadmapOf(Date.now()) }))
+  await page.route('**/v1/plan-roadmap*', (route) => route.fulfill({ json: roadmapOf(suiteNow()) }))
   await serveNow(page, { productCount: 4 })
   await page.goto('/')
   await expect(rows(page)).toHaveCount(4)
@@ -557,7 +557,7 @@ test('a signed-out account without a matter is still his', async ({ page }) => {
 })
 
 test('one that is over is grey with when it came back, and after an hour only in "Went wrong"', async ({ page }) => {
-  const now = Date.now()
+  const now = suiteNow()
   const at = (ms: number) => new Date(now - ms).toISOString()
   await serveNow(page)
   await serveFaultList(page, [
@@ -573,7 +573,7 @@ test('one that is over is grey with when it came back, and after an hour only in
 
 test('a fault read long ago is grey with its time', async ({ page }) => {
   await serveNow(page)
-  await serveFaultList(page, named('argo'), () => Date.now() - 2 * 3_600_000)
+  await serveFaultList(page, named('argo'), () => suiteNow() - 2 * 3_600_000)
   await page.goto('/')
   await expect(page.locator('[data-part="faults"]')).toHaveAttribute('data-reading', 'old')
   await expect(page.locator('[data-part="faults"]')).toContainText(/read .*\d{1,2}:\d\d/)

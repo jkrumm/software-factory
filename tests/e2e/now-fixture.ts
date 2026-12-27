@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { suiteNow } from './fixtures.ts'
 import type {
   AtWork,
   AtWorkStation,
@@ -26,7 +27,7 @@ const SHIPPED = [6, 9, 12, 8, 7, 11, 14, 9, 5, 4, 7, 10, 13, 15, 9, 8, 6, 10, 12
 const SHIPPED_24H = 216
 const AT_WORK = [28, 30, 33, 36, 34, 35, 31, 29, 24, 22, 26, 30, 34, 37, 38, 36, 33, 31, 32, 34, 35, 33, 32, 32]
 
-export const limitFixture = (now = Date.now()): NowLimit => ({
+export const limitFixture = (now = suiteNow()): NowLimit => ({
   kind: 'merge',
   words: 'the merge line',
   project: 'argo',
@@ -40,7 +41,7 @@ export const limitFixture = (now = Date.now()): NowLimit => ({
   readAt: iso(now - 60_000),
 })
 
-export const unknownLimitFixture = (now = Date.now()): NowLimit => ({
+export const unknownLimitFixture = (now = suiteNow()): NowLimit => ({
   ...limitFixture(now),
   kind: 'unknown',
   words: 'not known',
@@ -250,7 +251,7 @@ export function nowFixture({
   now,
   awayDays,
 }: NowFixture = {}): NowModel {
-  const at = (now ?? Date.now()) - ageMs
+  const at = (now ?? suiteNow()) - ageMs
   const { bucket, size, n } = SHAPE[window]
   const last = Math.floor(at / size) * size
   const scale = quiet ? 0 : size / HOUR
@@ -342,14 +343,14 @@ function weekParts(at: number, window: NowWindow, awayDays: number | undefined, 
 }
 
 /** What GitHub answered this hour: the one window `/v1/host` needs for the Overview's meter. */
-export const githubFixture = (now = Date.now()): HostHistoryModel['github'] => [
+export const githubFixture = (now = suiteNow()): HostHistoryModel['github'] => [
   { resetAt: iso(now + 22 * 60_000), used: 1840, limit: 5000, calls: [] },
 ]
 
 type Fault = FaultsModel['faults'][number]
 
 /** One open product fault that began half an hour ago; `over` what differs. */
-export function faultFixture(over: Partial<Fault> & { name?: string } = {}, now = Date.now()): Fault {
+export function faultFixture(over: Partial<Fault> & { name?: string } = {}, now = suiteNow()): Fault {
   const since = iso(now - 30 * 60_000)
   const name = over.name ?? 'argo'
   return {
@@ -379,7 +380,7 @@ export function faultFixture(over: Partial<Fault> & { name?: string } = {}, now 
 }
 
 /** Answers `/v1/faults`; read at `at`, so an old reading can be served. */
-export async function serveFaults(page: Page, faults: readonly Fault[], at = () => Date.now()): Promise<void> {
+export async function serveFaults(page: Page, faults: readonly Fault[], at = () => suiteNow()): Promise<void> {
   await page.route('**/v1/faults', (route) => route.fulfill({ json: { at: iso(at()), faults } }))
 }
 
@@ -405,7 +406,7 @@ export function atWorkFixture({
   ageMs = 0,
   now,
 }: AtWorkFixture = {}): AtWork {
-  const at = (now ?? Date.now()) - ageMs
+  const at = (now ?? suiteNow()) - ageMs
   let n = 100
   const change = (title: string) => {
     n += 1

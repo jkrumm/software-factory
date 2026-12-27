@@ -14,10 +14,24 @@ function fromEnv(name: string): string {
  * a write gets the owner's token behind the proxy header `playwright.config.ts` sends);
  * `apiUrl` is the main port of the server running now, where the tests read the truth and file new things.
  */
+/**
+ * The instant the suite reads as now: `E2E_PAGE_CLOCK` (an ISO instant) when set, else the wall clock. A run with it set
+ * fixes every page's clock to that instant too (`page` below), so a fixture and the page agree on the hour, whatever
+ * the hour the run is made in. Unset, the suite runs on real time.
+ */
+export const suiteNow = (): number => {
+  const fixed = process.env.E2E_PAGE_CLOCK
+  if (!fixed) return Date.now()
+  const at = Date.parse(fixed)
+  if (Number.isNaN(at)) throw new Error(`E2E_PAGE_CLOCK is not an ISO instant: ${fixed}`)
+  return at
+}
+
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
   // every page is followed from its first request, for `networkQuiet`
   // and its routes are dropped before it closes: a handler still in `route.fetch` would fail the next test
   page: async ({ page }, use) => {
+    if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
     watchNetwork(page)
     await use(page)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
