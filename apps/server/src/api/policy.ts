@@ -206,6 +206,9 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/limit', SHARED),
   // the list behind "shipped": titles and addresses, as the now read; a work repo is one count
   rule('GET', '/v1/shipped', SHARED),
+  // what there is to check out; the read token gets a work repo's entries without words
+  rule('GET', '/v1/look-at', READ),
+  rule('POST', '/v1/looked', byConsole(PERSON)),
   // every agent at work: titles and plans, which the read token gets from the read models alone
   rule('GET', '/v1/at-work', SHARED),
   rule('GET', '/v1/flow-map', SHARED),

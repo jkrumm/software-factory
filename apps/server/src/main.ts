@@ -1006,6 +1006,7 @@ async function serve(booted: Booted): Promise<void> {
     },
     done: { sql, projectGroupsFile: settings.projectGroupsFile },
     shipped: { sql, keptPicture: (name) => pictures.has(name) },
+    lookAt: { sql, keptPicture: (name) => pictures.has(name) },
     products: { sql },
     readModels: {
       sql,

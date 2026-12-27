@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { FullConfig } from '@playwright/test'
 import { NowQuery } from '@software-factory/contract'
 import globalSetup from './global-setup.ts'
+import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
 import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
@@ -49,6 +50,14 @@ try {
       const picture = /^\/v1\/issues\/(9\d{3})\/picture$/.exec(url.pathname)
       if (picture)
         return new Response(pictureFixture(Number(picture[1])), { headers: { 'content-type': 'image/svg+xml' } })
+      if (url.pathname === '/v1/look-at') {
+        const seen = url.searchParams.get('seen') === 'true'
+        // what he has looked at is no part of what is new
+        const listed = seen ? shotLookedEntries() : shotLookEntries()
+        const entries = seen || url.searchParams.get('all') === 'true' ? listed : listed.slice(0, 5)
+        const minutes = listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0)
+        return Response.json({ at: new Date().toISOString(), entries, more: listed.length - entries.length, minutes })
+      }
       if (url.pathname === '/v1/plan-roadmap') return Response.json(roadmapOf(Date.now()))
       // the seeded world stores no look of admission; the runway beside it, on this room alone
       if (url.pathname === '/v1/queue') return Response.json(queueFixture())

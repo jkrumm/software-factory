@@ -13,6 +13,7 @@ import { lastsWords, reasonOptions } from '@/lib/queue'
 import { FAILED, isOld, LOADING, readingOf, seal } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { streamFed } from './client.ts'
+import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
 import { usePulse } from './pulse.ts'
 import { useRunway } from './runway.ts'
@@ -180,6 +181,13 @@ export function useQuotaReading() {
 export function usePlansReading() {
   const now = useNow(CLOCK_MS)
   return readingOf(shotState(usePlanRoadmap()), now, (model) => ({ at: model.at, value: plansByProduct(model) }))
+}
+
+/** What there is to look at; after an absence, what came out in it. */
+export function useLookAtReading() {
+  const now = useNow(CLOCK_MS)
+  const since = useAwaySince()
+  return readingOf(shotState(useLookAtQuery(since ? { since } : {})), now, (model) => ({ at: model.at, value: model }))
 }
 
 export function useYoursReading() {

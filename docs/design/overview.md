@@ -9,7 +9,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and under it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Held back by the
   merge line" with one sentence saying what that means and what the factory does about it; "Nothing holds it back. It has no
-  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens another place, and never change under a pointer.
+  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/look`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
   offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock runs on
   past now for a third of its window with a dashed rule and words per date, those within half an hour sharing one; amber only
@@ -31,7 +31,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 | Clock: shipped per bucket as grey bars, agents at work, what is queued, each on its own scale; low below a wide column, so it stands whole on the first screen of a small desk | left | 5 | 5 |
 | Products: one row each on the clock's columns | under the clock | 6 | 6, without bars and "Lasts" |
 
-An empty slot is not drawn. Today Yours is filled: `docs/design/yours.md` "On the Overview". Went wrong is, while
+An empty slot is not drawn. Look at is filled (`docs/design/look.md`). Yours is filled: `docs/design/yours.md` "On the Overview". Went wrong is, while
 something is open or was in the last day.
 
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot

@@ -4,6 +4,7 @@ import { SQL } from 'bun'
 import type { NowModel, PulseModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
+import { lookEntries, serveLookAt } from './look-fixture.ts'
 import {
   faultFixture,
   limitFixture,
@@ -38,7 +39,7 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   await expect(hour(page)).toHaveText(/ so far: \d+ shipped, on average .* at work and .* queued$/)
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
   // an empty slot is not drawn
-  await expect(page.locator('[data-slot-id]')).toHaveCount(1)
+  await expect(page.locator('[data-slot-id]')).toHaveCount(2)
   // the page is named on the rooms' edge with its sentence
   const rooms = page.getByRole('navigation', { name: 'Rooms' })
   await expect(rooms.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
@@ -526,4 +527,102 @@ test("a product's page holds the card of what hits it, and no other", async ({ p
   await page.goto('/projects/argo')
   await expect(cards(page)).toHaveCount(1)
   await expect(cards(page)).toContainText('argo does not answer')
+})
+
+const look = (page: Page) => page.locator('[data-slot-id="look"]')
+
+test('look at: an answer with its picture, a finished plan and a document; opened ones leave at the next visit', async ({
+  page,
+}) => {
+  await serveNow(page)
+  await serveLookAt(page)
+  await page.goto('/')
+  await expect(look(page).getByRole('listitem')).toHaveCount(3)
+  await expect(look(page)).toContainText('Both your marks are fixed')
+  await expect(look(page)).toContainText('35 of 37 built, both figures met')
+  await expect(look(page)).toContainText('4 min')
+  await expect(look(page).locator('img')).toHaveCount(1)
+
+  await look(page).getByRole('link', { name: 'Mail' }).click()
+  const viewer = page.getByRole('dialog', { name: 'Mail' })
+  await expect(viewer.getByRole('link', { name: 'Open the real page' })).toHaveAttribute(
+    'href',
+    'https://example.com/mail',
+  )
+  await page.keyboard.press('Escape')
+  await look(page).getByRole('link', { name: 'Desk' }).click()
+  await expect(page.getByRole('dialog', { name: 'Desk' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // gone at the next visit, not under his finger
+  await expect(look(page).getByRole('listitem')).toHaveCount(3)
+  await page.goto('/')
+  await expect(look(page).getByRole('listitem')).toHaveCount(1)
+  await look(page).getByRole('link', { name: 'All results' }).click()
+  await expect(page.getByTestId('look-total')).toHaveText('1 thing to look at')
+  await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Mail')
+  await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Desk')
+})
+
+test('look at: five and how many more; a picture that is gone leaves its row', async ({ page }) => {
+  const [first] = lookEntries()
+  if (!first) throw new Error('no entry to copy')
+  const many = Array.from({ length: 8 }, (_, i) => ({
+    ...first,
+    id: `issue_${i + 1}`,
+    title: `Change ${i + 1}`,
+    picture: `/v1/issues/${i + 1}/picture`,
+    address: `/issues/${i + 1}`,
+  }))
+  await serveNow(page)
+  await serveLookAt(page, { entries: many, gone: ['issue_2'] })
+  await page.goto('/')
+  await expect(look(page).getByRole('listitem')).toHaveCount(5)
+  await expect(look(page).locator('img')).toHaveCount(4)
+  await look(page).getByRole('link', { name: '3 more' }).click()
+  await expect(page).toHaveURL(/\/look$/)
+  await expect(page.getByRole('list', { name: 'New' }).getByRole('listitem')).toHaveCount(8)
+})
+
+test('look at: none says so', async ({ page }) => {
+  await serveNow(page)
+  await serveLookAt(page, { entries: [] })
+  await page.goto('/')
+  await expect(look(page)).toContainText('Nothing new to look at.')
+  await page.goto('/look')
+  await expect(page.getByText('Nothing new to look at.')).toBeVisible()
+})
+
+test('look at: a document and a change with no picture open as their pages, not in the side panel', async ({
+  page,
+}) => {
+  const [first, , doc] = lookEntries()
+  if (!first || !doc) throw new Error('no entry to copy')
+  const change = { ...first, id: 'issue_2', title: 'Change', picture: null, address: '/issues/2' }
+  await serveNow(page)
+  await serveLookAt(page, { entries: [change, doc] })
+  await page.goto('/')
+  const marked = page.waitForRequest((request) => request.url().endsWith('/v1/looked'))
+  await look(page).getByRole('link', { name: 'Change' }).click()
+  expect((await marked).postDataJSON()).toEqual({ subject: 'issue_2' })
+  await expect(page).toHaveURL(/\/issues\/2$/)
+  // back without a reload: what he opened is gone from the list kept in the page
+  await page.goBack()
+  await expect(look(page).getByRole('listitem')).toHaveCount(1)
+  await look(page).getByRole('link', { name: 'The factory you talk to' }).click()
+  await expect(page).toHaveURL(/\/artifacts\/artifact_1$/)
+})
+
+test('look at: opening the last new one on /look keeps its picture until he closes it', async ({ page }) => {
+  const [first] = lookEntries()
+  if (!first) throw new Error('no entry to open')
+  await serveNow(page)
+  await serveLookAt(page, { entries: [first] })
+  await page.goto('/look')
+  const listed = page.waitForResponse((response) => response.url().includes('/v1/look-at?all=true'))
+  await page.getByRole('list', { name: 'New' }).getByRole('link', { name: 'Mail' }).click()
+  await listed
+  await expect(page.getByRole('dialog', { name: 'Mail' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // the count is of the cards still on screen
+  await expect(page.getByTestId('look-total')).toHaveText('1 thing to look at')
 })

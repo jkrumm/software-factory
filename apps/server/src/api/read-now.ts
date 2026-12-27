@@ -59,7 +59,7 @@ export const readNowRoutes = (
       detail: {
         operationId: 'read.limit',
         summary:
-          'what holds the factory back this minute, with the figures that prove it, what would hold it back next, since when and when it was looked at; and the Issue that cures it (cure: none when no repair is written yet)',
+          'what holds the factory back now: the figures that prove it, what would hold it back next, since when and when it was looked at; and the Issue that cures it (cure: none when no repair is written yet)',
       },
     },
   )

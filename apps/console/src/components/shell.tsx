@@ -4,7 +4,7 @@ import { useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { AppShell, type GlobalAction, type RailBlock } from 'basalt-ui/shell'
 import { useEffect, useRef, useState } from 'react'
-import { leftTheHead } from '@/lib/away'
+import { endsTheHead, leftTheHead } from '@/lib/away'
 import { useVisitMark } from '@/queries/needs'
 import { createPortal } from 'react-dom'
 import { HeaderConnection } from '@/components/header/connection'
@@ -123,11 +123,11 @@ export function Shell() {
   useListKeys()
   useVisitMark()
   useOutbox()
-  // the away head of the first screen is over once he opens another place
+  // the away head is over once he opens a place other than the first screen or its "Look at"
   const path = useLocation({ select: (location) => location.pathname })
   const last = useRef(path)
   useEffect(() => {
-    if (last.current === '/' && path !== '/') leftTheHead()
+    if (endsTheHead(last.current, path)) leftTheHead()
     last.current = path
   }, [path])
 

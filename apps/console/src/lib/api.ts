@@ -38,6 +38,8 @@ import {
   LeftModel,
   ArtifactPlansView,
   LibraryModel,
+  LookAtModel,
+  LookedAnswer,
   ResolvedView,
   SeatsModel,
   MachineModel,
@@ -214,6 +216,10 @@ export const fetchShipped = (search: string, signal?: AbortSignal) =>
 /** What is broken now and was in the last day. */
 export const fetchFaults = (signal?: AbortSignal) =>
   getJson('/v1/faults', FaultsModel, signal, { 'x-factory-poll': '1' })
+
+/** What there is for him to check out: `search` is the query of `GET /v1/look-at`. */
+export const fetchLookAt = (search: string, signal?: AbortSignal) =>
+  getJson(`/v1/look-at?${search}`, LookAtModel, signal)
 /** Each standing team member and the line of its last shift. */
 /** What stands in line as admission's newest look left it (`GET /v1/queue`); the filters are applied in the page. */
 export const fetchQueue = (signal?: AbortSignal) => getJson('/v1/queue', QueueListModel, signal)
@@ -374,6 +380,8 @@ export const answerGate = (id: string, answer: string, note = '') =>
 export const putMatterLater = (id: string, body: { until: string } | { sign: 'macbook' }, words: string) =>
   postJson(`/v1/matters/${encodeURIComponent(id)}/later`, { ...body, ...(words ? { words } : {}) }, MatterLaterReply)
 /** The owner's Approve on an `approval` Errand: the server runs its command on the mini; what it came to lands on the Errand. */
+/** He opened a finished plan or a shipped picture: it leaves "Look at". */
+export const markLooked = (subject: string) => postJson('/v1/looked', { subject }, LookedAnswer)
 export const approveErrand = (id: string, note = '') =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/approve`, note ? { note } : {}, ErrandApproveReply)
 /** The button "Push what waits to my MacBook": the desk pass now, as on his return. */

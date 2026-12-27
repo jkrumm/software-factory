@@ -7,6 +7,8 @@ needs:
   - ov-page-top
 after:
   - sg-who-sees
+issue: 11966
+outcome: done
 facts:
   why: |-
     He asks again and again where things stand and what there is to look at. 685 ships a day are no answer; five are. He judges with his eyes, and a finished page is found today by asking an agent for its address.
