@@ -466,7 +466,7 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await page.goto(`/chats/${thread}`)
   const running = page.getByTestId('talk-issue').filter({ hasText: 'Step card-901' })
   const queued = page.getByTestId('talk-issue').filter({ hasText: 'Show the sender' })
-  await expect(running).toContainText('Running')
+  await expect(running).toContainText('In work')
   await expect(queued).toContainText('Not started')
   await expect(queued.getByRole('button')).toHaveCount(0)
   await running.getByRole('button', { name: 'Stop' }).click()

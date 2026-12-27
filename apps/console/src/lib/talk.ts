@@ -96,7 +96,7 @@ export function actLine({ act, target, title, state }: ThreadActView): ActLine {
 
 export const actKey = (act: ThreadActView): string => `${act.act}:${act.target}:${act.at}`
 
-export const LANDED = 'plan.landed'
+const LANDED = 'plan.landed'
 const planOf = (act: ThreadActView): string | null =>
   act.act === LANDED && typeof act.detail.plan === 'string' ? act.detail.plan : null
 
@@ -157,10 +157,9 @@ export function planWords(
 /** Where an Issue stands, in his words; a wait that is `paused` is his Stop. */
 export function issueWords(state: string, wait: string | null): string {
   if (state === 'settling' || state === 'queued') return 'Not started'
-  if (state === 'working') return 'Running'
-  if (state === 'watching') return 'Live, being checked'
+  if (state === 'watching') return 'Checking'
   if (state === 'closed') return 'Closed'
-  return wait === 'paused' ? 'Stopped' : 'Waiting'
+  return wait === 'paused' ? 'Stopped' : 'In work'
 }
 
 /** A lead has it, so there is something to stop. */

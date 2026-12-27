@@ -109,8 +109,13 @@ export function IssueCard({ thread, act, number }: { thread: number; act: Thread
   const state = act.state ?? 'closed'
   return (
     <Card>
-      <div className="flex min-w-0 items-center gap-3" data-testid="talk-issue" data-issue={number} data-shot="issue-card">
-        <Link to="/issues/$id" params={{ id: number }} className="min-w-0 flex-1 text-sm wrap-anywhere">
+      <div
+        className="flex min-w-0 items-center gap-3"
+        data-testid="talk-issue"
+        data-issue={number}
+        data-shot="issue-card"
+      >
+        <Link to="/issues/$id" params={{ id: number }} className="min-w-0 flex-1 py-0.5 text-sm wrap-anywhere underline-offset-2 hover:underline">
           {act.title ?? `#${number}`}
         </Link>
         <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
