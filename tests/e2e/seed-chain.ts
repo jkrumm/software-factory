@@ -22,7 +22,7 @@ rows:
   - key: first
     title: Draft the export schema
     facts: { why: the chain screen needs an unfiled row, acceptance: it stays unfiled }
-    not_before: 2099-01-01
+    not_before: 2099-06-15
   - key: second
     title: Publish the export schema
     facts: { why: it needs the first, acceptance: it stays unfiled }

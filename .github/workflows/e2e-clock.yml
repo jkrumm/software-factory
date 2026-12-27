@@ -1,6 +1,6 @@
 name: e2e-clock
 
-# The browser files that read the clock, at three times of the day (`make e2e-clock`), once a night on master: a test
+# The browser files that read the clock, at three hours of the day (`make e2e-clock`), once a night on master: a test
 # that holds only at some hours turns this run red instead of every branch at that hour. Not on push: ci.yml judges those.
 on:
   schedule:
