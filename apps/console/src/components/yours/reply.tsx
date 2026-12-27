@@ -6,8 +6,9 @@ import { vars } from 'basalt-ui/core/cn'
 import { useHotkey } from 'basalt-ui/shell'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
+import { Checkbox } from 'basalt-ui/ui/checkbox'
 import { Input } from 'basalt-ui/ui/input'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useKeyboardInset } from '@/lib/keyboard-inset'
 import { optionIndex } from '@/lib/needs'
 import { keepDraft, replyDrafts } from '@/lib/outbox'
@@ -46,6 +47,9 @@ export function Reply({
   const words = drafts[matter.id] ?? ''
   const [later, setLater] = useState(false)
   const [seen, setSeen] = useState(false)
+  // off each time: a word that holds is given on purpose
+  const [fromNowOn, setFromNowOn] = useState(false)
+  const tickId = useId()
   const now = useNow(60_000)
   const f = useFormat()
   const inset = useKeyboardInset()
@@ -67,7 +71,10 @@ export function Reply({
   /** `note`: what stands in the field goes with an option; words sent alone are the answer itself */
   const choose = (answer: string, note = said) => {
     const stored = `Stored: ${answer}`
-    if (decision) return act.send({ type: 'decision', id: decision.id, answer, note }, stored)
+    if (decision) {
+      const word = fromNowOn && matter.covers !== undefined ? { fromNowOn: true } : {}
+      return act.send({ type: 'decision', id: decision.id, answer, note, ...word }, stored)
+    }
     if (gate) return act.send({ type: 'gate', id: gate.id, answer, note }, stored)
   }
   const send = () => {
@@ -94,6 +101,24 @@ export function Reply({
   const choices = (
     <>
       {decision ? <DecisionChoices id={decision.id} disabled={busy} onChoose={choose} /> : null}
+      {decision && matter.covers !== undefined ? (
+        <div className="grid gap-1" data-testid="from-now-on">
+          <ControlHome home="command">
+            <div className="flex items-start gap-2 text-sm pointer-coarse:py-1">
+              <Checkbox
+                id={tickId}
+                checked={fromNowOn}
+                disabled={busy}
+                onCheckedChange={(next) => setFromNowOn(next)}
+              />
+              <label htmlFor={tickId} className="grid min-w-0 gap-1">
+                <span>And from now on</span>
+                <span className="wrap-anywhere text-muted-foreground">{matter.covers}</span>
+              </label>
+            </div>
+          </ControlHome>
+        </div>
+      ) : null}
       {gateChoices.length === 0 ? null : <Choices choices={gateChoices} disabled={busy} onChoose={choose} />}
       {seen ? (
         <Alert tone="warn">

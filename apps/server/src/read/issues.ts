@@ -352,6 +352,8 @@ interface DecisionRow {
   no_answer: unknown
   answer: string | null
   asked_at: Date
+  under_words: string | null
+  under_given: Date | null
 }
 
 /**
@@ -517,8 +519,12 @@ export async function issueDetail(
     at: line.at.toISOString(),
   }))
   const decisions: DecisionRow[] = await sql`
-    SELECT id, recommendation, checked, settled_by, answered_at, withdrawn_at, question, options, no_answer, holding_answer AS answer, asked_at FROM factory.decisions
-    WHERE issue_id = ${row.id} ORDER BY asked_at`
+    SELECT d.id, d.recommendation, d.checked, d.settled_by, d.answered_at, d.withdrawn_at, d.question, d.options, d.no_answer,
+      d.holding_answer AS answer, d.asked_at, p.words AS under_words, p.given_at AS under_given
+    FROM factory.decisions d
+    -- the standing word it was settled under; its source begins with the word's id
+    LEFT JOIN factory.permissions p ON d.settled_by = 'permission' AND p.id = split_part(d.source, ' ', 1)
+    WHERE d.issue_id = ${row.id} ORDER BY d.asked_at`
   const asks: ReadAskLine[] = decisions.map((d) => ({
     id: d.id,
     recommendation: d.recommendation,
@@ -533,6 +539,9 @@ export async function issueDetail(
     default: isRecord(d.no_answer) ? text(d.no_answer.default) : null,
     answer: d.answer,
     askedAt: d.asked_at.toISOString(),
+    ...(d.under_words !== null && d.under_given !== null
+      ? { under: { given: d.under_given.toISOString(), words: d.under_words } }
+      : {}),
   }))
   const sessions: ReadSessionCard[] = (leads.get(row.id) ?? []).map((lead) => lead.card)
   const [triage, notes, artifacts, shipping] = await Promise.all([

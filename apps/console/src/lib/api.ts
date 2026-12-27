@@ -23,6 +23,7 @@ import {
   ErrandReply,
   GateAnswer,
   MatterLaterReply,
+  PermissionReply,
   ErrorBody,
   FaultsModel,
   FlowListModel,
@@ -478,8 +479,16 @@ export const markThreadRead = (thread: number, n: number) =>
   postJson(`/v1/threads/${thread}/read`, { n }, ThreadMarkView)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)
 
-export const answerDecision = (id: string, answer: string, note = '') =>
-  postJson(`/v1/decisions/${encodeURIComponent(id)}/answer`, note ? { answer, note } : { answer }, DecisionReply)
+/** `fromNowOn`: the answer stands as a word for the next question of this project and class. */
+export const answerDecision = (id: string, answer: string, note = '', fromNowOn = false) =>
+  postJson(
+    `/v1/decisions/${encodeURIComponent(id)}/answer`,
+    { answer, ...(note ? { note } : {}), ...(fromNowOn ? { fromNowOn: true } : {}) },
+    DecisionReply,
+  )
+/** Takes a standing word back; what was done under it stays. */
+export const withdrawPermission = (id: string) =>
+  postJson(`/v1/permissions/${encodeURIComponent(id)}/withdraw`, {}, PermissionReply)
 export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_needed' | 'answered' = 'done') =>
   postJson(
     `/v1/errands/${encodeURIComponent(id)}/done`,
@@ -507,8 +516,9 @@ export const approveErrand = (id: string, note = '') =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/approve`, note ? { note } : {}, ErrandApproveReply)
 /** The button "Push what waits to my MacBook": the desk pass now, as on his return. */
 export const pushDesk = () => postJson('/v1/desk/push', {}, DeskPushReply)
-export const turnBackErrand = (id: string, note: string) =>
-  postJson(`/v1/errands/${encodeURIComponent(id)}/turn-back`, { note }, ErrandReply)
+/** `self`: "do it yourself" also holds for the next ask of the same thing. */
+export const turnBackErrand = (id: string, note: string, self = false) =>
+  postJson(`/v1/errands/${encodeURIComponent(id)}/turn-back`, { note, ...(self ? { self: true } : {}) }, ErrandReply)
 /** The owner's visit mark: he touched the Console just now. Moves the server's visit marker; answers the band of the visit and whether it was his return. */
 export const markVisit = (letter?: string) =>
   postJson('/v1/since/visit', letter === undefined ? {} : { letter }, SinceVisit)

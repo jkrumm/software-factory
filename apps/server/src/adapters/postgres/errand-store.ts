@@ -580,7 +580,8 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
 
     async insertErrandRefusal(refusal) {
       await tx`
-        INSERT INTO factory.errand_refusals (at, rule, source) VALUES (${refusal.at}, ${refusal.rule}, ${refusal.source})`
+        INSERT INTO factory.errand_refusals (at, rule, source, permission_id)
+        VALUES (${refusal.at}, ${refusal.rule}, ${refusal.source}, ${refusal.word})`
     },
   }
 }

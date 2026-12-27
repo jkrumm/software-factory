@@ -1337,6 +1337,8 @@ export const ErrandReply = z
     ...JoinedNothing,
     /** a raise whose `thing` is of a kind the factory does not know; it is stored as given */
     notice: z.string().optional(),
+    /** the standing word a turn-back with `self` left */
+    permission: z.string().optional(),
     /** a request or raise whose act or "if you leave it" holds a machine's words (a hash, a path, a flag) */
     wordsNotice: z.string().optional(),
     /** a raise whose check did not exit 0 on its first run, or a done with `look` the check disagrees with: its exit and output, and what to do */

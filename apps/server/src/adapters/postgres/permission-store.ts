@@ -58,9 +58,16 @@ export function postgresPermissionStore(tx: SQL): PermissionStore {
       return row ? permissionOf(row) : null
     },
 
+    async fold(id, sourceId) {
+      await tx`
+        UPDATE factory.permissions SET folded_sources = array_append(folded_sources, ${sourceId})
+        WHERE id = ${id} AND NOT (${sourceId} = ANY(folded_sources))`
+    },
+
     async endedWord(sourceId) {
       const rows: unknown[] = await tx`
-        SELECT 1 FROM factory.permissions WHERE source_id = ${sourceId} AND withdrawn_at IS NOT NULL`
+        SELECT 1 FROM factory.permissions
+        WHERE (source_id = ${sourceId} OR ${sourceId} = ANY(folded_sources)) AND withdrawn_at IS NOT NULL`
       return rows.length > 0
     },
 

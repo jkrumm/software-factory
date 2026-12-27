@@ -286,7 +286,7 @@ export interface ErrandStore {
   startApprovedRun(id: ErrandId, at: Date, staleBefore: Date, relayedBy?: 'orchestrator' | 'away'): Promise<boolean>
   turnAwayErrand(id: ErrandId, away: { at: Date; by: 'rule' | 'judge'; reason: string }): Promise<boolean>
   /** an Errand a rule refused when it was raised or requested: only counted (the part `errands_refused_by_rule_share` of the Errand KPI) */
-  insertErrandRefusal(refusal: { at: Date; rule: string; source: string | null }): Promise<void>
+  insertErrandRefusal(refusal: { at: Date; rule: string; source: string | null; word: string | null }): Promise<void>
 }
 
 /** Runs an Errand's `check` command: one shell, a timeout, the output cut. Never throws; a command that could not run says so in the run. */

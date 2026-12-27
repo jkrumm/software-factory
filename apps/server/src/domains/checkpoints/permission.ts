@@ -32,7 +32,9 @@ export interface PermissionStore {
   /** false when this Decision or Errand gave a word already */
   insert(permission: NewPermission): Promise<boolean>
   get(id: string): Promise<Permission | null>
-  /** whether the word this Decision or Errand gave has ended or was taken back */
+  /** a later Errand turned back in the same words is held by this word, not by one of its own */
+  fold(id: string, sourceId: string): Promise<void>
+  /** whether the word this Decision or Errand gave, or was folded into, has ended or was taken back */
   endedWord(sourceId: string): Promise<boolean>
   /** newest first */
   list(filter: { project?: string }): Promise<Permission[]>

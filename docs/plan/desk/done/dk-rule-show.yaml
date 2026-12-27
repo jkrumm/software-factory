@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - dk-rule-ask
   - dk-yours-matter
+issue: 12014
+outcome: done
 facts:
   why: |-
     A standing word that can only be given and found on the command line is one he never gives and forgets.

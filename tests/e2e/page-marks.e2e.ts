@@ -39,7 +39,7 @@ test.afterAll(async () => {
   const apiUrl = await (await fetch(`${env('E2E_CONTROL_URL')}/api-url`)).text()
   await api(apiUrl, '/v1/marks/holds/release', { repo: PAGE_REPO })
   for (const issue of filed) await cancel(apiUrl, issue).catch(() => undefined)
-  // Needs you counts the kept marks of every repo, and other files read that line: none of these stays
+  // Yours counts the kept marks of every repo, and other files read that line: none of these stays
   const sql = new SQL(env('E2E_DATABASE_URL'))
   await sql`DELETE FROM factory.marks WHERE repo = ${PAGE_REPO}`
   await sql.end()

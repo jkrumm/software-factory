@@ -19,7 +19,14 @@ import {
 
 const ids = z.array(z.string())
 const Act = z.discriminatedUnion('type', [
-  z.object({ type: z.enum(['decision', 'gate']), id: z.string(), answer: z.string(), note: z.string() }),
+  z.object({
+    type: z.enum(['decision', 'gate']),
+    id: z.string(),
+    answer: z.string(),
+    note: z.string(),
+    /** of a Decision: the tick "And from now on" */
+    fromNowOn: z.boolean().optional(),
+  }),
   z.object({ type: z.literal('finish'), ids, note: z.string(), outcome: z.enum(['done', 'answered']) }),
   z.object({ type: z.enum(['look', 'approve', 'turnBack']), ids, note: z.string() }),
   z.object({
@@ -68,17 +75,26 @@ export function keepAnswer(entry: Omit<Entry, 'words'>): void {
 export const unreached = (error: unknown): boolean =>
   error instanceof TypeError || (error instanceof ApiError && [502, 503, 504].includes(error.status))
 
+/** What one act came to beside being stored. */
+export interface Performed {
+  /** the Errand that stays open because its check disagrees; else null */
+  open: ErrandReply | null
+  /** the standing words the act left, each once */
+  words: readonly string[]
+}
+
+const STORED: Performed = { open: null, words: [] }
+
 /** Every Errand of the matter in turn; the first whose check disagrees ends the run with its reply. */
-async function each(
-  errands: readonly string[],
-  send: (id: string) => Promise<ErrandReply>,
-): Promise<ErrandReply | null> {
+async function each(errands: readonly string[], send: (id: string) => Promise<ErrandReply>): Promise<Performed> {
   let settledElsewhere: unknown
   let sent = 0
+  const words = new Set<string>()
   for (const id of errands) {
     try {
       const reply = await send(id)
-      if (reply.errand.doneAt === null) return reply
+      if (reply.errand.doneAt === null) return { open: reply, words: [...words] }
+      if (reply.permission !== undefined) words.add(reply.permission)
       // a replay wrote nothing: it was closed before these words arrived, which the server says with a 200
       if (reply.result === 'replayed') settledElsewhere = new ApiError(409, `/v1/errands/${id}`)
       else sent += 1
@@ -89,30 +105,31 @@ async function each(
     }
   }
   if (sent === 0 && settledElsewhere) throw settledElsewhere
-  return null
+  return { open: null, words: [...words] }
 }
 
-/** Sends one act. A reply comes back only where an Errand stays open because its check disagrees. */
-export async function perform(act: Act): Promise<ErrandReply | null> {
+/** Sends one act. */
+export async function perform(act: Act): Promise<Performed> {
   switch (act.type) {
-    case 'decision':
-      await answerDecision(act.id, act.answer, act.note)
-      return null
+    case 'decision': {
+      const { permission } = await answerDecision(act.id, act.answer, act.note, act.fromNowOn)
+      return { open: null, words: permission === undefined ? [] : [permission] }
+    }
     case 'gate':
       await answerGate(act.id, act.answer, act.note)
-      return null
+      return STORED
     case 'finish':
       return each(act.ids, (id) => finishErrand(id, act.note, act.outcome))
     case 'look':
       return each(act.ids, (id) => lookAndFinishErrand(id, act.note))
     case 'approve':
       for (const id of act.ids) await approveErrand(id, act.note)
-      return null
+      return STORED
     case 'turnBack':
-      return each(act.ids, (id) => turnBackErrand(id, act.note || 'Do it yourself.'))
+      return each(act.ids, (id) => turnBackErrand(id, act.note || 'Do it yourself.', true))
     case 'later':
       await putMatterLater(act.matterId, act.body, act.note)
-      return null
+      return STORED
   }
 }
 
@@ -133,8 +150,8 @@ export function flush(): Promise<Sent[]> {
     for (const entry of outbox.get()) {
       let result: Sent
       try {
-        const reply = await perform(entry.act)
-        result = { entry, outcome: reply?.errand.doneAt === null ? 'open' : 'stored' }
+        const { open } = await perform(entry.act)
+        result = { entry, outcome: open === null ? 'stored' : 'open' }
       } catch (error) {
         if (unreached(error)) break
         result = { entry, outcome: 'refused', error }

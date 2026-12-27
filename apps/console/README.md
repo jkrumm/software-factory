@@ -66,17 +66,15 @@ It lists no Issues.
 
 ## Yours
 
-`/yours` (`routes/yours.tsx`, `components/yours/list.tsx`; page plan `docs/design/yours.md`) is `GET /v1/yours`: its sentence, then the matters in three groups (Here, At the MacBook with its minutes, With your hands), one row per matter with the minutes at the right and an end within a day in amber with its time. `?item=<id>` opens a matter beside the list (a sheet on the phone) as Needs you draws it (`NeedDetail`). Nothing his: the sentence alone. A list that cannot be checked (`blindSince`) or a read that failed says since when. It marks his visit like Needs you, and the rail's badge and the header count are the read's count. `/needs-you` stays, linked at the foot of the page.
+`/yours` (`routes/yours.tsx`, `components/yours/list.tsx`; page plan `docs/design/yours.md`) is `GET /v1/yours`: its sentence, then the matters in three groups (Here, At the MacBook with its minutes, With your hands), one row per matter with the minutes at the right and an end within a day in amber with its time. `?item=<id>` opens a matter beside the list (a sheet on the phone) as Needs you draws it (`NeedDetail`). Nothing his: the sentence alone. A list that cannot be checked (`blindSince`) or a read that failed says since when. It marks his visit like Needs you, and the rail's badge and the header count are the read's count. `/needs-you` stays, linked at the foot of the page. Under it one closed line, "What you told it to keep to" (`components/yours/standing.tsx`): his standing words with Take back, then **Set by you** (`components/yours/set-by-you.tsx`), each project whose queue switch is not run and each Issue he paused with since when, and under it the line of the kept marks.
 
 ## Needs you
 
 `/needs-you` holds only what waits on the owner: the list below, with the item he selected beside it. It shows no band of what changed since his last visit and no load line.
 **The visit marker** lives on the server and no read moves it; the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30 quiet minutes, a return after two hours starts the desk pass). `useVisitMark` posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link names its day and is sent even inside that gap), never on focus alone and never from a poll; the shell posts, so any page counts as a visit. Its answer says the absence it ended (`awayFrom`, `awayMs`); after two hours or more the tab keeps it for 20 minutes or until he leaves the first screen (`lib/away.ts`) and reads the head of `GET /v1/now` with `?since=`.
 
-The list has three groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the number of the view link and the Herdr bar (the rail's badge, the section bar and the header count the matters of `GET /v1/yours`, where Errands for one thing are one) (the page note appears only while a filter is on: "Showing 3 of 10"). **Intake** follows under its own
-heading with its own count: quarantined signals and long waits. **Set by you** (`components/needs/set-by-you.tsx`) ends the
-page: each project whose queue switch is not run and each Issue he paused, one line each with since when; it is not
-counted, a kind filter hides it and a project filter narrows it. Within a group the items are grouped by kind (each heading
+The list has two groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the number of the view link and the Herdr bar (the rail's badge, the section bar and the header count the matters of `GET /v1/yours`, where Errands for one thing are one) (the page note appears only while a filter is on: "Showing 3 of 10"). **Intake** follows under its own
+heading with its own count: quarantined signals and long waits. Within a group the items are grouped by kind (each heading
 with its count and an InfoHint). Every
 card leads with its title, on the card's full width. The line under it starts with the project, a chip that opens
 `/projects/<repo>` (the word "App feedback" when it names none), then the age in the verb of its kind (open, raised, received; the absolute time on hover), a Stale lozenge, and the
@@ -372,7 +370,7 @@ grouped Open, Answered, Kept for the next sitting, newest first; the tab counts 
 written, the page and component path, the viewport, the answer with the lead's note, the Issue, "Reopens #n" and the
 crops (`GET /v1/marks/<n>/crops/before|after`; "Crop pending" while there is none, the reason once it failed, the after
 crop for an applied mark alone). Unsent marks and `[probe]` marks are never shown. It is read-only: the lead answers.
-Needs you shows "N marks are kept for the next sitting" after its list (below "Taken by default" where defaults were taken), linking to the tab: not a kind, not in
+Yours shows "N marks are kept for the next sitting" at its foot, linking to the tab: not a kind, not in
 his count, no button. The words and counts are `src/lib/marks.ts`.
 
 ## The Issue page

@@ -153,7 +153,7 @@ function parseNeeds(text) {
   // What he set himself: which project, what and since when; never its title or reason. A server setting with an end
   // names no project and no start, so the popover leaves it to the Console.
   const setByYou = asArray(d.setByYou)
-    .filter((s) => s && typeof s === 'object' && s.kind !== 'setting')
+    .filter((s) => s && typeof s === 'object' && (s.kind === 'switch' || s.kind === 'pause'))
     .map((s) => ({
       kind: s.kind === 'pause' ? 'pause' : 'switch',
       repo: typeof s.repo === 'string' ? clip(s.repo, 40) : null,
@@ -549,6 +549,7 @@ function consoleLink(base, kind, item) {
   if (kind === 'project') return `${b}/projects/${encodeURIComponent(String(item ?? ''))}`
   if (kind === 'issue') return Number.isInteger(item) ? `${b}/issues/${item}` : `${b}/flow`
   if (kind === 'chain') return `${b}/chain`
+  if (kind === 'yours') return `${b}/yours`
   if (kind === 'health') return HEALTH_PATH ? `${b}${HEALTH_PATH}` : null
   const id = item?.id
   return `${b}/needs-you${id != null && id !== '' ? `?item=${encodeURIComponent(String(id))}` : ''}`
@@ -659,7 +660,11 @@ function needsDetailRows(needs, base, now, n) {
       note: s.kind === 'pause' ? 'paused' : s.state,
       right: ageText(now - Date.parse(s.since)),
       tone: 'dim',
-      link: s.kind === 'pause' ? consoleLink(base, 'issue', Number(s.issue?.replace('issue_', ''))) : link,
+      // a switch and its lift command stand at the foot of Yours
+      link:
+        s.kind === 'pause'
+          ? consoleLink(base, 'issue', Number(s.issue?.replace('issue_', '')))
+          : consoleLink(base, 'yours', null),
     })),
     link,
     SET_ROWS,

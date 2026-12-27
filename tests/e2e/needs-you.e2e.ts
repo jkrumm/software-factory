@@ -473,8 +473,6 @@ test('the page holds only what waits on him: no band, no load line, and a select
   try {
     await page.goto('/needs-you')
     await expect(page.getByTestId('needs-list')).toBeVisible()
-    // the card and, since basalt-ui 3.21, its list's scroll region carry the card's name
-    await expect(page.getByRole('region', { name: /^Set by you/ }).first()).toBeVisible()
     for (const gone of ['Since you were here', /acts per 100/, /Errands per day/]) {
       await expect(page.getByText(gone)).toHaveCount(0)
     }
@@ -537,23 +535,11 @@ test('a deep link opens its item even where a filter hides its kind', async ({ p
   await expect(card(page, 'Which logging library')).toBeVisible()
 })
 
-test('his list comes first, intake after it with its own count, and what he set himself with since when', async ({
-  page,
-  apiUrl,
-}) => {
-  const scope = { project: 'chat', state: 'drain' }
-  await api(apiUrl, '/queue', scope, 'PUT')
-  try {
-    const { counts } = await api<{ counts: { yours: number; intake: number } }>(apiUrl, '/v1/needs')
-    await page.goto('/needs-you')
-    await expect(page.getByRole('tab', { name: `Yours (${counts.yours})` })).toBeVisible()
-    await expect(page.getByText(`Intake ${counts.intake}`, { exact: true })).toBeVisible()
-    const set = page.getByRole('region', { name: /^Set by you/ })
-    await expect(set.getByText('chat is set to drain')).toBeVisible()
-    await expect(set.getByText(/Drain set/)).toBeVisible()
-  } finally {
-    await api(apiUrl, '/queue', { ...scope, state: 'run' }, 'PUT')
-  }
+test('his list comes first, intake after it with its own count', async ({ page, apiUrl }) => {
+  const { counts } = await api<{ counts: { yours: number; intake: number } }>(apiUrl, '/v1/needs')
+  await page.goto('/needs-you')
+  await expect(page.getByRole('tab', { name: `Yours (${counts.yours})` })).toBeVisible()
+  await expect(page.getByText(`Intake ${counts.intake}`, { exact: true })).toBeVisible()
 })
 
 test.describe('nothing waits', () => {

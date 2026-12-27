@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Page, PageHeader } from '@/components/page'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { YoursList } from '@/components/yours/list'
+import { Standing } from '@/components/yours/standing'
 import { MatterView } from '@/components/yours/matter'
 import { useOpenMatter } from '@/components/yours/open'
 import { yoursControls } from '@/lib/filters'
@@ -90,7 +91,7 @@ function Yours() {
         {phone ? (
           // one thing at a time, also where the pane would have room for two
           view === null ? (
-            <div className="min-w-0 @wide:px-2">
+            <div className="flex min-w-0 flex-col gap-4 @wide:px-2">
               <YoursList
                 yours={data}
                 openId={openId}
@@ -98,6 +99,7 @@ function Yours() {
                 phone={phone}
                 now={now}
               />
+              <Standing />
             </div>
           ) : (
             <div className="grid min-w-0 gap-2 @wide:px-2">
@@ -116,13 +118,16 @@ function Yours() {
             resize={{ id: 'yours', initial: 480, min: 360, max: 640 }}
             detail={() => view}
             list={() => (
-              <YoursList
-                yours={data}
-                openId={openId}
-                readAt={error ? yours.dataUpdatedAt : null}
-                phone={phone}
-                now={now}
-              />
+              <div className="flex min-w-0 flex-col gap-4">
+                <YoursList
+                  yours={data}
+                  openId={openId}
+                  readAt={error ? yours.dataUpdatedAt : null}
+                  phone={phone}
+                  now={now}
+                />
+                <Standing />
+              </div>
             )}
           />
         )}

@@ -145,8 +145,13 @@ export type OwnerLoad = z.infer<typeof OwnerLoad>
 /** Something the owner set himself, which the factory keeps to: shown, never counted and never paged. */
 export const SetByYou = z
   .strictObject({
-    /** `switch`: a project's queue switch that is not run; `pause`: an Issue he paused; `setting`: a server setting with an end */
-    kind: z.enum(['switch', 'pause', 'setting']),
+    /**
+     * `switch`: a project's queue switch that is not run; `pause`: an Issue he paused; `setting`: a server setting with an end;
+     * `permission`: a standing word of his, its `title` his words and its `summary` what they cover
+     */
+    kind: z.enum(['switch', 'pause', 'setting', 'permission']),
+    /** of a `permission`: how often it settled a question or answered an ask */
+    used: z.number().int().min(0).optional(),
     /** `switch:<project>` (`switch:` is the whole queue's), the Issue or `setting:<NAME>` */
     id: z.string(),
     /** the project of a switch (null: the whole queue) or the paused Issue's repo */
@@ -254,6 +259,8 @@ export const Matter = z
     steps: z.array(z.string()),
     /** the screen wrote the steps: he is told they were written for him */
     stepsWritten: z.boolean(),
+    /** of a Decision: what an answer "from now on" would cover, in words; absent where none is taken (a work project) */
+    covers: z.string().optional(),
     /** how he sees it is done, in words; null when nobody said */
     doneMeans: z.string().nullable(),
     /** which command can end it by itself */

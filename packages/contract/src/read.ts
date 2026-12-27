@@ -225,8 +225,10 @@ export const ReadAskLine = z
     /** `open` while it waits, `answered`, or `withdrawn` when the Issue stopped waiting for it */
     status: z.enum(['open', 'answered', 'withdrawn']),
     answeredAt: iso.nullable(),
-    /** who settled it: policy, judge, default or owner; null while open */
+    /** who settled it: policy, judge, default, owner or permission (a standing word); null while open */
     settledBy: z.string().nullable(),
+    /** of one settled under a standing word: the day he gave it and his words */
+    under: z.strictObject({ given: z.string(), words: z.string() }).optional(),
   })
   .meta({ id: 'ReadAskLine' })
 export type ReadAskLine = z.infer<typeof ReadAskLine>

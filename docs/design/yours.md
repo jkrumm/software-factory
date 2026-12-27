@@ -18,6 +18,14 @@ and Copy; who looks; what was said before; the reply (a Decision's or gate's ans
 yourself, Not now). A field nobody filled is left out. Hashes, paths, flags and check output stand only in the closed
 "The whole text".
 
+## What he told it to keep to
+
+At the foot of the page one closed line, "What you told it to keep to, 7". Open: his standing words (his words, what they
+cover, since when, how often used, Take back), then what he set himself (switches, pauses, settings) with the command that
+lifts each. Under it the line of the kept marks. Beside a Decision's options the tick "And from now on", off each time,
+with the line that says what it covers; a work project shows none. "Do it yourself" leaves a word by itself and its toast
+takes it back.
+
 ## Over any page
 
 The key `y` opens the same list and matter in a drawer at the right (basalt's `Dock`) over whatever page is open, so an
@@ -50,6 +58,7 @@ matter until the sitting exists (`dk-yours-sitting`). The rail's badge, the bloc
 - 2026-12-27 "Settled without you", live data, two rounds and a measured one: no P1 open on the section. The rubric still
   reads "Stop: no" for ten captures of one state whose positional anchor moved. Carried: on the Overview a held read
   fades the sentences to the proof's ink (P2), and a failed read names no cause (P3).
+- 2026-12-27 standing words, seeded, frames read by the reviewer: no P1; the two P2 (covering line, quoted word) fixed.
 
 - 2026-12-27 compact layout, seeded and live, three rounds: no P1 of this change open. Carried: the solid accent primary
   button, which is the app-wide theme bridge (Issue 1802).
