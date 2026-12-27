@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { IssueRef } from './planning.ts'
 import { SEEN_BY } from './seen-by.ts'
 import { SeenCounts } from './ship-split.ts'
+import { ThreadNumber } from './threads.ts'
 
 /**
  * What shipped in a window, as a list (`GET /v1/shipped`, `readShipped` of `apps/server/src/read/shipped.ts`): the one read of
@@ -26,6 +27,8 @@ export const ShippedQuery = z.object({
   product: z.string().min(1).optional(),
   seenBy: z.enum(SHIPPED_GROUPS).optional(),
   cursor: z.string().min(1).optional(),
+  /** a chat: the shipped changes of its plans and of the Issues it filed that show a picture or an address, newest first */
+  thread: ThreadNumber.optional(),
 })
 export type ShippedQuery = z.infer<typeof ShippedQuery>
 
@@ -40,12 +43,20 @@ export const ShippedLine = z
     project: z.string(),
     /** the plan it came from; null: none */
     plan: z.string().nullable(),
+    /** the same plan as `<project>/<plan>`, the project that holds it, which need not be the one the change is in */
+    planRef: z.string().nullable(),
     /** who can see it; null: not said */
     seenBy: z.enum(SEEN_BY).nullable(),
     /** the address to look at it; null: none was named */
     look: z.string().nullable(),
     /** a picture of it is kept (`GET /v1/issues/:id/picture`) */
     picture: z.boolean(),
+    /** a ship named a picture and it is no longer kept */
+    pictureGone: z.boolean(),
+    /** where it runs, in the ship's words; null: not said */
+    live: z.string().nullable(),
+    /** whether its lead tried it in use; null: not said */
+    tried: z.enum(['live', 'tested']).nullable(),
     at,
   })
   .meta({ id: 'ShippedLine' })

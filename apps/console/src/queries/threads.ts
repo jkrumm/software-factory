@@ -2,7 +2,8 @@ import type { ThreadView } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useCallback, useState } from 'react'
-import { fetchThreadFind, fetchThreadNotes, fetchThreadPage, fetchThreads } from '@/lib/api'
+import { fetchMarks, fetchShipped, fetchThreadFind, fetchThreadNotes, fetchThreadPage, fetchThreads } from '@/lib/api'
+import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
 import { SEARCH_MIN, useRested } from './library.ts'
@@ -112,5 +113,45 @@ export function useThreads() {
       fallback: THREAD_POLL_MS,
       safety: THREAD_POLL_MS,
     }),
+  )
+}
+
+/** A ship reaches no chat stream of its own. */
+const RESULTS_POLL_MS = 30_000
+
+/** The query of `GET /v1/shipped` for one chat, as far back as its tab reaches. */
+const resultsSearch = (thread: number): string =>
+  new URLSearchParams({
+    thread: String(thread),
+    from: new Date(Date.now() - RESULT_DAYS * 86_400_000).toISOString(),
+  }).toString()
+
+/** What a chat's plans and Issues shipped that can be looked at, newest first. */
+export function useResults(thread: number) {
+  return useQuery(
+    liveQuery(
+      queryOptions({
+        queryKey: ['thread-results', thread],
+        queryFn: ({ signal }) => fetchShipped(resultsSearch(thread), signal),
+      }),
+      { class: 'ticker', every: RESULTS_POLL_MS },
+    ),
+  )
+}
+
+/** The marks one message of the talk carries, or those of one project, every 5 seconds while one is unanswered. */
+export function useTalkMarks(of: { message: number } | { repo: string } | null) {
+  return useQuery(
+    liveQuery(
+      queryOptions({
+        queryKey: ['talk-marks', of],
+        queryFn: ({ signal }) => fetchMarks({ ...of, state: 'all' }, signal),
+        enabled: of !== null,
+      }),
+      {
+        class: 'ticker',
+        every: (query) => (stillArriving(query.state.data?.marks ?? []) ? THREAD_POLL_MS : RESULTS_POLL_MS),
+      },
+    ),
   )
 }

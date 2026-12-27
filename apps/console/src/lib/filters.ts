@@ -19,6 +19,9 @@ export const talkControls = defineControls({
     plan: field.string('', { history: 'push' }),
     /** the message to go to, set by a link (a search hit) and dropped once the chat stands there */
     at: field.string(''),
+    // the Result tab: the Issue it shows, and whether that stands over the whole window
+    issue: field.string('', { history: 'push' }),
+    full: field.enum(['no', 'yes'], 'no', { history: 'push' }),
     fold: field.openMulti([], { history: 'push' }),
   },
 })

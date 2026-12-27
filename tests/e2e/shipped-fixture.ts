@@ -29,9 +29,13 @@ const line = (group: ShippedGroup, index: number, now: number, at: number): Ship
   product: PRODUCTS[at % PRODUCTS.length] ?? 'Basalt UI',
   project: 'app',
   plan: at % 2 === 0 ? 'overview' : null,
+  planRef: at % 2 === 0 ? 'factory/overview' : null,
   seenBy: group === 'notSaid' ? null : group,
   look: at % 3 === 0 ? 'https://example.com/look' : null,
   picture: (group === 'others' || group === 'him') && at % 4 !== 1,
+  pictureGone: false,
+  live: null,
+  tried: null,
   at: new Date(now - (at + 1) * 0.4 * HOUR).toISOString(),
 })
 

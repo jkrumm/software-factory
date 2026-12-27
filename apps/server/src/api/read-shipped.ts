@@ -52,6 +52,7 @@ export const shippedRoutes = (deps: ShippedDeps | undefined) =>
             product: query.product,
             seenBy: query.seenBy,
             cursor: query.cursor,
+            thread: query.thread,
             productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
             keptPicture: deps.keptPicture,
           }),
@@ -64,7 +65,7 @@ export const shippedRoutes = (deps: ShippedDeps | undefined) =>
       detail: {
         operationId: 'read.shipped',
         summary:
-          "the changes that shipped from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. 200 lines, then `next` as `cursor`",
+          "the changes that shipped from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. 200 lines, then `next` as `cursor`; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
       },
     },
   )

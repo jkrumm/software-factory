@@ -1,5 +1,5 @@
 import type { ThreadActView } from '@software-factory/contract'
-import { PlayIcon, SquareIcon } from '@phosphor-icons/react'
+import { EyeIcon, PlayIcon, SquareIcon } from '@phosphor-icons/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { notify } from 'basalt-ui'
@@ -15,6 +15,16 @@ import { readHeld } from '@/queries/threads'
  * The cards a chat's turn leaves: a plan that was landed and runs already, and an Issue that was filed. Stop is a hold
  * recorded as his; a card shows the state the record then says, never what was clicked.
  */
+
+/** Opens what a card's work shipped, on the Result tab. */
+function Look({ onLook }: { onLook: () => void }) {
+  return (
+    <Button variant="secondary" size="sm" onClick={onLook}>
+      <EyeIcon />
+      Look at it
+    </Button>
+  )
+}
 
 /** One write of a card: a toast for the answer, and the chat read again for the state. */
 function useHold(thread: number, write: () => Promise<unknown>, words: { done: string; failed: string }) {
@@ -37,12 +47,14 @@ export function PlanCard({
   act,
   planRef,
   later,
+  onLook,
 }: {
   thread: number
   act: ThreadActView
   planRef: string
   /** one line for each later landing of the plan */
   later: readonly string[]
+  onLook: (() => void) | null
 }) {
   const stop = useHold(thread, () => pausePlan(planRef), { done: 'Stopped. No new step starts', failed: 'Not stopped' })
   const goOn = useHold(thread, () => resumePlan(planRef), { done: 'Its steps may start again', failed: 'Not resumed' })
@@ -80,20 +92,21 @@ export function PlanCard({
               </span>
             </div>
           ) : null}
-          {stand === 'running' ? (
-            <div className="relative z-1 flex">
-              <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
-                <SquareIcon />
-                Stop
-              </Button>
-            </div>
-          ) : null}
-          {stand === 'stopped' ? (
-            <div className="relative z-1 flex">
-              <Button variant="secondary" size="sm" disabled={goOn.isPending} onClick={() => goOn.mutate()}>
-                <PlayIcon />
-                Go on
-              </Button>
+          {onLook || stand === 'running' || stand === 'stopped' ? (
+            <div className="relative z-1 flex flex-wrap gap-2">
+              {onLook ? <Look onLook={onLook} /> : null}
+              {stand === 'running' ? (
+                <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
+                  <SquareIcon />
+                  Stop
+                </Button>
+              ) : null}
+              {stand === 'stopped' ? (
+                <Button variant="secondary" size="sm" disabled={goOn.isPending} onClick={() => goOn.mutate()}>
+                  <PlayIcon />
+                  Go on
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -107,7 +120,17 @@ export function PlanCard({
   )
 }
 
-export function IssueCard({ thread, act, number }: { thread: number; act: ThreadActView; number: string }) {
+export function IssueCard({
+  thread,
+  act,
+  number,
+  onLook,
+}: {
+  thread: number
+  act: ThreadActView
+  number: string
+  onLook: (() => void) | null
+}) {
   const stop = useHold(thread, () => pauseIssue(number), { done: `Stopped #${number}`, failed: 'Not stopped' })
   const state = act.state ?? 'closed'
   return (
@@ -128,6 +151,7 @@ export function IssueCard({ thread, act, number }: { thread: number; act: Thread
         <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
           {issueWords(state, act.wait)}
         </span>
+        {onLook ? <Look onLook={onLook} /> : null}
         {act.stops ? (
           <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
             <SquareIcon />

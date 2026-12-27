@@ -10,8 +10,9 @@ One column of the reading width: title in the page bar with the way back to the 
 (`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` is the box that begins a chat
 (For, one or several products) over the chats by product, where no open rail stands beside it (`docs/design/chat-rail.md`).
 
-From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan;
-later rows add their own to `TALK_TABS`); below 1200 the tabs are Talk and Plan. The talk folds away (button, Mod+.).
+From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan,
+and Result once the chat has one; later rows add their own to `TALK_TABS`); below 1200 Talk is a tab beside them. The talk
+folds away (button, Mod+.).
 A search hit in a chat's notes opens a read-only Notes tab, drawn only while the address asks for it (until
 tk-side-notes). A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
 
@@ -44,6 +45,15 @@ A question with answers is a card in the talk (the drawing's `ask` card): the qu
 number and what each means, a ring while it waits, the tapped answer ringed and the others dimmed once it is closed. The
 newest open one, scrolled out of sight, is one line over the box.
 
+**The Result tab.** Question: what did this chat ship that I can look at, and what became of what I marked on it? Answer
+at rest: one result, its title, whether it was tried live, and its picture as wide as the pane; under it his marks, open
+ones with their crop, answered ones folded to words and state. A number stands on the picture at each mark's place where
+the picture is at least 400 px wide, else the marks stand below alone. "Full size" covers talk and rail (Escape goes
+back), "Open the real page" opens the address in a new tab; the page is never framed. Other results stand in one picker,
+by plan. An address without a picture is a card; a picture or crop that is gone says so in one line; no result in 30
+days, no tab. "Look at it" on a plan or Issue card opens it. In the talk a marks message is the same marks, open first,
+six at most.
+
 ## States
 
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a
@@ -68,3 +78,7 @@ Round 1: 1800x1200, 1280x800 and 800x1280 by touch, 390, dark and light, over a 
 
 Who: the owner. Question: what were we talking about, and what do I want to say next. Surface: the talk in one column and the box; nothing beside it (no plan, progress, notes or "For").
 Under an answer: "Make this its own chat", on hover or long press, always under the newest. A new day begins with a thin line and its date.
+
+## Shot rounds
+
+- 2026-12-27 seeded: detect 30 (P0 0, P1 7); reviewer findings (P1 0)

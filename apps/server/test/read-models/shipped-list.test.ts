@@ -170,3 +170,60 @@ test('a bad window or cursor is refused, and the read token gets nothing', async
   expect((await get('shipped?cursor=nonsense')).status).toBe(422)
   expect((await get('shipped', TOKENS.read)).status).toBe(403)
 })
+
+test("a chat's results: its plan's ships and those of Issues it filed that show a picture or an address", async () => {
+  await db.sql`INSERT INTO factory.plans (id, project, plan, blob, commit, synced_at)
+    VALUES ('app/talk', 'app', 'talk', 'b', 'c', ${NOW}), ('app/other', 'app', 'other', 'b', 'c', ${NOW})`
+  const chatOf = async (made: string, plan: string): Promise<number> => {
+    const [row] = await db.sql`INSERT INTO factory.threads (made_id, title, product, products, made_at)
+      VALUES (${made}, ${made}, 'suite', ARRAY['suite'], ${NOW}) RETURNING thread`
+    await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${row.thread}, 'app', ${plan}, ${NOW})`
+    return Number(row.thread)
+  }
+  const mine = await chatOf('mine', 'talk')
+  const theirs = await chatOf('theirs', 'other')
+  const look = 'https://example.com/r'
+  const ofPlan = await closed({
+    repo: 'app',
+    ago: 2 * HOUR,
+    plan: 'app/talk',
+    ships: [{ seenBy: 'others', picture: 'kept.png', live: 'the mini', tried: 'live' }],
+  })
+  const filed = await closed({ repo: 'kit', ago: HOUR, ships: [{ seenBy: 'nobody', look, tried: 'tested' }] })
+  const gone = await closed({ repo: 'kit', ago: 3 * HOUR, ships: [{ seenBy: 'others', picture: 'gone.png' }] })
+  const elsewhere = await closed({ repo: 'app', ago: HOUR, plan: 'app/other', ships: [{ look }] })
+  const nothing = await closed({ repo: 'kit', ago: HOUR, ships: [{ seenBy: 'others' }] })
+  const work = await closed({ repo: 'secret', ago: HOUR, ships: [{ look }] })
+  for (const target of [filed, gone, nothing, work])
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, detail, at)
+      VALUES (${mine}, 'issue.new', ${target}, '{}'::jsonb, ${NOW})`
+
+  // filed by `mark file` in a chat since joined into this one, and one filed again, which only its replacement ships
+  const joined = await chatOf('joined', 'aside')
+  await db.sql`UPDATE factory.threads SET joined_into = ${mine} WHERE thread = ${joined}`
+  const marked = await closed({ repo: 'kit', ago: 4 * HOUR, ships: [{ look }] })
+  const replaced = await closed({ repo: 'kit', ago: 6 * HOUR, ships: [] })
+  const again = await closed({ repo: 'kit', ago: 5 * HOUR, ships: [{ look }] })
+  await db.sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+    VALUES (${again}, ${replaced}, 'supersedes', ${NOW})`
+  for (const [act, target] of [
+    ['mark.file', marked],
+    ['issue.new', replaced],
+  ])
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, detail, at)
+      VALUES (${joined}, ${act}, ${target}, '{}'::jsonb, ${NOW})`
+
+  const model = await shipped({ thread: String(mine) })
+  expect(model.lines.map((line) => line.issue)).toEqual([filed, ofPlan, gone, marked, again])
+  expect(model.next).toBeNull()
+  expect(model.lines[0]).toMatchObject({ look, tried: 'tested', live: null, picture: false, pictureGone: false })
+  expect(model.lines[1]).toMatchObject({
+    plan: 'talk',
+    planRef: 'app/talk',
+    picture: true,
+    live: 'the mini',
+    tried: 'live',
+  })
+  expect(model.lines[2]).toMatchObject({ picture: false, pictureGone: true })
+  expect((await shipped({ thread: String(theirs) })).lines.map((line) => line.issue)).toEqual([elsewhere])
+})

@@ -1,3 +1,4 @@
+import { joinedChats } from '../adapters/postgres/joined-chats.ts'
 import {
   LEFT_PICTURES,
   type LeftDocument,
@@ -61,10 +62,7 @@ async function chatScope(sql: SQL, chat: number): Promise<{ plans: string[]; art
     sql`SELECT project || '/' || plan AS ref FROM factory.thread_plans
       WHERE thread = ${chat} AND until IS NULL ORDER BY id`,
     // a join moves the plans to the target chat and leaves the acts on the joined one
-    sql`WITH RECURSIVE joined (thread) AS (
-        SELECT ${chat}::int
-        UNION SELECT t.thread FROM factory.threads t JOIN joined j ON t.joined_into = j.thread
-      )
+    sql`WITH RECURSIVE ${joinedChats(sql, chat)}
       SELECT DISTINCT target FROM factory.thread_acts
       WHERE thread IN (SELECT thread FROM joined) AND target LIKE 'artifact\\_%'`,
   ])) as [unknown[], unknown[]]
