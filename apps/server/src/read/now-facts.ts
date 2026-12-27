@@ -52,6 +52,18 @@ async function visitedAt(sql: SQL): Promise<Date | null> {
 }
 
 /**
+ * Where the absence the head tells began: `since` where the page passes it, else the last visit mark; none older than
+ * `AWAY_MAX_MS`. Null: no visit is stored, or one is ahead of `now`, or the mark was not read.
+ */
+export async function awayFromOf(sql: SQL, since: Date | undefined, now: Date): Promise<Date | null> {
+  return orLog('away', async () => {
+    const from = since ?? (await visitedAt(sql))
+    if (!from || from > now) return null
+    return new Date(Math.max(from.getTime(), now.getTime() - AWAY_MAX_MS))
+  })
+}
+
+/**
  * What came out and what broke since `since`; `rowOf`: the product of a repo, '' for a work repo's, null for no project.
  * Broken is what the faults read says nobody can use now; repaired, an outage whose Issue closed with it mended.
  */
@@ -60,10 +72,12 @@ async function readAway(
   since: Date,
   rowOf: (repo: string) => string | null,
   broken: Broken,
+  plansDone: number | null,
 ): Promise<AwayFacts> {
   const [closed, incidents] = await Promise.all([shippedSince(sql, since), readIncidents(sql, since)])
   return {
     since,
+    plansDone,
     shipped: closed.filter((issue) => rowOf(issue.repo) !== null).length,
     // broken is about now, however long ago it began
     open:
@@ -93,8 +107,10 @@ export interface NowFactsInput {
   now: Date
   window: NowWindow
   aheadMs: number
-  /** where the absence began that a visit mark ended; absent: the absence still running, from the last mark */
-  since?: Date | undefined
+  /** where the absence began (`awayFromOf`); null: none */
+  from: Date | null
+  /** plans finished in an absence of `NOW_WEEK_AWAY_MS`; null: shorter, or not read */
+  plansDone: number | null
   limit: NowLimit | null
   rowOf: ((repo: string) => string | null) | null
   /** the faults of `read faults`; null: not read */
@@ -104,17 +120,13 @@ export interface NowFactsInput {
 
 export async function readHeadAndDates(
   sources: NowFactSources,
-  { now, aheadMs, since, limit, rowOf, dated, broken }: NowFactsInput,
+  { now, aheadMs, from, plansDone, limit, rowOf, dated, broken }: NowFactsInput,
 ): Promise<Pick<NowModel, 'head' | 'dates'>> {
   const { sql } = sources
   // the host's zone is his (`hostTimeZone` of the capacity domain, which `read/` may not import)
   const zone = sources.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const [away, accounts, github, gates, cure] = await Promise.all([
-    orLog('away', async () => {
-      const from = since ?? (await visitedAt(sql))
-      if (!from || !rowOf || from > now) return null
-      return readAway(sql, new Date(Math.max(from.getTime(), now.getTime() - AWAY_MAX_MS)), rowOf, broken)
-    }),
+    orLog('away', async () => (from && rowOf ? readAway(sql, from, rowOf, broken, plansDone) : null)),
     orLog('accounts', async () => {
       const view = await sources.accounts?.()
       if (view && !view.ok) throw new Error(view.error.detail)

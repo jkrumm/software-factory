@@ -12,6 +12,8 @@ export interface AwayFacts {
   open: readonly (string | null)[] | null
   /** those that began while he was away and are closed again */
   repaired: number
+  /** plans finished meanwhile, of an absence of `NOW_WEEK_AWAY_MS`; null: shorter, or not read */
+  plansDone: number | null
 }
 
 export interface HeadFacts {
@@ -166,11 +168,11 @@ export function headOf(facts: HeadFacts): NowHead {
     (date) => date.needsHim && Date.parse(date.at) > now.getTime() && dayKey(new Date(date.at), zone) === today,
   )
   const limit = limitHead(facts)
+  const done = away.plansDone ? [`${away.plansDone} ${away.plansDone === 1 ? 'plan' : 'plans'} done`] : []
+  const broken = away.open ? [brokenWords({ open: away.open, repaired: away.repaired })] : []
   return {
     kind: 'away',
-    title: away.open
-      ? `${away.shipped} shipped, ${brokenWords({ open: away.open, repaired: away.repaired })}`
-      : `${away.shipped} shipped`,
+    title: [`${away.shipped} shipped`, ...done, ...broken].join(', '),
     line: `since ${sinceWords(away.since, now, zone)}`,
     under: clock ? clockUnder(clock, now) : { words: limit.title, needsHim: false, action: null },
   }

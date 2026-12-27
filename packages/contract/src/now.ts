@@ -126,6 +126,50 @@ export type LimitNowReply = z.infer<typeof LimitNowReply>
 /** An absence this long is a return: the head says what came out while he was away. */
 export const NOW_AWAY_MS = 2 * 3_600_000
 
+/** An absence this long is told by undertaking: the head names the plans done and "The week" stands above the clock. */
+export const NOW_WEEK_AWAY_MS = 3 * 86_400_000
+/** The undertakings "The week" names; the rest is one row. */
+export const NOW_WEEK_ROWS = 12
+
+/** One undertaking of a stretch: a group of plans (an initiative), else a plan. */
+export const NowUndertaking = z.strictObject({
+  /** `<project>/<plan>`, or an initiative's `<project>/<slug>` */
+  id: z.string(),
+  group: z.boolean(),
+  name: z.string(),
+  /** build rows done, of `total`, however long ago they were done */
+  built: count,
+  total: count,
+  /** its Issues that shipped in the stretch */
+  shipped: count,
+  /** when its bar begins: its first Issue filed, else the stretch's start */
+  from: at,
+  /** once over, its last close; null while it runs */
+  overAt: at.nullable(),
+  /** once over, the first line of its closing card: what he has now; else null */
+  closing: z.string().nullable(),
+})
+export type NowUndertaking = z.infer<typeof NowUndertaking>
+
+/** What shipped in a stretch, by undertaking; `shipped` is the rows' sum with `more`, `upkeep` and `work`. */
+export const NowWeek = z.strictObject({
+  /** the absence's start when he was away for `NOW_WEEK_AWAY_MS`, else seven days before `to` */
+  from: at,
+  to: at,
+  shipped: count,
+  /** the plans with a ship in the stretch that are over */
+  plansDone: count,
+  /** at most `NOW_WEEK_ROWS`, by steps built */
+  undertakings: z.array(NowUndertaking).max(NOW_WEEK_ROWS),
+  /** the undertakings past the rows; null with none */
+  more: z.strictObject({ count, shipped: count }).nullable(),
+  /** shipped Issues of no plan */
+  upkeep: count,
+  /** shipped Issues of work repos, unnamed */
+  work: count,
+})
+export type NowWeek = z.infer<typeof NowWeek>
+
 /**
  * The largest words of the page, built in code (`read/now-head.ts`): `away` after an absence of two hours or more, else
  * the limit of the minute, `idle` with nothing to do, `unknown` without a reading.
@@ -214,6 +258,8 @@ export const NowModel = z
         queued: z.number().min(0),
       }),
     ),
+    /** "The week": given for `window=7d` and after an absence of `NOW_WEEK_AWAY_MS`; null: not read */
+    undertakings: NowWeek.nullable().optional(),
     /** by name; every product with a project that is no work repo */
     products: z.array(
       z.strictObject({

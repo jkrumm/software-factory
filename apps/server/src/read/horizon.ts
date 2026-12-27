@@ -22,6 +22,7 @@ import type { QueueReasons } from './flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { readLater } from './plan-later.ts'
 import { readFolderRows, readPlanRows } from './plan-rows.ts'
+import { readRowSources } from './row-sources.ts'
 import { productOfStored, type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
@@ -153,7 +154,7 @@ async function planFiles(sql: SQL) {
 }
 
 /** The projects that are no work repo, the products, the plans in play and every Issue of a plan of one of them. */
-async function plansRead(sql: SQL, options: HorizonOptions) {
+export async function plansRead(sql: SQL, options: HorizonOptions) {
   const loaded = await loadProjects(sql)
   const projects = loaded.map((p) => ({ name: p.name, repo: p.repo, work: p.work }))
   const open = projects.filter((p) => !p.work)
@@ -192,6 +193,8 @@ async function plansRead(sql: SQL, options: HorizonOptions) {
     products,
     issues,
     plans,
+    /** the plans the owner closed, by hand or as over */
+    closed,
     /** the plans that stand with or without an open Issue: folder plans not closed, plan files with a row not yet filed */
     standing: [...plans.map((p) => p.id).filter((id) => !closed.has(id)), ...files.unfiled.filter(visible)],
   }
@@ -484,19 +487,8 @@ export async function readSlate(sql: SQL, found: Reading, slate: SlateOf): Promi
  * building, proving or waiting: `read plan-roadmap` says which, off the live chain this table does not read per plan.
  */
 async function readOverPlans(sql: SQL, now: Date, found: Reading, plans: readonly string[]): Promise<Set<string>> {
-  let served: ReadonlySet<string> = new Set()
-  let resolve: (project: string, key: string) => string | null = () => null
-  const [folderRows] = await Promise.all([
-    readFolderRows(sql),
-    readChain(sql, now, {
-      onPlans: (read) => {
-        served = read.folderRows
-        resolve = read.resolve
-      },
-    }),
-  ])
   const rows = await readPlanRows(sql, {
-    shared: { folderRows, served, resolve },
+    shared: await readRowSources(sql, now),
     plans,
     issues: found.read.issues,
   })

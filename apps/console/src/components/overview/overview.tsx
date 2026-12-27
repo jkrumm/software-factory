@@ -11,6 +11,7 @@ import { PageStamp } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
+import { Week } from '@/components/overview/week'
 import { LookAtBlock } from '@/components/yours/look-at'
 import { Page, PageHeader } from '@/components/page'
 import { ChangePanel } from '@/components/overview/change'
@@ -29,6 +30,7 @@ import {
   useNowReadings,
   usePlansReading,
   useSettledReading,
+  useWeekReading,
   useYoursReading,
 } from '@/queries/now'
 import type { NowWindow } from '@software-factory/contract'
@@ -54,6 +56,7 @@ export function Overview() {
   const settled = useSettledReading()
   const plans = usePlansReading()
   const faults = useFaultReadings()
+  const week = useWeekReading(window)
   const { label } = useConnection()
   const size = useSizeClass()
   const phone = usePhone()
@@ -81,6 +84,7 @@ export function Overview() {
   const meters = <Loads loads={loads} />
   const chart = (
     <>
+      {week.shown ? <Week reading={week.reading} /> : null}
       <Clock reading={now.clock} limits={limits} changes={changes} products={now.products} plans={plans} />
       <ChangePanel />
     </>

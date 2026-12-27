@@ -127,7 +127,7 @@ export type BuildingStands = (typeof BUILDING_STANDS)[number]
 export const BUILDING_WORDS: Record<BuildingStands, string> = { waiting: 'Waiting for you', building: 'Building' }
 
 /** A group's line and its plans stand in one answer; no plan id holds a colon, so this tells its line from a plan's. */
-const GROUP_LINE = 'group:'
+export const GROUP_LINE = 'group:'
 const plansWords = (count: number): string => `${format.number(count)} plans`
 
 /** A group as a plan's line reads it: it is never paused and names no date of its own measurements. */

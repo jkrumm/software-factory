@@ -58,6 +58,15 @@ in place. The work repos are one row, "Other work", so every column adds up to t
 differs from the headline, under the name on a narrow page. With four products or fewer every one has its row and its open
 plans under it. A row opens `/projects/<name>` of its first repo. An hour pointed at in the clock or a row is one focus.
 
+**The week.** After an absence of three days or more the head says shipped, plans done and what is broken, and "The week"
+stands above the clock; it also opens while the clock shows 7 days. Question: what became of the things he set going?
+Answer: one row per undertaking (a group of plans, else a plan), at most twelve by steps built: its name, "36 of 40 steps",
+a bar on the days (solid for what was built; an outline with an open right side past now while it runs, never an end date)
+and, once over, what he has now. The rest is one row, what is in no plan is "Upkeep" and the work repos are one unnamed row,
+so the rows add up to the total over them, which opens the list it counted. A row opens the plan or group beside the page.
+A list, not a chart: a chart's label is dropped where it has no room, and the closing line must stand. A phone reads the same
+list without bars. All figures come from `undertakings` of `GET /v1/now` (`read/now-week.ts`).
+
 **Window and hour.** Day by the hour, 7 days by 3 hours, 30 days by the day (`?window=`), in the page bar because it governs
 Shipped and the clock. A bucket opened on the clock stands in the address (`?at=2026-12-26T09:00Z`) and its three figures
 in the line under the clock; a link to an hour the window does not hold says so. A click on a bar of Shipped opens its changes instead (`/shipped`,
@@ -134,4 +143,4 @@ sentence, Yours and the counts come before the clock; no element ends past the v
 
 ## Shot rounds
 
-- 2026-12-26 seeded: detect 30 (P0 0, P1 7); reviewer findings (P1 0)
+- 2026-12-27 seeded: detect 10 (P0 0, P1 9); reviewer findings (P1 0)
