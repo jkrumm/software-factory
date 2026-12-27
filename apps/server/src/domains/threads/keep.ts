@@ -30,20 +30,20 @@ const MAX_ERROR_RESUMES = 3
 export const MAX_TYPINGS = 3
 const MAX_STARTS = 3
 
-/** The lines below the input box, where Claude Code counts what runs beside a turn. */
-const STATUS_LINE = /bypass permissions|to manage|esc to interrupt|to cycle/
+/** The line below the input box, where Claude Code counts the commands that run beside a turn. */
+const STATUS_LINE = /bypass permissions|esc to interrupt|to cycle/
+/** A helper's own row under that line: a mark, what it does, its time and its tokens. The row of `main` has neither. */
+const HELPER_ROW = /^\s*\S\s+\S.*·\s*↑\s*[\d.]+k? tokens\s*$/
 
-/** What goes on in a terminal once its turn has ended, as its status line counts it: a stop ends neither. */
+/** What goes on in a terminal once its turn has ended, as the foot of its screen shows it: a stop ends neither. */
 export function stillRunning(screen: string): { helpers: number; commands: number } {
-  const status = screen
-    .split('\n')
-    .slice(-6)
-    .filter((line) => STATUS_LINE.test(line))
-  const count = (of: RegExp): number =>
-    status.reduce((sum, line) => sum + [...line.matchAll(of)].reduce((all, hit) => all + Number(hit[1]), 0), 0)
+  const lines = screen.trimEnd().split('\n')
+  const at = lines.findLastIndex((line) => STATUS_LINE.test(line))
+  if (at < 0) return { helpers: 0, commands: 0 }
+  const commands = [...(lines[at]?.matchAll(/(\d+) (?:shells?|monitors?|background tasks?)\b/g) ?? [])]
   return {
-    helpers: count(/(\d+) (?:local |background )?agents?\b/g),
-    commands: count(/(\d+) (?:shells?|monitors?|background tasks?)\b/g),
+    helpers: lines.slice(at + 1).filter((line) => HELPER_ROW.test(line)).length,
+    commands: commands.reduce((all, hit) => all + Number(hit[1]), 0),
   }
 }
 

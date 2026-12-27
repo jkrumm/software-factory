@@ -1312,7 +1312,12 @@ describe('Stop', () => {
 
   test('his next message brings both, and the take says he stopped the first', async () => {
     const { core, runner, thread, n, later, stop, states } = await atWork()
-    core.footer = '  ⏵⏵ bypass permissions on · 1 local agent · 2 shells · esc to interrupt'
+    // as Claude Code draws it: commands counted in the status line, each helper on a row of its own under it
+    core.footer = [
+      '  ⏵⏵ bypass permissions on · 2 shells · esc to interrupt · ↓ to manage',
+      '  ⏺ main',
+      '  ◯ general-purpose  Count the lines of AGENTS.md                    9s · ↑ 20.4k tokens',
+    ].join('\n')
     expect(await stop()).toMatchObject({ running: { helpers: 1, commands: 2 } })
     expect((await read(thread)).agent).toMatchObject({ state: 'helpers' })
     later(60_000)
