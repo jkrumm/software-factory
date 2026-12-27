@@ -24,6 +24,7 @@ import { planStatus } from '../domains/planning/slate.ts'
 import { rightsOf, type RightsRepo } from '../domains/threads/rights.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import { replay } from '../domains/work/machine.ts'
+import { takesStop } from '../domains/work/table.ts'
 import { laterPlansOf } from './plan-later.ts'
 import {
   ASKED_KINDS,
@@ -230,13 +231,20 @@ type Stores = Parameters<Parameters<ThreadsDeps['uow']['run']>[0]>[0]
 /** The product that keeps a chat off, null when the chat is on: its home is listed and every product it touches is open. */
 type OffOf = (chat: Pick<Thread, 'product' | 'products'>) => { product: string } | null
 
+/** An act as a page gives it: whether his Stop would be taken now. */
+export type PageAct = ReadThreadAct & { stops: boolean }
+
+const withStops = (acts: ReadThreadAct[]): PageAct[] =>
+  // the column holds nothing but the wait reasons the machine writes
+  acts.map((act) => ({ ...act, stops: takesStop(act.state ?? '', act.wait as Parameters<typeof takesStop>[1]) }))
+
 /** A chat with a page of its messages, oldest first, each with what it led to. */
 export interface ThreadPage {
   thread: Thread
-  messages: (ThreadMessage & { acts: ReadThreadAct[]; travel: MessageTravel | null })[]
+  messages: (ThreadMessage & { acts: PageAct[]; travel: MessageTravel | null })[]
   ending: ThreadEnding
   /** the acts of the agent's own idea in the time of these messages */
-  own: ReadThreadAct[]
+  own: PageAct[]
   /** the changes of agent in that time: when the one before was ended, why, and on which account it ran */
   renewals: { at: Date; why: string; account: string | null }[]
   more: boolean
@@ -365,14 +373,12 @@ async function pageOf(
   const from = more ? messages[0]?.storedAt : undefined
   const until = before === undefined ? undefined : (await store.get(before))?.storedAt
   const inPage = ({ at }: { at: Date }) => (!from || at >= from) && (!until || at < until)
-  const acts = await withPlanStates(
-    stores,
-    await store.pageActs(thread.thread, {
-      ns: messages.map((m) => m.n),
-      ...(from ? { from } : {}),
-      ...(until ? { until } : {}),
-    }),
-  )
+  const read = await store.pageActs(thread.thread, {
+    ns: messages.map((m) => m.n),
+    ...(from ? { from } : {}),
+    ...(until ? { until } : {}),
+  })
+  const acts = withStops(await withPlanStates(stores, read))
   const session = await store.session(thread.thread)
   const agent = agentNow(session, session ? ((await store.unanswered(thread.thread)).at(-1)?.heldWhy ?? null) : null)
   return {
