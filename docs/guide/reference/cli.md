@@ -87,7 +87,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 
 | Command | What it does |
 |-|-|
-| `factory desk push` | the owner's button "Push what waits to my MacBook": the desk pass now, as on his return, so every pending MacBook command is pushed, oldest first, one dialog at a time |
+| `factory desk push` | the owner's button "Push what waits to my MacBook": the desk pass now, and every pending MacBook command is pushed, oldest first, one dialog at a time |
 
 ## door
 
@@ -108,6 +108,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory errand done <id>` | the owner did it, found it not needed, or answers it with `note` (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's), or relay the owner's answer; a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn |
 | `factory errand join <id> <into>` | two open Errands ask one thing: close this one as superseded and let its Issue, and all that joined it, wait on the other (refused where the other has another command) |
 | `factory errand list` | Errands, newest first |
+| `factory errand push <id>` | the owner's Run: this Errand's stored command as a dialog on his MacBook now; answers shown, not_reached or locked at once, the dialog's answer closes the Errand |
 | `factory errand raise <id>` | the lead needs the owner's hands: a portal step, a device run, a prompt |
 | `factory errand request` | a request for the owner's hands that no Issue raised (`ask-human.sh`): a command, a doneWhen that exits 0 once it is done (or the older check, exit 0 while needed), an expiry, a key that replaces an older request; repo or plan says which product it is about |
 | `factory errand return <id>` | send a handed-back or answered Errand to him again as the same matter, with --tried "&lt;ran and said>" or --say "&lt;words>": its raising or joining lead, its asker (--key), a member, the orchestrator, or he himself (any closed one) |
