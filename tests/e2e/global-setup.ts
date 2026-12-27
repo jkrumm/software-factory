@@ -118,6 +118,8 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   await seedTeam(world.db.sql)
   await seedAgentFilings(world.db.sql)
   env.E2E_CHATS = JSON.stringify(await seedThread(world.db.sql))
+  // the chat suite writes its results' pictures where this world's server keeps them
+  env.E2E_DATA_DIR = dataDir
   // the same environment the lab used, so the restarted server keeps the Console port and the repos
   const serverEnv = { FACTORY_REPO_ROOTS: lab.root, FACTORY_GRACE_MS: '0', ...labEnv }
   let current: ServerProcess = lab.server

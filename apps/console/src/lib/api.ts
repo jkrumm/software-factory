@@ -232,9 +232,16 @@ export const fetchArtifactSearch = (q: string, product: string, signal?: AbortSi
     ArtifactSearch,
     signal,
   )
-/** The owner's marks on running pages, newest first; without a repo, every project's. */
-export const fetchMarks = ({ repo, state }: { repo?: string; state: MarkListState }, signal?: AbortSignal) =>
-  getJson(`/v1/marks?${new URLSearchParams({ state, ...(repo === undefined ? {} : { repo }) })}`, MarkList, signal)
+/** The owner's marks on running pages, newest first; with none of repo, batch or message, every project's. */
+export const fetchMarks = (
+  { state, message, ...of }: { repo?: string; batch?: string; message?: number; state: MarkListState },
+  signal?: AbortSignal,
+) =>
+  getJson(
+    `/v1/marks?${new URLSearchParams({ state, ...of, ...(message === undefined ? {} : { message: String(message) }) })}`,
+    MarkList,
+    signal,
+  )
 /** The factory's pulse (`GET /v1/pulse`): pace, limit and the board's lists. */
 export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal, POLL_HEADERS)
 /**

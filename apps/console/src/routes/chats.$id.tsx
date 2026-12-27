@@ -1,11 +1,12 @@
-import { createFileRoute, linkOptions, useRouterState } from '@tanstack/react-router'
+import type { MarkView } from '@software-factory/contract'
+import { createFileRoute, linkOptions, useRouter, useRouterState } from '@tanstack/react-router'
 import { QuestionIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
-import { navTarget } from 'basalt-ui/router'
+import { batchWrites, navTarget } from 'basalt-ui/router'
 import { Page as BasaltPage, PageBar, Prose, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
@@ -15,6 +16,7 @@ import { WritingBox } from '@/components/talk/box'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
+import { ResultTab } from '@/components/talk/result-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopThread } from '@/lib/api'
 import { talkControls } from '@/lib/filters'
@@ -28,16 +30,16 @@ import {
   plainLine,
   plansInOrder,
   refusalOf,
-  shownTabs,
-  sideTabOf,
   talkItems,
   type TalkTab,
+  type Under,
   underOf,
 } from '@/lib/talk'
+import { issueNumber, marksOfResult, resultView } from '@/lib/result'
 import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
-import { holdFrom, threadKey, useOlder, useThread, useThreadNotes, useThreads } from '@/queries/threads'
+import { holdFrom, threadKey, useOlder, useResults, useThread, useThreadNotes, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 /** One chat: the talk, and beside it what it is about. */
@@ -143,8 +145,42 @@ function Chat({ thread }: { thread: number }) {
   const [tab, setTab] = useControl(talkControls.field.tab)
   const [askedPlan, setAskedPlan] = useControl(talkControls.field.plan)
   const [folds, setFolds] = useControl(talkControls.field.fold)
-  const side = sideTabOf(tab)
   const [at, setAt] = useControl(talkControls.field.at)
+  const [askedIssue, setAskedIssue] = useControl(talkControls.field.issue)
+  const [full, setFull] = useControl(talkControls.field.full)
+  const results = useResults(thread)
+  // the standing chat is the talk alone, whatever the address says of tabs, folds and results
+  const standing = data?.standing === true
+  const view = resultView({
+    standing,
+    lines: results.data?.lines,
+    asked: askedIssue,
+    tab,
+    full: full === 'yes',
+    wide,
+  })
+  const { lines, line: result, shownTab, side, tabs } = view
+  const router = useRouter()
+  // one step of history, so Back returns to the talk as it was
+  const openOn = (issue: string) =>
+    batchWrites(() => {
+      setTab('result')
+      setAskedIssue(issue)
+    })
+  const marked = (marks: readonly MarkView[]) => {
+    const found = lines.find((line) => marksOfResult(marks, thread, line.look).length > 0)
+    return found ? { title: found.title, open: () => openOn(issueNumber(found)) } : null
+  }
+  const look = (under: Under) => {
+    if (under.kind === 'line') return null
+    const found = lines.find((line) =>
+      under.kind === 'issue' ? issueNumber(line) === under.number : line.planRef === under.plan,
+    )
+    if (!found) return null
+    return () => openOn(issueNumber(found))
+  }
+  // Escape goes back to where Full size was pressed; a cold link has nowhere to go back to
+  const closeFull = () => (router.history.canGoBack() ? router.history.back() : setFull('no'))
   const folded = folds.includes(side)
   const toggleFold = () => setFolds(folded ? folds.filter((one) => one !== side) : [...folds, side])
   const pick = (to: number, answer: string) => {
@@ -158,9 +194,7 @@ function Chat({ thread }: { thread: number }) {
   }
   // none fires inside a text field; under the Yours drawer the numbers are its own
   const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
-  // the standing chat is the talk alone, whatever the address says of tabs and folds
-  const standing = data?.standing === true
-  const keys = { enabled: !drawn && (standing || (wide ? !folded : tab === 'talk')) }
+  const keys = { enabled: !drawn && !view.covers && (standing || (wide ? !folded : tab === 'talk')) }
   useHotkey('1', (event) => press(0, event), keys)
   useHotkey('2', (event) => press(1, event), keys)
   useHotkey('3', (event) => press(2, event), keys)
@@ -230,7 +264,7 @@ function Chat({ thread }: { thread: number }) {
     return () => cancelAnimationFrame(frame)
   })
 
-  useHotkey('Mod+.', toggleFold, { enabled: wide && !standing, meta: { name: 'Fold the talk away' } })
+  useHotkey('Mod+.', toggleFold, { enabled: wide && !standing && !view.covers, meta: { name: 'Fold the talk away' } })
 
   // the last read stays held when the chats go off: the list's empty answer is what says so
   if (names?.length === 0) return <NoChat />
@@ -277,7 +311,7 @@ function Chat({ thread }: { thread: number }) {
           <Talk
             standing={data.standing ? thread : null}
             items={items}
-            acted={{ thread, under }}
+            acted={{ thread, under, look, marked }}
             work={work}
             refused={refused}
             onDrop={drop}
@@ -398,15 +432,37 @@ function Chat({ thread }: { thread: number }) {
       />
     </SideScroll>
   )
+  const resultPane = () => (
+    <SideScroll>
+      {result ? (
+        <ResultTab
+          thread={thread}
+          line={result}
+          lines={lines}
+          full={full === 'yes'}
+          onPick={setAskedIssue}
+          onFull={() => setFull('yes')}
+          onClose={closeFull}
+          messageState={(mark) => data.messages.find((m) => m.n === mark.message)?.state}
+        />
+      ) : results.error ? (
+        <p className="text-sm text-muted-foreground">The results could not be read.</p>
+      ) : (
+        <Skeleton height={160} width="100%" />
+      )}
+    </SideScroll>
+  )
+  const pane = (shown: TalkTab) =>
+    shown === 'result' ? resultPane() : shown === 'notes' ? <NotesPane thread={thread} /> : planPane()
   const sidePane = () => (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b px-3 py-1">
         {tabRow(
-          shownTabs(tab).filter((one) => one !== 'talk'),
+          tabs.filter((one) => one !== 'talk'),
           side,
         )}
       </div>
-      {side === 'notes' ? <NotesPane thread={thread} /> : planPane()}
+      {pane(side)}
     </div>
   )
 
@@ -436,8 +492,8 @@ function Chat({ thread }: { thread: number }) {
         </div>
       ) : !wide ? (
         <div className="flex h-full min-h-0 flex-col">
-          <div className="border-b px-3 py-1">{tabRow(shownTabs(tab), tab)}</div>
-          {tab === 'talk' ? talk() : tab === 'notes' ? <NotesPane thread={thread} /> : planPane()}
+          <div className="border-b px-3 py-1">{tabRow(tabs, shownTab)}</div>
+          {shownTab === 'talk' ? talk() : pane(shownTab)}
         </div>
       ) : folded ? (
         sidePane()

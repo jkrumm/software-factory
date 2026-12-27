@@ -56,6 +56,8 @@ export interface MarkFilter {
   state?: MarkState
   /** the answer it has: any of these */
   dispositions?: readonly MarkDisposition[]
+  /** the number of the chat message that carries it */
+  threadMessage?: number
   limit: number
 }
 

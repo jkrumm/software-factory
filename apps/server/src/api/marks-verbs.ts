@@ -90,6 +90,7 @@ export const markVerbRoutes = (marks: MarksVerbs | undefined) =>
             ...(query.repo === undefined ? {} : { repo: query.repo }),
             ...(issueId === undefined ? {} : { issueId }),
             ...(query.batch === undefined ? {} : { batch: query.batch }),
+            ...(query.message === undefined ? {} : { threadMessage: query.message }),
             ...(query.state === undefined ? {} : { state: query.state }),
           }),
           (found) => MarkList.parse({ marks: found.map(markView) }),

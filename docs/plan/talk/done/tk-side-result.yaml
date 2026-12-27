@@ -8,6 +8,8 @@ needs:
   - ov-page-shipped
 after:
   - tg-picture-show
+issue: 12121
+outcome: done
 facts:
   why: |-
     Judging a result is about a quarter of his desk time. Each result has another address, and what he marked last time stands somewhere else. He judges at 1800 pixels; no drawing before gave him that width. A batch of marks is a block of text until each comment stands beside the place it means and beside what became of it.

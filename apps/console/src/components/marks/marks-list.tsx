@@ -1,5 +1,6 @@
 import type { MarkView } from '@software-factory/contract'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { EmptyState, Lozenge, Section } from '@/components/kit'
 import { LINK, Mono } from '@/components/project/parts'
 import {
@@ -17,15 +18,29 @@ import {
 
 const PLATE = 'grid min-h-20 place-items-center rounded-md bg-muted px-3 py-2 text-center text-sm text-muted-foreground'
 
+/** A crop that is not there, in one line: what the chat draws. */
+const BARE = 'text-sm text-muted-foreground'
+
 /** One side of a mark: the element as it was when he marked it, or after the fix. */
-function CropFigure({ crop }: { crop: Crop }) {
+export function CropFigure({ crop, plain }: { crop: Crop; plain?: boolean }) {
+  const [gone, setGone] = useState(false)
   return (
     <figure className="grid min-w-0 flex-1 basis-40 content-start gap-1">
       <figcaption className="text-xs text-muted-foreground">{SIDE_WORDS[crop.side]}</figcaption>
-      {crop.kind === 'image' ? (
-        <img src={crop.src} alt={crop.alt} loading="lazy" className="h-auto max-h-64 max-w-full rounded-md" />
+      {crop.kind === 'image' && gone ? (
+        <p className={plain ? BARE : PLATE}>This crop is gone</p>
+      ) : crop.kind === 'image' ? (
+        <img
+          src={crop.src}
+          alt={crop.alt}
+          loading="lazy"
+          onError={() => setGone(true)}
+          className="h-auto max-h-64 max-w-full rounded-md"
+        />
       ) : (
-        <p className={PLATE}>{crop.kind === 'pending' ? 'Crop pending' : `Crop failed: ${crop.reason}`}</p>
+        <p className={plain ? BARE : PLATE}>
+          {crop.kind === 'pending' ? 'Crop pending' : `Crop failed: ${crop.reason}`}
+        </p>
       )}
     </figure>
   )

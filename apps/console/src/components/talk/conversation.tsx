@@ -1,4 +1,4 @@
-import type { ThreadActView, ThreadView } from '@software-factory/contract'
+import type { MarkView, ThreadActView, ThreadView } from '@software-factory/contract'
 import { ArrowClockwiseIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
@@ -10,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/u
 import { OwnChat } from '@/components/talk/own-chat'
 import { format } from '@/lib/format'
 import { AskCard, type Asking } from '@/components/talk/ask-card'
+import { MarksMessage } from '@/components/talk/marks-message'
 import { IssueCard, PlanCard } from '@/components/talk/plan-card'
 import { TraceLine } from '@/components/talk/trace-line'
 import { actKey, actLine, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
@@ -83,6 +84,10 @@ function Folded({ message }: { message: ChatMessage }) {
 /** What the acts of a turn are drawn as, and the chat whose cards write. */
 interface Acted {
   thread: number
+  /** opens the result of a card's plan or Issue; null: it has none */
+  look: (under: Under) => (() => void) | null
+  /** the result a batch of marks is on */
+  marked: (marks: readonly MarkView[]) => { title: string; open: () => void } | null
   under: ReadonlyMap<string, Under | null>
 }
 
@@ -93,8 +98,12 @@ function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: A
     const under = acted.under.get(key)
     if (!under || (under.kind === 'line') === cards) return null
     if (under.kind === 'line') return <Act key={key} act={act} />
-    if (under.kind === 'issue') return <IssueCard key={key} thread={acted.thread} act={act} number={under.number} />
-    return <PlanCard key={key} thread={acted.thread} act={act} planRef={under.plan} later={under.later} />
+    const onLook = acted.look(under)
+    if (under.kind === 'issue')
+      return <IssueCard key={key} thread={acted.thread} act={act} number={under.number} onLook={onLook} />
+    return (
+      <PlanCard key={key} thread={acted.thread} act={act} planRef={under.plan} later={under.later} onLook={onLook} />
+    )
   })
 }
 
@@ -142,7 +151,14 @@ function Turn({
             {message.kind === 'question' ? 'Question' : 'News'}
           </Badge>
         ) : null}
-        {message.options ? null : folded ? (
+        {message.options ? null : message.kind === 'marks' ? (
+          <MarksMessage
+            message={message.n}
+            state={message.state}
+            subject={acted.marked}
+            fallback={<Folded message={message} />}
+          />
+        ) : folded ? (
           <Folded message={message} />
         ) : (
           <div className="flex min-w-0 flex-col gap-2">

@@ -1,6 +1,7 @@
 import type { Page, Route } from '@playwright/test'
 import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
+import { seedResults } from './seed-results.ts'
 import { addMessage, makeChat, type SeededChat } from './seed-thread.ts'
 import { atWork, hearChat, helper, reads, says } from './talk-work.ts'
 
@@ -1028,4 +1029,71 @@ test('a line of the factory has Undo while its offer stands, and says what becam
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(note).toContainText('Taken back at')
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+})
+
+test.describe('the results of a chat', () => {
+  const seed = (first: number) => withSql((sql) => seedResults(sql, process.env.E2E_DATA_DIR ?? '', first))
+
+  test.use({ viewport: { width: 1800, height: 1200 } })
+
+  test('a result stands beside the talk, fills the window on one click and Escape goes back', async ({ page }) => {
+    const { thread } = await seed(8101)
+    await page.goto(`/chats/${thread}`)
+    await page.getByRole('button', { name: 'Look at it' }).first().click()
+    await expect(page).toHaveURL(/tab=result/)
+    const result = page.getByTestId('talk-result')
+    await expect(result).toContainText('Mail: the desk, newest mail open')
+    await expect(page.getByTestId('result-tried')).toHaveText('Live on the mini, tried live')
+    await expect(result.getByRole('link', { name: 'Open the real page' })).toHaveAttribute('target', '_blank')
+    await expect(page.getByTestId('result-pin')).toHaveCount(3)
+
+    await result.getByRole('button', { name: 'Full size' }).click()
+    const full = page.getByTestId('result-full').getByTestId('result-picture')
+    await expect.poll(async () => (await full.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(1780)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('result-full')).toHaveCount(0)
+    await expect(page).toHaveURL(/tab=result/)
+
+    await page.goto(`/chats/${thread}?tab=result&issue=8103`)
+    await expect(page.getByTestId('result-address')).toContainText('https://app.example.test/export')
+    await page.goto(`/chats/${thread}?tab=result&issue=8102`)
+    await expect(page.getByTestId('result-tried')).toHaveText('Tested, not tried live')
+  })
+
+  test('a batch of marks reads in the talk and at its result, and an answer arrives by itself', async ({ page }) => {
+    const { thread, marks } = await seed(8111)
+    await page.goto(`/chats/${thread}?tab=result`)
+    const talk = page.getByTestId('talk-message').filter({ has: page.getByTestId('talk-mark') })
+    const tab = page.getByTestId('talk-result')
+    await expect(talk.getByTestId('talk-mark')).toHaveCount(3)
+    // open ones first
+    await expect(talk.getByTestId('talk-mark').last()).toContainText('not marked as read')
+    await expect(talk.getByTestId('talk-mark').last().getByTestId('mark-note')).toContainText('Two seconds')
+    await expect(talk.getByTestId('talk-mark').last().getByRole('img')).toHaveCount(2)
+    await expect(talk).toContainText('Crop failed: the page did not load')
+    await expect(talk).toContainText('Being fixed as Issue 8113')
+    await expect(tab.getByTestId('talk-mark')).toHaveCount(3)
+
+    await withSql(
+      async (sql) => sql`
+        UPDATE factory.marks SET disposition = 'applied', note = 'The newest mail opens whole.', answered_at = now(),
+          rev = nextval('factory.marks_rev')
+        WHERE n = ${marks.open}`,
+    )
+    await expect(talk).toContainText('The newest mail opens whole.', { timeout: 15_000 })
+    await expect(tab.locator(`[data-mark="mark_${marks.open}"]`)).toContainText('Answered', { timeout: 15_000 })
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+    test('the marks stand below the picture, never over it', async ({ page }) => {
+      const { thread } = await seed(8121)
+      await page.goto(`/chats/${thread}?tab=result`)
+      const picture = page.getByTestId('result-picture')
+      await expect(picture).toBeVisible()
+      await expect(page.getByTestId('talk-result').getByTestId('talk-mark')).toHaveCount(3)
+      await expect(page.getByTestId('result-pin')).toHaveCount(0)
+    })
+  })
 })

@@ -1,3 +1,5 @@
+import { joinedChats } from '../adapters/postgres/joined-chats.ts'
+import { FILING_ACTS } from '../kernel/filing-acts.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
@@ -29,6 +31,8 @@ export interface ShippedOptions {
   product?: string | undefined
   seenBy?: ShippedGroup | undefined
   cursor?: string | undefined
+  /** a chat: its results alone, newest first, in one page */
+  thread?: number | undefined
   productsFile: string
   /** absent, no line has a picture */
   keptPicture?: KeptPicture | undefined
@@ -66,42 +70,87 @@ export function cursorAt(text: string): Pick<Change, 'group' | 'at' | 'id'> | nu
 }
 
 const Named = z.object({ id: z.string(), title: z.string().nullable(), plan: z.string().nullable() })
-const Shown = z.object({ issue_id: z.string(), look: z.string().nullable(), picture: z.string().nullable() })
+const Shown = z.object({
+  issue_id: z.string(),
+  look: z.string().nullable(),
+  picture: z.string().nullable(),
+  live: z.string().nullable(),
+  tried: z.enum(['live', 'tested']).nullable().catch(null),
+})
+type Shown = z.infer<typeof Shown>
+const OfChat = z.object({ issue_id: z.string() })
 const Dropped = z.object({ repo: z.string() })
 /** A bound past every stored instant, for a window with no end. */
 const NO_END = new Date('9999-01-01T00:00:00Z')
 
-/** The words of one page's Issues, and what their newest ship that says so shows. */
-async function linesOf(sql: SQL, page: readonly Change[], kept: KeptPicture | undefined): Promise<ShippedLine[]> {
+/** What the ships of these Issues show: each part from the newest ship that says it. */
+async function shownOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, Shown>> {
+  if (ids.length === 0) return new Map()
+  const rows: unknown[] = await sql`SELECT issue_id,
+      (array_agg(payload->>'look' ORDER BY version DESC) FILTER (WHERE payload->>'look' <> ''))[1] AS look,
+      (array_agg(payload->>'picture' ORDER BY version DESC) FILTER (WHERE payload->>'picture' <> ''))[1] AS picture,
+      (array_agg(payload->>'live' ORDER BY version DESC) FILTER (WHERE payload->>'live' <> ''))[1] AS live,
+      (array_agg(payload->>'tried' ORDER BY version DESC) FILTER (WHERE payload->>'tried' <> ''))[1] AS tried
+    FROM factory.issue_events
+    WHERE kind = 'shipped' AND result = 'applied' AND issue_id IN ${sql(ids)}
+    GROUP BY issue_id`
+  return new Map(rows.map((raw) => Shown.parse(raw)).map((row) => [row.issue_id, row]))
+}
+
+/**
+ * The Issues of the plans a chat holds, and those filed by its agent or by the agent of a chat joined into it. One filed
+ * again stands for itself by its replacement, which no act of the chat names.
+ */
+async function chatIssues(sql: SQL, thread: number): Promise<Set<string>> {
+  const rows: unknown[] = await sql`
+    WITH RECURSIVE ${joinedChats(sql, thread)},
+    filed (issue_id) AS (
+      SELECT a.target FROM factory.thread_acts a JOIN joined j ON a.thread = j.thread
+      WHERE a.act IN ${sql([...FILING_ACTS])}
+      UNION SELECT e.issue_id FROM factory.planning_edges e JOIN filed f ON e.after_issue = f.issue_id
+      WHERE e.kind = 'supersedes'
+    )
+    SELECT issue_plan.issue_id FROM ${issuePlanRows(sql)}
+    JOIN factory.thread_plans p ON p.project || '/' || p.plan = issue_plan.plan
+    WHERE p.thread = ${thread} AND p.until IS NULL
+    UNION
+    SELECT issue_id FROM filed`
+  return new Set(rows.map((raw) => OfChat.parse(raw).issue_id))
+}
+
+/** The words of one page's Issues, and what their ships show. */
+async function linesOf(
+  sql: SQL,
+  page: readonly Change[],
+  showOf: ReadonlyMap<string, Shown>,
+  kept: KeptPicture | undefined,
+): Promise<ShippedLine[]> {
   if (page.length === 0) return []
   const ids = page.map((change) => change.id)
-  const [named, shown] = await Promise.all([
-    // the plan by the one rule of an Issue's plan, as `<project>/<plan>`
-    sql`SELECT i.id, i.title, issue_plan.plan FROM ${issuePlanRows(sql)}
-      JOIN factory.issues i ON i.id = issue_plan.issue_id
-      WHERE issue_plan.issue_id IN ${sql(ids)}`,
-    sql`SELECT issue_id,
-        (array_agg(payload->>'look' ORDER BY version DESC) FILTER (WHERE payload->>'look' <> ''))[1] AS look,
-        (array_agg(payload->>'picture' ORDER BY version DESC) FILTER (WHERE payload->>'picture' <> ''))[1] AS picture
-      FROM factory.issue_events
-      WHERE kind = 'shipped' AND result = 'applied' AND issue_id IN ${sql(ids)}
-      GROUP BY issue_id`,
-  ])
-  const nameOf = new Map((named as unknown[]).map((raw) => Named.parse(raw)).map((row) => [row.id, row]))
-  const showOf = new Map((shown as unknown[]).map((raw) => Shown.parse(raw)).map((row) => [row.issue_id, row]))
+  // the plan by the one rule of an Issue's plan, as `<project>/<plan>`
+  const named: unknown[] = await sql`SELECT i.id, i.title, issue_plan.plan FROM ${issuePlanRows(sql)}
+    JOIN factory.issues i ON i.id = issue_plan.issue_id
+    WHERE issue_plan.issue_id IN ${sql(ids)}`
+  const nameOf = new Map(named.map((raw) => Named.parse(raw)).map((row) => [row.id, row]))
   return Promise.all(
     page.map(async (change): Promise<ShippedLine> => {
       const name = nameOf.get(change.id)
-      const picture = showOf.get(change.id)?.picture
+      const shown = showOf.get(change.id)
+      const picture = shown?.picture
+      const have = picture && kept ? await kept(picture) : false
       return {
         issue: change.id,
         title: plain(name?.title ?? change.id, 120),
         product: change.product,
         project: change.project,
         plan: name?.plan?.slice(name.plan.indexOf('/') + 1) ?? null,
+        planRef: name?.plan ?? null,
         seenBy: change.group === 'notSaid' ? null : change.group,
-        look: showOf.get(change.id)?.look ?? null,
-        picture: picture && kept ? await kept(picture) : false,
+        look: shown?.look ?? null,
+        picture: have,
+        pictureGone: Boolean(picture) && !have,
+        live: shown?.live == null ? null : plain(shown.live, 200),
+        tried: shown?.tried ?? null,
         at: new Date(change.at).toISOString(),
       }
     }),
@@ -112,11 +161,12 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
   const { now, from, to, product } = options
   const until = to?.getTime() ?? Infinity
   const rows = await readProductRows(sql, options.productsFile)
+  const ofChat = options.thread === undefined ? null : await chatIssues(sql, options.thread)
   const products = new Set<string>()
   const mine: Omit<Change, 'group'>[] = []
   let otherWork = 0
   for (const issue of await shippedSince(sql, from)) {
-    if (issue.at.getTime() >= until) continue
+    if (issue.at.getTime() >= until || (ofChat && !ofChat.has(issue.id))) continue
     const row = rows.rowOf(issue.repo)
     const project = rows.projectName(issue.repo)
     // an Issue of no project is left out, as the now read leaves it
@@ -131,21 +181,28 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     mine.push({ id: issue.id, at: issue.at.getTime(), product: row, project })
   }
 
-  const seen = await seenOf(
-    sql,
-    mine.map((change) => change.id),
-  )
-  const changes: Change[] = mine.map((change) => ({ ...change, group: seen.get(change.id)?.word ?? 'notSaid' }))
+  const ids = mine.map((change) => change.id)
+  const seen = await seenOf(sql, ids)
+  // a chat's results are what there is something to look at, so what every list line says is read first
+  const chatShown = ofChat ? await shownOf(sql, ids) : null
+  const changes: Change[] = mine
+    .filter((change) => {
+      const shown = chatShown?.get(change.id)
+      return chatShown === null || Boolean(shown?.look || shown?.picture)
+    })
+    .map((change) => ({ ...change, group: seen.get(change.id)?.word ?? 'notSaid' }))
   const counts = emptySeen()
   for (const change of changes) counts[change.group]++
 
   const after = options.cursor === undefined ? null : cursorAt(options.cursor)
-  const listed = changes
-    .filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody'))
-    .filter((change) => after === null || before(change, after) > 0)
-    .sort(before)
+  const listed = ofChat
+    ? changes.toSorted((a, b) => b.at - a.at || a.id.localeCompare(b.id))
+    : changes
+        .filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody'))
+        .filter((change) => after === null || before(change, after) > 0)
+        .sort(before)
   const page = listed.slice(0, SHIPPED_PAGE)
-  const last = page.at(-1)
+  const last = ofChat ? undefined : page.at(-1)
 
   const dropped: unknown[] = await sql`
     SELECT repo FROM factory.issues
@@ -163,7 +220,16 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     otherWork,
     dropped: droppedRows.length,
     products: [...products].sort((a, b) => a.localeCompare(b, 'en')),
-    lines: await linesOf(sql, page, options.keptPicture),
+    lines: await linesOf(
+      sql,
+      page,
+      chatShown ??
+        (await shownOf(
+          sql,
+          page.map((change) => change.id),
+        )),
+      options.keptPicture,
+    ),
     next: last && listed.length > page.length ? cursorOf(last) : null,
   }
 }

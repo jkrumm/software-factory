@@ -8,6 +8,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SQL } from 'bun'
+import { seedResults } from './seed-results.ts'
 import { seedPlanShots } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
 import { NowQuery, PlanRoadmapModel } from '@software-factory/contract'
@@ -42,13 +43,14 @@ const shotFaults = () => {
 }
 const teardown = await globalSetup({ workers: 1 } as FullConfig)
 try {
-  // `{plan}`, `{none}` and `{many}` in a route are chats seeded here: a plan, no plan, 56 plans
+  // `{plan}`, `{none}` and `{many}` in a route are chats seeded here: a plan, no plan, 56 plans, `{results}` one with shipped results and marks
   const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
-  const chats = await seedPlanShots(sql)
+  const plans = await seedPlanShots(sql)
+  const chats = { ...plans, results: (await seedResults(sql, process.env.E2E_DATA_DIR ?? '')).thread }
   await sql.end()
   const routes = process.argv
     .slice(2)
-    .map((route) => route.replace(/\{(plan|none|many)\}/g, (_, key: keyof typeof chats) => String(chats[key])))
+    .map((route) => route.replace(/\{(plan|none|many|results)\}/g, (_, key: keyof typeof chats) => String(chats[key])))
   const base = process.env.E2E_CONSOLE_URL
   if (!base) throw new Error('the seeded world names no E2E_CONSOLE_URL')
   await rm(join(APP, OUT), { recursive: true, force: true })
@@ -62,7 +64,9 @@ try {
       const flow = routes.some((route) => route.startsWith('/flow')) ? flowAnswer(url.pathname, { jam: true }) : null
       if (flow) return Response.json(flow)
       if (url.pathname === '/v1/way') return Response.json(wayFixture(url.searchParams))
-      if (url.pathname === '/v1/shipped') return Response.json(shippedFixture(url.searchParams))
+      // a chat's results are the seeded world's own
+      if (url.pathname === '/v1/shipped' && !url.searchParams.has('thread'))
+        return Response.json(shippedFixture(url.searchParams))
       // the seeded world stores no minutes: an Issue's way is the three-ring case
       const spans = /^\/v1\/issues\/(\d+)\/spans$/.exec(url.pathname)
       if (spans) return Response.json(WAY.three(`issue_${spans[1]}`))

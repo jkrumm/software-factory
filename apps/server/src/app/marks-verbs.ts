@@ -60,7 +60,13 @@ export function marksVerbs({ uow, clock, hears, fromChat }: MarksVerbsDeps) {
   }
 
   return {
-    list(input: { repo?: string; issueId?: IssueId; batch?: string; state?: MarkListState }): Answered<MarkRecord[]> {
+    list(input: {
+      repo?: string
+      issueId?: IssueId
+      batch?: string
+      threadMessage?: number
+      state?: MarkListState
+    }): Answered<MarkRecord[]> {
       const { state = 'open', ...scope } = input
       return uow.run(async ({ marks }) => ok(await marks.list({ ...scope, ...filterOf[state], limit: LIST_LIMIT })))
     },

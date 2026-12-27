@@ -69,9 +69,13 @@ function cropOf(mark: MarkView, side: CropSide): Crop {
   }
 }
 
-/** The crops to draw, before then after. A picture of after the fix is taken for an applied mark alone. */
+/** A picture of after the fix is taken for an applied mark of an Issue alone: an answer in a chat ships nothing. */
+export const hasAfter = (mark: Pick<MarkView, 'disposition' | 'issue' | 'crops'>): boolean =>
+  mark.disposition === 'applied' && (mark.issue !== null || mark.crops.after !== null)
+
+/** The crops to draw, before then after. */
 export const cropsOf = (mark: MarkView): Crop[] =>
-  mark.disposition === 'applied' ? [cropOf(mark, 'before'), cropOf(mark, 'after')] : [cropOf(mark, 'before')]
+  hasAfter(mark) ? [cropOf(mark, 'before'), cropOf(mark, 'after')] : [cropOf(mark, 'before')]
 
 export interface KeptLine {
   text: string

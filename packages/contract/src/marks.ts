@@ -161,6 +161,8 @@ export const MarkListQuery = z.object({
   repo: z.string().min(1).optional(),
   issue: z.string().meta(ISSUE_ID_META).optional(),
   batch: z.string().min(1).optional(),
+  /** the number of a chat message: the marks it carries, a passed or split copy as well as the one first sent */
+  message: z.coerce.number().int().positive().optional(),
   /** absent: open */
   state: z.enum(MARK_LIST_STATES).optional(),
 })

@@ -417,10 +417,10 @@ export function agentWords(input: {
 // -- what stands beside the talk ------------------------------------------------------------------------------------------
 
 /** The tabs of a chat, in the order drawn; the first is the talk itself, which stands beside the others on a wide screen. */
-export const TALK_TABS = ['talk', 'plan', 'notes'] as const
+export const TALK_TABS = ['talk', 'plan', 'result', 'notes'] as const
 export type TalkTab = (typeof TALK_TABS)[number]
 export type SideTab = Exclude<TalkTab, 'talk'>
-export const TAB_WORDS: Record<TalkTab, string> = { talk: 'Talk', plan: 'Plan', notes: 'Notes' }
+export const TAB_WORDS: Record<TalkTab, string> = { talk: 'Talk', plan: 'Plan', result: 'Result', notes: 'Notes' }
 
 /** The tabs a row draws: Notes only while the address asks for it (a search hit opens them). */
 export const shownTabs = (tab: TalkTab): TalkTab[] => TALK_TABS.filter((one) => one !== 'notes' || tab === 'notes')

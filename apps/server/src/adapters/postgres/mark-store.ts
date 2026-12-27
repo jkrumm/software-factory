@@ -380,9 +380,10 @@ export function postgresMarkStore(tx: SQL): MarkStore {
       const issue = filter.issueId === undefined ? tx`` : tx`AND issue_id = ${filter.issueId}`
       const batch = filter.batch === undefined ? tx`` : tx`AND batch = ${filter.batch}`
       const state = filter.state === undefined ? tx`` : tx`AND ${stateIs(filter.state)}`
+      const message = filter.threadMessage === undefined ? tx`` : tx`AND thread_message = ${filter.threadMessage}`
       const disposed = filter.dispositions === undefined ? tx`` : tx`AND disposition IN ${tx([...filter.dispositions])}`
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.marks WHERE true ${repo} ${issue} ${batch} ${state} ${disposed}
+        SELECT * FROM factory.marks WHERE true ${repo} ${issue} ${batch} ${state} ${disposed} ${message}
         ORDER BY n DESC LIMIT ${filter.limit}`
       return rows.map(markOf)
     },
