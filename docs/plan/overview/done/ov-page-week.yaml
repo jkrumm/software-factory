@@ -5,6 +5,8 @@ needs:
   - ov-page-morning
   - tg-group
   - ov-bui-charts
+issue: 12024
+outcome: done
 facts:
   why: |-
     One undertaking of 25 December was 79 plans in 28 repos and showed as 16 equal lines. After a week a list of 2,600 ships tells him nothing.
