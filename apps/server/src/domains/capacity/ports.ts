@@ -110,6 +110,8 @@ export interface CapacityStore {
   addCure(cure: { issue: IssueId; kind: string; project: string | null; by: string; at: Date }): Promise<boolean>
   /** ends the Issue's open entry; says which entry it ended, null: none was open */
   endNext(issue: IssueId, how: NextEnd, at: Date): Promise<NextEntry | null>
+  /** opens again, and returns, each entry the start of an attempt ended that has since ended in `moved_up` */
+  reopenMovedUp(): Promise<NextEntry[]>
 
   slots(): Promise<SlotRow[]>
   /** replaces the slots with `rows` and keeps the ledger of holds: a holder no longer in them is closed at `at`, at the latest at its lease's end */

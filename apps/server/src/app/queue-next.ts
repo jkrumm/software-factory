@@ -47,6 +47,11 @@ export async function endNext(
   return ended
 }
 
+/** A lead that was moved up a seat gives its Issue the place back, until the next attempt starts. */
+export async function reopenMovedUp(stores: Pick<PlanningStores, 'capacity' | 'changes'>): Promise<void> {
+  for (const entry of await stores.capacity.reopenMovedUp()) await stores.changes.reopen(nextChangeKey(entry))
+}
+
 /** Ends every entry whose Issue closed, started or is held by a pause, and takes it out of `facts.next`. */
 export async function sweepNext(
   stores: Pick<PlanningStores, 'capacity' | 'changes'>,

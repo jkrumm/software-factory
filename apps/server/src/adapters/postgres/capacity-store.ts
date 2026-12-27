@@ -1076,6 +1076,20 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       return raw === undefined ? null : nextOf(raw)
     },
 
+    async reopenMovedUp() {
+      // the latest `admitted` is the attempt's start: an entry that ended before it was spent on an earlier one
+      const rows: unknown[] = await tx`
+        UPDATE factory.queue_next q SET ended_at = NULL, ended_how = NULL
+        FROM factory.issues i
+        WHERE i.id = q.issue_id AND q.ended_how = 'started' AND i.state = 'queued'
+          AND EXISTS (SELECT 1 FROM factory.issue_events m WHERE m.issue_id = i.id AND m.kind = 'moved_up'
+            AND m.result = 'applied' AND (m.payload->>'attempt')::int = i.attempt)
+          AND q.ended_at >= (SELECT max(a.at) FROM factory.issue_events a
+            WHERE a.issue_id = i.id AND a.kind = 'admitted' AND a.result = 'applied')
+        RETURNING q.issue_id, q.at, q.by, q.why, q.auto`
+      return rows.map(nextOf)
+    },
+
     async slotAim() {
       const [raw] =
         await tx`SELECT target, quiet_since, calm_since, depressed_from, lowered_at, blip_from, blip_back FROM factory.slot_aim WHERE id = 1`

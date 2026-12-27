@@ -40,6 +40,8 @@ export interface ChangeStore {
   end(key: string, at: Date, verdict: ChangeWord | null): Promise<void>
   /** ends every standing order of this source, bar one whose words start with `keep`: a new one replaces it */
   endSource(source: string, at: Date, keep?: string): Promise<void>
+  /** the order of this key counts again */
+  reopen(key: string): Promise<void>
 }
 
 /**

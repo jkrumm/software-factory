@@ -97,6 +97,50 @@ describe('queue next', () => {
     expect(value(await queueNext(world.deps).list())).toHaveLength(1)
   })
 
+  const seat = { tier: 'haiku', effort: 'high', role: 'light', rule: 'kind:docs' }
+
+  /** the moved-up attempt's finalize: until it is done the Issue cannot start again */
+  const finalized = () => world.db.sql`UPDATE factory.issue_effects SET done_at = now() WHERE kind = 'finalize'`
+
+  test('a lead moved up a seat gives the place back, until the next start', async () => {
+    // filed first, so without its place the Issue would start after this one
+    await sized('small')
+    const issue = (await sized('small')) as IssueId
+    const next = queueNext(world.deps)
+    value(await next.add({ issue, why: 'the owner waits', by: 'owner' }))
+    expect(await admitted()).toEqual([issue])
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1', seat })
+    world.clock.set(new Date(world.clock.now().getTime() + HOUR))
+    expect(await world.send(issue, 'moved_up', 'moved_up', { attempt: 1, why: 'stalled twice' })).toBe('queued')
+
+    // the second start: the place is free again, and it goes to this Issue before the older-filed rest
+    await finalized()
+    expect((await orderOf())[0]).toBe(issue)
+    expect(value(await next.list())).toEqual([])
+    await world.send(issue, 'lead_started_2', 'lead_started', { attempt: 2, terminal: 't2' })
+    await orderOf()
+    expect(value(await next.list())).toEqual([])
+    const rows: unknown[] = await world.db.sql`SELECT ended_how FROM factory.queue_next`
+    expect(rows).toEqual([{ ended_how: 'started' }])
+  })
+
+  test('a moved-up Issue that does not start yet stays listed, and an undo takes the place for good', async () => {
+    const issue = (await sized('small')) as IssueId
+    const next = queueNext(world.deps)
+    value(await next.add({ issue, why: 'x', by: 'owner' }))
+    await admitted()
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1', seat })
+    await world.send(issue, 'moved_up', 'moved_up', { attempt: 1, why: 'stalled twice' })
+    value(await setQueueState(world.deps, { project: 'solo', state: 'drain', by: 'owner', paused: false }))
+    expect(await admitted()).toEqual([])
+    expect(value(await next.list()).map((entry) => entry.issue)).toEqual([issue])
+    const changes: unknown[] = await world.db.sql`SELECT ended_at FROM factory.machine_changes`
+    expect(changes).toEqual([{ ended_at: null }])
+    value(await next.undo(issue))
+    await admitted()
+    expect(value(await next.list())).toEqual([])
+  })
+
   test('an Issue a lead has started is refused, waiting or not', async () => {
     const issue = (await sized('small')) as IssueId
     value(await admissionPass(world.deps))
