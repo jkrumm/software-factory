@@ -181,6 +181,51 @@ export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan:
   return { plan, none, many }
 }
 
+/** What the standing chat holds, two days of it. */
+const TALK: readonly { text: string; answer: string }[] = [
+  {
+    text: 'I have nothing for you to do. I only think aloud. It is odd: since things get built without me, I look at them less.',
+    answer:
+      'That is easy to understand. While you make a thing, you look at it all the time. When it arrives finished, nothing makes you stop. Do you miss the making, or the looking?',
+  },
+  {
+    text: 'The looking, I think. One evening with a coffee, walking through what came out. No list, nothing to decide.',
+    answer:
+      'Then keep it without a list. You could open the one thing you are most curious about and stay there for a while.',
+  },
+]
+
+/** The standing chat as the server makes it, with a talk in it; the server finds it by its id and makes no second. */
+async function seedTalk(sql: SQL, now: Date): Promise<void> {
+  // the server may have made it already: then that one is written into
+  await sql`
+    INSERT INTO factory.threads (made_id, title, products, made_at, standing)
+    VALUES ('thread:talk', 'Just talk', ARRAY[]::text[], ${new Date(now.getTime() - 50 * 60 * MINUTE_MS)}, true)
+    ON CONFLICT DO NOTHING`
+  const [row] = await sql`SELECT thread FROM factory.threads WHERE standing`
+  const thread = Number(row.thread)
+  for (const [i, line] of TALK.entries()) {
+    const said = new Date(now.getTime() - (i === 0 ? 30 : 2) * 60 * MINUTE_MS)
+    const answeredAt = new Date(said.getTime() + 2 * MINUTE_MS)
+    const n = await addMessage(sql, thread, {
+      id: `seed-talk-${i}`,
+      kind: 'message',
+      author: 'owner',
+      text: line.text,
+      at: said,
+      answeredAt,
+    })
+    await addMessage(sql, thread, {
+      id: `thread:answer:${n}`,
+      kind: 'answer',
+      author: 'thread',
+      text: line.answer,
+      at: answeredAt,
+      to: n,
+    })
+  }
+}
+
 /** Writes the day, oldest first, the last message an hour ago, and an ended chat beside it. */
 export async function seedThread(sql: SQL, now = new Date()): Promise<SeededChat> {
   let at = now.getTime() - 20 * 60 * MINUTE_MS
@@ -263,5 +308,6 @@ export async function seedThread(sql: SQL, now = new Date()): Promise<SeededChat
     at: old,
     answeredAt: old,
   })
+  await seedTalk(sql, now)
   return { day, ended }
 }

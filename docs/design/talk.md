@@ -56,3 +56,8 @@ Stop: the states working, stopped and stopped with helpers at the four sizes, da
 reviewer's one open P1 (an empty line held its height) is fixed: an empty line has no band.
 
 Round 1: 1800x1200, 1280x800 and 800x1280 by touch, 390, dark and light, over a seeded day.
+
+## Just talk (`/chats/talk`)
+
+Who: the owner. Question: what were we talking about, and what do I want to say next. Surface: the talk in one column and the box; nothing beside it (no plan, progress, notes or "For").
+Under an answer: "Make this its own chat", on hover or long press, always under the newest. A new day begins with a thin line and its date.

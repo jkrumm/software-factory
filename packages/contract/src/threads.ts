@@ -137,6 +137,8 @@ const chatShape = {
   products: z.array(z.string()),
   madeAt: Iso,
   endedAt: Iso.nullable(),
+  /** the one chat that is only for talking: no product, no plan, never ended, joined, moved or renamed */
+  standing: z.boolean(),
 }
 
 /** Where a chat stands, the first that fits; `ended` once it has ended, whatever else holds. */
@@ -654,6 +656,10 @@ export const ThreadSplitBody = z
     n: z.number().int().min(1),
     /** made by the sender: the same id again answers the same chat */
     id: Name,
+    /** the new chat's home product; null: several; left out: the chat's own */
+    product: Name.nullable().optional(),
+    /** the slugs of the other products it touches */
+    products: z.array(Name).max(50).optional(),
   })
   .meta({ id: 'ThreadSplitBody' })
 

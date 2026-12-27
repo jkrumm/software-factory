@@ -8,7 +8,7 @@ import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
 import { openCode } from '../../src/adapters/programs/opencode.ts'
 import { buildBrief } from '../../src/domains/leads/brief.ts'
 import type { LeadProgram, StartTerminal } from '../../src/domains/leads/ports.ts'
-import { THREAD_CHARTER, threadSeat } from '../../src/domains/threads/seat.ts'
+import { threadSeat } from '../../src/domains/threads/seat.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readState, statePathOf, withState, type FakeTerminal } from '../../../../tests/scenarios/fakes/hc-state.ts'
@@ -356,9 +356,7 @@ describe('a lead program', () => {
   test('the agent of a chat starts in a checkout with its charter and settings and only the dialogs refused; a member does not', async () => {
     const checkout = join(dir, 'checkout')
     mkdirSync(join(checkout, '.git'), { recursive: true })
-    mkdirSync(join(dir, 'config', 'thread'), { recursive: true })
-    const charter = join(dir, THREAD_CHARTER)
-    writeFileSync(charter, '# Chat\n')
+    mkdirSync(join(dir, 'data', 'threads'), { recursive: true })
     const chat = threadSeat({
       thread: 7,
       repos: ['argo', 'iris'],
@@ -366,7 +364,9 @@ describe('a lead program', () => {
       factory: dir,
       dataDir: join(dir, 'data'),
     })
-    const { member: seated, ...start } = chat
+    const { member: seated, charterParts: _parts, ...start } = chat
+    const charter = seated.charter
+    writeFileSync(charter, '# Chat\n')
     const started = await terminals().start({
       ...input(chat.key),
       ...start,

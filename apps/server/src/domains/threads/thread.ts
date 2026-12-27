@@ -35,7 +35,16 @@ export interface Thread {
   products: string[]
   madeAt: Date
   endedAt: Date | null
+  /** the one chat that is only for talking: no product, no plan, always there */
+  standing: boolean
 }
+
+/** The standing chat's title. */
+export const TALK_TITLE = 'Just talk'
+
+/** What refuses to end, join, move or rename the standing chat. */
+export const standingRefusal = (verb: 'ended' | 'joined' | 'moved' | 'renamed'): string =>
+  `${TALK_TITLE} is the chat that stays: it cannot be ${verb}`
 
 /** What the owner keeps about a chat: how far he has read it, and whether he pinned it. */
 export interface ThreadMarks {
@@ -342,6 +351,7 @@ export interface DueThread {
   thread: number
   product: string | null
   products: string[]
+  standing: boolean
   /** the chat is off now (its product left the list): its agent is closed and none is started */
   off?: boolean
   session: ThreadSession | null
@@ -537,6 +547,7 @@ export interface ThreadStore {
     products: string[]
     at: Date
     title?: string
+    standing?: boolean
   }): Promise<number | null>
   thread(thread: number): Promise<Thread | null>
   madeBy(madeId: string): Promise<Thread | null>

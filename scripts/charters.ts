@@ -11,8 +11,9 @@
  * - the word steward names no member (the plan steward loop and the steward loop keep it).
  * A verb of the `team` group with no operation yet is listed in NOT_BUILT; the entry fails once the operation exists.
  *
- * The charter of a chat's agent (`config/thread/charter.md`) has its own shape: at most 6 KB, and every `factory <noun> <verb>`
- * it names in backticks is a command of the CLI that the policy row allows `thread`.
+ * The charter of a chat's agent is `config/thread/charter.md`, or `talk.md` for the standing chat, with `words.md` after it
+ * (`domains/threads/seat.ts`). Each pair as it starts has its own shape: at most 6 KB, and every `factory <noun> <verb>`
+ * it names in backticks is a command of the CLI that the policy row allows `thread`. `talk.md` alone is at most 60 lines.
  * Usage: `bun scripts/charters.ts [file ...]` (default: every `team/*.md` and the chat's); exits 1 on a problem. Run by make check-quick.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -183,6 +184,22 @@ export function threadProblemsOf(text: string): string[] {
   return problems
 }
 
+export const TALK_CHARTER_LINES = 60
+
+/** A chat's charter as a session gets it: the one of its kind, then what every chat's says (`words.md`). */
+export function chatCharter(file: string): string {
+  return [file, join(dirname(file), 'words.md')].map((part) => readFileSync(part, 'utf8')).join('\n')
+}
+
+/** The problems of one chat charter file, as a session gets it; the standing chat's own file is short too. */
+export function chatProblemsOf(file: string): string[] {
+  const problems = threadProblemsOf(chatCharter(file))
+  const lines = readFileSync(file, 'utf8').trimEnd().split('\n').length
+  if (basename(file) === 'talk.md' && lines > TALK_CHARTER_LINES)
+    problems.push(`${lines} lines, at most ${TALK_CHARTER_LINES}`)
+  return problems
+}
+
 /** A chat's charter is told from a member's by its folder. */
 const isThreadCharter = (file: string): boolean => basename(dirname(file)) === 'thread'
 
@@ -195,6 +212,7 @@ export function charterFiles(args: readonly string[]): string[] {
       .filter((file) => file.endsWith('.md'))
       .map((file) => join(dir, file)),
     join(ROOT, 'config/thread/charter.md'),
+    join(ROOT, 'config/thread/talk.md'),
   ]
 }
 
@@ -203,8 +221,8 @@ if (import.meta.main) {
   let failed = false
   for (const file of files) {
     const member = basename(file, '.md')
-    const text = readFileSync(file, 'utf8')
-    for (const problem of isThreadCharter(file) ? threadProblemsOf(text) : problemsOf(member, text)) {
+    const chat = isThreadCharter(file)
+    for (const problem of chat ? chatProblemsOf(file) : problemsOf(member, readFileSync(file, 'utf8'))) {
       console.error(`${file}: ${problem}`)
       failed = true
     }

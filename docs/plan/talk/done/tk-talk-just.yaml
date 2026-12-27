@@ -4,6 +4,8 @@ prio: 58
 seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-live
+issue: 12058
+outcome: done
 facts:
   why: |-
     "I think it would also just be nice to have like a general agent [...] like a mother agent where I can just talk to [...] not in a specific project, not for the target to plan anything or so, just to kind of talk to it, relaxed" (the owner, 2026-12-26). Every other chat is about an undertaking: its agent names it, plans, files, and closes it after two quiet days.

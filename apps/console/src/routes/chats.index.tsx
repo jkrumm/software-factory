@@ -12,6 +12,7 @@ import { WritingBox } from '@/components/talk/box'
 import { ForPicker } from '@/components/talk/for-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
+import { forBody, lastFor } from '@/lib/for-choice'
 import { productOfRepo, usedLast } from '@/lib/for-picker'
 import { useRailOpen } from '@/lib/rail'
 import { useCameFromRepo } from '@/queries/came-from'
@@ -28,8 +29,6 @@ export const Route = createFileRoute('/chats/')({
   component: Chats,
 })
 
-/** What the last new chat was for: the guess when nothing else says. */
-const lastFor = persisted('talk:for', { version: 1, initial: [] as string[], schema: z.array(z.string()) })
 /** What he chose for the chat he is writing: it stays with its draft. */
 const chosenFor = persisted('talk:for:draft', {
   version: 1,
@@ -122,8 +121,7 @@ function Chats() {
                 put({
                   text,
                   ...(files.length > 0 ? { files } : {}),
-                  product: chosen.length === 1 ? (chosen[0] ?? null) : null,
-                  products: chosen.length === 1 ? [] : chosen,
+                  ...forBody(chosen),
                 })
                 draft.set('')
               }}

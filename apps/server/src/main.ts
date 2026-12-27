@@ -598,6 +598,8 @@ async function serve(booted: Booted): Promise<void> {
     },
   })
   await conversations.check()
+  const stood = await conversations.stand()
+  if (!stood.ok) reportLine('error', stood.error.detail, 'threads.stand_failed', kindAttrs(stood.error))
   const chatWakes = threadWakes({
     clock: systemClock,
     uow,
@@ -775,7 +777,11 @@ async function serve(booted: Booted): Promise<void> {
   })
   const { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
-    threadWake: () => chatWakes.tick(),
+    // the standing chat too: the projects may be synced only after the start
+    threadWake: async () => {
+      const made = await conversations.stand()
+      return made.ok ? chatWakes.tick() : made
+    },
     team: {
       members: settings.team,
       wakesPerDay,

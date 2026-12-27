@@ -103,6 +103,7 @@ function factory(fault: Fault = {}) {
       products: ['argo'],
       madeAt: iso(T0),
       endedAt: null,
+      standing: false,
       messages: messages.map((m) => ({ ...m, acts: [] })),
       own:
         sent > 0

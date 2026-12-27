@@ -215,6 +215,38 @@ test.describe('on a phone', () => {
   })
 })
 
+test('Just talk stands first, opens by name, names its day and splits off a chat of its own', async ({ page }) => {
+  await page.goto('/chats')
+  const first = page.getByTestId('chat-list').getByRole('link').first()
+  await expect(first).toContainText('Just talk')
+  await first.click()
+  await expect(page).toHaveURL(/\/chats\/talk$/)
+  await expect(box(page)).toHaveAttribute('placeholder', 'Say anything')
+  await write(page, 'An evening with a coffee, walking through what came out.')
+  const asked = said(page, 'An evening with a coffee')
+  await expect(asked).toContainText('Received')
+  await expect(page.getByTestId('talk-day').first()).toBeVisible()
+  const [row] = await rowsOf('An evening with a coffee, walking through what came out.')
+  if (!row) throw new Error('not stored')
+  await answer(row, 'Keep it without a list.')
+  await expect(asked).toContainText('Keep it without a list.')
+  // under an older answer the action shows on hover or with the keyboard alone
+  const older = said(page, 'The looking, I think.').getByRole('button', { name: 'Make this its own chat' })
+  await expect(older.locator('..')).toHaveCSS('opacity', '0')
+  await said(page, 'The looking, I think.').getByText('Then keep it without a list.').hover()
+  await expect(older.locator('..')).toHaveCSS('opacity', '1')
+  await asked.getByRole('button', { name: 'Make this its own chat' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Make this its own chat' })
+  await dialog.getByRole('button', { name: /^For:/ }).click()
+  await page.getByRole('option', { name: /argo/i }).first().click()
+  await dialog.getByRole('button', { name: 'Make chat' }).click()
+  await expect(page).toHaveURL(/\/chats\/\d+$/)
+  await expect(said(page, 'An evening with a coffee')).toBeVisible()
+  await page.goto('/chats/talk')
+  await expect(said(page, 'An evening with a coffee')).toContainText('Goes on in')
+  await expect(asked.getByRole('button', { name: 'Make this its own chat' })).toHaveCount(0)
+})
+
 test('a send whose answer is lost and a server gone for 10 seconds store one message', async ({ page }) => {
   const thread = await chatOf('Outage')
   let gone: number | undefined
@@ -373,7 +405,7 @@ test('a half-written text stays with its chat while he opens another', async ({ 
   // a chat nobody wrote in stands behind its product's number
   const list = page.getByTestId('chat-list')
   await expect(page).toHaveURL(/\/chats$/)
-  await list.getByRole('button', { name: /quiet$/ }).click()
+  await list.getByRole('button', { name: /^argo, \d+ quiet$/i }).click()
   await list.getByRole('link', { name: /Draft two/ }).click()
   await expect(box(page)).toHaveValue('')
   await page.goto(`/chats/${one}`)
@@ -558,6 +590,34 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   )
   await expect(page.getByTestId('talk-plan-later')).toHaveText('2 steps added, 1 dropped')
   await expect(card).toHaveCount(1)
+})
+
+test('a plan landed from Just talk stays a line: the talk shows no plan and no progress', async ({ page }) => {
+  await withSql(async (sql) => {
+    const [row] = await sql`SELECT thread::int AS thread FROM factory.threads WHERE standing`
+    const thread = Number(row.thread)
+    await storePlan(sql, 'argo', 'talked', 'Plan from the talk', 3)
+    const at = new Date()
+    const n = await addMessage(sql, thread, {
+      id: 'talk-do-that',
+      kind: 'message',
+      author: 'owner',
+      text: 'Do that, please.',
+      at,
+      answeredAt: at,
+    })
+    await storeLanding(sql, thread, n, {
+      plan: 'argo/talked',
+      commit: 'c'.repeat(40),
+      added: 3,
+      changed: 0,
+      dropped: 0,
+      dollars: 1,
+    })
+  })
+  await page.goto('/chats/talk')
+  await expect(said(page, 'Do that, please.')).toContainText('Landed the plan')
+  await expect(page.getByTestId('talk-plan')).toHaveCount(0)
 })
 
 test('an Issue the chat filed is a card of one line, with Stop only while a lead has it', async ({ page }) => {

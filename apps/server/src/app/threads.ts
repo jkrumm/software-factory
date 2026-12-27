@@ -39,6 +39,8 @@ import {
   OWN_IDS,
   PACE_DAYS,
   paceId,
+  standingRefusal,
+  TALK_TITLE,
   paceWords,
   type ReadThreadAct,
   productSlug,
@@ -445,6 +447,9 @@ async function answersRefusal(
 
 const DAY_MS = 86_400_000
 
+/** The id the standing chat is made under, once for good. */
+const TALK_ID = `${OWN_IDS}talk`
+
 /** The number as a message of the owner in this chat, else null and the number kept to be told. */
 async function followed(store: ThreadStore, thread: number, given: number | null) {
   if (given === null) return { message: null, wrong: null }
@@ -484,6 +489,8 @@ type Written = (ThreadNotes & { note: string | null }) | { newer: ThreadNotes }
 async function notesOf(store: ThreadStore, thread: Thread): Promise<ThreadNotes> {
   const stored = await store.notes(thread.thread)
   if (stored) return stored
+  // the standing chat's notes are what the agent wrote down to remember, with no headings and nothing made up for it
+  if (thread.standing) return { version: 0, text: '', author: 'factory', at: thread.madeAt }
   const opening = (await store.first(thread.thread))?.text ?? ''
   return { version: 0, text: firstNotes(opening), author: 'factory', at: thread.madeAt }
 }
@@ -699,12 +706,14 @@ export function threads(deps: ThreadsDeps) {
       stores: Stores,
       reposOf: ThreadDesk['reposOf'],
       rightsRepo: (repo: string) => RightsRepo,
+      /** the products whose chats the setting has on, `all` resolved */
+      listedSlugs: () => readonly string[],
     ) => Promise<Result<T, E>>,
   ): Promise<Result<T, E | PortError>> => {
     const file = await productsFile()
     return uow.run<T, E>(async (stores) => {
       const { planning, threads: store } = stores
-      const { offWhy, reposOf, rightsRepo, isListed, shadowed } = await productsNow(planning, file)
+      const { offWhy, reposOf, rightsRepo, isListed, listedSlugs, shadowed } = await productsNow(planning, file)
       for (const product of named) {
         const why = offWhy(product)
         if (why === null) told.delete(product)
@@ -725,7 +734,7 @@ export function threads(deps: ThreadsDeps) {
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
       }
-      return work(store, offOf, stores, reposOf, rightsRepo)
+      return work(store, offOf, stores, reposOf, rightsRepo, listedSlugs)
     })
   }
 
@@ -756,9 +765,12 @@ export function threads(deps: ThreadsDeps) {
   }
 
   /** Runs on one chat that is on and has not ended: what its agent may write. */
-  const inOpenThread = <T>(number: number, work: (store: ThreadStore) => Promise<Result<T, ThreadError>>) =>
+  const inOpenThread = <T>(
+    number: number,
+    work: (store: ThreadStore, chat: Thread) => Promise<Result<T, ThreadError>>,
+  ) =>
     inThread<T>(number, async (store, thread) =>
-      thread.endedAt === null ? work(store) : err({ kind: 'no_thread', thread: number }),
+      thread.endedAt === null ? work(store, thread) : err({ kind: 'no_thread', thread: number }),
     )
 
   /**
@@ -1021,6 +1033,8 @@ export function threads(deps: ThreadsDeps) {
         if (!repos.ok) return repos
         const rights = rightsOf(repos.value.map(rightsRepo), thread.products)
         if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
+        // the standing chat has no product and gains none
+        const joins = thread.standing ? [] : rights.joins
         const given = refs.message ?? null
         const message = given === null ? null : await store.get(given)
         const his =
@@ -1031,7 +1045,28 @@ export function threads(deps: ThreadsDeps) {
                 at: message.storedAt,
               }
             : null
-        return ok({ joins: rights.joins, his })
+        return ok({ joins, his })
+      })
+    },
+
+    /**
+     * Makes the standing chat once, as soon as chats are on for any product. Asked before it is made, so a pass burns no
+     * chat number.
+     */
+    stand: async (): Promise<Result<void, PortError>> => {
+      if (listed.length === 0) return ok(undefined)
+      return run<void, never>(async (store, offOf, _stores, _reposOf, _rightsRepo, listedSlugs) => {
+        const on = listedSlugs().some((slug) => offOf({ product: slug, products: [slug] }) === null)
+        if (on && !(await store.madeBy(TALK_ID)))
+          await store.open({
+            madeId: TALK_ID,
+            product: null,
+            products: [],
+            at: clock.now(),
+            title: TALK_TITLE,
+            standing: true,
+          })
+        return ok(undefined)
       })
     },
 
@@ -1267,6 +1302,7 @@ export function threads(deps: ThreadsDeps) {
       )
       return kicked(
         await inThread<{ thread: number; ended: boolean; lines: string | null }>(number, async (store, chat) => {
+          if (chat.standing) return err({ kind: 'kept', detail: standingRefusal('ended') })
           if (input.probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
           await store.lock(number)
           if ((await store.thread(number))?.endedAt !== null)
@@ -1295,15 +1331,26 @@ export function threads(deps: ThreadsDeps) {
     },
 
     /** a new chat that begins with message `n` and a copy of the notes */
-    split: async (number: number, input: { n: number; id: string }) =>
+    split: async (
+      number: number,
+      input: { n: number; id: string; product?: string | null | undefined; products?: readonly string[] | undefined },
+    ) =>
       kicked(
-        await inThread<{ thread: number }>(number, async (store, chat) => {
+        await inThread<{ thread: number }>(number, async (store, chat, _stores, _rights, offOf) => {
           const refusal = idRefusal(input.id)
           if (refusal !== null) return err({ kind: 'text', detail: refusal })
+          // the products asked for, else the chat's own
+          const product = input.product === undefined ? chat.product : input.product
+          const products = touched(product, input.products ?? (input.product === undefined ? chat.products : []))
+          const off = offOf({ product, products })
+          if (off) return err({ kind: 'no_product', product: off.product })
           await store.lock(number)
           const notes = await notesOf(store, chat)
           return splitChat(store, chat, {
-            ...input,
+            n: input.n,
+            id: input.id,
+            product,
+            products,
             notes: { text: notes.text, author: notes.author },
             at: clock.now(),
           })
@@ -1338,6 +1385,7 @@ export function threads(deps: ThreadsDeps) {
       run<{ thread: number; product: string | null }>(async (store, offOf) => {
         const chat = await store.thread(number)
         if (chat === null || offOf(chat)) return err({ kind: 'no_thread', thread: number })
+        if (chat.standing) return err({ kind: 'move', detail: standingRefusal('moved') })
         const { product } = input
         if (offOf({ product, products: product === null ? [] : [product] })) return err({ kind: 'no_product', product })
         await store.lock(number)
@@ -1503,9 +1551,9 @@ export function threads(deps: ThreadsDeps) {
           return err({ kind: 'text', detail: 'name `base`: the version of the notes you read' })
         // only what the server showed it counts for the agent, never what it names; with no live session it was shown nothing
         const base = agent ? (session?.seen ?? 0) : (input.base ?? 0)
-        let text = withHeadings(input.text)
+        let text = thread.standing ? input.text.trimEnd() : withHeadings(input.text)
         let rewritten = 0
-        if (input.author !== 'owner') {
+        if (input.author !== 'owner' && !thread.standing) {
           const own = await store.ownMessages(number, namedMessages(text))
           ;({ text, rewritten } = checkDecided(text, new Set(own), current.text))
         }
@@ -1536,7 +1584,8 @@ export function threads(deps: ThreadsDeps) {
 
     /** gives the chat its title */
     name: (number: number, title: string) =>
-      inThread<{ thread: number; title: string }>(number, async (store) => {
+      inThread<{ thread: number; title: string }>(number, async (store, chat) => {
+        if (chat.standing) return err({ kind: 'move', detail: standingRefusal('renamed') })
         const refusal = titleRefusal(title)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.name(number, title.trim())
@@ -1588,7 +1637,8 @@ export function threads(deps: ThreadsDeps) {
       input: { act: string; target: string; message: number | null; joins?: readonly string[] },
     ) =>
       uow.run<null, ThreadError>(async ({ threads: store }) => {
-        if ((await store.thread(number)) === null) return err({ kind: 'no_thread', thread: number })
+        const chat = await store.thread(number)
+        if (chat === null) return err({ kind: 'no_thread', thread: number })
         await store.lock(number)
         const at = clock.now()
         const { message, wrong } = await followed(store, number, input.message)
@@ -1598,7 +1648,8 @@ export function threads(deps: ThreadsDeps) {
         for (const product of joins) {
           await store.act(number, { act: JOIN_ACT, target: product, message, wrong: null, detail: {}, at })
         }
-        await noticePace(store, number, at)
+        // news of Issues never goes into the standing chat
+        if (!chat.standing) await noticePace(store, number, at)
         return ok(null)
       }),
 
@@ -1617,7 +1668,7 @@ export function threads(deps: ThreadsDeps) {
 
     /** a plan the agent landed: one act, and the plan is the chat's. The same commit again is the same act */
     landed: (number: number, input: ThreadLandedBody) =>
-      inOpenThread<{ stored: boolean }>(number, async (store) => {
+      inOpenThread<{ stored: boolean }>(number, async (store, chat) => {
         await store.lock(number)
         const target = `${input.plan}@${input.commit}`
         const told = await store.acts(number)
@@ -1627,9 +1678,12 @@ export function threads(deps: ThreadsDeps) {
         const { plan, commit, added, changed, dropped, dollars = null } = input
         const detail = { plan, commit, added, changed, dropped, dollars }
         await store.act(number, { act: LANDED_ACT, target, message, wrong, detail, at })
-        const [project = '', key = ''] = plan.split('/')
-        await store.holdPlan({ thread: number, project, plan: key, at })
-        await noticePace(store, number, at)
+        // the standing chat holds no plan: it would stand on its page and bring its news there
+        if (!chat.standing) {
+          const [project = '', key = ''] = plan.split('/')
+          await store.holdPlan({ thread: number, project, plan: key, at })
+          await noticePace(store, number, at)
+        }
         return ok({ stored: true })
       }),
 

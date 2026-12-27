@@ -128,6 +128,8 @@ export const LANGUAGE = {
     'How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next.',
   judge:
     'The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of judge are from when one did',
+  'just talk':
+    'The one standing chat that is only for talking: no product, no plan, always there, first in the list, at /chats/talk. Its agent starts in his notes and files or changes something only when he says so there. No news of plans or Issues comes into it, and it cannot be ended, joined, moved or renamed',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
   lasts: 'How long the filed work keeps the agents busy at the recent pace.',

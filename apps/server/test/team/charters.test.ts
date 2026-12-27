@@ -10,6 +10,8 @@ import {
   problemsOf,
   sectionOf,
   THREAD_CHARTER_MAX,
+  chatCharter,
+  chatProblemsOf,
   threadProblemsOf,
   verbsOf,
 } from '../../../../scripts/charters.ts'
@@ -95,11 +97,12 @@ describe('scripts/charters.ts on fixtures', () => {
   })
 })
 
-describe('config/thread/charter.md', () => {
-  const text = readFileSync(join(ROOT, 'config', 'thread', 'charter.md'), 'utf8')
+describe('config/thread', () => {
+  const text = chatCharter(join(ROOT, 'config', 'thread', 'charter.md'))
 
-  test('every command it names is one the agent of a chat may call', () => {
+  test('each chat charter as a session gets it names only commands its agent may call', () => {
     expect(threadProblemsOf(text)).toEqual([])
+    expect(chatProblemsOf(join(ROOT, 'config', 'thread', 'talk.md'))).toEqual([])
   })
 
   test('a planted command the row refuses fails it, with or without the program name', () => {

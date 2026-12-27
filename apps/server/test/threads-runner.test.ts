@@ -114,6 +114,7 @@ function fakeCore() {
 let core: ReturnType<typeof fakeCore>
 let replayed: boolean
 let folders: string[]
+let charters: { parts: string[]; into: string }[]
 let kicks: number
 /** the accounts the picker would give, best first; a hit one is left out */
 let accounts: string[]
@@ -154,6 +155,10 @@ const serverOf = (listed = ['argo', 'software-factory'], desk = chatsOf(listed).
       folders.push(path)
       return ok(undefined)
     },
+    charter: async (parts, into) => {
+      charters.push({ parts: [...parts], into })
+      return ok(undefined)
+    },
     self: 'software-factory',
     dataDir: '/data',
     spoolReplayed: () => replayed,
@@ -188,6 +193,7 @@ beforeEach(async () => {
   core = fakeCore()
   replayed = true
   folders = []
+  charters = []
   kicks = 0
   accounts = ['max-2', 'max-3']
   opens = null

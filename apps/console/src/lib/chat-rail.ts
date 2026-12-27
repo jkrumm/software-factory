@@ -20,7 +20,8 @@ const SEVERAL = 'Several products'
 export function railGroups({ threads, on }: Pick<ThreadsView, 'threads' | 'on'>): RailGroup[] {
   const groups = new Map<string | null, { product: string | null; name: string; shown: number[]; quiet: number[] }>()
   for (const chat of threads) {
-    if (!chat.shown && chat.state === 'ended') continue
+    // the standing chat stands above the groups, in none of them
+    if (chat.standing || (!chat.shown && chat.state === 'ended')) continue
     let group = groups.get(chat.product)
     if (!group) {
       const name =

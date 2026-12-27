@@ -1,5 +1,11 @@
 import { joinText, type JoinMoved, moveRefusal, UNDO_MS, wentOnWords } from '../domains/threads/moves.ts'
-import { OWN_IDS, type Thread, type ThreadMessage, type ThreadStore } from '../domains/threads/thread.ts'
+import {
+  OWN_IDS,
+  standingRefusal,
+  type Thread,
+  type ThreadMessage,
+  type ThreadStore,
+} from '../domains/threads/thread.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
 import type { Key } from '../kernel/keys.ts'
 import { passedCommentId } from './document-messages.ts'
@@ -59,7 +65,14 @@ export async function passMessage(
 export async function splitChat(
   store: ThreadStore,
   chat: Thread,
-  input: { n: number; id: string; notes: { text: string; author: 'thread' | 'owner' | 'factory' }; at: Date },
+  input: {
+    n: number
+    id: string
+    product: string | null
+    products: string[]
+    notes: { text: string; author: 'thread' | 'owner' | 'factory' }
+    at: Date
+  },
 ): Promise<Result<{ thread: number }, MoveError>> {
   const made = await store.madeBy(input.id)
   if (made) return ok({ thread: made.thread })
@@ -68,7 +81,7 @@ export async function splitChat(
   const { message, to } = found.value
   const why = moveRefusal(message, to !== null)
   if (why !== null) return refuse(why)
-  const thread = await store.open({ madeId: input.id, product: chat.product, products: chat.products, at: input.at })
+  const thread = await store.open({ madeId: input.id, product: input.product, products: input.products, at: input.at })
   if (thread === null) return refuse(`the id ${input.id} is taken`)
   await store.copyMessage({
     of: message,
@@ -77,13 +90,15 @@ export async function splitChat(
     at: input.at,
     answeredAt: message.answeredAt,
   })
-  await store.addNotes(thread, {
-    version: 1,
-    text: input.notes.text,
-    author: input.notes.author,
-    at: input.at,
-    session: null,
-  })
+  // a page nobody wrote on is not copied: the new chat makes its own from its first message
+  if (input.notes.text !== '')
+    await store.addNotes(thread, {
+      version: 1,
+      text: input.notes.text,
+      author: input.notes.author,
+      at: input.at,
+      session: null,
+    })
   if (unanswered(message)) await store.settle(message.n, input.at)
   return ok({ thread })
 }
@@ -94,6 +109,7 @@ export async function joinChats(
   input: { from: Thread; into: Thread; theirs: string; ours: string; at: Date },
 ): Promise<Result<{ thread: number; into: number }, MoveError>> {
   const { from, into, at } = input
+  if (from.standing || into.standing) return refuse(standingRefusal('joined'))
   if (from.thread === into.thread) return refuse('a chat cannot be joined into itself')
   if (into.endedAt !== null) return refuse(`chat ${into.thread} has ended`)
   if (from.endedAt !== null) return refuse(`chat ${from.thread} has ended`)
