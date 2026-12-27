@@ -358,8 +358,11 @@ A team member is a charter, a figure and a refusal list. The server runs the mem
 
 A chat belongs to one undertaking and is a thread with a number in code (`factory.threads`, `app/threads.ts`): a home
 product or none, and every product it touches. What is said in it is stored message by message (`factory.thread_messages`),
-for good. A chat is on while `FACTORY_THREADS` names its home product (one without a home: names any product) and no
-product it touches has a work repo; one that is off answers 404, as one that does not exist. The API stores what the Console
+for good. A chat is on while `FACTORY_THREADS` has its home product (one without a home: has any) and no
+product it touches has a work repo. The setting names slugs, or says `all`: every product without a work repo whose first
+repo is checked out on the host, `-<slug>` beside it leaving one out; a repo synced later has chats from then on. Of two
+products with one slug the first has it. No cap on agents: more than eight at once is one `news` a day in the Factory's
+newest chat, with the host's load. A chat that is off answers 404, as one that does not exist. The API stores what the Console
 listener brings it as `owner` (only `owner` is his word) and anything else as `host`; the read token never reads the words, and the change stream carries the two numbers
 only.
 

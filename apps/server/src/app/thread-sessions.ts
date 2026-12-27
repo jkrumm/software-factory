@@ -37,6 +37,8 @@ import type { ThreadDesk, Threads } from './threads.ts'
  * is made from the tables and the terminal: a restart between any two steps finds what is left to do.
  */
 
+/** More agents than this at once are worth a line in the Factory's chat (`Threads['crowded']`); nothing is capped. */
+const MANY_AGENTS = 8
 /** The role row a chat's agent runs on. */
 const THREAD_ROLE = 'thread'
 /** How long the core may hold a line for the owner's draft in the tab (its `draft_wait` is 60 s), and its quiet pause. */
@@ -79,6 +81,8 @@ export interface ThreadSessionDeps {
   dataDir: string
   /** whether the hooks' spool was read since the server started: an answer may lie in it */
   spoolReplayed(): boolean
+  /** says that many agents run at once; ok(false): there was no chat to say it in. Absent: nothing is said */
+  crowded?(agents: number): Promise<Result<boolean>>
 }
 
 /** What a pass did for one chat. */
@@ -100,7 +104,8 @@ const running = (terminals: readonly TerminalInfo[] | undefined): TerminalInfo |
   terminals?.find((terminal) => terminal.live && terminal.agent)
 
 type Step = ThreadStep extends infer S ? (S extends { thread: number } ? Omit<S, 'thread'> : never) : never
-type Look = { desk: ThreadDesk; terminals: Map<string, TerminalInfo[]> }
+/** `agents`: the chats with a session that has started, those another pass works on too */
+type Look = { desk: ThreadDesk; terminals: Map<string, TerminalInfo[]>; agents: number }
 /** What a live session comes to: a step, or the reason it is ended for. */
 type Kept = Result<Step | { end: EndReason; interrupt?: boolean }>
 
@@ -115,6 +120,16 @@ export function threadSessions(deps: ThreadSessionDeps) {
   /** the chats a pass works on now, so none is worked on twice at once. No decision reads it */
   const inFlight = new Set<number>()
   let looking: Promise<unknown> = Promise.resolve()
+  /** the day it was last said that many agents run; the message's own id makes it once a day over a restart too */
+  let crowdSaid: string | null = null
+
+  async function crowd(agents: number): Promise<void> {
+    const today = dateIn(deps.clock.now(), hostTimeZone())
+    if (!deps.crowded || agents <= MANY_AGENTS || crowdSaid === today) return
+    // a say that failed is tried on the next pass; `crowded` logs why
+    const said = await deps.crowded(agents)
+    if (said.ok && said.value) crowdSaid = today
+  }
 
   /**
    * One look at a time, and it claims the chats it answers. A chat that was in flight when the look began is left out even if
@@ -125,12 +140,13 @@ export function threadSessions(deps: ThreadSessionDeps) {
       const busy = new Set(inFlight)
       const desk = await deps.desk()
       if (!desk.ok) return desk
+      const agents = desk.value.chats.filter((chat) => chat.session?.address && !chat.off).length
       const chats = desk.value.chats.filter((chat) => !busy.has(chat.thread))
-      if (chats.length === 0) return ok({ desk: { ...desk.value, chats }, terminals: new Map() })
+      if (chats.length === 0) return ok({ desk: { ...desk.value, chats }, terminals: new Map(), agents })
       const terminals = await deps.terminals.findMany(chats.map((chat) => keyOf(chat.thread)))
       if (!terminals.ok) return terminals
       for (const chat of chats) inFlight.add(chat.thread)
-      return ok({ desk: { ...desk.value, chats }, terminals: terminals.value })
+      return ok({ desk: { ...desk.value, chats }, terminals: terminals.value, agents })
     })
     looking = next.catch(() => undefined)
     return next
@@ -433,6 +449,7 @@ export function threadSessions(deps: ThreadSessionDeps) {
       if (!deps.spoolReplayed()) return ok([])
       const looked = await look()
       if (!looked.ok) return err(looked.error)
+      await crowd(looked.value.agents)
       return ok(
         await Promise.all(
           looked.value.desk.chats.map(async (chat): Promise<ThreadStep> => {

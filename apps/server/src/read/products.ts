@@ -23,6 +23,8 @@ export interface ProductProject {
 }
 
 export interface Products {
+  /** The products of the file that have a known repo, in its order. */
+  names: readonly string[]
   /** The product a project belongs to; a project in no product is its own product. */
   productOf(project: string): string
   /** The known repos of a product, in the file's order; a lone project is its own only repo. Work repos are included: every caller filters with isWork before a name leaves the server. */
@@ -68,6 +70,7 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
   }
   const reposOf = (product: string): string[] => reposOfProduct.get(product) ?? (byName.has(product) ? [product] : [])
   return {
+    names: [...reposOfProduct.keys()],
     productOf: (project) => productOfRepo.get(project) ?? project,
     reposOf,
     groupOf: (product) => {

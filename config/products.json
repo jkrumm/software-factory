@@ -4,6 +4,7 @@
     { "name": "Agent stack", "repos": ["dotfiles"] },
     { "name": "Iris", "repos": ["iris"] },
     { "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] },
-    { "name": "Planning Poker", "repos": ["free-planning-poker"] }
+    { "name": "Planning Poker", "repos": ["free-planning-poker"] },
+    { "name": "jkrumm.com", "repos": ["jkrumm.com", "jkrumm"] }
   ]
 }

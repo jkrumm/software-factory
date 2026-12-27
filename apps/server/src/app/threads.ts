@@ -75,7 +75,7 @@ import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
 import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
-import { key } from '../kernel/keys.ts'
+import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { productsOf } from '../read/products.ts'
 import type { ProjectGroups } from '../read/project-groups.ts'
@@ -105,8 +105,10 @@ export interface ThreadsDeps {
     reads: Parameters<typeof laterPlansOf>[0]['reads']
   }>
   clock: Clock
-  /** the slugs of the products whose chats are on (`FACTORY_THREADS`) */
+  /** `FACTORY_THREADS`: the slugs of the products whose chats are on, or `all` with `-<slug>` exceptions */
   listed: readonly string[]
+  /** whether this host has the checkout at a project's path; `all` leaves out a product without one. Absent: it has */
+  hasCheckout?: ((repo: string) => boolean) | undefined
   /** the products file as parsed JSON (`config/products.json` with the host's overlay) */
   productsFile: () => Promise<unknown>
   /** the owner's sidebar groups (`read/project-groups.ts`); absent, every product is in Other */
@@ -131,6 +133,9 @@ export interface ThreadsDeps {
 
 /** How many products of his newest chats the "For" list names first. */
 const USED_MAX = 4
+
+/** Every product without a work repo and with a checkout here; `-<slug>` beside it leaves one out. */
+const ALL = 'all'
 
 const NO_GROUPS: ProjectGroups = { order: [], of: () => 'Other' }
 
@@ -518,7 +523,11 @@ async function statePage(
 
 /** The chats: what is stored and read, and which of them are on. */
 export function threads(deps: ThreadsDeps) {
-  const { uow, clock, listed, productsFile, projectGroups, locate, log, kick, state, planLooks } = deps
+  const { uow, clock, listed, productsFile, projectGroups, locate, log, kick, state, planLooks, hasCheckout } = deps
+  const all = listed.includes(ALL)
+  const except = new Set(listed.flatMap((entry) => (entry.startsWith('-') ? [entry.slice(1)] : [])))
+  /** the listed slugs, without `all` and its exceptions */
+  const named = listed.filter((entry) => entry !== ALL && !entry.startsWith('-'))
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
@@ -534,11 +543,15 @@ export function threads(deps: ThreadsDeps) {
     const products = productsOf(file, groups, projects)
     const reposBySlug = new Map<string, Set<string>>()
     const names = new Map<string, string>()
-    for (const { name } of projects) {
-      const product = products.productOf(name)
-      const slug = productSlug(product)
-      names.set(slug, product)
-      reposBySlug.set(slug, new Set([...(reposBySlug.get(slug) ?? []), ...products.reposOf(product)]))
+    /** the products whose slug an earlier one has: they are off. The products file's come first, in its order */
+    const shadowed: { slug: string; name: string }[] = []
+    for (const name of new Set([...products.names, ...projects.map((p) => products.productOf(p.name))])) {
+      const slug = productSlug(name)
+      if (names.has(slug)) shadowed.push({ slug, name })
+      else {
+        names.set(slug, name)
+        reposBySlug.set(slug, new Set(products.reposOf(name)))
+      }
     }
     const offWhy = (slug: string): string | null => {
       const repos = reposBySlug.get(slug)
@@ -548,11 +561,27 @@ export function threads(deps: ThreadsDeps) {
     /** a repo as the rights rule reads it: by its project's name, its path or a folder below it */
     const rightsRepo = (repo: string): RightsRepo => {
       const project = stored.find((p) => p.name === repo || p.repo === repo || repo.startsWith(`${p.repo}/`))
-      const slug = productSlug(products.productOf(project?.name ?? repo))
-      return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork: offWhy(slug) !== null }
+      const product = products.productOf(project?.name ?? repo)
+      const slug = productSlug(product)
+      // a product whose slug an earlier one has is judged by its own repos too
+      const productHasWork = offWhy(slug) !== null || products.reposOf(product).some((one) => products.isWork(one))
+      return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork }
     }
     const nameOf = (slug: string): string => names.get(slug) ?? slug
+    const checkedOut = (slug: string): boolean => {
+      // the repo the chat's agent starts in is the product's first
+      const [first] = reposBySlug.get(slug) ?? []
+      const path = stored.find((p) => p.name === first)?.repo
+      return path !== undefined && (hasCheckout?.(path) ?? true)
+    }
+    /** whether the setting has this product's chats on; a chat also needs `offWhy` to be null */
+    const isListed = (slug: string): boolean =>
+      all ? !except.has(slug) && offWhy(slug) === null && checkedOut(slug) : listed.includes(slug)
     return {
+      isListed,
+      /** the slugs whose chats the setting has on */
+      listedSlugs: (): readonly string[] => (all ? [...names.keys()].filter(isListed) : named),
+      shadowed: shadowed.map((one) => ({ ...one, first: nameOf(one.slug) })),
       reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])],
       nameOf,
       offWhy,
@@ -571,22 +600,22 @@ export function threads(deps: ThreadsDeps) {
     (file: unknown): PostToChat =>
     async ({ planning, threads: store }, document, message) => {
       if (document.repo === null) return false
-      const { offWhy, rightsRepo } = await productsNow(planning, file)
+      const { offWhy, rightsRepo, isListed } = await productsNow(planning, file)
       const home = rightsRepo(document.repo)
       // a work repo's words stay out of every chat
       if (home.work || home.productHasWork) return false
       const on = (chat: Pick<Thread, 'product' | 'products'>) =>
-        (chat.product === null || listed.includes(chat.product)) && chat.products.every((slug) => offWhy(slug) === null)
+        (chat.product === null || isListed(chat.product)) && chat.products.every((slug) => offWhy(slug) === null)
       let chat = await chatOfDocument(store, document)
       if (chat && !on(chat)) return false
       // his comment opens the chat of the document again, as any message of his does
-      if (chat && chat.endedAt !== null && message.his && listed.includes(home.product)) {
+      if (chat && chat.endedAt !== null && message.his && isListed(home.product)) {
         await store.lock(chat.thread)
         await store.reopen(chat.thread, message.at)
         chat = await store.thread(chat.thread)
       }
       if (chat?.endedAt !== null) {
-        if (!listed.includes(home.product)) return false
+        if (!isListed(home.product)) return false
         const opening = { product: home.product, products: [home.product], at: message.at }
         const title = Array.from(document.title).slice(0, THREAD_TITLE_CUT).join('').toWellFormed()
         let number: number | null = null
@@ -627,8 +656,8 @@ export function threads(deps: ThreadsDeps) {
     const file = await productsFile()
     return uow.run<T, E>(async (stores) => {
       const { planning, threads: store } = stores
-      const { offWhy, reposOf, rightsRepo } = await productsNow(planning, file)
-      for (const product of listed) {
+      const { offWhy, reposOf, rightsRepo, isListed, shadowed } = await productsNow(planning, file)
+      for (const product of named) {
         const why = offWhy(product)
         if (why === null) told.delete(product)
         else if (!told.has(product)) {
@@ -636,8 +665,13 @@ export function threads(deps: ThreadsDeps) {
           told.add(product)
         }
       }
+      for (const { slug, name, first } of shadowed) {
+        if (!isListed(slug) || told.has(name)) continue
+        log(`the chats of ${name} (FACTORY_THREADS) are off: ${first} has the name ${slug}`)
+        told.add(name)
+      }
       const offOf: OffOf = ({ product, products }) => {
-        if (product !== null && !listed.includes(product)) return { product }
+        if (product !== null && !isListed(product)) return { product }
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
       }
@@ -935,6 +969,34 @@ export function threads(deps: ThreadsDeps) {
       })
     },
 
+    /**
+     * Says once a day, in the Factory's newest chat, that many agents run at once. Nothing is limited. False when the
+     * Factory has no open chat to say it in.
+     */
+    crowded: async (input: { agents: number; load: string; self: string }) => {
+      if (listed.length === 0) return ok(false)
+      return run<boolean, never>(async (store, offOf, _stores, _reposOf, rightsRepo) => {
+        const factory = rightsRepo(input.self).product
+        const newest = (await store.threads({ probes: false }))
+          .filter((chat) => chat.product === factory && chat.endedAt === null && !offOf(chat))
+          .toSorted((a, b) => b.madeAt.getTime() - a.madeAt.getTime())[0]
+        if (!newest) return ok(false)
+        const at = clock.now()
+        await store.lock(newest.thread)
+        await store.add({
+          id: `${OWN_IDS}agents:${dateIn(at, hostTimeZone())}` as Key,
+          thread: newest.thread,
+          plan: null,
+          author: 'factory',
+          kind: 'news',
+          to: null,
+          text: `${input.agents} chat agents run at once. Load of this host: ${input.load}. Nothing is limited.`,
+          at,
+        })
+        return ok(true)
+      })
+    },
+
     /** logs what is off now, so a wrong setting shows at the start and not at the first message */
     async check(): Promise<void> {
       if (listed.length > 0) await run(async () => ok(null))
@@ -1012,9 +1074,9 @@ export function threads(deps: ThreadsDeps) {
       if (listed.length === 0) return ok({ on: [], used: [] })
       const [file, groups] = await Promise.all([productsFile(), projectGroups?.() ?? NO_GROUPS])
       return uow.run(async ({ planning, threads: store }) => {
-        const { offWhy, listing } = await productsNow(planning, file, groups)
+        const { offWhy, listing, listedSlugs } = await productsNow(planning, file, groups)
         const rank = (group: string) => groups.order.indexOf(group)
-        const on = listed
+        const on = listedSlugs()
           .filter((slug) => offWhy(slug) === null)
           .map(listing)
           .toSorted((a, b) => rank(a.group) - rank(b.group) || a.name.localeCompare(b.name))
