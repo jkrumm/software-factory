@@ -21,6 +21,7 @@ const Run = z.object({
   reason: z.string().nullable(),
   why: z.string().nullable(),
   box: z.boolean(),
+  step_ms: z.number().nullable(),
 })
 
 interface Run {
@@ -35,6 +36,8 @@ interface Run {
   cause: MiniCause | null
   /** it ran in a warm box */
   box: boolean
+  /** the step's own time, without its start; null: the run recorded none */
+  stepMs: number | null
 }
 
 const Sample = z.object({
@@ -137,7 +140,8 @@ function runsReader() {
     kept(tx, String(hours), String(Math.floor(now.getTime() / MINUTE_MS)), async () => {
       const rows: unknown[] = await tx`
         SELECT c.name, coalesce(c.host, ${MINI}) AS host, c.at, c.duration_ms, c.cpu_seconds, c.exit_code, p.reason, p.why,
-          coalesce(c.phases ? 'box', false) AS box
+          coalesce(c.phases ? 'box', false) AS box,
+          CASE WHEN jsonb_typeof(c.phases -> 'stepMs') = 'number' THEN (c.phases ->> 'stepMs')::float8 END AS step_ms
         FROM factory.step_costs c
         ${tx.unsafe(MINI_PLACEMENT_SQL)}
         WHERE c.at >= ${new Date(now.getTime() - hours * HOUR_MS)} AND c.at <= ${now}`
@@ -152,6 +156,7 @@ function runsReader() {
           exit: row.exit_code,
           cause: row.host === MINI ? miniCause(row.reason, row.why) : null,
           box: row.box,
+          stepMs: row.step_ms,
         }
       })
     })
@@ -189,7 +194,7 @@ export function machineUseReader() {
       const totalCpu = runs.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)
       const miniGreen = new Map<string, number[]>()
       for (const run of runs)
-        // the green baseline and overhead of `read/capacity-loop.ts`: the two reads must agree
+        // the green baseline and both figures of `read/capacity-loop.ts`: the two reads must agree
         if (run.host === MINI && run.exit === 0) {
           const list = miniGreen.get(run.name)
           if (list) list.push(run.end - run.start)
@@ -200,11 +205,16 @@ export function machineUseReader() {
       const machines: MachineUse[] = names.map((name) => {
         const own = runs.filter((run) => run.host === name)
         const cpu = own.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)
-        const overheads = own.flatMap((run) => {
-          const base = name === MINI || run.exit !== 0 ? undefined : miniMedian.get(run.name)
-          return base === undefined ? [] : [run.end - run.start - base]
-        })
-        const overhead = median(overheads)
+        const green = name === MINI ? [] : own.filter((run) => run.exit === 0)
+        const slower = median(
+          green.flatMap((run) => {
+            const base = miniMedian.get(run.name)
+            return base === undefined ? [] : [run.end - run.start - base]
+          }),
+        )
+        const startCost = median(
+          green.flatMap((run) => (run.stepMs === null ? [] : [run.end - run.start - run.stepMs])),
+        )
         // a quick run takes no slot
         const slotted = own.filter((run) => run.cause !== 'quick_lane')
         const starts = slotted.map((run) => run.start).sort((a, b) => a - b)
@@ -231,7 +241,8 @@ export function machineUseReader() {
           runHours: round(own.reduce((sum, run) => sum + run.end - run.start, 0) / HOUR_MS, 2),
           cpuSharePct: totalCpu > 0 ? round((cpu / totalCpu) * 100) : null,
           redRuns: own.filter((run) => run.exit !== null && run.exit !== 0).length,
-          medianStartOverheadMs: overhead === null ? null : Math.round(overhead),
+          medianStartMs: startCost === null ? null : Math.round(startCost),
+          medianSlowerThanMiniMs: slower === null ? null : Math.round(slower),
           maxStepsAtOnce: mostAtOnce(own),
           hoursOffered: round(offering / 60),
           hoursAway: round(away / 60),

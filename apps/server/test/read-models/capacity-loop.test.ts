@@ -392,7 +392,7 @@ describe('GET /v1/capacity-loop figures', () => {
     expect(JSON.stringify(shown)).not.toMatch(/"(alpha|beta|api|web)[ "]/)
   })
 
-  test('a step host: its median overhead against the same step on the mini, and its phases by total', async () => {
+  test('a step host: its start, how much slower than the mini, and its phases by total', async () => {
     const empty = await startTestCluster()
     try {
       await migrate(empty.sql, await loadMigrations())
@@ -416,12 +416,39 @@ describe('GET /v1/capacity-loop figures', () => {
         await readCapacityLoop(empty.sql, { now: NOW, days: DAYS, constants, stepHosts: ['vps', 'second'] }),
       )
       const [vps, second] = model.stepHosts ?? []
-      expect(vps).toMatchObject({ name: 'vps', runs: 4, overheadRuns: 2, medianOverheadMs: 200 })
+      // the start: 450 - 300 and 250 - 100; slower than the mini by 450 - 150 and 250 - 150
+      expect(vps).toMatchObject({
+        name: 'vps',
+        runs: 4,
+        startRuns: 2,
+        medianStartMs: 150,
+        slowerRuns: 2,
+        medianSlowerThanMiniMs: 200,
+      })
       expect(vps?.phases).toEqual([
         { phase: 'step', runs: 2, medianMs: 200, totalMs: 400 },
         { phase: 'push', runs: 2, medianMs: 30, totalMs: 60 },
       ])
-      expect(second).toMatchObject({ medianOverheadMs: null, overheadRuns: 0, phases: [] })
+      expect(second).toMatchObject({ medianStartMs: null, medianSlowerThanMiniMs: null, startRuns: 0, phases: [] })
+    } finally {
+      await empty.stop()
+    }
+  })
+
+  test('a slow host with a small start reads both figures, as machine-use does', async () => {
+    const empty = await startTestCluster()
+    try {
+      await migrate(empty.sql, await loadMigrations())
+      const run = (host: string | null, minutes: number, stepMinutes: number | null) =>
+        empty.sql`INSERT INTO factory.step_costs (at, name, host, duration_ms, wait_ms, exit_code, phases)
+          VALUES (${t('11-05T10:00')}, 'app unit', ${host}, ${minutes * 60_000}, 0, 0,
+            ${stepMinutes === null ? null : JSON.stringify({ stepMs: stepMinutes * 60_000 })}::text::jsonb)`
+      await run(null, 10, null)
+      await run('vps', 20, 19)
+      const model = CapacityLoopModel.parse(
+        await readCapacityLoop(empty.sql, { now: NOW, days: DAYS, constants, stepHosts: ['vps'] }),
+      )
+      expect(model.stepHosts?.[0]).toMatchObject({ medianStartMs: 60_000, medianSlowerThanMiniMs: 600_000 })
     } finally {
       await empty.stop()
     }

@@ -33,9 +33,11 @@ const run = (
   minutes: number,
   cpu: number | null,
   exit: number | null = 0,
+  stepMinutes: number | null = null,
 ) =>
-  sql`INSERT INTO factory.step_costs (at, name, repo, cpu_seconds, duration_ms, wait_ms, exit_code, host)
-    VALUES (${ago(endedAgo)}, ${name}, 'app', ${cpu}, ${minutes * 60_000}, 0, ${exit}, ${host})`
+  sql`INSERT INTO factory.step_costs (at, name, repo, cpu_seconds, duration_ms, wait_ms, exit_code, host, phases)
+    VALUES (${ago(endedAgo)}, ${name}, 'app', ${cpu}, ${minutes * 60_000}, 0, ${exit}, ${host},
+      ${stepMinutes === null ? null : JSON.stringify({ stepMs: stepMinutes * 60_000 })}::text::jsonb)`
 
 const placed = (name: string, at: number, reason: string, why: string | null) =>
   sql`INSERT INTO factory.step_placements (at, name, host, reason, why) VALUES (${ago(at)}, ${name}, 'mini', ${reason}, ${why})`
@@ -92,7 +94,8 @@ test('three machines, one away for half the window, as counted by hand', async (
     runHours: 2.05,
     cpuSharePct: 67.4,
     redRuns: 1,
-    medianStartOverheadMs: null,
+    medianStartMs: null,
+    medianSlowerThanMiniMs: null,
     maxStepsAtOnce: 2,
     hoursOffered: 24,
     hoursAway: 0,
@@ -104,7 +107,8 @@ test('three machines, one away for half the window, as counted by hand', async (
     name: 'vps',
     cpuHours: 1,
     cpuSharePct: 21.7,
-    medianStartOverheadMs: 60_000,
+    medianStartMs: null,
+    medianSlowerThanMiniMs: 60_000,
     hoursOffered: 24,
     offeredSlotUsePct: null,
   })
@@ -132,6 +136,16 @@ test('three machines, one away for half the window, as counted by hand', async (
     ['other', 1, 0],
   ])
   expect(model.miniCauses.at(-1)).toMatchObject({ unmeasuredRuns: 1, topSteps: [{ name: 'app lint', runs: 1 }] })
+})
+
+test('a slow host with a small start: the start alone, and how much slower than the mini', async () => {
+  await run('app unit', null, 100, 10, null)
+  // the VPS takes 20 minutes where the mini takes 10, one of them to start; a red run and one with no step time count for neither start
+  await run('app unit', 'vps', 200, 20, null, 0, 19)
+  await run('app unit', 'vps', 300, 20, null, 1, 1)
+  await run('only there', 'vps', 400, 3, null, 0, 2)
+  const [, vps] = MachineUseModel.parse(await read()).machines
+  expect(vps).toMatchObject({ name: 'vps', medianStartMs: 60_000, medianSlowerThanMiniMs: 600_000 })
 })
 
 test('a work repo’s steps are named only as one, and a new run is read', async () => {

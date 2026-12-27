@@ -411,7 +411,7 @@ export async function readCapacityLoop(
           (SELECT count(*) FROM factory.step_placements WHERE host = ${name} AND at >= ${w.from} AND at < ${w.to}) AS placements,
           (SELECT count(*) FROM factory.capacity_slots WHERE host = ${name} AND slot IS NOT NULL AND leased_until >= ${now}) AS running`
       const row = PlacementCountRow.parse(raw)
-      const [overhead] = await tx`
+      const [behind] = await tx`
         WITH mini AS (
           SELECT name, percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS ms
           FROM factory.step_costs
@@ -419,7 +419,15 @@ export async function readCapacityLoop(
         SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY c.duration_ms - mini.ms)::float8 AS median, count(*) AS runs
         FROM factory.step_costs c JOIN mini USING (name)
         WHERE c.host = ${name} AND c.exit_code = 0 AND c.at >= ${w.from} AND c.at < ${w.to}`
-      const over = MedianRunsRow.parse(overhead)
+      const slower = MedianRunsRow.parse(behind)
+      // the start alone: the run's time less the step's own (`read/machine-use.ts` counts it the same way)
+      const [started] = await tx`
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms - (phases ->> 'stepMs')::float8)::float8 AS median,
+          count(*) AS runs
+        FROM factory.step_costs
+        WHERE host = ${name} AND exit_code = 0 AND at >= ${w.from} AND at < ${w.to}
+          AND jsonb_typeof(phases -> 'stepMs') = 'number'`
+      const start = MedianRunsRow.parse(started)
       const phaseRows: unknown[] = await tx`
         SELECT regexp_replace(p.key, 'Ms$', '') AS phase, count(*) AS runs,
           percentile_cont(0.5) WITHIN GROUP (ORDER BY (p.value #>> '{}')::float8)::float8 AS median_ms,
@@ -431,8 +439,10 @@ export async function readCapacityLoop(
       stepHosts.push({
         name,
         ...row,
-        medianOverheadMs: over.median,
-        overheadRuns: over.runs,
+        medianStartMs: start.median,
+        startRuns: start.runs,
+        medianSlowerThanMiniMs: slower.median,
+        slowerRuns: slower.runs,
         phases: phaseRows.map((raw) => {
           const p = PhaseRow.parse(raw)
           return { phase: p.phase, runs: p.runs, medianMs: p.median_ms, totalMs: p.total_ms }

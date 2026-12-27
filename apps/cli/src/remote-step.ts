@@ -1484,5 +1484,16 @@ export async function runRemoteStep(input: {
       exitCode: 255,
     }
   const finished = { exitCode, hostFailed: false, why: null, ...measured }
-  return copyBack({ ...input, ssh, dir: grant.dir, returns, tree: snap.tree, finishedRun: finished, measured })
+  const back = await copyBack({
+    ...input,
+    ssh,
+    dir: grant.dir,
+    returns,
+    tree: snap.tree,
+    finishedRun: finished,
+    measured,
+  })
+  // the copy back is part of reading the results; `back` holds this same object
+  phases.resultsMs = (phases.resultsMs ?? 0) + lap()
+  return back
 }
