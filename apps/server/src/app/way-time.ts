@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
-import { lostSeconds } from '../domains/improve/lost.ts'
+import type { IssueSpans } from '@software-factory/contract'
+import { lostSeconds, splitOf } from '../domains/improve/lost.ts'
 import { issueSpans } from './issue-spans.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -19,6 +20,21 @@ const ISSUES_PER_PASS = 50
 /** How far back a closed Issue still gets its row: the GitHub budget and step host samples it is read from last as long. */
 const BACK_MS = 14 * 86_400_000
 
+/** The split of what ran before the change was first seen live; null where it never was. */
+function splitToLive(view: IssueSpans, now: Date) {
+  const spans = view.attempts
+    .flatMap((attempt) => attempt.spans)
+    .map(({ kind, from, to }) => ({ kind, from: new Date(from), to: to ? new Date(to) : now }))
+  const seen = spans.filter((span) => span.kind === 'live').map((span) => span.to.getTime())
+  if (seen.length === 0) return null
+  const live = Math.min(...seen)
+  const before = spans.map((span) => ({ ...span, to: new Date(Math.min(span.to.getTime(), live)) }))
+  return splitOf(
+    before.filter((span) => span.to > span.from),
+    now,
+  )
+}
+
 /** Writes the `factory.way_time` row of each closed Issue that has none; how many it wrote. */
 export async function recordWayTimes({ uow, sql, clock }: WayTimeDeps): Promise<Result<number, PortError>> {
   const now = clock.now()
@@ -34,7 +50,16 @@ export async function recordWayTimes({ uow, sql, clock }: WayTimeDeps): Promise<
     if (!spans) continue
     const lost = lostSeconds(spans.lost.map((s) => ({ from: new Date(s.from), to: new Date(s.to), cause: s.cause })))
     const stored = await uow.run(async ({ loops }) =>
-      ok(await loops.recordWayTime({ issue, project, closedAt, seconds: spans.split, lost })),
+      ok(
+        await loops.recordWayTime({
+          issue,
+          project,
+          closedAt,
+          seconds: spans.split,
+          secondsToLive: splitToLive(spans, now),
+          lost,
+        }),
+      ),
     )
     if (!stored.ok) return stored
     written++

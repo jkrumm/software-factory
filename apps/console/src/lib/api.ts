@@ -64,6 +64,8 @@ import {
   QueueNextReply,
   type NowWindow,
   ShippedModel,
+  WayModel,
+  type WayWindow,
   YoursModel,
   PulseModel,
   ReadIssueCards,
@@ -254,6 +256,9 @@ export const fetchNow = (window: NowWindow, since: string | undefined, signal?: 
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)
+/** How long a change takes until it is live, and where the time goes. */
+export const fetchWay = (window: WayWindow, signal?: AbortSignal) =>
+  getJson(`/v1/way?window=${window}`, WayModel, signal)
 /** What is broken now and was in the last day. */
 export const fetchFaults = (signal?: AbortSignal) =>
   getJson('/v1/faults', FaultsModel, signal, { 'x-factory-poll': '1' })

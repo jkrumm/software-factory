@@ -131,6 +131,7 @@ const PATHS = [
   '/shipped',
   '/queue',
   '/flow',
+  '/delivery',
   '/look',
   '/needs-you',
   '/yours',

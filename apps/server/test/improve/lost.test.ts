@@ -170,4 +170,12 @@ describe('splitOf', () => {
     )
     expect(split).toEqual({ wait_start: 300, owner: 600, check: 300, agent: 600 })
   })
+
+  test('a slot wait inside a held merge window stays a wait', () => {
+    const split = splitOf(
+      [span('merge_window', '11:00:00', '11:30:00'), span('slot_wait', '11:05:00', '11:15:00')],
+      t('12:00:00'),
+    )
+    expect(split).toEqual({ slot_wait: 600, merge_window: 1200 })
+  })
 })

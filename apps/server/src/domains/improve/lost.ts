@@ -1,4 +1,4 @@
-import { LOST_CAUSES, type LostCause, type SpanKind } from '@software-factory/contract'
+import { CAUSE_WORDS, LOST_CAUSES, type LostCause, type SpanKind } from '@software-factory/contract'
 import { GITHUB_SAMPLE_EVERY_MS } from '../../kernel/github-cadence.ts'
 
 /**
@@ -48,12 +48,7 @@ export interface Stretch {
   cause: LostCause
 }
 
-export const CAUSE_WORDS: Readonly<Record<LostCause, string>> = {
-  same_red: 'the same red ran again',
-  known_red: 'a known red waited for its agent',
-  no_answer: 'a green CI was not read, the GitHub reads of the hour were used up',
-  beside_free: 'a check stood in line on the mini while a step host had room',
-}
+export { CAUSE_WORDS }
 
 /** The placements that say a host had room and the step was not barred from it: nothing else is a step that stood beside one. */
 const COULD_LEAVE: readonly string[] = ['free', 'not_sooner']
@@ -201,11 +196,13 @@ export function lostOf(spans: readonly LostSpan[], facts: LostFacts): Stretch[] 
 const SPLIT_ORDER = [
   'wait_start',
   'owner',
-  'merge_window',
+  'external',
   'merge_line',
   'ci',
   'slot_wait',
   'check',
+  // the held window keeps only what no run, step or slot wait inside it says
+  'merge_window',
   'review',
   'live',
   'agent',
