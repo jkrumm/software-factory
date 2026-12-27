@@ -270,6 +270,8 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       name: 'chat-plan-states',
       everyMs: PLANS_STORED_MS,
       parse: (value) => PlanStates.parse(value),
+      // the list is read again after his own click: that read says what the click did
+      freshAfterWrite: true,
       read: readStates,
     }) ?? planStates
   const planCards = sharedRun(
