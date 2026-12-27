@@ -65,15 +65,15 @@ Read-only, on the dev host, two calls (only the bar and the sidebar line make th
 
 Every 15 seconds (counts, the open Issues, the load, health and the terminals feed):
 
-- `factory read needs`
-- `factory read overview`
-- `factory issue list --state all --limit 40`
-- `factory read sessions --live`
-- `factory read machine`: the load and swap with their ceilings (published as `host`; the bar draws none of it)
+- `/v1/needs`
+- `/v1/overview`
+- `/v1/issues?state=all&limit=40`
+- `/v1/sessions?live=1`
+- `/v1/machine`: the load and swap with their ceilings (published as `host`; the bar draws none of it)
 
 Every 60 seconds (the board and the 7-day series, the same read the Console's Flow page draws from):
 
-- `factory read flow`: the `trend` as numbers, what closed in the last day (only its project and outcome, for the Shipped
+- `/v1/flow`: the `trend` as numbers, what closed in the last day (only its project and outcome, for the Shipped
   project list) and the shipped counts by the hour (7 days) and by the day (30 days) for the Shipped charts, its `work` counts, and which incident Issues stop their project's line. A flow read older than 10 minutes is dropped: the figures stay without trend and
   production goes (Prod turns grey).
 
@@ -81,14 +81,14 @@ Each part parses on its own and keeps its last good answer, so an overview witho
 still draws what it has. All API text is data; the parsers keep numbers, kinds, project names and ids, never a title,
 summary, Issue number or phase of a lead (`jk-glance.test.ts` asserts it).
 
-## Credential and Console URL
+## Listener and Console URL
 
-The call runs `secrets-run run --env-file=.env.tpl -- …` inside the factory checkout on the dev host. `.env.tpl` names
-`FACTORY_TOKEN` and `FACTORY_READ_TOKEN`; the CLI takes `FACTORY_TOKEN` when both are set, so the call carries that
-token although it only uses read verbs. The token never appears on a command line.
+The poll is one `curl` on the dev host against the Console listener on loopback (`FACTORY_CONSOLE_PORT` in
+`~/.config/factory/env`, default 7795), and the flow read a second one. The listener answers the same `GET`s as the API and adds
+its own token, so the call holds no token and starts no CLI.
 
-The Console's base URL is `FACTORY_CONSOLE_URL` in `~/.config/factory/env` on the dev host: the clean door, `https://factory.<dev domain>`. Without it the block shows
-but does not link, and the tooltips say so.
+The Console's base URL is `FACTORY_CONSOLE_URL` in the same file: the clean door, `https://factory.<dev domain>`. Without it the
+block shows but does not link, and the tooltips say so.
 
 ## Cross-mod contract
 
@@ -130,8 +130,8 @@ project's incident, the link target of its row.
 **What `jk-status` may read from it: `host`**, the dev host's load for the mini's chip. `loadPct` is the one-minute load as
 a percent of the ceiling above which no new lead is admitted (`null` with no ceiling known; then `load` is the plain
 figure), `loadCeiling` that ceiling, `swapPct` and `swapCeiling` the same for swap, `tone` the worse of the two ratios
-(`neutral`, amber `warn` from 75 % of a ceiling, red `bad` at or over it). The whole of `host` is `null` until `factory read
-machine` has answered. The bar itself draws none of it, and reads no CPU or memory of the host: the chip's own CPU and RAM
+(`neutral`, amber `warn` from 75 % of a ceiling, red `bad` at or over it). The whole of `host` is `null` until
+`/v1/machine` has answered. The bar itself draws none of it, and reads no CPU or memory of the host: the chip's own CPU and RAM
 are `jk-status`'s.
 
 The same poll publishes `shared("jk.factory.terminals")` when its content changed. The `jk-pane` and `jk-tabs` mods (they

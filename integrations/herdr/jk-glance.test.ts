@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // The mod imports gpui and herdr, so it cannot load here. Its pure helpers sit between `// <glance>` and `// </glance>`
@@ -1238,4 +1239,55 @@ test('the bar fits its block at its widest', () => {
   expect(lib.barWidth(m.items)).toBeLessThanOrEqual(lib.BAR_W)
   // the usual bar is narrower than the worst one
   expect(lib.barWidth(lib.glanceModel(essentials()).items)).toBeLessThan(lib.barWidth(m.items))
+})
+
+const commandsBlock = /\/\/ <commands>[^\n]*\n([\s\S]*?)\/\/ <\/commands>/.exec(src)?.[1]
+if (!commandsBlock) throw new Error('jk-glance: no <commands> block')
+const commands = new Function(`${commandsBlock}; return { CMD, FLOW_CMD }`)() as { CMD: string; FLOW_CMD: string }
+
+test('both commands start curl, neither secrets-run nor the factory CLI', () => {
+  for (const cmd of [commands.CMD, commands.FLOW_CMD]) {
+    expect(cmd).toContain('curl -s --max-time 10')
+    expect(cmd).not.toMatch(/secrets-run|\bfactory (--|read\b|issue\b)/)
+  }
+})
+
+test("the commands read the listener on the env file's port, the parts in the parsers' order", async () => {
+  const bodies: Record<string, string> = {
+    '/v1/needs': needs({ decision: 1 }),
+    '/v1/overview': `${JSON.stringify({ counts: {} })}\n`,
+    '/v1/issues?state=all&limit=40': '{"issues":[{"id":362}]}',
+    '/v1/sessions?live=1': '{"sessions":[{"id":"lead-362-1"}]}',
+    '/v1/machine': '{"load":3.5,"memory":{"swapUsedPct":2}}',
+    '/v1/flow': '{"flow":true}',
+  }
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (request) => {
+      const { pathname, search } = new URL(request.url)
+      return new Response(bodies[`${pathname}${search}`] ?? '{}')
+    },
+  })
+  const home = mkdtempSync(join(tmpdir(), 'jk-glance-'))
+  mkdirSync(join(home, '.config/factory'), { recursive: true })
+  writeFileSync(
+    join(home, '.config/factory/env'),
+    `FACTORY_CONSOLE_PORT=${server.port}\nFACTORY_CONSOLE_URL=https://c.example.com\n`,
+  )
+  const run = (cmd: string) =>
+    new Response(Bun.spawn(['sh', '-c', cmd], { env: { PATH: process.env.PATH, HOME: home } }).stdout).text()
+  try {
+    const poll = lib.parsePoll(await run(commands.CMD))
+    expect(poll.needs.counts.decision).toBe(1)
+    expect(poll.overview).not.toBeNull()
+    expect(poll.issues).toEqual([{ id: 362 }])
+    expect(poll.sessions).toEqual([{ id: 'lead-362-1' }])
+    expect(poll.machine.load).toBe(3.5)
+    expect(poll.base).toBe('https://c.example.com')
+    expect(await run(commands.FLOW_CMD)).toBe('{"flow":true}')
+  } finally {
+    server.stop(true)
+    rmSync(home, { recursive: true, force: true })
+  }
 })

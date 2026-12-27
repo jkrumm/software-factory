@@ -9,9 +9,9 @@
 //                                keep it out of a layout that already has the bar.
 // A click on a row opens the factory Console at that place in the default browser (`open` on this computer). Read-only:
 // links, no controls. No per-lead row anywhere: the leads show as a count, by project in the popover.
-// Every 15 s ONE call on the mini reads `factory read needs`, `read overview` (counts, health, the open Issues),
-// `issue list`, `read sessions` and `read machine` (token through secrets-run, never argv) and the Console's base URL
-// (FACTORY_CONSOLE_URL in the mini's ~/.config/factory/env). Every 60 s a second call reads `factory read flow`: the 7-day
+// Every 15 s ONE `curl` on the mini reads needs, overview (counts, health, the open Issues), issues, sessions and machine
+// from the Console listener on loopback (no token), then the Console's base URL
+// (FACTORY_CONSOLE_URL in the mini's ~/.config/factory/env). Every 60 s a second call reads flow: the 7-day
 // trend, the last day's shipped Issues (by hour and project), the work counts and the projects whose
 // production is red. Each part parses on
 // its own and keeps its last good answer; no good poll for 2 min dims the bar. API text is data, never interpreted; no ticket
@@ -22,17 +22,22 @@ import { View, div } from 'gpui-kit'
 import { v_flex, h_flex } from 'gpui-base'
 import { exec, theme, machines, shared, setShared, props as rawProps, openOverlay, closeOverlay } from 'herdr'
 
-// The token comes from the factory's own env template through secrets-run, never argv.
-const SECRETS = `PATH="$HOME/.local/bin:$HOME/.bun/bin:/opt/homebrew/bin:$PATH"; cd ~/SourceRoot/software-factory && secrets-run run --env-file=.env.tpl --`
-// `--format json` goes before the subcommand. Parts are split on a line holding only @@.
-const READS =
-  'factory --format json read needs; echo; echo @@; factory --format json read overview; echo; echo @@; ' +
-  'factory --format json issue list --state all --limit 40; echo; echo @@; factory --format json read sessions --live; echo; ' +
-  'echo @@; factory --format json read machine; echo'
-const URL_READ = `grep -m1 '^FACTORY_CONSOLE_URL=' "$HOME/.config/factory/env" | cut -d= -f2-`
-const CMD = `{ ${SECRETS} sh -c '${READS}'; } 2>/dev/null; echo @@; ${URL_READ} 2>/dev/null`
+// <commands> run on the mini by `sh -c` (jk-glance.test.ts runs this block against a stub listener)
+// The Console listener on loopback answers the same GETs as the API and adds its own token, so a poll starts no CLI and reads
+// no secret. Parts are split on a line holding only @@. --max-time is per URL: without it a listener that accepts and never
+// answers would stop the poll for good.
+// The env file is read with shell builtins: a grep and a cut per key would each be a process start.
+const ENV =
+  'while IFS="=" read -r k v || [ -n "$k" ]; do case $k in FACTORY_CONSOLE_PORT) port=$v ;; ' +
+  'FACTORY_CONSOLE_URL) url=$v ;; esac; done < "$HOME/.config/factory/env"'
+const API = `${ENV}; u=http://127.0.0.1:\${port:-7795}/v1`
+const CURL = 'curl -s --max-time 10'
+const CMD =
+  `${API}; ${CURL} -w '\\n@@\\n' "$u/needs" "$u/overview" "$u/issues?state=all&limit=40" "$u/sessions?live=1" ` +
+  `"$u/machine"; printf '%s\\n' "$url"`
 // The Flow page's own read: the 7-day series live in its `trend`, the work counts in its `work`, the queue kinds in its columns.
-const FLOW_CMD = `{ ${SECRETS} sh -c 'factory --format json read flow'; } 2>/dev/null`
+const FLOW_CMD = `${API}; ${CURL} "$u/flow"`
+// </commands>
 
 const POLL_MS = 15000
 const FLOW_MS = 60000
@@ -342,7 +347,7 @@ function parseProjects(issues) {
   return out
 }
 
-// The host's figures and the ceilings above which no new lead is admitted (`factory read machine`).
+// The host's figures and the ceilings above which no new lead is admitted (`/v1/machine`).
 function parseMachine(text) {
   const d = parseJson(text)
   if (!d || !Number.isFinite(d.load) || !d.memory || !Number.isFinite(d.memory.swapUsedPct)) return null
@@ -704,7 +709,7 @@ const ratioTone = (ratio) => (ratio >= 1 ? 'bad' : ratio >= 0.75 ? 'warn' : 'neu
 
 // The host as the mini's chip in jk-status may read it (shared("jk.factory.glance").host): the one-minute load and its
 // ceiling (the load above which no new lead is admitted), the load as a percent of that ceiling (null with no ceiling or no
-// read), swap and its ceiling, and the tone of the worse of the two ratios. Null while `read machine` has not answered.
+// read), swap and its ceiling, and the tone of the worse of the two ratios. Null while `/v1/machine` has not answered.
 function hostOf(machine) {
   if (!machine) return null
   const loadRatio = machine.loadCeiling ? machine.load / machine.loadCeiling : null
@@ -893,7 +898,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
     stale,
     items,
     details,
-    // the host, for the mini's chip in jk-status (null until `read machine` has answered): `loadPct` is the one-minute load
+    // the host, for the mini's chip in jk-status (null until `/v1/machine` has answered): `loadPct` is the one-minute load
     // as a percent of the ceiling above which no new lead is admitted
     host: hostOf(machine),
     // the sidebar block's one line: what waits on the owner and how many leads run
