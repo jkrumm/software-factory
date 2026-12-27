@@ -25,6 +25,7 @@ SCRATCH=$SOURCE_ROOT/$REPO_NAME
 STALL_LIMIT_MS=5000
 STALL_LOOP=reaper
 
+# `factory away check drill` reads these titles and the GREEN, SKIPPED and NOT GREEN lines (apps/cli/src/away-check.ts).
 CASES="killed-server hung-pass lost-program deploy-killed rollback"
 title_of() {
   case $1 in
