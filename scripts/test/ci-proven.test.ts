@@ -2,7 +2,18 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ghPorts, judge, report, type ProvenPorts, type PullRef, type Run } from '../ci-proven.ts'
+import {
+  ghPorts,
+  judge,
+  pullOf,
+  report,
+  scopeOf,
+  scopeReport,
+  type ProvenPorts,
+  type PullRef,
+  type Run,
+  type ScopePorts,
+} from '../ci-proven.ts'
 
 const SHA = 'c'.repeat(40)
 const PARENT = 'b'.repeat(40)
@@ -26,6 +37,11 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     contains: () => true,
     runsOn: () => [green(50, 'pull_request')],
     pullRuns: () => [],
+    jobsOf: () => [
+      { name: 'static', conclusion: 'success' },
+      { name: 'unit (2/2)', conclusion: 'success' },
+      { name: 'warm', conclusion: 'skipped' },
+    ],
     ...over,
   }
 }
@@ -79,6 +95,18 @@ describe('judge', () => {
     const own = [{ ...green(50, 'pull_request'), conclusion: 'failure' }]
     const verdict = judge({ ports: ports({ runsOn: () => own, pullRuns: () => [other] }), sha: SHA })
     expect(verdict).toMatchObject({ stands: false })
+  })
+
+  test('a green run that skipped its matrix (a plan-folder run) proves nothing, the warm job aside', () => {
+    const skipped = [
+      { name: 'static', conclusion: 'success' },
+      { name: 'unit (2/2)', conclusion: 'skipped' },
+    ]
+    expect(judge({ ports: ports({ jobsOf: () => skipped }), sha: SHA })).toMatchObject({
+      stands: false,
+      reason: expect.stringContaining('unit (2/2)'),
+    })
+    expect(judge({ ports: ports({ jobsOf: () => null }), sha: SHA })).toMatchObject({ stands: false })
   })
 
   test('no merged pull request runs the full gate', () => {
@@ -161,10 +189,148 @@ exit 1
     expect(ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }).pullRuns()?.[99]).toMatchObject({ id: 60, tree: 'T' })
   })
 
+  test('the changed paths of a comparison are its files and their old paths', () => {
+    const compare = {
+      status: 'ahead',
+      files: [
+        { filename: 'docs/plan/x/a.yaml', previous_filename: undefined },
+        { filename: 'docs/plan/x/b.yaml', previous_filename: 'apps/cli/src/b.ts' },
+      ],
+    }
+    const answer = join(dir, 'compare.json')
+    writeFileSync(answer, JSON.stringify(compare))
+    writeFileSync(
+      join(dir, 'gh'),
+      `#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = --jq ] && exec jq -c "$2" '${answer}'; shift; done
+exit 1
+`,
+    )
+    chmodSync(join(dir, 'gh'), 0o755)
+    expect(ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }).changed(BASE_SHA, HEAD)).toEqual([
+      'docs/plan/x/a.yaml',
+      'docs/plan/x/b.yaml',
+      'apps/cli/src/b.ts',
+    ])
+  })
+
   test('a spawn that failed runs the full gate and names the cause', () => {
     process.env.PATH = dir
     const verdict = judge({ ports: ghPorts({ repo: 'o/r', ref: 'master', runId: 1 }), sha: SHA })
     expect(verdict).toMatchObject({ stands: false, reason: expect.stringContaining('Executable not found') })
+  })
+})
+
+const BASE_SHA = 'f'.repeat(40)
+const PLAN = ['docs/plan/throughput/tp-row.yaml', 'docs/plan/throughput/plan.md']
+
+/** A green master whose newest run is green on BASE_SHA; the change since it is PLAN, and the commit contains it. */
+function scopePorts(over: Partial<ScopePorts> = {}): ScopePorts {
+  return {
+    branchRuns: () => [{ ...green(90), headSha: BASE_SHA }, green(80)],
+    contains: () => true,
+    changed: () => PLAN,
+    ...over,
+  }
+}
+
+describe('scopeOf', () => {
+  test('plan-folder files alone since a green run run the static job alone', () => {
+    expect(scopeOf({ ports: scopePorts(), sha: SHA })).toEqual({
+      only: 'static',
+      reason: expect.stringContaining(BASE_SHA.slice(0, 7)),
+    })
+  })
+
+  test('one file outside docs/plan, Markdown included, runs the full matrix', () => {
+    for (const path of ['apps/cli/src/land.ts', 'docs/operations.md', 'docs/plan.yaml']) {
+      const changed = [...PLAN, path]
+      expect(scopeOf({ ports: scopePorts({ changed: () => changed }), sha: SHA })).toMatchObject({ only: '' })
+    }
+  })
+
+  test('a change that moves a code file out of docs/plan runs the full matrix', () => {
+    const renamed = ['docs/plan/x/plan.md', 'apps/cli/src/x.ts']
+    expect(scopeOf({ ports: scopePorts({ changed: () => renamed }), sha: SHA })).toMatchObject({ only: '' })
+  })
+
+  test('no change, or 300 paths or more (a list the API may have cut), runs the full matrix', () => {
+    expect(scopeOf({ ports: scopePorts({ changed: () => [] }), sha: SHA })).toMatchObject({ only: '' })
+    const long = Array.from({ length: 300 }, (_, i) => `docs/plan/x/row-${i}.yaml`)
+    expect(scopeOf({ ports: scopePorts({ changed: () => long }), sha: SHA })).toMatchObject({ only: '' })
+  })
+
+  test('a red last run, or a newest run still running, runs the full matrix', () => {
+    const red = { ...green(90), conclusion: 'failure', headSha: BASE_SHA }
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => [red, green(80)] }), sha: SHA })).toMatchObject({ only: '' })
+    const running = [
+      { id: 93, status: 'in_progress' },
+      { ...green(90), headSha: BASE_SHA },
+    ]
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => running }), sha: SHA })).toMatchObject({ only: '' })
+  })
+
+  test('cancelled runs are no judgment: the newest judged green run is the base', () => {
+    const runs = [
+      { id: 92, status: 'completed', conclusion: 'cancelled' },
+      { ...green(90), headSha: BASE_SHA },
+    ]
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => runs }), sha: SHA })).toMatchObject({ only: 'static' })
+  })
+
+  test('no green run to name a base, or a base the commit does not contain, runs the full matrix', () => {
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => [] }), sha: SHA })).toMatchObject({ only: '' })
+    expect(scopeOf({ ports: scopePorts({ contains: () => false }), sha: SHA })).toMatchObject({ only: '' })
+    const unnamed = [green(90), green(80)]
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => unnamed }), sha: SHA })).toMatchObject({ only: '' })
+  })
+
+  test('a lookup that failed runs the full matrix and never throws', () => {
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => null }), sha: SHA })).toMatchObject({ only: '' })
+    expect(scopeOf({ ports: scopePorts({ contains: () => null }), sha: SHA })).toMatchObject({ only: '' })
+    expect(scopeOf({ ports: scopePorts({ changed: () => null }), sha: SHA })).toMatchObject({ only: '' })
+    expect(
+      scopeOf({
+        ports: scopePorts({
+          changed: () => {
+            throw new Error('gh is gone')
+          },
+        }),
+        sha: SHA,
+      }),
+    ).toMatchObject({ only: '', reason: expect.stringContaining('gh is gone') })
+  })
+
+  test('a pull request takes the diff against its merge base, not the branch runs', () => {
+    const pull = { base: BASE_SHA, head: HEAD }
+    expect(scopeOf({ ports: scopePorts({ branchRuns: () => null }), sha: SHA, pull })).toMatchObject({ only: 'static' })
+    expect(
+      scopeOf({
+        ports: scopePorts({ changed: () => ['docs/plan/x/a.yaml', 'packages/contract/src/y.ts'] }),
+        sha: SHA,
+        pull,
+      }),
+    ).toMatchObject({ only: '' })
+    expect(scopeOf({ ports: scopePorts({ changed: () => null }), sha: SHA, pull })).toMatchObject({ only: '' })
+  })
+})
+
+describe('pullOf and scopeReport', () => {
+  test('a pull request event names its base and head; any other event names none', () => {
+    const path = join(tmpdir(), `pull-event-${process.pid}.json`)
+    writeFileSync(path, JSON.stringify({ pull_request: { base: { sha: BASE_SHA }, head: { sha: HEAD } } }))
+    try {
+      expect(pullOf(path)).toEqual({ base: BASE_SHA, head: HEAD })
+    } finally {
+      rmSync(path, { force: true })
+    }
+    expect(pullOf(undefined)).toBeNull()
+    expect(pullOf(join(tmpdir(), 'no-such-event.json'))).toBeNull()
+  })
+
+  test('the output names static alone or nothing', () => {
+    expect(scopeReport({ only: 'static', reason: 'x' }).output).toBe('only=static\n')
+    expect(scopeReport({ only: '', reason: 'x' })).toEqual({ output: 'only=\n', summary: 'The full matrix runs: x.\n' })
   })
 })
 

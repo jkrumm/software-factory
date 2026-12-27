@@ -15,9 +15,16 @@ describe('checks.offMini of this repo', () => {
   test("covers every job of CI's matrix", () => {
     const gate = (gateOf(read('project.yaml')) ?? []).map(({ make, vars }) => [make, ...vars].join(' '))
     const ci = read('.github/workflows/ci.yml') as {
-      jobs: { ci: { strategy: { matrix: { include: { make: string }[] } } } }
+      jobs: {
+        static: { steps: { run?: string }[] }
+        ci: { strategy: { matrix: { include: { make: string }[] } } }
+      }
     }
-    const jobs = ci.jobs.ci.strategy.matrix.include.map((job) => job.make)
+    // `static` is a job of its own beside the matrix: its `make` is the run step that names one
+    const staticMakes = ci.jobs.static.steps.flatMap((step) =>
+      step.run?.startsWith('make ') ? [step.run.slice(5)] : [],
+    )
+    const jobs = [...staticMakes, ...ci.jobs.ci.strategy.matrix.include.map((job) => job.make)]
     expect(jobs.length).toBeGreaterThan(0)
     for (const job of jobs) {
       // `static` runs the quick and static checks beside the first shard of the unit tests: off the mini two steps, the unit one
