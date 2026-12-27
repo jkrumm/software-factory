@@ -157,6 +157,11 @@ describe('a red on one branch', () => {
     expect(heldFor(lately, 'factory/d')).toBe(true)
     expect(heldFor([at(-7 * 3_600_000, 'factory/a'), ...lately.slice(1)], 'factory/d')).toBe(false)
     expect(heldFor([at(-2 * 3_600_000, 'factory/a', 'mac'), ...lately.slice(1)], 'factory/d')).toBe(false)
+    // a host that was green between them is not broken; a green before the first red, or on another host, says nothing
+    const green = (ms: number, host = 'vps') => event(ms, host, 'green') as never
+    expect(heldFor([...lately, green(-1_800_000)], 'factory/d')).toBe(false)
+    expect(heldFor([...lately, green(-1_800_000)], 'factory/c')).toBe(true)
+    expect(heldFor([...lately, green(-3 * 3_600_000), green(-1_800_000, 'mac')], 'factory/d')).toBe(true)
   })
 
   test('the default branch, a row with no branch, written files and a missing network hold every branch at once', () => {
