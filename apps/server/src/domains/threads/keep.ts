@@ -33,7 +33,7 @@ const MAX_STARTS = 3
 /** The line below the input box, where Claude Code counts the commands that run beside a turn. */
 const STATUS_LINE = /bypass permissions|esc to interrupt|to cycle/
 /** A helper's own row under that line: a mark, what it does, its time and its tokens. The row of `main` has neither. */
-const HELPER_ROW = /^\s*\S\s+\S.*·\s*↑\s*[\d.]+k? tokens\s*$/
+const HELPER_ROW = /^\s*\S\s+\S.*·\s*[↑↓]\s*[\d.]+[km]? tokens\s*$/
 
 /** What goes on in a terminal once its turn has ended, as the foot of its screen shows it: a stop ends neither. */
 export function stillRunning(screen: string): { helpers: number; commands: number } {

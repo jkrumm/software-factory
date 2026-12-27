@@ -1316,8 +1316,11 @@ describe('Stop', () => {
     core.footer = [
       '  ⏵⏵ bypass permissions on · 2 shells · esc to interrupt · ↓ to manage',
       '  ⏺ main',
-      '  ◯ general-purpose  Count the lines of AGENTS.md                    9s · ↑ 20.4k tokens',
+      '  ◯ general-purpose  Count the lines of AGENTS.md                    9s · ↓ 39.2k tokens',
     ].join('\n')
+    expect(await stop()).toMatchObject({ running: { helpers: 1, commands: 2 } })
+    // the arrow turns with the direction of the tokens
+    core.footer = core.footer.replace('↓ 39.2k', '↑ 20.4k')
     expect(await stop()).toMatchObject({ running: { helpers: 1, commands: 2 } })
     expect((await read(thread)).agent).toMatchObject({ state: 'helpers' })
     later(60_000)
