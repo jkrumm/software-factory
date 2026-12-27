@@ -32,6 +32,11 @@ import {
   FlowModel,
   FlowTrendSeries,
   FindersModel,
+  DecisionResultsModel,
+  FixFollowModel,
+  InsightReply,
+  InsightsModel,
+  ShipSplitModel,
   JudgmentsModel,
   FrictionModel,
   PlanRoadmapModel,
@@ -342,6 +347,13 @@ export const fetchFriction = (days: number, signal?: AbortSignal) =>
 export const fetchAgents = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/agents?days=${days}`, AgentsModel, signal)
 export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal)
+export const fetchInsights = (signal?: AbortSignal) => getJson('/v1/insights', InsightsModel, signal)
+export const fetchDecisionResults = (signal?: AbortSignal) =>
+  getJson('/v1/decision-results', DecisionResultsModel, signal)
+export const fetchFixFollow = (days: number, signal?: AbortSignal) =>
+  getJson(`/v1/fix-follow?days=${days}`, FixFollowModel, signal)
+export const fetchShipSplit = (days: number, signal?: AbortSignal) =>
+  getJson(`/v1/ship-split?days=${days}`, ShipSplitModel, signal)
 /** What became of each judge's answers over the last `days` days. */
 export const fetchJudgments = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/judgments?days=${days}`, JudgmentsModel, signal)
@@ -401,6 +413,7 @@ export const dropQueuePlaces = (project: string) =>
   sendJson('DELETE', `/v1/queue/places/${encodeURIComponent(project)}`, undefined, QueuePlacesReply)
 export const putQueueLend = (project: string, on: boolean) =>
   sendJson('PUT', '/v1/queue/lend', { on, project }, QueueLendReply)
+export const setInsightNotUseful = (id: number) => postJson(`/v1/insights/${id}/not-useful`, {}, InsightReply)
 export const putQueueNext = (issue: string, why: string) => postJson('/v1/queue/next', { issue, why }, QueueNextReply)
 export const dropQueueNext = (issue: string) =>
   sendJson('DELETE', `/v1/queue/next/${encodeURIComponent(issue)}`, undefined, QueueNextReply)

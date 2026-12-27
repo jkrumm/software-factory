@@ -147,6 +147,18 @@ test('each calendar week counts its shipped Issues by who can see the change, th
   expect(app?.weeks[0]?.seen).toEqual({ others: 0, him: 0, library: 0, agents: 0, nobody: 0, notSaid: 0 })
 })
 
+test('went counts the same changes by product and undertaking, a count per day', async () => {
+  const projects = await loadProjects(db.sql)
+  const productOf = (project: string) => ({ name: project === 'lib' ? 'Library' : 'App', project })
+  const split = await readShipSplit(db.sql, { now: NOW, days: 7, projects, productOf })
+  const total = (name: string) =>
+    split.went.filter((row) => row.product === name).reduce((n, row) => n + row.counts.reduce((a, b) => a + b, 0), 0)
+  expect([total('App'), total('Library')]).toEqual([9, 2])
+  expect(split.went.every((row) => row.counts.length === split.days.length)).toBe(true)
+  expect(split.went.map((row) => row.project).toSorted()).toContain('lib')
+  expect((await readShipSplit(db.sql, { now: NOW, days: 7, projects })).went).toEqual([])
+})
+
 test('planned plus the upkeep classes is the project index done7d, per project', async () => {
   const projects = await loadProjects(db.sql)
   const split = await readShipSplit(db.sql, { now: NOW, days: 7, projects })

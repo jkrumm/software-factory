@@ -16,6 +16,7 @@ import {
   FAULT_VERDICTS,
 } from '@software-factory/contract'
 import type {
+  InsightsModel,
   LimitsView,
   ArtifactList,
   ArtifactSearch,
@@ -282,7 +283,8 @@ export function seatsPlain(data: unknown): string {
  * ones those still quiet at day 3; then one line per alert fix, then the followed-by-a-fix figures.
  */
 export function fixFollowPlain(data: unknown): string {
-  const { alerts, ...rest } = data as FixFollowModel
+  // the pairs are long: JSON only, so the figures stay under the plain output's cap
+  const { alerts, products, pairs, ...rest } = data as FixFollowModel
   return [
     `alert fixes shipped in ${rest.days}d: ${alerts.length}`,
     ['verdict', 'day3', 'day7', 'day7-after-quiet-day3'].join('\t'),
@@ -299,7 +301,15 @@ export function fixFollowPlain(data: unknown): string {
     ...alerts.map((fix) => [fix.issue, fix.repo, fix.shippedAt.slice(0, 10), fix.day3, fix.day7].join('\t')),
     '',
     plain(rest),
+    plain({ products }),
+    `pairs: ${pairs.length} (--format json)`,
   ].join('\n')
+}
+
+/** `read insights --format plain`: the insights with their listed changes as a count, so the output stays under its cap. */
+export function insightsPlain(data: unknown): string {
+  const { at, insights } = data as InsightsModel
+  return plain({ at, insights: insights.map(({ pairs, ...one }) => (pairs ? { ...one, pairs: pairs.length } : one)) })
 }
 
 /** The text folded to one line and cut at `max` characters, by character: the server's read/plain.ts cuts at a word instead. */

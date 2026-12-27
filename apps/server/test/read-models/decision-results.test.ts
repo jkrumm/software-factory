@@ -143,7 +143,7 @@ test('the daily pass opens what the record says, once, and not useful keeps it a
     })
   const first = await pass()
   expect(first).toMatchObject({ ok: true, value: { opened: 3, standing: 0 } })
-  const { insights } = await readInsights(db.sql)
+  const { insights } = await readInsights(db.sql, new Date(), (repo) => repo)
   expect(insights.map((one) => [one.rule, one.figure.value]).toSorted()).toEqual([
     ['decision-due', 2],
     ['not-live', 60],

@@ -4,7 +4,7 @@
  * as bad again. No rule acts by itself and no model is asked. In every insight a higher figure is worse.
  */
 
-import type { InsightEnd, InsightRule } from '@software-factory/contract'
+import { type InsightEnd, type InsightRule, REDONE_DAYS } from '@software-factory/contract'
 
 const DAY_MS = 86_400_000
 
@@ -12,7 +12,6 @@ const NOT_LIVE_CHANGES = 50
 const NOT_LIVE_DAYS = 14
 export const CAUSE_DAYS = 30
 const CAUSE_TIMES = 5
-export const REDONE_DAYS = 30
 const REDONE_CHANGES = 30
 const REDONE_TIMES = 2
 export const FINDER_DAYS = 90

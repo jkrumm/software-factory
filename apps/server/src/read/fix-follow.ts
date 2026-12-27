@@ -4,8 +4,10 @@
 
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { AlertFix, FaultVerdict, FixFollowFigures, FixFollowModel } from '@software-factory/contract'
+import { FIX_PAIRS_MAX } from '@software-factory/contract'
+import type { AlertFix, FaultVerdict, FixFollowFigures, FixFollowModel, FixPair } from '@software-factory/contract'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
+import { plain } from './words.ts'
 
 const HOUR_MS = 3_600_000
 export const FOLLOW_MS = 72 * HOUR_MS
@@ -30,8 +32,10 @@ const Row = z.object({
   first_at: z.date(),
   files: z.coerce.number().int(),
   seat: z.string().nullable(),
-  /** the oldest fix of another Issue that changed the Issue's lines */
+  /** the oldest fix of another Issue that changed the Issue's lines, and its commit */
   followed_at: z.date().nullable(),
+  fix_sha: z.string().nullable(),
+  fix_repo: z.string().nullable(),
 })
 
 /** One shipped Issue as fix-follow counts it. */
@@ -72,7 +76,9 @@ export async function readFollowShips(
       FROM own o JOIN factory.fix_links k ON k.repo = o.repo AND k.blamed_sha = o.sha
       GROUP BY o.issue_id, k.repo, k.fix_sha),
     followed AS (
-      SELECT t.issue_id, min(f.committed_at) AS followed_at
+      SELECT t.issue_id, min(f.committed_at) AS followed_at,
+        (array_agg(t.fix_sha ORDER BY f.committed_at, t.fix_sha))[1] AS fix_sha,
+        (array_agg(t.repo ORDER BY f.committed_at, t.fix_sha))[1] AS fix_repo
       FROM linked t JOIN factory.fix_scans f ON f.repo = t.repo AND f.sha = t.fix_sha
       WHERE t.lines >= ${LINK_LINES} AND t.lines * 10 >= f.code_lines * ${LINK_TENTHS}
         AND NOT EXISTS (SELECT 1 FROM own o WHERE o.issue_id = t.issue_id AND o.repo = t.repo AND o.sha = t.fix_sha)
@@ -87,7 +93,7 @@ export async function readFollowShips(
       (SELECT e.payload->'seat'->>'tier' FROM factory.issue_events e
         WHERE e.issue_id = s.issue_id AND e.kind = 'lead_started' AND e.result = 'applied'
         ORDER BY e.version LIMIT 1) AS seat,
-      d.followed_at
+      d.followed_at, d.fix_sha, d.fix_repo
     FROM ships s LEFT JOIN followed d ON d.issue_id = s.issue_id`
   const open = await loadOpenProjects(sql)
   return rows.map((row) => Row.parse(row)).filter((ship) => !isWorkRepo(ship.repo, open))
@@ -246,7 +252,56 @@ export async function readAlertFixes(sql: SQL, w: { from: Date; now: Date }): Pr
   })
 }
 
-export async function readFixFollow(sql: SQL, input: { now: Date; days: number }): Promise<FixFollowModel> {
+const Fixer = z.object({ sha: z.string(), repo: z.string(), issue_id: z.string() })
+const Titled = z.object({ id: z.string(), title: z.string().nullable() })
+
+/** The changes followed within 72 hours, newest ship first, each with the Issue of the fix that came first. */
+export async function readPairs(
+  sql: SQL,
+  ships: readonly FollowShip[],
+  productOf: (repo: string) => string,
+): Promise<FixPair[]> {
+  const followed = ships
+    .flatMap((ship) =>
+      ship.ranged &&
+      ship.landed_at &&
+      ship.followed_at &&
+      ship.followed_at.getTime() - ship.landed_at.getTime() <= FOLLOW_MS
+        ? [{ ship, landed: ship.landed_at }]
+        : [],
+    )
+    .toSorted((a, b) => b.landed.getTime() - a.landed.getTime() || a.ship.issue_id.localeCompare(b.ship.issue_id))
+    .slice(0, FIX_PAIRS_MAX)
+  if (followed.length === 0) return []
+  const shas = followed.flatMap(({ ship }) => ship.fix_sha ?? [])
+  const fixers: unknown[] = await sql`
+    SELECT DISTINCT ON (c.repo, c.sha) c.repo, c.sha, q.issue_id
+    FROM factory.landed_commits c JOIN factory.quality_evidence q ON q.id = c.evidence_id
+    WHERE c.sha IN ${sql(shas)}
+    ORDER BY c.repo, c.sha, q.at, q.id`
+  const fixOf = new Map(fixers.map((raw) => Fixer.parse(raw)).map((row) => [`${row.repo} ${row.sha}`, row.issue_id]))
+  const ids = [...new Set([...followed.map(({ ship }) => ship.issue_id), ...fixOf.values()])]
+  const titled: unknown[] = await sql`SELECT id, title FROM factory.issues WHERE id IN ${sql(ids)}`
+  const titleOf = new Map(
+    titled.map((raw) => Titled.parse(raw)).map((row) => [row.id, plain(row.title ?? row.id, 120)]),
+  )
+  return followed.map(({ ship, landed }) => {
+    const fix = fixOf.get(`${ship.fix_repo} ${ship.fix_sha}`) ?? null
+    return {
+      issue: ship.issue_id,
+      title: titleOf.get(ship.issue_id) ?? ship.issue_id,
+      product: productOf(ship.repo),
+      fix,
+      fixTitle: fix === null ? null : (titleOf.get(fix) ?? fix),
+      landedAt: landed.toISOString(),
+    }
+  })
+}
+
+export async function readFixFollow(
+  sql: SQL,
+  input: { now: Date; days: number; productOf: (repo: string) => string },
+): Promise<FixFollowModel> {
   const from = new Date(input.now.getTime() - input.days * 24 * HOUR_MS)
   const ships = await readFollowShips(sql, { from, to: input.now })
   const filesOf = (ship: FollowShip) => FILE_GROUPS.find((group) => ship.files < group.below)?.key ?? '10+'
@@ -259,6 +314,8 @@ export async function readFixFollow(sql: SQL, input: { now: Date; days: number }
     total: followFigures(ships, input.now),
     alerts: await readAlertFixes(sql, { from, now: input.now }),
     repos: followGroups(ships, input.now, (ship) => ship.repo),
+    products: followGroups(ships, input.now, (ship) => input.productOf(ship.repo)),
+    pairs: await readPairs(sql, ships, input.productOf),
     bySeat: followGroups(ships, input.now, (ship) => ship.seat ?? 'unknown'),
     byFiles: FILE_GROUPS.map((group) => ({
       key: group.key,

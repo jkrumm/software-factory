@@ -163,6 +163,7 @@ import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.
 import type { TimedSetting } from '../kernel/until.ts'
 import { loadOpenProjects } from '../read/work.ts'
 import { readShipSplit } from '../read/ship-split.ts'
+import { readProductRows } from '../read/now.ts'
 import { type LedgerReset, readWeekSpend } from '../read/week-spend.ts'
 import { readAgents } from '../read/agents.ts'
 import { readJudgments } from '../read/judgments.ts'
@@ -1555,7 +1556,12 @@ export const readModelRoutes = (
     )
     .get(
       '/insights',
-      async () => (deps ? Response.json(InsightsModel.parse(await readInsights(deps.sql))) : unavailable),
+      async () => {
+        if (!deps) return unavailable
+        const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        const productOf = (repo: string): string => rows.rowOf(repo) || repo
+        return Response.json(InsightsModel.parse(await readInsights(deps.sql, now(), productOf)))
+      },
       {
         response: { 200: InsightsModel, ...errorResponses(503) },
         detail: {
@@ -1619,7 +1625,11 @@ export const readModelRoutes = (
       async ({ query }) => {
         if (!deps) return unavailable
         const window = query.days === undefined ? FIX_FOLLOW_DAYS : Number(query.days)
-        return Response.json(FixFollowModel.parse(await readFixFollow(deps.sql, { now: now(), days: window })))
+        const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        const productOf = (repo: string): string => rows.rowOf(repo) || repo
+        return Response.json(
+          FixFollowModel.parse(await readFixFollow(deps.sql, { now: now(), days: window, productOf })),
+        )
       },
       {
         query: DaysQuery,
@@ -1627,7 +1637,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.fix-follow',
           summary:
-            "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart; alerts: each shipped Issue an alert filed, and whether its fault came back by day 3 and day 7 after the close",
+            "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by product, by first seat and by files touched; `pairs`: up to 100 followed changes, each with the fix that came first; ships without a landed range counted apart; alerts: each shipped Issue an alert filed, and whether its fault came back by day 3 and day 7 after the close",
         },
       },
     )
@@ -1637,8 +1647,13 @@ export const readModelRoutes = (
         if (!deps) return unavailable
         const window = query.days === undefined ? SHIP_SPLIT_DEFAULT_DAYS : Number(query.days)
         const projects = (await loadProjects(deps.sql)).filter((p) => !p.work)
+        const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        const productOf = (project: string) => {
+          const name = rows.productOf(project)
+          return { name, project: rows.firstProject(name) }
+        }
         return Response.json(
-          ShipSplitModel.parse(await readShipSplit(deps.sql, { now: now(), days: window, projects })),
+          ShipSplitModel.parse(await readShipSplit(deps.sql, { now: now(), days: window, projects, productOf })),
         )
       },
       {
@@ -1647,7 +1662,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.ship-split',
           summary:
-            "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
+            "what shipped over the last days (1 to 31, default 7), per project and per UTC day, and `went`: a count per day of each product's undertaking (plan): planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
         },
       },
     )

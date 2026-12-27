@@ -1,14 +1,8 @@
+import { REDONE_DAYS } from '@software-factory/contract'
 import { errandGroups, newestSummary } from '../../domains/improve/errand-repeats.ts'
 import type { FinderIssue } from '../../domains/improve/finders.ts'
 import type { InsightStore } from '../../domains/improve/insight-store.ts'
-import {
-  CAUSE_DAYS,
-  FINDER_DAYS,
-  findings,
-  planInsights,
-  REDONE_DAYS,
-  type WorthFacts,
-} from '../../domains/improve/worth.ts'
+import { CAUSE_DAYS, FINDER_DAYS, findings, planInsights, type WorthFacts } from '../../domains/improve/worth.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError } from '../../kernel/result.ts'

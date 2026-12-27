@@ -1,5 +1,12 @@
 import { type FlowListKey, NOW_WEEK_AWAY_MS, type NowWindow, type WayWindow } from '@software-factory/contract'
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
 import {
@@ -22,7 +29,29 @@ import {
   putQueueNext,
   putQueuePlaces,
   sendUndo,
+  setInsightNotUseful,
 } from '@/lib/api'
+import {
+  decisionLines,
+  helpersOf,
+  type ImpactWindow,
+  insightCard,
+  noFigureWords,
+  quotaNote,
+  twiceOf,
+  WINDOW_DAYS_OF,
+  type WentBy,
+  wentOf,
+} from '@/lib/impact'
+import {
+  decisionResultsQuery,
+  fixFollowQuery,
+  impactFindersQuery,
+  impactShippedQuery,
+  insightsQuery,
+  shipWentQuery,
+} from './impact.ts'
+import { useThreads } from './threads.ts'
 import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
 import { dayBand } from '@/lib/band'
@@ -351,6 +380,107 @@ export function useWeekSpendReading() {
   const now = useNow(CLOCK_MS)
   const query = shotState(useWeekSpend())
   return readingOf(query, now, (model) => ({ at: model.generatedAt, value: model }), SPEND_OLD_AFTER_MS)
+}
+
+// The Impact page's reads, sealed like every room's.
+
+/** The server may answer the finders from an answer of some minutes. */
+const FINDERS_OLD_MS = 15 * 60_000
+
+/** The counts of the window by who sees a change, and the changes of the part that is open (`seenBy`; empty: none). */
+export function useImpactShippedReading(window: ImpactWindow) {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useInfiniteQuery(impactShippedQuery(window, ''))))
+  const first = query.data?.pages[0]
+  const reading = readingOf({ data: first, isError: query.isError }, now, (model) => ({ at: model.at, value: model }))
+  return { reading, note }
+}
+
+export function usePartReading(window: ImpactWindow, seenBy: string) {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(useInfiniteQuery({ ...impactShippedQuery(window, seenBy), enabled: seenBy !== '' }))
+  const pages = query.data?.pages
+  const reading = readingOf(query, now, () => ({
+    at: pages?.[0]?.at ?? '',
+    value: pages?.flatMap((page) => page.lines) ?? [],
+  }))
+  return {
+    reading,
+    more: query.hasNextPage ? () => void query.fetchNextPage() : null,
+    busy: query.isFetchingNextPage,
+  }
+}
+
+export function useInsightsReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useQuery(insightsQuery)), now, (model) => ({
+    at: model.at,
+    value: model.insights.map(insightCard),
+  }))
+}
+
+/** The products a chat can be started for; undefined while not read, so the command then names none. */
+export function useChatProducts() {
+  return useThreads().data?.on
+}
+
+/** "Not useful": the rule stays quiet for that product until the figure is half as bad again. */
+export function useNotUseful() {
+  const client = useQueryClient()
+  const write = useMutation({
+    mutationFn: setInsightNotUseful,
+    onSuccess: () => {
+      notify('success', { message: 'Quiet until the figure is half as bad again.' })
+      return client.invalidateQueries({ queryKey: insightsQuery.queryKey })
+    },
+    onError: (error) => notify('error', { title: 'Not stored', message: error.message }),
+  })
+  return { busy: write.isPending, dismiss: (id: number) => write.mutate(id) }
+}
+
+export function useWentReading(by: WentBy) {
+  const now = useNow(CLOCK_MS)
+  // the shares come from another read with its own age, which the rows say themselves
+  const week = shotState(useWeekSpend())
+  const spend = week.data?.unavailable === null ? week.data : null
+  const quota = quotaNote(
+    {
+      at: spend?.generatedAt ?? null,
+      old: spend !== null && isOld(spend.generatedAt, now, SPEND_OLD_AFTER_MS),
+      failed: week.isError || (week.data !== undefined && week.data.unavailable !== null),
+    },
+    (at) => timeWords(at, now),
+  )
+  return readingOf(shotState(useQuery(shipWentQuery)), now, (model) => ({
+    at: model.to,
+    value: { ...wentOf(model, by, spend), quota },
+  }))
+}
+
+export function useDecisionsReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useQuery(decisionResultsQuery)), now, (model) => ({
+    at: model.at,
+    value: { lines: decisionLines(model), noFigure: noFigureWords(model) },
+  }))
+}
+
+export function useTwiceReading(window: ImpactWindow) {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useQuery(fixFollowQuery(WINDOW_DAYS_OF[window]))), now, (model) => ({
+    at: model.at,
+    value: twiceOf(model),
+  }))
+}
+
+export function useHelpersReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(
+    shotState(useQuery(impactFindersQuery)),
+    now,
+    (model) => ({ at: model.at, value: helpersOf(model) }),
+    FINDERS_OLD_MS,
+  )
 }
 
 /** The server may answer the KPIs of days from an answer of up to eight minutes; past this one was missed. */

@@ -38,6 +38,7 @@ export const ROOMS = [
     sentence: 'How long a change takes until it is live, and where the time goes',
     to: '/delivery',
   },
+  { id: 'impact', name: 'Impact', sentence: 'Who can see the work, and what came of decisions', to: '/impact' },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]

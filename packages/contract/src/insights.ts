@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Measurement } from './measurement.ts'
+import { FixPair } from './read-models.ts'
 
 /** The fixed rules that find what is worth an act (`domains/improve/worth.ts`); one insight is open per rule and product. */
 export const INSIGHT_RULES = [
@@ -11,6 +12,9 @@ export const INSIGHT_RULES = [
   'finder-noise',
 ] as const
 export type InsightRule = (typeof INSIGHT_RULES)[number]
+
+/** The days the `redone` rule counts over, and of the changes listed on its insight. */
+export const REDONE_DAYS = 30
 
 /** How an insight ended. */
 export const INSIGHT_ENDS = ['no longer true', 'acted', 'not useful'] as const
@@ -35,11 +39,15 @@ export const Insight = z
     done: z.string().nullable(),
     foundAt: z.string(),
     lastTrueAt: z.string(),
+    /** `redone` only: the changes done twice of its product, read over `REDONE_DAYS` with the insight */
+    pairs: z.array(FixPair).optional(),
   })
   .meta({ id: 'Insight' })
 export type Insight = z.infer<typeof Insight>
 
-export const InsightsModel = z.strictObject({ insights: z.array(Insight) }).meta({ id: 'InsightsModel' })
+export const InsightsModel = z
+  .strictObject({ at: z.string(), insights: z.array(Insight) })
+  .meta({ id: 'InsightsModel' })
 export type InsightsModel = z.infer<typeof InsightsModel>
 
 export const InsightReply = z
@@ -79,6 +87,7 @@ export type DecisionPlan = z.infer<typeof DecisionPlan>
 
 export const DecisionResultsModel = z
   .strictObject({
+    at: z.string(),
     days: z.number().int(),
     plans: z.array(DecisionPlan),
     /** plans with a decision and no measurement row: no figure was named */

@@ -33,6 +33,8 @@ export interface ShippedOptions {
   cursor?: string | undefined
   /** a chat: its results alone, newest first, in one page */
   thread?: number | undefined
+  /** within a group, the changes with a kept picture first */
+  picturesFirst?: boolean | undefined
   productsFile: string
   /** absent, no line has a picture */
   keptPicture?: KeptPicture | undefined
@@ -44,28 +46,31 @@ interface Change {
   product: string
   project: string
   group: ShippedGroup
+  /** 1: its ship named a picture, and the list puts those first; else 0 */
+  pictured: number
 }
 
 const RANK: Record<ShippedGroup, number> = Object.fromEntries(
   [...SHIPPED_ORDER, 'nobody'].map((group, rank) => [group, rank]),
 ) as Record<ShippedGroup, number>
 
-/** The order of the list, and what a cursor names: group, newest first, then the Issue. */
+/** The order of the list, and what a cursor names: group, a picture first where asked, newest first, then the Issue. */
 const before = (a: Omit<Change, 'product' | 'project'>, b: Omit<Change, 'product' | 'project'>): number =>
-  RANK[a.group] - RANK[b.group] || b.at - a.at || a.id.localeCompare(b.id)
+  RANK[a.group] - RANK[b.group] || b.pictured - a.pictured || b.at - a.at || a.id.localeCompare(b.id)
 
-const cursorOf = (change: Change): string => `${change.group}|${change.at}|${change.id}`
+const cursorOf = (change: Change): string => `${change.group}|${change.at}|${change.id}|${change.pictured}`
 
 const Cursor = z.object({
   group: z.enum([...SHIPPED_ORDER, 'nobody']),
   at: z.coerce.number().int(),
   id: z.string().min(1),
+  pictured: z.coerce.number().int().min(0).max(1),
 })
 
 /** Null: not a cursor of this list. */
-export function cursorAt(text: string): Pick<Change, 'group' | 'at' | 'id'> | null {
-  const [group, at, id] = text.split('|')
-  const parsed = Cursor.safeParse({ group, at, id })
+export function cursorAt(text: string): Pick<Change, 'group' | 'at' | 'id' | 'pictured'> | null {
+  const [group, at, id, pictured] = text.split('|')
+  const parsed = Cursor.safeParse({ group, at, id, pictured: pictured ?? 0 })
   return parsed.success ? { ...parsed.data, id: parsed.data.id as IssueId } : null
 }
 
@@ -163,7 +168,7 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
   const rows = await readProductRows(sql, options.productsFile)
   const ofChat = options.thread === undefined ? null : await chatIssues(sql, options.thread)
   const products = new Set<string>()
-  const mine: Omit<Change, 'group'>[] = []
+  const mine: Omit<Change, 'group' | 'pictured'>[] = []
   let otherWork = 0
   for (const issue of await shippedSince(sql, from)) {
     if (issue.at.getTime() >= until || (ofChat && !ofChat.has(issue.id))) continue
@@ -183,14 +188,18 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
 
   const ids = mine.map((change) => change.id)
   const seen = await seenOf(sql, ids)
-  // a chat's results are what there is something to look at, so what every list line says is read first
-  const chatShown = ofChat ? await shownOf(sql, ids) : null
+  // a chat's results are what there is something to look at, and a picture-first list orders by it: read first then
+  const shownAll = ofChat || options.picturesFirst ? await shownOf(sql, ids) : null
   const changes: Change[] = mine
     .filter((change) => {
-      const shown = chatShown?.get(change.id)
-      return chatShown === null || Boolean(shown?.look || shown?.picture)
+      const shown = shownAll?.get(change.id)
+      return ofChat === null || Boolean(shown?.look || shown?.picture)
     })
-    .map((change) => ({ ...change, group: seen.get(change.id)?.word ?? 'notSaid' }))
+    .map((change) => ({
+      ...change,
+      group: seen.get(change.id)?.word ?? 'notSaid',
+      pictured: options.picturesFirst && shownAll?.get(change.id)?.picture ? 1 : 0,
+    }))
   const counts = emptySeen()
   for (const change of changes) counts[change.group]++
 
@@ -223,7 +232,7 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     lines: await linesOf(
       sql,
       page,
-      chatShown ??
+      shownAll ??
         (await shownOf(
           sql,
           page.map((change) => change.id),

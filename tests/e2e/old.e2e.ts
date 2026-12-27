@@ -21,6 +21,7 @@ const READ = {
   flow: { path: '/v1/flow-map', others: false },
   machines: { path: '/v1/places', others: false },
   delivery: { path: '/v1/way', others: false },
+  impact: { path: '/v1/shipped', others: true },
 } as const satisfies Record<Room['id'], { path: string; others: boolean }>
 
 const TWO_HOURS = 2 * 3_600_000
@@ -47,7 +48,8 @@ async function onSuiteClock(page: Page, ahead = 0): Promise<void> {
   )
 }
 
-const parts = (page: Page) => page.locator('[data-part]')
+// basalt's `Meter` marks its segments `data-part` too: they are no parts of a room
+const parts = (page: Page) => page.locator('[data-part]:not([data-slot="meter"] [data-part])')
 // a part with nothing to say takes no room, so the first one that shows is the one to wait for
 const visibleParts = (page: Page) => parts(page).filter({ visible: true })
 const states = (page: Page) => parts(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-reading')))

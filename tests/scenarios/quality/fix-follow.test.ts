@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { FixFollowModel, KpiModel } from '@software-factory/contract'
+import { FixFollowModel, InsightsModel, KpiModel } from '@software-factory/contract'
 import type { LeadsWorld } from '../leads/support.ts'
 import { commit, scriptReview, ship, startQualityWorld, workingIssue } from './support.ts'
 
@@ -72,6 +72,24 @@ test('the second Issue’s fix of three lines of the first is one follow; a fix 
     ['10+', 0, 0],
   ])
   expect(model.bySeat.reduce((sum, group) => sum + group.ships, 0)).toBe(3)
+  expect(model.products).toMatchObject([{ key: 'example', ...counted }])
+  expect(model.pairs).toMatchObject([{ product: 'example', title: 'first', fixTitle: 'second' }])
+
+  // a done-twice insight lists the changes it counts
+  await sql`INSERT INTO factory.insights (rule, product, figure, body, found_at, last_true_at)
+    VALUES ('redone', 'example', 0.5, ${JSON.stringify({
+      claim: 'c',
+      unit: 'share',
+      window: '30 days',
+      counted: 'c',
+      couldBeWrong: 'w',
+      act: 'a',
+      nextReading: '2030-01-01',
+      done: null,
+    })}::text::jsonb, now(), now())`
+  const insights = await lw.cli(['read', 'insights', '--format', 'json'])
+  expect(insights.code).toBe(0)
+  expect(InsightsModel.parse(JSON.parse(insights.out)).insights).toMatchObject([{ pairs: [{ title: 'first' }] }])
 
   const kpis = await lw.cli(['read', 'kpis', '--format', 'json'])
   expect(kpis.code).toBe(0)
@@ -84,6 +102,7 @@ test('a repo no open project covers is not named: its ships are in no figure', a
   await sql`UPDATE factory.planning_projects SET project = project || '{"work": true}'::jsonb WHERE name = 'example'`
   const model = await read()
   expect(model.repos).toEqual([])
+  expect([model.products, model.pairs]).toEqual([[], []])
   expect(model.total).toMatchObject({ ships: 0, noRange: 0, unread: 0 })
   await sql`UPDATE factory.planning_projects SET project = project - 'work' WHERE name = 'example'`
 })
