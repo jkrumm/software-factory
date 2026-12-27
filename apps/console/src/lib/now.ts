@@ -433,9 +433,9 @@ export interface Faults {
 
 export function faultsOf({ count: broken, names }: NonNullable<NowModel['faults']>): Faults {
   if (broken === 0) return { count: 0, words: '' }
-  // two open faults on one product name it once; a work repo's fault is counted and never named
+  // a product is named only when every open fault has a name: a work repo's is counted and never named
+  const named = broken <= 2 && names.length === broken
   const products = [...new Set(names)]
-  const named = broken <= 2 && products.length > 0
   return { count: broken, words: named ? `${count(broken)} broken: ${products.join(', ')}` : `${count(broken)} broken` }
 }
 
