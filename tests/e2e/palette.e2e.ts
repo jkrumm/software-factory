@@ -265,6 +265,7 @@ test.describe('the palette', () => {
     await open(page, word)
     const row = option(page, 'was said long ago').first()
     await expect(row).toContainText('Zoo talk')
+    await expect(row).toContainText('ended')
     await expect(row).toHaveAttribute('data-highlighted', '')
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/chats/${thread}$`))

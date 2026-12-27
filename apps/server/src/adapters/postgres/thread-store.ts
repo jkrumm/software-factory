@@ -687,6 +687,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async find(words) {
       // words are letters and digits only, so each is a lexeme with a prefix mark
       const asked = words.map((word) => `${word}:*`).join(' & ')
+      // the planner's estimate passes the JIT threshold, and a Postgres built with JIT then compiles for seconds what runs
+      // in milliseconds; for this transaction only
+      await tx`SET LOCAL jit = off`
       const rows: unknown[] = await tx`
         WITH asked AS (SELECT to_tsquery('simple', ${asked}::text) AS q),
         hits AS (
