@@ -52,12 +52,13 @@ for one fact:
 - **Runs dry in**: all filed work together, at every lead's pace, the low end of its range; its verdict (Supplied, or
   Under a day). Dated checks and what waits on him are not in it.
 - **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
-- **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line.
+- **Shipped in 24 h**: against the mean of the full days before today, the difference in Issues (a percent of a mean under
+  one a day is huge and is cut in a quarter of a narrow card), with 14 days as a line. Each base stands on its own line.
 - **Not started**: ready and blocked Issues, with how many are free to start.
 
 Under it a `DataTable` with every project that has work filed, the soonest dry first, none cut: the project (a link to its
 page), Runs dry in as a meter of the low end of its range against one day (warn under a day: the one to plan next), Running, Ready and Blocked as plain counts under their own headers (Blocked, mostly zero, moves to the row's details on a
-half-width card), and Planned, the rows
+narrow card; the half-width card at 1800 keeps it, which is why the headers carry no kind icon), and Planned, the rows
 of an active plan not filed yet (`planned` of `GET /v1/plan-roadmap`; a paused or drained plan's rows are in none).
 A project with rows planned and none filed is no row: its plan files them. The footer holds two facts: the projects with no
 work filed, and the dated checks, on a date (in no figure). An Issue in the watch has shipped: it is not filed work and carries no lead's

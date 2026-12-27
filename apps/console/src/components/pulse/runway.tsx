@@ -7,7 +7,7 @@ import { navTarget } from 'basalt-ui/router'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { format } from '@/lib/format'
 import { LANGUAGE } from '@/lib/language.gen'
-import { meanOfFullDays, percentAgainst } from '@/lib/pulse-page'
+import { meanOfFullDays } from '@/lib/pulse-page'
 import { hoursWords, lowEndWords, planNext, runwayRows, runwayWords, trackDays } from '@/lib/runway'
 import { usePulse } from '@/queries/pulse'
 import { usePlanRoadmap } from '@/queries/roadmap'
@@ -17,6 +17,9 @@ const INFO = [
   `${LANGUAGE.runway}. The figures: how long all the work filed now lasts at every lead's pace together, how many leads work now against their 24-hour mean, what shipped in 24 hours against the mean day, and what a lead can take next.`,
   'The table: one row per project with work filed or planned, the soonest dry first, each at its own pace, against one day. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work. Planned: rows of an active plan not filed yet, in no runway until they are. Dated checks and what needs you are in no figure.',
 ]
+
+/** The empty card's cause, the table's and the panel's. */
+const NO_WORK = 'No project has work to start: plan the product that shipped most.'
 
 interface Row {
   project: string
@@ -47,6 +50,9 @@ const c = col<Row>()
 /** The longest track the Runs dry in bars draw: past it a bar is full and its words say how long. */
 const TRACK_CAP_HOURS = 72
 
+// no kind icon in a header: the table draws none, yet each would keep 24 px that fold Blocked away on the desk screen
+const plain = { headerIcon: false } as const
+
 /** The columns; the meter's track is as long as the longest runway shown, never under the one day that asks for a plan. */
 const columnsOf = (trackHours: number) =>
   [
@@ -61,6 +67,7 @@ const columnsOf = (trackHours: number) =>
       header: 'Runs dry in',
       priority: 1,
       card: 'value',
+      ...plain,
       width: 8,
       // past three days the bar is full: one long runway would leave every other row a sliver
       max: Math.min(trackHours, TRACK_CAP_HOURS),
@@ -70,11 +77,11 @@ const columnsOf = (trackHours: number) =>
       format: (hours: number | null) => (hours === null ? '–' : hoursWords(hours)),
       sentence: (row) => `${row.project} runs dry in ${row.range}`,
     }),
-    c.number('running', { header: 'Running', priority: 2, card: 'meta' }),
-    c.number('ready', { header: 'Ready', priority: 2, card: 'meta' }),
+    c.number('running', { header: 'Running', priority: 2, card: 'meta', ...plain }),
+    c.number('ready', { header: 'Ready', priority: 2, card: 'meta', ...plain }),
     // blocked is mostly zero: on a card too narrow for every count it is the one that moves to the row's details
-    c.number('blocked', { header: 'Blocked', priority: 3 }),
-    c.number('planned', { header: 'Planned', priority: 2, card: 'meta' }),
+    c.number('blocked', { header: 'Blocked', priority: 3, ...plain }),
+    c.number('planned', { header: 'Planned', priority: 2, card: 'meta', ...plain }),
   ] as const
 
 /** The two facts under the table: the projects with nothing filed, and the dated checks (in no figure). */
@@ -114,7 +121,8 @@ export function Runway() {
   const atWork = pulse?.states.running.count ?? null
   const atWorkChange = atWork === null || dayMean === 0 ? null : atWork - dayMean
   const shippedMean = all ? meanOfFullDays(all.shipped) : 0
-  const shippedChange = model ? percentAgainst(model.shipped24h, shippedMean) : null
+  // in Issues, not percent: against a mean under one a day the percent is huge and is cut in a narrow cell
+  const shippedChange = model && shippedMean > 0 ? model.shipped24h - shippedMean : null
   const toStart = all ? all.ready + all.blocked : null
   const table = useDataTable({
     id: 'pulse-runway',
@@ -125,7 +133,7 @@ export function Runway() {
     mode: { kind: 'client' },
     phase: query,
     phone: 'columns',
-    empty: { cause: 'No project has work to start: plan the product that shipped most.' },
+    empty: { cause: NO_WORK },
   })
   return (
     <div id="pulse-runway" data-testid="pulse-runway" data-shot="pulse-runway" className="min-w-0">
@@ -134,8 +142,11 @@ export function Runway() {
         headingLevel={2}
         info={INFO}
         phase={query}
+        // live, the table says when it is empty; this only gives a shot's forced empty the same cause
+        empty={{ cause: NO_WORK, when: () => false }}
         // every project with work is a row: a box shorter than the rows would cut the longest runways off
-        bodySize={{ rows: (rows?.length ?? 8) + 1 }}
+        // a phone keeps the table (`columns`), so its row is a table row, not the card the frame would reserve
+        bodySize={{ rows: (rows?.length ?? 8) + 1, cardHeight: 32 }}
         strip={[
           {
             label: 'Runs dry in',
@@ -146,10 +157,9 @@ export function Runway() {
           {
             label: 'Leads at work',
             value: atWork,
-            delta:
-              atWorkChange === null
-                ? undefined
-                : { value: signed(atWorkChange), polarity: 'neutral', label: 'vs mean' },
+            // the base stands on its own line: beside the figure it is cut in a quarter of a narrow card
+            delta: atWorkChange === null ? undefined : { value: signed(atWorkChange), polarity: 'neutral' },
+            sub: atWorkChange === null ? undefined : `vs ${one(dayMean)} mean`,
             chart: (box) => (
               <Sparkline
                 points={day}
@@ -163,14 +173,11 @@ export function Runway() {
           {
             label: 'Shipped in 24 h',
             value: model ? model.shipped24h : null,
-            delta:
+            delta: shippedChange === null ? undefined : { value: signed(shippedChange), polarity: 'up-good' },
+            sub:
               shippedChange === null
                 ? undefined
-                : {
-                    value: shippedChange,
-                    polarity: 'up-good',
-                    label: `vs ${format.number(shippedMean, { maximumFractionDigits: shippedMean < 10 ? 1 : 0 })}/day`,
-                  },
+                : `vs ${format.number(shippedMean, { maximumFractionDigits: shippedMean < 10 ? 1 : 0 })}/day`,
             chart: (box) => (
               <Sparkline
                 points={(all?.shipped ?? []).map((d) => ({ value: d.count, label: dayLabel(d.day) }))}
