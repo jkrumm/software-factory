@@ -18,7 +18,7 @@ notes opens them), but a room can stand beside it, as beside any chat (`docs/des
 **The Plan tab.** Question: where does this plan stand? Answer at rest: the bar with "14 of 18" and its end, under the
 outcome as title; then the roadmap's one sentence and the steps as `ChainView`, each with a title and one line. More
 than six plans are rows with a bar each, and the picker at the end of the tab row opens one. No plan: "No plan yet" and
-the agent's line.
+the agent's line. A pointer over one of the rows lifts the whole row.
 
 Under the steps, what was settled: **You said** (plan.md's `decided`, a click goes to the message) and **Decided for you**
 (ships and rows), five lines each and "n more", side by side from the `wide` container class. Undo sends one message and
@@ -42,7 +42,8 @@ link to a document opens it here, and comments on one document are one line. The
 - A landed plan is a card under the answer of its turn (scene 4 of the second drawing, "It runs already"): name and state,
   outcome, what runs now, steps and dollars as landed, a progress bar with "n of m built", Stop or Go on. A click opens
   the project's Plan tab. A later landing of the same plan is one line under the card.
-- An Issue the chat filed is the same card in one line: title, state, Stop. Stop of an Issue pauses it; he goes on by saying
+- An Issue the chat filed is the same card in one line: title, state, Stop. The title is cut to that line, and on a
+  narrow card the buttons are their icons. Stop of an Issue pauses it; he goes on by saying
   so in the chat.
 - Every other act stays a line under the message it follows; the agent's own acts stand under "Its own idea" at their time.
 - No Start and no Approve: the plan runs. The card shows what the record says after a click; the click answers in a toast.
@@ -79,6 +80,9 @@ the talk the message names its result and shows the picture small with its numbe
 - A picture keeps a fixed shape, so a late load moves no line, and is never wider than the talk.
 
 ## States
+
+- A chat with no message yet (one opened by its agent, or Just talk before the first words) says "Nothing said yet" in
+  the middle of the talk.
 
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a
   minute without a sign "Working, last heard 14:36".

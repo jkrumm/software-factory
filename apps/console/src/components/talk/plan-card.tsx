@@ -16,12 +16,15 @@ import { readHeld } from '@/queries/threads'
  * recorded as his; a card shows the state the record then says, never what was clicked.
  */
 
+/** A button's words in the one-line card: below the regular width they are its name alone, so the title keeps room. */
+const NARROW_LABEL = 'sr-only @regular:not-sr-only'
+
 /** Opens what a card's work shipped, on the Result tab. */
-function Look({ onLook }: { onLook: () => void }) {
+function Look({ onLook, labelClassName }: { onLook: () => void; labelClassName?: string }) {
   return (
     <Button variant="secondary" size="sm" onClick={onLook}>
       <EyeIcon />
-      Look at it
+      <span className={labelClassName}>Look at it</span>
     </Button>
   )
 }
@@ -134,31 +137,33 @@ export function IssueCard({
   const stop = useHold(thread, () => pauseIssue(number), { done: `Stopped #${number}`, failed: 'Not stopped' })
   const state = act.state ?? 'closed'
   return (
-    <Card>
-      <div
-        className="flex min-w-0 items-center gap-3"
-        data-testid="talk-issue"
-        data-issue={number}
-        data-shot="issue-card"
-      >
-        <Link
-          to="/issues/$id"
-          params={{ id: number }}
-          className="min-w-0 flex-1 py-0.5 text-sm wrap-anywhere underline-offset-2 hover:underline"
+    <div className="@container min-w-0">
+      <Card>
+        <div
+          className="flex min-w-0 items-center gap-3"
+          data-testid="talk-issue"
+          data-issue={number}
+          data-shot="issue-card"
         >
-          {act.title ?? `#${number}`}
-        </Link>
-        <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
-          {issueWords(state, act.wait)}
-        </span>
-        {onLook ? <Look onLook={onLook} /> : null}
-        {act.stops ? (
-          <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
-            <SquareIcon />
-            Stop
-          </Button>
-        ) : null}
-      </div>
-    </Card>
+          <Link
+            to="/issues/$id"
+            params={{ id: number }}
+            className="min-w-0 flex-1 truncate py-0.5 text-sm underline-offset-2 hover:underline"
+          >
+            {act.title ?? `#${number}`}
+          </Link>
+          <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
+            {issueWords(state, act.wait)}
+          </span>
+          {onLook ? <Look onLook={onLook} labelClassName={NARROW_LABEL} /> : null}
+          {act.stops ? (
+            <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
+              <SquareIcon />
+              <span className={NARROW_LABEL}>Stop</span>
+            </Button>
+          ) : null}
+        </div>
+      </Card>
+    </div>
   )
 }
