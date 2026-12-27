@@ -132,9 +132,10 @@ export function screenshotSuite(variantName: VariantName) {
       }
       // Needs you with one item open (the deep link of a page)
       const { items } = await api<{ items: { id: string; kind: string }[] }>(apiUrl, '/v1/needs')
-      const decision = items.find((item) => item.kind === 'decision')
-      if (!decision) throw new Error('no Decision waits')
-      await page.goto(`/needs-you?item=${decision.id}`)
+      // a Decision while one waits: a world whose files answered theirs has none left, and any item opens the same way
+      const opened = items.find((item) => item.kind === 'decision') ?? items[0]
+      if (!opened) throw new Error('nothing waits on the owner')
+      await page.goto(`/needs-you?item=${opened.id}`)
       await expect(page.getByTestId('need-detail')).toBeVisible()
       await networkQuiet(page)
       await shot('needs-you-open')
