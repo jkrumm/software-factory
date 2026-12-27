@@ -22,9 +22,10 @@ const DeclaredSteps = z.object({
 })
 
 /**
- * Whether the call is a step the project declares `remote: true`, read as the server's `declaredMakeStep` reads it: the
- * step the name's last word says, unless the `make` call runs another, else the one step whose target and `vars` the
- * `make` call fits. False where `project.yaml` is absent or cannot be read: it only words a notice.
+ * Whether the call is a step the project declares `remote: true`, in the order of the server's `declaredMakeStep`: the
+ * step the name's last word says, where the `make` call runs it, else the one step of its target, if the `vars` fit;
+ * else still the named step, never one whose target is another. False where `project.yaml` is absent or cannot be read:
+ * it only words a notice.
  */
 export function declaredRemote(name: string, make: MakeCall | null, root: string): boolean {
   let steps: NonNullable<z.output<typeof DeclaredSteps>['steps']>
@@ -34,14 +35,14 @@ export function declaredRemote(name: string, make: MakeCall | null, root: string
     return false
   }
   const label = name.split(' ').at(-1) ?? ''
-  const fits = ([step, declared]: [string, (typeof steps)[string]]): boolean =>
-    make === null
-      ? step === label
-      : (declared.make ?? step) === make.target && make.vars.every((variable) => declared.vars.includes(variable))
-  const matching = Object.entries(steps).filter(fits)
-  const labelled = matching.find(([step]) => step === label)
-  const [, declared] = labelled ?? (matching.length === 1 ? (matching[0] ?? []) : [])
-  return declared?.remote === true
+  if (make === null) return steps[label]?.remote === true
+  const runs = (step: string): boolean => (steps[step]?.make ?? step) === make.target
+  const named = Object.hasOwn(steps, label) && runs(label) ? label : undefined
+  const [only, ...others] = named === undefined ? Object.keys(steps).filter(runs) : [named]
+  const vars = only === undefined ? [] : (steps[only]?.vars ?? [])
+  if (only !== undefined && others.length === 0 && make.vars.every((variable) => vars.includes(variable)))
+    return steps[only]?.remote === true
+  return named !== undefined && steps[named]?.remote === true
 }
 
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }

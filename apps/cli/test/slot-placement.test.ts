@@ -175,7 +175,7 @@ describe('where factory slot run runs a command', () => {
   test('a step declared remote that runs inside a held slot says why it stays', async () => {
     writeFileSync(
       join(repo, 'project.yaml'),
-      'steps:\n  defaults: { network: true }\n  core: { remote: true }\n  web: { make: test-web, remote: true, vars: [SHARD] }\n  home: { make: home }\n',
+      'steps:\n  defaults: { network: true }\n  core: { remote: true }\n  web: { make: test-web, remote: true, vars: [SHARD] }\n  home: { make: home }\n  layout-fast: { make: core, remote: true, vars: [SHARD] }\n  layout: { make: core }\n',
     )
     writeFileSync(join(repo, 'Makefile'), 'core test-web home:\n\t@true\n')
     const held = { FACTORY_SLOT_ACTIVE: '1' }
@@ -187,6 +187,8 @@ describe('where factory slot run runs a command', () => {
     }
     expect(await said(['make', 'core'])).toBe(true)
     expect(await said(['make', 'test-web', 'SHARD=1/3'])).toBe(true)
+    // the name's step keeps the call though its vars do not fit, as the server reads it
+    expect(await said(['make', 'core', 'OTHER=1'])).toBe(true)
     // not declared remote, a variable the step does not take, a step host, and a caller that asked to stay
     expect(await said(['make', 'home'])).toBe(false)
     expect(await said(['make', 'test-web', 'OTHER=1'])).toBe(false)
