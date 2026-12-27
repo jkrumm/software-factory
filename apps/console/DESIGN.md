@@ -357,7 +357,8 @@ number and names of the faults. The Overview opens first unless a link or a relo
 belt of stations, one square per agent, watches counted apart; under it one line with a small meter each for the mini, the
 MacBook, the VPS and GitHub's jobs, load now against its limit, a click opening Machines (5); the clock (shipped, agents, what
 held it back, waiting, numbered changes; Day, 7 days, 30 days); products on the same clock, at most sixteen rows, the rest one
-row. Right: Queued, At work, Shipped; Look at (at most five, a small picture and what is new); Yours; Settled without you,
+row. Right: Queued, At work, Shipped; Look at (at most five, a small picture and what is new: first what he can try now,
+then finished plans, then answered documents); Yours; Settled without you,
 with Undo; Went wrong only while open; the writing box. **At 1280x800** the same two columns. **At 800x1280 and 390**, one
 column: sentence, three figures, the rooms as buttons, Yours, Look at, stations, meters, clock, products; at 390 Yours and
 Look at stand before the figures.

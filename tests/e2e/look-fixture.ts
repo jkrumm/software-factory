@@ -24,9 +24,9 @@ const entry = (over: Partial<LookAtEntry> & Pick<LookAtEntry, 'id' | 'kind' | 't
 export const lookEntries = (): LookAtEntry[] => [
   entry({
     id: 'issue_9001',
-    kind: 'answer',
+    kind: 'result',
     title: 'Mail',
-    line: 'Both your marks are fixed',
+    line: 'You can now archive a thread with one swipe and take it back from the line under the list',
     picture: '/v1/issues/9001/picture',
     look: 'https://example.com/mail',
   }),
@@ -34,7 +34,7 @@ export const lookEntries = (): LookAtEntry[] => [
     id: 'argo/desk',
     kind: 'plan',
     title: 'Desk',
-    line: '35 of 37 built, both figures met',
+    line: 'What needs you takes minutes and ends by itself.',
     address: '/projects/argo/plan',
   }),
   entry({
@@ -47,16 +47,27 @@ export const lookEntries = (): LookAtEntry[] => [
   }),
 ]
 
-/** More than five, for the design round (`make shot`): long lines, a result, a second document and a row with no picture. */
+/** More than five, for the design round (`make shot`): results first, a plan, two documents and a row with no picture. */
 export const shotLookEntries = (): LookAtEntry[] => [
-  ...lookEntries(),
+  ...lookEntries().slice(0, 1),
   entry({
     id: 'issue_9002',
     kind: 'result',
-    title: 'argo',
-    line: 'The export page shows what failed, why it failed and offers to try it again',
+    title: 'The export page shows what failed, why it failed and offers to try it again',
     picture: '/v1/issues/9002/picture',
+    look: 'https://example.com/export',
   }),
+  entry({
+    id: 'issue_9004',
+    kind: 'result',
+    title: 'Draw',
+    line: 'Unsaved edits survive reopening',
+    picture: '/v1/issues/9004/picture',
+    look: 'https://example.com/draw',
+  }),
+  ...lookEntries().slice(1, 2),
+  entry({ id: 'issue_9003', kind: 'answer', title: 'Planning Poker', line: 'Your mark is fixed' }),
+  ...lookEntries().slice(2),
   entry({
     id: 'artifact_2',
     kind: 'document',
@@ -64,14 +75,6 @@ export const shotLookEntries = (): LookAtEntry[] => [
     line: 'Where the queue lives, what it costs and what we give up with each of the two ways.',
     address: '/artifacts/artifact_2',
     minutes: 7,
-  }),
-  entry({ id: 'issue_9003', kind: 'answer', title: 'Planning Poker', line: 'Your mark is fixed' }),
-  entry({
-    id: 'issue_9004',
-    kind: 'result',
-    title: 'Draw',
-    line: 'Unsaved edits survive reopening',
-    picture: '/v1/issues/9004/picture',
   }),
 ]
 

@@ -21,7 +21,8 @@ import { PlanDetailBody } from '@/components/pulse/plan-detail'
 import { ROW_LINK } from '@/components/pulse/list-card'
 import { markLooked } from '@/lib/api'
 import { rereadLookAt } from '@/queries/look-at'
-import { type Reading, timeWords } from '@/lib/sealed'
+import { Ago } from '@/components/issue/ago'
+import type { Reading } from '@/lib/sealed'
 import { webAddress } from '@/lib/shipped'
 
 const KIND_ICON: Record<LookAtEntry['kind'], Icon> = {
@@ -238,7 +239,18 @@ function PlanWords({ entry }: { entry: LookAtEntry }) {
 /** A result with no plan is titled by its product: once is enough. */
 const productWords = (entry: LookAtEntry): string | null => (entry.product === entry.title ? null : entry.product)
 
-const minutesWords = (entry: LookAtEntry): string | null => (entry.minutes === null ? null : `${entry.minutes} min`)
+/** "argo · 5 min ago · 4 min": the product once, when it came out, a document's reading time kept on one line. */
+function Meta({ entry, now }: { entry: LookAtEntry; now: number }) {
+  const product = productWords(entry)
+  return (
+    <span className="text-xs text-muted-foreground tabular-nums">
+      {product === null ? null : `${product} · `}
+      {/* above the row's overlay, so its hover says the absolute time */}
+      <Ago iso={entry.at} now={now} className="relative" />
+      {entry.minutes === null ? null : <span className="whitespace-nowrap">{` · ${entry.minutes} min`}</span>}
+    </span>
+  )
+}
 
 function Rows({ model }: { model: LookAtModel }) {
   const now = useNow(60_000)
@@ -263,13 +275,14 @@ function Rows({ model }: { model: LookAtModel }) {
               {link(
                 entry,
                 () => keep(entry),
-                <span className="line-clamp-1 font-medium">{entry.title}</span>,
+                // with no second line, the title is the whole sentence
+                <span className={cn('font-medium', entry.line === entry.title ? 'line-clamp-3' : 'line-clamp-1')}>
+                  {entry.title}
+                </span>,
                 cn(ROW_LINK, 'hover:underline after:-inset-x-2'),
               )}
               {entry.line === entry.title ? null : <span className="line-clamp-3">{entry.line}</span>}
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {[productWords(entry), timeWords(entry.at, now), minutesWords(entry)].filter(Boolean).join(' · ')}
-              </span>
+              <Meta entry={entry} now={now} />
             </span>
           </DividedItem>
         ))}
@@ -330,14 +343,16 @@ export function LookCards({
               {link(
                 entry,
                 () => keep(entry),
-                <span className="line-clamp-2 text-sm font-semibold">{entry.title}</span>,
+                <span
+                  className={cn('text-sm font-semibold', entry.line === entry.title ? 'line-clamp-5' : 'line-clamp-2')}
+                >
+                  {entry.title}
+                </span>,
                 cn(ROW_LINK, 'hover:underline'),
               )}
             </span>
             {entry.line === entry.title ? null : <span className="line-clamp-3 text-sm">{entry.line}</span>}
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {[productWords(entry), timeWords(entry.at, now), minutesWords(entry)].filter(Boolean).join(' · ')}
-            </span>
+            <Meta entry={entry} now={now} />
           </li>
         ))}
       </ul>
