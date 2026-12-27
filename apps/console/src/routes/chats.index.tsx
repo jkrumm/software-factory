@@ -53,11 +53,13 @@ function Chats() {
   const draft = draftStore('new')
   const [kept] = useState(() => draft.get())
   // a choice with nothing written is not kept: the page he comes from next says it better
-  const [picked, setPicked] = useState(() => (kept === '' ? null : chosenFor.get()))
+  const [picked, setPicked] = useState(() => (draft.get() === '' ? null : chosenFor.get()))
   const came = productOfRepo(useCameFromRepo(), on)
   const guess = from ?? came
   const chosen = (picked ?? (guess ? [guess] : last)).filter((slug) => on.some((one) => one.product === slug))
   const now = useQuery(nowQuery('24h'))
+  /** What is shown stays with the draft, a guess too; with nothing written there is nothing to stay with. */
+  const keepFor = (text: string, slugs: string[]) => chosenFor.set(text === '' || on.length === 0 ? null : slugs)
   const { pending, refused, unreachable, put, drop } = useOutbox('new', async (one) => {
     const chat = await startThread({
       id: one.id,
@@ -84,12 +86,12 @@ function Chats() {
               <span className="text-sm text-muted-foreground">For</span>
               <ForPicker
                 on={on}
-                used={usedLast(threads.data?.threads ?? [], on)}
+                used={usedLast(threads.data?.used ?? [], on)}
                 now={now.data?.products}
                 value={chosen}
                 onValueChange={(next) => {
                   setPicked(next)
-                  chosenFor.set(next)
+                  keepFor(draft.get(), next)
                 }}
               />
             </div>
@@ -98,7 +100,10 @@ function Chats() {
               placeholder="One sentence is enough"
               defaultValue={kept}
               tall
-              onDraftChange={(text) => draft.set(text)}
+              onDraftChange={(text) => {
+                draft.set(text)
+                keepFor(text, chosen)
+              }}
               onSend={(message) => {
                 lastFor.set(chosen)
                 chosenFor.set(null)

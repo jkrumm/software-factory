@@ -12,11 +12,10 @@ const on = [
   product('basalt', 'Apps', ['basalt-ui', 'basalt-server']),
   product('c', 'Apps'),
 ]
-const chat = (slug: string | null, day: number) => ({ product: slug, madeAt: `2026-01-0${day}T00:00:00Z` })
 
 describe('the "For" list', () => {
   test('used last, then the groups in the order the products came', () => {
-    const used = usedLast([chat('c', 1), chat('alpha', 3), chat('c', 2), chat(null, 4)] as never, on)
+    const used = usedLast(['alpha', 'gone', 'c'], on)
     expect(used.map((one) => one.product)).toEqual(['alpha', 'c'])
     expect(forGroups(on, used, '').map((group) => group.label)).toEqual(['Used last', 'Tooling', 'Apps'])
   })

@@ -330,7 +330,7 @@ test('older messages load on scrolling up and the line he reads stays', async ({
 })
 
 test('with no product on, the list and a chat say that chats are off', async ({ page }) => {
-  await page.route('**/v1/threads', (route) => route.fulfill({ json: { threads: [], rest: [], on: [] } }))
+  await page.route('**/v1/threads', (route) => route.fulfill({ json: { threads: [], rest: [], used: [], on: [] } }))
   await page.route('**/v1/threads/999999', (route) =>
     route.fulfill({ status: 404, json: { error: 'no chat 999999', code: 'not_found' } }),
   )
@@ -485,6 +485,16 @@ test('the work repo is no product to choose', async ({ page }) => {
   await expect(row(page, 'chat')).toHaveCount(0)
 })
 
+/** The composer reports what is typed a little later: waits until the device holds it, and what is kept with it. */
+const stored = (page: Page, draft: string, kept: boolean) =>
+  expect
+    .poll(async () => {
+      const all = await page.evaluate(() => Object.entries(localStorage))
+      const of = (name: string) => all.find(([key]) => key.endsWith(name))?.[1] ?? ''
+      return [of('talk:draft:new').includes(draft), of('talk:for:draft').includes('-')]
+    })
+    .toEqual([true, kept])
+
 test('keys alone find a product by a repo of it, and the draft stays', async ({ page }) => {
   await withForty(page)
   await page.goto('/chats?for=own-2')
@@ -515,6 +525,15 @@ test('keys alone find a product by a repo of it, and the draft stays', async ({ 
   await page.goto('/chats?for=own-2')
   await expect(forButton(page)).toHaveAccessibleName('For: tool-2')
   await expect(newBox(page)).toHaveValue('Half a wish')
+  await newBox(page).fill('')
+  await stored(page, '', false)
+  // with the box emptied the choice is gone: the page he comes from says it again, also once he writes
+  await page.goto('/chats?for=own-3')
+  await expect(forButton(page)).toHaveAccessibleName('For: own-3')
+  await newBox(page).fill('Another wish')
+  await stored(page, 'Another wish', true)
+  await page.goto('/chats?for=own-4')
+  await expect(forButton(page)).toHaveAccessibleName('For: own-3')
   await newBox(page).fill('')
 })
 

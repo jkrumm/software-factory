@@ -218,7 +218,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         if (!on.ok) return refused(on.error)
         const facts = await readChatFacts(reads.sql, done.value, (refs) => planStates(JSON.stringify(refs.toSorted())))
         const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
-        return Response.json(ThreadsView.parse({ ...chats, on: on.value }))
+        return Response.json(ThreadsView.parse({ ...chats, ...on.value }))
       },
       {
         query: ThreadListQuery,

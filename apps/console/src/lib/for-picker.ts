@@ -10,15 +10,10 @@ export interface ForGroup {
 }
 
 const USED_LAST = 'Used last'
-const USED_MAX = 4
 
-/** The products of the newest chats first, then none twice: at most four. */
-export function usedLast(chats: ThreadsView['threads'], on: readonly ForProduct[]): ForProduct[] {
-  const slugs = chats
-    .toSorted((a, b) => b.madeAt.localeCompare(a.madeAt))
-    .flatMap((chat) => (chat.product === null ? [] : [chat.product]))
-  return [...new Set(slugs)].flatMap((slug) => on.find((one) => one.product === slug) ?? []).slice(0, USED_MAX)
-}
+/** The products of his newest chats, as the list names them, that may still be chosen. */
+export const usedLast = (used: ThreadsView['used'], on: readonly ForProduct[]): ForProduct[] =>
+  used.flatMap((slug) => on.find((one) => one.product === slug) ?? [])
 
 const matches = (one: ForProduct, query: string): boolean =>
   [one.name, ...one.repos].some((word) => word.toLowerCase().includes(query))

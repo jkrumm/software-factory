@@ -128,6 +128,9 @@ export interface ThreadsDeps {
   }
 }
 
+/** How many products of his newest chats the "For" list names first. */
+const USED_MAX = 4
+
 const NO_GROUPS: ProjectGroups = { order: [], of: () => 'Other' }
 
 /** The chats the runner looks at, and the repos of a product's slug. */
@@ -999,18 +1002,22 @@ export function threads(deps: ThreadsDeps) {
     },
 
     /** the products a chat may be started for now, in the order `FACTORY_THREADS` names them */
-    products: async (): Promise<Result<ThreadsView['on'], PortError>> => {
-      if (listed.length === 0) return ok([])
+    products: async (): Promise<Result<Pick<ThreadsView, 'on' | 'used'>, PortError>> => {
+      if (listed.length === 0) return ok({ on: [], used: [] })
       const [file, groups] = await Promise.all([productsFile(), projectGroups?.() ?? NO_GROUPS])
-      return uow.run(async ({ planning }) => {
+      return uow.run(async ({ planning, threads: store }) => {
         const { offWhy, listing } = await productsNow(planning, file, groups)
         const rank = (group: string) => groups.order.indexOf(group)
-        return ok(
-          listed
-            .filter((slug) => offWhy(slug) === null)
-            .map(listing)
-            .toSorted((a, b) => rank(a.group) - rank(b.group) || a.name.localeCompare(b.name)),
-        )
+        const on = listed
+          .filter((slug) => offWhy(slug) === null)
+          .map(listing)
+          .toSorted((a, b) => rank(a.group) - rank(b.group) || a.name.localeCompare(b.name))
+        const newest = (await store.threads({ probes: false }))
+          .toSorted((a, b) => b.madeAt.getTime() - a.madeAt.getTime())
+          .flatMap((chat) =>
+            chat.product !== null && on.some((one) => one.product === chat.product) ? [chat.product] : [],
+          )
+        return ok({ on, used: [...new Set(newest)].slice(0, USED_MAX) })
       })
     },
 
