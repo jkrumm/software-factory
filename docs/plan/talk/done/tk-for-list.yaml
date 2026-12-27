@@ -4,6 +4,8 @@ prio: 46
 seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-page
+issue: 12035
+outcome: done
 facts:
   why: |-
     "maybe the 4 could be a richer drop down. Also our categories also, not just this normal native one, I don't know, maybe also good native for the progressive web app" (the owner, 2026-12-26). About 40 products in the browser's own select are a long list without order.
