@@ -1,4 +1,4 @@
-import type { MarkView, ThreadActView, ThreadView } from '@software-factory/contract'
+import type { ArtifactList, MarkView, ThreadActView, ThreadView } from '@software-factory/contract'
 import { ArrowClockwiseIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
@@ -13,7 +13,7 @@ import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { MarksMessage } from '@/components/talk/marks-message'
 import { IssueCard, PlanCard } from '@/components/talk/plan-card'
 import { TraceLine } from '@/components/talk/trace-line'
-import { actKey, actLine, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
+import { actKey, actLine, commentsWords, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
 import { Thin } from './thin-line.tsx'
@@ -41,7 +41,11 @@ function Act({ act }: { act: ThreadActView }) {
   return (
     <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground" data-testid="talk-act">
       {words}{' '}
-      {link?.to === 'issue' ? (
+      {link?.to === 'document' ? (
+        <Link to="/artifacts/$id" params={{ id: link.id }} className={LINK}>
+          {name}
+        </Link>
+      ) : link?.to === 'issue' ? (
         <Link to="/issues/$id" params={{ id: link.number }} className={LINK}>
           {name}
         </Link>
@@ -229,6 +233,80 @@ function Turn({
   )
 }
 
+/** His comments on one document as one line, which opens it: how many, what became of them, which revision answers. */
+function Comments({
+  item,
+  documents,
+  acted,
+  work,
+  onRetry,
+}: {
+  item: Extract<TalkItem, { kind: 'comments' }>
+  documents: ArtifactList['artifacts'] | undefined
+  acted: Acted
+  work: ReadonlyMap<number, TurnWork>
+  onRetry: () => void
+}) {
+  const latest = documents?.find((one) => one.id === item.document.id)?.revisionCount ?? null
+  const answered = item.messages.every((m) => m.state === 'answered')
+  const words = commentsWords(item, latest)
+  // what holds them or stopped them is said once, with the way on
+  const held = item.messages.find((m) => m.heldWhy && m.state !== 'answered')
+  const stopped = item.messages.some((m) => m.state === 'stopped')
+  const last = item.messages.at(-1)
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {[...item.messages, ...item.notes].map((message) => (
+        <span key={message.id} data-testid="talk-message" data-n={message.n} />
+      ))}
+      <Message from="user">
+        <Link
+          to="/artifacts/$id"
+          params={{ id: item.document.id }}
+          className="wrap-anywhere underline underline-offset-2 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+          data-testid="talk-comments"
+        >
+          {answered ? `${words}: ${item.document.title}` : words}
+        </Link>
+      </Message>
+      <div className="flex flex-col items-end gap-1 text-right">
+        {last ? (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {[clock(Date.parse(last.storedAt)), answered ? null : stateWords(last)].filter(Boolean).join(' · ')}
+          </p>
+        ) : null}
+        {held?.heldWhy ? (
+          <p className="text-sm text-muted-foreground" data-testid="talk-held">
+            {heldWords(held.heldWhy)}
+          </p>
+        ) : null}
+        {held && isStuck(held.heldWhy) && !stopped ? (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            <ArrowClockwiseIcon />
+            Try again
+          </Button>
+        ) : null}
+        {stopped ? (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            <PlayIcon />
+            Go on
+          </Button>
+        ) : null}
+      </div>
+      {item.messages.map((message) => {
+        const own = work.get(message.n)
+        return own ? <TurnWorkView key={message.id} work={own} /> : null
+      })}
+      {item.messages.map((message) => (
+        <Acts key={message.id} acts={message.acts} acted={acted} cards={false} />
+      ))}
+      {item.messages.map((message) => (
+        <Acts key={message.id} acts={message.acts} acted={acted} cards />
+      ))}
+    </div>
+  )
+}
+
 function Item({
   item,
   work,
@@ -238,8 +316,10 @@ function Item({
   onRetry,
   onDrop,
   splits,
+  documents,
 }: {
   splits: Splits
+  documents: ArtifactList['artifacts'] | undefined
   item: TalkItem
   asking: Asking
   work: ReadonlyMap<number, TurnWork>
@@ -248,6 +328,8 @@ function Item({
   onRetry: () => void
   onDrop: (id: string) => void
 }) {
+  if (item.kind === 'comments')
+    return <Comments item={item} documents={documents} acted={acted} work={work} onRetry={onRetry} />
   if (item.kind === 'message')
     return (
       <Turn
@@ -307,7 +389,10 @@ export function Talk({
   onRetry,
   onDrop,
   standing,
+  documents,
 }: {
+  /** the chat's documents, for the revision a comment's answer stands in */
+  documents: ArtifactList['artifacts'] | undefined
   asking: Asking
   /** the item to go to, set anew for each go */
   linked: string | undefined
@@ -359,6 +444,7 @@ export function Talk({
             </p>
           ) : null}
           <Item
+            documents={documents}
             item={item}
             work={work}
             acted={acted}

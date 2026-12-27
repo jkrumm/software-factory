@@ -11,9 +11,9 @@ One column of the reading width: title in the page bar with the way back to the 
 (For, one or several products) over the chats by product, where no open rail stands beside it (`docs/design/chat-rail.md`).
 
 From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan,
-Agents, Result once the chat has one, Notes: `docs/design/chat-notes-agents.md`); below 1200 Talk is a tab beside them.
-The talk folds away (button, Mod+.). The standing chat is the talk alone; a search hit in its notes opens them. A hit
-in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
+Agents, Result and Documents once the chat has one, Notes: `docs/design/chat-notes-agents.md`); below 1200 Talk is a tab
+beside them. The talk folds away (button, Mod+.). The standing chat is the talk alone; a search hit in its notes opens
+them. A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
 
 **The Plan tab.** Question: where does this plan stand? Answer at rest: the bar with "14 of 18" and its end, under the
 outcome as title; then the roadmap's one sentence and the steps as `ChainView`, each with a title and one line. More
@@ -27,6 +27,13 @@ on the box.
 
 The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail is built
 (`docs/design/chat-rail.md`); the side panel's other tabs and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+
+**The Documents tab.** Question: what did this chat write, and what became of my comments on it? Answer at rest: the list
+(title, kind, age, open comments, New or Changed), at most 30, then "All documents"; the tab counts what he has not opened
+or what changed. One opened is the reader every document has, at the width of the pane: folding the talk gives it the whole
+width. A newer revision is offered by the reader itself, and an older one is picked by its number, which Back undoes. In the talk a
+link to a document opens it here, and comments on one document are one line. The document's own page says "In the chat
+<title>". The drawing is scene 3 of the second prototype.
 
 ## Cards
 

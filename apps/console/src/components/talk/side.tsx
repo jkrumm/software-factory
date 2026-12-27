@@ -20,7 +20,10 @@ export function TabRow({
   plan,
   onPlan,
   fold,
+  counts,
 }: {
+  /** what waits for him behind a tab; a zero is not drawn */
+  counts?: Partial<Record<TalkTab, number>>
   tabs: readonly TalkTab[]
   tab: TalkTab
   onTab: (tab: TalkTab) => void
@@ -53,7 +56,7 @@ export function TabRow({
       <Tabs value={tab} onValueChange={(value) => onTab(tabs.find((one) => one === value) ?? 'talk')}>
         <TabsList>
           {tabs.map((one) => (
-            <TabsTrigger key={one} value={one}>
+            <TabsTrigger key={one} value={one} {...(counts?.[one] ? { count: counts[one] } : {})}>
               {TAB_WORDS[one]}
             </TabsTrigger>
           ))}

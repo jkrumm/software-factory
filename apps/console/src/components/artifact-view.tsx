@@ -32,7 +32,7 @@ import {
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks } from '@/lib/doc-marks'
 import { scrollParentOf } from '@/lib/toc'
-import { createDrafts } from '@/lib/drafts'
+import { createDrafts, type Drafts } from '@/lib/drafts'
 import { changeMarks, usePlain } from '@/lib/document-changes'
 import { useKeptPlace } from '@/lib/kept-place'
 import { placeKey } from '@/lib/tabs'
@@ -71,7 +71,18 @@ const LINK_CLASS =
  * The header's first line: kind, project, who filed it, the revision shown and when the owner read it, then the way back
  * to the Issue that owns it and the Issues it concerns.
  */
-function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: number; peek?: boolean }) {
+function ArtifactMeta({
+  detail,
+  now,
+  peek,
+  back,
+}: {
+  detail: ArtifactDetail
+  now: number
+  peek?: boolean
+  /** on the document's own page: the way to the chat it belongs to */
+  back: boolean
+}) {
   const { artifact } = detail
   const owner = artifact.issueId ? issueNumber(artifact.issueId) : null
   const linked = artifact.links.flatMap((ref) => {
@@ -83,6 +94,17 @@ function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: numb
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Badge>{KIND_WORDS[artifact.kind]}</Badge>
+      {back && detail.chat ? (
+        <Link
+          to="/chats/$id"
+          params={{ id: String(detail.chat.thread) }}
+          // oxlint-disable-next-line basalt/router-search -- the chat route's own fields, written from another page; no basalt-ui gap
+          search={{ tab: 'docs', doc: artifact.id }}
+          className="inline-flex min-w-0 items-center gap-1 rounded-md py-1 pointer-coarse:min-h-11 text-foreground underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          In the chat<span className="font-semibold">{detail.chat.title}</span>
+        </Link>
+      ) : null}
       {artifact.issueId ? (
         <IssueProject issueId={artifact.issueId} repo={artifact.repo} />
       ) : artifact.repo ? (
@@ -151,6 +173,29 @@ export interface ArtifactViewProps {
   peek?: boolean
   /** shown before the reader chose it (Reading's first item): no read mark */
   glance?: boolean
+  /**
+   * beside the talk of a chat: the address is the chat's, so revisions are picked through `onPick`, none is set beside
+   * another, and no way leads back to that chat
+   */
+  beside?: boolean
+}
+
+/**
+ * What he has in hand in a document beside a talk: the words still unsent and the revision he reads. Folding the talk
+ * changes the container and draws the reader anew. The chat's list of documents lets go of it.
+ */
+const inHand = new Map<string, { drafts: Drafts; held?: number }>()
+export const letGo = (): void => inHand.clear()
+
+function takeUp(id: string, beside: boolean): { drafts: Drafts; held?: number } {
+  const kept = (beside ? inHand.get(id) : undefined) ?? { drafts: createDrafts() }
+  if (beside) inHand.set(id, kept)
+  return kept
+}
+
+function keepRevision(id: string, held: number | undefined): void {
+  const kept = inHand.get(id)
+  if (kept && held !== undefined) kept.held = held
 }
 
 /** Keyed on the artifact: the writes still on their way (and the selection, the open comment) belong to one artifact only. */
@@ -190,11 +235,15 @@ function FrameMargin({ top, children }: { top: number; children: React.ReactNode
   )
 }
 
-function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, glance }: ArtifactViewProps) {
+function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, glance, beside }: ArtifactViewProps) {
   // read anew on every visit: the saved copy of the page says nothing of when he last looked
   const live = useArtifact(id, revision, true, true)
   // the page holds the revision it opened with: a newer one is offered in a line above, the text never changes by itself
-  const [held, setHeld] = useState<number>()
+  const [kept] = useState(() => takeUp(id, beside === true))
+  const [held, setHeld] = useState(kept.held)
+  useEffect(() => {
+    if (beside) keepRevision(id, held)
+  }, [id, beside, held])
   // a view is drawn from its latest revision alone, so it follows the newest
   const holds = !peek && !glance && revision === undefined && live.data?.artifact.format !== 'view'
   if (holds && held === undefined && live.data && live.isFetchedAfterMount) setHeld(live.data.revision)
@@ -223,7 +272,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   const resolved = useArtifactView(id, drawn)
   const now = useNow(30_000)
   // words still being written (a general comment, an edit, a verdict note) outlive the pane switch below, which builds its panes anew
-  const [drafts] = useState(createDrafts)
+  const { drafts } = kept
   const [selected, setSelected] = useState<Selected | null>(null)
   const [cleared, setCleared] = useState(0)
   const [focus, setFocus] = useState<Focus | null>(null)
@@ -528,7 +577,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
         data-shot="artifact-header"
         className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}
       >
-        <ArtifactMeta detail={detail} now={now} peek={peek} />
+        <ArtifactMeta detail={detail} now={now} peek={peek} back={!peek && !beside} />
         <LiveLine detail={detail} plans={planState} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's; no basalt-ui gap */}
@@ -541,27 +590,42 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <nav aria-label="Revisions" className="flex items-center gap-2 text-sm whitespace-nowrap">
               <span className="text-muted-foreground">Revision</span>
-              {revisions.map((n) => (
-                <Link
-                  key={n}
-                  to="/artifacts/$id"
-                  params={{ id }}
-                  replace
-                  state
-                  // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
-                  search={{ revision: n, compare }}
-                  aria-current={n === detail.revision ? 'page' : undefined}
-                  className="min-w-6 rounded-md px-2 py-0.5 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                >
-                  {n}
-                </Link>
-              ))}
+              {revisions.map((n) =>
+                beside ? (
+                  <Button
+                    key={n}
+                    type="button"
+                    variant={n === detail.revision ? 'secondary' : 'ghost'}
+                    size="sm"
+                    shape="icon"
+                    aria-label={`Revision ${n}`}
+                    aria-current={n === detail.revision ? 'page' : undefined}
+                    onClick={() => pick({ revision: n })}
+                  >
+                    {n}
+                  </Button>
+                ) : (
+                  <Link
+                    key={n}
+                    to="/artifacts/$id"
+                    params={{ id }}
+                    replace
+                    state
+                    // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
+                    search={{ revision: n, compare }}
+                    aria-current={n === detail.revision ? 'page' : undefined}
+                    className="min-w-6 rounded-md px-2 py-0.5 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                  >
+                    {n}
+                  </Link>
+                ),
+              )}
             </nav>
             <ReadingMenu size={reading} />
             <AboutDocument
               detail={detail}
               plans={planState.data?.plans ?? []}
-              others={revisions.length > 1 && !peek ? revisions.filter((n) => n !== detail.revision) : []}
+              others={revisions.length > 1 && !peek && !beside ? revisions.filter((n) => n !== detail.revision) : []}
               compare={compare}
               onCompare={(next) => pick({ compare: next })}
             />

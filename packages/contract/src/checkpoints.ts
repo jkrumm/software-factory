@@ -691,6 +691,8 @@ export type ArtifactPlanLine = z.infer<typeof ArtifactPlanLine>
 export const ArtifactDetail = z
   .object({
     artifact: ArtifactSummary,
+    /** the chat its document belongs to, where that chat is on; null for none, and for the read token */
+    chat: z.object({ thread: z.number().int(), title: z.string() }).nullable().default(null),
     /** its plans as they stand now; empty for the read token and for the Console, which reads them on `/artifacts/:id/plans` */
     plans: z.array(ArtifactPlanLine).default([]),
     /** the newest document of the same kind written later for one of its plans */

@@ -11,6 +11,7 @@ import {
   THREAD_TEXT_MAX,
   BLOCK_LINE,
   THREAD_NEW_PRODUCT,
+  REPLY_NOTE_IDS,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
@@ -159,6 +160,9 @@ export const MARKS_IDS = 'marks:'
 
 /** The id of the answer to a message: a message has one. */
 export const answerId = (to: number): Key => `${OWN_IDS}answer:${to}` as Key
+
+/** The id of the note he reads under a comment of his, as the answer to its message. */
+export const replyNoteId = (to: number): Key => `${REPLY_NOTE_IDS}${to}` as Key
 
 /** The chat a session's key names (`thread-<number>`), else null. */
 export function threadOfSession(session: string): number | null {

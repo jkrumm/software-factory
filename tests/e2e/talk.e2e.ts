@@ -3,6 +3,7 @@ import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { seedResults } from './seed-results.ts'
 import { addMessage, makeChat, type SeededChat } from './seed-thread.ts'
+import { api } from './seed.ts'
 import { atWork, hearChat, helper, reads, says } from './talk-work.ts'
 import { TABLETS, TOUCH } from './touch.ts'
 
@@ -1131,4 +1132,98 @@ test.describe('the tablet turned in the middle of a draft', () => {
     await expect(page).toHaveURL(/\/chats\?for=argo$/)
     await expect(newBox(page)).toHaveValue('A wish half written')
   })
+})
+
+const PASSAGES = [
+  'the tile shows ten minutes',
+  'the storm warning comes first',
+  'the week reads left to right',
+  'the sources stand below',
+  'the phone shows one day',
+]
+const planText = (lead: string) =>
+  `# The forecast page\n\n${lead}\n\n${PASSAGES.map((one) => `In the draft ${one}.`).join('\n\n')}\n`
+
+test('the documents of a chat open beside the talk, his comments are one line, and a new revision waits for him', async ({
+  page,
+  apiUrl,
+}) => {
+  const thread = await chatOf('The forecast')
+  const title = 'What the forecast page shows'
+  const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'argo',
+    title,
+    content: planText('Five things to settle.'),
+  })
+  await withSql(
+    (sql) => sql`INSERT INTO factory.thread_acts (thread, act, target, at)
+      VALUES (${thread}, 'artifact.new', ${artifact.id}, now())`,
+  )
+  for (const [n, quote] of PASSAGES.entries()) {
+    await api(apiUrl, `/v1/artifacts/${artifact.id}/annotations`, {
+      revision: 1,
+      quote,
+      comment: `Comment ${n + 1} on the forecast.`,
+    })
+  }
+  const stored = await api<{ annotations: { id: string }[] }>(apiUrl, `/v1/artifacts/${artifact.id}`)
+  const ids = stored.annotations.map((one) => one.id)
+  expect(ids).toHaveLength(PASSAGES.length)
+
+  await page.goto(`/chats/${thread}`)
+  const tab = page.getByRole('tab', { name: /^Documents/ })
+  await expect(tab).toContainText('1')
+  const line = page.getByTestId('talk-comments')
+  await expect(line).toHaveText(`5 comments on ${title}`)
+  await box(page).fill('One more thing about the week')
+
+  await line.click()
+  await expect(page).toHaveURL(new RegExp(`tab=docs.*doc=${artifact.id}`))
+  const reader = page.getByTestId('chat-document-open')
+  await expect(reader.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  await expect(reader.getByText('Comment 5 on the forecast.')).toBeVisible()
+  // each is answered while the page is open
+  for (const [n, id] of ids.entries()) {
+    await api(apiUrl, `/v1/artifacts/${artifact.id}/annotations/${id}/reply`, {
+      disposition: 'applied',
+      note: `Answer ${n + 1}.`,
+    })
+    await expect(reader.getByText(`Answer ${n + 1}.`)).toBeVisible()
+  }
+  await expect(line).toHaveText(`5 comments answered: ${title}`)
+
+  await api(apiUrl, `/v1/artifacts/${artifact.id}/revisions`, {
+    content: planText('All five are in the text now.'),
+    note: 'The five comments are in the text',
+  })
+  // the reader's own offer: he stays at what he reads until he takes it
+  const offer = reader.locator('[data-shot="newer-version"]')
+  await expect(offer).toContainText('A newer version')
+  await expect(reader.getByText('Five things to settle.')).toBeVisible()
+  await expect(line).toHaveText(`5 comments answered, revision 2: ${title}`)
+  // folding the talk gives the document the whole width, and he still reads what he read
+  await page.getByRole('button', { name: 'Fold the talk away' }).click()
+  await expect(box(page)).toHaveCount(0)
+  await expect(offer).toBeVisible()
+  await expect(reader.getByText('Five things to settle.')).toBeVisible()
+  await page.getByRole('button', { name: 'Show the talk' }).click()
+  await expect(offer).toBeVisible()
+  await offer.getByRole('button', { name: 'Show' }).click()
+  await expect(reader.getByText('All five are in the text now.')).toBeVisible()
+  await expect(box(page)).toHaveValue('One more thing about the week')
+  await reader.getByRole('button', { name: 'Revision 1', exact: true }).click()
+  await expect(reader.getByText('Five things to settle.')).toBeVisible()
+  await page.goBack()
+  await expect(reader.getByText('All five are in the text now.')).toBeVisible()
+
+  await reader.getByRole('button', { name: 'Documents', exact: true }).click()
+  await expect(page.getByTestId('chat-document')).toContainText(title)
+
+  // the document's own page leads back to its chat, and Back returns to the page
+  await page.goto(`/artifacts/${artifact.id}`)
+  await page.getByRole('link', { name: 'In the chat The forecast' }).click()
+  await expect(page).toHaveURL(new RegExp(`/chats/${thread}\\?.*doc=${artifact.id}`))
+  await expect(reader.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}`))
 })

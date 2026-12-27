@@ -2,7 +2,7 @@ import { THREAD_TEXT_MAX } from '@software-factory/contract'
 import type { CommentState } from '@software-factory/contract'
 import type { ArtifactId } from '../domains/checkpoints/artifact.ts'
 import { PAGE_BLOCK } from '../domains/marks/route.ts'
-import type { ThreadMessage, ThreadStore } from '../domains/threads/thread.ts'
+import { replyNoteId, type ThreadMessage, type ThreadStore } from '../domains/threads/thread.ts'
 import { storeAnswer } from './thread-answer.ts'
 
 /**
@@ -115,7 +115,8 @@ export async function replyToComment(
   const open = taken.length > 0 ? taken : unanswered.filter((message) => isComment(message.id, annotation))
   const last = open.pop()
   if (!last) return
-  await storeAnswer(store, last, { text: cut(input.note, THREAD_TEXT_MAX).toWellFormed(), at: input.at })
+  const text = cut(input.note, THREAD_TEXT_MAX).toWellFormed()
+  await storeAnswer(store, last, { text, at: input.at, id: replyNoteId(last.n) })
   for (const earlier of open) await store.answered(earlier.n, input.at)
 }
 

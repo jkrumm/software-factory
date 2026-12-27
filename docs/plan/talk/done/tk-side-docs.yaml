@@ -7,6 +7,8 @@ needs:
 after:
   - tk-send-comments
   - sg-doc-plans
+issue: 12119
+outcome: done
 facts:
   why: |-
     "the artifacts are so hard to find and not linked well etc." (the owner, 2026-12-25). The agent writes Reports and plan pages; today he reads them on another screen and loses the talk they belong to.

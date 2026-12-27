@@ -37,13 +37,18 @@ import {
   type TalkTab,
   type Under,
   underOf,
+  unseenCount,
 } from '@/lib/talk'
 import { issueNumber, marksOfResult, resultView } from '@/lib/result'
+import { isPlainClick, peekTarget } from '@/lib/peek'
 import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
-import { holdFrom, threadKey, useOlder, useResults, useThread, useThreads } from '@/queries/threads'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { holdFrom, threadKey, useOlder, useResults, useThread, useThreadDocuments, useThreads } from '@/queries/threads'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+
+// the document reader and its Markdown are a chunk of their own, loaded when the tab is opened
+const DocsTab = lazy(async () => ({ default: (await import('@/components/talk/docs-tab')).DocsTab }))
 
 /** One chat: the talk, and beside it what it is about. */
 export const Route = createFileRoute('/chats/$id')({
@@ -162,6 +167,36 @@ function Chat({ thread }: { thread: number }) {
   const [at, setAt] = useControl(talkControls.field.at)
   const [askedIssue, setAskedIssue] = useControl(talkControls.field.issue)
   const [full, setFull] = useControl(talkControls.field.full)
+  const [openDoc, setDoc] = useControl(talkControls.field.doc)
+  const [askedRev, setRev] = useControl(talkControls.field.rev)
+  const documents = useThreadDocuments(thread)
+  const docs = documents.data?.artifacts
+  /** The Documents tab at one document, or at its list; one step of history. */
+  const showDocument = (doc: string, rev?: number) =>
+    batchWrites(() => {
+      setTab('docs')
+      setDoc(doc)
+      setRev(rev === undefined ? '' : String(rev))
+    })
+  const show = useRef(showDocument)
+  useEffect(() => {
+    show.current = showDocument
+  })
+  // a link to a document in this chat opens it beside the talk, before the peek or the router takes the click
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (!isPlainClick(event)) return
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.target || !anchor.closest('[data-documents-here]')) return
+      const url = new URL(anchor.href)
+      const target = url.origin === window.location.origin ? peekTarget(url.pathname, url.searchParams) : null
+      if (target?.kind !== 'artifact') return
+      event.preventDefault()
+      show.current(target.id, target.revision)
+    }
+    window.addEventListener('click', onClick, true)
+    return () => window.removeEventListener('click', onClick, true)
+  }, [])
   const results = useResults(thread)
   // the standing chat is the talk alone, whatever the address says of tabs, folds and results
   const standing = data?.standing === true
@@ -172,6 +207,7 @@ function Chat({ thread }: { thread: number }) {
     tab,
     full: full === 'yes',
     wide,
+    docs: documents.isError || (docs?.length ?? 0) > 0,
   })
   const { lines, line: result, shownTab, side, tabs } = view
   const router = useRouter()
@@ -215,7 +251,10 @@ function Chat({ thread }: { thread: number }) {
   useHotkey('4', (event) => press(3, event), keys)
   const goTo = (n: number, among = items) => {
     const item = among.find(
-      (one) => one.kind === 'message' && (one.message.n === n || one.replies.some((reply) => reply.n === n)),
+      (one) =>
+        (one.kind === 'message' && (one.message.n === n || one.replies.some((reply) => reply.n === n))) ||
+        // a comment stands in the line of its document
+        (one.kind === 'comments' && [...one.messages, ...one.notes].some((message) => message.n === n)),
     )
     // unset first, so the same place is gone to again
     setLinked(undefined)
@@ -323,7 +362,8 @@ function Chat({ thread }: { thread: number }) {
       {({ kept, at, draft, place }) => (
         <div
           className="mx-auto flex h-full min-h-0 w-full max-w-prose flex-1 flex-col gap-2 px-3 pb-2"
-          {...(data.standing ? { 'data-shot': 'talk' } : {})}
+          // a link to a document opens beside the talk, where something stands beside it
+          {...(data.standing ? { 'data-shot': 'talk' } : { 'data-documents-here': true })}
         >
           {data.standing ? null : (
             <p className="border-b py-2 text-sm text-muted-foreground">
@@ -334,6 +374,7 @@ function Chat({ thread }: { thread: number }) {
           )}
           <Talk
             standing={data.standing ? thread : null}
+            documents={docs}
             items={items}
             acted={{ thread, under, look, marked }}
             work={work}
@@ -423,6 +464,7 @@ function Chat({ thread }: { thread: number }) {
       tabs={tabs}
       tab={shown}
       onTab={setTab}
+      counts={{ docs: unseenCount(docs ?? []) }}
       plans={shown === 'plan' ? plans : []}
       plan={openPlan(plans, askedPlan)?.plan ?? null}
       onPlan={setAskedPlan}
@@ -466,6 +508,21 @@ function Chat({ thread }: { thread: number }) {
       />
     </SideScroll>
   )
+  const docsPane = () => (
+    <div className="flex min-h-0 flex-1 flex-col" data-documents-here={openDoc ? undefined : true}>
+      <Suspense fallback={<Skeleton height={160} width="100%" />}>
+        <DocsTab
+          documents={docs}
+          failed={documents.error && !docs ? documents.error.message : null}
+          onRetry={() => void documents.refetch()}
+          open={openDoc}
+          revision={Number(askedRev) || undefined}
+          onRevision={(rev) => showDocument(openDoc, rev)}
+          onClose={() => showDocument('')}
+        />
+      </Suspense>
+    </div>
+  )
   const resultPane = () => (
     <SideScroll>
       {result ? (
@@ -489,6 +546,7 @@ function Chat({ thread }: { thread: number }) {
   const beside = (shown: SideTab) => {
     if (shown === 'plan') return planPane()
     if (shown === 'result') return resultPane()
+    if (shown === 'docs') return docsPane()
     return <SideScroll>{shown === 'agents' ? <AgentsTab chat={data} /> : <NotesTab thread={thread} />}</SideScroll>
   }
   const sidePane = () => (

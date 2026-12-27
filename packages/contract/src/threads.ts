@@ -4,6 +4,8 @@ import { isStorable } from './storable.ts'
 
 /** The most characters a message holds. A longer one is refused, never cut. */
 export const THREAD_TEXT_MAX = 20_000
+/** What the id of the agent's note on a comment of his starts with: the document shows it, so the talk folds it away. */
+export const REPLY_NOTE_IDS = 'thread:reply:'
 
 /** How many pictures a message holds. */
 export const THREAD_FILES_MAX = 4

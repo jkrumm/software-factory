@@ -23,6 +23,9 @@ export const talkControls = defineControls({
     // the Result tab: the Issue it shows, and whether that stands over the whole window
     issue: field.string('', { history: 'push' }),
     full: field.enum(['no', 'yes'], 'no', { history: 'push' }),
+    /** the document open in the Documents tab (empty: the list), and the revision he chose of it */
+    doc: field.string('', { history: 'push' }),
+    rev: field.string('', { history: 'push' }),
     fold: field.openMulti([], { history: 'push' }),
   },
 })

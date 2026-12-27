@@ -389,6 +389,9 @@ export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'a
 /** The newest page of artifacts: what the first paint of Reading and the command palette shows. */
 export const fetchArtifacts = (signal?: AbortSignal) =>
   getJson(`/v1/artifacts?limit=${ARTIFACT_PAGE}`, ArtifactList, signal)
+/** The documents of one chat, newest first. */
+export const fetchThreadDocuments = (thread: number, signal?: AbortSignal) =>
+  getJson(`/v1/artifacts?thread=${thread}`, ArtifactList, signal)
 /** Every artifact older than `cursor`, the last of the newest page. */
 export const fetchOlderArtifacts = (cursor: string, signal?: AbortSignal) =>
   artifactsAfter(cursor, async (before) => {

@@ -1797,6 +1797,7 @@ export function listArtifacts(
     format?: Format
     title?: string
     plan?: string
+    chat?: { thread: number; open: readonly { name: string; repo: string }[] }
     retired?: boolean
     byOpened?: boolean
     before?: ArtifactId

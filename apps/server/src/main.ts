@@ -1046,6 +1046,12 @@ async function serve(booted: Booted): Promise<void> {
     checkpoints,
     openProjects: () => loadOpenProjects(sql),
     sessionFacts: (sessions) => readSessionFacts(sql, sessions),
+    chatOfDocument: async (document) => {
+      const chat = await conversations.chatOf(document)
+      if (chat.ok) return chat.value
+      reportLine('warn', `chat of ${document.id} not read: ${chat.error.kind}`, 'artifact.chat_unread')
+      return null
+    },
     artifactPlans: (artifactId) =>
       readArtifactPlans(
         sql,

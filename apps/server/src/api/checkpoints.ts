@@ -49,6 +49,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { type CheckpointError, type ErrandWritten, type ListedArtifact, PLAN_ANSWER } from '../app/checkpoints.ts'
 import { SEARCH_LIMIT } from '../app/artifact-search.ts'
+import type { DocumentRef } from '../app/threads.ts'
 import type { CheckpointUses } from '../app/checkpoints-uses.ts'
 import { PICTURE_NAME, pictureTypeOfName } from '../kernel/picture.ts'
 import { ARTIFACT_KINDS, type ArtifactId, commentsAnswer, FORMATS } from '../domains/checkpoints/artifact.ts'
@@ -367,11 +368,15 @@ const unknownId = (what: string, id: string): Response => failure(404, `no ${wha
  * The checkpoints routes. The lead's verbs (`issue ask`, `artifact submit`, `errand raise`) and the owner's (`decision
  * answer`, `artifact verdict`, `errand done`) share the contract; `policy.ts` says who may call which.
  */
+/** The chat a document belongs to; a chat that cannot be read is none, and its reader says so in its log. */
+export type ChatOfDocument = (document: DocumentRef) => Promise<{ thread: number; title: string } | null>
+
 export const checkpointRoutes = (
   uses: CheckpointUses,
   openProjects?: OpenProjects,
   sessionFacts: (sessions: readonly string[]) => Promise<SessionFacts> = async () => new Map(),
   artifactPlans: (artifactId: string) => Promise<ArtifactPlans> = async () => ({ plans: [], newer: null }),
+  chatOf: ChatOfDocument = async () => null,
 ) =>
   new Elysia({ prefix: '/v1' })
     // -- Decisions ---------------------------------------------------------------------------------------------------
@@ -605,7 +610,13 @@ export const checkpointRoutes = (
       async ({ query }) => {
         const issueId = query.issue ? issueRef(query.issue) : undefined
         if (issueId === null) return unknownId('Issue', query.issue ?? '')
+        // with no list of projects nothing is known to be open: a chat's read is then empty
+        const chat =
+          query.thread === undefined
+            ? undefined
+            : { thread: query.thread, open: openProjects ? await openProjects() : [] }
         const result = await uses.artifacts({
+          ...(chat ? { chat } : {}),
           ...(issueId ? { issueId } : {}),
           ...(query.kind ? { kind: query.kind } : {}),
           ...(query.contentFormat ? { format: query.contentFormat } : {}),
@@ -614,8 +625,8 @@ export const checkpointRoutes = (
           ...(query.retired === 'true' ? { retired: true } : {}),
           ...(query.opened === 'true' ? { byOpened: true } : {}),
           ...(query.before ? { before: query.before as ArtifactId } : {}),
-          // one plan's documents come whole: they are few beside every artifact
-          limit: query.limit ?? (query.plan ? 500 : 50),
+          // one plan's or one chat's documents come whole: they are few beside every artifact
+          limit: query.limit ?? (query.plan || chat ? 500 : 50),
         })
         if (!result.ok) return failed(result.error)
         // The list shows each artifact without its revisions' detail; `artifact show` has them.
@@ -628,6 +639,8 @@ export const checkpointRoutes = (
           issue: z.string().meta(ISSUE_ID_META).optional(),
           /** `<project>/<plan>`: only the documents of this plan */
           plan: z.string().min(1).max(250).optional(),
+          /** the number of a chat: only its documents (filed or revised there, of its plans, or named in a message) */
+          thread: z.coerce.number().int().min(1).optional(),
           kind: z.enum(ARTIFACT_KINDS).optional(),
           contentFormat: z.enum(FORMATS).optional(),
           /** the exact title: a lookup of one known artifact must not depend on how many newer ones exist */
@@ -644,7 +657,7 @@ export const checkpointRoutes = (
         detail: {
           operationId: 'artifact.list',
           summary:
-            'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`; a retired one only with `retired=true`',
+            'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`, of one chat with `thread`; a retired one only with `retired=true`',
         },
       },
     )
@@ -788,9 +801,19 @@ export const checkpointRoutes = (
           : summaryOf(detail.artifact, detail.revisions, detail.links, undefined, undefined, facts)
         // the Console reads a document's plans on their own route (`/plans`), so the document never waits for the roadmap
         const plans = redact || callerOf(request) === 'console' ? { plans: [], newer: null } : await artifactPlans(id)
+        const { artifact } = detail
+        const chat = redact
+          ? null
+          : await chatOf({
+              id: artifact.id,
+              title: artifact.title,
+              repo: artifact.repo ?? artifact.issueRepo ?? null,
+              plans: (artifact.plans ?? []).map((plan) => plan.plan),
+            })
         return Response.json(
           ArtifactDetail.parse({
             ...plans,
+            chat,
             artifact: shown,
             revision: detail.revision,
             content: detail.content,

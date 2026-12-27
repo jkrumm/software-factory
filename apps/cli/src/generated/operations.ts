@@ -1597,14 +1597,15 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/artifacts',
     summary:
-      'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`; a retired one only with `retired=true`',
+      'artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`, of one chat with `thread`; a retired one only with `retired=true`',
     pathParams: [],
-    queryParams: ['issue', 'plan', 'kind', 'contentFormat', 'title', 'retired', 'opened', 'limit', 'before'],
+    queryParams: ['issue', 'plan', 'thread', 'kind', 'contentFormat', 'title', 'retired', 'opened', 'limit', 'before'],
     body: false,
     issueParams: ['issue'],
     queryFlags: [{ name: 'opened', boolean: false, value: 'true' }],
     queryBounds: [
       { name: 'plan', minLength: 1, maxLength: 250 },
+      { name: 'thread', numeric: 'integer', min: 1 },
       { name: 'kind', values: ['concept', 'spec', 'decision', 'report'] },
       { name: 'contentFormat', values: ['markdown', 'html', 'view'] },
       { name: 'title', minLength: 1, maxLength: 300 },
