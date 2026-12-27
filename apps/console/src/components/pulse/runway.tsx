@@ -121,8 +121,6 @@ export function Runway() {
   const atWork = pulse?.states.running.count ?? null
   const atWorkChange = atWork === null || dayMean === 0 ? null : atWork - dayMean
   const shippedMean = all ? meanOfFullDays(all.shipped) : 0
-  // in Issues, not percent: against a mean under one a day the percent is huge and is cut in a narrow cell
-  const shippedChange = model && shippedMean > 0 ? model.shipped24h - shippedMean : null
   const toStart = all ? all.ready + all.blocked : null
   const table = useDataTable({
     id: 'pulse-runway',
@@ -173,11 +171,11 @@ export function Runway() {
           {
             label: 'Shipped in 24 h',
             value: model ? model.shipped24h : null,
-            delta: shippedChange === null ? undefined : { value: signed(shippedChange), polarity: 'up-good' },
+            // the base alone: beside a figure of three digits a delta of any form is cut in a quarter of a narrow card
             sub:
-              shippedChange === null
-                ? undefined
-                : `vs ${format.number(shippedMean, { maximumFractionDigits: shippedMean < 10 ? 1 : 0 })}/day`,
+              shippedMean > 0
+                ? `vs ${format.number(shippedMean, { maximumFractionDigits: shippedMean < 10 ? 1 : 0 })}/day`
+                : undefined,
             chart: (box) => (
               <Sparkline
                 points={(all?.shipped ?? []).map((d) => ({ value: d.count, label: dayLabel(d.day) }))}

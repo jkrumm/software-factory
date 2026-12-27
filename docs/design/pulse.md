@@ -52,8 +52,8 @@ for one fact:
 - **Runs dry in**: all filed work together, at every lead's pace, the low end of its range; its verdict (Supplied, or
   Under a day). Dated checks and what waits on him are not in it.
 - **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
-- **Shipped in 24 h**: against the mean of the full days before today, the difference in Issues (a percent of a mean under
-  one a day is huge and is cut in a quarter of a narrow card), with 14 days as a line. Each base stands on its own line.
+- **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line. It shows the base on its
+  own line and no delta: beside a figure of three digits a delta of any form is cut in a quarter of a narrow card.
 - **Not started**: ready and blocked Issues, with how many are free to start.
 
 Under it a `DataTable` with every project that has work filed, the soonest dry first, none cut: the project (a link to its
