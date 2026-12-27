@@ -73,11 +73,11 @@ test.describe('on a wide window', () => {
   test.use({ viewport: { width: 1800, height: 1200 } })
 
   test('a shown card of a change the results hold opens on the Result tab', async ({ page }) => {
-    const { thread } = await withSql((sql) => seedResults(sql, process.env.E2E_DATA_DIR ?? '', 8131))
+    const { thread } = await withSql((sql) => seedResults(sql, process.env.E2E_DATA_DIR ?? '', 8161))
     await withSql(
       async (sql) => sql`
         INSERT INTO factory.thread_messages (id, thread, author, kind, text, card, stored_at)
-        VALUES (${`shown-result-${thread}`}, ${thread}, 'thread', 'news', 'Showed a shipped change', 'issue_8131', now())`,
+        VALUES (${`shown-result-${thread}`}, ${thread}, 'thread', 'news', 'Showed a shipped change', 'issue_8161', now())`,
     )
     await page.goto(`/chats/${thread}`)
     await page.getByTestId('talk-card').getByRole('button').click()
