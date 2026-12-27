@@ -489,6 +489,14 @@ test('a fault that is his shows his act, which opens it on Yours', async ({ page
   )
 })
 
+test('a signed-out account without a matter is still his', async ({ page }) => {
+  await serveNow(page)
+  await serveFaultList(page, [faultFixture({ kind: 'login', name: 'account a' })])
+  await page.goto('/')
+  await expect(cards(page)).toContainText('Only you can sign it in again')
+  await expect(cards(page)).not.toContainText('Nothing for you to do')
+})
+
 test('one that is over is grey with when it came back, and after an hour only in "Went wrong"', async ({ page }) => {
   const now = Date.now()
   const at = (ms: number) => new Date(now - ms).toISOString()

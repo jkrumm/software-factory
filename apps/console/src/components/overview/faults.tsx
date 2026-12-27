@@ -111,7 +111,7 @@ function Fault({ card }: { card: FaultCard }) {
               {card.matter.act}
             </Link>
           ) : (
-            <p className="text-sm text-muted-foreground">Nothing for you to do</p>
+            <p className="text-sm text-muted-foreground">{card.rest}</p>
           )}
           {open ? (
             <div className="grid gap-2">

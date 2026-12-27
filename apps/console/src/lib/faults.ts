@@ -52,6 +52,8 @@ export interface FaultCard {
   onIt: { issue: number; words: string } | null
   looksAgain: string | null
   matter: { id: string; act: string } | null
+  /** what stands where no matter of his does: a signed-out account is his to sign in, with or without one */
+  rest: string
   steps: StepView[]
   /** the change before it, where one is known */
   change: { issue: number; title: string | null } | null
@@ -71,6 +73,7 @@ function cardOf(fault: Fault, now: number): FaultCard {
     onIt: ended || !fault.onIt ? null : { issue: fault.onIt.issue, words: STATION_WORDS[fault.onIt.station] },
     looksAgain: ended || fault.lookAgainAt === null ? null : `looks again at ${timeWords(fault.lookAgainAt, now)}`,
     matter: ended ? null : fault.matter,
+    rest: fault.kind === 'login' ? 'Only you can sign it in again' : 'Nothing for you to do',
     steps: stepsOf(fault.steps, ended, now),
     change: fault.change,
   }
