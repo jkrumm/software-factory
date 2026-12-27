@@ -2788,7 +2788,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/fix-follow',
     summary:
-      "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by first seat and by files touched; ships without a landed range counted apart; alerts: each shipped Issue an alert filed, and whether its fault came back by day 3 and day 7 after the close",
+      "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by product, by first seat and by files touched; `pairs`: up to 100 followed changes, each with the fix that came first; ships without a landed range counted apart; alerts: each shipped Issue an alert filed, and whether its fault came back by day 3 and day 7 after the close",
     pathParams: [],
     queryParams: ['days'],
     body: false,
@@ -4805,7 +4805,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/ship-split',
     summary:
-      "what shipped over the last days (1 to 31, default 7), per project and per UTC day: planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
+      "what shipped over the last days (1 to 31, default 7), per project and per UTC day, and `went`: a count per day of each product's undertaking (plan): planned (an Issue a plan row filed or adopted) and upkeep by class (filed by the owner, alerts, outside, each finder loop, leads' follow-ups, other); a shipped Issue is closed done or healed and counts once; per calendar week also by who can see the change (others, him, library, agents, nobody, not said) and how many of those words the factory set itself. Work repos are never on it",
     pathParams: [],
     queryParams: ['days'],
     body: false,
@@ -4829,11 +4829,11 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/shipped',
     summary:
-      "the changes that shipped from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. 200 lines, then `next` as `cursor`; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
+      "the changes that shipped from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. `first=picture` puts, within a group, the changes with a picture first. 200 lines, then `next` as `cursor`; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
     pathParams: [],
-    queryParams: ['from', 'to', 'product', 'seenBy', 'cursor', 'thread'],
+    queryParams: ['from', 'to', 'product', 'seenBy', 'cursor', 'thread', 'first'],
     body: false,
-    queryFlags: [],
+    queryFlags: [{ name: 'first', boolean: false, value: 'picture' }],
     queryBounds: [
       { name: 'product', minLength: 1 },
       { name: 'seenBy', values: ['others', 'him', 'library', 'notSaid', 'agents', 'nobody'] },
