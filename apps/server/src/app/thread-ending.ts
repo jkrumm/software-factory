@@ -53,7 +53,7 @@ export async function endingStep(
   await store.lock(thread)
   if ((await store.thread(thread))?.endedAt !== null) return false
   // a chat nobody has written in waits for him: asking it to close would start its agent
-  if ((await store.first(thread)) === null) return false
+  if (!(await store.spoken(thread))) return false
   const { facts, ask } = await store.endingFacts(thread)
   if (!mayEnd(facts, looks, now)) return false
   const asked = ask && ask.storedAt >= facts.since ? ask : null

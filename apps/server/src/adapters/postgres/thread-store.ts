@@ -553,6 +553,13 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map((raw) => ThreadIdRow.parse(raw).thread)
     },
 
+    async spoken(thread) {
+      const rows: unknown[] = await tx`
+        SELECT n FROM factory.thread_messages
+        WHERE thread = ${thread} AND author <> 'factory' AND kind IN ('message', 'marks', 'comment') LIMIT 1`
+      return rows.length > 0
+    },
+
     async first(thread) {
       return first(await tx`SELECT * FROM factory.thread_messages WHERE thread = ${thread} ORDER BY n LIMIT 1`)
     },

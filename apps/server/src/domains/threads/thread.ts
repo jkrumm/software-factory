@@ -508,6 +508,8 @@ export interface ThreadStore {
   talkedIn(product: string, since: Date): Promise<number[]>
   /** the chat's first message; null: none */
   first(thread: number): Promise<ThreadMessage | null>
+  /** whether somebody has written in it: a message, marks or a comment that is not the factory's own */
+  spoken(thread: number): Promise<boolean>
   /** the newest version of the page; null: nobody has written one */
   notes(thread: number): Promise<ThreadNotes | null>
   /** stores the next version, on the live session and the newest message */

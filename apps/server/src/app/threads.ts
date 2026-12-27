@@ -1024,7 +1024,7 @@ export function threads(deps: ThreadsDeps) {
         // a chat nobody has written in starts no agent for this
         let newest: Thread | undefined
         for (const chat of open) {
-          if ((await store.first(chat.thread)) === null) continue
+          if (!(await store.spoken(chat.thread))) continue
           newest = chat
           break
         }
