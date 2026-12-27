@@ -383,6 +383,43 @@ describe('the probe starts the step host trim', () => {
     expect(await Promise.race([asked, Bun.sleep(1).then(() => 'waited')])).not.toBe('waited')
   })
 
+  test('an outage is one line with what ssh said, and one more when the host is back', async () => {
+    let now = AT.getTime()
+    let up = false
+    const run: RunProcess = async (command) => {
+      if (command.at(-1)?.startsWith('cd "$HOME"')) return { exit: 0, stdout: 'trim: removed 0' }
+      return up
+        ? { exit: 0, stdout: PROBE_OUT }
+        : { exit: 255, stdout: 'a warning\nssh: connect to host vps port 22: Operation timed out\n' }
+    }
+    const logs: string[] = []
+    const states: string[] = []
+    const probe = sshProbe({
+      target: 'vps',
+      name: 'vps',
+      run,
+      now: () => new Date(now),
+      log: (l) => logs.push(l),
+      removed: () => {},
+      state: (l) => states.push(l),
+    })
+    const tick = async (): Promise<void> => {
+      now += 31_000
+      probe.latest(null)
+      await Bun.sleep(5)
+    }
+    for (let i = 0; i < 3; i++) await tick()
+    expect(logs).toEqual([
+      expect.stringMatching(/failed \(exit 255\): ssh: connect to host vps port 22: Operation timed out$/),
+    ])
+    expect(states).toEqual([])
+    up = true
+    await tick()
+    await tick()
+    expect(states).toEqual([expect.stringMatching(/^remote probe of .* answers again$/)])
+    expect(logs).toHaveLength(1)
+  })
+
   test('once per interval, after a probe that saw no step container', async () => {
     const { calls, tick } = harness(PROBE_OUT)
     await tick(0)

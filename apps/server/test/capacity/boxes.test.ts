@@ -145,9 +145,9 @@ describe('the boxes of a step host', () => {
     for (const dir of [running, locked, fresh]) expect(existsSync(join(home, dir))).toBe(true)
   })
 
-  test('at 76 % a box used 5 minutes ago stays: the trim line is not the boxes line', async () => {
+  test('at 78 % a box used 5 minutes ago stays: the trim line is not the boxes line', async () => {
     const dir = box('2a', { used: 5 })
-    expect(await tend({ disk: 76 })).toEqual([])
+    expect(await tend({ disk: 78 })).toEqual([])
     expect(existsSync(join(home, dir))).toBe(true)
   })
 
@@ -155,7 +155,7 @@ describe('the boxes of a step host', () => {
     const newest = box('2b', { used: 5 })
     const oldest = box('2c', { used: 20 })
     const middle = box('2d', { used: 10, run: 'ended' })
-    expect(await tend({ disk: [84, 82] })).toEqual([`box ${oldest} ended: the disk line`])
+    expect(await tend({ disk: [83, 82] })).toEqual([`box ${oldest} ended: the disk line`])
     for (const dir of [newest, middle]) expect(existsSync(join(home, dir))).toBe(true)
     expect(await tend({ disk: [88, 83, 80] })).toEqual([
       `box ${middle} ended: the disk line`,
