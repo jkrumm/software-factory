@@ -59,7 +59,12 @@ export const NowQuery = z.object({
   window: z.enum(NOW_WINDOWS).optional(),
   /** where the absence a visit mark just ended began (`awayFrom`): the head says what happened since */
   since: z.iso.datetime().optional(),
+  /** a stretch of hours, both or neither: the head, the counts and the product rows then speak of it (`NowModel.stretch`) */
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
 })
+/** How far back a stretch may begin, in days. */
+export const NOW_STRETCH_MAX_DAYS = 31
 export type NowQuery = z.infer<typeof NowQuery>
 
 const at = z.iso.datetime()
@@ -176,11 +181,11 @@ export const NowWeek = z.strictObject({
 export type NowWeek = z.infer<typeof NowWeek>
 
 /**
- * The largest words of the page, built in code (`read/now-head.ts`): `away` after an absence of two hours or more, else
+ * The largest words of the page, built in code (`read/now-head.ts`): `stretch` when one is asked, else `away` after an absence of two hours or more, else
  * the limit of the minute, `idle` with nothing to do, `unknown` without a reading.
  */
 export const NowHead = z.strictObject({
-  kind: z.enum(['away', 'limit', 'idle', 'unknown']),
+  kind: z.enum(['away', 'limit', 'idle', 'unknown', 'stretch']),
   title: z.string(),
   /** one plain sentence under it; null: the title says it all */
   line: z.string().nullable(),
@@ -234,6 +239,19 @@ export const NowModel = z
   .strictObject({
     at,
     window: z.enum(NOW_WINDOWS),
+    /**
+     * The stretch asked for, `to` no later than the reading; absent: none. With it `counts`, `products` and `other` are of
+     * the stretch: `shipped` and `shipped24h` what closed in it, `atWork`, `proving` and `queued` their means over it,
+     * and what only the present knows (the split, its reasons, how long the work lasts) is null. `buckets` stay the window's.
+     */
+    stretch: z
+      .strictObject({
+        from: at,
+        to: at,
+        /** the outages that began in it, and those still open from before; null: not read. A work repo's is not named */
+        broke: z.array(z.strictObject({ at, words: z.string(), issue: z.number().int().nullable() })).nullable(),
+      })
+      .optional(),
     bucket: z.enum(['hour', '3h', 'day']),
     parts: z.strictObject({ work: NowPart, queue: NowPart, clock: NowPart, lasts: NowPart }),
     /** null: not named */

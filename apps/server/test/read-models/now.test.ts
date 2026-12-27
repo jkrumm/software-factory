@@ -267,3 +267,51 @@ test('a poll is served the kept answer for 15 seconds and never an older one', a
     setSystemTime()
   }
 })
+
+test('a stretch: its counts are the buckets inside it, its rows add up, and its head names the limit of most hours', async () => {
+  const day = await read('24h')
+  const inside = day.buckets.slice(6, 18)
+  const from = new Date(inside[0]?.from ?? '')
+  const to = new Date(inside.at(-1)?.to ?? '')
+  for (const [i, kind] of ['processor', 'processor', 'memory'].entries())
+    await db.sql`INSERT INTO factory.limit_hours (hour, kind, rule_version)
+      VALUES (${new Date(from.getTime() + i * HOUR)}, ${kind}, 1)`
+  const model = NowModel.parse(
+    await nowReader({ sql: db.sql, productsFile, queueReasons, zone: 'UTC' })({
+      now: NOW,
+      window: '24h',
+      stretch: { from, to },
+    }),
+  )
+  expect(model.counts.shipped).toBe(sum(inside.map((bucket) => bucket.shipped)))
+  const meanOf = (key: 'atWork' | 'queued') => Math.round(sum(inside.map((bucket) => bucket[key])) / inside.length)
+  expect(model.counts.atWork).toBe(meanOf('atWork'))
+  expect(model.counts.queued).toBe(meanOf('queued'))
+  const rows = [...model.products, ...(model.other ? [model.other] : [])]
+  for (const key of ['atWork', 'proving', 'queued', 'shipped', 'shipped24h'] as const)
+    expect([key, sum(rows.map((row) => row[key]))]).toEqual([key, model.counts[key] ?? -1])
+  expect(model.counts.canStart).toBeNull()
+  expect(model.counts.lastsHours).toBeNull()
+  // the clock stays the window's
+  expect(model.buckets).toEqual(day.buckets)
+  expect(model.stretch).toEqual({ from: from.toISOString(), to: to.toISOString(), broke: [] })
+  expect(model.head.kind).toBe('stretch')
+  expect(model.head.title).toMatch(/to \d\d:\d\d: \d+ shipped, held back by the mini's processor$/)
+})
+
+test('GET /v1/now refuses half a stretch and one that begins after it ends', async () => {
+  const app = createApp({
+    tokens: TOKENS,
+    health: { read: () => Promise.reject(new Error('unused')) },
+    log: () => {},
+    readModels: { sql: db.sql, now: () => NOW, queueReasons, productsFile },
+  })
+  const get = (query: string) =>
+    app.handle(new Request(`http://localhost/v1/now${query}`, { headers: { authorization: `Bearer ${TOKENS.owner}` } }))
+  const at = (ms: number) => ago(ms).toISOString()
+  expect((await get(`?from=${at(HOUR)}`)).status).toBe(422)
+  expect((await get(`?from=${at(HOUR)}&to=${at(2 * HOUR)}`)).status).toBe(422)
+  // one that reaches into the running hour ends at the reading
+  const reply = await get(`?from=${at(HOUR)}&to=${at(-HOUR)}`)
+  expect(NowModel.parse(await reply.json()).stretch?.to).toBe(NOW.toISOString())
+})

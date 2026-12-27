@@ -1,7 +1,10 @@
 import {
   type AccountsView,
   type AtWork,
+  type DoneModel,
   HIS_RULE_WORDS,
+  UPKEEP_CLASSES,
+  UPKEEP_WORDS,
   LIMIT_NOW_STALE_MS,
   type YoursModel,
   NOW_WINDOWS,
@@ -323,6 +326,8 @@ export interface NowReadings {
   products: Reading<ProductsTable>
   /** what nobody can use now: the `faults` of `/v1/now`; a null answer (not read) is a failed reading */
   faults: Reading<Faults>
+  /** the stretch the figures are of, `to` as the read cut it, and its outages; absent: they are of now and the window */
+  stretch?: Reading<NonNullable<NowModel['stretch']>>
 }
 
 const every = (reading: Reading<never>): NowReadings => ({
@@ -341,6 +346,26 @@ const every = (reading: Reading<never>): NowReadings => ({
   products: reading,
   faults: reading,
 })
+
+/** The upkeep of a stretch as one line, "4 upkeep: 3 alerts, 1 other"; null: none. */
+export function upkeepWords({ count: all, byClass }: DoneModel['upkeep']): string | null {
+  if (all === 0) return null
+  const classes = UPKEEP_CLASSES.filter((name) => byClass[name] > 0)
+  return `${count(all)} upkeep: ${classes.map((name) => `${count(byClass[name])} ${UPKEEP_WORDS[name]}`).join(', ')}`
+}
+
+/** The changes that regressed in their watch; null: none. */
+export const failedWords = (failed: number): string | null => {
+  if (failed === 0) return null
+  return failed === 1 ? '1 change failed its watch' : `${count(failed)} changes failed their watch`
+}
+
+/** "23:00 to 01:00"; one that began over a day ago names its days. */
+function hoursWordsOf({ from, to }: { from: string; to: string }, now: number): string {
+  const [start, end] = [new Date(from), new Date(to)]
+  if (now - +start < 24 * HOUR_MS) return `${hhmm(start)} to ${hhmm(end)}`
+  return `${format.date(start, 'weekday')} ${hhmm(start)} to ${format.date(end, 'weekday')} ${hhmm(end)}`
+}
 
 /** The mean of the buckets, each by its length; null: no time was read. */
 function usualAtWork(buckets: NowModel['buckets']): string | null {
@@ -392,6 +417,9 @@ export function nowReadings(
     return seal(count(count_(work.data)), { at: work.data.at, old: agentsOld(model, work.data, now) })
   }
   const { canStart, cannotYet, shipped } = counts
+  const stretch = model.stretch ?? null
+  // in a stretch the figures of now are its means, and say so
+  const mean_ = (part: NowPart, value: number | null) => of(part, value === null ? null : `about ${count(value)}`)
   const clock = clockOf(model, now)
   // an old reading keeps its hours up to now: the ones after it stay empty
   const clockOld = parts.clock.state === 'old' || (parts.clock.readAt !== null && isOld(parts.clock.readAt, now))
@@ -403,16 +431,17 @@ export function nowReadings(
       parts.clock,
       clock && model.window === '24h' ? dayBars(clock, clockOld ? now : clock.readAt.getTime()) : null,
     ),
-    queued: of(parts.work, words(counts.queued)),
+    queued: stretch ? mean_(parts.work, counts.queued) : of(parts.work, words(counts.queued)),
     split: of(
       parts.queue,
       canStart === null || cannotYet === null ? null : { canStart: count(canStart), cannotYet: count(cannotYet) },
     ),
-    atWork: atWork((model) => model.agents.length),
-    proving: atWork((model) => model.proving.length),
+    atWork: stretch ? mean_(parts.work, counts.atWork) : atWork((model) => model.agents.length),
+    proving: stretch ? mean_(parts.work, counts.proving) : atWork((model) => model.proving.length),
     usual: of(parts.clock, usualAtWork(model.buckets)),
     shipped: of(parts.clock, words(shipped)),
-    shippedIn: of(parts.clock, WINDOW_WORDS[model.window]),
+    shippedIn: of(parts.clock, stretch ? hoursWordsOf(stretch, now) : WINDOW_WORDS[model.window]),
+    ...(stretch ? { stretch: seal(stretch, { at: model.at, old: isOld(model.at, now) }) } : {}),
     clock: of(parts.clock, clock),
     products: productsReading(model, clock, now),
     faults: seal(model.faults === null ? null : faultsOf(model.faults), { at: model.at, old: isOld(model.at, now) }),

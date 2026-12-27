@@ -13,7 +13,7 @@ import type { PortError, Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { boundedRead } from './bounded.ts'
 import { readGithubBudget } from './github-budget.ts'
-import { type AwayFacts, headOf } from './now-head.ts'
+import { type AwayFacts, type HeadFacts, headOf } from './now-head.ts'
 import { datesOf, type DateFacts } from './now-dates.ts'
 import { readIncidents } from './production.ts'
 import { shippedSince } from './ship-split.ts'
@@ -110,6 +110,7 @@ export interface NowFactsInput {
   /** plans finished in an absence of `NOW_WEEK_AWAY_MS`; null: shorter, or not read */
   plansDone: number | null
   limit: NowLimit | null
+  stretch?: HeadFacts['stretch']
   rowOf: ((repo: string) => string | null) | null
   /** the faults of `read faults`; null: not read */
   broken: Broken
@@ -118,7 +119,7 @@ export interface NowFactsInput {
 
 export async function readHeadAndDates(
   sources: NowFactSources,
-  { now, aheadMs, from, plansDone, limit, rowOf, dated, broken }: NowFactsInput,
+  { now, aheadMs, from, plansDone, limit, rowOf, dated, broken, stretch }: NowFactsInput,
 ): Promise<Pick<NowModel, 'head' | 'dates'>> {
   const { sql } = sources
   // the host's zone is his (`hostTimeZone` of the capacity domain, which `read/` may not import)
@@ -134,5 +135,5 @@ export async function readHeadAndDates(
     orLog('gates', () => readGates(sql, now)),
   ])
   const dates = datesOf({ now, aheadMs, zone, accounts, github: github ?? [], gates: gates ?? [], dated })
-  return { head: headOf({ now, zone, away, limit, dates }), dates }
+  return { head: headOf({ now, zone, away, limit, dates, stretch }), dates }
 }

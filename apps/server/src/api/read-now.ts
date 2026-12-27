@@ -5,6 +5,7 @@ import {
   hourOfKey,
   LimitHourKey,
   LimitNowReply,
+  NOW_STRETCH_MAX_DAYS,
   NowModel,
   NowQuery,
   type NowWindow,
@@ -29,6 +30,16 @@ const unavailable = Response.json(
   ErrorBody.parse({ error: 'the read models are not wired in this process', code: 'unavailable' }),
   { status: 503 },
 )
+
+/** Why a stretch is refused; null: none is asked, or one that can be read. */
+function stretchRefusal(from: string | undefined, to: string | undefined, now: Date): string | null {
+  if (from === undefined && to === undefined) return null
+  if (from === undefined || to === undefined) return 'from and to: both or neither'
+  if (Date.parse(from) >= Math.min(Date.parse(to), now.getTime())) return 'from: an instant before to and before now'
+  if (Date.parse(from) < now.getTime() - NOW_STRETCH_MAX_DAYS * 86_400_000)
+    return `from: at most ${NOW_STRETCH_MAX_DAYS} days back`
+  return null
+}
 
 /** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds; `GET /v1/limit`: its limit alone. */
 export const readNowRoutes = (
@@ -55,11 +66,15 @@ export const readNowRoutes = (
       faults: (now) => readFaults(faultSources(deps), now),
     })
   const run = sharedRun(
-    async (key: `${NowWindow}|${string}|${'poll' | 'fresh'}`) => {
+    async (key: `${NowWindow}|${string}|${string}|${string}|${'poll' | 'fresh'}`) => {
       if (!read) return null
-      const [window, since] = key.split('|') as [NowWindow, string]
+      const [window, since, from, to] = key.split('|') as [NowWindow, string, string, string]
       const now = (deps.now ?? (() => new Date()))()
-      return NowModel.parse(await read({ now, window, ...(since ? { since: new Date(since) } : {}) }))
+      // a stretch that reaches into the running hour ends at the reading
+      const stretch = from ? { from: new Date(from), to: new Date(Math.min(Date.parse(to), now.getTime())) } : undefined
+      return NowModel.parse(
+        await read({ now, window, ...(since ? { since: new Date(since) } : {}), ...(stretch ? { stretch } : {}) }),
+      )
     },
     { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
   )
@@ -107,7 +122,12 @@ export const readNowRoutes = (
   return rooms.get(
     '/now',
     async ({ query, request }) => {
-      const model = await run(`${query.window ?? '24h'}|${query.since ?? ''}|${pollMode(request)}`)
+      const { from, to } = query
+      const refused = stretchRefusal(from, to, (deps?.now ?? (() => new Date()))())
+      if (refused) return Response.json(ErrorBody.parse({ error: refused, code: 'invalid_window' }), { status: 422 })
+      const model = await run(
+        `${query.window ?? '24h'}|${query.since ?? ''}|${from ?? ''}|${to ?? ''}|${pollMode(request)}`,
+      )
       return model ? Response.json(model) : unavailable
     },
     {
@@ -116,7 +136,7 @@ export const readNowRoutes = (
       detail: {
         operationId: 'read.now',
         summary:
-          'the factory now, in one definition per word: at work, proving, queued (can start, cannot yet by reason), shipped and how long the work lasts, over 24h (default), 7d or 30d in buckets, and the same per product with the reason that holds most of its queue; work repos are one unnamed sum, and rows add up to the head. Each part says when it was read and whether it is old or failed',
+          'the factory now, in one definition per word: at work, proving, queued (can start, cannot yet by reason), shipped and how long the work lasts, over 24h (default), 7d or 30d in buckets, and the same per product with the reason that holds most of its queue; work repos are one unnamed sum, and rows add up to the head. Each part says when it was read and whether it is old or failed. With `from` and `to` (both, at most 31 days back) the head, counts and product rows are of that stretch: ships in it, means of at work, proving and queued, and its outages in `stretch.broke`',
       },
     },
   )

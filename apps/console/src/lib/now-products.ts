@@ -48,6 +48,8 @@ export interface ProductsTable {
   /** the clock's buckets, the items the focus steps through */
   points: Clock['points']
   plans: boolean
+  /** the rows count this stretch and not the last 24 hours */
+  hours: { from: string; to: string } | null
 }
 
 type Figures = NonNullable<NowModel['other']>
@@ -87,12 +89,14 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
   const shown = few ? ordered : ordered.filter((product) => !quiet(product)).slice(0, PRODUCT_ROWS)
   const folded = ordered.filter((product) => !shown.includes(product))
   const lastsRead = model.parts.lasts.state !== 'failed'
+  const hours = model.stretch ? { from: model.stretch.from, to: model.stretch.to } : null
   const row = (product: Product): ProductRow => ({
     key: product.product,
     name: product.product,
     project: product.project,
     ...rowOf(product),
-    lasts: lastsOf(product, lastsRead),
+    // how long the work lasts is only known of now
+    lasts: hours ? { words: '', share: null } : lastsOf(product, lastsRead),
     own: product.own && product.own.kind !== model.limit?.kind ? product.own.words : null,
   })
   const other = model.other && {
@@ -101,7 +105,7 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
     project: null,
     ...rowOf(model.other),
     // the runway leaves the work repos out
-    lasts: { words: 'not counted', share: null },
+    lasts: { words: hours ? '' : 'not counted', share: null },
     own: null,
   }
   const all = [...model.products.map((product) => product.shippedPerBucket), model.other?.shippedPerBucket ?? []]
@@ -124,6 +128,7 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
     gaps: last ? Math.max(0, Math.round((+clock.end - +last.to) / (+last.to - +last.from))) : 0,
     points: clock.points,
     plans: few,
+    hours,
   }
 }
 

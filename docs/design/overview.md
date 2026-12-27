@@ -141,6 +141,15 @@ a chat, and what fills the slots.
 Pass criteria: at 1800 by 1200 and 1280 by 800 the sentence, the counts and Yours read without a scroll; at 390 the
 sentence, Yours and the counts come before the clock; no element ends past the viewport; `tests/e2e/old.e2e.ts` passes.
 
+## A stretch of hours
+
+A drag over the clock (Shift and the arrows, then Enter; by touch a tap) keeps `?from=&to=` in the address, on whole
+buckets. The question is then "what went on in these hours". The head, the three counts, the product rows and the right
+column are of the stretch: `GET /v1/now?from=&to=` counts what shipped in it and takes queued and at work as their means,
+said with "about"; the belt and the meters, known only of now, are not drawn; the right column (`components/overview/stretch.tsx`) lists what shipped, what broke and what was changed
+on the machine, in place of what is of now. The clock stays the window's. Esc, a click beside the
+stretch, "Back to now" and Back end it, and a room opened from here keeps it.
+
 ## Shot rounds
 
 - 2026-12-27 seeded: detect 10 (P0 0, P1 9); reviewer findings (P1 0)

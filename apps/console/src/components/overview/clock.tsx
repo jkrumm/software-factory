@@ -1,10 +1,11 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import {
   CartesianChart,
   ChartCard,
   type ChartPlot,
+  type ChartRange,
   type ChartRefLine,
   link,
   rect,
@@ -20,8 +21,10 @@ import { Status } from 'basalt-ui/ui/status'
 import { Fragment, useMemo, useRef } from 'react'
 import type { ChangeView, LimitHourView } from '@software-factory/contract'
 import { SERIES } from '@/components/kit/series'
+import type { Hours } from '@/lib/hours'
 import { BandPane, HeldLegend, StretchPanel } from '@/components/overview/band'
 import { ChangeList } from '@/components/overview/change-list'
+import { useHours } from '@/components/overview/hours'
 import { Part } from '@/components/overview/part'
 import { ChangePoints } from '@/components/overview/points'
 import { NAME_WIDTH, Products, TRAIL_ROOM, TRAIL_WIDTH } from '@/components/overview/products'
@@ -38,10 +41,25 @@ import {
   pointWords,
   scaleTicks,
 } from '@/lib/now'
+import { peekOf } from '@/lib/peek'
+import { OTHER_POPUP } from '@/lib/shortcuts'
 import type { PlanLine, ProductsTable } from '@/lib/now-products'
 import { hhmm, type Reading, tickWords } from '@/lib/sealed'
 
 /** One cursor and one gutter for the three panes, so an hour is one column in each. */
+/** Whether the pressed bucket lies outside a stretch this clock draws; one of another window marks nothing here. */
+function isBeside(
+  marked: Hours | null,
+  point: ClockPoint | null | undefined,
+  clock: { start: Date; end: Date },
+): boolean {
+  if (!marked) return false
+  const from = Date.parse(marked.from)
+  const to = Date.parse(marked.to)
+  if (to <= +clock.start || from >= +clock.end) return false
+  return !point || +point.from < from || +point.from >= to
+}
+
 const CURSOR = 'overview-clock'
 const GUTTER = 44
 const HEIGHT = 360
@@ -125,6 +143,8 @@ export function ClockChart({
 }) {
   const compact = !under
   const [kept_, setAt] = useControl(overviewFilters.field.at)
+  const [changeOpen] = useControl(overviewFilters.field.change)
+  const [bandOpen] = useControl(overviewFilters.field.stretch)
   const { points, bucket, start, end, readAt } = clock
   const marked = mark ? Date.parse(mark.at) : null
   const around = marked === null ? undefined : points.find((point) => +point.from <= marked && marked < +point.to)
@@ -144,6 +164,41 @@ export function ClockChart({
   // a bar of what shipped opens the list it counted; the other panes keep the hour open here
   const listed = (point: ClockPoint) => ({ to: '/shipped' as const, search: point.counted })
   const panesRef = useRef<HTMLDivElement>(null)
+  const [hours, setHours] = useHours()
+  // a press that began by touch marks and opens nothing; nor does one beside a marked stretch, which only ends it
+  const press = useRef<{ touch: boolean; marked: Hours | null; set: boolean }>({
+    touch: false,
+    marked: null,
+    set: false,
+  })
+  const range: ChartRange<Date> | undefined = compact
+    ? undefined
+    : {
+        value: hours && { from: new Date(hours.from), to: new Date(hours.to) },
+        // whole buckets: the one an instant falls in
+        snap: (x) => {
+          const point = points.find((one) => +one.from <= +x && +x < +one.to) ?? points.at(-1)
+          return point ? { from: point.from, to: point.to } : { from: x, to: x }
+        },
+        onChange: (value) => {
+          press.current.set = press.current.touch
+          setHours(value && { from: value.from.toISOString(), to: value.to.toISOString() })
+        },
+      }
+  // Escape ends it from anywhere on the page, unless a panel over the page takes the key
+  // neither prevented nor stopped: the peek and the drawer listen for the same key
+  const peeking = useRouterState({ select: (state) => peekOf(state.location.search) !== null })
+  useHotkey(
+    'Escape',
+    () => {
+      if (!document.querySelector(OTHER_POPUP)) setHours(null)
+    },
+    {
+      enabled: !compact && hours !== null && !peeking && changeOpen === '' && bandOpen === '',
+      preventDefault: false,
+      stopPropagation: false,
+    },
+  )
   // with a focus handle the chart steps by the arrow keys but proposes nothing on Enter, upstream:issue_11929
   const held = focus.index === null ? null : points[focus.index]
   useHotkey('Enter', () => open(held === kept ? null : held), {
@@ -175,7 +230,21 @@ export function ClockChart({
   const unknown = { from: readAt, to: clock.present }
   const now = old ? null : readAt
   return (
-    <div ref={panesRef} className="flex min-w-0 flex-col gap-2">
+    <div
+      ref={panesRef}
+      className="flex min-w-0 flex-col gap-2"
+      onPointerDownCapture={(event) => {
+        press.current = { touch: event.pointerType === 'touch', marked: hours, set: false }
+      }}
+      // a tap that set the hour ends here: the blocks of now leave from above the clock before its click is dispatched,
+      // which then lands on whatever moved under the finger
+      onTouchEnd={(event) => {
+        if (press.current.set) event.preventDefault()
+      }}
+      onKeyDownCapture={() => {
+        press.current = { touch: false, marked: null, set: false }
+      }}
+    >
       {/* low on a narrow column, so the whole clock stands on the first screen of a small desk under the belt; the points
           and the band over the panes take their own height */}
       <div className="flex h-84 flex-col @wide:h-144">
@@ -227,12 +296,14 @@ export function ClockChart({
                       focus={scope}
                       // the line under the clock reads the bucket for all three
                       tooltip={false}
+                      {...(range ? { range } : {})}
                       {...(compact
                         ? {}
                         : {
                             selection: {
                               selected: kept,
                               onSelect: (point: ClockPoint | null | undefined) => {
+                                if (press.current.touch || isBeside(press.current.marked, point, { start, end })) return
                                 if (key === 'shipped' && point && point.shipped > 0) void navigate(listed(point))
                                 else open(point)
                               },
@@ -306,8 +377,8 @@ export function ClockChart({
           )}
         />
       </div>
-      {/* the small clock has no room beside it: a stretch too narrow for its word is named here */}
-      {compact ? (
+      {/* the small clock and the phone's have no room beside them: a run too narrow for its word is named here */}
+      {compact || phone ? (
         <div className="max-w-sm">
           <HeldLegend clock={clock} limits={limits} />
         </div>
@@ -315,7 +386,11 @@ export function ClockChart({
       {/* one line where it fits: what the pointed hour holds, then the dates ahead by name */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <p data-testid="overview-hour" className="min-h-5 text-sm text-muted-foreground tabular-nums">
-          {focus.readout(clockLine(clock, at), (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`)}
+          {/* a stretch has its figures in the head: the line says only what is pointed at */}
+          {focus.readout(
+            !compact && hours && at === '' ? '' : clockLine(clock, at),
+            (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`,
+          )}
           {!compact && kept && focus.index === null && kept.shipped > 0 ? (
             <>
               {' '}
@@ -328,7 +403,8 @@ export function ClockChart({
             </>
           ) : null}
         </p>
-        {!compact && clock.next.length > 0 ? (
+        {/* what is still to come is no matter of past hours */}
+        {!compact && !hours && clock.next.length > 0 ? (
           <ul data-testid="overview-next" aria-label="Dates ahead" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {clock.next.map((date) => (
               <li key={`${date.at.toISOString()} ${date.words}`}>
@@ -343,7 +419,7 @@ export function ClockChart({
         ) : null}
       </div>
       {under && <Products reading={under.products} scope={scope} phone={phone} plans={under.plans} />}
-      {phone && !compact ? (
+      {phone && !compact && !hours ? (
         <Part name="changed" reading={changes} height={120}>
           {(views) => {
             const inside = views.filter((change) => +new Date(change.at) >= +start)

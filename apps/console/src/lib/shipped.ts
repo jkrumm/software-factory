@@ -23,7 +23,14 @@ const WINDOW_HOURS: Record<NowWindow, number> = { '24h': 24, '7d': 7 * 24, '30d'
  * The link from another page to the list a number counted: exactly this address, as a step of history. A filter's own
  * `link()` would replace the step and carry the page's other keys (the Overview's window) along.
  */
-export const listOf = (search: { window: NowWindow; product?: string; seenBy?: ShippedGroup }) => ({
+export const listOf = (search: {
+  window: NowWindow
+  product?: string
+  seenBy?: ShippedGroup
+  /** a stretch, which stands over the window */
+  from?: string
+  to?: string
+}) => ({
   to: '/shipped' as const,
   search,
 })

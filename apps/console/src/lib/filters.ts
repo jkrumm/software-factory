@@ -48,6 +48,9 @@ export const overviewFilters = defineControls({
   fields: {
     window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
     at: field.string('', { history: 'push' }),
+    /** the stretch of hours dragged over the clock, two instants; empty: none (`components/overview/hours.ts`) */
+    from: field.string('', { history: 'push' }),
+    to: field.string('', { history: 'push' }),
     /** the first bucket of the band's stretch whose proof is open */
     stretch: field.string('', { history: 'push' }),
     /** the change to the machine whose panel is open, `act-<n>` or `loop-<n>` */
@@ -71,7 +74,12 @@ export const changesFilters = defineControls({
 export const machinesFilters = defineControls({
   id: 'machines',
   scope: 'page',
-  fields: { at: field.string('', { history: 'push' }) },
+  fields: {
+    at: field.string('', { history: 'push' }),
+    /** the Overview's stretch, carried through the room and back */
+    from: field.string(''),
+    to: field.string(''),
+  },
 })
 
 /** The hour the room behind the limit is about, UTC (`2026-12-25T13`); empty: this minute. */
@@ -174,6 +182,9 @@ export const queueFilters = defineControls({
     product: field.string('', { history: 'push' }),
     reason: field.string('', { history: 'push' }),
     all: field.boolean(false),
+    /** the Overview's stretch, carried through the room and back */
+    from: field.string(''),
+    to: field.string(''),
   },
 })
 
@@ -184,6 +195,9 @@ export const flowFilters = defineControls({
   fields: {
     list: field.string('', { history: 'push' }),
     agent: field.string('', { history: 'push' }),
+    /** the Overview's stretch, carried through the room and back */
+    from: field.string(''),
+    to: field.string(''),
   },
 })
 
@@ -203,6 +217,9 @@ export const subscriptionFilters = defineControls({
   scope: 'page',
   fields: {
     account: field.string(''),
+    /** the Overview's stretch, carried through the room and back */
+    from: field.string(''),
+    to: field.string(''),
     weeks: field.enum(SPEND_PERIODS, 'week').labels(PERIOD_LABELS),
   },
 })

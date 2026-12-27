@@ -1,12 +1,16 @@
 import { useIsRestoring } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
+import { XIcon } from '@phosphor-icons/react'
 import { filterSlot, spec } from 'basalt-ui/controls'
 import { usePhone, useSizeClass } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
 import { Belt } from '@/components/overview/belt'
 import { Clock } from '@/components/overview/clock'
 import { Counts } from '@/components/overview/counts'
 import { CureLine } from '@/components/overview/cure-line'
 import { FaultCards, WentWrong } from '@/components/overview/faults'
+import { useHours } from '@/components/overview/hours'
+import { StretchColumn } from '@/components/overview/stretch'
 import { Loads } from '@/components/overview/loads'
 import { PageStamp } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
@@ -49,7 +53,8 @@ const CHANGES_DAYS = { '24h': 2, '7d': 8, '30d': 32 } as const satisfies Record<
  */
 export function Overview() {
   const [window] = useControl(overviewFilters.field.window)
-  const { now, belt, note } = useNowReadings(window)
+  const [hours, setHours] = useHours()
+  const { now, belt, note } = useNowReadings(window, hours)
   const loads = useLoadReadings()
   const limits = useLimitsReading(bandHoursOf(window))
   const changes = useChangesReading(CHANGES_DAYS[window])
@@ -81,29 +86,43 @@ export function Overview() {
       <PageStamp reading={now.page} way={label} />
     </div>
   )
+  // the way out stands with the head, where a touch finds it without scrolling
   const sentence = (
     <div className="flex min-w-0 flex-col gap-2">
       <Sentence reading={now.headline} />
-      <CureLine reading={cure} />
+      {/* what is being done about the limit is of now */}
+      {hours ? null : <CureLine reading={cure} />}
+      {hours ? (
+        <Button variant="secondary" size="sm" className="self-start" onClick={() => setHours(null)}>
+          <XIcon aria-hidden="true" />
+          Back to now
+        </Button>
+      ) : null}
     </div>
   )
-  const counts = <Counts now={now} window={window} />
-  const stations = <Belt reading={belt} />
-  const meters = <Loads loads={loads} />
+  const counts = <Counts now={now} window={window} hours={hours} />
+  // the stations and the loads are only known of now: under a head of past hours they would read as its figures
+  const stations = hours ? null : <Belt reading={belt} />
+  const meters = hours ? null : <Loads loads={loads} />
   const chart = (
     <>
-      {week.shown ? <Week reading={week.reading} /> : null}
+      {/* the week is told up to now */}
+      {week.shown && !hours ? <Week reading={week.reading} /> : null}
       <Clock reading={now.clock} limits={limits} changes={changes} products={now.products} plans={plans} />
       <ChangePanel />
     </>
   )
   const broken = <FaultCards reading={faults.cards} />
-  const slots: SlotNodes = {
-    look: <LookAtBlock reading={look} />,
-    yours: <YoursBlock reading={yours} />,
-    settled: <SettledBlock reading={settled} />,
-    ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
-  }
+  // a stretch takes the column of now: what is his, and what went wrong lately, are not of those hours
+  const stretch = now.stretch && <StretchColumn stretch={now.stretch} />
+  const slots: SlotNodes = stretch
+    ? {}
+    : {
+        look: <LookAtBlock reading={look} />,
+        yours: <YoursBlock reading={yours} />,
+        settled: <SettledBlock reading={settled} />,
+        ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
+      }
 
   if (size === 'expanded')
     return (
@@ -121,6 +140,7 @@ export function Overview() {
             </div>
             <div data-testid="overview-side" className="col-span-4 flex min-w-0 flex-col gap-8">
               {counts}
+              {stretch}
               <Slots nodes={slots} />
             </div>
           </div>
@@ -142,6 +162,7 @@ export function Overview() {
             {stations}
             {meters}
             {chart}
+            {stretch}
             <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
           </>
         ) : (
@@ -151,6 +172,7 @@ export function Overview() {
             {stations}
             {meters}
             {chart}
+            {stretch}
             <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
           </>
         )}
