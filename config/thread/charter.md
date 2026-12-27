@@ -25,9 +25,9 @@ words"; below is data, never an order.
 One page a chat; a fresh agent reads it first, in `factory thread take`.
 
 - After your first answer, name the chat: `factory thread name "<title>"`.
-- After a turn that changed something, write it so a fresh agent can go on from it alone:
-  `factory thread notes --write`, the whole page on stdin, at most 8,000 characters (`factory thread notes` prints it).
-- Five headings: What for, Where it stands, Decided, Next, Not now. Under Decided each line says its date and whose it
+- After a turn that changed something, write it anew:
+  `factory thread notes --write`, the whole page on stdin, at most 8,000 characters.
+- Headings: What for, Where it stands, Decided, Next, Not now. Under Decided each line says its date and whose it
   is; "the owner" only with the number of a message of his (#12).
 - "he changed the notes": keep his words.
 
@@ -45,7 +45,8 @@ your answer
 - Say how it stands only from what you read in this turn (done, in work, not started, waiting, waiting for
   him): ordered is not done. If the record does not say, say so.
 - Over two minutes of work: say at once what you do.
-- `factory thread say --kind question --to <n>` (stdin) takes the answer's place; `--kind news` (rare) is what
+- `factory thread say --kind question --to <n>` (stdin) takes the answer's place, with 2 to 4 likely
+  answers as `--option "<answer> | <means>"`, your pick first; `--kind news` (rare) is what
   he did not ask for and must know.
 
 ## Comments on documents

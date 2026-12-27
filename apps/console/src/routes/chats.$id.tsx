@@ -1,6 +1,10 @@
-import { createFileRoute, linkOptions } from '@tanstack/react-router'
+import { createFileRoute, linkOptions, useRouterState } from '@tanstack/react-router'
+import { QuestionIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Composer } from 'basalt-ui/ai'
+import { useHotkey } from 'basalt-ui/shell'
+import { Pressable } from 'basalt-ui/ui/button'
+import { Status } from 'basalt-ui/ui/status'
 import { navTarget } from 'basalt-ui/router'
 import { Page as BasaltPage, PageBar } from 'basalt-ui/page'
 import { Skeleton } from '@/components/kit/skeleton'
@@ -9,7 +13,8 @@ import { AgentLine } from '@/components/talk/agent-line'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage } from '@/lib/api'
-import { CHATS_OFF, draftStore, openMessage, placeStore, refusalOf, talkItems } from '@/lib/talk'
+import { askedOf, CHATS_OFF, draftStore, openMessage, placeStore, plainLine, refusalOf, talkItems } from '@/lib/talk'
+import { yoursOpen } from '@/lib/yours'
 import { threadKey, useOlder, useThread, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -54,7 +59,11 @@ function Chat({ thread }: { thread: number }) {
   const names = useThreads().data?.on
   const data = query.data
   const { pending, refused, unreachable, put, drop } = useOutbox(thread, async (one) => {
-    await sendThreadMessage(thread, { id: one.id, text: one.text })
+    await sendThreadMessage(thread, {
+      id: one.id,
+      text: one.text,
+      ...(one.answers === undefined ? {} : { answers: one.answers }),
+    })
     await client.invalidateQueries({ queryKey: threadKey(thread) })
   })
   const draft = draftStore(thread)
@@ -63,6 +72,50 @@ function Chat({ thread }: { thread: number }) {
   const [at] = useState(() => place.get())
   const [notRetried, setNotRetried] = useState<string | null>(null)
   const items = useMemo(() => talkItems(data?.messages ?? [], data?.own ?? [], pending), [data, pending])
+  // a refused answer answered nothing
+  const asked = useMemo(
+    () =>
+      askedOf(
+        data?.messages ?? [],
+        pending.filter((one) => !refused.has(one.id)),
+      ),
+    [data, pending, refused],
+  )
+  const question = [...asked.values()].findLast((one) => one.open)?.n ?? null
+  // the keys are the newest question's alone: once it is answered they do not move on to an older one
+  const last = [...asked.values()].at(-1)
+  const options = data?.messages.find((m) => m.n === last?.n)?.options
+  const [inSight, setInSight] = useState<number | null>(null)
+  const [linked, setLinked] = useState<string>()
+  const pick = (to: number, answer: string) => {
+    // a second tap sends nothing
+    if (asked.get(to)?.open) put({ text: answer, answers: to })
+  }
+  const press = (index: number, event: KeyboardEvent) => {
+    const answer = options?.[index]?.answer
+    // a held key answers nothing
+    if (!event.repeat && last && answer !== undefined) pick(last.n, answer)
+  }
+  // none fires inside a text field; under the Yours drawer the numbers are its own
+  const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
+  const keys = { enabled: !drawn }
+  useHotkey('1', (event) => press(0, event), keys)
+  useHotkey('2', (event) => press(1, event), keys)
+  useHotkey('3', (event) => press(2, event), keys)
+  useHotkey('4', (event) => press(3, event), keys)
+  const goTo = (n: number) => {
+    const item = items.find(
+      (one) => one.kind === 'message' && (one.message.n === n || one.replies.some((reply) => reply.n === n)),
+    )
+    // unset first, so the same place is gone to again
+    setLinked(undefined)
+    requestAnimationFrame(() => {
+      setLinked(item?.id)
+      requestAnimationFrame(() =>
+        document.querySelector(`[data-testid="talk-message"][data-n="${n}"]`)?.scrollIntoView({ block: 'nearest' }),
+      )
+    })
+  }
   const newest = data?.messages.at(-1)?.n
   useEffect(() => {
     // his read mark; on the mini itself it is refused, which changes nothing here
@@ -95,6 +148,13 @@ function Chat({ thread }: { thread: number }) {
           items={items}
           refused={refused}
           onDrop={drop}
+          linked={linked}
+          asking={{
+            asked,
+            newest: question,
+            onPick: pick,
+            onInSight: (n, seen) => setInSight((now) => (seen ? n : now === n ? null : now)),
+          }}
           place={at}
           more={data.more}
           onPlace={(where) => {
@@ -116,6 +176,16 @@ function Chat({ thread }: { thread: number }) {
         {data.endedAt ? <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p> : null}
         {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
         <AgentLine agent={data.agent} open={open} unreachable={unreachable} />
+        {question !== null && inSight !== question ? (
+          <Pressable size="row" className="w-full rounded-ctrl" onClick={() => goTo(question)} data-testid="talk-asked">
+            <span className="flex min-w-0 items-center gap-2">
+              <QuestionIcon />
+              <Status tone="warn" truncate className="min-w-0">
+                {plainLine(data.messages.find((m) => m.n === question)?.text ?? '')}
+              </Status>
+            </span>
+          </Pressable>
+        ) : null}
         <Composer
           aria-label="Message"
           placeholder={`Write to ${data.title}`}

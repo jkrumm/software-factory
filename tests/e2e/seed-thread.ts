@@ -53,13 +53,24 @@ export async function makeChat(sql: SQL, title: string, at: Date, ended?: Date):
 export async function addMessage(
   sql: SQL,
   thread: number,
-  message: { id: string; kind: string; author: string; text: string; at: Date; to?: number; answeredAt?: Date },
+  message: {
+    id: string
+    kind: string
+    author: string
+    text: string
+    at: Date
+    to?: number
+    answeredAt?: Date
+    options?: readonly { answer: string; means: string }[]
+    answers?: number
+  },
 ): Promise<number> {
   const asked = message.author === 'owner'
   const [row] = await sql`
-    INSERT INTO factory.thread_messages (id, thread, author, kind, to_n, text, stored_at, taken_at, answered_at)
+    INSERT INTO factory.thread_messages
+      (id, thread, author, kind, to_n, text, options, answers_n, stored_at, taken_at, answered_at)
     VALUES (${message.id}, ${thread}, ${message.author}, ${message.kind}, ${message.to ?? null}, ${message.text},
-      ${message.at}, ${asked && message.answeredAt ? message.at : null}, ${message.answeredAt ?? null})
+      ${message.options ?? null}::jsonb, ${message.answers ?? null}, ${message.at}, ${asked && message.answeredAt ? message.at : null}, ${message.answeredAt ?? null})
     RETURNING n`
   return Number(row.n)
 }
@@ -93,6 +104,49 @@ export async function seedThread(sql: SQL, now = new Date()): Promise<SeededChat
       to: n,
     })
   }
+  // a question he answered by a tap, then one that waits, three answers each
+  const asked = await addMessage(sql, day, {
+    id: 'seed-asked',
+    kind: 'question',
+    author: 'thread',
+    text: 'Where should the weekly total stand?',
+    at: new Date(at + 10 * MINUTE_MS),
+    options: [
+      { answer: 'Above the table', means: 'It is read first, the table stays as it is' },
+      { answer: 'In a column of its own', means: 'Each row carries its own week' },
+      { answer: 'Nowhere', means: 'The export holds it already' },
+    ],
+  })
+  const tapped = await addMessage(sql, day, {
+    id: 'seed-tapped',
+    kind: 'message',
+    author: 'owner',
+    text: 'Above the table',
+    at: new Date(at + 12 * MINUTE_MS),
+    answers: asked,
+    answeredAt: new Date(at + 13 * MINUTE_MS),
+  })
+  await addMessage(sql, day, {
+    id: `thread:answer:${tapped}`,
+    kind: 'answer',
+    author: 'thread',
+    text: 'It stands above the table now.',
+    at: new Date(at + 13 * MINUTE_MS),
+    to: tapped,
+  })
+  await addMessage(sql, day, {
+    id: 'seed-open',
+    kind: 'question',
+    author: 'thread',
+    text: 'Shall I switch the export to the new columns?',
+    at: new Date(at + 20 * MINUTE_MS),
+    options: [
+      { answer: 'Sunday, 10:00', means: 'Nobody exports then. The way back takes two minutes' },
+      { answer: 'Right away', means: 'The first export after it has the new columns' },
+      { answer: 'Not now', means: 'I do not bring it up again, the switch stays one word away' },
+    ],
+  })
+
   const old = new Date(now.getTime() - 72 * 60 * MINUTE_MS)
   const ended = await makeChat(sql, 'The old import screen', old, new Date(old.getTime() + 60 * MINUTE_MS))
   await addMessage(sql, ended, {

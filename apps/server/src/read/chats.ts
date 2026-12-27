@@ -317,7 +317,8 @@ export async function readChatFacts(
         SELECT m.text, m.stored_at FROM factory.thread_messages m
         WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
           SELECT 1 FROM factory.thread_messages r
-          WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment'))
+          WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment')
+            AND (r.answers_n IS NULL OR r.answers_n = m.n))
         ORDER BY m.n DESC LIMIT 1
       ) q ON true
       LEFT JOIN LATERAL (

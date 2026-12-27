@@ -13,6 +13,10 @@ One column of the reading width: title in the page bar with the way back to the 
 The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail, the side panel,
 pictures and plan cards are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
 
+A question with answers is a card in the talk (the drawing's `ask` card): the question, the answers as rows with their
+number and what each means, a ring while it waits, the tapped answer ringed and the others dimmed once it is closed. The
+newest open one, scrolled out of sight, is one line over the box.
+
 ## States
 
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", then the

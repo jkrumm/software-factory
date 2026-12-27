@@ -3,7 +3,10 @@ import {
   type ThreadAuthor,
   type ThreadKind,
   type ThreadNoteAuthor,
+  type ThreadOption,
   type ThreadState,
+  THREAD_OPTIONS_MAX,
+  THREAD_OPTIONS_MIN,
   THREAD_TEXT_MAX,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
@@ -55,6 +58,8 @@ export interface ThreadMessage {
   kind: ThreadKind
   to: number | null
   text: string
+  options: ThreadOption[] | null
+  answers: number | null
   sourceSha: string | null
   heldWhy: string | null
   storedAt: Date
@@ -81,10 +86,25 @@ export function takeCount(messages: readonly Pick<ThreadMessage, 'text'>[], max:
 }
 
 /** The id of what the agent says on its own: the same say again is the same message. */
-export const sayId = (input: { thread: number; kind: ThreadKind; to: number | null; text: string }): Key =>
-  `${OWN_IDS}say:${createHash('sha256')
-    .update(JSON.stringify([input.thread, input.kind, input.to, input.text]))
-    .digest('hex')}` as Key
+export const sayId = (input: {
+  thread: number
+  kind: ThreadKind
+  to: number | null
+  text: string
+  options?: readonly ThreadOption[]
+}): Key => {
+  const said: unknown[] = [input.thread, input.kind, input.to, input.text]
+  if (input.options) said.push(input.options.map((o) => [o.answer, o.means]))
+  return `${OWN_IDS}say:${createHash('sha256').update(JSON.stringify(said)).digest('hex')}` as Key
+}
+
+/** Why a say's answers are not stored; null when they are. */
+export function optionsRefusal(kind: ThreadKind, options: readonly ThreadOption[]): string | null {
+  if (kind !== 'question') return 'only a question takes answers'
+  if (options.length < THREAD_OPTIONS_MIN || options.length > THREAD_OPTIONS_MAX)
+    return `a question takes ${THREAD_OPTIONS_MIN} to ${THREAD_OPTIONS_MAX} answers, got ${options.length}`
+  return new Set(options.map((o) => o.answer)).size < options.length ? 'two answers hold the same words' : null
+}
 
 /** Why a text is not stored; null when it is. A message is never cut. */
 export function textRefusal(text: string): string | null {
@@ -355,6 +375,8 @@ export interface NewThreadMessage {
   text: string
   /** the closing text it was read from */
   sourceSha?: string
+  options?: ThreadOption[]
+  answers?: number
   at: Date
 }
 
@@ -519,6 +541,8 @@ export interface ThreadStore {
   /** stores the message; null when its id, or a second answer to one message, is taken */
   add(message: NewThreadMessage): Promise<ThreadMessage | null>
   answered(n: number, at: Date): Promise<void>
+  /** whether question `n` still waits: no tap answered it and he wrote nothing since */
+  openQuestion(thread: number, n: number): Promise<boolean>
   /** moves the owner's read mark forward to `n`, never back and never past the chat's newest message */
   read(thread: number, n: number): Promise<ThreadMarks>
   /** pins at `at` or unpins (null); a pinned chat keeps the time it was first pinned */

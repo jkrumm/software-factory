@@ -352,6 +352,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           id: body.id,
           text: body.text,
           ...(body.plan === undefined ? {} : { plan: body.plan }),
+          ...(body.answers === undefined ? {} : { answers: body.answers }),
           author: messageAuthor(request),
         })
         return done.ok ? Response.json(ThreadMessageView.parse(view(done.value))) : refused(done.error)

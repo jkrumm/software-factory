@@ -11,6 +11,8 @@ const Pending = z.object({
   id: z.string(),
   text: z.string(),
   at: z.number(),
+  /** of a tapped answer: the number of the question */
+  answers: z.number().optional(),
   /** of a new chat: what it is for */
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),
@@ -187,6 +189,45 @@ export function talkItems(
 
 /** Why there is no chat to open or to start. */
 export const CHATS_OFF = 'No product has chats switched on.'
+
+/** Where a question with answers stands: still to be answered, and the answer he tapped. */
+export interface Asked {
+  n: number
+  open: boolean
+  picked: string | null
+}
+
+/**
+ * Each question of the page that gives answers. It is open until one of them is tapped, or he writes after it: the same
+ * rule the server holds (`openQuestion`). What is still being sent from here counts too.
+ */
+export function askedOf(messages: readonly Message[], pending: readonly Pending[]): Map<number, Asked> {
+  const stored = new Set(messages.map((m) => m.id))
+  const sending = pending.filter((one) => !stored.has(one.id))
+  const his = messages.filter(
+    (m) => m.author === 'owner' && (m.kind === 'message' || m.kind === 'marks' || m.kind === 'comment'),
+  )
+  return new Map(
+    messages
+      .filter((m) => m.kind === 'question' && m.options !== null)
+      .map((m) => {
+        const tapped =
+          messages.find((other) => other.answers === m.n)?.text ?? sending.find((one) => one.answers === m.n)?.text
+        const written =
+          his.some((other) => other.n > m.n && other.answers === null) ||
+          sending.some((one) => one.answers === undefined)
+        return [m.n, { n: m.n, open: tapped === undefined && !written, picked: tapped ?? null }]
+      }),
+  )
+}
+
+/** The agent's Markdown as one plain line: links keep their words, the marks go. */
+export const plainLine = (text: string): string =>
+  text
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replaceAll(/[`*]|^\s*(#+|>|-)\s+/gm, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
 
 /** The message the line over the box speaks of: the newest to the agent with no answer. */
 export const openMessage = (messages: readonly Message[]): Message | null =>

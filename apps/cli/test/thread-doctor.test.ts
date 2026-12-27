@@ -28,6 +28,8 @@ function factory(fault: Fault = {}) {
   const events: string[] = []
   const iso = (ms: number) => new Date(ms).toISOString()
   const said = (over: Partial<ThreadMessageView>): ThreadMessageView => ({
+    options: null,
+    answers: null,
     n: ++last,
     id: `m${last}`,
     thread: 1,

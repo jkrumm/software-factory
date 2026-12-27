@@ -556,6 +556,53 @@ describe("the agent's verbs", () => {
     expect(await refused({ kind: 'question', text: 'x', to: (await read(other)).messages[0]?.n })).toBe(404)
     expect(await refused({ kind: 'answer', text: 'x' })).toBe(422)
   })
+
+  const options = (...answers: string[]) => answers.map((answer) => ({ answer, means: `what ${answer} means` }))
+
+  test('a question takes two to four answers, refused with the number', async () => {
+    const refused = async (body: object) => {
+      const response = await agent(token, `/${chat}/say`, { kind: 'question', text: 'which?', ...body })
+      return { status: response.status, detail: await error(response) }
+    }
+    expect(await refused({ options: options('a') })).toEqual({
+      status: 422,
+      detail: 'a question takes 2 to 4 answers, got 1',
+    })
+    expect(await refused({ options: options('a', 'b', 'c', 'd', 'e') })).toEqual({
+      status: 422,
+      detail: 'a question takes 2 to 4 answers, got 5',
+    })
+    expect((await refused({ options: options('a', 'a') })).status).toBe(422)
+    expect((await refused({ kind: 'news', options: options('a', 'b') })).status).toBe(422)
+    const made = await say({ kind: 'question', text: 'which?', options: options('a', 'b') })
+    expect(made.message.options).toEqual(options('a', 'b'))
+  })
+
+  /** what his screen sends is his word: a tap and what he writes */
+  const tap = (body: object) => call('console', `/${chat}/messages`, body)
+
+  test('a tap closes its question once, and the take shows which was answered', async () => {
+    await take()
+    const first = (await say({ kind: 'question', text: 'first?', options: options('yes', 'no') })).message.n
+    const second = (await say({ kind: 'question', text: 'second?', options: options('now', 'later') })).message.n
+    expect((await tap({ id: 'x', text: 'maybe', answers: first })).status).toBe(422)
+    const tapped = ThreadMessageView.parse(await (await tap({ id: 't', text: 'yes', answers: first })).json())
+    expect(tapped.answers).toBe(first)
+    // the same id again is the stored one, another tap is refused
+    expect(ThreadMessageView.parse(await (await tap({ id: 't', text: 'yes', answers: first })).json()).n).toBe(tapped.n)
+    expect((await tap({ id: 'u', text: 'no', answers: first })).status).toBe(409)
+    expect(threadTakeText(await take(), 't')).toContain(`answers question ${first}`)
+    // the other question still waits: a tap answers its own alone
+    expect((await tap({ id: 'v', text: 'later', answers: second })).status).toBe(200)
+  })
+
+  test('a written answer closes the question, and a tap after it is refused', async () => {
+    await take()
+    const asked = (await say({ kind: 'question', text: 'which?', options: options('yes', 'no') })).message.n
+    await tap({ id: 'w', text: 'neither, wait' })
+    expect((await tap({ id: 't', text: 'yes', answers: asked })).status).toBe(409)
+    expect((await read(chat)).messages.filter((m) => m.answers !== null)).toEqual([])
+  })
 })
 
 describe("the hooks of a chat's agent", () => {

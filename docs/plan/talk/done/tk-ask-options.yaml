@@ -4,6 +4,8 @@ prio: 54
 seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-page
+issue: 12032
+outcome: done
 facts:
   why: |-
     The drawing has "Shall I switch?" with three answers, each with what it means. The record has only the text of a question, so on the phone he would have to type what one tap could say.

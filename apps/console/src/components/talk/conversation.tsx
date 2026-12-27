@@ -8,6 +8,7 @@ import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { format } from '@/lib/format'
+import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { actLine, heldWords, isStuck, stateWords, type TalkItem } from '@/lib/talk'
 
 type ChatMessage = ThreadView['messages'][number]
@@ -73,18 +74,30 @@ function Folded({ message }: { message: ChatMessage }) {
   )
 }
 
-function Turn({ message, replies, onRetry }: { message: ChatMessage; replies: ChatMessage[]; onRetry: () => void }) {
+function Turn({
+  message,
+  replies,
+  asking,
+  onRetry,
+}: {
+  message: ChatMessage
+  replies: ChatMessage[]
+  asking: Asking
+  onRetry: () => void
+}) {
   const toAgent = message.state !== null
   const folded = message.kind === 'comment' || message.kind === 'marks'
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="talk-message" data-n={message.n}>
       <Message from={toAgent ? 'user' : 'assistant'}>
-        {message.kind === 'question' || message.kind === 'news' ? (
+        {message.options ? (
+          <AskCard message={message} asking={asking} />
+        ) : message.kind === 'question' || message.kind === 'news' ? (
           <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
             {message.kind === 'question' ? 'Question' : 'News'}
           </Badge>
         ) : null}
-        {folded ? (
+        {message.options ? null : folded ? (
           <Folded message={message} />
         ) : (
           <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
@@ -120,7 +133,7 @@ function Turn({ message, replies, onRetry }: { message: ChatMessage; replies: Ch
         <Act key={`${act.act}:${act.target}:${act.at}`} act={act} />
       ))}
       {replies.map((reply) => (
-        <Turn key={reply.id} message={reply} replies={[]} onRetry={onRetry} />
+        <Turn key={reply.id} message={reply} replies={[]} asking={asking} onRetry={onRetry} />
       ))}
     </div>
   )
@@ -129,15 +142,18 @@ function Turn({ message, replies, onRetry }: { message: ChatMessage; replies: Ch
 function Item({
   item,
   refused,
+  asking,
   onRetry,
   onDrop,
 }: {
   item: TalkItem
+  asking: Asking
   refused: ReadonlyMap<string, string>
   onRetry: () => void
   onDrop: (id: string) => void
 }) {
-  if (item.kind === 'message') return <Turn message={item.message} replies={item.replies} onRetry={onRetry} />
+  if (item.kind === 'message')
+    return <Turn message={item.message} replies={item.replies} asking={asking} onRetry={onRetry} />
   if (item.kind === 'act')
     return (
       <div className="flex flex-col gap-1">
@@ -169,9 +185,14 @@ export function Talk({
   more,
   onPlace,
   refused,
+  asking,
+  linked,
   onRetry,
   onDrop,
 }: {
+  asking: Asking
+  /** the item to go to, set anew for each go */
+  linked: string | undefined
   items: readonly TalkItem[]
   place: ConversationPlace | null
   /** older messages exist: the first one held may be in the middle of its day */
@@ -195,13 +216,14 @@ export function Talk({
       aria-label="Conversation"
       items={items}
       defaultPlace={place}
+      {...(linked === undefined ? {} : { linkedId: linked })}
       onPlaceChange={onPlace}
       className="min-h-0 flex-1"
     >
       {(item) => (
         <div className="flex min-w-0 flex-col gap-3">
           {days.get(item.id) ? <p className="text-center text-xs text-muted-foreground">{days.get(item.id)}</p> : null}
-          <Item item={item} refused={refused} onRetry={onRetry} onDrop={onDrop} />
+          <Item item={item} refused={refused} asking={asking} onRetry={onRetry} onDrop={onDrop} />
         </div>
       )}
     </Conversation>
