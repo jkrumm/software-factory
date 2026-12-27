@@ -40,6 +40,12 @@ jq --slurpfile f hooks.json '.hooks = reduce ($f[0].hooks | keys[]) as $e ((.hoo
 
 Check the result, then replace `settings.json`.
 
+## Rendering
+
+The settings of an account are rendered by dotfiles, not by a deploy. `make verify` (`scripts/hooks-rendered.sh`) fails
+when an enabled account's `settings.json` lacks an entry of the live release's `hooks.json`, and names the account, the
+entry and the render command.
+
 ## Test
 
 `scripts/test/integrations-hooks.test.ts` checks that the file is valid JSON, covers exactly these six events, and that

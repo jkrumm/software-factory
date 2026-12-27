@@ -159,4 +159,8 @@ views=$(secrets-run run --env-file="$ROOT/current/.env.tpl" -- bun "$ROOT/curren
   || fail "the views: $(tail -n 1 <<<"$views")"
 ok "views: $(paste -sd, - <<<"$views" | sed 's/,/, /g')"
 
+# 9. every enabled Claude account's settings.json holds the live release's hook entries: a deploy renders none
+"$(dirname "${BASH_SOURCE[0]}")/hooks-rendered.sh" "$ROOT/current" || fail "the factory hooks are not rendered into every account (the lines above name the command)"
+ok "the factory hooks are rendered into every enabled account"
+
 echo "verify: all checks passed"
