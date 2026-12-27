@@ -6,9 +6,12 @@ import { count, type Helpers } from '@/lib/impact'
 /** What the factory's helpers moved, in one sentence that opens to each loop. */
 export function HelpersSection({ helpers }: { helpers: Helpers }) {
   return (
-    <Section title="Helpers">
+    <Section
+      title="Helpers"
+      info="A helper is one of the factory's own loops, such as hygiene or self-watch: it looks for faults and files them as changes."
+    >
       <div data-testid="impact-helpers" className="grid min-w-0 gap-2">
-        <p>{helpers.sentence}</p>
+        <p className="text-sm">{helpers.sentence}</p>
         {helpers.loops.length === 0 ? null : (
           <Collapsible>
             <CollapsibleTrigger variant="row">What each loop moved</CollapsibleTrigger>

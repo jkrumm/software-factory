@@ -24,7 +24,8 @@ Wide: 3 and 4 in the left column, 2, 5 and 6 in the right. An upright tablet: on
 - Window (7 days or 4 weeks): the head, the parts and "twice". Where the work went is always four weeks, decisions are 90 days, helpers are all time as `read finders` judges it.
 - Under 30 changes a share is a count.
 - Every part draws from a sealed reading (`components/overview/part.tsx`): old is grey with its time, not read is a dash.
-- The act copies `factory thread new ...` until `SayInChat` exists (plan talk, `tk-ask-owner`).
+- The act stands as its sentence, and "Copy command" copies `factory thread new ...` until `SayInChat` exists (plan talk,
+  `tk-ask-owner`): a sentence naming a plan is longer than a button holds. A figure the claim already says is not repeated.
 
 ## Shot rounds
 

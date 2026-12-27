@@ -1,4 +1,5 @@
 import {
+  DECISION_RESULTS_DAYS,
   type DecisionPlan,
   type DecisionResultsModel,
   type FindersModel,
@@ -121,7 +122,8 @@ export interface InsightCard {
   rule: InsightRule
   product: string
   claim: string
-  figure: string
+  /** null: the claim says it */
+  figure: string | null
   window: string
   /** the act as a sentence; null: the factory did it already */
   act: string | null
@@ -132,12 +134,17 @@ export interface InsightCard {
   nextReading: string
 }
 
-const ACT_LABEL_MAX = 52
-
-/** An act as a button says it: a button does not wrap, and the copied command keeps the whole sentence. */
-export const actLabel = (act: string): string => {
-  const words = act.replace(/\.$/, '')
-  return words.length <= ACT_LABEL_MAX ? words : `${words.slice(0, ACT_LABEL_MAX - 1).trimEnd()}…`
+/**
+ * The figure in words, or null where the claim already says it: every rule writes its figure into its sentence, and a
+ * number stands once. A share is stored as a fraction of one, and the server names its units in the plural.
+ */
+const figureWords = ({ rule, figure: { value, unit }, claim }: Insight): string | null => {
+  // its figure is the rest of the two numbers the claim says
+  if (rule === 'finder-noise') return null
+  const said = unit === 'share' ? `${Math.round(value * 100)}%` : `${value}`
+  if (new RegExp(`(^|[^0-9.])${said}([^0-9]|$)`).test(claim)) return null
+  if (unit === 'share') return `${percentOf(value)} done twice`
+  return `${count(value)} ${value === 1 ? unit.replace(/^(\w+)s\b/, '$1') : unit}`
 }
 
 export const insightCard = (one: Insight): InsightCard => ({
@@ -146,12 +153,7 @@ export const insightCard = (one: Insight): InsightCard => ({
   rule: one.rule,
   product: one.product,
   claim: one.claim,
-  // a share is stored as a fraction of one
-  figure:
-    one.figure.unit === 'share'
-      ? `${percentOf(one.figure.value)} done twice`
-      : // the server names its units in the plural
-        `${count(one.figure.value)} ${one.figure.value === 1 ? one.figure.unit.replace(/^(\w+)s\b/, '$1') : one.figure.unit}`,
+  figure: figureWords(one),
   // "28 days" alone does not say whether something waited that long or was counted over it
   window: /^\d+ days$/.test(one.window) ? `counted over ${one.window}` : one.window,
   act: one.done === null ? one.act : null,
@@ -341,7 +343,9 @@ export function decisionLines(model: DecisionResultsModel): DecisionLine[] {
 
 export const noFigureWords = (model: DecisionResultsModel): string | null => {
   const n = model.noFigureNamed.count
-  return n === 0 ? null : `${count(n)} ${n === 1 ? 'decision' : 'decisions'} named no figure.`
+  return n === 0
+    ? null
+    : `${count(n)} ${n === 1 ? 'decision' : 'decisions'} of the last ${DECISION_RESULTS_DAYS} days named no figure.`
 }
 
 /** The share of changes done twice that the factory holds itself to. */
@@ -408,8 +412,8 @@ export function helpersOf(model: FindersModel): Helpers {
       filed === 0
         ? 'The helpers have filed nothing yet.'
         : measured === 0
-          ? `The helpers filed ${changes(filed)}; none is measured yet.`
-          : `The helpers filed ${changes(filed)}; ${count(moved)} of ${count(measured)} measured moved their figure.`,
+          ? `The helpers filed ${changes(filed)} so far; none is measured yet.`
+          : `The helpers filed ${changes(filed)} so far; ${count(moved)} of ${count(measured)} measured moved their figure.`,
     loops,
   }
 }
