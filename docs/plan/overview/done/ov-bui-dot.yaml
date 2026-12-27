@@ -2,6 +2,9 @@ title: "A dot badge on a nav place takes a tone"
 repo: basalt-ui
 prio: 40
 seat: { role: lead, moveUp: true }
+issue: 12051
+outcome: done
+closed: 2026-12-26T23:57:56.689Z
 facts:
   why: |-
     The Console's first place on the phone carries the state of the factory as a dot when it is amber or red. A nav dot an app passes is drawn in the brand fill on the bar and grey in the drawer, so on the phone the two states look the same, and unlike the red card above it.

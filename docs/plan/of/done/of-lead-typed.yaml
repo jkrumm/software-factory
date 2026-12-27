@@ -1,8 +1,11 @@
 title: "Leads' typed lint, type and test commands run in the box"
 repo: dotfiles
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - of-box-on
+issue: 11800
+outcome: done
+closed: 2026-12-27T11:16:48.249Z
 facts:
   why: |-
     In a 60 s sample on 2026-12-24 leads used 1.3 mini cores outside any step, mostly vitest (0.8), bun lint (0.55) and tsc (0.23) typed by hand. These never leave the mini. The throughput watch measured at least 1.2 cores in 90 s the same day, against 1.5 inside steps, and commands that ended within a minute held 72 % of the kernel's CPU time.

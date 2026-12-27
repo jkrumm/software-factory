@@ -5,6 +5,9 @@ prio: 40
 seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-page
+issue: 12036
+outcome: done
+closed: 2026-12-27T00:59:27.829Z
 facts:
   why: |-
     "maybe we should leave the voice transcription to native apps. And then just push it into there." (the owner, 2026-12-26). He speaks most of his longer wishes. Iris records and transcribes well, but no address starts a recording, and none says where the words go.
