@@ -61,7 +61,7 @@ steps:
       make: e2e-files,
       remote: true,
       needs: [network],
-      vars: [E2E_FILES],
+      vars: [E2E_FILES, E2E_PAGE_CLOCK],
       dockerfile: tests/e2e/step.Dockerfile,
       platforms: [linux/amd64, linux/arm64],
     }

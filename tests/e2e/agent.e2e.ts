@@ -1,7 +1,7 @@
 import { appendFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures.ts'
+import { expect, suiteNow, test } from './fixtures.ts'
 import type { SeededHistory } from './seed-history.ts'
 
 /**
@@ -129,7 +129,7 @@ test('asleep says until what, and that it wakes by itself', async ({ page }) => 
 })
 
 test('the agent of a resting chat is asleep, whatever it last did', async ({ page }) => {
-  const at = new Date(Date.now() - 20 * 60_000).toISOString()
+  const at = new Date(suiteNow() - 20 * 60_000).toISOString()
   await page.route(/\/v1\/threads\/1$/, (route) =>
     route.fulfill({
       json: {
@@ -172,7 +172,7 @@ test('a silent agent says when it was last heard', async ({ page }) => {
   await change(page, /\/story(\?|$)/, (body) => ({
     ...body,
     present: null,
-    heardAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+    heardAt: new Date(suiteNow() - 20 * 60_000).toISOString(),
   }))
   await page.goto(`/agents/${session()}`)
   await expect(now(page)).toContainText(/Last heard at \d{1,2}:\d\d/)

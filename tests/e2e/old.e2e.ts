@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { type Room, ROOMS } from '../../apps/console/src/lib/rooms.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, suiteNow, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 
 /**
@@ -24,6 +24,26 @@ const READ = {
 const TWO_HOURS = 2 * 3_600_000
 const STAMP = /"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"/g
 const TIMED = /read .*\d{1,2}:\d\d/
+
+/**
+ * The server's stamps move onto the suite's clock, each keeping its distance from now, and `ahead` more: the page's clock may
+ * be fixed (E2E_PAGE_CLOCK), and a stamp ahead of it reads live, one behind it reads old.
+ */
+async function onSuiteClock(page: Page, ahead = 0): Promise<void> {
+  await page.route(
+    (url) => url.pathname.startsWith('/v1/') && url.pathname !== '/v1/stream',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const response = await route.fetch()
+      const skew = Date.now() - suiteNow() + ahead
+      const body = (await response.text()).replaceAll(
+        STAMP,
+        (_, at: string) => `"${new Date(Date.parse(at) - skew).toISOString()}"`,
+      )
+      await route.fulfill({ response, body })
+    },
+  )
+}
 
 const parts = (page: Page) => page.locator('[data-part]')
 // a part with nothing to say takes no room, so the first one that shows is the one to wait for
@@ -60,23 +80,13 @@ async function expectOld(page: Page): Promise<void> {
 for (const room of ROOMS) {
   test.describe(room.name, () => {
     test('every reading two hours old', async ({ page }) => {
-      await page.route(
-        (url) => url.pathname.startsWith('/v1/') && url.pathname !== '/v1/stream',
-        async (route) => {
-          if (route.request().method() !== 'GET') return route.continue()
-          const response = await route.fetch()
-          const body = (await response.text()).replaceAll(
-            STAMP,
-            (_, at: string) => `"${new Date(Date.parse(at) - TWO_HOURS).toISOString()}"`,
-          )
-          await route.fulfill({ response, body })
-        },
-      )
+      await onSuiteClock(page, TWO_HOURS)
       await page.goto(room.to)
       await expectOld(page)
     })
 
     test('one read refused: its figures are a dash, the others stay', async ({ page }) => {
+      await onSuiteClock(page)
       await page.goto(room.to)
       await expect(visibleParts(page).first()).toBeVisible()
       await networkQuiet(page)

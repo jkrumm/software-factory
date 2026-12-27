@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import type { AccountRow, AccountsView, ShortOrderBody, WeekSpendModel } from '@software-factory/contract'
-import { expect, test } from './fixtures.ts'
+import { expect, suiteNow, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
@@ -62,7 +62,7 @@ const offer = (id: string, words: string, to: string): NonNullable<AccountsView[
 })
 
 /** A view with one account of each word over a month's pool; `full` closes every account, `forecast` false gives none. */
-function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean } = {}, now = Date.now()): AccountsView {
+function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean } = {}, now = suiteNow()): AccountsView {
   const iso = (ms: number) => new Date(now + ms).toISOString()
   const template = base.accounts.find((a) => a.enabled)
   if (!template) throw new Error('the world has no account in service')
@@ -166,7 +166,7 @@ function seeded(base: AccountsView, over: { full?: boolean; forecast?: boolean }
 const shares = (of: Record<string, number>) => Object.entries(of).map(([key, percent]) => ({ key, percent }))
 
 /** A full week with 30 percent nobody can name and one seat too small for shares, and the three full weeks before it. */
-function spent(now = Date.now()): WeekSpendModel {
+function spent(now = suiteNow()): WeekSpendModel {
   const week = (back: number): WeekSpendModel['weeks'][number] => ({
     back,
     running: false,
@@ -272,7 +272,7 @@ test('the first time the order stopped something is one line with Undo', async (
   Object.assign(short, {
     active: true,
     held: ['research'],
-    first_stop: { at: new Date(Date.now() - HOUR).toISOString(), held: ['research'] },
+    first_stop: { at: new Date(suiteNow() - HOUR).toISOString(), held: ['research'] },
   })
   await page.goto('/subscriptions')
   await expect(page.getByTestId('short-order')).toContainText('Stopped now: research.')
@@ -402,7 +402,7 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
   await expect(page.getByRole('dialog').locator('[data-act]')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await page.unroute('**/v1/accounts')
-  await page.route('**/v1/accounts', (route) => route.fulfill({ json: seeded(base, {}, Date.now() - 2 * HOUR) }))
+  await page.route('**/v1/accounts', (route) => route.fulfill({ json: seeded(base, {}, suiteNow() - 2 * HOUR) }))
   await page.reload()
   await expect(accounts).toHaveAttribute('data-reading', 'old')
   await expect(accounts).toContainText(/read .*\d{1,2}:\d\d$/)

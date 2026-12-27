@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-clock shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -14,6 +14,7 @@ help:
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
+	@echo "make e2e-clock  the browser files that read the clock, run at 00:10, 05:10 and 23:55 UTC (E2E_PAGE_CLOCK; not in CI)"
 	@echo "make shot  the design round's basalt-ui shot over one seeded world at 390, 1024, 1280 and 1800 wide plus the manifest's named states (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\", default /); basalt-ui shot detect --out .shots/seeded in apps/console lists what moves between each pair"
 	@echo "make words  the words a person reads in the main area of each place at 1800x1200 over one seeded world (tests/e2e/words.ts; WORDS_ROUTES=\"/ /work\", default the five places)"
 	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
@@ -240,6 +241,15 @@ e2e-files:
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
 	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
+
+# The browser files that read the clock, at three times of the UTC day: E2E_PAGE_CLOCK fixes every page's clock to that instant
+# (tests/e2e/fixtures.ts), so a test that holds only for some hours of the day fails here. Not in CI: three runs are CI minutes.
+E2E_CLOCK_FILES ?= overview.e2e.ts subscriptions.e2e.ts agent.e2e.ts chain.e2e.ts old.e2e.ts
+e2e-clock:
+	@day=$$(date -u +%Y-%m-%d); for t in 00:10 05:10 23:55; do \
+	  echo "==> e2e at $$t UTC"; \
+	  E2E_PAGE_CLOCK="$$day"T"$$t":00Z $(MAKE) --no-print-directory e2e E2E_FILES='$(E2E_CLOCK_FILES)' || exit 1; \
+	done
 
 # The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
 shot:
