@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { SQL } from 'bun'
 import { ROOMS } from '../../apps/console/src/lib/rooms.ts'
 import { expect, test } from './fixtures.ts'
-import { makeChat } from './seed-thread.ts'
+import { makeChat, type SeededChat } from './seed-thread.ts'
 import { TOUCH } from './touch.ts'
 
 /** A room of the factory beside a chat (`docs/design/room-beside.md`), against the real server. */
@@ -155,6 +155,18 @@ test.describe('a room beside a chat', () => {
     // left behind on a narrow screen, the room still stands at the desk
     await page.goto(`${new URL(page.url()).pathname}?behind=yes`)
     await expect(room(page)).toBeVisible()
+  })
+})
+
+test.describe('a room beside a chat on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, ...TOUCH })
+
+  test('cuts no tab, however long the row of the chat is', async ({ page }) => {
+    const { day } = JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
+    await page.goto(`/chats/${day}/subscriptions`)
+    await expect(room(page)).toBeVisible()
+    for (const tab of await tabs(page).all()) await expect(tab).toBeInViewport({ ratio: 1 })
+    expect(await page.getByRole('tablist').evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0)
   })
 })
 

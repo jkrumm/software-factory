@@ -47,7 +47,7 @@ export function TabRow({
 }) {
   const many = plans.length > PLANS_AS_ROWS
   return (
-    // with a room's tab the row is long: its acts take a second line before a tab is cut
+    // with a room's tab the row is long: its tabs and its acts take a second line before one is cut
     <div className={cn('flex min-w-0 items-center gap-2 pointer-coarse:min-h-11', room && 'flex-wrap')}>
       {fold ? (
         <Tooltip label={fold.folded ? 'Show the talk (Mod+.)' : 'Fold the talk away (Mod+.)'}>
@@ -71,7 +71,7 @@ export function TabRow({
           value === ROOM_TAB ? room?.show() : onTab(tabs.find((one) => one === value) ?? 'talk')
         }
       >
-        <TabsList>
+        <TabsList {...(room ? { className: 'flex-wrap' } : {})}>
           {tabs.map((one) => (
             <TabsTrigger key={one} value={one} {...(counts?.[one] ? { count: counts[one] } : {})}>
               {TAB_WORDS[one]}
