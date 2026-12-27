@@ -705,12 +705,17 @@ async function defaultedGate(): Promise<{ words: string; issue: string }> {
   return { words, issue }
 }
 
-/** A record written straight into the database sends no change, and the server may answer a poll from what it kept. */
+/**
+ * A record written straight into the database sends no change, and the server answers a poll from what it kept for as long as
+ * a test may take: the page asks this one read without the poll header, so it is made anew.
+ */
 async function openWith(page: Page, path: string, words: string): Promise<void> {
-  await expect(async () => {
-    await page.goto(path)
-    await expect(page.getByTestId('settled-row').filter({ hasText: words })).toBeVisible({ timeout: 3_000 })
-  }).toPass({ timeout: 60_000 })
+  await page.route('**/v1/settled', async (route) => {
+    const { 'x-factory-poll': _poll, ...headers } = route.request().headers()
+    await route.continue({ headers })
+  })
+  await page.goto(path)
+  await expect(page.getByTestId('settled-row').filter({ hasText: words })).toBeVisible()
 }
 
 const dropGate = (words: string) => inDb((sql) => sql`DELETE FROM factory.planning_gates WHERE ref = ${words}`)
@@ -747,11 +752,9 @@ test('a default is changed from its row', async ({ page }) => {
     )
     expect(gate).toMatchObject({ outcome: 'no flag', answered_by: 'owner' })
     // his answer is no default any more: the line leaves once the page is read anew
-    await expect(async () => {
-      await page.reload()
-      await expect(page.getByTestId('settled')).toBeVisible()
-      await expect(settledRow(page, words)).toHaveCount(0, { timeout: 3_000 })
-    }).toPass({ timeout: 60_000 })
+    await page.reload()
+    await expect(page.getByTestId('settled')).toBeVisible()
+    await expect(settledRow(page, words)).toHaveCount(0)
   } finally {
     await dropGate(words)
   }
