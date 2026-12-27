@@ -74,6 +74,40 @@ export const ThreadOption = z
   .meta({ id: 'ThreadOption' })
 export type ThreadOption = z.infer<typeof ThreadOption>
 
+/** How many places of a picture one message points at. */
+export const THREAD_POINTS_MAX = 20
+/** The most characters he says about one place. */
+export const THREAD_POINT_TEXT_MAX = 500
+
+const Share = z.number().min(0, 'is a share from 0 to 1').max(1, 'is a share from 0 to 1')
+
+/** One place of a picture and what he says about it: shares of its width and height, a box where `w` and `h` stand. */
+export const ThreadPoint = z
+  .strictObject({
+    n: z.number().int().min(1).max(THREAD_POINTS_MAX),
+    x: Share,
+    y: Share,
+    w: Share.optional(),
+    h: Share.optional(),
+    text: z.string().trim().min(1).max(THREAD_POINT_TEXT_MAX).refine(isStorable, 'holds a NUL or a lone surrogate'),
+  })
+  .meta({ id: 'ThreadPoint' })
+export type ThreadPoint = z.infer<typeof ThreadPoint>
+
+/** The places of one picture: the Issue whose ship showed it and the picture itself, uploaded as a message's own are. */
+export const ThreadPoints = z
+  .strictObject({
+    issue: z.number().int().min(1),
+    sha: ThreadFileSha,
+    points: z
+      .array(ThreadPoint)
+      .min(1)
+      .max(THREAD_POINTS_MAX, `a message takes at most ${THREAD_POINTS_MAX} points`)
+      .refine((points) => points.every((point, i) => point.n === i + 1), 'numbers the points 1, 2, 3 in order'),
+  })
+  .meta({ id: 'ThreadPoints' })
+export type ThreadPoints = z.infer<typeof ThreadPoints>
+
 /** A message to store. Strict: the author is the server's to say, and a body that names one is refused. */
 export const ThreadSendBody = z
   .strictObject({
@@ -89,6 +123,8 @@ export const ThreadSendBody = z
     files: ThreadFiles.optional(),
     /** what it is about, at most ${THREAD_ABOUT_MAX} chips */
     about: z.array(ThreadAbout).max(50).optional(),
+    /** the places of a picture he points at; `text` is then the numbered list of his words */
+    points: ThreadPoints.optional(),
   })
   .meta({ id: 'ThreadSendBody' })
 
@@ -337,6 +373,8 @@ export const ThreadMessageView = z
     files: z.array(z.string()).default([]),
     /** what the message is about: what was on the screen when he asked */
     about: z.array(ThreadAbout).default([]),
+    /** the places of a picture the message points at */
+    points: ThreadPoints.nullable().default(null),
     sourceSha: z.string().nullable(),
     heldWhy: z.string().nullable(),
     /** null for what the agent or the factory said */
@@ -544,6 +582,8 @@ export const ThreadTakenView = ThreadMessageView.extend({
   again: z.boolean(),
   /** where each picture lies on this host, in the order of `files`; one that is gone is left out */
   paths: z.array(z.string()).default([]),
+  /** where the picture of `points` lies; null: there are none, or it is no longer kept */
+  pointsPath: z.string().nullable().default(null),
 }).meta({ id: 'ThreadTakenView' })
 export type ThreadTakenView = z.infer<typeof ThreadTakenView>
 
@@ -693,6 +733,22 @@ const AUTHOR_WORDS: Readonly<Record<ThreadAuthor, string>> = {
   thread: 'the agent',
 }
 
+const percent = (share: number): string => `${Math.round(share * 100)} %`
+
+/** Where each point stands on its picture; the words are in the message's text, under the same numbers. */
+const pointLines = (tag: string, of: ThreadPoints, path: string | null): string[] => [
+  path === null
+    ? `[${tag}] the picture of Issue ${of.issue} these points are on is no longer kept`
+    : `[${tag}] points on a picture of Issue ${of.issue}, open it with the Read tool: ${path}`,
+  `[${tag}] answer each point on a line beginning with its number: 1., 2.`,
+  ...of.points.map(
+    (p) =>
+      `[${tag}] point ${p.n}: ${percent(p.x)} from the left, ${percent(p.y)} from the top${
+        p.w === undefined || p.h === undefined ? '' : `, a box ${percent(p.w)} wide and ${percent(p.h)} high`
+      }`,
+  ),
+]
+
 /**
  * A take as the agent reads it: each message between two lines with its number, time and author. `tag` is new for each
  * take and stands in every such line, so a message that writes a line of its own cannot pose as another author's.
@@ -728,6 +784,7 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
       ...about,
       ...m.paths.map((path) => `[${tag}] picture, open it with the Read tool: ${path}`),
       ...(gone > 0 ? [`[${tag}] ${gone} picture(s) of this message are no longer kept`] : []),
+      ...(m.points ? pointLines(tag, m.points, m.pointsPath) : []),
     ].map((line) => `${line}\n`)
     return `--- [${tag}] ${head} ---\n${m.text}\n${pictures.join('')}--- [${tag}] end of message ${m.n} ---`
   })

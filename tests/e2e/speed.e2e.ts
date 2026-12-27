@@ -49,9 +49,11 @@ test('an answer that does not match this bundle shows the skeleton, not the upda
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   // from here only this test moves the page's clock: 1 s now and 10 s below, so a loaded host has 9 s of real time before it reaches the 20 s
   await page.clock.pauseAt(new Date(Date.now() + 1_000))
-  await expect(busy(page).first()).toBeVisible()
+  // the screen's own skeleton: the side rail's card may still hold an empty one, as its data can miss the pause
+  const screen = page.getByRole('main').locator('[aria-busy="true"]').first()
+  await expect(screen).toBeVisible()
   await page.clock.fastForward(10_000)
-  await expect(busy(page).first()).toBeVisible()
+  await expect(screen).toBeVisible()
   await expect(page.getByText(BANNER)).toHaveCount(0)
   await expect(page.getByText('Loading', { exact: true })).toHaveCount(0)
   // the wait does end: the same clock then shows the words, so the checks above were looking at the wait

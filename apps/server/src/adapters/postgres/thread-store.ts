@@ -7,6 +7,7 @@ import {
   THREAD_TITLE_CUT,
   ThreadAbout,
   ThreadOption,
+  ThreadPoints,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -74,6 +75,7 @@ const Row = z.object({
   answers_n: z.coerce.number().int().nullable(),
   files: z.array(z.string()).nullable(),
   about: z.array(ThreadAbout).nullable(),
+  points: ThreadPoints.nullable(),
   source_sha: z.string().nullable(),
   held_why: z.string().nullable(),
   stored_at: z.date(),
@@ -102,6 +104,7 @@ function messageOf(raw: unknown): ThreadMessage {
     answers: row.answers_n,
     files: row.files ?? [],
     about: row.about ?? [],
+    points: row.points,
     sourceSha: row.source_sha,
     heldWhy: row.held_why,
     storedAt: row.stored_at,
@@ -512,9 +515,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const made = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, files, about, stored_at, answered_at, from_thread, from_n)
+            (id, thread, plan, author, kind, to_n, text, options, files, about, points, stored_at, answered_at,
+             from_thread, from_n)
           VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${of.options}::jsonb,
-            ${of.files.length ? of.files : null}::jsonb, ${of.about.length ? of.about : null}::jsonb, ${at}, ${answeredAt}, ${of.thread}, ${of.n})
+            ${of.files.length ? of.files : null}::jsonb, ${of.about.length ? of.about : null}::jsonb,
+            ${of.points}::jsonb, ${at}, ${answeredAt}, ${of.thread}, ${of.n})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -817,7 +822,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async namedFiles() {
       const rows = await tx`
-        SELECT DISTINCT jsonb_array_elements_text(files) AS sha FROM factory.thread_messages WHERE files IS NOT NULL`
+        SELECT jsonb_array_elements_text(files) AS sha FROM factory.thread_messages WHERE files IS NOT NULL
+        UNION SELECT points->>'sha' FROM factory.thread_messages WHERE points IS NOT NULL`
       return rows.map((row: unknown) => Named.parse(row).sha)
     },
 
@@ -825,10 +831,12 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const added = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, about, source_sha, trace, stored_at)
+            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, about, points, source_sha, trace,
+             stored_at)
           VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
             ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb,
-            ${m.about?.length ? m.about : null}::jsonb, ${m.sourceSha ?? null}, ${m.trace ?? null}::jsonb, ${m.at})
+            ${m.about?.length ? m.about : null}::jsonb, ${m.points ?? null}::jsonb, ${m.sourceSha ?? null},
+            ${m.trace ?? null}::jsonb, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )

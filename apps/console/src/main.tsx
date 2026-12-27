@@ -63,7 +63,17 @@ const whenIdle = (run: () => void) =>
   'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1500)
 whenIdle(() => void router.preloadRoute({ to: '/work' }))
 
-const SNAPSHOT_EXCLUDED = new Set(['artifact', 'issue', 'story', 'screen', 'tree', 'spans', 'chat', 'thread'])
+const SNAPSHOT_EXCLUDED = new Set([
+  'artifact',
+  'issue',
+  'story',
+  'screen',
+  'tree',
+  'spans',
+  'chat',
+  'thread',
+  'ship-picture',
+])
 
 createRoot(root).render(
   <StrictMode>

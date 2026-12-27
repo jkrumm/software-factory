@@ -19,7 +19,7 @@ import { ChatMoreButton } from '@/components/talk/chat-menu'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
-import { ResultTab } from '@/components/talk/result-tab'
+import { ResultTab, SentPoints } from '@/components/talk/result-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
 import { lastChat } from '@/lib/about'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopRhythm, stopThread } from '@/lib/api'
@@ -42,6 +42,7 @@ import {
   unseenCount,
   messageBody,
 } from '@/lib/talk'
+import { pointsText } from '@/lib/points'
 import { issueNumber, marksOfResult, resultView } from '@/lib/result'
 import { isPlainClick, peekTarget } from '@/lib/peek'
 import { turnsWork } from '@/lib/work-lines'
@@ -200,6 +201,7 @@ function Chat({ thread }: { thread: number }) {
     window.addEventListener('click', onClick, true)
     return () => window.removeEventListener('click', onClick, true)
   }, [])
+  const [pointsOf, setPointsOf] = useControl(talkControls.field.points)
   const results = useResults(thread)
   // the standing chat is the talk alone, whatever the address says of tabs, folds and results
   const standing = data?.standing === true
@@ -219,7 +221,19 @@ function Chat({ thread }: { thread: number }) {
     batchWrites(() => {
       setTab('result')
       setAskedIssue(issue)
+      setPointsOf('')
     })
+  const openPoints = (n: number) => {
+    const issue = data?.messages.find((m) => m.n === n)?.points?.issue
+    if (issue === undefined) return
+    batchWrites(() => {
+      setTab('result')
+      setAskedIssue(String(issue))
+      setPointsOf(String(n))
+    })
+  }
+  const titleOf = (issue: number) =>
+    lines.find((line) => issueNumber(line) === String(issue))?.title ?? `Issue ${issue}`
   const marked = (marks: readonly MarkView[]) => {
     const found = lines.find((line) => marksOfResult(marks, thread, line.look).length > 0)
     return found ? { title: found.title, open: () => openOn(issueNumber(found)) } : null
@@ -397,7 +411,7 @@ function Chat({ thread }: { thread: number }) {
             standing={data.standing ? thread : null}
             documents={docs}
             items={items}
-            acted={{ thread, under, look, marked }}
+            acted={{ thread, under, look, marked, pointed: lines.length > 0 ? openPoints : null, titleOf }}
             work={work}
             refused={refused}
             onDrop={drop}
@@ -553,15 +567,31 @@ function Chat({ thread }: { thread: number }) {
       </Suspense>
     </div>
   )
+  const sent = data.messages.find((m) => String(m.n) === pointsOf)
   const resultPane = () => (
     <SideScroll>
-      {result ? (
+      {sent?.points ? (
+        <SentPoints
+          key={sent.n}
+          message={{ ...sent, points: sent.points }}
+          answers={data.messages.filter((m) => m.to === sent.n && m.kind === 'answer')}
+          title={titleOf(sent.points.issue)}
+          onBack={() => setPointsOf('')}
+        />
+      ) : result ? (
         <ResultTab
           thread={thread}
           line={result}
           lines={lines}
           full={full === 'yes'}
-          onPick={setAskedIssue}
+          onPick={openOn}
+          sent={data.messages.filter((m) => String(m.points?.issue) === issueNumber(result))}
+          onPoints={openPoints}
+          onSendPoints={(points) => {
+            put({ text: pointsText(points.points), points })
+            // he reads it where he talks
+            if (!wide) setTab('talk')
+          }}
           onFull={() => setFull('yes')}
           onClose={closeFull}
           messageState={(mark) => data.messages.find((m) => m.n === mark.message)?.state}

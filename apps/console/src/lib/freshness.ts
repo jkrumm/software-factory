@@ -86,6 +86,7 @@ const LABELS: Record<string, string> = {
   'plan-roadmap': 'Roadmap',
   'plan-graph': 'Plan steps',
   'plan-words': 'Plan decisions',
+  'ship-picture': 'Result picture',
   left: 'What it left',
   'project-index': 'Projects',
   'project-page': 'Project',

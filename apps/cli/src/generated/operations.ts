@@ -5454,6 +5454,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'answers', flag: 'answers', kind: 'integer', repeatable: false, required: false, untyped: false },
       { name: 'files', flag: 'files', kind: 'string', repeatable: true, required: false, untyped: false },
       { name: 'about', flag: 'about', kind: 'json', repeatable: false, required: false, untyped: false },
+      { name: 'points', flag: 'points', kind: 'json', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'console'],

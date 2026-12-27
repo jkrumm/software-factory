@@ -4,6 +4,8 @@ prio: 29
 seat: { role: lead, moveUp: true }
 needs:
   - tk-side-result
+issue: 12182
+outcome: done
 facts:
   why: |-
     On the phone, and for an app without the toolbar, there is no way to point at a place. He then describes in words where he means.

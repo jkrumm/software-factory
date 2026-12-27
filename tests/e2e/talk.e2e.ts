@@ -1213,8 +1213,138 @@ test.describe('the results of a chat', () => {
     await expect(tab.locator(`[data-mark="mark_${marks.open}"]`)).toContainText('Answered', { timeout: 15_000 })
   })
 
+  /** What was said with points in a chat. */
+  const pointed = (thread: number) =>
+    withSql(async (sql) => {
+      const rows = await sql`
+        SELECT text, points FROM factory.thread_messages WHERE thread = ${thread} AND points IS NOT NULL`
+      return [...rows] as { text: string; points: { issue: number; points: { n: number; w?: number }[] } }[]
+    })
+
+  test('a tap and a drag with the mouse are points of one message, and Esc takes one back', async ({ page }) => {
+    const { thread } = await seed(8131)
+    await page.goto(`/chats/${thread}?tab=result`)
+    const surface = page.getByTestId('result-surface')
+    const box = await surface.boundingBox()
+    if (!box) throw new Error('no picture')
+    await surface.click({ position: { x: box.width * 0.3, y: box.height * 0.3 } })
+    await page.keyboard.type('too small')
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.7, { steps: 5 })
+    await page.mouse.up()
+    await page.keyboard.type('cut off')
+    await surface.click({ position: { x: box.width * 0.8, y: box.height * 0.2 } })
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('result-point')).toHaveCount(2)
+    // under Full size the key closes it and takes no point
+    await page.getByRole('button', { name: 'Full size' }).click()
+    // a press on the picture leaves the focus on nothing
+    await page.getByTestId('result-full').getByTestId('result-picture').click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('result-full')).toHaveCount(0)
+    await expect(page.getByTestId('result-point')).toHaveCount(2)
+    // while the picture goes up nothing more can be set, as the draft is emptied once it has
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route('**/v1/threads/files', async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.getByRole('button', { name: 'Send 2 points' }).click()
+    await surface.click({ position: { x: box.width * 0.1, y: box.height * 0.1 }, force: true })
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('result-point')).toHaveCount(2)
+    release()
+    await expect(page.getByTestId('talk-points')).toBeVisible()
+    await expect.poll(async () => (await pointed(thread)).length).toBe(1)
+    const [sent] = await pointed(thread)
+    expect(sent?.text).toBe('1. too small\n2. cut off')
+    expect(sent?.points.issue).toBe(8131)
+    expect(sent?.points.points.map((one) => one.w !== undefined)).toEqual([false, true])
+
+    const message = (await rowsOf('1. too small\n2. cut off'))[0]
+    if (!message) throw new Error('not stored')
+    await answer(message, '1. Larger now.\n2. Shows whole.')
+    await page.getByRole('button', { name: 'Open the points' }).click()
+    await expect(page.getByTestId('result-point-row')).toHaveCount(2)
+    await expect(page.getByTestId('result-point-row').first()).toContainText('Larger now.', { timeout: 15_000 })
+    await page.getByRole('button', { name: 'Back to the result' }).click()
+    await expect(page.getByTestId('result-surface')).toBeVisible()
+  })
+
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+    test('two points by touch are one message, and unsent ones outlive a reload', async ({ page }) => {
+      const { thread } = await seed(8141)
+      await page.goto(`/chats/${thread}?tab=result`)
+      const surface = page.getByTestId('result-surface')
+      const first = await surface.boundingBox()
+      if (!first) throw new Error('no picture')
+      // where the picture stands now: a reload may move it
+      let box: NonNullable<typeof first> = first
+      const cdp = await page.context().newCDPSession(page)
+      const swipe = async (from: [number, number], to: [number, number]) => {
+        const touch = (share: number) => [
+          {
+            x: box.x + box.width * (from[0] + (to[0] - from[0]) * share),
+            y: box.y + box.height * (from[1] + (to[1] - from[1]) * share),
+          },
+        ]
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(0) })
+        for (const share of [0.25, 0.5, 0.75, 1])
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(share) })
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      // up the picture is a scroll and sets nothing
+      await swipe([0.5, 0.9], [0.5, 0.1])
+      await expect.poll(async () => (await surface.boundingBox())?.y ?? box.y).toBeLessThan(box.y)
+      await expect(page.getByTestId('result-point')).toHaveCount(0)
+      await page.reload()
+      // sideways it is a box
+      await expect(surface).toBeVisible()
+      box = (await surface.boundingBox()) ?? box
+      await swipe([0.2, 0.4], [0.7, 0.6])
+      await expect(page.getByRole('textbox', { name: 'What is wrong at point 1' })).toBeVisible()
+      await expect(page.getByTestId('result-point')).toHaveCount(1)
+      // a click: Chrome takes the first tap after hand-sent touch events for the end of that gesture
+      await page.getByRole('button', { name: 'Take back point 1' }).click()
+      await expect(page.getByTestId('result-point')).toHaveCount(0)
+      await surface.tap({ position: { x: box.width * 0.25, y: box.height * 0.3 } })
+      await page.getByRole('textbox', { name: 'What is wrong at point 1' }).fill('too small')
+      await surface.tap({ position: { x: box.width * 0.7, y: box.height * 0.7 } })
+      await page.getByRole('textbox', { name: 'What is wrong at point 2' }).fill('cut off')
+      await page.reload()
+      await expect(page.getByTestId('result-point')).toHaveCount(2)
+      await expect(page.getByRole('textbox', { name: 'What is wrong at point 2' })).toHaveValue('cut off')
+      // the tab left and opened again while the picture goes up: the draft is still held, and goes once
+      let release = () => {}
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route('**/v1/threads/files', async (route) => {
+        await held
+        await route.continue()
+      })
+      await page.getByRole('button', { name: 'Send 2 points' }).tap()
+      await page.getByRole('tab', { name: 'Talk' }).tap()
+      await page.getByRole('tab', { name: 'Result' }).tap()
+      await expect(page.getByRole('button', { name: 'Send 2 points' })).toBeDisabled()
+      await surface.tap({ position: { x: box.width * 0.4, y: box.height * 0.5 }, force: true })
+      await expect(page.getByTestId('result-point')).toHaveCount(2)
+      release()
+      // sent, the phone shows the talk; the draft under the picture is empty
+      await expect(page.getByTestId('talk-points')).toBeVisible()
+      await page.getByRole('tab', { name: 'Result' }).tap()
+      await expect(surface).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Send 2 points' })).toHaveCount(0)
+      await page.getByRole('tab', { name: 'Talk' }).tap()
+      await expect.poll(async () => (await pointed(thread)).length).toBe(1)
+      await expect(page.getByTestId('talk-points')).toBeVisible()
+    })
 
     test('the marks stand below the picture, never over it', async ({ page }) => {
       const { thread } = await seed(8121)

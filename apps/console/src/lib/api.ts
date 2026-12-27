@@ -98,6 +98,7 @@ import {
   SessionStory,
   ThreadMarkView,
   ThreadFileView,
+  type ThreadPoints,
   ThreadMessageView,
   ThreadRetryView,
   ThreadNotesView,
@@ -532,9 +533,32 @@ export const uploadThreadFile = (data: string) =>
 /** Whether the factory no longer holds a picture it took, asked past the browser's cache. */
 export const threadFileGone = async (sha: string): Promise<boolean> =>
   (await fetch(`/v1/threads/files/${sha}`, { cache: 'no-store' })).status === 404
+/** A shipped picture as bytes, so that what he points at is what is uploaded with his points. */
+export async function fetchShipPicture(issue: number, signal?: AbortSignal) {
+  const path = `/v1/issues/${issue}/picture`
+  const response = await fetch(path, signal ? { signal } : {})
+  if (!response.ok) throw new ApiError(response.status, path)
+  const blob = await response.blob()
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+  const src = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.addEventListener('load', () => resolve(String(reader.result)))
+    reader.addEventListener('error', () => reject(new Error('the picture could not be read')))
+    reader.readAsDataURL(blob)
+  })
+  return { sha: new Uint8Array(digest).toHex(), src }
+}
 export const sendThreadMessage = (
   thread: number,
-  body: { id: string; text: string; plan?: string; answers?: number; files?: string[]; about?: ThreadAbout[] },
+  body: {
+    id: string
+    text: string
+    plan?: string
+    answers?: number
+    files?: string[]
+    about?: ThreadAbout[]
+    points?: ThreadPoints
+  },
 ) => sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
 export const startThread = (body: {
   id: string

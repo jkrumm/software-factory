@@ -31,6 +31,7 @@ import {
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
 import { Thin } from './thin-line.tsx'
+import { PointsThumb } from './point-layer.tsx'
 import { TurnWorkView } from './turn-work.tsx'
 
 type ChatMessage = ThreadView['messages'][number]
@@ -108,6 +109,10 @@ interface Acted {
   /** the result a batch of marks is on */
   marked: (marks: readonly MarkView[]) => { title: string; open: () => void } | null
   under: ReadonlyMap<string, Under | null>
+  /** opens a message's points on the Result tab; null: the chat has no such tab */
+  pointed: ((message: number) => void) | null
+  /** the title of the result on an Issue */
+  titleOf: (issue: number) => string
 }
 
 /** The acts as lines, or those drawn as cards: a card stands under the answer of its turn. */
@@ -204,6 +209,12 @@ function Turn({
         ) : (
           <div className="flex min-w-0 flex-col gap-2">
             <AboutChips about={message.about} />
+            {message.points ? (
+              <>
+                <p className="text-sm font-medium wrap-anywhere">{acted.titleOf(message.points.issue)}</p>
+                <PointsThumb of={message.points} onOpen={acted.pointed ? () => acted.pointed?.(message.n) : null} />
+              </>
+            ) : null}
             <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
             <PictureRow files={message.files} />
           </div>
@@ -408,6 +419,7 @@ function Item({
       <Message from="user">
         <div className="flex min-w-0 flex-col gap-2">
           <AboutChips about={item.pending.about ?? []} />
+          {item.pending.points ? <PointsThumb of={item.pending.points} onOpen={null} /> : null}
           <Words text={item.pending.text} plain />
           <PictureRow files={item.pending.files ?? []} />
         </div>

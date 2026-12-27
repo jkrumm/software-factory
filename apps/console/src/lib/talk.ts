@@ -8,6 +8,8 @@ import {
   type PlanGraphNode,
   type PlanNow,
   type PlanRoadmapModel,
+  ThreadPoints,
+  ThreadPoint,
   type ThreadActView,
   type ThreadView,
   NOTHING_NEW,
@@ -16,6 +18,7 @@ import {
 import { persisted } from 'basalt-ui'
 import * as z from 'zod'
 import { ApiError } from './api.ts'
+import type { DraftPoint } from './points.ts'
 import { format } from './format.ts'
 
 type Message = ThreadView['messages'][number]
@@ -33,6 +36,8 @@ const Pending = z.object({
   plan: z.string().optional(),
   /** what it is about */
   about: z.array(ThreadAbout).optional(),
+  /** the places of a picture it points at */
+  points: ThreadPoints.optional(),
   /** of a new chat: what it is for */
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),
@@ -41,13 +46,14 @@ const Pending = z.object({
 export type Pending = z.infer<typeof Pending>
 
 /** A kept message of a chat as it is sent: every box that empties the outbox sends the whole of it. */
-export const messageBody = ({ id, text, plan, answers, files, about }: Pending) => ({
+export const messageBody = ({ id, text, plan, answers, files, about, points }: Pending) => ({
   id,
   text,
   ...(plan === undefined ? {} : { plan }),
   ...(answers === undefined ? {} : { answers }),
   ...(files === undefined ? {} : { files }),
   ...(about === undefined ? {} : { about }),
+  ...(points === undefined ? {} : { points }),
 })
 
 /** A chat's number, or `new` for the box that begins one. */
@@ -71,6 +77,13 @@ export type Picture = z.infer<typeof Picture>
 
 export const pictureStore = (box: Box) =>
   persisted(`talk:pictures:${box}`, { version: 1, initial: [] as Picture[], schema: z.array(Picture) })
+/** The points set on one picture and not sent, under its sha256: a newer picture starts with none. */
+export const pointStore = (thread: number, sha: string) =>
+  persisted(`talk:points:${thread}:${sha}`, {
+    version: 1,
+    initial: [] as DraftPoint[],
+    schema: z.array(ThreadPoint.omit({ n: true }).extend({ text: z.string() })),
+  })
 export const placeStore = (thread: number) =>
   persisted(`talk:place:${thread}`, {
     version: 1,

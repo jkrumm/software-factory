@@ -10,6 +10,7 @@ import {
   type ThreadLandedBody,
   type ThreadOption,
   RHYTHM_IDS,
+  type ThreadPoints,
   THREAD_NOTE_AUTHORS,
   type ThreadNoteAuthor,
   type ThreadsView,
@@ -1762,10 +1763,11 @@ export function threads(deps: ThreadsDeps) {
         answers?: number
         files?: string[]
         about?: ThreadAbout[]
+        points?: ThreadPoints
         author: ThreadAuthor
       },
     ) => {
-      const missing = await filesRefusal(input.files ?? [])
+      const missing = await filesRefusal([...(input.files ?? []), ...(input.points ? [input.points.sha] : [])])
       if (missing) return err(missing)
       const sent = await inThread<ThreadMessage>(number, async (store) => {
         const probe = input.author === 'probe'
@@ -1790,6 +1792,7 @@ export function threads(deps: ThreadsDeps) {
           ...(input.answers === undefined ? {} : { answers: input.answers }),
           ...(input.files ? { files: input.files } : {}),
           ...(input.about ? { about: input.about } : {}),
+          ...(input.points ? { points: input.points } : {}),
           at: clock.now(),
         })
         // a message opens an ended chat again; the same one sent again does not
@@ -1859,6 +1862,7 @@ export function threads(deps: ThreadsDeps) {
         taken.value.messages.map(async (m) => ({
           ...m,
           paths: attachments ? await picturePaths(attachments, m.files) : [],
+          pointsPath: (attachments && m.points ? (await picturePaths(attachments, [m.points.sha]))[0] : null) ?? null,
         })),
       )
       return ok({ ...taken.value, messages })
