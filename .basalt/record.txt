@@ -2,6 +2,7 @@
 # Written by `basalt-ui lint --stats`: commit it, never edit it by hand.
 seam cell apps/console/src/components/reading/table.tsx
 seam cell apps/console/src/components/reading/table.tsx
+seam cell apps/console/src/components/reading/table.tsx
 seam cell apps/console/src/lib/at-work-table.ts
 seam cell apps/console/src/lib/at-work-table.ts
 seam cell apps/console/src/lib/work-table.tsx
