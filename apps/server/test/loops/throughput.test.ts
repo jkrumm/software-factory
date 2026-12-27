@@ -1728,6 +1728,26 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
   await day('kept-ui', 'kept-ui build', why, 234, Math.round((8.6 * HOUR) / 234))
   await day('kept-app', 'kept-app apple', 'an apple step runs on the mini only', 50, 600_000)
   await day('kept-app', 'kept-app check', 'kept-app is not admitted to the VPS (FACTORY_STEP_HOSTS)', 10, 6 * 60_000)
+  // an old reason of a step that needs macOS by today's rule: the file of a Mac project keeps its unnamed steps home
+  await db.sql`
+    INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('kept-mac', 'kept-mac', 'file', ${{ steps: { test: { needs: ['mac'] } } }}::jsonb)`
+  await day(
+    'kept-mac',
+    'kept-mac check-changed',
+    'the step "check-changed" calls make by its path on this host and is not declared remote: true',
+    50,
+    600_000,
+  )
+  // a label no rule reads, whose newest run said `--mac`: its older rows go with it
+  const unread = 'kept-app\'s step "kept-app-build" is not named `<project> <step>`'
+  await day('kept-app', 'kept-app-build', unread, 50, 600_000)
+  await db.sql`
+    INSERT INTO factory.step_placements (at, name, host, reason, why)
+    VALUES (${ago(HOUR)}, 'kept-app-build', 'mini', 'stays', 'it needs macOS (--mac), which only the mini has')`
+  await db.sql`
+    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code)
+    VALUES (${new Date(ago(HOUR).getTime() + 1000)}, 'kept-app-build', 'kept-app', 1000, 600000, 0)`
 
   const window = await readWindowFacts(db.sql, {
     from: ago(7 * DAY),

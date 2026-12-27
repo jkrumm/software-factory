@@ -74,7 +74,8 @@ const QUICK_HINT = `a run of a few test files need not queue: \`factory slot run
 const QUICK_SUFFIX = ' quick'
 /** The name of an Apple step (`<repo>-apple`, `<project> apple`): the server's `exclusiveStepOf`. */
 const APPLE_STEP = /(^|[\s-])apple$/
-const SLOT_USAGE = 'usage: slot run [--quick | --off-mini] [--again] [--confirm] [--name <label>] -- <cmd> [args…]'
+const SLOT_USAGE =
+  'usage: slot run [--quick | --off-mini] [--mac] [--again] [--confirm] [--name <label>] -- <cmd> [args…]'
 /** The longest run limit the server takes. */
 const MAX_RUN_LIMIT_MS = 24 * 3_600_000
 /** How often the grace wait looks whether the group has ended. */
@@ -640,6 +641,8 @@ async function slotRun(
     again: boolean
     confirm: boolean
     offMini: boolean
+    /** the command needs macOS: it stays on the mini, and its placement says so */
+    mac: boolean
     command: string[]
     /** set in the process that runs one part of a step run in parts */
     part?: Part | undefined
@@ -743,6 +746,7 @@ async function slotRun(
   // a hold for one branch's red is judged by the branch the step runs on
   const branch = cwd === undefined ? null : await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'])
   const keptHome = (): string | null => {
+    if (input.mac) return 'it needs macOS (--mac), which only the mini has'
     if (cwd === undefined) return 'the caller has no working directory'
     if (secret) return 'it reads a secret, and none leaves the mini'
     if (outside !== null) return `the command names ${outside}, outside the worktree`
@@ -767,6 +771,8 @@ async function slotRun(
     !installs &&
     // a part's green says nothing of the other parts: it answers no later call and is answered by none
     part === undefined &&
+    // what macOS builds is read later and may be gone, like a step that declares `needs: [mac]`
+    !input.mac &&
     !APPLE_STEP.test(name)
   const commandKey = answerable ? commandKeyOf(command, io.env) : undefined
   const treeNowOf = async (): Promise<string | null> => (answerable ? treeOf(cwd, [], [], io.env) : null)
@@ -1246,6 +1252,7 @@ async function slotRun(
             ...(input.again ? ['--again'] : []),
             ...(input.confirm ? ['--confirm'] : []),
             ...(offMini ? ['--off-mini'] : []),
+            ...(input.mac ? ['--mac'] : []),
           ],
           command,
           waitedMs: Date.now() - lineSince,
@@ -1537,7 +1544,7 @@ async function slotRun(
   }
 }
 
-/** `slot run [--quick | --off-mini] [--again] [--confirm] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
+/** `slot run [--quick | --off-mini] [--mac] [--again] [--confirm] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
   // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
   // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
@@ -1557,6 +1564,7 @@ export function slotArgs(words: readonly string[]): {
   again: boolean
   confirm: boolean
   offMini: boolean
+  mac: boolean
   command: string[]
 } {
   const [verb, ...rest] = words
@@ -1569,16 +1577,19 @@ export function slotArgs(words: readonly string[]): {
   let again = false
   let confirm = false
   let offMini = false
+  let mac = false
   for (let i = 0; i < options.length; i++) {
     const word = options[i]
     if (word === '--quick') quick = true
     else if (word === '--again') again = true
     else if (word === '--confirm') confirm = true
     else if (word === '--off-mini') offMini = true
+    else if (word === '--mac') mac = true
     else if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
     else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
   if (quick && offMini) throw usage('slot run: --quick runs on this host, --off-mini never does', SLOT_USAGE)
-  return { ...(name === undefined ? {} : { name }), quick, again, confirm, offMini, command }
+  if (mac && offMini) throw usage('slot run: --mac runs on this host, --off-mini never does', SLOT_USAGE)
+  return { ...(name === undefined ? {} : { name }), quick, again, confirm, offMini, mac, command }
 }
