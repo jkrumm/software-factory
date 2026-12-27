@@ -22,7 +22,7 @@ export const VERDICT_TONE: Record<ChangeWord, string> = {
   'never measured': 'verdict-unmeasured',
 }
 
-/** The least distance of two points in px. */
+/** The least distance of two points in px, between their centres: a drawn mark is 24 px. */
 const GAP_PX = 26
 
 const describe = (change: ChangeView): string =>
@@ -132,19 +132,23 @@ function Dot({ point, order, marked }: { point: Point; order: boolean; marked: b
     <Tooltip label={describe(change)}>
       <ChangeLink
         change={change}
-        // an order is a small point in a target a finger finds; a number is a circle
+        // an order is a small point, a number a circle; both are drawn 24 px in a target a finger finds
         label={
-          order ? (
-            <span className="size-2 rounded-full bg-muted-foreground" />
-          ) : (
-            <Count verdict={change.verdict}>{point.number}</Count>
-          )
+          <span
+            className={cn(
+              'flex size-6 items-center justify-center rounded-full',
+              !order && cn('border', VERDICT_TONE[change.verdict]),
+              marked && 'outline-2 outline-foreground',
+            )}
+          >
+            {order ? (
+              <span className="size-2 rounded-full bg-muted-foreground" />
+            ) : (
+              <Count verdict={change.verdict}>{point.number}</Count>
+            )}
+          </span>
         }
-        className={cn(
-          'flex size-6 pointer-coarse:size-11 items-center justify-center rounded-full text-xs font-semibold focus-ring',
-          !order && cn('border', VERDICT_TONE[change.verdict]),
-          marked && 'outline-2 outline-foreground',
-        )}
+        className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-full text-xs font-semibold focus-ring"
       />
     </Tooltip>
   )
@@ -157,14 +161,14 @@ const TITLE_PX = 25
 const TWO_LINES_PX = 400
 
 /** Where each point of one line stands, in px of the plot: at its time, pushed apart so none lies on its neighbour. */
-function spread(points: readonly Point[], width: number): number[] {
+function spread(points: readonly Point[], width: number, gap: number): number[] {
   const xs: number[] = []
-  for (const { at } of points) xs.push(Math.max(at * width, (xs.at(-1) ?? -GAP_PX) + GAP_PX))
+  for (const { at } of points) xs.push(Math.max(at * width, (xs.at(-1) ?? -gap) + gap))
   // and back from the right, so the last one stays whole inside the card's edge
-  let edge = width - GAP_PX / 2
+  let edge = width - gap / 2
   for (let i = xs.length - 1; i >= 0; i--) {
     xs[i] = Math.min(xs[i] ?? 0, edge)
-    edge = (xs[i] ?? 0) - GAP_PX
+    edge = (xs[i] ?? 0) - gap
   }
   return xs
 }
@@ -184,9 +188,12 @@ export function ChangePoints({
 }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const width = useWidth(box) - gutter
-  const { numbered, orders } = pointsOf(changes, clock, width > 0 ? GAP_PX / width : 0, mark)
+  // as wide as a target of this pointer (44 px by touch), so no target lies on its neighbour
+  const [probe, setProbe] = useState<HTMLSpanElement | null>(null)
+  const gap = Math.max(GAP_PX, useWidth(probe))
+  const { numbered, orders } = pointsOf(changes, clock, width > 0 ? gap / width : 0, mark)
   const placed = (line: readonly Point[], order: boolean) => {
-    const xs = spread(line, width)
+    const xs = spread(line, width, gap)
     return line.map((point, i) => ({ point, order, x: gutter + (xs[i] ?? 0) }))
   }
   // a narrow plot has no height for two lines: orders and numbers share one, spread together so none covers another
@@ -199,7 +206,12 @@ export function ChangePoints({
     : [...placed(orders, true), ...placed(numbered, false)]
   if (points.length === 0) return null
   return (
-    <div ref={setBox} data-testid="overview-changes" className={cn('w-full', oneLine ? 'h-12' : 'h-17')}>
+    <div
+      ref={setBox}
+      data-testid="overview-changes"
+      className={cn('w-full', oneLine ? 'h-12' : 'h-17 pointer-coarse:h-22')}
+    >
+      <span ref={setProbe} aria-hidden className="pointer-events-none invisible absolute w-(--basalt-hit)" />
       {/* what the row counts, at its left as each pane under it names its own */}
       <p
         className="relative left-(--x) h-4 text-xs text-muted-foreground"
@@ -215,7 +227,7 @@ export function ChangePoints({
                   aria-hidden
                   className={cn(
                     'pointer-events-none absolute bottom-8 left-(--x) border-l border-dashed border-border',
-                    oneLine ? 'top-12' : 'top-17',
+                    oneLine ? 'top-12' : 'top-17 pointer-coarse:top-22',
                   )}
                   style={vars({ '--x': `${x}px` })}
                 />
@@ -225,7 +237,7 @@ export function ChangePoints({
                 // the orders stand on their own line under the numbers, so neither covers the other
                 className={cn(
                   'absolute left-(--x) z-1 flex -translate-x-1/2 -translate-y-1/2',
-                  order && !oneLine ? 'top-14' : 'top-8',
+                  order && !oneLine ? 'top-14 pointer-coarse:top-19' : 'top-8',
                 )}
                 style={vars({ '--x': `${x}px` })}
               >

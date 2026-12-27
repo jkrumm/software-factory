@@ -1,6 +1,7 @@
 import { change, changesFixture, limitsFixture, serveBand } from './band-fixture.ts'
 import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
+import { TOUCH } from './touch.ts'
 
 /** The band under the clock, the changes as numbers on it, and `/changes` (`docs/design/overview.md`). */
 
@@ -62,6 +63,40 @@ test('twelve changes in a day stand as numbers, neighbours as one with a count',
   expect(await points.locator('span:not([data-order])[class*="left-"] > *').count()).toBeLessThanOrEqual(9)
   await points.getByTestId('change-group').first().click()
   await expect(page.getByRole('dialog').getByRole('link').first()).toBeVisible()
+})
+
+test.describe('on an upright tablet by touch', () => {
+  test.use({ viewport: { width: 800, height: 1280 }, ...TOUCH })
+
+  test('no change point lies on its neighbour, drawn or as a target', async ({ page }) => {
+    await serveNow(page)
+    // hours ago: two neighbourhoods that merge, and single points between them
+    await serveBand(page, {
+      changes: () => [
+        ...[22, 21.6, 21.2, 14, 7, 6.6, 1].map((age, i) => change(i + 1, age)),
+        // an order on the line under the numbers, at the time of a number
+        change(8, 14, { kind: 'order' }),
+      ],
+    })
+    await page.goto('/')
+    const points = page.getByTestId('overview-changes')
+    await expect(points.getByTestId('change-group').first()).toBeVisible()
+    await expect(points.getByRole('link').first()).toBeVisible()
+    // the drawn mark and the 44 px target of every point, single and grouped
+    const boxes = await points.locator(':is(a, button) > span:first-child').evaluateAll((marks) =>
+      marks.map((mark) => {
+        const { x, y, width, height } = mark.getBoundingClientRect()
+        return { x: x + width / 2, y: y + height / 2, size: width }
+      }),
+    )
+    expect(boxes.length).toBeGreaterThan(2)
+    for (const [i, one] of boxes.entries()) {
+      expect(one.size).toBeLessThanOrEqual(24)
+      for (const other of boxes.slice(i + 1))
+        expect(Math.max(Math.abs(one.x - other.x), Math.abs(one.y - other.y))).toBeGreaterThanOrEqual(43.5)
+    }
+    await page.getByTestId('overview-clock').screenshot({ path: test.info().outputPath('change-points.png') })
+  })
 })
 
 test('the card in the rail takes the same band, an hour under each bar', async ({ page }) => {
