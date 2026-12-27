@@ -427,7 +427,7 @@
             "pattern": "^(\\d+(?:\\.\\d+)?)(MiB|GiB)$"
           },
           "dockerfile": {
-            "description": "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini. A warm box needs `bun` on its `PATH`; without it the step says so and runs in a container of its own",
+            "description": "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini. A warm box needs `bun` on its `PATH`; without it the step says so and runs in a container of its own (an install stays on the mini)",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "type": "string",
             "minLength": 1,
