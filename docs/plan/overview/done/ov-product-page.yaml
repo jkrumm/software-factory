@@ -12,6 +12,8 @@ needs:
 after:
   - tk-rail-chats
   - dk-lib-page
+issue: 12162
+outcome: done
 facts:
   why: |-
     "we need to really see how and where what happens". A product is several repos and three address forms with six tabs; none says what its users have, what moves and what came out this week.
