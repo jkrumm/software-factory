@@ -208,7 +208,7 @@ export function sshProbe(input: {
   log?: (line: string) => void
   /** what a retention or sweep pass that ran to its end said: no failure, so below error level */
   removed?: (line: string) => void
-  /** a runner-mode host's change between answering and not: logged once, below error level */
+  /** a change between answering and not (a runner-mode host's, or a server's return): said once, below error level */
   state?: (line: string) => void
   /** of these Issue numbers, those the factory says are closed (an unknown one is absent); absent, no scratch directory is swept by Issue */
   closedOf?: (issues: readonly number[]) => Promise<readonly number[]>
@@ -283,12 +283,20 @@ export function sshProbe(input: {
     if (!offline) input.state?.(fault)
     offline = true
   }
-  /** The newest reading of the host, or null with the failure logged. */
+  /** How ssh ended and the last line it said, for a failure line: the words stay in the local log. */
+  const ended = (done: { exit: number | null; stdout: string }): string => {
+    const last = done.stdout.trim().split('\n').at(-1)
+    return `(exit ${done.exit ?? 'timeout'})${last ? `: ${last.slice(0, 300)}` : ''}`
+  }
+  /** The newest reading of the host, or null with the failure logged (a server's once an outage). */
   const read = async (): Promise<RemoteProbeAnswer | null> => {
     if (kind === 'server') {
       const result = await run([...ssh, dockerOf(null) + probeScript(root)], PROBE_TIMEOUT_MS, helperEnv())
       const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
-      if (parsed === null) input.log?.(`remote probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
+      // `failed` is still the last ask's here: an outage is one line, and its end another
+      if (parsed === null) {
+        if (!failed) input.log?.(`remote probe of ${label} failed ${ended(result)}`)
+      } else if (failed) input.state?.(`remote probe of ${label} answers again`)
       return parsed
     }
     // an offline MacBook is the expected case: its status failure is a warning, not an error record
@@ -311,7 +319,7 @@ export function sshProbe(input: {
     )
     const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
     if (parsed === null) {
-      input.log?.(`steps VM probe of ${label} failed (exit ${result.exit ?? 'timeout'})`)
+      input.log?.(`steps VM probe of ${label} failed ${ended(result)}`)
       return null
     }
     return { ...parsed, offer, docker: status.vm.docker }
