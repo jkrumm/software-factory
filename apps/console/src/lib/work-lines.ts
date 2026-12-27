@@ -1,4 +1,4 @@
-import type { SessionStory, ThreadView, WorkKind } from '@software-factory/contract'
+import { BLOCK_LINE, type SessionStory, type ThreadView, type WorkKind } from '@software-factory/contract'
 import { durationWords } from '../components/kit/step-rail.tsx'
 
 /**
@@ -142,9 +142,6 @@ export interface TurnWork {
   helperCount: number
 }
 
-/** A line `[#12]` or `[#12 goes on]` of a closing text says which message what follows answers. */
-const BLOCK_LINE = /^[ \t]*\[#\d+(?: goes on)?\][ \t]*$/m
-
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** Whether `kept`, a sentence as the story stored it (scrubbed, and cut with "…"), is `whole`. */
@@ -164,7 +161,10 @@ function isKeptOf(kept: string, whole: string): boolean {
 /** Whether a sentence is nothing but what already stands as the agent's answer or word under a message. */
 function isSaid(sentence: string, said: readonly string[]): boolean {
   const words = sentence
-    .split(BLOCK_LINE)
+    .split('\n')
+    .map((line) => (BLOCK_LINE.test(line.trim()) ? '\0' : line))
+    .join('\n')
+    .split('\0')
     .map(flat)
     .filter((part) => part !== '')
   if (words.length === 0) return false
@@ -182,7 +182,7 @@ const lastThree = (lines: WorkLine[]): WorkLine[] => {
 const spoken = (text: string): string =>
   text
     .split('\n')
-    .filter((line) => !BLOCK_LINE.test(line))
+    .filter((line) => !BLOCK_LINE.test(line.trim()))
     .join('\n')
     .trim()
 
