@@ -9,9 +9,9 @@ import {
   fetchFaults,
   fetchFlowList,
   fetchFlowMap,
-  fetchHost,
   fetchLimits,
   fetchNow,
+  fetchPlaces,
   fetchQueue,
   fetchStanding,
   putQueueNext,
@@ -23,7 +23,8 @@ import { dayBand } from '@/lib/band'
 import type { Undo } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
 import { flowListView, flowPicture } from '@/lib/flow-room'
-import { cardSignal, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
+import { cardSignal, nowReadings, poolWords, yoursOf } from '@/lib/now'
+import { overviewLoads, placesView } from '@/lib/places'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { lastsWords, reasonOptions } from '@/lib/queue'
@@ -32,7 +33,7 @@ import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
-import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
+import { useAccounts, useKpis, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
@@ -70,17 +71,20 @@ const flowMapQuery = liveQuery(
   streamFed,
 )
 
-/** GitHub's budget moves by the minute and the read carries a day of samples: once a minute is enough. */
-const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
-const hostQuery = liveQuery(
-  queryOptions({ queryKey: ['host'], queryFn: ({ signal }) => fetchHost(signal) }),
-  everyMinute,
+/** Loads move by the second: read again every 5 seconds while the page is on screen, not at all in a hidden tab. */
+const everyFiveSeconds = { class: 'ticker', every: 5_000 } satisfies Freshness
+const placesQuery = liveQuery(
+  queryOptions({ queryKey: ['places'], queryFn: ({ signal }) => fetchPlaces(signal) }),
+  everyFiveSeconds,
 )
 
 const faultsQuery = liveQuery(
   queryOptions({ queryKey: ['faults'], queryFn: ({ signal }) => fetchFaults(signal) }),
   streamFed,
 )
+
+/** The limits and the changes: once a minute. */
+const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
 
 /** Ages move between two reads: a figure turns old without one. */
 const CLOCK_MS = 10_000
@@ -279,15 +283,19 @@ export function useProjectFaults(project: string) {
   }))
 }
 
+/** The meters of the Overview: the same figures as the Machines room, from the same read. */
 export function useLoadReadings() {
   const now = useNow(CLOCK_MS)
-  return {
-    machines: readingOf(useMachines(), now, (model) => ({ at: model.at, value: machineLoads(model, now) })),
-    github: readingOf(useQuery(hostQuery), now, (model) => ({
-      at: model.at,
-      value: [githubLoad(model, Date.parse(model.at))],
-    })),
-  }
+  return readingOf(shotState(useQuery(placesQuery)), now, (model) => ({
+    at: model.at,
+    value: overviewLoads(model, now),
+  }))
+}
+
+export function usePlacesReading() {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useQuery(placesQuery)))
+  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: placesView(model, now) })), note }
 }
 
 export function useAccountsReading() {

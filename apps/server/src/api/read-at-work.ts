@@ -50,7 +50,7 @@ export const readAtWorkRoutes = (
       detail: {
         operationId: 'read.at-work',
         summary:
-          'every agent at work with its station (building, checking, reviewing, landing, going_live, unknown) and since when, what that station usually takes and whether it is stuck there; the changes in their Watch (proving) and those that wait (aside). A work repo change carries no words',
+          'every agent at work: its station (building, checking, reviewing, landing, going_live, unknown) and since when, what that station usually takes and whether it is stuck there; the changes in their Watch (proving) and those that wait (aside). A work repo change carries no words',
       },
     },
   )

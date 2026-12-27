@@ -49,6 +49,17 @@ const Aim = z.object({ target: z.number() })
 
 const Seen = z.object({ host: z.string(), at: z.date() })
 
+export type SlotStep = Pick<z.infer<typeof SlotRow>, 'name' | 'host' | 'slot' | 'leased_until' | 'seen_at'>
+
+/** The slot rows of one machine: the steps that hold a slot and those that still wait for one. */
+export function slotRowsOn<Row extends SlotStep>(rows: readonly Row[], name: string, now: Date) {
+  const on = rows.filter((row) => (isStepHost(row.host) ? row.host : MINI) === name)
+  return {
+    running: on.filter((row) => row.slot !== null && (row.leased_until?.getTime() ?? 0) >= now.getTime()),
+    waiting: on.filter((row) => row.slot === null && row.seen_at.getTime() >= now.getTime() - WAITER_TTL_MS),
+  }
+}
+
 const round = (n: number): number => Math.round(n * 10) / 10
 const pct = (part: number, whole: number): number | null => (whole > 0 ? round((part / whole) * 100) : null)
 
@@ -186,15 +197,8 @@ export async function readMachines(
   const rows = found.slots.map((row) => SlotRow.parse(row))
   const stored = new Map(found.seen.map((raw) => Seen.parse(raw)).map((row) => [row.host, row.at]))
   const stepsOn = (name: string) => {
-    const on = rows.filter((row) => (isStepHost(row.host) ? row.host : MINI) === name)
-    return {
-      running: on
-        .filter((row) => row.slot !== null && (row.leased_until?.getTime() ?? 0) >= now.getTime())
-        .map((row) => row.name),
-      waiting: on
-        .filter((row) => row.slot === null && row.seen_at.getTime() >= now.getTime() - WAITER_TTL_MS)
-        .map((row) => row.name),
-    }
+    const on = slotRowsOn(rows, name, now)
+    return { running: on.running.map((row) => row.name), waiting: on.waiting.map((row) => row.name) }
   }
   const pressure = miniPressure(sample?.pressure_level ?? null)
   const user = sample?.cpu_user_pct ?? null

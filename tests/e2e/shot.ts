@@ -16,6 +16,7 @@ import { flowAnswer } from './flow-map-fixture.ts'
 import globalSetup from './global-setup.ts'
 import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
+import { placesFixture } from './places-fixture.ts'
 import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
@@ -89,6 +90,7 @@ try {
       if (url.pathname === '/v1/runway' && routes.includes('/queue')) return Response.json(queueRunwayFixture())
       // the seeded world configures no step host
       if (url.pathname === '/v1/machines') return Response.json(machinesFixture())
+      if (url.pathname === '/v1/places') return Response.json(placesFixture())
       if (url.pathname === '/v1/machine-use')
         return Response.json(machineUseFixture(Number(url.searchParams.get('hours'))))
       // `SHOT_FAULTS=1`: two that last (one is his) and one that is over, above the limit and on a product's page

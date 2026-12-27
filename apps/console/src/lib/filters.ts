@@ -59,6 +59,13 @@ export const changesFilters = defineControls({
   },
 })
 
+/** The Machines room: the hour that is kept (its start, `2026-12-26T09:00Z`; empty: none), carried to the other rooms. */
+export const machinesFilters = defineControls({
+  id: 'machines',
+  scope: 'page',
+  fields: { at: field.string('', { history: 'push' }) },
+})
+
 /**
  * The list behind "shipped": the Overview's window, or a stretch of its clock (`from`, `to`, which then stand over the
  * window), one product and one group of who sees it. An empty string is "All".

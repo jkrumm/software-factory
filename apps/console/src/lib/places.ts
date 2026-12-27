@@ -1,0 +1,193 @@
+import type { Place, PlacesModel } from '@software-factory/contract'
+import { format } from './format.ts'
+import type { Load } from './now.ts'
+import { timeWords } from './sealed.ts'
+
+// The Machines room's words and figures as pure functions over `GET /v1/places`; the Overview's meters read the same.
+
+/** A meter ends a quarter past the limit, so the limit is a tick on the track and what is over it shows. */
+export const METER_END = 1.25
+
+const whole = (n: number): string => format.number(n, { maximumFractionDigits: 0 })
+const percent = (share: number): string => `${whole(Math.round(share * 100))} %`
+const one = (n: number): string => format.number(n, { maximumFractionDigits: 1 })
+const plural = (n: number, word: string): string => `${whole(n)} ${word}${n === 1 ? '' : 's'}`
+
+/** How long a step has run or waited: "under 1 min", "4 min", "3 h". */
+const ageWords = (ms: number): string =>
+  ms < 60_000
+    ? 'under 1 min'
+    : ms < 2 * 3_600_000
+      ? `${whole(Math.floor(ms / 60_000))} min`
+      : `${whole(Math.floor(ms / 3_600_000))} h`
+
+const UNIT: Record<Place['unit'], string> = { load: 'load', jobs: 'jobs', reads: 'reads this hour' }
+
+export interface PlaceLoad extends Load {
+  /** the share as the machine's room draws it: the same words in the Overview and here */
+  full: boolean
+}
+
+function placeLoad(place: Place, now: number): PlaceLoad {
+  const base = { key: place.key, name: place.name, full: place.state === 'full' }
+  if (place.silent)
+    return {
+      ...base,
+      share: null,
+      words: place.since === null ? 'never heard' : `away since ${timeWords(place.since, now)}`,
+    }
+  if (place.state === 'off') return { ...base, share: null, words: 'off' }
+  const { used, limit } = place
+  if (used === null || limit === null || limit <= 0)
+    return { ...base, share: null, words: place.key === 'github-reads' ? 'not read this hour' : 'not counted' }
+  const share = used / limit
+  return { ...base, share, words: share > 1 ? `${percent(share)}, over` : percent(share) }
+}
+
+/** The Overview's line: the mini, the MacBook, the other machines, then GitHub's reads. */
+export function overviewLoads(model: PlacesModel, now: number): Load[] {
+  const rank = (p: Place) => (p.key === 'mini' ? 0 : p.name === 'MacBook' ? 1 : p.kind === 'machine' ? 2 : 3)
+  return model.places
+    .filter((p) => p.kind === 'machine' || p.key === 'github-reads')
+    .toSorted((a, b) => rank(a) - rank(b))
+    .map((p) => placeLoad(p.key === 'github-reads' ? { ...p, name: 'GitHub' } : p, now))
+}
+
+const STATE_ORDER: Record<Place['state'], number> = { full: 0, room: 1, unread: 2, off: 3 }
+const shareOf = (p: Place): number => (p.used === null || !p.limit ? 0 : p.used / p.limit)
+
+export interface HourPoint {
+  /** the address's `at`: the hour's start */
+  key: string
+  at: Date
+  /** percent of the limit; null: not read */
+  pct: number | null
+}
+
+export interface RunLine {
+  key: string
+  words: string
+  since: string
+}
+
+export interface PlaceBlock {
+  key: string
+  name: string
+  load: PlaceLoad
+  state: Place['state']
+  /** "Full", "Has room", "Takes no work", "Not read" */
+  stateWords: string
+  reason: string | null
+  /** "27.6 of 36 load", "of 40 jobs at once" */
+  usage: string
+  memory: string | null
+  atLimit: string
+  /** what `atLimit` counts, with the hours nobody read */
+  atLimitWords: string
+  points: HourPoint[]
+  /** the top of the chart, percent */
+  top: number
+  running: RunLine[]
+  waiting: RunLine[]
+  runningMore: string | null
+  waitingMore: string | null
+}
+
+const STATE_WORDS: Record<Place['state'], string> = {
+  full: 'Full',
+  room: 'Has room',
+  off: 'Takes no work',
+  unread: 'Not counted',
+}
+/** How many steps of a list a block names before the rest is a count. */
+const LISTED = 6
+
+function linesOf(runs: Place['running'], work: number, now: number) {
+  const lines = runs.slice(0, LISTED).map((run, i) => ({
+    key: `${i} ${run.product} ${run.step}`,
+    words: `${run.product} · ${run.step}`,
+    since: run.since === null ? '' : ageWords(now - Date.parse(run.since)),
+  }))
+  const rest = runs.length - lines.length
+  const more = [rest > 0 ? `${whole(rest)} more` : null, work > 0 ? plural(work, 'work step') : null].filter(
+    (words) => words !== null,
+  )
+  return { lines, more: more.length === 0 ? null : more.join(' and ') }
+}
+
+function usageOf(place: Place): string {
+  const { used, limit, unit } = place
+  if (limit === null) return place.state === 'off' ? 'takes no work' : 'not read'
+  if (used === null) return `of ${whole(limit)} ${unit === 'jobs' ? 'jobs at once' : UNIT[unit]}`
+  return `${unit === 'load' ? one(used) : whole(used)} of ${whole(limit)} ${UNIT[unit]}`
+}
+
+export function placeBlock(place: Place, now: number): PlaceBlock {
+  const running = linesOf(place.running, place.workRunning, now)
+  const waiting = linesOf(place.waiting, place.workWaiting, now)
+  const points = place.hours.map((hour) => ({
+    key: `${hour.at.slice(0, 16)}Z`,
+    at: new Date(hour.at),
+    pct: hour.share === null ? null : Math.round(hour.share * 100),
+  }))
+  const unread = points.filter((p) => p.pct === null).length
+  const load = placeLoad(place, now)
+  return {
+    key: place.key,
+    name: place.name.charAt(0).toUpperCase() + place.name.slice(1),
+    // the figure of a silent machine is the word; since when stands beside it
+    load: place.since === null ? load : { ...load, words: 'away' },
+    state: place.state,
+    stateWords: place.silent ? 'Does not answer' : STATE_WORDS[place.state],
+    // the words of a silent machine already say since when
+    reason: place.silent && place.since !== null ? null : place.reason,
+    usage:
+      place.since === null
+        ? place.silent
+          ? ''
+          : usageOf(place)
+        : `for ${ageWords(now - Date.parse(place.since))}, since ${timeWords(place.since, now)}`,
+    memory:
+      place.memoryUsedPct === null
+        ? null
+        : `memory ${whole(place.memoryUsedPct)} %${place.memoryPressure === null || place.memoryPressure === 'normal' ? '' : `, pressure ${place.memoryPressure}`}`,
+    atLimit:
+      place.minutesAtLimit === null
+        ? '–'
+        : place.minutesAtLimit < 120
+          ? `${whole(place.minutesAtLimit)} min`
+          : `${whole(Math.round(place.minutesAtLimit / 60))} h`,
+    atLimitWords:
+      place.minutesAtLimit === null
+        ? 'hours not read'
+        : unread === 0
+          ? 'at its limit'
+          : `at its limit, ${whole(unread)} h not read`,
+    points,
+    top: Math.max(125, ...points.map((p) => p.pct ?? 0)),
+    running: running.lines,
+    runningMore: running.more,
+    waiting: waiting.lines,
+    waitingMore: waiting.more,
+  }
+}
+
+export interface PlacesView {
+  title: string
+  line: string | null
+  /** the fullest first */
+  machines: PlaceBlock[]
+  github: PlaceBlock[]
+}
+
+export function placesView(model: PlacesModel, now: number): PlacesView {
+  const machines = model.places
+    .filter((p) => p.kind === 'machine')
+    .toSorted((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || shareOf(b) - shareOf(a))
+  return {
+    title: model.head.title,
+    line: model.head.line,
+    machines: machines.map((p) => placeBlock(p, now)),
+    github: model.places.filter((p) => p.kind === 'github').map((p) => placeBlock(p, now)),
+  }
+}

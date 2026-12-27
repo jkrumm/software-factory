@@ -51,5 +51,6 @@
   "update-scroll.e2e.ts": 16,
   "update.e2e.ts": 16,
   "yours.e2e.ts": 16,
-  "shipped.e2e.ts": 6
+  "shipped.e2e.ts": 6,
+  "machines.e2e.ts": 8
 }

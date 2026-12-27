@@ -30,7 +30,7 @@ test('a day with work: everything moves, and every count opens the list it count
   await serveFlow(page)
   await page.goto('/flow')
   await expect(head(page)).toHaveText('Everything moves')
-  await expect(page.getByRole('navigation', { name: 'Rooms' }).getByRole('link').last()).toHaveText('Flow')
+  await expect(page.getByRole('navigation', { name: 'Rooms' }).getByRole('link').nth(3)).toHaveText('Flow')
   const href = (name: string | RegExp, within = page.getByTestId('flow-picture')) =>
     within.getByRole('link', { name, exact: true }).first().getAttribute('href')
   expect(await href('147')).toBe('/queue')

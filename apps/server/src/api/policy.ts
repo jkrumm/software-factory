@@ -217,6 +217,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/flow-map', SHARED),
   rule('GET', '/v1/flow-map/list/:of', SHARED),
   rule('GET', '/v1/flow-map/standing/:id', SHARED),
+  // step names of open repos, a work repo's as a count: not for the read token
+  rule('GET', '/v1/places', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
   rule('GET', '/v1/artifact-collections/:id', SHARED),
   // before `/:id`, which admits the read token: a search would show it a work repo's words

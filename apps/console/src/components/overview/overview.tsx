@@ -78,7 +78,7 @@ export function Overview() {
   const sentence = <Sentence reading={now.headline} />
   const counts = <Counts now={now} window={window} />
   const stations = <Belt reading={belt} />
-  const meters = <Loads machines={loads.machines} github={loads.github} />
+  const meters = <Loads loads={loads} />
   const chart = (
     <>
       <Clock reading={now.clock} limits={limits} changes={changes} products={now.products} plans={plans} />

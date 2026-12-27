@@ -1,7 +1,6 @@
-import { NOW_WORDS, PlanRoadmapModel, type MachinesModel, type NowModel } from '@software-factory/contract'
+import { NOW_WORDS, PlanRoadmapModel, type NowModel } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture, limitFixture, nowFixture, unknownLimitFixture } from '../../../tests/e2e/now-fixture.ts'
-import { machinesFixture } from '../../../tests/e2e/machines-fixture.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 import {
   bootWindow,
@@ -13,9 +12,7 @@ import {
   clockLine,
   clockTicks,
   clockOf,
-  githubLoad,
   hatch,
-  machineLoads,
   nowReadings,
   pointAt,
   scaleTicks,
@@ -179,40 +176,6 @@ describe('the clock', () => {
       expect(y2).toBeLessThanOrEqual(10.001)
     }
     expect(hatch({ from: plot.end, to: plot.end }, plot)).toEqual([])
-  })
-})
-
-describe('the meters', () => {
-  test('load against its ceiling, and since when a machine is away', () => {
-    const model: MachinesModel = machinesFixture()
-    const loads = machineLoads(model, Date.now())
-    expect(loads.map((load) => load.key)).toEqual(['mini', 'macbook', 'vps'])
-    expect(loads[0]).toMatchObject({ share: 0.25, words: '25 %' })
-    expect(loads[1]).toMatchObject({ share: null })
-    expect(loads[1]?.words).toStartWith('away since ')
-  })
-
-  test('a load nobody read has no bar and says so', () => {
-    const model = machinesFixture()
-    const [mini] = machineLoads({ ...model, machines: model.machines.map((m) => ({ ...m, load: null })) }, Date.now())
-    expect(mini).toMatchObject({ share: null, words: 'load not read' })
-  })
-
-  test("GitHub's reads count in the hour that runs, never a past one", () => {
-    const hour = (resetAt: number, used: number) => ({
-      resetAt: new Date(resetAt).toISOString(),
-      used,
-      limit: 5000,
-      calls: [],
-    })
-    expect(githubLoad({ github: [hour(NOW - 1, 4000), hour(NOW + HOUR, 1250)] }, NOW)).toMatchObject({
-      share: 0.25,
-      words: '25 %',
-    })
-    expect(githubLoad({ github: [hour(NOW - 1, 4000)] }, NOW)).toMatchObject({
-      share: null,
-      words: 'not read this hour',
-    })
   })
 })
 

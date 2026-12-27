@@ -18,6 +18,7 @@ const READ = {
   subscriptions: { path: '/v1/accounts', others: false },
   queue: { path: '/v1/queue', others: true },
   flow: { path: '/v1/flow-map', others: false },
+  machines: { path: '/v1/places', others: false },
 } as const satisfies Record<Room['id'], { path: string; others: boolean }>
 
 const TWO_HOURS = 2 * 3_600_000

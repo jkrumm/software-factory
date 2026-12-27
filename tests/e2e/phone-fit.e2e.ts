@@ -127,6 +127,7 @@ const PATHS = [
   '/factory?days=90',
   '/factory?hours=168',
   '/subscriptions',
+  '/machines',
   '/shipped',
   '/queue',
   '/flow',
