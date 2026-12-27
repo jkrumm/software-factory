@@ -263,8 +263,10 @@ export function wayOf(spans: IssueSpans): Way | null {
 }
 
 /** "11:36": minutes and seconds, as the lanes and cards say a length. */
-export const span = (seconds: number): string =>
-  `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`
+export const span = (seconds: number): string => {
+  const whole = Math.round(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
 
 /** A time of day in the reader's own zone, as the axis and the words say it. */
 export const clock = (date: Date): string => format.time(date, { hour12: false, hour: '2-digit', minute: '2-digit' })
