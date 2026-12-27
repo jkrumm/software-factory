@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - sg-doc-opened
   - dk-doc-marks
+issue: 12025
+outcome: done
 facts:
   why: |-
     Of 14 last revisions 12 changed at most 11 % of the text. He could read one minute instead of ten; today he gets two versions side by side, behind the menu for the text size.

@@ -154,7 +154,7 @@ export {
   ShipBody,
   ShipShown,
 } from './quality.ts'
-export { decodeEntities } from './html-text.ts'
+export { blockList, decodeEntities, htmlBlocks, INLINE_TAGS, type TextBlock } from './html-text.ts'
 export { type SpecHead, specHead } from './spec-head.ts'
 export {
   AnnotateBody,
@@ -164,6 +164,8 @@ export {
   DISPOSITIONS,
   PLACE_HOWS,
   AnswerBody,
+  ArtifactChange,
+  ArtifactChanges,
   ArtifactDetail,
   ArtifactList,
   ArtifactPlanLine,

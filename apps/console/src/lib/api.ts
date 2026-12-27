@@ -5,6 +5,7 @@ import {
   AgentsModel,
   type AccountModeBody,
   AccountsView,
+  ArtifactChanges,
   ArtifactDetail,
   CapacityLoopModel,
   ArtifactList,
@@ -375,6 +376,13 @@ export const fetchArtifact = (id: string, revision?: number, signal?: AbortSigna
   getJson(
     `/v1/artifacts/${encodeURIComponent(id)}${revision === undefined ? '' : `?revision=${revision}`}`,
     ArtifactDetail,
+    signal,
+  )
+/** What is new in revision `to` since `from`; without `from`, since the revision he had open before this visit. */
+export const fetchArtifactChanges = (id: string, to: number, from?: number, signal?: AbortSignal) =>
+  getJson(
+    `/v1/artifacts/${encodeURIComponent(id)}/changes?to=${to}${from === undefined ? '' : `&from=${from}`}`,
+    ArtifactChanges,
     signal,
   )
 /** The latest revision of a view-format artifact with its figures read from the factory just now (the server shares one reading for 60 seconds). */

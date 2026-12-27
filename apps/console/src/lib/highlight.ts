@@ -208,6 +208,58 @@ export function selectionIn(
   return { quote, path, ...around, rect: rectOf(range), range }
 }
 
+const CHANGE = 'change'
+const CHANGE_CURRENT = 'change-current'
+
+/** Paints the new words, the step he is on stronger. */
+export function paintChanges(root: Element, anchors: readonly (PaintAnchor & { n: number })[], current: number | null) {
+  if (typeof Highlight === 'undefined') return
+  const ranges = (wanted: readonly PaintAnchor[]) =>
+    new Highlight(...rangesOf(root, wanted).map((found) => found.range))
+  CSS.highlights.set(CHANGE, ranges(anchors.filter((anchor) => anchor.n !== current)))
+  CSS.highlights.set(CHANGE_CURRENT, ranges(anchors.filter((anchor) => anchor.n === current)))
+}
+
+export function clearChanges(): void {
+  if (typeof Highlight === 'undefined') return
+  CSS.highlights.delete(CHANGE)
+  CSS.highlights.delete(CHANGE_CURRENT)
+}
+
+/**
+ * Puts the old words before each passage, as an empty element whose words the stylesheet shows: they are no part of the
+ * text, so a selection, a comment and the index never see them. Returns what takes them out again.
+ */
+export function strikeBefore(root: Element, anchors: readonly (PaintAnchor & { struck: string | null })[]): () => void {
+  const undo: (() => void)[] = []
+  // from the last to the first, so a split does not move the places still to come
+  const found = anchors
+    .flatMap((anchor) => {
+      const range = anchor.struck === null ? undefined : rangesOf(root, [anchor])[0]?.range
+      return range ? [{ range, was: anchor.struck ?? '' }] : []
+    })
+    .toSorted((a, b) => b.range.compareBoundaryPoints(Range.START_TO_START, a.range))
+  for (const { range, was } of found) {
+    const node = range.startContainer as Text
+    const rest = range.startOffset > 0 ? node.splitText(range.startOffset) : null
+    const struck = document.createElement('del')
+    struck.dataset.was = `${was} `
+    const after = rest ?? node
+    after.parentNode?.insertBefore(struck, after)
+    undo.unshift(() => {
+      struck.remove()
+      // the node React knows gets its words back
+      if (rest) {
+        node.data += rest.data
+        rest.remove()
+      }
+    })
+  }
+  return () => {
+    for (const step of undo) step()
+  }
+}
+
 /** The words of a search: lower-cased, split on spaces, a leading `#` dropped ("#534" is the number 534). */
 export function queryWords(query: string): string[] {
   return query

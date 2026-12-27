@@ -220,6 +220,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory artifact search queue places --format plain',
     index: ['hermes'],
   },
+  'artifact changes': {
+    task: 'read',
+    line: 'what is new in a document since he had it open',
+    example: 'factory artifact changes artifact_01a2 --format plain',
+    index: ['hermes', 'read'],
+  },
   'artifact show': {
     task: 'read',
     line: 'an artifact, its annotations and verdicts',

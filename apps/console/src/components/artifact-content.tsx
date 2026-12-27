@@ -29,6 +29,7 @@ import {
   type TocItem,
 } from '@/lib/artifact'
 import type { ImageComment } from '@/lib/review'
+import type { ChangeMark } from '@/lib/document-changes'
 import { isPlainClick } from '@/lib/peek'
 import { READING_PX, type ReadingSize } from '@/lib/reading'
 import { keepPlace, placeOf } from '@/lib/tabs'
@@ -43,7 +44,9 @@ import { Table } from 'basalt-ui/ui/table'
 import {
   clearHighlights,
   clearPending,
+  clearChanges,
   paintActive,
+  paintChanges,
   paintHighlights,
   paintPending,
   passageEnds,
@@ -51,6 +54,7 @@ import {
   reveal,
   scrollToQuote,
   selectionIn,
+  strikeBefore,
 } from '@/lib/highlight'
 import { collectHeadings, readingArea, scrollParentOf, scrollToId, sectionIndex } from '@/lib/toc'
 
@@ -87,6 +91,10 @@ export interface ContentProps {
   primary: boolean
   /** the passages of the anchored annotations to paint, each with the number that stands at it */
   quotes: readonly NumberedAnchor[]
+  /** what is new since he last had the document open, painted green; absent where nothing is marked */
+  changes?: readonly ChangeMark[] | undefined
+  /** the change he stepped to, and when: its passage comes into view */
+  step?: { n: number; tick: number } | null | undefined
   /** the passage to paint as the comment in focus; `tick` makes the same passage scroll twice; `scroll: false` paints without scrolling */
   focus:
     | (PaintAnchor & { tick: number; scroll?: boolean; block?: 'upper' | 'center'; image?: { spot: boolean } })
@@ -292,6 +300,8 @@ function markdownPictures(root: HTMLElement): {
   return { elements, refs: elements.map((el) => ({ hash: el.dataset.hash ?? '', label: el.dataset.label ?? '' })) }
 }
 
+const NO_CHANGES: readonly ChangeMark[] = []
+
 /** Two numbers closer than this would lie on each other. */
 const PIN_ROOM = 22
 
@@ -367,6 +377,8 @@ function MarkdownContent({
   imageHosts,
   pictures,
   onPlaces,
+  changes = NO_CHANGES,
+  step = null,
 }: Omit<ContentProps, 'format'>) {
   const root = useRef<HTMLDivElement>(null)
   const hover = useRef(0)
@@ -419,11 +431,51 @@ function MarkdownContent({
     if (cleared > 0) clearPending()
   }, [cleared])
 
+  // the old words go in first: the passages painted after stand in the split text as before
+  useEffect(() => {
+    if (!primary || !root.current) return
+    return strikeBefore(root.current, changes)
+  }, [primary, changes, content])
+  useEffect(() => {
+    const element = root.current
+    if (!primary || !element) return
+    paintChanges(
+      element,
+      changes.filter((change) => change.kind !== 'removed' && change.kind !== 'picture'),
+      step?.n ?? changes[0]?.n ?? null,
+    )
+    const { elements } = markdownPictures(element)
+    const marked = changes.flatMap((change) => (change.picture === null ? [] : (elements[change.picture] ?? [])))
+    for (const picture of marked) picture.dataset.change = ''
+    return () => {
+      clearChanges()
+      for (const picture of marked) delete picture.dataset.change
+    }
+  }, [primary, changes, content, step])
+  const reachStep = useEffectEvent((n: number) => {
+    const element = root.current
+    const change = changes.find((candidate) => candidate.n === n)
+    if (!element || !change) return
+    if (change.picture !== null) {
+      const picture = markdownPictures(element).elements[change.picture]
+      if (picture) reveal(picture)
+      return
+    }
+    for (const folded of element.querySelectorAll<HTMLDetailsElement>('details:not([open])')) {
+      if (normalizeQuote(folded.textContent ?? '').includes(change.quote)) folded.open = true
+    }
+    scrollToQuote(element, change)
+  })
+  useEffect(() => {
+    if (primary && step) reachStep(step.n)
+  }, [primary, step])
+
   useEffect(() => {
     if (!primary || !root.current) return
     paintHighlights(root.current, quotes)
     return clearHighlights
-  }, [primary, quotes, content])
+    // taking the struck words out rejoins a text node, which collapses the ranges in it
+  }, [primary, quotes, content, changes])
 
   useEffect(() => {
     if (!primary || !focus || focus.image || focus.scroll === false || !root.current) return
@@ -437,7 +489,7 @@ function MarkdownContent({
   // the passage in focus is painted again whenever the text or the comments change under it, without scrolling to it
   useEffect(() => {
     if (primary && root.current) paintActive(root.current, focus?.image ? null : focus)
-  }, [primary, focus, content, quotes])
+  }, [primary, focus, content, quotes, changes])
 
   // The numbers follow the text: measured again whenever it or the column around it changes its size.
   const report = useEffectEvent((places: ReadonlyMap<string, number>) => onPlaces?.(places))
@@ -617,13 +669,17 @@ function HtmlContent({
   onView,
   onPress,
   atPassage,
+  changes = NO_CHANGES,
+  step = null,
 }: Omit<ContentProps, 'format'>) {
   const frame = useRef<HTMLIFrameElement>(null)
   const size = useRef(reading)
   const router = useRouter()
   const ready = useRef(false)
   const latest = useRef(quotes)
+  const latestChanges = useRef(changes)
   const latestImages = useRef(images)
+  const latestCurrent = useRef<number | null>(null)
   /** the frame names a heading by its index; the page's table of contents by an id */
   const headings = useRef<TocItem[]>([])
   const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView, onPress })
@@ -635,7 +691,9 @@ function HtmlContent({
   useLayoutEffect(() => {
     size.current = reading
     latest.current = quotes
+    latestChanges.current = changes
     latestImages.current = images
+    latestCurrent.current = step?.n ?? changes[0]?.n ?? null
     handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView, onPress }
     passage.current = focus
   })
@@ -649,6 +707,7 @@ function HtmlContent({
       if (message?.type === 'ready') {
         ready.current = true
         send({ type: 'factory.highlight', quotes: latest.current })
+        if (primary) send({ type: 'factory.changes', items: latestChanges.current, current: latestCurrent.current })
         if (primary) send({ type: 'factory.images', items: latestImages.current })
         const at = passage.current
         if (primary && at && !at.image)
@@ -718,6 +777,16 @@ function HtmlContent({
   useEffect(() => {
     if (primary && ready.current) send({ type: 'factory.highlight', quotes })
   }, [primary, quotes])
+
+  useEffect(() => {
+    if (primary && ready.current)
+      send({
+        type: 'factory.changes',
+        items: changes,
+        current: step?.n ?? changes[0]?.n ?? null,
+        scroll: step !== null,
+      })
+  }, [primary, changes, step])
 
   useEffect(() => {
     if (primary && ready.current) send({ type: 'factory.images', items: images })

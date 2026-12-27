@@ -109,6 +109,27 @@
   text-underline-offset: 3px;
 }
 
+/* What is new since he last had the document open: green, and no number, where a comment has one. */
+::highlight(change) {
+  background-color: color-mix(in srgb, var(--basalt-good) 18%, transparent);
+}
+::highlight(change-current) {
+  background-color: color-mix(in srgb, var(--basalt-good) 34%, transparent);
+  text-decoration: underline dashed;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+/* the old words are the element's own, so no selection, copy or comment takes them for the text */
+.artifact-prose del[data-was]::before {
+  content: attr(data-was);
+  color: var(--color-muted-foreground);
+  text-decoration: line-through;
+}
+.artifact-prose [data-md-image][data-change] img {
+  outline: 3px dashed var(--basalt-good);
+  outline-offset: 3px;
+}
+
 /* The rendered Markdown of an artifact. */
 /* a mark's card beside its passage (components/artifact-comments.tsx): it moves to its height, and the open one stands out */
 [data-mark-card] {

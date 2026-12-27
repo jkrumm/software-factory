@@ -1,4 +1,5 @@
 import { searchArtifacts } from './artifact-search.ts'
+import { artifactChanges } from './checkpoints-changes.ts'
 import type { Answered, CheckpointResult } from './checkpoints.ts'
 
 import { notHisChoiceYet, type DecisionRecord } from '../domains/checkpoints/ports.ts'
@@ -92,6 +93,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps & Pick<LaterD
     deleteAnnotation: (input: Parameters<typeof deleteAnnotation>[1]) => deleteAnnotation(deps, input),
     verdict: (input: Parameters<typeof giveVerdict>[1]) => giveVerdict(deps, input),
     artifact: (input: Parameters<typeof showArtifact>[1]) => showArtifact(deps, input),
+    changes: (input: Parameters<typeof artifactChanges>[1]) => artifactChanges(deps, input),
     picture: (name: Parameters<typeof showPicture>[1]) => showPicture(deps, name),
     artifacts: (filter: Parameters<typeof listArtifacts>[1]) => listArtifacts(deps, filter),
     search: (input: Parameters<typeof searchArtifacts>[1]) => searchArtifacts(deps, input),

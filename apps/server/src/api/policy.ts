@@ -224,6 +224,8 @@ export const POLICY: readonly Rule[] = [
   // before `/:id`, which admits the read token: a search would show it a work repo's words
   rule('GET', '/v1/artifacts/search', SHARED),
   rule('GET', '/v1/library', SHARED),
+  // what is new since a revision: the document's own words, so the callers of the document route below
+  rule('GET', '/v1/artifacts/:id/changes', [...SHARED, 'read']),
   // by id only, and the handler answers the read token with an artifact outside the work repos (a Decision aside), 404 for any other
   rule('GET', '/v1/artifacts/:id', [...SHARED, 'read']),
   rule('GET', '/v1/artifact-pictures/:name', [...SHARED, 'read']),

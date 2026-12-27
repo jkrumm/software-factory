@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
@@ -452,7 +453,7 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
   await expect(right).toContainText(DROPPED)
   await expect(left).not.toContainText(DROPPED)
   await expect(left).toContainText('A failed row is retried at once.')
-  await page.getByRole('button', { name: 'Reading options' }).click()
+  await page.getByRole('button', { name: 'About this page' }).click()
   await page.getByLabel('Compare with').selectOption('')
   await expect(page).not.toHaveURL(/compare=/)
 })
@@ -508,4 +509,146 @@ test('a triple-click on the last block of a Markdown artifact opens the comment 
   // the last cell of the Spec's table: its triple-click selection runs past the end of the document prose
   await page.getByText('one more service', { exact: true }).click({ clickCount: 3 })
   await expect(page.getByRole('form', { name: 'Comment on the selection' })).toBeVisible()
+})
+
+/** A Report of its own, with two sections that stay as they are: what "changes since your last look" steps through. */
+const STAY = [
+  'The page reads its data from the factory and draws it for the owner. It never writes anything back by itself.',
+  'Every figure says when it was read, and an old one turns grey with a line above it.',
+  'A figure nobody counted is hatched pale and says so. It never shows a zero in its place.',
+].join('\n\n')
+const FIRST = `# Lines
+
+The limit is 200 entries. It holds for every list.
+
+This paragraph goes away entirely.
+
+| Topic | Taken |
+|-|-|
+| Badge | about sixty words |
+
+- one point here
+- two points here
+
+## Stays
+
+${STAY}
+`
+const SECOND = FIRST.replace('200 entries', '300 entries')
+  .replace('This paragraph goes away entirely.\n\n', '')
+  .replace('about sixty words', 'shown as a fourth badge')
+  .replace('- two points here', '- a new point between\n- two points here')
+
+async function filed(apiUrl: string, title: string, content: string) {
+  const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', { repo: 'ember', title, content })
+  return made.artifact.id
+}
+const revise = (apiUrl: string, id: string, content: string) =>
+  api(apiUrl, `/v1/artifacts/${id}/revisions`, { content })
+/** Opens the page and waits until the server holds that he had it open. */
+async function openAt(page: Page, apiUrl: string, id: string) {
+  await page.goto(`/artifacts/${id}`)
+  await expect
+    .poll(
+      async () =>
+        (await api<{ artifact: { openedAt: string | null } }>(apiUrl, `/v1/artifacts/${id}`)).artifact.openedAt,
+    )
+    .not.toBeNull()
+}
+const painted = (page: Page, name: string) =>
+  page.evaluate<string[]>(`[...(CSS.highlights.get('${name}') ?? [])].map((range) => range.toString())`)
+
+test('what is new since his last look: stepped by key and button, commented on, offered when newer, plain next day', async ({
+  page,
+  apiUrl,
+}) => {
+  const id = await filed(apiUrl, 'What changed, stepped through', FIRST)
+  await openAt(page, apiUrl, id)
+  await expect(page.getByRole('navigation', { name: 'Changes' })).toHaveCount(0)
+
+  await revise(apiUrl, id, SECOND)
+  await page.goto(`/artifacts/${id}`)
+  const steps = page.getByRole('navigation', { name: 'Changes' })
+  await expect(steps).toContainText('1 of 4 changes')
+  // at rest the first change is the current one
+  await expect.poll(() => painted(page, 'change-current')).toEqual(['The limit is 300 entries.'])
+  // the old words stand struck through before the new ones, and are no part of the text
+  await expect(page.locator('.artifact-prose del[data-was]')).toHaveAttribute('data-was', 'The limit is 200 entries. ')
+  await expect(page.locator('.artifact-prose')).not.toContainText('200 entries')
+
+  await page.keyboard.press('n')
+  await expect.poll(() => painted(page, 'change-current')).toEqual(['The limit is 300 entries.'])
+  await steps.getByRole('button', { name: 'Next change' }).click()
+  await expect(steps).toContainText('2 of 4 changes')
+  await expect(page.locator('[data-shot="change-before"]')).toContainText('Removed: This paragraph goes away entirely.')
+  await steps.getByRole('button', { name: 'Next change' }).click()
+  await expect(page.locator('[data-shot="change-before"]')).toContainText('Before: Badge about sixty words')
+  await page.keyboard.press('p')
+  await expect(steps).toContainText('2 of 4 changes')
+
+  // a comment on a painted passage works as on any other
+  await page.evaluate(SELECT('a new point between'))
+  const composer = page.getByRole('form', { name: 'Comment on the selection' })
+  await composer.getByRole('textbox', { name: 'Comment' }).fill('Which point?')
+  await composer.getByRole('button', { name: 'Add comment' }).click()
+  await expect(composer).toBeHidden()
+  await expect.poll(() => painted(page, 'annotation')).toContain('a new point between')
+
+  // a newer version is offered above the text, which stays as he is reading it
+  await revise(apiUrl, id, SECOND.replace('a new point between', 'another point between'))
+  const offer = page.locator('[data-shot="newer-version"]')
+  await expect(offer).toContainText('A newer version, 1 change')
+  await expect(page.locator('.artifact-prose')).toContainText('a new point between')
+  await offer.getByRole('button', { name: 'Show' }).click()
+  await expect(page.locator('.artifact-prose')).toContainText('another point between')
+  await expect(offer).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Show it plain' }).click()
+  await expect.poll(() => painted(page, 'change')).toEqual([])
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Show the changes' })).toBeVisible()
+
+  // the next day, with that version open since, it is plain by itself
+  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '', { max: 1 })
+  try {
+    await sql`UPDATE factory.artifact_seen SET opened_revision_at = now() - interval '13 hours' WHERE subject_id = ${id}`
+  } finally {
+    await sql.close()
+  }
+  await page.reload()
+  await expect(page.locator('.artifact-prose')).toContainText('another point between')
+  await expect(page.locator('[data-shot="change-steps"]')).toHaveCount(0)
+})
+
+test('a comment keeps its mark when the struck words leave the paragraph', async ({ page, apiUrl }) => {
+  const text = (limit: string) => `# Lines\n\nAlpha stays. The limit is ${limit} entries. Omega holds.\n\n${STAY}\n`
+  const id = await filed(apiUrl, 'A mark beside struck words', text('200'))
+  await openAt(page, apiUrl, id)
+  await revise(apiUrl, id, text('300'))
+  await page.goto(`/artifacts/${id}`)
+  await expect(page.locator('.artifact-prose del[data-was]')).toHaveCount(1)
+  await page.evaluate(SELECT('Omega holds'))
+  const composer = page.getByRole('form', { name: 'Comment on the selection' })
+  await composer.getByRole('textbox', { name: 'Comment' }).fill('Since when?')
+  await composer.getByRole('button', { name: 'Add comment' }).click()
+  await expect.poll(() => painted(page, 'annotation')).toEqual(['Omega holds'])
+  await page.getByRole('button', { name: 'Show it plain' }).click()
+  await expect(page.locator('.artifact-prose del[data-was]')).toHaveCount(0)
+  await expect.poll(() => painted(page, 'annotation')).toEqual(['Omega holds'])
+})
+
+test('a rewrite says which headings are new instead of marking', async ({ page, apiUrl }) => {
+  const id = await filed(
+    apiUrl,
+    'Written anew',
+    '# Plan\n\n## Old way\n\nWe poll the queue every minute and hope for the best.',
+  )
+  await openAt(page, apiUrl, id)
+  await revise(apiUrl, id, '# Plan\n\n## New way\n\nA signal wakes the pass, so nothing waits and nobody has to look.')
+  await page.goto(`/artifacts/${id}`)
+  const rewritten = page.locator('[data-shot="rewritten"]')
+  await expect(rewritten).toContainText('Rewritten since')
+  await expect(rewritten.getByRole('list', { name: 'New headings' })).toContainText('New way')
+  await expect(rewritten.getByRole('list', { name: 'Gone' })).toContainText('Old way')
+  await expect.poll(() => painted(page, 'change')).toEqual([])
 })

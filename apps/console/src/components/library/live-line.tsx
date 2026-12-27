@@ -3,6 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { Card } from 'basalt-ui/ui/card'
+import { NativeSelect } from 'basalt-ui/ui/select'
 import { Status } from 'basalt-ui/ui/status'
 import { Facts } from 'basalt-ui/page'
 import { LINK } from '@/components/project/parts'
@@ -120,7 +121,20 @@ export function LiveLine({
 }
 
 /** Closed until asked for: what only someone who files or corrects the document needs. */
-export function AboutDocument({ detail, plans }: { detail: ArtifactDetail; plans: ArtifactPlanLine[] }) {
+export function AboutDocument({
+  detail,
+  plans,
+  others,
+  compare,
+  onCompare,
+}: {
+  detail: ArtifactDetail
+  plans: ArtifactPlanLine[]
+  /** the other revisions it can stand beside; none offers no comparison */
+  others: number[]
+  compare: number | undefined
+  onCompare: (next: number | undefined) => void
+}) {
   const { artifact } = detail
   const shown = artifact.revisions.find((revision) => revision.n === detail.revision)
   const writer = shown?.writer ?? artifact.writer
@@ -150,6 +164,21 @@ export function AboutDocument({ detail, plans }: { detail: ArtifactDetail; plans
       <PopoverContent aria-label="About this page" align="end" className="w-96">
         <div className="grid gap-3 text-xs">
           <Facts rows={facts} />
+          {others.length > 0 ? (
+            <label className="flex items-center justify-between gap-3">
+              <span className="whitespace-nowrap text-muted-foreground">Compare with</span>
+              <NativeSelect
+                aria-label="Compare with"
+                size="sm"
+                value={compare === undefined ? '' : String(compare)}
+                onValueChange={(value) => onCompare(value ? Number(value) : undefined)}
+                options={[
+                  { value: '', label: 'None' },
+                  ...others.map((n) => ({ value: String(n), label: `Revision ${n}` })),
+                ]}
+              />
+            </label>
+          ) : null}
           <div className="grid gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-muted-foreground">To correct the plan:</span>

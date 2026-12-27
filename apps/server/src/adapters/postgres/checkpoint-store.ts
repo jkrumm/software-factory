@@ -17,7 +17,7 @@ import {
 import { type DecisionId, ANSWERERS, STEPS } from '../../domains/checkpoints/decision.ts'
 import type { AskKind } from '../../domains/checkpoints/ask.ts'
 import type { Page } from '../../domains/checkpoints/page.ts'
-import type { ChangeFact, SeenMark } from '../../domains/checkpoints/seen.ts'
+import { OPENED_BEFORE_HOURS, type ChangeFact, type SeenMark } from '../../domains/checkpoints/seen.ts'
 import {
   type AnnotationRecord,
   type ArtifactRecord,
@@ -661,11 +661,16 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       // an open counts when the last counted one is ten minutes old; time and count move together
       const counts = tx`EXCLUDED.opened_at IS NOT NULL
         AND (factory.artifact_seen.opened_at IS NULL OR factory.artifact_seen.opened_at <= EXCLUDED.opened_at - interval '10 minutes')`
+      // an opening at a newer revision moves the one open until now into `opened_before`; a look at an older one moves nothing
+      const newer = tx`EXCLUDED.opened_revision > COALESCE(factory.artifact_seen.opened_revision, 0)`
       const rows: unknown[] = await tx`
-        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at, relayed_by, opened_at, opened_count)
+        INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at, relayed_by, opened_at, opened_count,
+          opened_revision, opened_revision_at)
         SELECT a.id, 'artifact',
           LEAST(COALESCE(${revision}::int, latest.n), latest.n), ${at}, ${relayedBy ?? null},
-          ${opened ? at : null}::timestamptz, ${opened ? 1 : 0}::int
+          ${opened ? at : null}::timestamptz, ${opened ? 1 : 0}::int,
+          CASE WHEN ${opened}::boolean THEN LEAST(COALESCE(${revision}::int, latest.n), latest.n) END,
+          ${opened ? at : null}::timestamptz
         FROM factory.artifacts a
         CROSS JOIN LATERAL (SELECT COALESCE(max(r.n), 0) AS n FROM factory.artifact_revisions r WHERE r.artifact_id = a.id) latest
         WHERE a.id = ${artifact}
@@ -674,11 +679,25 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
           opened_at = CASE WHEN ${counts} THEN EXCLUDED.opened_at ELSE factory.artifact_seen.opened_at END,
           opened_count = factory.artifact_seen.opened_count + CASE WHEN ${counts} THEN 1 ELSE 0 END,
+          opened_before = CASE
+            WHEN ${newer} THEN factory.artifact_seen.opened_revision
+            WHEN EXCLUDED.opened_revision = factory.artifact_seen.opened_revision
+              AND factory.artifact_seen.opened_revision_at <= EXCLUDED.opened_at - make_interval(hours => ${OPENED_BEFORE_HOURS}) THEN NULL
+            ELSE factory.artifact_seen.opened_before END,
+          opened_revision = GREATEST(factory.artifact_seen.opened_revision, EXCLUDED.opened_revision),
+          opened_revision_at = CASE WHEN ${newer} THEN EXCLUDED.opened_at ELSE factory.artifact_seen.opened_revision_at END,
           -- the mark that says what was seen says who: a look at an older revision changes neither
           relayed_by = CASE WHEN EXCLUDED.revision_seen >= factory.artifact_seen.revision_seen
             THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END
         RETURNING subject_id`
       return rows.length === 1
+    },
+
+    async openedMark(id) {
+      const [row] = await tx`
+        SELECT opened_revision, opened_revision_at, opened_before FROM factory.artifact_seen WHERE subject_id = ${id}`
+      if (!row?.opened_revision) return null
+      return { revision: row.opened_revision, since: row.opened_revision_at, before: row.opened_before }
     },
 
     async artifactStats(ids) {

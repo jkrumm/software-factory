@@ -9,12 +9,12 @@ import { TocBar, TocColumn } from '@/components/artifact-toc'
 import { ArtifactContent, type Selected } from '@/components/artifact-content'
 import { Ago } from '@/components/issue/ago'
 import { ProjectChip } from '@/components/issue/project-chip'
+import { ChangeSteps, NewerVersion, Rewritten } from '@/components/library/change-steps'
 import { AboutDocument, LiveLine } from '@/components/library/live-line'
 import { format } from '@/lib/format'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
 import { Section } from 'basalt-ui/page'
-import { NativeSelect } from 'basalt-ui/ui/select'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
@@ -33,6 +33,7 @@ import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/art
 import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks } from '@/lib/doc-marks'
 import { scrollParentOf } from '@/lib/toc'
 import { createDrafts } from '@/lib/drafts'
+import { changeMarks, usePlain } from '@/lib/document-changes'
 import { useKeptPlace } from '@/lib/kept-place'
 import { placeKey } from '@/lib/tabs'
 import { useWidth } from '@/lib/width'
@@ -44,7 +45,7 @@ import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient } from '@/queries/client'
 import { rereadLookAt } from '@/queries/look-at'
-import { useArtifact, useArtifactPlans, useArtifactView, useIssue } from '@/queries/detail'
+import { useArtifact, useArtifactChanges, useArtifactPlans, useArtifactView, useIssue } from '@/queries/detail'
 import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
 import { cn } from 'basalt-ui/core/cn'
@@ -110,21 +111,8 @@ function ArtifactMeta({ detail, now, peek }: { detail: ArtifactDetail; now: numb
   )
 }
 
-/**
- * The header's Aa menu: the reading size, and beside another revision the one it is compared with. Its trigger is the one
- * word Aa; the size is kept per browser.
- */
-function ReadingMenu({
-  size,
-  others,
-  compare,
-  onCompare,
-}: {
-  size: ReadingSize
-  others: number[] | null
-  compare: number | undefined
-  onCompare: (next: number | undefined) => void
-}) {
+/** The header's Aa menu: the reading size, kept per browser. Its trigger is the one word Aa. */
+function ReadingMenu({ size }: { size: ReadingSize }) {
   return (
     <Popover>
       <RichTooltip title="Reading options">
@@ -135,26 +123,9 @@ function ReadingMenu({
         </PopoverTrigger>
       </RichTooltip>
       <PopoverContent aria-label="Reading options" align="end" className="w-80">
-        <div className="grid gap-3 text-sm">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-muted-foreground">Text size</span>
-            <ReadingSizeControl size={size} onChange={setReadingSize} />
-          </div>
-          {others && others.length > 0 ? (
-            <label className="flex items-center justify-between gap-3">
-              <span className="whitespace-nowrap text-muted-foreground">Compare with</span>
-              <NativeSelect
-                aria-label="Compare with"
-                size="sm"
-                value={compare === undefined ? '' : String(compare)}
-                onValueChange={(value) => onCompare(value ? Number(value) : undefined)}
-                options={[
-                  { value: '', label: 'None' },
-                  ...others.map((n) => ({ value: String(n), label: `Revision ${n}` })),
-                ]}
-              />
-            </label>
-          ) : null}
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <span className="text-muted-foreground">Text size</span>
+          <ReadingSizeControl size={size} onChange={setReadingSize} />
         </div>
       </PopoverContent>
     </Popover>
@@ -219,9 +190,17 @@ function FrameMargin({ top, children }: { top: number; children: React.ReactNode
 
 function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, glance }: ArtifactViewProps) {
   // read anew on every visit: the saved copy of the page says nothing of when he last looked
-  const primary = useArtifact(id, revision, true, true)
+  const live = useArtifact(id, revision, true, true)
+  // the page holds the revision it opened with: a newer one is offered in a line above, the text never changes by itself
+  const [held, setHeld] = useState<number>()
+  // a view is drawn from its latest revision alone, so it follows the newest
+  const holds = !peek && !glance && revision === undefined && live.data?.artifact.format !== 'view'
+  if (holds && held === undefined && live.data && live.isFetchedAfterMount) setHeld(live.data.revision)
+  const holding = revision === undefined && held !== undefined
+  const pinned = useArtifact(id, held, holding)
+  const primary = holding && pinned.data ? pinned : live
   const planState = useArtifactPlans(id)
-  const screen = useScreen(primary)
+  const screen = useScreen(live)
   // opening an artifact is the owner's look at it (a peek and a pre-chosen item are a glance): the revision shown is marked seen, and the lists refresh
   const shown = peek || glance ? undefined : primary.data?.revision
   useEffect(() => {
@@ -322,6 +301,31 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   )
 
   const detail = primary.data
+  const newest = Math.max(0, ...(live.data?.artifact.revisions.map((r) => r.n) ?? []))
+  const offered = holding && newest > held ? newest : undefined
+  // marks stand on the newest revision as he opened it, never beside another one
+  const marked =
+    !peek && !glance && compare === undefined && revision === undefined && !drawn ? detail?.revision : undefined
+  const changed = useArtifactChanges(id, held === undefined ? undefined : marked)
+  const newer = useArtifactChanges(id, offered, held)
+  const changes = changed.data && changed.data.to === marked ? changed.data : undefined
+  const [plain, setPlain] = usePlain(id, marked)
+  const [stepped, setStepped] = useState<{ at: number; tick: number; to: number } | null>(null)
+  const stepAt = stepped && stepped.to === marked ? stepped.at : null
+  const onStep = useCallback(
+    (next: number) =>
+      setStepped((was) => (marked === undefined ? null : { at: next, to: marked, tick: (was?.tick ?? 0) + 1 })),
+    [marked],
+  )
+  const shownFormat = detail?.artifact.format
+  const marksOfChange = useMemo(
+    () => (changes && shownFormat && !plain ? changeMarks(changes, shownFormat) : undefined),
+    [changes, shownFormat, plain],
+  )
+  const step = useMemo(() => {
+    const change = stepAt === null ? undefined : changes?.changes[stepAt]
+    return change && stepped ? { n: change.n, tick: stepped.tick } : null
+  }, [changes, stepAt, stepped])
   const items = useMemo(() => (detail ? reviewItems(detail, review.pending) : []), [detail, review.pending])
   const numbers = useMemo(() => numberMarks(items), [items])
   const quotes = useMemo(() => {
@@ -436,6 +440,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
       place={place ? `${place}:frame` : undefined}
       quotes={quotes}
       images={images}
+      changes={marksOfChange}
+      step={step}
       focus={focus ?? (used ? null : asked)}
       onPress={at === undefined ? undefined : onAtRead}
       atPassage={at !== undefined}
@@ -549,19 +555,48 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
                 </Link>
               ))}
             </nav>
-            <ReadingMenu
-              size={reading}
-              others={revisions.length > 1 && !peek ? revisions.filter((n) => n !== detail.revision) : null}
+            <ReadingMenu size={reading} />
+            <AboutDocument
+              detail={detail}
+              plans={planState.data?.plans ?? []}
+              others={revisions.length > 1 && !peek ? revisions.filter((n) => n !== detail.revision) : []}
               compare={compare}
               onCompare={(next) => pick({ compare: next })}
             />
-            <AboutDocument detail={detail} plans={planState.data?.plans ?? []} />
             {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
           </div>
         </div>
       </header>
 
       {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}
+      {offered === undefined ? null : (
+        <NewerVersion
+          changes={newer.data}
+          onShow={() => {
+            setStepped(null)
+            setHeld(offered)
+          }}
+        />
+      )}
+      {changes?.rewritten ? (
+        <Rewritten
+          changes={changes}
+          since={artifact.revisions.find((r) => r.n === changes.from)?.createdAt}
+          comments={items.filter((i) => i.author === 'owner')}
+          onShow={onFocus}
+        />
+      ) : changes && changes.changes.length > 0 ? (
+        <div className={cn(stacked && 'sticky top-0 z-sticky')}>
+          <ChangeSteps
+            changes={changes}
+            format={artifact.format}
+            at={stepAt}
+            onStep={onStep}
+            plain={plain}
+            onPlain={setPlain}
+          />
+        </div>
+      ) : null}
       {/* above the document and scrolling with it; a frame scrolls itself, so there the block has its own bounded area */}
       {!top || (paned && !fills) ? null : fills ? (
         <ScrollArea aria-label="Comments above the artifact" className="max-h-48 shrink-0">

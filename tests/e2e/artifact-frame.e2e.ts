@@ -1,5 +1,6 @@
 import type { Frame, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
+import { api } from './seed.ts'
 import type { SeededArtifacts } from './seed-artifacts.ts'
 
 const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
@@ -217,4 +218,37 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     await expect.poll(() => css(frame, '#wide-wrap', 'overflowX')).toBe('auto')
     expect(await scrollers(frame, '#huge')).toEqual(['factory-table factory-wide'])
   })
+})
+
+test('an HTML document paints what is new in its frame, with the old words at the step', async ({ page, apiUrl }) => {
+  const page1 = (limit: string) =>
+    `<h1>Limits</h1><p id="limit">The limit is ${limit} entries.</p><p>${'Every other word of this page stays as it was. '.repeat(6)}</p>`
+  const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title: 'Limits, as a page',
+    content: page1('200'),
+    contentFormat: 'html',
+  })
+  await page.goto(`/artifacts/${artifact.id}`)
+  await expect
+    .poll(
+      async () =>
+        (await api<{ artifact: { openedAt: string | null } }>(apiUrl, `/v1/artifacts/${artifact.id}`)).artifact
+          .openedAt,
+    )
+    .not.toBeNull()
+  await api(apiUrl, `/v1/artifacts/${artifact.id}/revisions`, { content: page1('300') })
+  await page.goto(`/artifacts/${artifact.id}`)
+  const steps = page.getByRole('navigation', { name: 'Changes' })
+  await expect(steps).toContainText('1 of 1 change')
+  const frame = await artifactFrame(page)
+  const painted = (name: string) =>
+    frame.evaluate<string[]>(`[...(CSS.highlights.get('${name}') ?? [])].map((range) => range.toString())`)
+  // at rest the first change is the current one, before any step
+  await expect.poll(() => painted('factory-change-current')).toEqual(['The limit is 300 entries.'])
+  await steps.getByRole('button', { name: 'Next change' }).click()
+  await expect.poll(() => painted('factory-change-current')).toEqual(['The limit is 300 entries.'])
+  await expect(page.locator('[data-shot="change-before"]')).toContainText('Before: The limit is 200 entries.')
+  await page.keyboard.press('n')
+  await expect(steps).toContainText('1 of 1 change')
 })

@@ -8,7 +8,7 @@ import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { ArtifactId, ArtifactKind, CollectionId, Disposition, Format, Verdict } from './artifact.ts'
-import type { ChangeFact, SeenMark } from './seen.ts'
+import type { ChangeFact, OpenedMark, SeenMark } from './seen.ts'
 import type { DecisionForm, DecisionId, Answerer, StepName } from './decision.ts'
 import type { AskKind, Question } from './ask.ts'
 import type { Message, Page } from './page.ts'
@@ -388,6 +388,8 @@ export interface CheckpointStore {
     relayedBy?: 'orchestrator',
     opened?: boolean,
   ): Promise<boolean>
+  /** what the owner had open on the document's page; null when he never opened it */
+  openedMark(artifact: ArtifactId): Promise<OpenedMark | null>
   /** per artifact: its revisions, the newest one's time, and the owner's comments the lead has not answered */
   artifactStats(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, ArtifactStats>>
   /** the owner's marks on these artifacts; one he has not looked at has none */

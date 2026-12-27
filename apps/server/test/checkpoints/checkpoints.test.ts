@@ -45,6 +45,7 @@ import {
   requestErrand,
   showErrand,
 } from '../../src/app/checkpoints.ts'
+import { artifactChanges } from '../../src/app/checkpoints-changes.ts'
 import { placesPass } from '../../src/app/checkpoints-places.ts'
 import { returnErrand } from '../../src/app/errand-return.ts'
 import { readHandedBack } from '../../src/read/errand-handed-back.ts'
@@ -908,6 +909,34 @@ describe('artifacts', () => {
     expect(await ids({ byOpened: true })).toEqual([older, newer])
     expect(await ids({ byOpened: true, before: older })).toEqual([newer])
     expect(await ids({ byOpened: true, before: newer })).toEqual([])
+  })
+
+  test('changes count from what he had open before this visit, for twelve hours', async () => {
+    const issueId = await workingIssue()
+    const { artifact } = value(
+      await submitArtifact(deps, { issueId, attempt: 1, raw: { kind: 'report', title: 'W', content: 'One line.' } }),
+    )
+    const open = (revision: number | null) =>
+      deps.uow.run(async ({ checkpoints }) =>
+        ok(await checkpoints.markArtifactSeen(artifact.id, revision, deps.clock.now(), undefined, true)),
+      )
+    const from = async () =>
+      value(await artifactChanges(deps, { artifactId: artifact.id, from: null, to: null, byOpening: true })).from
+    expect(await from()).toBeNull()
+    value(await open(null))
+    expect(await from()).toBe(1)
+    value(await reviseArtifact(deps, { artifactId: artifact.id, attempt: null, content: 'One line. Two.', note: null }))
+    // before this visit's opening is stored, and after it: the same start
+    expect(await from()).toBe(1)
+    value(await open(2))
+    expect(await from()).toBe(1)
+    // a look at the older revision moves nothing
+    value(await open(1))
+    const read = value(await artifactChanges(deps, { artifactId: artifact.id, from: null, to: null, byOpening: true }))
+    expect(read).toMatchObject({ from: 1, to: 2, changes: [{ kind: 'added', quote: 'Two.' }] })
+    clock.set(new Date(clock.now().getTime() + 13 * 3_600_000))
+    value(await open(2))
+    expect(await from()).toBe(2)
   })
 
   test('the list carries revisions, open comments, the seen mark and who it is for; a collection carries them over its pages', async () => {

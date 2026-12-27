@@ -238,13 +238,16 @@ test('the size control changes the reading size in Markdown and in an HTML artif
   )
 })
 
-test('the Aa menu holds the compare choice beside the size, and the revisions stay as links', async ({ page }) => {
+test('About this page holds the compare choice, Aa the size, and the revisions stay as links', async ({ page }) => {
   const { revised } = seeded()
   await page.goto(`/artifacts/${revised}`)
   const revisions = page.getByRole('navigation', { name: 'Revisions' })
   await expect(revisions.getByRole('link')).toHaveCount(2)
   await expect(revisions.getByRole('combobox', { name: 'Compare with' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Reading options' }).click()
-  await expect(page.getByRole('combobox', { name: 'Compare with' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Reading size' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Compare with' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'About this page' }).click()
+  await expect(page.getByRole('combobox', { name: 'Compare with' })).toBeVisible()
 })
