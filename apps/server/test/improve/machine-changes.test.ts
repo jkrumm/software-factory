@@ -139,6 +139,31 @@ describe('the changes to the machine', () => {
     expect((await list('?days=60')).map((r) => r.verdict)).toEqual(['waiting', 'worked', 'waiting'])
   })
 
+  test('a change is never dated after the read: an hour back is taken, a day ahead refused with the time read', async () => {
+    const back = await call('agent', '', {
+      key: 'back',
+      what: 'turned back',
+      figure: 'swap',
+      at: new Date(T0.getTime() - 3_600_000).toISOString(),
+    })
+    expect(back.status).toBe(200)
+    const ahead = await call('agent', '', {
+      key: 'ahead',
+      what: 'turned ahead',
+      figure: 'swap',
+      at: new Date(T0.getTime() + DAY_MS).toISOString(),
+    })
+    expect(ahead.status).toBe(422)
+    expect(await ahead.json()).toMatchObject({ error: expect.stringContaining(T0.toISOString()) })
+    expect((await list()).map((change) => change.key)).toEqual(['back'])
+  })
+
+  test('the list holds no change later than the read', async () => {
+    await add('later')
+    now = new Date(T0.getTime() - DAY_MS)
+    expect(await list()).toEqual([])
+  })
+
   test('an unknown id answers 404, and the read token sees nothing', async () => {
     expect((await call('owner', '/9/judge', { verdict: 'worse' })).status).toBe(404)
     expect((await call('read', '')).status).toBe(403)

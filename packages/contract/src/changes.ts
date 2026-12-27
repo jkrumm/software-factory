@@ -16,6 +16,8 @@ export type ActKind = (typeof ACT_KINDS)[number]
 
 export const CHANGE_DAYS = 30
 export const CHANGE_DAYS_MAX = 365
+/** An act may be dated at most this far after the read; an earlier time is taken as it is. */
+export const CHANGE_AHEAD_MS = 5 * 60_000
 
 const text = (max: number) => z.string().trim().min(1).max(max).refine(isStorable, 'holds a NUL or a lone surrogate')
 
@@ -42,7 +44,7 @@ export const ChangeAddBody = z
     limit: text(100).optional(),
     /** a commit, a pull request or a setting it is found by */
     ref: text(300).optional(),
-    /** when it was done (ISO 8601); absent: now */
+    /** when it was done (ISO 8601); absent: now; never more than five minutes after the read */
     at: z.iso.datetime({ offset: true }).optional(),
     /** where the record came from */
     source: text(200).optional(),
