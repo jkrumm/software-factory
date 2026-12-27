@@ -1194,7 +1194,7 @@ async function serve(booted: Booted): Promise<void> {
   ])
 
   // The Console's listener: loopback too, published on the tailnet by the mini's dev door (dotfiles' Caddy); the perimeter is the
-  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's twenty-eight verbs (eleven answers, `matter later`, two read marks, the visit mark, pin and unpin, an account's mode set and clear, `queue next` and its undo, a places override set and cleared, the lend switch, a chat's read mark, pin and unpin, an insight called not useful) (`WRITES` in console.ts) pass,
+  // tailnet ACL, there is no per-request identity. Bar `/marks`, which the marks handler answers, only reads and the owner's write verbs (`WRITES` in console.ts) pass,
   // and it calls the API with its own token, never the owner's (`apiForward`: a write gets it only through that door). It starts whenever the Console is built. It binds before
   // the loops start, so a bad port or a taken one refuses the boot before any pass has run.
   // one handler for the marks listener and for the Console's `/marks`

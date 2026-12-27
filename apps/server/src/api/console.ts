@@ -8,7 +8,7 @@ import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 export interface ConsoleHandlerOptions {
   /** the Console build */
   dir: string
-  /** answers `/health`, `/v1/*` and the fifty-four verbs (`WRITES`) from the API; the caller decides what credentials it carries */
+  /** answers `/health`, `/v1/*` and the write verbs (`WRITES`) from the API; the caller decides what credentials it carries */
   forward: (request: Request) => Promise<Response>
   /** the marks listener's own handler, called in process: what the Agentation toolbar calls, under `/marks` */
   marks: (request: Request) => Promise<Response>
@@ -131,7 +131,7 @@ const underMarks = (path: string): boolean => path === '/marks' || path.startsWi
 const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.startsWith('/marks/r/')
 
 /**
- * The only writes the listener forwards: the policy rows that name `console` (`policy.ts`). The owner's eleven answers, the session note, the pause (with its stop key) and the Issue's note (with its wake) of an agent's page, `matter later` (a matter waits until a time or a sign, and `--now` ends it; it starts nothing), his
+ * The only writes the listener forwards: the policy rows that name `console` (`policy.ts`). The owner's answers, the session note, the pause (with its stop key) and the Issue's note (with its wake) of an agent's page, `matter later` (a matter waits until a time or a sign, and `--now` ends it; it starts nothing), his
  * read marks on an artifact and a collection, his visit mark, the pin and unpin of a collection and the set and clear of an
  * account's mode. None cancels or reopens an Issue, and only the note with `wake` starts a session again (a lead he paused or one that sleeps); promote files one only from a quarantined signal,
  * dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when
@@ -141,7 +141,7 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * MacBook itself, written as an order, whose Undo sets the mode it was. `decision change` is the one write that can
  * file an Issue after the fact (a closed Issue's work to undo): what it asks for is one of the Decision's own options, which
  * a lead wrote and he chose between, so the listener still cannot file work of its own wording. A note sent beside the
- * change is carried as a fact, as a note beside an answer reaches a lead. The six writes on a chat (end, split, join, undo,
+ * change is carried as a fact, as a note beside an answer reaches a lead. The chat menu's writes (end, split, join, undo,
  * move, pass) move his own stored words between chats or close one: a message opens a closed chat again, a join has its
  * undo, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
  * `owner`, and they start its session, from any tailnet device. A picture of a message is one write more: it
@@ -150,7 +150,7 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * `owner`, no agent starts), and of its rhythm the listener takes it away alone: setting one is refused, since each look
  * starts an agent.
  *
- * The cards of a chat add three holds, each recorded as his: `plans/pause` (Stop: the plan's queued Issues are not
+ * The cards of a chat add holds, each recorded as his: `plans/pause` (Stop: the plan's queued Issues are not
  * admitted, running leads go on), `plans/resume` (Go on: those steps, landed already, may start again) and
  * `issues/:id/pause` (Stop of one started Issue, which only a note of his ends). None files, cancels or reopens.
  */
@@ -225,7 +225,7 @@ function fileOf(dir: string, rawPath: string): string | null {
 /**
  * The Console listener's handler. No per-request identity: the perimeter is the tailnet ACL. Gates in a fixed order, for
  * every path: the toolbar's calls under `/marks` go to the marks listener (`options.marks`, writes of at most 256 KiB, one of
- * which, Send, may file one Issue per batch); else a read method (or one of the fifty-four verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB, 6 MB for a picture of a message), then either the API's slice
+ * which, Send, may file one Issue per batch); else a read method (or one of the write verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB, 6 MB for a picture of a message), then either the API's slice
  * (`/health`, `/v1/*`, the verbs) or a static file. Nothing else that writes or starts a session passes. A text answer to a GET is
  * compressed (br or gzip, whatever the client accepts), a static file once; the event stream is never touched.
  */
@@ -290,7 +290,7 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     return new Request(request.url, { method: request.method, headers, body, signal: request.signal })
   }
 
-  /** One of the fifty-four verbs, forwarded verbatim. */
+  /** One of the write verbs (`WRITES`), forwarded verbatim. */
   const write = async (request: Request): Promise<Response> => {
     const max = new URL(request.url).pathname === FILE_WRITE ? FILE_MAX_BODY : MAX_BODY
     const passed = await admitted(request, max, request.headers)
@@ -317,9 +317,14 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     if (isMarks(rawPath)) return marks(request)
     if (isWrite(request, rawPath)) return write(request)
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return errorResponse(405, 'the Console listener reads, and takes fifty-four verbs', 'method_not_allowed', {
-        allow: 'GET, HEAD',
-      })
+      return errorResponse(
+        405,
+        'the Console listener reads, and takes only the writes on its list',
+        'method_not_allowed',
+        {
+          allow: 'GET, HEAD',
+        },
+      )
     }
     if (forwarded(rawPath)) return compressResponse(request, await forward(request))
     // the rest of `/marks` is nothing, never a route of the app

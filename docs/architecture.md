@@ -523,9 +523,8 @@ the Console reads what the owner reads, plus the owner's write verbs (`matter la
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
-its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly eleven answers
-(Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
-collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
+its own token; the Console proxy never uses the orchestrator's. The Console listener forwards only the writes of
+`WRITES` (`api/console.ts`), guarded against a cross-site page (JSON only bar a
 delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session bar a chat's agent: a new chat, a message, a page's sentence (all stored as `owner`) and `thread retry`,
 whose waiting messages get new starts; Stop ends a turn and starts none. It cancels or reopens no
 Issue; promote files one only from a signal already held, dismiss files nothing. `/marks` is the exception: the
