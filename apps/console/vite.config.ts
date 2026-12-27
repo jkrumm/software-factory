@@ -45,8 +45,9 @@ export default defineConfig({
   // The server's CSP is `font-src 'self'`: a font inlined as a data: URL would be blocked.
   build: {
     assetsInlineLimit: 0,
-    // The routes stay in the entry (below), so their libraries are a chunk of their own beside it: loaded with the entry as
-    // before, and no one file passes the service worker's precache limit (2 MiB, the build fails over it).
+    // The chat routes' screens are lazy chunks (the router below). The shared libraries are chunks of their own, and no one
+    // file passes the service worker's precache limit (2 MiB, the build fails over it): scripts/chunk-budget.ts fails the check
+    // when a file has less than 400 KiB under it.
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -68,11 +69,11 @@ export default defineConfig({
     tanstackRouter({
       target: 'react',
       autoCodeSplitting: true,
-      // the artifacts route (the Markdown renderer) and Work (basalt's table, board and chain) are chunks of their own; the other routes stay in the entry
+      // the chat routes' screens are chunks of their own, loaded on the first visit. Every other route stays in the entry: lazy
+      // routes across the app made CI's timing-bound e2e tests flaky, and the entry needs only this group to keep 400 KiB of room.
       codeSplittingOptions: {
         defaultBehavior: [],
-        splitBehavior: ({ routeId }) =>
-          routeId === '/_reading/artifacts/$id' || routeId === '/work' ? [['component']] : undefined,
+        splitBehavior: ({ routeId }) => (routeId.startsWith('/chats') ? [['component']] : undefined),
       },
     }),
     react(),
