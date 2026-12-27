@@ -262,7 +262,10 @@ test('the order is turned off and on again, and a moved word is taken back', asy
   await expect(places(page)).toHaveText([/^1Building/, /^2Research/, /^3You/])
   await expect(sentence).toContainText('Building stops first, then research, you last.')
   await expect(order).not.toContainText('0.8 %')
-  await page.getByRole('button', { name: 'Undo' }).last().click()
+  // The move's toast is added after the list has the new order, and earlier toasts keep their Undo: click this one.
+  const moved = page.getByText('Building moved up.')
+  await expect(moved).toBeVisible()
+  await moved.locator('xpath=..').getByRole('button', { name: 'Undo' }).click()
   await expect(places(page)).toHaveText([/^1Research/, /^2Building/, /^3You/])
 })
 
