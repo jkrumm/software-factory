@@ -1,50 +1,40 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { type ProjectTab, prefetchProjectOverview, prefetchProjectTab } from '@/queries/projects'
+import { type ProjectTab, prefetchProjectTab } from '@/queries/projects'
 
-export type ProjectScreen = 'overview' | ProjectTab
+export type ProjectScreen = ProjectTab
 
 export const SCREEN_WORDS: Record<ProjectScreen, string> = {
-  overview: 'Overview',
   plan: 'Plan',
-  health: 'Health',
+  health: 'Checks',
   marks: 'Marks',
   setup: 'Setup',
 }
 
-/** A link to one screen of a project's page: the first screen is the project's own address, a tab is `/projects/<name>/<tab>`. Hover and focus warm its data. */
+/** A link to one tab of a repo's page (`/projects/<name>/<tab>`); hover and focus warm its data. */
 export function ScreenLink({
   name,
   screen,
   className,
   children,
   onClick,
-  exactActive,
 }: {
   name: string
   screen: ProjectScreen
   className?: string
   children: ReactNode
   onClick?: () => void
-  /** `aria-current` only on the exact address (the first screen is a prefix of every tab) */
-  exactActive?: boolean
 }) {
-  const warm = () => (screen === 'overview' ? prefetchProjectOverview(name) : prefetchProjectTab(name, screen))
+  const warm = () => prefetchProjectTab(name, screen)
   const shared = {
     params: { name },
     className,
     onClick,
     onMouseEnter: warm,
     onFocus: warm,
-    activeOptions: { exact: exactActive ?? true },
+    activeOptions: { exact: true },
   }
   switch (screen) {
-    case 'overview':
-      return (
-        <Link to="/projects/$name" {...shared}>
-          {children}
-        </Link>
-      )
     case 'plan':
       return (
         <Link to="/projects/$name/plan" {...shared}>

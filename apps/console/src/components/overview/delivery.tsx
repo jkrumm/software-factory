@@ -1,5 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import type { WayLost, WayModel, WayPart, WayRow } from '@software-factory/contract'
+import {
+  WAY_PARTS,
+  type WayLost,
+  type WayModel,
+  type WayPart,
+  type WayParts,
+  type WayRow,
+} from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { filterSlot, spec } from 'basalt-ui/controls'
@@ -48,7 +55,28 @@ const FILL: Record<WayPart | 'waits', string> = {
   waits: 'hatch-wait',
 }
 
-function Bar({ pieces }: { pieces: readonly Piece[] }) {
+/** The key of one bar: each look with its words and its time. */
+export function PartKey({ parts }: { parts: WayParts }) {
+  const sums = PART_LEGEND.map(({ part, words }) => ({
+    part,
+    words,
+    minutes: WAY_PARTS.reduce((sum, one) => (FILL[one] === FILL[part] ? sum + parts[one] : sum), 0),
+  }))
+  return (
+    <ul aria-label="Key" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+      {sums
+        .filter((sum) => sum.minutes > 0)
+        .map(({ part, words, minutes }) => (
+          <li key={part} className="flex items-center gap-1.5">
+            <span aria-hidden="true" className={cn('size-2.5 rounded-chip', FILL[part])} />
+            {words} {minuteWords(minutes)}
+          </li>
+        ))}
+    </ul>
+  )
+}
+
+export function Bar({ pieces }: { pieces: readonly Piece[] }) {
   return (
     <span aria-hidden="true" data-testid="way-bar" className="flex h-4 w-full min-w-0 gap-px">
       {pieces.map((piece) => (

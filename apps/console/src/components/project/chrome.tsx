@@ -8,6 +8,8 @@ import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { PageBar } from 'basalt-ui/page'
 import { openCount } from '@/lib/marks'
+import { productOfRepo } from '@/lib/product'
+import { useProductsLive } from '@/queries/products'
 import { projectSwitchWords } from '@/lib/project'
 import { useProjectMarks } from '@/queries/marks'
 import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
@@ -17,10 +19,10 @@ import { type ProjectScreen, SCREEN_WORDS, ScreenLink } from './tab-link'
 import { readingFilters } from '@/lib/filters'
 import { projectWorkSearch } from '@/lib/work-url'
 
-/** The screen of the project the address names: the first screen, or the tab it ends in. */
+/** The tab of the repo the address ends in. */
 function screenOf(pathname: string): ProjectScreen {
   const last = pathname.replace(/\/+$/, '').split('/').pop()
-  return PROJECT_TABS.find((tab) => tab === last) ?? 'overview'
+  return PROJECT_TABS.find((tab) => tab === last) ?? 'health'
 }
 
 /** Every project the owner may open, one click each, landing on the screen that is open now. The page's former sidebar section of projects. */
@@ -71,16 +73,16 @@ const TAB =
   'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:border-primary data-[status=active]:text-foreground'
 
 /**
- * The tabs: each is an address, so a reload or a shared link lands on it. Plan says how far the plan is, Health how many
+ * The tabs: each is an address, so a reload or a shared link lands on it. Plan says how far the plan is, Checks how many
  * findings stand, both from the list of projects the switcher reads anyway; Marks how many are open, from its own read.
  */
 function ProjectTabs({ name }: { name: string }) {
   const index = useProjectIndex()
   const row = index.data?.projects.find((project) => project.name === name)
+  // a work repo has its Checks and its Setup, and no product
   const marks = useProjectMarks(name)
   const open = marks.data ? openCount(marks.data.marks) : 0
-  const tabs: { screen: ProjectScreen; count?: string | undefined; says?: string }[] = [
-    { screen: 'overview' },
+  const all: { screen: ProjectScreen; count?: string | undefined; says?: string }[] = [
     {
       screen: 'plan',
       count: row && row.plan.total > 0 ? `${row.plan.done} of ${row.plan.total}` : undefined,
@@ -94,6 +96,7 @@ function ProjectTabs({ name }: { name: string }) {
     { screen: 'marks', count: open > 0 ? String(open) : undefined, says: 'Open marks' },
     { screen: 'setup' },
   ]
+  const tabs = row?.work ? all.filter(({ screen }) => screen === 'health' || screen === 'setup') : all
   return (
     <ScrollArea orientation="horizontal" className="min-w-0">
       <nav aria-label="Project sections" className="flex gap-1">
@@ -115,10 +118,17 @@ function ProjectTabs({ name }: { name: string }) {
 /** The project's name with its switcher, a drain in force, the tabs and the other screens filtered to it. */
 export function ProjectChrome({ page }: { page: ProjectPageModel }) {
   const switched = projectSwitchWords(page.queue)
+  const live = useProductsLive()
+  const product = live.data ? productOfRepo(live.data, page.name) : null
   return (
     // oxlint-disable-next-line basalt/page-root -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route; no basalt-ui gap
     <div className="grid gap-4 pb-6">
       <PageBar title={page.name} identity={{ tags: <ProjectSwitcher name={page.name} /> }} />
+      {product === null ? null : (
+        <Link to="/products/$name" params={{ name: product }} className={`${LINK} self-start text-sm`}>
+          {product}
+        </Link>
+      )}
       {switched ? <p className={cn('text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
       {/* wraps upwards, so on a narrow screen the tabs stay on the rule and the links stand above them */}
       <div className="flex flex-wrap-reverse items-center justify-between gap-x-4 gap-y-2 border-b">

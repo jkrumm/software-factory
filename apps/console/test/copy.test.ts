@@ -82,7 +82,7 @@ test('a definition of more than two sentences links to the guide', () => {
 test('the cards of the host, an Issue, a project and Capacity hint a word that says what to do', () => {
   const markdown = readFileSync(join(root, '../../docs/language.md'), 'utf8')
   const figures = new Set([...sectionWords(markdown, 'The host'), ...sectionWords(markdown, 'The figures on a card')])
-  const files = ['src/components/issue/overview.tsx', 'src/components/project/overview.tsx']
+  const files = ['src/components/issue/overview.tsx']
   const hints = files.flatMap((file) =>
     openingTags(readFileSync(join(root, file), 'utf8'), 'StatCard').map(({ tag }) => /\shint="([^"]+)"/.exec(tag)?.[1]),
   )

@@ -175,6 +175,12 @@ describe('the way to live', () => {
     expect(lost).toMatchObject({ rest: { lines: 0, minutes: 0 }, minutes: 68 })
   })
 
+  test('each product row carries its own largest lost line', async () => {
+    const { products } = await read()
+    const pushed = products.find((row) => row.product === 'pushed')
+    expect([pushed?.topLost?.cause, pushed?.topLost?.minutes]).toEqual(['known_red', 60])
+  })
+
   // last: it empties the seeded ships
   test('work after the change was live is not counted as worked on the way there', async () => {
     await sql`TRUNCATE factory.way_time, factory.quality_ships, factory.issue_events, factory.issues CASCADE`

@@ -40,6 +40,7 @@ import {
   JudgmentsModel,
   FrictionModel,
   PlanRoadmapModel,
+  ProductsLiveModel,
   PlanWordsModel,
   PlanGraphModel,
   RunwayModel,
@@ -293,6 +294,8 @@ export const fetchDone = ({ from, to }: { from: string; to: string }, signal?: A
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)
+/** Which change each product's users have, per repo; no work repo is on it. */
+export const fetchProductsLive = (signal?: AbortSignal) => getJson('/v1/products/live', ProductsLiveModel, signal)
 /** How long a change takes until it is live, and where the time goes. */
 export const fetchWay = (window: WayWindow, signal?: AbortSignal) =>
   getJson(`/v1/way?window=${window}`, WayModel, signal)
@@ -496,7 +499,9 @@ export const fetchScreen = (session: string, signal?: AbortSignal) =>
 export const fetchSpans = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/issues/${encodeURIComponent(id)}/spans`, IssueSpans, signal)
 export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/threads/${thread}`, ThreadView, signal)
-export const fetchThreads = (signal?: AbortSignal) => getJson('/v1/threads', ThreadsView, signal)
+/** `ended`: also the chats that ended in the last so many days; without it only those with something new. */
+export const fetchThreads = (signal?: AbortSignal, ended?: number) =>
+  getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal)
 export const fetchThreadFind = (q: string, signal?: AbortSignal) =>
   getJson(`/v1/threads/search?${new URLSearchParams({ q })}`, ThreadFindView, signal)
 export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>

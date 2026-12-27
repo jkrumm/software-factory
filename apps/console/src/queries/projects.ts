@@ -9,7 +9,6 @@ import {
 } from '@/lib/api'
 import { retryUnlessMissing, streamFed, warm } from './client.ts'
 import { prefetchProjectMarks } from './marks.ts'
-import { prefetchRunway } from './runway.ts'
 
 /** Every project with its counts and its newest hygiene pass. */
 const projectIndexQuery = liveQuery(
@@ -76,21 +75,13 @@ export function useProjectHygiene(name: string) {
   return useQuery(projectHygieneQuery(name))
 }
 
-/** The tabs of a project's page; each has its own address (`/projects/<name>/<tab>`, the first screen is the project's own address) and reads only its own data. */
+/** The tabs of a repo's page; each has its own address (`/projects/<name>/<tab>`) and reads only its own data. */
 export const PROJECT_TABS = ['plan', 'health', 'marks', 'setup'] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 
 /** Warms the page of a project, which every tab reads, on a hover or a focus of a link to it. */
 export function prefetchProject(name: string): void {
   warm(projectPageQuery(name))
-}
-
-/** Warms what the first screen of a project reads beside its page: the plan, the hygiene and the runway of its lamps. */
-export function prefetchProjectOverview(name: string): void {
-  prefetchProject(name)
-  warm(projectPlanQuery(name))
-  warm(projectHygieneQuery(name))
-  prefetchRunway()
 }
 
 /** Warms the data of one tab. */

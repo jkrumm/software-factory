@@ -4,7 +4,7 @@
 
 Hygiene is the factory's standing check on a project's health: probes read a throwaway checkout of the default branch, and
 what they find becomes a signal, then an Issue like any other. The probes are one catalogue in code. This page, the project
-page's Health tab and `factory read project-hygiene <name>` render that one list, so they cannot disagree.
+page's Checks tab and `factory read project-hygiene <name>` render that one list, so they cannot disagree.
 
 ## How a pass runs
 
@@ -52,7 +52,7 @@ procedure once. It is filed only when it clears the bar; versions still inside t
 | a runtime dependency is a minor or more behind and its latest is at least this old | 30 days |
 | this many dependencies are behind in all, dev tools and patches included | 10 |
 
-Below the bar nothing is filed: the `deps` run on the Health tab says what is behind. An advisory with no fixed version is never
+Below the bar nothing is filed: the `deps` run on the Checks tab says what is behind. An advisory with no fixed version is never
 filed; the `advisories` run lists it and the next pass reads it again. A project changes the numbers under `hygiene` (see below),
 with its reason.
 
@@ -66,7 +66,7 @@ those Issues and from the next pass's verdict, never stored.
 | red | none, or closed: healed, dropped, cancelled, or done over 29 days ago (none filed in the last day) | files a section of the pass's Issue (a new Issue when none is open) |
 | red | open | nothing: the Issue is the finding's life |
 | red | closed done, within 29 days | reopens that Issue with the evidence of its red keys; no second Issue |
-| red | closed done and already reopened twice | leaves it for the weekly round (below), and says so on the Health tab |
+| red | closed done and already reopened twice | leaves it for the weekly round (below), and says so on the Checks tab |
 | green (ran, did not raise the key), every key of the Issue | queued or settling: no lead has started | closes it as healed, with the probe's run as the reason |
 | green, every key of the Issue | queued again after a lead had it | notes it on the Issue; it stays queued |
 | green, every key of the Issue | a lead is working or waiting | tells the lead once; the lead decides |
@@ -77,10 +77,10 @@ those Issues and from the next pass's verdict, never stored.
 script runs in the pass's throwaway checkout, then the same probe runs again. What it no longer raises files nothing, and an
 Issue of that key that no lead has started is closed as healed by the table above. A fix that failed, or left something red,
 leaves the finding as it was with the script's output on it, and the Issue goes to a light lead as always. Every attempt is
-listed on the Health tab (`fixes` of `factory read project-hygiene <name>`). A fix the server's stop cut twice in the last day, with no fix of the project returned since, is not run a third time: its findings are filed as they stand, and the attempt is listed as skipped.
+listed on the Checks tab (`fixes` of `factory read project-hygiene <name>`). A fix the server's stop cut twice in the last day, with no fix of the project returned since, is not run a third time: its findings are filed as they stand, and the attempt is listed as skipped.
 
 A run that was skipped or failed says nothing about a key, so it never heals. The document judgment never heals: it reads a
-few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Health tab.
+few documents, and absence proves nothing. Every action is recorded on the pass and listed on the Checks tab.
 
 **The weekly round.** Findings that would stay red for good go into one Issue per repo, where each ends fixed until its probe is green, or listed under `hygiene.waive` with the reason. It holds kept findings (reopened twice and red again) and findings left out (cap or muted finder) by this full pass and also by a pass 14 days or older. A full pass files it under `parked:findings`: at most 15, oldest first, waived ones excluded. No round starts while the last Issue is open or was filed less than 7 days (less 6 hours) ago, or when nothing is left over.
 
@@ -128,7 +128,7 @@ Issue in the old one is left to its lead. A declared probe's name must be unique
 - a key red again after its Issue closed done reopens that Issue, as for any key.
 
 **The cap and a first batch.** The cap of a pass is unchanged: at most 3 probe findings (and 5 sections in all) per pass of the probing
-project, all owners together, ranked by key; the rest are named in the pass record and on the Health tab, never dropped. A key
+project, all owners together, ranked by key; the rest are named in the pass record and on the Checks tab, never dropped. A key
 with an open Issue is not filed again, so each weekly pass takes the next three that are not held: a first run that holds 35
 findings starts with three, and what was left out for 14 days also goes into the weekly round (above), up to 15 in one Issue. A finder that mostly ends dropped, cancelled or flat stops filing for 14 days.
 
@@ -237,7 +237,7 @@ The `project.yaml` itself, linted like `factory project check`: keys nothing rea
 
 ### deps
 
-Outdated dependencies and the advisories above, as one refresh per repo: `bun outdated` for a `package.json`, and the versions pinned in `Cargo.toml`, `pyproject.toml` or `requirements*.txt`, `Package.swift`, Dockerfile and compose images and GitHub Actions `uses:` lines. A `uses:` line pinned to a commit is read at the version its comment states (`@<commit> # v1.2.3`) and is raised by writing the new tag's commit and that comment together, which no script does; a commit without a version comment is not looked up, and the run's detail gives their number. Nothing under `docs/evidence/` is read: a frozen record of a measured run is never built or shipped. The Bun and Node pins are one more ecosystem, read wherever the repo names its runtime: `packageManager` of every `package.json`, `.bun-version`, `.nvmrc`, `.node-version`, `.tool-versions`, `mise.toml`, the `bun-version` of `oven-sh/setup-bun` and the `node-version` of `actions/setup-node` in a workflow or composite action, and the tags of the `oven/bun` and `node` images in Dockerfiles and compose files. They are judged against the npm package `bun` and nodejs.org (a Node pin against its own line while that is one of the three newest LTS lines, else the newest LTS), count as runtime dependencies under the bar below (a patch behind counts toward `behindRows`), and every pin of one runtime in the repo is one batch of the plan, so no file stays on another version. A tag that moves (`latest`, `1-alpine`, `lts/*`, `bun-version: latest`) is a row too, naming the exact version to write. One finding `deps` is filed only when the refresh clears the bar (below); it carries a section and an upgrade plan per ecosystem (versions younger than 7 days, 14 for a major, held back; patches and minors, packages that move together, and each major in batches) and the procedure a light lead follows: release notes read through `/research` for every minor, major and runtime-pin bump (one call per batch, breaking changes into the commit body with a source link), and for a deployed service the ship ends in deploy and the verify of the repo, a red verify reverting the batch. Held rows never count toward the bar and are listed with why: an installed package that peer-depends on an exact version holds its peer at it while that package has nothing newer to take (a peer installed below the pin is offered exactly it; a version `basalt-server` names in its `versions.json` goes before any peer pin), and `hygiene.holds` in `project.yaml` holds a version line with its reason. Below the bar nothing is filed and the Health tab names what is behind.
+Outdated dependencies and the advisories above, as one refresh per repo: `bun outdated` for a `package.json`, and the versions pinned in `Cargo.toml`, `pyproject.toml` or `requirements*.txt`, `Package.swift`, Dockerfile and compose images and GitHub Actions `uses:` lines. A `uses:` line pinned to a commit is read at the version its comment states (`@<commit> # v1.2.3`) and is raised by writing the new tag's commit and that comment together, which no script does; a commit without a version comment is not looked up, and the run's detail gives their number. Nothing under `docs/evidence/` is read: a frozen record of a measured run is never built or shipped. The Bun and Node pins are one more ecosystem, read wherever the repo names its runtime: `packageManager` of every `package.json`, `.bun-version`, `.nvmrc`, `.node-version`, `.tool-versions`, `mise.toml`, the `bun-version` of `oven-sh/setup-bun` and the `node-version` of `actions/setup-node` in a workflow or composite action, and the tags of the `oven/bun` and `node` images in Dockerfiles and compose files. They are judged against the npm package `bun` and nodejs.org (a Node pin against its own line while that is one of the three newest LTS lines, else the newest LTS), count as runtime dependencies under the bar below (a patch behind counts toward `behindRows`), and every pin of one runtime in the repo is one batch of the plan, so no file stays on another version. A tag that moves (`latest`, `1-alpine`, `lts/*`, `bun-version: latest`) is a row too, naming the exact version to write. One finding `deps` is filed only when the refresh clears the bar (below); it carries a section and an upgrade plan per ecosystem (versions younger than 7 days, 14 for a major, held back; patches and minors, packages that move together, and each major in batches) and the procedure a light lead follows: release notes read through `/research` for every minor, major and runtime-pin bump (one call per batch, breaking changes into the commit body with a source link), and for a deployed service the ship ends in deploy and the verify of the repo, a red verify reverting the batch. Held rows never count toward the bar and are listed with why: an installed package that peer-depends on an exact version holds its peer at it while that package has nothing newer to take (a peer installed below the pin is offered exactly it; a version `basalt-server` names in its `versions.json` goes before any peer pin), and `hygiene.holds` in `project.yaml` holds a version line with its reason. Below the bar nothing is filed and the Checks tab names what is behind.
 
 - **Default:** on when detection finds what it reads: a package file or a runtime pin of one of those kinds is tracked; every ecosystem is one finding.
 - **Runs:** in the weekly pass, and only monthly on an idle repo; runs an analyzer or asks a registry or GitHub.
@@ -359,7 +359,7 @@ One agent reads the living documents whose code moved on since they were last ed
 
 ## For a repo author
 
-- **See what runs.** `factory read project-hygiene <name>` or the project's Health tab: each probe with its last run,
+- **See what runs.** `factory read project-hygiene <name>` or the project's Checks tab: each probe with its last run,
   the findings that stand and what became of each.
 - **Keep one finding** under `hygiene.waive` as `{ key, reason }`: the pass neither files, reopens nor lists that
   exact key until the line is removed (`check` cannot be waived).

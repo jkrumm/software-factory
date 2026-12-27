@@ -89,6 +89,8 @@ const LABELS: Record<string, string> = {
   left: 'What it left',
   'project-index': 'Projects',
   'project-page': 'Project',
+  'products-live': 'What its users have',
+  'product-shipped': 'Came out',
   'project-plan': 'Project plan',
   'project-hygiene': 'Project hygiene',
   marks: 'Marks',

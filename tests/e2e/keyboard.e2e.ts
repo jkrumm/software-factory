@@ -201,7 +201,7 @@ test.describe('the palette finds', () => {
     await open(page, project)
     await expect(palette(page).getByRole('option').filter({ hasText: 'Project' }).first()).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(`/projects/${project}$`))
+    await expect(page).toHaveURL(new RegExp(`/products/${project}$`))
   })
 
   test('an Issue by #number, and Enter opens its page', async ({ page, apiUrl }) => {

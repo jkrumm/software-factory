@@ -268,7 +268,7 @@ test('the cost detail: the eight classes with the API figures, and a project ope
   }
   await expect(table(page, 'Memory by tenant').locator('tbody tr')).toHaveCount(model.host.byTenant.length)
   await table(page, 'Memory by project').getByRole('link', { name: 'argo' }).click()
-  await expect(page).toHaveURL(/\/projects\/argo$/)
+  await expect(page).toHaveURL(/\/products\/argo$/)
 })
 
 test('the scorecard, the improvements ledger and the capacity loop list what the API computed', async ({

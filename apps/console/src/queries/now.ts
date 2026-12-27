@@ -102,7 +102,7 @@ export const nowQuery = (window: NowWindow, since?: string, hours: Hours | null 
   )
 
 /** What stands in line: the stream's changes read it again, and so does the answer to "Build it next". */
-const queueQuery = liveQuery(
+export const queueQuery = liveQuery(
   queryOptions({ queryKey: ['queue'], queryFn: ({ signal }) => fetchQueue(signal) }),
   streamFed,
 )
@@ -367,13 +367,30 @@ export function useDownProducts(): ReadonlySet<string> {
   return new Set(useQuery(nowQuery('24h', since)).data?.faults?.names ?? [])
 }
 
-/** The cards of the faults that hit one project. */
-export function useProjectFaults(project: string) {
+/** The now read of the last day and who is at work: what a product's page counts from. */
+export function useProductNow() {
+  const since = useAwaySince()
+  return { now: useQuery(nowQuery('24h', since)), atWork: useQuery(atWorkQuery) }
+}
+
+/** The cards of the faults that hit one of a product's repos. */
+export function useProductFaults(repos: readonly string[]) {
   const now = useNow(CLOCK_MS)
   return readingOf(shotState(useQuery(faultsQuery)), now, (model) => ({
     at: model.at,
-    value: faultCards(model, now).filter((card) => card.projects.includes(project)),
+    value: faultCards(model, now).filter((card) => card.projects.some((project) => repos.includes(project))),
   }))
+}
+
+/** Whether a fault that still lasts hits one of a product's repos: the faults of the cards under its sentence. */
+export function useProductBroken(repos: readonly string[]): boolean {
+  const faults = useQuery(faultsQuery).data?.faults ?? []
+  return faults.some((fault) => fault.endedAt === null && fault.projects.some((project) => repos.includes(project)))
+}
+
+/** The cards of the faults that hit one project. */
+export function useProjectFaults(project: string) {
+  return useProductFaults([project])
 }
 
 /** The meters of the Overview: the same figures as the Machines room, from the same read. */
@@ -657,23 +674,21 @@ export function useLastsReading() {
 /** The server keeps an answer for two minutes, so this figure turns old later than a polled one. */
 const WAY_OLD_MS = 5 * 60_000
 
-/** Delivery's one read, once a minute; another window keeps the figures on screen until its own arrive. */
+/** Delivery's one read, once a minute. */
+export const wayQuery = (window: WayWindow) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['way', window],
+      queryFn: ({ signal }) => fetchWay(window, signal),
+      placeholderData: keepPreviousData,
+    }),
+    everyMinute,
+  )
+
+/** Delivery's figures; another window keeps those on screen until its own arrive. */
 export function useWayReading(window: WayWindow) {
   const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(
-    shotState(
-      useQuery(
-        liveQuery(
-          queryOptions({
-            queryKey: ['way', window],
-            queryFn: ({ signal }) => fetchWay(window, signal),
-            placeholderData: keepPreviousData,
-          }),
-          everyMinute,
-        ),
-      ),
-    ),
-  )
+  const { query, note } = useMain(shotState(useQuery(wayQuery(window))))
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model }), WAY_OLD_MS), note }
 }
 

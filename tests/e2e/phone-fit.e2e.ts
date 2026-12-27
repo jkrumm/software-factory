@@ -154,7 +154,7 @@ const PATHS = [
   '/chats',
   '/chats/talk',
   '/reading',
-  '/projects/argo',
+  '/products/argo',
   '/projects/argo/plan',
   '/projects/argo/health',
   '/projects/argo/setup',

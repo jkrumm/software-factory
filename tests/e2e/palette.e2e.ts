@@ -99,7 +99,7 @@ test.describe('the palette', () => {
     await open(page, project)
     const row = dialog(page).getByRole('option').filter({ hasText: 'Project' }).filter({ hasText: project })
     await row.first().click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${project}$`))
+    await expect(page).toHaveURL(new RegExp(`/products/${project}$`))
   })
 
   test('finds an artifact and opens it', async ({ page, apiUrl }) => {
