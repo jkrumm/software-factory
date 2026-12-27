@@ -82,13 +82,23 @@ function Merged({ point }: { point: Point }) {
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button type="button" variant="ghost" size="sm" data-testid="change-group" data-basalt-hit="" />}
-        aria-label={`${count} changes`}
+        // a 24 px square like a single point, so the points keep their spacing: the button's own padding would widen it
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            shape="icon"
+            aria-label={`${count} changes`}
+            data-testid="change-group"
+            data-basalt-hit=""
+          />
+        }
       >
         {/* square, so a count never reads as a number; in the tone of the change that asks for the most */}
         <span
           className={cn(
-            'flex h-6 min-w-6 items-center justify-center rounded-sm border px-1 text-xs font-semibold',
+            'flex size-6 items-center justify-center rounded-sm border text-xs font-semibold',
             VERDICT_TONE[loudest(point.changes)],
           )}
         >
