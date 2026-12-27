@@ -1034,7 +1034,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.machine-use',
           summary:
-            'how much of the test work each machine took over 24, 168 or 336 hours: runs, CPU hours and share, red runs, start overhead, offered slot use, hours away or off, CPU hours by hour or day, and why work stayed on the mini',
+            'how much of the test work each machine took over 24, 168 or 336 hours: runs, CPU hours and share, red runs, what a start costs and how much slower than the mini, offered slot use, hours away or off, CPU hours by hour or day, and why work stayed on the mini',
         },
       },
     )

@@ -601,7 +601,7 @@ export type StepDisagreement = z.infer<typeof StepDisagreement>
 /**
  * Where the time of a step run off the mini went, in milliseconds: the snapshot, the host made ready (image, bare
  * repository), the push (all three on the caller), then on the host the checkout of the slot's copy, the install and the
- * step's container (both with their container's start), and the results read back. `copy`: whether the slot's copy was
+ * step's container (both with their container's start), and the results read back and copied into the worktree. `copy`: whether the slot's copy was
  * made anew, cleared for another platform or kept.
  */
 export const StepPhases = z.object({

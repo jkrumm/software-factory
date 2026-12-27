@@ -1752,8 +1752,10 @@ export const MachineUse = z
     /** share of every machine's CPU hours, percent; null when no CPU was measured at all */
     cpuSharePct: z.number().nullable(),
     redRuns: z.number().int(),
-    /** median of a green run's duration minus the mini's median green duration of the same step; null for the mini, or with no shared step */
-    medianStartOverheadMs: z.number().int().nullable(),
+    /** what a start costs: median of a green run's duration minus its step's own time (`phases.stepMs`); null for the mini, or with no run that recorded it */
+    medianStartMs: z.number().int().nullable(),
+    /** how much slower than the mini by: median of a green run's duration minus the mini's median green duration of the same step, the start included; null for the mini, or with no shared step */
+    medianSlowerThanMiniMs: z.number().int().nullable(),
     maxStepsAtOnce: z.number().int(),
     /** hours the minute samples say it offered slots, was up and offered none (away), did not answer (off), or has no sample */
     hoursOffered: z.number(),
@@ -2269,9 +2271,12 @@ export const CapacityLoopModel = z
           serving: z.boolean().optional(),
           offered: z.number().int().optional(),
           why: z.string().optional(),
-          /** the median of a green run here less the median green run of the same step on the mini, over `overheadRuns` runs; null: no such run */
-          medianOverheadMs: z.number().nullable().default(null),
-          overheadRuns: z.number().int().default(0),
+          /** what a start costs: the median of a green run's duration less its step's own time, over `startRuns` runs; null: no such run */
+          medianStartMs: z.number().nullable().default(null),
+          startRuns: z.number().int().default(0),
+          /** how much slower than the mini by: the median of a green run here less the median green run of the same step on the mini, over `slowerRuns` runs; null: no such run */
+          medianSlowerThanMiniMs: z.number().nullable().default(null),
+          slowerRuns: z.number().int().default(0),
           /** where the runs' time went (`StepPhases`), the largest total first; empty: no run recorded its phases */
           phases: z
             .array(
@@ -2501,7 +2506,8 @@ export const ThroughputModel = z
       }),
       /**
        * all eight classes (lead, step, tenant, factory, system, owner, other, and `unseen`: the busy CPU no other holds,
-       * with no footprint), zeros when absent, largest footprint first then by name
+       * with no footprint), zeros when absent, largest footprint first then by name. `lead` also holds the short step
+       * trees that ended between two samples, so `step` is a lower bound: the step ledger is the figure for steps
        */
       byCause: z.array(
         z.strictObject({

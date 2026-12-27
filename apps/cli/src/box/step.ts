@@ -467,7 +467,14 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     // an ended run, or one a full disk or a lost return made no result: nothing of its other files is taken
     // the fault words alone are no fault of a green run; a red one for a full disk or no memory is run again elsewhere
     const hostsFault = (disk.full || disk.noMemory) && exitCode !== 0
-    if (back.hostFailed || back.refused === true || hostsFault || !input.finished()) return back
+    // the copy back is part of reading the results; `back` and `done` hold this same object
+    const copiedBack = () => {
+      phases.resultsMs = Date.now() - resultsFrom
+    }
+    if (back.hostFailed || back.refused === true || hostsFault || !input.finished()) {
+      copiedBack()
+      return back
+    }
     const done = await copyChanged({
       ...input,
       ssh,
@@ -477,6 +484,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       files: end.files,
       run: back,
     })
+    copiedBack()
     if (input.installs)
       input.err(
         `factory: the install's node_modules stay in the box on ${grant.target}; the mini's are left as they are\n`,

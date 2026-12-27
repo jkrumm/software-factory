@@ -268,7 +268,7 @@ so a format-only red never costs a slot wait: commit what it reformats. The home
 there too (token, template, InfoHint, copy and shard-weight freshness, `make docs-check`, the screen and README words, the
 guide links, the generated blocks of docs/language.md, project schema, hygiene doc, generated CLI, KPI table, tool pins, dead code,
 boundaries, retired words and public scan: a few seconds), so a red one asks for
-no slot; `check-static-steps` (format, lint, doctor, shellcheck, `bun check`) then runs at home too, outside any slot, and `make check` runs `check-static` (both) before it asks for one. `check-fast` runs them in CI too, and the slot's `check-fast-steps` repeats neither (Issues 3958, 5115). A new check of a few seconds at most
+no slot; `check-static-steps` (format, lint, doctor, shellcheck, `bun check`) then runs on a step host that takes it at once, as the step `static-steps` (`scripts/static-steps.sh`), else at home, outside any slot either way, and `make check` runs `check-static` (both) before it asks for one. `check-fast` runs them in CI too, and the slot's `check-fast-steps` repeats neither (Issues 3958, 5115). A new check of a few seconds at most
 that needs only the tree goes into `check-quick`.
 
 **Test timeout.** `bunfig.toml` preloads `tests/support/test-timeout.ts` into every `bun test` run from the repo root, the
@@ -407,8 +407,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   host with `volumes`), the step
   without, under a memory ceiling of 1.5 times the learned peak, at least 2 GiB and never below the largest peak the learned runs showed. A host has room for a step when its learned peak fits in MemAvailable less the headroom (2 GiB or 8 % of RAM) and less what the running steps will still take: each one's peak less what its step container, else its worktree's warm box, holds now (cgroup memory less the file cache, read by the probe; the whole peak when unread or granted after the reading). The peak is learned from runs that exited 0; a failed run stopped early and counts only where it reached them, or 2 GiB with no green run (`measuringPeaks`; a kill at a step host's ceiling is recorded as the ceiling). The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
   (`step_costs.phases`, `StepPhases` in the contract): snapshot, host made ready, push, checkout of the slot's copy (and
-  whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back.
-  `factory read capacity-loop` shows each host's median overhead against the same step's mini run and the parts by total.
+  whether it was new, cleared for another platform or kept), the volumes' setup (only on a host with `volumes`), install, the step's container, results read back and copied into the worktree.
+  `factory read capacity-loop` shows each host's parts by total and two figures of its green runs: what a start costs (`medianStartMs`: duration less the step's own time) and how much slower than the mini it is (`medianSlowerThanMiniMs`: duration less the mini's median of the same step, the start included). `factory read machine-use` names both alike.
   The line `the worktree reached the step host in N s` names what N was made of: the image build or host setup, and the push
   with its size. A repo's first push to a host sends its whole history (dotfiles: 55 MiB, minutes on a slow link); later
   ones send what the host lacks (median under 1 s).
