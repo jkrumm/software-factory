@@ -471,7 +471,7 @@ describe('every product (`all`)', () => {
     const uow = composeUow(db.sql)
     const chats = threads({
       uow: {
-        inTransaction: uow.inTransaction,
+        inTransaction: () => uow.inTransaction(),
         run: (work) => {
           transactions++
           return uow.run(work)
