@@ -718,6 +718,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read flow-map --window 7d --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'read settled': {
+    task: 'read',
+    line: 'what was settled without him, with proof',
+    example: 'factory read settled --days 7 --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'read yours': {
     task: 'read',
     line: 'what is his, how long it takes, what ends first',

@@ -302,6 +302,73 @@ export const YoursModel = z
   .meta({ id: 'YoursModel' })
 export type YoursModel = z.infer<typeof YoursModel>
 
+// -- settled without you -------------------------------------------------------------------------------------------------
+
+export const SETTLED_MAX_ENTRIES = 100
+export const SETTLED_DEFAULT_DAYS = 7
+export const SettledQuery = z.object({
+  days: z
+    .string()
+    .regex(/^([1-9]|[12][0-9]|30)$/, 'a whole number of days, 1 to 30')
+    .optional(),
+})
+
+/** What ended without his answer, by where it came from. */
+export const SETTLED_KINDS = ['matter', 'decision', 'gate', 'pause', 'next', 'lent', 'chat'] as const
+export type SettledKind = (typeof SETTLED_KINDS)[number]
+
+/** How one press turns it; an entry with none is null (it was turned, its time is over, or there is no way back). */
+export const SettledBack = z
+  .discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('change'),
+      /** a Decision (`decision_…`) or a gate (`gate_…`), with the answers that are not the one that holds */
+      id: z.string(),
+      options: z.array(z.string()),
+    }),
+    z.strictObject({ kind: z.literal('reopen'), errands: z.array(z.string()) }),
+    z.strictObject({ kind: z.literal('resume'), command: z.string() }),
+    z.strictObject({ kind: z.literal('undo_next'), issues: z.array(IssueRef).min(1) }),
+    /** `say` is the sentence the press sends into the chat that did it */
+    z.strictObject({ kind: z.literal('stop'), plan: z.string() }),
+    z.strictObject({ kind: z.literal('say'), thread: z.number().int() }),
+  ])
+  .meta({ id: 'SettledBack' })
+export type SettledBack = z.infer<typeof SettledBack>
+
+export const SettledEntry = z
+  .strictObject({
+    /** the record it is made from (an Errand, a Decision, a gate, a pause, an act) */
+    id: z.string(),
+    kind: z.enum(SETTLED_KINDS),
+    product: z.string().nullable(),
+    plan: z.string().nullable(),
+    issue: IssueRef.nullable(),
+    at,
+    /** what ended, made in code from the record */
+    words: z.string(),
+    /** the check's or the closer's own sentence, at most 200 characters; null when none was said */
+    proof: z.string().nullable(),
+    /** who ended it */
+    by: z.string(),
+    /** since when the thing `proof` names holds (a limit), else null */
+    since: at.nullable(),
+    back: SettledBack.nullable(),
+  })
+  .meta({ id: 'SettledEntry' })
+export type SettledEntry = z.infer<typeof SettledEntry>
+
+export const SettledModel = z
+  .strictObject({
+    asOf: at,
+    days: z.number().int(),
+    entries: z.array(SettledEntry),
+    /** older entries past the cap of ${SETTLED_MAX_ENTRIES} */
+    omitted: z.number().int().min(0),
+  })
+  .meta({ id: 'SettledModel' })
+export type SettledModel = z.infer<typeof SettledModel>
+
 // -- flow ----------------------------------------------------------------------------------------------------------------
 
 /** One entry of `schema` per open state, keyed by `OPEN_ISSUE_STATES`: a new state is a new key everywhere it is counted. */

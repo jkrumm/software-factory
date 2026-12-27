@@ -85,6 +85,9 @@ import {
   NeedsModel,
   NeedsQuery,
   YoursModel,
+  SETTLED_DEFAULT_DAYS,
+  SettledModel,
+  SettledQuery,
   ChainModel,
   ProjectDigestsModel,
   ProjectHygieneModel,
@@ -161,6 +164,7 @@ import { needsModel, needsOfProduct, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
 import type { KeptPicture } from '../read/ship-shown.ts'
 import { type BlobStore, readYours } from '../read/yours.ts'
+import { readSettled } from '../read/settled.ts'
 import { readSince, storedSince } from '../read/since.ts'
 import { readTestFailures } from '../read/test-failures.ts'
 import { stoppingSql } from '../read/bounded.ts'
@@ -418,6 +422,12 @@ export const readModelRoutes = (
     })
     return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs))
   }, polled)
+  const settledRun = sharedRun(async (key: string) => {
+    if (!deps) return null
+    const [days] = key.split('|')
+    const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+    return SettledModel.parse(await readSettled(deps.sql, { now: now(), days: Number(days), productsFile }))
+  }, polled)
   const flowRun = sharedRun(async (key: string) => {
     if (!deps) return null
     const { redact, repo } = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as { redact: boolean; repo?: string }
@@ -606,6 +616,23 @@ export const readModelRoutes = (
           operationId: 'read.yours',
           summary:
             'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number',
+        },
+      },
+    )
+    .get(
+      '/settled',
+      async ({ query, request }) => {
+        const days = query.days ?? String(SETTLED_DEFAULT_DAYS)
+        const model = await settledRun(`${days}|${pollMode(request)}`)
+        return model ? Response.json(model) : unavailable
+      },
+      {
+        query: SettledQuery,
+        response: { 200: SettledModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.settled',
+          summary:
+            'settled without him: what ended without his answer in the last days (1 to 30, default 7), newest first, at most 100 with the count left out; matters their check or lead closed, Decisions and gate defaults, pauses and plan changes a chat made on its own, cures the factory put first and lent places; each with its proof, who ended it and the one way back',
         },
       },
     )
@@ -1606,7 +1633,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.decided',
           summary:
-            'the Decided and Idea lines the leads stated on their ships (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 an answer (--offset skips the newest) with the count of the older rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided|idea|both (default both). The read token gets 404 for a work project',
+            'the Decided and Idea lines of ships: those the leads stated (issue ship --decided, --idea) in one repo over the last days (1 to 90, default 30), one entry per stored line, newest ship first, at most 200 an answer (--offset skips the newest) with the count of the older rest: the Issue and its title, the ship time, its plan row key, the text and, for a decided line, the choice and the revert clause split at the last "Revert:"; --kind decided|idea|both (default both). The read token gets 404 for a work project',
         },
       },
     )

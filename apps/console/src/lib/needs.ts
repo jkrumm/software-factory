@@ -10,7 +10,7 @@ import {
 import { plainExcerpt } from './plain.ts'
 
 /** The reads made of what waits on the owner: a write that changes it refreshes both. */
-export const OWNER_ROOTS = ['needs', 'yours']
+export const OWNER_ROOTS = ['needs', 'yours', 'settled']
 
 /** Refreshes them, with the other roots the same write changed. */
 export const refreshOwnerReads = (client: QueryClient, ...roots: string[]) =>

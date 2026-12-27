@@ -2383,6 +2383,33 @@ describe('errands', () => {
     })
   })
 
+  test('the Console brings a matter back with his words alone: a command or a check from its door is refused', async () => {
+    const TOKENS = { owner: 'owner-token-0123456789', console: 'console-token-0123456789' }
+    const app = createApp({
+      tokens: TOKENS,
+      health: {
+        read: async () => healthOf({ version: 'test', databaseFailure: null, tickAt: null, queueMovedAt: null }),
+      },
+      checkpoints: checkpointUses(deps),
+      log: () => {},
+    })
+    const call = (path: string, token: string, body: unknown) =>
+      app.handle(
+        new Request(`http://localhost${path}`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      )
+    const { errand } = await raise(await workingIssue())
+    expect((await call(`/v1/errands/${errand.id}/done`, TOKENS.owner, { note: 'did it' })).status).toBe(200)
+
+    const path = `/v1/errands/${errand.id}/return`
+    for (const extra of [{ doneWhen: 'true' }, { cmd: 'true' }, { host: 'any' }, { tried: 'x' }])
+      expect((await call(path, TOKENS.console, { say: 'It still beeps', ...extra })).status).toBe(403)
+    expect((await call(path, TOKENS.console, { say: 'It still beeps' })).status).toBe(200)
+  })
+
   test("over HTTP a lead lists Errands and closes its Issue's as not_needed; another Issue's is 403, a done is 422, and the owner is never counted", async () => {
     const TOKENS = { owner: 'owner-token-0123456789', agent: 'agent-token-0123456789' }
     const app = createApp({

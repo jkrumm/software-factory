@@ -14,6 +14,7 @@ import {
   CollectionList,
   CollectionReply,
   DecisionReply,
+  DecisionChangeReply,
   DecisionView,
   ErrandList,
   DeskPushReply,
@@ -68,6 +69,7 @@ import {
   SignalAck,
   SignalDismissed,
   SinceVisit,
+  SettledModel,
   TeamModel,
   ThroughputModel,
   IssueSpans,
@@ -206,6 +208,7 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 /** The owner's matters with their minutes, the one count and the one sentence (`GET /v1/yours`). */
 export const fetchYours = (signal?: AbortSignal) => getJson('/v1/yours', YoursModel, signal, POLL_HEADERS)
 /** The documents in one order (`GET /v1/library`); `past` lists the past ones by month, not their number alone. */
+export const fetchSettled = (signal?: AbortSignal) => getJson('/v1/settled', SettledModel, signal, POLL_HEADERS)
 export const fetchLibrary = ({ product, past }: { product: string; past: boolean }, signal?: AbortSignal) =>
   getJson(
     `/v1/library?${new URLSearchParams({ ...(product ? { product } : {}), ...(past ? { past: 'true' } : {}) })}`,
@@ -461,6 +464,12 @@ export const finishErrand = (id: string, note: string, outcome: 'done' | 'not_ne
 /** "It is done" from the matter: the server runs the check before it closes; one that disagrees keeps it open and says so. */
 export const lookAndFinishErrand = (id: string, note: string) =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/done`, { ...(note ? { note } : {}), look: true }, ErrandReply)
+/** Another option put in place of an answered Decision's. */
+export const changeDecision = (id: string, option: string) =>
+  postJson(`/v1/decisions/${encodeURIComponent(id)}/change`, { option }, DecisionChangeReply)
+/** A matter that closed itself goes back to his list, with his words. */
+export const returnErrand = (id: string, say: string) =>
+  postJson(`/v1/errands/${encodeURIComponent(id)}/return`, { say }, ErrandReply)
 export const answerGate = (id: string, answer: string, note = '') =>
   postJson(`/v1/gates/${encodeURIComponent(id)}/answer`, note ? { answer, note } : { answer }, GateAnswer)
 /** "Not now": the matter leaves the list until the time, or until the MacBook is in use. */

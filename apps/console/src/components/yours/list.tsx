@@ -11,6 +11,7 @@ import { outbox } from '@/lib/outbox'
 import { answeredInRow, endsSoon, GROUP_TITLE, intakeWords, matterLine, PHONE_GROUPS, sittingWords } from '@/lib/yours'
 import { useDecision } from '@/queries/needs'
 import { useAnswer } from './answer.ts'
+import { SettledSection } from './settled-section.tsx'
 
 const FOOT_LINK =
   'inline-flex w-fit items-center rounded-sm pointer-coarse:min-h-11 underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -55,7 +56,13 @@ export function YoursList({
   const sentence = phone ? head.here.sentence : head.sentence
   const macbook = matters.filter((matter) => matter.group === 'macbook')
 
-  if (head.count === 0 && !old) return <Sentence words={`${sentence}.`} old={false} />
+  if (head.count === 0 && !old)
+    return (
+      <div className="flex min-w-0 max-w-3xl flex-col gap-4">
+        <Sentence words={`${sentence}.`} old={false} />
+        {frame === 'page' ? <SettledSection /> : null}
+      </div>
+    )
 
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4" data-testid="yours-list">
@@ -82,6 +89,7 @@ export function YoursList({
           <Rows matters={macbook} state={state} />
         </Fold>
       ) : null}
+      {frame === 'page' ? <SettledSection /> : null}
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
         {intake > 0 ? (
           <Link to="/needs-you" className={FOOT_LINK}>

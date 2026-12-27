@@ -102,6 +102,7 @@ const BY_ROOT: Record<string, RootRule> = {
   'flow-map': debouncedRoot,
   needs: listsAffected,
   yours: listsAffected,
+  settled: listsAffected,
   'at-work': listsAffected,
   'look-at': listsAffected,
   flow: listsAffected,

@@ -1158,6 +1158,9 @@ export const checkpointRoutes = (
         const id = idOf('errand', params.id)
         if (!id) return unknownId('Errand', params.id)
         const { tried, say, issue, key: requestKey, summary, detail, cmd, host, doneWhen, need } = body
+        // the Console door takes his words alone: a command or a check is shell text the server runs, and it asks no token
+        if (callerOf(request) === 'console' && Object.keys(body).some((key) => key !== 'say'))
+          return failure(403, `Errand ${id}: from the Console a return carries --say alone`, 'forbidden')
         // a lead (the agent token) returns for the Issue it names, an asker by its request's key; a person as themself
         const agent = callerOf(request) === 'agent'
         const leadIssue = agent && issue ? issueRef(issue) : undefined

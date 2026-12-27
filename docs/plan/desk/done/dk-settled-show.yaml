@@ -7,6 +7,8 @@ needs:
 after:
   - ov-next-cure
   - tk-thread-acts
+issue: 11967
+outcome: done
 facts:
   why: |-
     Agents start, change and file without asking, and that is right. He is to trust what he no longer sees: one line with its proof, and one press to turn it, do that. Today it is nowhere to be seen. "Often they where unecessary or could have been resolved without me."
