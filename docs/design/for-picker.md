@@ -26,6 +26,6 @@ are next touched.
 Round: 1800x1200, 1280x800, 800x1280 by touch and 390, dark and light, list open.
 
 Round 1 found the list looking complete while "Several products" lay below it: the toggle now stands under the scrolling
-list, the sheet is at most 640 px wide and its names are one size larger. The row's "12 waiting" reads "12 not started", the Console's word
+list (pinned in the sheet's footer; the popover's list takes the height the window leaves), the sheet is at most 640 px wide and its names are one size larger. The row's "12 waiting" reads "12 not started", the Console's word
 for it. "For" stays above the box: the composer's footer
 takes no control of an app.

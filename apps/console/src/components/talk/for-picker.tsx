@@ -89,7 +89,13 @@ function ForList({
   onValueChange,
   sheet,
   onDone,
-}: ForPickerProps & { sheet: boolean; onDone: () => void }) {
+  frame,
+}: ForPickerProps & {
+  sheet: boolean
+  onDone: () => void
+  /** Places the list and the row that stays in view below it. */
+  frame: (list: ReactNode, severalRow: ReactNode) => ReactNode
+}) {
   const list = useId()
   const [query, setQuery] = useState('')
   // unset until he says so: the choice may still be on its way when the list opens
@@ -175,33 +181,38 @@ function ForList({
     </>
   )
   const severalRow = (
-    <div>
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a group of options in a listbox is no fieldset */}
-      <div role="group" aria-label="Several products">
-        <GroupLabel>Several products</GroupLabel>
-        <Row
-          id={rowId(toggleAt)}
-          active={at === toggleAt}
-          selected={false}
-          sheet={sheet}
-          onPick={() => pick(toggleAt)}
-          onPoint={() => setActive(toggleAt)}
-        >
-          <StackIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{several ? 'One product only' : 'Choose several'}</span>
-        </Row>
-      </div>
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it stays in view below the list, so it is its own box
+    <div id={`${list}-several`} role="listbox" aria-label="Several products" className="w-full">
+      <GroupLabel>Several products</GroupLabel>
+      <Row
+        id={rowId(toggleAt)}
+        active={at === toggleAt}
+        selected={false}
+        sheet={sheet}
+        onPick={() => pick(toggleAt)}
+        onPoint={() => setActive(toggleAt)}
+      >
+        <StackIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{several ? 'One product only' : 'Choose several'}</span>
+      </Row>
     </div>
   )
 
-  return (
+  const listbox = (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a grouped list with icons under a search field: a select holds neither
+    <div id={list} role="listbox" aria-label="Products" aria-multiselectable={several}>
+      {groupsList}
+    </div>
+  )
+
+  return frame(
     <div className="flex min-h-0 flex-col gap-1" data-testid="for-list">
       <div className={cn('pb-1', sheet && 'sticky top-0 z-1 bg-popover')}>
         <ControlHome home="picker">
           <Input
             role="combobox"
             aria-expanded="true"
-            aria-controls={list}
+            aria-controls={`${list} ${list}-several`}
             aria-activedescendant={rowId(at)}
             aria-label="Find a product"
             placeholder="Find a product"
@@ -217,18 +228,17 @@ function ForList({
           />
         </ControlHome>
       </div>
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a grouped list with icons under a search field: a select holds neither */}
-      <div id={list} role="listbox" aria-label="Products" aria-multiselectable={several}>
-        {sheet ? (
-          groupsList
-        ) : (
-          <ScrollArea fit="wrap" className="max-h-128">
-            {groupsList}
-          </ScrollArea>
-        )}
-        {severalRow}
-      </div>
-    </div>
+      {/* as tall as the window leaves room for under the button; a sheet scrolls by itself */}
+      {sheet ? (
+        listbox
+      ) : (
+        // oxlint-disable-next-line shadcn/no-arbitrary-values -- the list takes what the window leaves under the button, above the row that stays; no step fits both 800 and 1200, upstream:12070
+        <ScrollArea fit="wrap" className="max-h-[calc(100dvh-20rem)]">
+          {listbox}
+        </ScrollArea>
+      )}
+    </div>,
+    severalRow,
   )
 }
 
@@ -252,21 +262,30 @@ export function ForPicker(props: ForPickerProps) {
       <CaretDownIcon />
     </>
   )
-  const list = <ForList key={turn} {...props} sheet={sheet} onDone={() => setOpen(false)} />
+  const list = (frame: (rows: ReactNode, severalRow: ReactNode) => ReactNode) => (
+    <ForList key={turn} {...props} sheet={sheet} onDone={() => setOpen(false)} frame={frame} />
+  )
   if (sheet)
     return (
       <Sheet open={open} onOpenChange={change} present="bottom" fill>
         <SheetTrigger render={button}>{face}</SheetTrigger>
-        <SheetContent title="For whom?" className="mx-auto max-w-160">
-          {list}
-        </SheetContent>
+        {list((rows, severalRow) => (
+          <SheetContent title="For whom?" className="mx-auto max-w-160" footer={severalRow}>
+            {rows}
+          </SheetContent>
+        ))}
       </Sheet>
     )
   return (
     <Popover open={open} onOpenChange={change} present="popup">
       <PopoverTrigger render={button}>{face}</PopoverTrigger>
       <PopoverContent aria-label="For whom?" align="start" className="w-90">
-        {list}
+        {list((rows, severalRow) => (
+          <>
+            {rows}
+            <div className="border-t border-border">{severalRow}</div>
+          </>
+        ))}
       </PopoverContent>
     </Popover>
   )
