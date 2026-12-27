@@ -1300,6 +1300,12 @@ class Lander {
       if (!(await this.heldForFix())) await this.defaultBranchNotRed()
       return found
     }
+    // the fix may have joined the line during the reads above: nothing is pushed, and the branch is rebased once it has landed
+    if (await this.heldForFix()) {
+      await this.waitForFix()
+      const rebased = await this.prepare()
+      return this.beforeLock(found, rebased.base, rebased.head)
+    }
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {

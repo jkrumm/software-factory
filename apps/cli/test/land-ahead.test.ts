@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { lineOf } from '../src/merge-heads.ts'
 import {
   BIN,
   dir,
@@ -872,5 +873,36 @@ describe('the land that fixes a red default branch', () => {
     const files = await git(origin, 'log', '--reverse', '--format=', '--name-only', `${before}..master`)
     expect(files.split('\n').filter(Boolean)).toEqual(['one.txt', 'three.txt', 'two.txt'])
     expect(await second.calls()).toContain('gh pr checks')
+  })
+
+  test('a fix that joins while a land reads its review holds it before the push', async () => {
+    const { second } = await three()
+    await second.set('master-runs', MASTER_RED)
+    const fix = Bun.spawn(['sleep', HELD])
+    sleepers.push(fix)
+    const queue = join(locks, 'app.merge.queue')
+    const entry = join(queue, `000000000000001-${fix.pid}-0a`)
+    await second.set('on-covered', `mkdir -p "${queue}" && printf %s ${fix.pid} > "${entry}"\n`)
+    const b = second.start()
+    await b.says('no CI run starts until it has landed')
+    expect(await git(origin, 'for-each-ref', '--format=%(refname)', `refs/heads/${second.branch}`)).toBe('')
+    await second.set('master-runs', MASTER_GREEN)
+    await rm(entry)
+    expect((await b.done).code).toBe(0)
+  })
+
+  test('a green batch does not go past the fix', async () => {
+    const [queue, heads] = [join(locks, 'app.merge.queue'), join(locks, 'app.merge.heads')]
+    await mkdir(queue, { recursive: true })
+    const [fix, member] = ['000000000000001-1-0a', '001800000000000-2-0a']
+    for (const entry of [fix, member]) await writeFile(join(queue, entry), String(process.pid))
+    const line = lineOf({ queue, heads, entry: member })
+    line.setBatch({
+      base: 'master',
+      members: [{ entry: member, tree: 'a'.repeat(40) }],
+      suspects: [],
+      verdict: 'green',
+    })
+    expect(line.order([fix])).toEqual([fix])
   })
 })
