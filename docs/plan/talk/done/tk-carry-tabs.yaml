@@ -4,6 +4,8 @@ prio: 39
 seat: { role: lead, moveUp: true }
 needs:
   - tk-all-on
+issue: 12112
+outcome: done
 facts:
   why: |-
     Every product has chats since tk-all-on, but the list is empty: what he is in the middle of still runs in tabs. tk-all-on asked for one chat per running undertaking and its lead could not make one: `POST /v1/threads` is owner, orchestrator and Console only, and it needs a first message, which starts an agent and reads as said by a person.
