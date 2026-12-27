@@ -37,8 +37,8 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   await expect(page.getByTestId('overview-clock').getByRole('heading', { name: 'Clock' })).toBeVisible()
   await expect(hour(page)).toHaveText(/ so far: \d+ shipped, on average .* at work and .* queued$/)
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
-  // an empty slot is not drawn
-  await expect(page.locator('[data-slot-id]')).toHaveCount(2)
+  // an empty slot is not drawn: what to look at, his list and what was settled without him
+  await expect(page.locator('[data-slot-id]')).toHaveCount(3)
   // the page is named on the rooms' edge with its sentence
   const rooms = page.getByRole('navigation', { name: 'Rooms' })
   await expect(rooms.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')

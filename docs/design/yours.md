@@ -26,13 +26,30 @@ answer does not cost him the page: its scroll, selection and half-written commen
 Yours" above it. `y` closes it; Escape is one step out (the matter, then the drawer) and takes the topmost layer only. No
 key acts while he types in a field. On a phone and on `/yours` there is no drawer: the address leads to the page.
 
+## Settled without you
+
+Below the groups, on the page only: what ended without his answer (`GET /v1/settled`, seven days). Who and why: he is to
+trust what he no longer sees. A line is one sentence, its proof under it, its time and one way back at the right: Undo (a
+Decision's other options in the row), Still needed (his words, then back on his list), Copy command (a pause), Stop or
+Write back (a chat). Since yesterday, six lines; "n more" unfolds the seven days. A week with nothing is one line. Nothing
+here is new, unread or counted. A pressed line stays and reads what it did. The queue cures of one stretch of one limit are
+one line, and its Undo takes back every one still waiting. The list of defaults on Needs you leads here.
+
 ## On the Overview
+
+Under it in the right column, "Settled without you": four lines and "n more", or one line when nothing was settled.
+
+The block of Yours:
 
 The block in the right column (`components/yours/block.tsx`): the sentence, at most four rows (one that ends within a day
 first, with its time in amber), "n more" and "Do them now". A row opens the drawer; "Do them now" opens the first row's
 matter until the sitting exists (`dk-yours-sitting`). The rail's badge, the block and the page count the one read.
 
 ## Shot rounds
+
+- 2026-12-27 "Settled without you", live data, two rounds and a measured one: no P1 open on the section. The rubric still
+  reads "Stop: no" for ten captures of one state whose positional anchor moved. Carried: on the Overview a held read
+  fades the sentences to the proof's ink (P2), and a failed read names no cause (P3).
 
 - 2026-12-27 compact layout, seeded and live, three rounds: no P1 of this change open. Carried: the solid accent primary
   button, which is the app-wide theme bridge (Issue 1802).

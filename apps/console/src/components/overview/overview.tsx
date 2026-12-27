@@ -15,6 +15,7 @@ import { LookAtBlock } from '@/components/yours/look-at'
 import { Page, PageHeader } from '@/components/page'
 import { ChangePanel } from '@/components/overview/change'
 import { YoursBlock } from '@/components/yours/block'
+import { SettledBlock } from '@/components/yours/settled-block'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
@@ -27,6 +28,7 @@ import {
   useLookAtReading,
   useNowReadings,
   usePlansReading,
+  useSettledReading,
   useYoursReading,
 } from '@/queries/now'
 import type { NowWindow } from '@software-factory/contract'
@@ -49,6 +51,7 @@ export function Overview() {
   const changes = useChangesReading(CHANGES_DAYS[window])
   const yours = useYoursReading()
   const look = useLookAtReading()
+  const settled = useSettledReading()
   const plans = usePlansReading()
   const faults = useFaultReadings()
   const { label } = useConnection()
@@ -86,6 +89,7 @@ export function Overview() {
   const slots: SlotNodes = {
     look: <LookAtBlock reading={look} />,
     yours: <YoursBlock reading={yours} />,
+    settled: <SettledBlock reading={settled} />,
     ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
   }
 

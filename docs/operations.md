@@ -16,7 +16,7 @@ and an owner gate's (`/v1/gates/:id/answer`: his answer like a Decision's). Ever
 reads: `packages/contract/src/plain-words.ts` takes hashes, paths, flags, check output and the word Errand out of `/v1/yours`, the whole
 text stands closed below, and `errand raise|request` answer such an act or `--if-left` with a notice.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the forty-seven write verbs below and the toolbar's calls under `/marks`.
+- It answers 405 to anything but `GET` and `HEAD`, bar the forty-eight write verbs below and the toolbar's calls under `/marks`.
 - `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
   process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
   `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
@@ -55,6 +55,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, or relays his answer, recorded as itself)
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
   - `errands/:id/turn-back` (an Errand wait ends: not done, the lead hears the note)
+  - `errands/:id/return` (a matter that closed itself comes back to his list, "Still needed" under Settled without you)
   - `errands/:id/return` (a handed-back or answered Errand goes back to him as the same matter, with what was tried)
   - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
   - `matters/:id/later` ("not now": a matter leaves his list until a time or until the MacBook is in use, `--now` takes it back; it starts nothing, and the lead of its Issue hears it once as a note without a wake)
@@ -94,7 +95,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those forty-seven writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those forty-eight writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
 nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
 that holds the repo. The `origin` check compares with the
@@ -812,7 +813,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its forty-seven `WRITES` verbs
+  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its forty-eight `WRITES` verbs
   (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the

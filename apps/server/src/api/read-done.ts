@@ -61,7 +61,7 @@ export const doneRoutes = (deps: DoneDeps | undefined) =>
       detail: {
         operationId: 'read.done',
         summary:
-          "what was done in a fixed window, the same for every device and caller: `from` (an ISO instant, at most 31 days back; default 07:00 yesterday, host time) to `to` (default now, never later). Totals {shipped, dropped, failed}; `planned` is one line per shipped plan-row Issue (product, project, row key, title, Issue, time) grouped by product; `upkeep` is every other shipped Issue as one count with its classes. The read token gets a work repo's lines without titles. Reads and moves no visit marker",
+          "what was done in a fixed window: the same for every device and caller: `from` (an ISO instant, at most 31 days back; default 07:00 yesterday, host time) to `to` (default now, never later). Totals {shipped, dropped, failed}; `planned` is one line per shipped plan-row Issue (product, project, row key, title, Issue, time) grouped by product; `upkeep` is every other shipped Issue as one count with its classes. The read token gets a work repo's lines without titles. Reads and moves no visit marker",
       },
     },
   )

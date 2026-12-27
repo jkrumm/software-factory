@@ -36,6 +36,7 @@ import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
+import { useSettled } from './settled.ts'
 
 // The reads of the rooms, handed out as sealed readings: a component of a room gets no raw answer (`lib/sealed.ts`).
 
@@ -338,6 +339,11 @@ export function useYoursReading() {
     at: model.blindSince ?? model.asOf,
     value: yoursOf(model, now),
   }))
+}
+
+export function useSettledReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useSettled()), now, (model) => ({ at: model.asOf, value: model }))
 }
 
 /** The list as admission's newest look left it; old where that look is, not read where there was none. */

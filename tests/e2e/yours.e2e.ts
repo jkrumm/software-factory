@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { SQL } from 'bun'
 import { rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -119,9 +120,14 @@ test('a matter opens by its address, Back returns to the list, and one answered 
   page,
   apiUrl,
 }) => {
-  const { head, matters } = await yours(apiUrl)
-  await page.goto('/yours')
-  await expect(sentence(page)).toHaveText(head.sentence)
+  // other files change the shared world beside this one, and a poll may be answered from what the server kept
+  let { matters } = await yours(apiUrl)
+  await expect(async () => {
+    const read = await yours(apiUrl)
+    matters = read.matters
+    await page.goto('/yours')
+    await expect(sentence(page)).toHaveText(read.head.sentence, { timeout: 3_000 })
+  }).toPass({ timeout: 60_000 })
   const [first] = matters
   if (!first) throw new Error('nothing is his in the seeded world')
   const row = list(page).getByRole('link', { name: new RegExp(first.act.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })
@@ -654,3 +660,134 @@ for (const width of [390, 430]) {
     })
   })
 }
+
+/** The settled lines are made from the records, so a test writes its records straight into the seeded database. */
+async function inDb<T>(run: (sql: SQL) => Promise<T>): Promise<T> {
+  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+  try {
+    return await run(sql)
+  } finally {
+    await sql.end()
+  }
+}
+
+const settledRow = (page: Page, words: string) => page.getByTestId('settled-row').filter({ hasText: words })
+
+/** A matter its own check closed a minute ago. */
+async function closedByCheck(): Promise<{ id: string; words: string }> {
+  const stamp = Date.now()
+  const id = `errand_settled${stamp}`
+  const words = `The button's battery is changed ${stamp}`
+  await inDb(
+    (sql) => sql`INSERT INTO factory.errands
+      (id, key, summary, raised_at, reached_owner_at, source, need, done_at, closed_by, closed_kind, check_note)
+      VALUES (${id}, ${`key_${id}`}, ${words}, now() - interval '2 hours', now() - interval '2 hours', 'e2e', 'hands',
+        now() - interval '1 minute', 'check', 'not_needed', 'The battery reads 100 %.')`,
+  )
+  return { id, words }
+}
+
+/** A gate the factory answered by its default, on an open Issue of the seeded world. */
+async function defaultedGate(): Promise<{ words: string; issue: string }> {
+  const words = `Ship it behind a flag ${Date.now()}?`
+  const issue = await inDb(async (sql) => {
+    const [row] = await sql`SELECT id FROM factory.issues WHERE state = 'queued' ORDER BY id DESC LIMIT 1`
+    const { id } = row as { id: string }
+    await sql`INSERT INTO factory.planning_gates
+      (issue_id, kind, ref, source, created_at, default_answer, answers, outcome, passed_at, defaulted_at, answered_at, answered_by)
+      VALUES (${id}, 'owner', ${words}, 'e2e', now() - interval '1 day', 'flag it',
+        ${[
+          { answer: 'flag it', does: 'it ships dark' },
+          { answer: 'no flag', does: 'it ships' },
+        ]}, 'flag it', now(), now() - interval '1 minute', now(), 'factory')`
+    return id
+  })
+  return { words, issue }
+}
+
+/**
+ * A record written straight into the database sends no change, and the server answers a poll from what it kept for as long as
+ * a test may take: the page asks this one read without the poll header, so it is made anew.
+ */
+async function openWith(page: Page, path: string, words: string): Promise<void> {
+  await page.route('**/v1/settled', async (route) => {
+    const { 'x-factory-poll': _poll, ...headers } = route.request().headers()
+    await route.continue({ headers })
+  })
+  await page.goto(path)
+  await expect(page.getByTestId('settled-row').filter({ hasText: words })).toBeVisible()
+}
+
+const dropGate = (words: string) => inDb((sql) => sql`DELETE FROM factory.planning_gates WHERE ref = ${words}`)
+
+test('a matter that closed itself comes back with his words, and is stored once', async ({ page, apiUrl }) => {
+  const { id, words } = await closedByCheck()
+  await openWith(page, '/yours', words)
+  const row = settledRow(page, words)
+  await expect(row).toContainText('The battery reads 100 %.')
+  await row.getByRole('button', { name: 'Still needed' }).click()
+  await row.getByRole('textbox', { name: 'Your words' }).fill('It still beeps')
+  await row.getByRole('button', { name: 'Bring it back' }).click()
+  await expect(row).toContainText('Back on your list.')
+  await expect(row.getByRole('button', { name: 'Still needed' })).toHaveCount(0)
+  await expect.poll(async () => (await yours(apiUrl)).matters.filter((m) => m.act.includes(words)).length).toBe(1)
+
+  // a second page that still shows the old line: the press is refused and nothing is stored twice
+  await page.reload()
+  await expect(settledRow(page, words).getByRole('button', { name: 'Still needed' })).toHaveCount(0)
+  const returns = await inDb((sql) => sql`SELECT count(*)::int AS n FROM factory.errands WHERE returns = ${id}`)
+  expect(returns[0]).toMatchObject({ n: 1 })
+})
+
+test('a default is changed from its row', async ({ page }) => {
+  const { words } = await defaultedGate()
+  try {
+    await openWith(page, '/yours', words)
+    const row = settledRow(page, words)
+    await row.getByRole('button', { name: 'Undo' }).click()
+    await row.getByRole('button', { name: 'no flag' }).click()
+    await expect(row).toContainText('Changed to no flag. The agent takes the other way.')
+    const [gate] = await inDb(
+      (sql) => sql`SELECT outcome, answered_by FROM factory.planning_gates WHERE ref = ${words}`,
+    )
+    expect(gate).toMatchObject({ outcome: 'no flag', answered_by: 'owner' })
+    // his answer is no default any more: the line leaves once the page is read anew
+    await page.reload()
+    await expect(page.getByTestId('settled')).toBeVisible()
+    await expect(settledRow(page, words)).toHaveCount(0)
+  } finally {
+    await dropGate(words)
+  }
+})
+
+test('a press on a line whose Issue closed meanwhile is refused and said', async ({ page }) => {
+  const { words } = await defaultedGate()
+  try {
+    await openWith(page, '/yours', words)
+    const row = settledRow(page, words)
+    await row.getByRole('button', { name: 'Undo' }).click()
+    await inDb(
+      (sql) => sql`UPDATE factory.planning_gates SET issue_id =
+        (SELECT id FROM factory.issues WHERE state = 'closed' ORDER BY id LIMIT 1) WHERE ref = ${words}`,
+    )
+    await row.getByRole('button', { name: 'no flag' }).click()
+    await expect(row).toContainText(/closed/i)
+    await expect(row.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  } finally {
+    await dropGate(words)
+  }
+})
+
+test('the Overview holds the newest of what was settled', async ({ page }) => {
+  const { words } = await closedByCheck()
+  await openWith(page, '/', words)
+  await expect(page.locator('[data-slot-id="settled"]')).toContainText(words)
+})
+
+test('a week with nothing settled is one line', async ({ page }) => {
+  await page.route('**/v1/settled', async (route) =>
+    route.fulfill({ json: { asOf: new Date().toISOString(), days: 7, entries: [], omitted: 0 } }),
+  )
+  await page.goto('/yours')
+  await expect(page.getByText('Nothing was settled for you.')).toBeVisible()
+})
