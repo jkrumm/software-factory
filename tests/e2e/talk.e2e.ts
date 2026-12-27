@@ -1392,6 +1392,19 @@ test.describe('asking about what is on the screen', () => {
     await expect(page).toHaveURL(new RegExp(`/chats/${thread}\\?tab=plan`))
   })
 
+  test("a product row's button takes a mouse, above the row's bars", async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 1200 })
+    await page.goto('/')
+    const row = page
+      .getByTestId('product-row')
+      .filter({ has: page.getByRole('button', { name: /^Ask about / }) })
+      .first()
+    const name = (await row.getAttribute('data-product')) ?? ''
+    await row.hover()
+    await row.getByRole('button', { name: `Ask about ${name}`, exact: true }).click()
+    await expect(page.getByText(/^Added to /)).toBeVisible()
+  })
+
   test('a wish from the Overview takes a chip and a picture, and its draft stays after a visit elsewhere', async ({
     page,
   }) => {

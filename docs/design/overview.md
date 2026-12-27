@@ -162,4 +162,4 @@ stretch, "Back to now" and Back end it, and a room opened from here keeps it.
 ## Shot rounds
 
 - 2026-12-27 seeded: detect 10 (P0 0, P1 9); reviewer findings (P1 0)
-- 2026-12-27 seeded: detect on the seeded world P0 10, P1 11, none on a part of this change once the chip's radius was fixed; basalt-design-reviewer, three rounds, stop: yes, no P1 open (kept: a product row's button lies over the first bars while pointed at)
+- 2026-12-27 seeded: detect on the seeded world P0 10, P1 11, none on a part of this change once the chip's radius was fixed; basalt-design-reviewer, three rounds, stop: yes, no P1 open (kept: a product row's button lies over the end of a long name while pointed at)
