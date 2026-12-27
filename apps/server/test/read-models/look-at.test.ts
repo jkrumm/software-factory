@@ -219,6 +219,13 @@ describe('look at', () => {
     expect(ids(await look())).toEqual([])
   })
 
+  test('what he opened stands under seen, though it would no longer be listed as new', async () => {
+    const doc = await document({ at: ago(20), answered: { at: ago(4), comments: 1 }, opened: ago(2) })
+    await ship({ plan: 'app/bare', picture: false, at: ago(3) })
+    await looked('app/bare')
+    expect(ids(await look('?seen=true'))).toEqual(['app/bare', doc])
+  })
+
   test('a marked ship with nothing to try says what became of the marks', async () => {
     await ship({ picture: false, marks: ['applied', 'applied'] })
     expect((await look()).entries).toMatchObject([{ kind: 'answer', line: 'Both your marks are fixed' }])

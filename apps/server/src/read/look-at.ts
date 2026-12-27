@@ -54,6 +54,8 @@ const OPENABLE = /^https?:\/\/(?!(localhost|127\.|0\.0\.0\.0|\[::1\]))/i
 interface Candidate extends Omit<LookAtEntry, 'at' | 'picture'> {
   at: Date
   rank: Rank
+  /** not listed as new: what he opened of it still stands under `seen` */
+  quiet?: boolean
   /** when he last opened it; null: never */
   openedAt: Date | null
   /** the order among documents */
@@ -217,7 +219,7 @@ async function finishedPlans(
             ORDER BY e.version DESC LIMIT 1) s ON true
           WHERE i.id IN ${sql(ids)}`
   const byId = new Map(members.map((row) => MemberRow.parse(row)).map((row) => [row.id, row]))
-  const cards = over.flatMap(([ref, plan]): Candidate | never[] => {
+  const cards = over.map(([ref, plan]): Candidate => {
     const own = (sources.members.get(ref) ?? []).flatMap((id) => byId.get(id) ?? [])
     const figures = own.flatMap((row) => {
       const parsed = Measured.safeParse(json(row.measured))
@@ -229,8 +231,8 @@ async function finishedPlans(
       )
       .sort((a, b) => b.at.getTime() - a.at.getTime())
     const [project = '', folder = ''] = ref.split('/')
-    if (HOUSEKEEPING.test(folder) || (figures.length === 0 && !shot)) return []
     return {
+      quiet: HOUSEKEEPING.test(folder) || (figures.length === 0 && !shot),
       id: ref,
       kind: 'plan',
       rank: RANK.plan,
@@ -269,7 +271,8 @@ function shipCandidate(
     rank: tries ? RANK.try : answers ? RANK.answer : RANK.result,
     product,
     plan: row.plan,
-    title: plain(plan?.name ?? (answers ? row.title : product), 120),
+    // of no plan, the sentence is the only name the thing has: a product's name says nothing to try
+    title: plain(plan?.name ?? row.title, 160),
     // the ship's title is the one sentence the record has of what he can now do
     line: answers ? marksLine(row.marks, row.applied) : plain(row.title, 160),
     at: row.at,
@@ -308,11 +311,10 @@ function documentCandidate(
   const revision = row.revision ?? 1
   if (row.answered > 0 && revision > 1 && row.answered_at !== null) {
     const at = new Date(Math.max(row.answered_at.getTime(), row.revised_at?.getTime() ?? 0))
-    if (at >= from) {
-      // an old answer is no news, and the document it answered is not a new one either
-      if (to.getTime() - row.answered_at.getTime() > LOOK_AT_ANSWER_DAYS * DAY_MS) return null
-      return { ...base, kind: 'answer', rank: RANK.answer, line: versionLine(revision, row.answered), at, order: 0 }
-    }
+    // an old answer is no news, and the document it answered is not a new one either
+    const quiet = to.getTime() - row.answered_at.getTime() > LOOK_AT_ANSWER_DAYS * DAY_MS
+    if (at >= from)
+      return { ...base, kind: 'answer', rank: RANK.answer, line: versionLine(revision, row.answered), at, order: 0, quiet }
   }
   if (row.plan === null || row.created_at < from) return null
   if (row.issue_id !== null && !row.collected && measured.has(row.issue_id) && !row.asked && !row.owner_commented)
@@ -364,13 +366,13 @@ function fresh(candidates: readonly Candidate[], to: Date): Candidate[] {
   }
   return [...groups.values()].flatMap((group) => {
     const seenTo = Math.max(0, ...group.filter((one) => isOpened(one, to)).map((one) => one.at.getTime()))
-    const [best] = group.filter((one) => !isOpened(one, to) && one.at.getTime() > seenTo).sort(byRank)
+    const [best] = group.filter((one) => !one.quiet && !isOpened(one, to) && one.at.getTime() > seenTo).sort(byRank)
     return best ? [best] : []
   })
 }
 
 async function entryOf(one: Candidate, options: LookAtOptions): Promise<LookAtEntry> {
-  const { at, openedAt: _openedAt, order: _order, rank: _rank, work, shot, ...entry } = one
+  const { at, openedAt: _openedAt, order: _order, rank: _rank, quiet: _quiet, work, shot, ...entry } = one
   if (work && options.redact) {
     // a plan's ref and address carry the work project's name and the plan's
     const named = entry.kind === 'plan' ? { id: 'work-plan', address: '/' } : {}

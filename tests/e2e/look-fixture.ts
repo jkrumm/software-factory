@@ -53,8 +53,7 @@ export const shotLookEntries = (): LookAtEntry[] => [
   entry({
     id: 'issue_9002',
     kind: 'result',
-    title: 'argo',
-    line: 'The export page shows what failed, why it failed and offers to try it again',
+    title: 'The export page shows what failed, why it failed and offers to try it again',
     picture: '/v1/issues/9002/picture',
     look: 'https://example.com/export',
   }),
@@ -66,7 +65,9 @@ export const shotLookEntries = (): LookAtEntry[] => [
     picture: '/v1/issues/9004/picture',
     look: 'https://example.com/draw',
   }),
-  ...lookEntries().slice(1),
+  ...lookEntries().slice(1, 2),
+  entry({ id: 'issue_9003', kind: 'answer', title: 'Planning Poker', line: 'Your mark is fixed' }),
+  ...lookEntries().slice(2),
   entry({
     id: 'artifact_2',
     kind: 'document',
@@ -75,7 +76,6 @@ export const shotLookEntries = (): LookAtEntry[] => [
     address: '/artifacts/artifact_2',
     minutes: 7,
   }),
-  entry({ id: 'issue_9003', kind: 'answer', title: 'Planning Poker', line: 'Your mark is fixed' }),
 ]
 
 export const shotLookedEntries = (): LookAtEntry[] => [

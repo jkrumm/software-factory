@@ -43,6 +43,7 @@ function Look() {
             empty={
               <EmptyState
                 tier="section"
+                bare
                 cause="Nothing new to look at. New results and documents come here by themselves."
               />
             }
