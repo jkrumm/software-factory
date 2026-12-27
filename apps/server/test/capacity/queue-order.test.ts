@@ -123,6 +123,38 @@ describe('queue next', () => {
     expect(rows).toEqual([{ kind: 'order', verdict: 'taken back', ended: true }])
   })
 
+  test('ending a source keeps the standing order whose words start as named', async () => {
+    const note = (what: string) => ({
+      key: what,
+      at: world.clock.now(),
+      what,
+      project: null,
+      issue: null,
+      ref: null,
+      by: 'owner',
+      figure: '',
+      limit: null,
+      before: null,
+      source: 'mode',
+      kind: 'order' as const,
+    })
+    const standing = async (keep: string | undefined) => {
+      await world.deps.uow.run(async ({ changes }) => {
+        await changes.endSource('mode', world.clock.now(), keep)
+        return { ok: true, value: null }
+      })
+      const rows: { what: string }[] = await world.db
+        .sql`SELECT what FROM factory.machine_changes WHERE ended_at IS NULL`
+      return rows.map((row) => row.what)
+    }
+    await world.deps.uow.run(async ({ changes }) => {
+      await changes.insert(note('mode: off (was on)'))
+      return { ok: true, value: null }
+    })
+    expect(await standing('mode: off')).toEqual(['mode: off (was on)'])
+    expect(await standing('mode: on')).toEqual([])
+  })
+
   test('the eleventh entry is taken with a notice that names the oldest, and a pause ends the entries', async () => {
     const issues: IssueId[] = []
     for (let i = 0; i < 11; i++) issues.push((await sized('small')) as IssueId)

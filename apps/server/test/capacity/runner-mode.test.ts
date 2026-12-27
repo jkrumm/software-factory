@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import type { RunProcess } from '../../src/adapters/intake/process.ts'
 import { sshProbe } from '../../src/adapters/remote/probe.ts'
-import { offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from '../../src/adapters/remote/runner-mode.ts'
+import {
+  offerOf,
+  parseRunnerStatus,
+  runnerScript,
+  sshMacbookControl,
+  STATUS_COMMAND,
+} from '../../src/adapters/remote/runner-mode.ts'
+import { macbookRoutes } from '../../src/api/macbook.ts'
+import { macbookMode } from '../../src/app/macbook-mode.ts'
+import type { NewChange } from '../../src/domains/improve/changes.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { trimScript } from '../../src/adapters/remote/trim.ts'
 import { decideRemote, type RemoteReading } from '../../src/domains/capacity/remote.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
@@ -327,5 +337,122 @@ describe('the scripts', () => {
   test("the retention can leave the home's exp directories alone", () => {
     expect(trimScript({ stepLabel: 'factory.step', scratch: false })).not.toContain('exp[0-9]*')
     expect(trimScript({ stepLabel: 'factory.step' })).toContain('exp[0-9]*')
+  })
+})
+
+describe('the runner mode the Machines room reads and switches', () => {
+  function mac(start: { mode: string; state?: string; reasons?: string[]; vm?: Record<string, unknown> }) {
+    const current = { ...start }
+    const commands: string[] = []
+    const written: NewChange[] = []
+    const ended: string[] = []
+    const kept: (string | undefined)[] = []
+    let answers: 'yes' | 'away' | 'hangs' = 'yes'
+    const run: RunProcess = async (command) => {
+      const script = String(command.at(-1))
+      commands.push(script)
+      if (answers === 'hangs') return { exit: null, stdout: '' }
+      if (answers === 'away') return { exit: 255, stdout: 'ssh: connect to host laptop: Operation timed out' }
+      const asked = /runner-mode (on|auto|off)'$/.exec(script)?.[1]
+      if (asked) {
+        current.mode = asked
+        current.state = asked === 'off' ? 'off' : 'serving'
+        return { exit: 0, stdout: `runner-mode: ${asked}` }
+      }
+      return { exit: 0, stdout: JSON.stringify(status(current)) }
+    }
+    const modes = macbookMode({
+      control: sshMacbookControl({ target: 'laptop', run }),
+      host: 'macbook',
+      uow: {
+        inTransaction: () => false,
+        run: async (work) =>
+          await work({
+            changes: {
+              insert: async (change: NewChange) => {
+                written.push(change)
+                return null
+              },
+              endSource: async (source: string, _at: Date, keep?: string) => {
+                ended.push(source)
+                kept.push(keep)
+              },
+            } as never,
+          }),
+      },
+      // the read of the last answer is the database's: here it was never heard
+      sql: { begin: async () => [{ at: null }] } as never,
+      clock: { now: () => AT },
+    })
+    return {
+      modes,
+      commands,
+      written,
+      ended,
+      kept,
+      goes: (next: typeof answers) => {
+        answers = next
+      },
+    }
+  }
+
+  test('each mode is switched, read back and written as an order that ends the one before', async () => {
+    const h = mac({ mode: 'auto' })
+    for (const mode of ['on', 'off', 'auto'] as const) {
+      const done = await h.modes.set(mode, 'owner')
+      expect(done).toMatchObject(ok({ reachable: true, mode, changed: true }))
+    }
+    expect(h.commands).toContain(`sh -c '~/.local/bin/runner-mode off'`)
+    expect(h.written.map((c) => [c.what, c.kind, c.source, c.before?.text])).toEqual([
+      ['MacBook runner mode: on (was auto)', 'order', 'macbook mode', 'auto'],
+      ['MacBook runner mode: off (was on)', 'order', 'macbook mode', 'on'],
+      ['MacBook runner mode: auto (was off)', 'order', 'macbook mode', 'off'],
+    ])
+    expect(h.ended).toEqual(['macbook mode', 'macbook mode', 'macbook mode'])
+  })
+
+  test('the mode it has already is switched to nothing and ends only an order for another mode', async () => {
+    const h = mac({ mode: 'auto' })
+    expect(await h.modes.set('auto', 'owner')).toMatchObject(ok({ mode: 'auto', changed: false }))
+    expect(h.written).toEqual([])
+    expect(h.kept).toEqual(['MacBook runner mode: auto'])
+    expect(h.commands.some((c) => c.includes('runner-mode auto'))).toBe(false)
+  })
+
+  test('a serving status with its VM down reads as taking no work, as placement has it', async () => {
+    const h = mac({ mode: 'auto', vm: { running: false, cpus: 8, memoryGiB: 16, docker: DOCKER } })
+    expect(await h.modes.status()).toMatchObject({ state: 'blocked', offered: 0, reasons: ['vm-down'] })
+  })
+
+  test('the read says why automatic takes no work, without marking a factory probe', async () => {
+    const h = mac({ mode: 'auto', state: 'off', reasons: ['away'] })
+    expect(await h.modes.status()).toMatchObject({ reachable: true, mode: 'auto', state: 'off', reasons: ['away'] })
+    expect(h.commands).toEqual([`sh -c '~/.local/bin/runner-mode status --json'`])
+  })
+
+  for (const [name, answers] of [
+    ['a MacBook away', 'away'],
+    ['a command that hangs', 'hangs'],
+  ] as const)
+    test(`${name} reads as not reachable and switches nothing`, async () => {
+      const h = mac({ mode: 'auto' })
+      h.goes(answers)
+      expect(await h.modes.status()).toMatchObject({ reachable: false, mode: null, since: null })
+      expect(await h.modes.set('off', 'owner')).toMatchObject({ ok: false, error: { kind: 'gone' } })
+      expect(h.written).toEqual([])
+    })
+
+  test('a word that is no mode is refused before the MacBook is asked', async () => {
+    const h = mac({ mode: 'auto' })
+    const answer = await macbookRoutes(h.modes).handle(
+      new Request('http://localhost/v1/machines/macbook/mode', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'forever' }),
+      }),
+    )
+    expect(answer.status).toBeGreaterThanOrEqual(400)
+    expect(answer.status).toBeLessThan(500)
+    expect(h.commands).toEqual([])
   })
 })

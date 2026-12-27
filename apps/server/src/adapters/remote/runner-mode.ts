@@ -3,7 +3,10 @@
  * "Status contract") says whether it serves and how many steps it takes at once; the steps run in its colima `steps` VM. The
  * probe reads that word first, and the VM's own figures only while the host serves.
  */
-import { BOX_DIR_LABEL, BOX_LABEL } from '@software-factory/contract'
+import { BOX_DIR_LABEL, BOX_LABEL, MACBOOK_MODES, type MacbookMode } from '@software-factory/contract'
+import { helperEnv, type RunProcess } from '../intake/process.ts'
+import { viaSh } from './trim.ts'
+import type { MacbookControl } from '../../domains/capacity/ports.ts'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 
 /** The two readings of the kernel's CPU counters a second apart that a probe's `cpuBusyPct` is made of. */
@@ -27,8 +30,16 @@ export const CGROUP_COMMAND = `for d in /sys/fs/cgroup/factory-steps.slice/* /sy
 /** What the MacBook runs for the factory's probe: `--probe` records `factoryLastSeen`. */
 export const STATUS_COMMAND = '~/.local/bin/runner-mode status --json --probe'
 
+/** The same status for a reader of the screen: it leaves `factoryLastSeen`, the probe's own mark, as it is. */
+const READ_COMMAND = '~/.local/bin/runner-mode status --json'
+
+/** `runner-mode on|auto|off`; `off` ends at the next 06:00 by the CLI's own rule. */
+const modeCommand = (mode: MacbookMode): string => `~/.local/bin/runner-mode ${mode}`
+
 /** The status as the probe uses it: the contract's keys it reads; a key added later is ignored. */
 export interface RunnerStatus {
+  /** null: the status names none the factory knows */
+  mode: MacbookMode | null
   state: 'serving' | 'blocked' | 'off'
   reasons: readonly string[]
   vm: { running: boolean; cpus: number; memoryGiB: number; docker: string | null }
@@ -59,6 +70,7 @@ export function parseRunnerStatus(stdout: string): RunnerStatus | null {
   if (typeof cpus !== 'number' || typeof memoryGiB !== 'number' || typeof offered !== 'number') return null
   if (!(cpus > 0) || !(memoryGiB > 0) || !Number.isInteger(offered) || offered < 0) return null
   return {
+    mode: MACBOOK_MODES.find((m) => m === json.mode) ?? null,
     state,
     reasons: Array.isArray(reasons) ? reasons.filter((r): r is string => typeof r === 'string') : [],
     vm: {
@@ -114,4 +126,35 @@ export function runnerScript(input: { docker: string; root: string; stepLabel: s
     `docker ps --filter label=${input.stepLabel} --format 'step {{.Label "${input.stepLabel}"}} {{.Label "${input.startedLabel}"}}' || exit 1`,
     ...holdsLines(input.stepLabel),
   ].join('\n')
+}
+
+const CONTROL_TIMEOUT_MS = 10_000
+
+/** The mode of the MacBook over the probe's ssh: a command that hangs is stopped and reads as no answer. */
+export function sshMacbookControl(input: { target: string; run: RunProcess }): MacbookControl {
+  const ssh = (command: string) =>
+    input.run(
+      ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target, viaSh(command)],
+      CONTROL_TIMEOUT_MS,
+      helperEnv(),
+      { expectedFailure: true },
+    )
+  return {
+    async read() {
+      const said = await ssh(READ_COMMAND)
+      const status = said.exit === 0 ? parseRunnerStatus(said.stdout) : null
+      if (status === null) return null
+      // the screen shows what placement would take: a serving status with its VM down offers nothing
+      const offer = offerOf(status)
+      return {
+        mode: status.mode,
+        state: status.state === 'serving' && !offer.serving ? 'blocked' : status.state,
+        offered: offer.offered,
+        reasons: offer.reasons ?? [],
+      }
+    },
+    async set(mode) {
+      return (await ssh(modeCommand(mode))).exit === 0
+    },
+  }
 }

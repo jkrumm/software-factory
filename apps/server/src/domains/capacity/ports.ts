@@ -8,6 +8,7 @@ import type {
   ShortOrderBody,
   ShortOrderView,
   StepPhases,
+  MacbookMode,
 } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Result } from '../../kernel/result.ts'
@@ -413,6 +414,23 @@ export interface RemoteProbeAnswer {
  * probe in the background when that one is old, so the placement never waits on the host; `live` names the slot ids that
  * hold a slot on it, and a step container of any other id is removed.
  */
+/** What `runner-mode status` says of the MacBook: its mode, whether it serves, and why not. */
+export interface MacbookStatus {
+  /** null: a mode the factory does not know */
+  mode: MacbookMode | null
+  state: 'serving' | 'blocked' | 'off'
+  offered: number
+  reasons: readonly string[]
+}
+
+/** The MacBook's runner mode over ssh, with a process timeout on each call. */
+export interface MacbookControl {
+  /** null: it did not answer */
+  read(): Promise<MacbookStatus | null>
+  /** false: the command did not succeed */
+  set(mode: MacbookMode): Promise<boolean>
+}
+
 export interface RemoteHostProbe {
   /** `live` null: the slots were not read yet in this process, so no container is removed */
   latest(live: ReadonlySet<string> | null): RemoteProbeAnswer | null

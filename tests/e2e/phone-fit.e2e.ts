@@ -134,6 +134,7 @@ const PATHS = [
   '/subscriptions',
   '/machines',
   '/bottleneck',
+  '/machines/mini',
   '/shipped',
   '/queue',
   '/flow',
@@ -255,6 +256,7 @@ const places = () => {
     '/subscriptions',
     '/flow',
     '/machines',
+    '/machines/mini',
   ]
 }
 

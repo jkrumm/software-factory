@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { Bars, ChartCard } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
 import { Heading, usePhone } from 'basalt-ui/page'
@@ -7,6 +8,7 @@ import { Status } from 'basalt-ui/ui/status'
 import type { ReactNode } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { Part } from '@/components/overview/part'
+import { placeAddress } from '@/lib/place-page'
 import { METER_END, type PlaceBlock, type PlacesView, type RunLine } from '@/lib/places'
 import { hhmm, type Reading } from '@/lib/sealed'
 
@@ -83,26 +85,24 @@ function Block({
   return (
     <div data-testid={`place-${block.key}`} className="flex min-w-0 flex-col gap-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <Heading level={small ? 3 : 2}>{block.name}</Heading>
-        <Status tone={block.state === 'full' ? 'warn' : block.state === 'room' ? 'good' : 'neutral'}>
-          {block.stateWords}
-        </Status>
+        <Heading level={small ? 3 : 2}>
+          <Link
+            to="/machines/$place"
+            params={{ place: placeAddress(block) }}
+            search={at === '' ? {} : { at }}
+            className="rounded-sm focus-ring hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"
+          >
+            {block.name}
+          </Link>
+        </Heading>
+        <PlaceStatus block={block} />
       </div>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
           <span className={cn('font-semibold', small ? 'text-lg' : 'text-display')}>{load.words}</span>
           <span className="text-sm text-muted-foreground">{block.usage}</span>
         </p>
-        {load.share === null ? null : (
-          <Meter
-            bare
-            sentence={`${block.name}: ${load.words} of its limit`}
-            value={Math.min(load.share, METER_END)}
-            max={METER_END}
-            target={1}
-            tone={load.full ? 'warn' : 'neutral'}
-          />
-        )}
+        <LoadMeter block={block} />
         {note === '' ? null : <p className="text-sm break-words text-muted-foreground">{note}</p>}
       </div>
       {phone ? (
@@ -119,29 +119,56 @@ function Block({
   )
 }
 
+export function PlaceStatus({ block }: { block: PlaceBlock }) {
+  const tone = block.state === 'full' ? 'warn' : block.state === 'room' ? 'good' : 'neutral'
+  return <Status tone={tone}>{block.stateWords}</Status>
+}
+
+/** The load now against its limit, the tick on the track; nothing without a figure. */
+export function LoadMeter({ block }: { block: PlaceBlock }) {
+  const { load } = block
+  return load.share === null ? null : (
+    <Meter
+      bare
+      sentence={`${block.name}: ${load.words} of its limit`}
+      value={Math.min(load.share, METER_END)}
+      max={METER_END}
+      target={1}
+      tone={load.full ? 'warn' : 'neutral'}
+    />
+  )
+}
+
 /** The last 24 hours against the limit, on the one clock of all places; a click keeps the hour. */
-function Hours({
+export function Hours({
   block,
   at,
   onAt,
   small,
+  tall = false,
 }: {
   block: PlaceBlock
   at: string
   onAt: (at: string) => void
   small: boolean
+  tall?: boolean
 }) {
   const kept = block.points.find((point) => point.key === at) ?? null
   return (
     <ChartCard
-      title="Last 24 hours"
+      title={tall ? 'Load against its limit, last 24 hours' : 'Last 24 hours'}
       headingLevel={small ? 4 : 3}
       flat
-      height="short"
-      figure={{
-        value: kept === null ? block.atLimit : kept.pct === null ? '–' : `${kept.pct} %`,
-        period: kept === null ? block.atLimitWords : `at ${hhmm(kept.at)}`,
-      }}
+      height={tall ? 'tall' : 'short'}
+      // a place's own page says the hours at the limit in its head, so its chart names only a clicked hour
+      {...(tall && kept === null
+        ? {}
+        : {
+            figure: {
+              value: kept === null ? block.atLimit : kept.pct === null ? '–' : `${kept.pct} %`,
+              period: kept === null ? block.atLimitWords : `at ${hhmm(kept.at)}`,
+            },
+          })}
       chart={(box) => (
         <Bars
           label={`${block.name}: share of its limit, by the hour`}

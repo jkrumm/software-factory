@@ -40,6 +40,8 @@ import { type ProductsDeps, productsRoutes } from './read-products.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
 import { changeRoutes } from './changes.ts'
+import { macbookRoutes } from './macbook.ts'
+import type { MacbookModes } from '../app/macbook-mode.ts'
 import { queueNextRoutes } from './queue-next.ts'
 import type { QueuePlacesApi } from './queue-places.ts'
 import type { MachineChanges } from '../app/machine-changes.ts'
@@ -117,6 +119,8 @@ export interface ApiDeps {
   insights?: InsightVerbs
   queueNext?: QueueNext
   queuePlaces?: QueuePlacesApi
+  /** absent: no step host is a MacBook */
+  macbook?: MacbookModes | undefined
   limits?: LimitHours
   /** aborted when the server stops: the change streams end at once */
   draining?: AbortSignal
@@ -304,7 +308,7 @@ export function createApp(deps: ApiDeps) {
     .use(markCropRoutes(deps.marks))
     .use(threadRoutes(deps.threads, deps.readModels))
     .use(changeRoutes(deps.changes))
-    .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
+    .use(new Elysia().use(queueNextRoutes(deps.queueNext, deps.queuePlaces)).use(macbookRoutes(deps.macbook)))
     .use(limitRoutes(deps.limits, deps.insights))
     .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views, undefined, deps.artifactPlans))
   for (const route of app.routes) {

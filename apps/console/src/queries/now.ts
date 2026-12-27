@@ -1,4 +1,10 @@
-import { type FlowListKey, NOW_WEEK_AWAY_MS, type NowWindow, type WayWindow } from '@software-factory/contract'
+import {
+  type FlowListKey,
+  type MacbookMode,
+  NOW_WEEK_AWAY_MS,
+  type NowWindow,
+  type WayWindow,
+} from '@software-factory/contract'
 import {
   keepPreviousData,
   queryOptions,
@@ -22,7 +28,10 @@ import {
   fetchLimit,
   fetchLimits,
   fetchNow,
+  fetchHost,
+  fetchMacbookMode,
   fetchPlaces,
+  setMacbookMode,
   fetchQueue,
   fetchStanding,
   fetchWay,
@@ -62,6 +71,7 @@ import { faultCards, wrongLines } from '@/lib/faults'
 import { flowListView, flowPicture } from '@/lib/flow-room'
 import { cardSignal, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { overviewLoads, placesView } from '@/lib/places'
+import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib/place-page'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { lastsWords, reasonOptions } from '@/lib/queue'
@@ -379,6 +389,76 @@ export function useLoadReadings() {
 export function useWhereReading() {
   const now = useNow(CLOCK_MS)
   return readingOf(shotState(useQuery(placesQuery)), now, (model) => ({ at: model.at, value: model.head.title }))
+}
+
+// the host's history and the MacBook (an ssh call) change slowly and cost more to read
+const everyHalfMinute = { class: 'ticker', every: 30_000 } satisfies Freshness
+
+const hostQuery = liveQuery(
+  queryOptions({ queryKey: ['host'], queryFn: ({ signal }) => fetchHost(signal) }),
+  everyHalfMinute,
+)
+const macbookQuery = liveQuery(
+  queryOptions({ queryKey: ['macbook-mode'], queryFn: ({ signal }) => fetchMacbookMode(signal) }),
+  everyHalfMinute,
+)
+
+/** One place's page: its card out of the places; null in the value: no place of this address. */
+export function usePlaceReading(address: string) {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useQuery(placesQuery)))
+  return {
+    reading: readingOf(query, now, (model) => ({ at: model.at, value: { view: placeView(model, address, now) } })),
+    note,
+  }
+}
+
+export function useMiniChecksReading() {
+  const now = useNow(CLOCK_MS)
+  const { query } = useMain(shotState(useMachineUse(24)))
+  return readingOf(query, now, (model) => ({ at: model.at, value: miniChecks(model) }))
+}
+
+export function useGithubReadsReading() {
+  const now = useNow(CLOCK_MS)
+  const { query } = useMain(shotState(useQuery(hostQuery)))
+  return readingOf(query, now, (model) => ({ at: model.at, value: { reads: readsView(model, now) } }))
+}
+
+export function useMacbookReading() {
+  const now = useNow(CLOCK_MS)
+  const { query } = useMain(shotState(useQuery(macbookQuery)))
+  return readingOf(query, now, (model) => ({ at: model.at, value: macbookView(model, now) }))
+}
+
+/** The switch: every change answers with a toast that sets the mode it was. */
+export function useMacbookSwitch() {
+  const client = useQueryClient()
+  const store = useMutation({
+    mutationFn: (mode: MacbookMode) => setMacbookMode(mode),
+    onSuccess: (model) => {
+      client.setQueryData(['macbook-mode'], model)
+      return Promise.all([
+        client.invalidateQueries({ queryKey: ['places'] }),
+        client.invalidateQueries({ queryKey: ['changes'] }),
+      ])
+    },
+    onError: (error) => notify('error', { title: 'The MacBook was not switched', message: error.message }),
+  })
+  return {
+    busy: store.isPending,
+    change: (mode: MacbookMode, was: MacbookMode | null) =>
+      store.mutate(mode, {
+        onSuccess: (model) => {
+          if (!model.changed) return
+          notify('success', {
+            message: `MacBook: ${MODE_WORDS[mode]}`,
+            key: 'macbook-mode',
+            ...(was === null ? {} : { undo: { revert: () => store.mutate(was) } }),
+          })
+        },
+      }),
+  }
 }
 
 export function usePlacesReading() {

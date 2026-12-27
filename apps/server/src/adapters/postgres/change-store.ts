@@ -68,5 +68,11 @@ export function postgresChangeStore(tx: SQL): ChangeStore {
           judged_at = CASE WHEN ${verdict}::text IS NULL THEN judged_at ELSE ${at}::timestamptz END
         WHERE key = ${key}`
     },
+    async endSource(source, at, keep) {
+      await tx`
+        UPDATE factory.machine_changes SET ended_at = ${at}
+        WHERE source = ${source} AND ended_at IS NULL
+          AND (${keep ?? null}::text IS NULL OR NOT starts_with(what, ${keep ?? null}::text))`
+    },
   }
 }

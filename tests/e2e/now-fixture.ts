@@ -344,7 +344,16 @@ function weekParts(at: number, window: NowWindow, awayDays: number | undefined, 
 
 /** What GitHub answered this hour: the one window `/v1/host` needs for the Overview's meter. */
 export const githubFixture = (now = suiteNow()): HostHistoryModel['github'] => [
-  { resetAt: iso(now + 22 * 60_000), used: 1840, limit: 5000, calls: [] },
+  {
+    resetAt: iso(now + 22 * 60_000),
+    used: 1840,
+    limit: 5000,
+    calls: [
+      { caller: 'merge wait', counted: 760, free: 1900, refused: 0 },
+      { caller: 'ci ledger', counted: 420, free: 300, refused: 0 },
+      { caller: 'review check', counted: 90, free: 12, refused: 2 },
+    ],
+  },
 ]
 
 type Fault = FaultsModel['faults'][number]

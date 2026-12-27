@@ -1817,7 +1817,15 @@ export const MachineUseModel = z
         runs: z.number().int(),
         unmeasuredRuns: z.number().int(),
         cpuHours: z.number(),
-        topSteps: z.array(z.strictObject({ name: z.string(), runs: z.number().int(), cpuHours: z.number() })),
+        topSteps: z.array(
+          z.strictObject({
+            name: z.string(),
+            runs: z.number().int(),
+            cpuHours: z.number(),
+            /** the open Issue the throughput loop filed to let this step leave the mini; null or absent: none names it */
+            repair: z.strictObject({ issue: z.string(), title: z.string() }).nullable().optional(),
+          }),
+        ),
       }),
     ),
   })

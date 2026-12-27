@@ -132,9 +132,9 @@ export interface Undo {
   /** the button and the toast say what the call does: not every order is gone after it */
   label: string
   done: string
-  method: 'DELETE' | 'PUT'
+  method: 'DELETE' | 'PUT' | 'POST'
   path: string
-  body?: { on: boolean; project: string | null; why: null }
+  body?: { on: boolean; project: string | null; why: null } | { mode: string }
 }
 
 const UNDONE = { label: 'Undo', done: 'Taken back' } as const
@@ -146,6 +146,14 @@ export function undoOf(change: ChangeView): Undo | null {
     return { ...UNDONE, method: 'DELETE', path: `/v1/queue/next/${encodeURIComponent(issueNumber(change.issue))}` }
   if (change.source === 'queue places' && change.project)
     return { ...UNDONE, method: 'DELETE', path: `/v1/queue/places/${encodeURIComponent(change.project)}` }
+  if (change.source === 'macbook mode' && change.before)
+    return {
+      ...UNDONE,
+      done: `The MacBook is ${change.before.text} again`,
+      method: 'POST',
+      path: '/v1/machines/macbook/mode',
+      body: { mode: change.before.text },
+    }
   if (change.source === 'queue lend')
     // switches lending off; an agent that holds a lent place keeps it until it ends
     return {
