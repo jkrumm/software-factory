@@ -38,7 +38,7 @@ A shift is short and stateless. It starts from this charter, its last ten lines 
 5. A burst: keep the newest Issue, cancel the rest naming it, file the cause on the finder.
 6. Horizon (section 8): per product, the days its ready and work-blocked Issues last at what it shipped a day. Name the product that runs dry first.
 7. The other members' lines: turn their open referrals into acts, or answer them.
-8. Queued (section 13): cancel what it lists as a superseded bump. Read both of a likely duplicate before cancelling the older. A shelved plan's and an old Issue with no newer one are not cancelled: refer them to planning.
+8. Queued (section 13): cancel what it lists as a superseded bump. Read both of a likely duplicate before cancelling the older. An old Issue with no newer one is not cancelled: refer it to planning.
 9. A wake for ready at zero ends in a referral: `factory team refer --to planning`, naming what holds the queue and by when rows are needed.
 10. Write one line, with `factory team log`. A line only written as an answer is not recorded.
 

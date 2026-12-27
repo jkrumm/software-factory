@@ -867,7 +867,7 @@ const twinsOf = (project: StoredProject, projects: readonly StoredProject[]): st
     .map((p) => p.name)
     .sort()
 
-/** Whether the split of the project's plan file is filed (`PlanRowsRead.split`). A drain is the hold: a plan file is no slate plan, so it is never shelved. */
+/** Whether the split of the project's plan file is filed (`PlanRowsRead.split`). A drain is the hold: a plan file is no slate plan, so it is never made later. */
 async function splitOf(
   stores: Parameters<Parameters<HygieneDeps['uow']['run']>[0]>[0],
   project: StoredProject,

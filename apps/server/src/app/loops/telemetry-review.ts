@@ -134,7 +134,7 @@ const policyOf = (deps: TelemetryReviewDeps): CallPolicy => ({
  * the week, so a repeated pass of the week finds the claim or the answer and asks nothing). After that, a product whose Issue's
  * watch ended 24 to 48 hours ago is asked once more as a probe, at most once a day and never within 24 hours of a weekly call.
  * A call lists the product's open Issues but those asleep for a day; a finding's signal names them.
- * A product is a followed project with an upkeep plan that is not later, shelved or closed. A finding under one of the plan's
+ * A product is a followed project with an upkeep plan that is not later or closed. A finding under one of the plan's
  * no-gos, or past the week's budget, is an idea in the pass and no Issue. The others pass the
  * one finder gate and are filed through intake into the plan as `team:production-analyst`, each with its figure and direction in the ledger. A weekly
  * answer is also the second read of the closed findings (`judgeRaised`). A call that fails
@@ -168,7 +168,7 @@ export async function telemetryReviewPass(deps: TelemetryReviewDeps): Promise<Re
 
 /**
  * The upkeep plan of a project as the plans' sync stored it, its `plan.md` read by that blob; null when the project has none,
- * when the plan is later, shelved or closed, or when its bounds cannot be read (noted: nothing is filed without a bound).
+ * when the plan is later or closed, or when its bounds cannot be read (noted: nothing is filed without a bound).
  */
 async function upkeepOf(
   deps: TelemetryReviewDeps,
@@ -188,7 +188,7 @@ async function upkeepOf(
   if (!stored.ok) return stored
   if (stored.value === null) return ok(null)
   const { blob, status, repo, rows } = stored.value
-  if (status === 'later' || status === 'shelved' || status === 'closed') {
+  if (status === 'later' || status === 'closed') {
     pass.notes.push(`${id} is ${status}: not reviewed`)
     return ok(null)
   }

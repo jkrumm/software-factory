@@ -196,7 +196,7 @@ interface Snapshot {
   doctorFixes: ReadonlySet<IssueId>
   /** the Issues whose finding names an advisory: a paused project starts these alone */
   securityFixes: ReadonlySet<IssueId>
-  /** the Issues whose plan is paused, shelved or later (`slate.ts`) */
+  /** the Issues whose plan is paused or later (`slate.ts`) */
   planHolds: Map<IssueId, PlanHold>
   /** the plan of each open Issue that has one */
   planOf: ReadonlyMap<IssueId, string>
@@ -1164,9 +1164,9 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
       leads: snap.claims.length,
-      // one held by its filed date or a gate waits for the world outside, not for capacity; a shelved or later plan's is counted out
+      // one held by its filed date or a gate waits for the world outside, not for capacity; a later plan's is counted out
       queued: evaluateQueue(snap, NO_HOST, deps.limits).filter(
-        (entry) => !['date', 'gate', 'plan_shelved', 'plan_later'].includes(entry.reason?.kind ?? ''),
+        (entry) => !['date', 'gate', 'plan_later'].includes(entry.reason?.kind ?? ''),
       ).length,
       loadCeiling: deps.limits.loadCeiling,
     })

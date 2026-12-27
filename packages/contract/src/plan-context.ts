@@ -98,7 +98,7 @@ export type PlanContextOverlap = z.infer<typeof PlanContextOverlap>
 
 export const PlanContextHold = z
   .strictObject({
-    kind: z.enum(['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_shelved', 'plan_later']),
+    kind: z.enum(['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_later']),
     /** what is held: the project or the whole queue (a drain), the date or the blocking Issue */
     subject: z.string(),
     /** a drain's setter; null: nobody is recorded (every other kind is set by nobody) */
@@ -303,7 +303,7 @@ export const PlanContext = z
       window: ProjectMerge.nullable(),
       /** the leads admission takes in the repo (the smaller of `leads:` and its places count); null: the repo has none (it pushes) */
       places: z.number().int().min(0).nullable(),
-      /** queued and working Issues of the repo, less those that wait on a date, on the owner, or on a later, paused or shelved plan */
+      /** queued and working Issues of the repo, less those that wait on a date, on the owner, or on a later or paused plan */
       ahead: z.number().int().min(0),
       /** Issues closed done per day over `PLAN_CONTEXT_RECENT_DAYS` */
       landedPerDay: z.number().min(0),

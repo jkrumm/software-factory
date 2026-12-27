@@ -2,7 +2,7 @@ import {
   RUNWAY_PACE_DAYS,
   RUNWAY_SHIPPED_DAYS,
   type RunwayFigure,
-  type RunwayLater,
+  type RunwayDated,
   type RunwayModel,
   runwayHoursOf,
   runwayPaceOf,
@@ -142,7 +142,7 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
   }))
 
   const waitOf = new Map(chain.nodes.map((node) => [node.id, node.waitReason]))
-  const later: RunwayLater[] = nodes.flatMap(({ node, project }): RunwayLater[] => {
+  const waits: RunwayDated[] = nodes.flatMap(({ node, project }): RunwayDated[] => {
     const root = roots.get(node.id)
     if (!root) return []
     const about = { project, ref: node.id, title: node.title, by: root.ref }
@@ -157,7 +157,7 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
       ? [{ ...about, kind: 'date', date: null, why: 'a day wait that starts when its blocker closes' }]
       : []
   })
-  later.sort(
+  waits.sort(
     (a, b) => (a.date ?? '9').localeCompare(b.date ?? '9') || a.ref.localeCompare(b.ref, 'en', { numeric: true }),
   )
 
@@ -168,7 +168,7 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
         return own !== null && (project === null || own === project) ? sum + row.minutes : sum
       }, 0),
     )
-  const yours = later.filter((one) => one.kind === 'owner')
+  const yours = waits.filter((one) => one.kind === 'owner')
   return {
     at: now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
@@ -192,6 +192,6 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
         shipped: shippedOf(split, new Set([project])),
       }),
     })),
-    later,
+    dated: waits,
   }
 }

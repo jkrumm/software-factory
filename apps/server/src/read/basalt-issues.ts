@@ -72,7 +72,7 @@ const PlanEvent = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS)
 
 /**
  * The words of the open plan rows that will move a pin of the named projects (a row's `repo`, else its plan's project):
- * its title, `what`, `change` and `acceptance`. An unfiled row of a later, shelved or closed plan is filed by nobody, so it is
+ * its title, `what`, `change` and `acceptance`. An unfiled row of a later or closed plan is filed by nobody, so it is
  * left out.
  */
 export function basaltRowsReader(tx: SQL) {
@@ -93,7 +93,7 @@ export function basaltRowsReader(tx: SQL) {
       .map((one) => PlanRowText.parse(one))
       .filter((row) => {
         const status = planStatus(events.filter((event) => event.plan_id === row.plan_id))
-        return row.filed || (!later.has(row.plan_id) && status !== 'shelved' && status !== 'closed')
+        return row.filed || (!later.has(row.plan_id) && status !== 'closed')
       })
       .map(({ project, text }) => ({ project, text }))
   }

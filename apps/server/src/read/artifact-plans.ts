@@ -8,7 +8,7 @@ import { readPlanRoadmap } from './plan-roadmap.ts'
 
 /**
  * How the plans of one document stand today, for the line above its text: the roadmap's sentence where the roadmap carries
- * the plan, else the library's state of it (a later, shelved, closed or long finished one). Beside them the newest
+ * the plan, else the library's state of it (a later, closed or long finished one). Beside them the newest
  * document of the same kind written later for one of them. A plan that cannot be read stays on the answer with no state.
  */
 

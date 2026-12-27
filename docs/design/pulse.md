@@ -58,9 +58,9 @@ for one fact:
 Under it a `DataTable` with every project that has work filed, the soonest dry first, none cut: the project (a link to its
 page), Runs dry in as a meter of the low end of its range against one day (warn under a day: the one to plan next), Running, Ready and Blocked as plain counts under their own headers (Blocked, mostly zero, moves to the row's details on a
 half-width card), and Planned, the rows
-of an active plan not filed yet (`planned` of `GET /v1/plan-roadmap`; a paused, shelved or drained plan's rows are in none).
+of an active plan not filed yet (`planned` of `GET /v1/plan-roadmap`; a paused or drained plan's rows are in none).
 A project with rows planned and none filed is no row: its plan files them. The footer holds two facts: the projects with no
-work filed, and the checks due later, on a date (in no figure). An Issue in the watch has shipped: it is not filed work and carries no lead's
+work filed, and the dated checks, on a date (in no figure). An Issue in the watch has shipped: it is not filed work and carries no lead's
 minutes.
 
 ## Building

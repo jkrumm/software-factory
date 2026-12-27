@@ -536,7 +536,7 @@ export async function readPlanList(
   const active = slate.flatMap((entry) => (entry.status === 'active' ? [entry.plan] : []))
   const over = await readOverPlans(sql, options.now, found, active)
   const stateOf = ({ plan, status }: SlateEntry): PlanListEntry['state'] => {
-    if (status === 'later' || status === 'paused' || status === 'shelved') return 'later'
+    if (status === 'later' || status === 'paused') return 'later'
     return over.has(plan) ? 'over' : null
   }
 

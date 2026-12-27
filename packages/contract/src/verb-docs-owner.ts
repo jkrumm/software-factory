@@ -167,7 +167,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'plan resume': {
     task: 'plan',
-    line: 'make a paused or shelved plan active again',
+    line: 'make a paused plan active again',
     example: 'factory plan resume argo/mail --reason "go on"',
     index: ['owner', 'orchestrator', 'hermes'],
   },

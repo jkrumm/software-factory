@@ -87,14 +87,14 @@ test('a pulse answer reads the chain once', async () => {
   const { sql, chains } = counting()
   const model = await pulse(sql, false)
   expect(chains()).toBe(1)
-  expect(model.runway.later.find((l) => l.ref === 'issue_2')?.why).toContain('rotate the acme key')
+  expect(model.runway.dated.find((l) => l.ref === 'issue_2')?.why).toContain('rotate the acme key')
 })
 
 test('a redacted pulse adds the redacted chain and names nothing of a work repo', async () => {
   const { sql, chains } = counting()
   const model = await pulse(sql, true)
   expect(chains()).toBe(2)
-  expect(model.runway.later.find((l) => l.ref === 'issue_2')?.why).toStartWith('owner gate')
+  expect(model.runway.dated.find((l) => l.ref === 'issue_2')?.why).toStartWith('owner gate')
   expect(JSON.stringify(model)).not.toMatch(/acme|secret/)
   const { horizon } = await pulse(db.sql, false)
   expect(model.horizon).toEqual(horizon)

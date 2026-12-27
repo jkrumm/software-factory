@@ -77,13 +77,13 @@ const columnsOf = (trackHours: number) =>
     c.number('planned', { header: 'Planned', priority: 2, card: 'meta' }),
   ] as const
 
-/** The two facts under the table: the projects with nothing filed, and the checks due on a later date (in no figure). */
+/** The two facts under the table: the projects with nothing filed, and the dated checks (in no figure). */
 function footerOf(model: RunwayModel, dry: number) {
   // dry: no work filed; its planned rows wait in its plan
-  const dated = model.later.filter((one) => one.kind === 'date').length
+  const dated = model.dated.filter((one) => one.kind === 'date').length
   return [
     { label: 'Projects with no work', value: format.number(dry) },
-    { label: 'Checks due later', value: format.number(dated) },
+    { label: 'Dated checks', value: format.number(dated) },
   ] as const
 }
 

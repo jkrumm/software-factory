@@ -132,7 +132,7 @@ function parkedBy(
     } else if (issue.state === 'queued' || issue.state === 'settling') {
       const kind = issue.queue?.kind
       // the queue names a drain only when nothing of the Issue's own holds it: a gate or a chain follows its roots
-      if (kind === 'plan_paused' || kind === 'plan_shelved' || kind === 'plan_later' || kind === 'drain') return true
+      if (kind === 'plan_paused' || kind === 'plan_later' || kind === 'drain') return true
       if (kind === 'date') ends.push(ahead(issue.queue?.opensAt))
     } else return false
     for (const edge of waits?.edges ?? []) {
@@ -171,7 +171,7 @@ const parkedModel = (kinds: ReadonlyMap<StaleWaitKind, number>): StaleWaitParked
  * The Issues whose wait or hold has run `STALE_WAIT_HOURS` or more with no act touching them in that time, grouped by
  * project, kind and setter. Pure over its facts, so a fixture answers it. A wait is a `waiting` Issue; a hold is a queued
  * one the Pulse counts as held (a drain, a date, a gate, a chain or a paused plan), read with the Pulse's own
- * `holdOf`; and a `working` one with no live lead. A shelved or later plan's Issues are counted out; a parked one (`parkedBy`) is counted apart.
+ * `holdOf`; and a `working` one with no live lead. A later plan's Issues are counted out; a parked one (`parkedBy`) is counted apart.
  */
 export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   const limit = STALE_WAIT_HOURS * HOUR_MS
@@ -204,8 +204,7 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   for (const issue of facts.issues) {
     const waiting = issue.state === 'waiting'
     const since = waitingSince(issue)
-    if (since === null || (!waiting && (issue.queue?.kind === 'plan_shelved' || issue.queue?.kind === 'plan_later')))
-      continue
+    if (since === null || (!waiting && issue.queue?.kind === 'plan_later')) continue
     let kind: StaleWaitKind
     let setter: string
     let root: string | null

@@ -4099,7 +4099,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/plan-roadmap',
     summary:
-      'the roadmap by plan: each plan with an open row (a shelved one flagged, a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
+      'the roadmap by plan: each plan with an open row (a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
     pathParams: [],
     queryParams: [],
     body: false,
@@ -4165,7 +4165,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/planning/ready',
     summary:
-      "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
+      "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
     pathParams: [],
     queryParams: ['plan', 'repo', 'product', 'explain'],
     body: false,
@@ -4292,7 +4292,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['plan', 'resume'],
     method: 'POST',
     path: '/v1/plans/resume',
-    summary: 'make a paused or shelved plan active again: its queued Issues are candidates',
+    summary: 'make a paused plan active again: its queued Issues are candidates',
     pathParams: [],
     queryParams: [],
     body: true,
@@ -4524,7 +4524,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/ready',
     summary:
-      "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
+      "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
     pathParams: [],
     queryParams: ['plan', 'repo', 'product', 'explain'],
     body: false,

@@ -1,5 +1,7 @@
 /** The figures the throughput loop's reads and rules share (`domains/improve/throughput.ts`, `read/throughput-loop.ts`). */
 
+import { OWNER_PLAN_KINDS } from '@software-factory/contract'
+
 /** The days before a ranking window a project's slot-minutes per closed Issue are compared with. */
 export const BASELINE_DAYS = 14
 /** How a step's name ends when it is a whole fast check in one slot (`<project> check-fast`): what `budgets.fast` measures. */
@@ -92,8 +94,6 @@ export const OWNED_ELSEWHERE_KINDS = [
   'spec',
   'date',
   'gate',
-  'plan_paused',
-  'plan_shelved',
-  'plan_later',
+  ...OWNER_PLAN_KINDS,
   'unknown_project',
 ] as const

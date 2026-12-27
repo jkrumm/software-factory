@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { SHELVED_HISTORY_KIND } from './capacity.ts'
 import { PRODUCT_HEALTH, type ProductHealthKind } from './product-health.ts'
 import { REASON_ENDERS, type ReasonEnder, type ReasonKind, REASONS } from './reasons.ts'
 
@@ -35,7 +36,7 @@ const REASON_CLASS: Record<ReasonKind, ReadyClass> = {
   doctor: 'work',
   drain: 'stranded',
   plan_paused: 'stranded',
-  plan_shelved: 'stranded',
+  [SHELVED_HISTORY_KIND]: 'stranded',
   plan_later: 'stranded',
   chain: 'work',
   line: 'work',

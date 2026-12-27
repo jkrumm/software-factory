@@ -132,6 +132,6 @@ export function queueRunwayFixture(now = Date.now()): RunwayModel {
     all: figure,
     behindYou: { issues: 0, items: 0 },
     projects: [{ ...figure, project: 'argo', hours: 3 }],
-    later: [],
+    dated: [],
   }
 }

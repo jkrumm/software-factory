@@ -34,7 +34,6 @@ const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
   buildTotal: 4,
   proofDate: null,
   measures: [],
-  shelved: false,
   state: 'building',
   rows: { done: 2, inWork: 1, waiting: 1, held: 0, total: 4 },
   chunks: [],

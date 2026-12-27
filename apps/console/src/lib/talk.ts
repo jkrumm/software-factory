@@ -154,7 +154,7 @@ export type PlanStand = 'finished' | 'stopped' | 'closed' | 'later' | 'running'
 
 export function planStand(plan: { built: number; total: number }, state: string | null): PlanStand {
   if (plan.total > 0 && plan.built >= plan.total) return 'finished'
-  if (state === 'paused' || state === 'shelved') return 'stopped'
+  if (state === 'paused') return 'stopped'
   return state === 'closed' || state === 'later' ? state : 'running'
 }
 

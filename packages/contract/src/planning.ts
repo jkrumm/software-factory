@@ -32,7 +32,7 @@ export const PLAN_LIMITS = {
 
 export const ROW_STATES = ['done', 'open', 'filable', 'waiting'] as const
 
-/** What holds an open row's Issue: its plan is later, paused or shelved and no lead has it, a lead has it, or it waits. */
+/** What holds an open row's Issue: its plan is later or paused and no lead has it, a lead has it, or it waits. */
 export const ROW_STANDS = ['later', 'work', 'waits'] as const
 export type RowStands = (typeof ROW_STANDS)[number]
 
@@ -377,8 +377,8 @@ export const PlanSlateAnswer = z
   .object({
     plan: z.string(),
     /** `later`: its plan.md says so (a `later` block nothing has released yet) */
-    status: z.enum(['later', 'active', 'paused', 'shelved', 'closed']),
-    /** its place among all plans, 1 first; null: unranked, later, shelved or closed */
+    status: z.enum(['later', 'active', 'paused', 'closed']),
+    /** its place among all plans, 1 first; null: unranked, later or closed */
     rank: z.number().int().positive().nullable(),
     /** false when the plan stood so already: nothing was recorded */
     changed: z.boolean(),

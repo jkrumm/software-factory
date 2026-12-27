@@ -24,7 +24,7 @@ const placed = (order: readonly string[], { plan, above }: Placement): string[] 
   return rest
 }
 
-/** The ranked plans, first first; a later, shelved, closed or removed one keeps its place here and gets no number (`slateOf`). */
+/** The ranked plans, first first; a later, closed or removed one keeps its place here and gets no number (`slateOf`). */
 export const rankOrder = (events: readonly Pick<PlanEvent, 'kind' | 'plan' | 'above'>[]): string[] =>
   events.reduce<string[]>((order, event) => (event.kind === 'ranked' ? placed(order, event) : order), [])
 
@@ -48,7 +48,7 @@ export function placements(order: readonly string[], plan: string, to: RankTarge
 export interface SlateEntry {
   plan: string
   status: PlanStatus
-  /** 1 is first; null: never ranked, or later, shelved or closed and so out of the count */
+  /** 1 is first; null: never ranked, or later or closed and so out of the count */
   rank: number | null
 }
 
@@ -73,13 +73,13 @@ export function slateOf(
 /** What keeps a queued Issue of a plan out of the candidates. A closed plan holds nothing: its started Issues run on. */
 export interface PlanHold {
   plan: string
-  status: Extract<PlanStatus, 'paused' | 'shelved' | 'later'>
-  /** who paused or shelved it, and when: the plan event that set the status; a later plan: `plan.md`, when it was last read */
+  status: Extract<PlanStatus, 'paused' | 'later'>
+  /** who paused it, and when: the plan event that set the status; a later plan: `plan.md`, when it was last read */
   by: string
   since: Date
 }
 
-/** The hold of each Issue whose plan is paused, shelved or later; later wins, as on the slate. */
+/** The hold of each Issue whose plan is paused or later; later wins, as on the slate. */
 export function planHolds<Id>(
   planOf: ReadonlyMap<Id, string>,
   events: readonly Pick<PlanEvent, 'kind' | 'plan' | 'actor' | 'at'>[],
@@ -96,7 +96,7 @@ export function planHolds<Id>(
     const status = planStatus(own)
     // the newest event that set a status: `ranked` sets none
     const set = own.findLast((event) => STATUS_AFTER[event.kind] !== null)
-    if (set && (status === 'paused' || status === 'shelved')) {
+    if (set && status === 'paused') {
       holds.set(issue, { plan, status, by: set.actor, since: set.at })
     }
   }
@@ -109,7 +109,7 @@ export const UPKEEP_RANK = 2.5
 /**
  * The effective rank of every given open Issue (lower runs first): the best of its plan's rank and the effective rank of
  * each open Issue that waits on it through an unsatisfied `after` or `needs` edge, however many hops away. An Issue with
- * no rank of its own is upkeep. An Issue its paused, shelved or later plan holds hands on nothing of its own, only the better
+ * no rank of its own is upkeep. An Issue its paused or later plan holds hands on nothing of its own, only the better
  * rank something waiting on it gave it. Derived on every look, never stored.
  */
 export function effectiveRanks(

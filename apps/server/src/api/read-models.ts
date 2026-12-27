@@ -381,7 +381,7 @@ export const polled = {
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
 const READY_SUMMARY =
-  "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused or shelved plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
+  "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
 
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30
@@ -1224,7 +1224,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.plan-roadmap',
           summary:
-            'the roadmap by plan: each plan with an open row (a shelved one flagged, a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
+            'the roadmap by plan: each plan with an open row (a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
         },
       },
     )

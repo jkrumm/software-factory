@@ -56,9 +56,9 @@ export const PlanListEntry = z.strictObject({
   /** `<project>/<plan>`; `<project>/plan.yaml` is the project's plan file */
   plan: z.string(),
   product: z.string(),
-  status: z.enum(['later', 'active', 'paused', 'shelved', 'closed']),
+  status: z.enum(['later', 'active', 'paused', 'closed']),
   /**
-   * `later`: parked (later, paused or shelved). `over`: active, no open row, at least one closed. Null: it is building,
+   * `later`: parked (later or paused). `over`: active, no open row, at least one closed. Null: it is building,
    * proving or waiting (`read plan-roadmap` says which), has no row yet, or is closed
    */
   state: z.enum(['later', 'over']).nullable(),

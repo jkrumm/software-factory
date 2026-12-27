@@ -291,7 +291,7 @@ function dueRows(views: readonly PlanView[]): { rows: { project: string; row: st
 }
 
 /**
- * Ends the pause or shelving of a plan that is later now, whenever it was set: nothing of the plan runs, and its promotion
+ * Ends the pause of a plan that is later now, whenever it was set: nothing of the plan runs, and its promotion
  * must not bring the hold back. The fold
  * is its own guard: a plan that reads `active` gets no event, so a replayed pass appends nothing. A plan its `after`
  * plans released keeps its pause: that one is the owner's switch over live work.
@@ -304,7 +304,7 @@ async function resumeLaterPlans(stores: PlanningStores, now: Date): Promise<void
   for (const plan of await stores.planning.plans()) {
     if (!later.has(plan.id)) continue
     const status = planStatus(await stores.planning.planEvents(plan.id))
-    if (status !== 'paused' && status !== 'shelved') continue
+    if (status !== 'paused') continue
     await stores.planning.appendPlanEvent({
       plan: plan.id,
       kind: 'resumed',

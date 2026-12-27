@@ -189,7 +189,7 @@ export const FILING = {
     {
       flag: '--plan',
       meaning:
-        "optional `<project>/<plan>` (the folder under that repo's docs/plan): for work that belongs to a running plan; the plan may be another repo's. An unknown plan is 404, a shelved or closed one 409",
+        "optional `<project>/<plan>` (the folder under that repo's docs/plan): for work that belongs to a running plan; the plan may be another repo's. An unknown plan is 404, a closed one 409",
     },
     { flag: '--key', meaning: 'a stable key: a replay returns the stored Issue and ignores --after and --not-before' },
     {

@@ -13,7 +13,6 @@ export const QUEUE_REASONS = [
   'date',
   'gate',
   'plan_paused',
-  'plan_shelved',
   'plan_later',
   'unknown_project',
   'drain',
@@ -33,9 +32,13 @@ export const QUEUE_REASONS = [
  * Kinds no admission answers any more. Stored queue intervals and old events carry them: a live list never holds one, and
  * only a reader of history names one (`test/history-kinds.test.ts`).
  */
-export const HISTORY_QUEUE_KINDS = ['spec', 'cap'] as const
+export const SHELVED_HISTORY_KIND = 'plan_shelved'
+export const HISTORY_QUEUE_KINDS = ['spec', 'cap', SHELVED_HISTORY_KIND] as const
 export const STORED_QUEUE_KINDS = [...QUEUE_REASONS, ...HISTORY_QUEUE_KINDS] as const
 export type StoredQueueKind = (typeof STORED_QUEUE_KINDS)[number]
+
+/** The stored kinds of a plan held by its owner's word, the history one included: a fold of intervals leaves them out. */
+export const OWNER_PLAN_KINDS = ['plan_paused', SHELVED_HISTORY_KIND, 'plan_later'] as const
 
 /** What each queue reason means, for the generated table of `docs/language.md`: a `Record` over every stored kind, so a new one fails `tsc` until it has its line. */
 export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
@@ -46,7 +49,7 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   date: 'filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts',
   gate: 'a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default',
   plan_paused: 'its plan is paused (`factory plan pause`): `plan resume` ends it',
-  plan_shelved: 'its plan is shelved: stranded and out of every count until `plan resume`',
+  plan_shelved: 'history: its plan held the old status before later; such a hold is a pause now',
   plan_later: 'its plan is later: `factory plan promote` ends it',
   unknown_project: 'no project describes its repo',
   drain: 'the queue or its project is draining; an incident passes a project drain, only a security fix a pause',

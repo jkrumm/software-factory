@@ -141,13 +141,13 @@ describe('readyOf', () => {
             node('issue_3', 'queued'),
             node('issue_4', 'queued'),
             { ...row('gated'), gates: [{ kind: 'release', ref: 'ui 4', passed: false }] },
-            { ...row('shelved'), rowBlock: 'shelved' },
+            { ...row('closed'), rowBlock: 'closed' },
             { ...row('invalid'), rowBlock: 'invalid' },
           ],
           edges: [
             edge('issue_2', 'row:app:gated'),
             edge('row:app:gated', 'issue_1'),
-            edge('issue_3', 'row:app:shelved'),
+            edge('issue_3', 'row:app:closed'),
             edge('issue_4', 'row:app:invalid'),
           ],
         },
@@ -267,7 +267,6 @@ describe('GET /v1/ready', () => {
       ['release', 'active', { gates: [{ release: 'ui 4' }] }],
       ['mixed', 'active', { gates: [{ date: '2026-12-20' }, { release: 'ui 4' }] }],
       ['owner', 'active', { gates: [{ owner: 'which one' }] }],
-      ['shelved', 'shelved', {}],
       ['next', 'next', {}],
       ['closed', 'closed', {}],
     ] as const) {
@@ -278,14 +277,13 @@ describe('GET /v1/ready', () => {
     await sql`INSERT INTO factory.plans (id, project, plan, later, blob, commit, synced_at)
       VALUES ('app/next', 'app', 'next', '{}'::jsonb, 'b', 'c', ${NOW})`
     await sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES
-      ('app/shelved', 'shelved', 'owner', ${NOW}), ('app/closed', 'closed', 'owner', ${NOW})`
+      ('app/closed', 'closed', 'owner', ${NOW})`
     const chain = await readChain(sql, NOW)
     const rows = new Map(chain.nodes.filter((n) => n.kind === 'row').map((n) => [n.id, n]))
     expect(rows.get('row:app:release')).toMatchObject({
       state: 'filable',
       gates: [{ kind: 'release', ref: 'ui 4', passed: false }],
     })
-    expect(rows.get('row:app:shelved')).toMatchObject({ state: 'waiting', rowBlock: 'shelved' })
     expect(rows.get('row:app:next')).toMatchObject({ state: 'waiting', rowBlock: 'later' })
     expect(rows.get('row:app:mixed')).toMatchObject({
       state: 'filable',
@@ -300,7 +298,6 @@ describe('GET /v1/ready', () => {
     expect(roots.get('row:app:release')).toMatchObject({ class: 'gate', why: 'release gate ui 4' })
     expect(roots.get('row:app:mixed')).toMatchObject({ class: 'gate' })
     expect(roots.get('row:app:owner')).toMatchObject({ class: 'owner' })
-    expect(roots.get('row:app:shelved')).toMatchObject({ class: 'stranded', why: 'its plan is shelved' })
     expect(roots.get('row:app:next')).toMatchObject({ class: 'stranded', why: 'its plan is later' })
     expect(roots.get('row:app:closed')).toMatchObject({ class: 'stranded', why: 'its plan is closed' })
 

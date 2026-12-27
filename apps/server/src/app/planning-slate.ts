@@ -24,7 +24,7 @@ import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
  * `issue refile` and admission hold while they read a plan's status. A call that would change nothing appends nothing.
  */
 
-export type SlateVerb = 'pause' | 'resume' | 'shelve' | 'close'
+export type SlateVerb = 'pause' | 'resume' | 'close'
 
 export type SlateError =
   | { kind: 'unknown_plan'; plan: string }
@@ -53,8 +53,8 @@ interface SlateInput {
   his?: { n: number; at: Date } | null | undefined
 }
 
-const KIND_OF = { pause: 'paused', resume: 'resumed', shelve: 'shelved', close: 'closed' } as const
-const STATUS_OF = { pause: 'paused', resume: 'active', shelve: 'shelved', close: 'closed' } as const
+const KIND_OF = { pause: 'paused', resume: 'resumed', close: 'closed' } as const
+const STATUS_OF = { pause: 'paused', resume: 'active', close: 'closed' } as const
 
 type Stores = Pick<PlanningStores, 'work' | 'planning' | 'capacity' | 'reads'>
 

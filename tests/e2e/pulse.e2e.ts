@@ -101,8 +101,8 @@ test('the runway table holds every project with work filed, the soonest dry firs
   await expect(rows.filter({ hasText: 'quartz' })).toHaveCount(0)
   await expect(card).toContainText('Projects with no work')
   await expect(card).toContainText(String(dry.length))
-  const dated = model.later.filter((one) => one.kind === 'date').length
-  await expect(card).toContainText('Checks due later')
+  const dated = model.dated.filter((one) => one.kind === 'date').length
+  await expect(card).toContainText('Dated checks')
   await expect(card).toContainText(String(dated))
 })
 

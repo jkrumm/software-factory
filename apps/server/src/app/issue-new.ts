@@ -53,7 +53,7 @@ export interface NewIssueInput {
   alone?: boolean | undefined
   /** dated work, in a plan row's `not_before` format: stored as its instant, and no lead is admitted before it */
   notBefore?: string | undefined
-  /** the plan it belongs to, as `<project>/<plan>`: it must be synced and neither shelved nor closed */
+  /** the plan it belongs to, as `<project>/<plan>`: it must be synced and not closed */
   plan?: string | undefined
   /** the limit the Issue cures, as `<limit>[:<project>]` (`limit_cures`) */
   cures?: string | undefined
@@ -136,7 +136,7 @@ export async function planRefusal(
     return { kind: 'unknown_plan', detail: `no plan ${id}: a plan is <project>/<folder under docs/plan>` }
   }
   const status = planStatus(await planning.planEvents(id))
-  return status === 'shelved' || status === 'closed'
+  return status === 'closed'
     ? { kind: 'plan_not_open', detail: `plan ${id} is ${status}: it takes no new Issue` }
     : null
 }
@@ -233,7 +233,7 @@ export async function fileNewIssue(
     const ranked = planned ? { planRank: await rankIn(stores, planned) } : {}
     if (filed.value.result === 'replayed') return ok({ issue: filed.value.issue, filed: false, ...notice, ...ranked })
     const issue = filed.value.issue
-    // after the replay answer, so a key filed before its plan was shelved still answers; an error rolls the filing back
+    // after the replay answer, so a key filed before its plan was closed still answers; an error rolls the filing back
     if (input.plan) {
       const refused = await planRefusal(stores.planning, input.plan)
       if (refused) return err(refused)
