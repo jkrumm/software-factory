@@ -3,6 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { loadPageTrialConfig } from '../../../apps/server/src/adapters/basalt/trial-config.ts'
 import { HcTerminals } from '../../../apps/server/src/adapters/hc/terminals.ts'
 import { memberFolder } from '../../../apps/server/src/adapters/leads/member-folder.ts'
 import { fileRoles } from '../../../apps/server/src/adapters/leads/roles.ts'
@@ -96,7 +97,9 @@ test('a waiver commit wakes one shift with one explorer, its tab is closed after
   }
   // every consumer is on the newest version: no bump is filed, so the filing path is never entered
   const filing = {} as BasaltDriftWiring['filing']
-  const drift = driftDepsOf({ uow, clock, wakesPerDay: 12, sources, filing })
+  // before the trials' first week, so no page trial is filed either
+  const trialConfig = () => loadPageTrialConfig()
+  const drift = driftDepsOf({ uow, clock, wakesPerDay: 12, sources, filing, trialConfig })
   const night = async () => {
     const pass = await basaltDriftPass(drift)
     if (!pass.ok) throw new Error(pass.error.detail)

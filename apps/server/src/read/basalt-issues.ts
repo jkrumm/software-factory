@@ -67,6 +67,29 @@ export function basaltUiBumpsReader(tx: SQL) {
   }
 }
 
+const Trial = z.object({ week: z.int(), blob: z.string().nullable() })
+
+/**
+ * The newest closed-done page trials by week, each with the blob of its Report's last revision (found by its title,
+ * `Page trial <week>: <id>`); null with none. A trial is an Issue filed under `page-trial:<week>`.
+ */
+export function basaltTrialsReader(tx: SQL) {
+  return async (limit: number): Promise<{ week: number; blob: string | null }[]> => {
+    const rows: unknown[] = await tx`
+      SELECT t.week, (SELECT r.blob FROM factory.artifacts a
+          JOIN factory.artifact_revisions r ON r.artifact_id = a.id
+          WHERE a.issue_id IS NULL AND a.repo = i.repo AND a.kind = 'report'
+            AND starts_with(a.title, 'Page trial ' || t.week || ':')
+          ORDER BY a.created_at DESC, r.n DESC LIMIT 1) AS blob
+      FROM factory.issues i
+      JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
+      CROSS JOIN LATERAL (SELECT substring(e.key from '^request:page-trial%3A([0-9]+)$')::int AS week) t
+      WHERE i.state = 'closed' AND i.outcome = 'done' AND t.week IS NOT NULL
+      ORDER BY t.week DESC LIMIT ${limit}`
+    return rows.map((raw) => Trial.parse(raw))
+  }
+}
+
 const PlanRowText = z.object({ plan_id: z.string(), project: z.string(), filed: z.boolean(), text: z.string() })
 const PlanEvent = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS) })
 

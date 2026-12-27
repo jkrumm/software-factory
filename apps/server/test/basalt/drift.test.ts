@@ -105,6 +105,11 @@ function lab(): Lab {
       record: async () => ok(undefined),
     },
     fileRelease: async () => ok({ issue: 'issue_release', filed: true }),
+    pageTrial: {
+      config: async () => ({ from: '2027-01-05', everyDays: 7, seat: { tier: 'sonnet', effort: 'high' }, jobs: [] }),
+      closed: async () => ok([]),
+      file: async () => ok({ issue: 'issue_trial', filed: true }),
+    },
     record: async (run) => {
       stored.push(run)
       return ok(undefined)
