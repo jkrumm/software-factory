@@ -4046,7 +4046,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'console'],
     responses: { 200: PermissionReply, 401: ErrorBody, 403: ErrorBody, 404: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
