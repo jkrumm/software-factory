@@ -9,24 +9,20 @@ interface World {
   issue: { number: number; title: string }
   word: string
   project: string
-  artifact: { id: string; title: string }
 }
 
 /** Facts to search for, read from the API. */
 async function world(apiUrl: string): Promise<World> {
   const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
-  const { artifacts } = await api<{ artifacts: { id: string; title: string }[] }>(apiUrl, '/v1/artifacts?limit=200')
   const flow = await api<{ perProject: { repo: string }[] }>(apiUrl, '/v1/flow')
   const issue = issues.find((candidate) => /[A-Za-z]{5,}/.test(candidate.title))
-  const artifact = artifacts[0]
   const project = flow.perProject[0]?.repo
-  if (!issue || !artifact || !project) throw new Error('the world has no Issue, artifact or project to search for')
+  if (!issue || !project) throw new Error('the world has no Issue or project to search for')
   const word = [...issue.title.matchAll(/[A-Za-z]{5,}/g)].map((m) => m[0]).sort((a, b) => b.length - a.length)[0] ?? ''
   return {
     issue: { number: issue.id, title: issue.title },
     word,
     project,
-    artifact,
   }
 }
 
@@ -105,11 +101,14 @@ test.describe('the palette', () => {
   })
 
   test('finds an artifact and opens it', async ({ page, apiUrl }) => {
-    const { artifact } = await world(apiUrl)
+    // one of its own: which artifact is listed first, and whether its words hit a passage too, depends on the files before
+    const title = `Findable ${unique('palette')}`
+    const id = await file(apiUrl, title, 'Short.')
     await page.goto('/needs-you')
-    await open(page, artifact.title)
-    await dialog(page).getByRole('option').filter({ hasText: artifact.title }).first().click()
-    await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}$`))
+    await open(page, title)
+    await dialog(page).getByRole('option').filter({ hasText: title }).first().click()
+    // a hit on its heading opens it there
+    await expect(page).toHaveURL(new RegExp(`/artifacts/${id}(\\?|$)`))
   })
 
   test('shows the keys of the commands and the recent Issues on an empty query', async ({ page }) => {
