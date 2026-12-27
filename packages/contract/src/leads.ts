@@ -33,6 +33,8 @@ export const StopCheckBody = z
     backgroundTasks: z.boolean(),
     /** the closing text of a turn, sent by the agent of a chat only */
     closingText: z.string().max(16_000).refine(isStorable, 'holds a NUL or a lone surrogate').optional(),
+    /** of a chat agent's turn a background task's end started: when the last line was typed to the agent */
+    wokenSince: z.iso.datetime().optional(),
   })
   .meta({ id: 'StopCheckBody' })
 export type StopCheckBody = z.infer<typeof StopCheckBody>

@@ -71,6 +71,30 @@ const fire = (event: string, input: object | string, extra: Record<string, strin
     now: () => clockMs,
   })
 
+describe('a chat turn a background task woke', () => {
+  const prompt = (kind: string, timestamp: string) =>
+    JSON.stringify({ type: 'user', timestamp, origin: { kind }, message: { content: 'x' } })
+  const woken = (...entries: string[]) => {
+    const path = join(dir, 'transcript.jsonl')
+    writeFileSync(path, `${entries.join('\n')}\n{"cut":`)
+    return toEvent('stop', { transcript_path: path }, { FACTORY_SESSION: 'thread-1' })?.payload?.wokenSince
+  }
+  const typed = prompt('human', '2026-01-01T10:00:00.000Z')
+  const task = prompt('task-notification', '2026-01-01T10:01:00.000Z')
+
+  test('names when the last line was typed to the agent, past every task end', () => {
+    const interrupt = JSON.stringify({ type: 'user', message: { content: '[Request interrupted by user]' } })
+    expect(woken(typed, interrupt, task, task)).toBe('2026-01-01T10:00:00.000Z')
+  })
+
+  test('says nothing of a turn a typed line started, or with no transcript', () => {
+    expect(woken(typed, task, typed)).toBeUndefined()
+    expect(
+      toEvent('stop', { transcript_path: '/no/such' }, { FACTORY_SESSION: 'thread-1' })?.payload?.wokenSince,
+    ).toBeUndefined()
+  })
+})
+
 describe('the payload becomes the §3 event', () => {
   test.each([
     [

@@ -54,6 +54,38 @@ const closingText = (input: Input, session: string | undefined): string | undefi
   return `${text(whole, CLOSING_TEXT_MAX - CLOSING_CUT.length)}${CLOSING_CUT}`
 }
 
+/**
+ * Of a chat agent's turn that a background task's end started: when the last line was typed to the agent, else nothing.
+ * Claude Code marks each prompt of its transcript with who sent it. A transcript that cannot be read says nothing, and
+ * the server then keeps the closing text as it does of any turn.
+ */
+const wokenSince = (input: Input, session: string | undefined): string | undefined => {
+  if (!session?.startsWith('thread-')) return undefined
+  const path = text(input.transcript_path, 1024)
+  if (!path) return undefined
+  let lines: string[]
+  try {
+    lines = readFileSync(path, 'utf8').split('\n')
+  } catch {
+    return undefined
+  }
+  let woken = false
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i] as string
+    if (!line.includes('"origin":{"kind":"')) continue
+    try {
+      const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; origin?: { kind?: unknown } }
+      if (entry.type !== 'user') continue
+      if (entry.origin?.kind === 'task-notification') woken = true
+      else if (!woken) return undefined
+      else return typeof entry.timestamp === 'string' ? entry.timestamp : undefined
+    } catch {
+      // a line cut short by a write in flight
+    }
+  }
+  return undefined
+}
+
 /** Only what the server derives from: no prompt text, nothing large, and no assistant message but a chat agent's closing text. */
 function pick(entries: Record<string, unknown>): Record<string, unknown> | undefined {
   const defined = Object.entries(entries).filter(([, v]) => v !== undefined)
@@ -112,6 +144,7 @@ export function toEvent(
           stopHookActive: input.stop_hook_active === true || undefined,
           backgroundTasks: backgroundTasks(input) || undefined,
           closingText: closingText(input, env.FACTORY_SESSION),
+          wokenSince: wokenSince(input, env.FACTORY_SESSION),
         }),
       }
     // no `Stop` follows an interrupt: it is the turn's end
@@ -215,7 +248,12 @@ const STOP_CHECK_TIMEOUT_MS = 300
 async function askStopCheck(
   socket: string,
   session: string,
-  input: { stopHookActive: boolean; backgroundTasks: boolean; closingText?: string | undefined },
+  input: {
+    stopHookActive: boolean
+    backgroundTasks: boolean
+    closingText?: string | undefined
+    wokenSince?: string | undefined
+  },
 ): Promise<string | undefined> {
   try {
     const response = await fetch(`http://localhost/sessions/${encodeURIComponent(session)}/stop-check`, {
@@ -311,6 +349,7 @@ export async function runHook(event: string, io: HookIo): Promise<string | undef
       stopHookActive: input.stop_hook_active === true,
       backgroundTasks: backgroundTasks(input),
       closingText: closingText(input, session),
+      wokenSince: wokenSince(input, session),
     })
     if (sendBack) return sendBack
   }
