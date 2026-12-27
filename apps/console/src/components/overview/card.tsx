@@ -26,9 +26,9 @@ function Count({ word, part, reading }: { word: string; part: string; reading: R
  * as one link to the Overview, so nothing in here takes focus. It counts nothing itself (`GET /v1/now`).
  */
 export function FactoryCard() {
-  const { now, band, faults, pool, signal } = useCardReadings()
+  const { now, band, pool, signal } = useCardReadings()
   const { tone } = signal
-  const readAt = oldestOf([now.held, now.hours, band, now.shipped, now.atWork, now.queued, faults, pool])
+  const readAt = oldestOf([now.held, now.hours, band, now.shipped, now.atWork, now.queued, now.faults, pool])
   return (
     <section
       aria-label="The factory now"
@@ -41,7 +41,7 @@ export function FactoryCard() {
         <span className="text-sm font-semibold">Factory</span>
         {readAt ? <ReadAt at={readAt} /> : null}
       </div>
-      <Part name="card-faults" reading={faults} height={0} stamp={false}>
+      <Part name="card-faults" reading={now.faults} height={0} stamp={false}>
         {({ words }) => (words === '' ? null : <Status tone="bad">{words}</Status>)}
       </Part>
       <Part name="card-limit" reading={now.held} height={36} stamp={false}>

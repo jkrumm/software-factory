@@ -192,7 +192,7 @@ export const NowModel = z
     head: NowHead,
     /** the next stored dates, soonest first, none past; at most `NOW_DATES`, within one window ahead */
     dates: z.array(NowDate).max(NOW_DATES),
-    /** what is broken now (`read faults`): how many, and their short names in its order; null: not read */
+    /** what is broken now (`read faults`): how many, and the short names of those with one in its order (a work repo's is counted and never named, so there may be fewer); null: not read */
     faults: z.strictObject({ count: z.number().int().min(0), names: z.array(z.string()) }).nullable(),
     counts: z.strictObject({
       ...figures,

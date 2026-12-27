@@ -101,8 +101,8 @@ and time on the second.
 "Factory", what holds it back, the last 24 hours by the hour over a band in the colors of the clock's (grey until an hour has a verdict), then shipped,
 at work and queued, from the same reads as the page's head (`GET /v1/now`, and `GET /v1/at-work` for at work). It always counts the last day, whatever window the page shows,
 and says so ("shipped, 24 h"). It is grey while the factory handles it; amber when an act of his
-helps (the limit is his own rule, or an account lost its login); red with "2 broken: argo, vps" beside the limit while a product
-has an open incident (`GET /v1/pulse`, until the faults have their own read; an old one stays red until a newer read). When
+helps (the limit is his own rule, or an account lost its login); red with "2 broken: argo, vps" beside the limit while something nobody can use now is broken: the `faults` of `GET /v1/now`,
+the figure the Overview heading reads (up to two products by name, more as a count; an old one stays red until a newer read). When
 the last refresh of one of the card's reads failed, or a reading is old, and nothing red or amber is to be said, the collapsed rail shows a question mark and the
 phone a labelled dot: what was not read is never shown as calm. It speaks of the subscriptions only while
 `pool.speaks`, and of a lost login also where no forecast was read. An old reading turns grey with "read 14:10". The collapsed rail keeps an icon with its dot that opens the card, its shape naming the state (a pulse, a hand, a warning, a

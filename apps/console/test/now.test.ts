@@ -341,8 +341,7 @@ describe('the products under the clock', () => {
 
 describe('the card in the rail', () => {
   const quietPool = { state: 'live', value: { words: '', his: false } }
-  const down = (projects: string[]) =>
-    faultsOf({ exceptions: projects.map((project) => ({ kind: 'red' as const, issue: null, project, words: '' })) })
+  const down = (projects: string[]) => faultsOf({ count: projects.length, names: projects })
   const signal = (limit: ReturnType<typeof limitFixture>, projects: string[] = [], age = 0) => {
     const model = day({ limit, ageMs: age })
     const held = read(model).held
@@ -374,6 +373,28 @@ describe('the card in the rail', () => {
     expect(cardSignal(read(day()).held, fresh, known, true).tone).toBe('unread')
     // one part of /v1/now that failed alone
     expect(cardSignal(read(day()).held, fresh, known, false, ['live', 'failed']).tone).toBe('unread')
+  })
+
+  test('the card reads the faults of /v1/now and nothing else: no fault leaves it calm', () => {
+    const limit = limitFixture(NOW)
+    const known = seal(quietPool.value, { at: new Date(NOW).toISOString(), old: false })
+    const calm = read(day({ limit, faults: { count: 0, names: [] } }))
+    expect(cardSignal(calm.held, calm.faults, known, false).tone).toBe('calm')
+    const two = read(day({ limit, faults: { count: 2, names: ['dotfiles', 'vps'] } }))
+    expect(cardSignal(two.held, two.faults, known, false)).toEqual({ tone: 'down', words: '2 broken: dotfiles, vps' })
+    const three = read(day({ limit, faults: { count: 3, names: ['argo', 'dotfiles', 'vps'] } }))
+    expect(cardSignal(three.held, three.faults, known, false)).toEqual({ tone: 'down', words: '3 broken' })
+    // a work repo's fault is counted and not named: one of two unnamed, so a count alone
+    const hidden = read(day({ limit, faults: { count: 2, names: ['dotfiles'] } }))
+    expect(cardSignal(hidden.held, hidden.faults, known, false)).toEqual({ tone: 'down', words: '2 broken' })
+    // two open faults on one product name it once
+    const twice = read(day({ limit, faults: { count: 2, names: ['argo', 'argo'] } }))
+    expect(cardSignal(twice.held, twice.faults, known, false)).toEqual({ tone: 'down', words: '2 broken: argo' })
+    // only work repos broken: counted, never named
+    const onlyWork = read(day({ limit, faults: { count: 1, names: [] } }))
+    expect(cardSignal(onlyWork.held, onlyWork.faults, known, false)).toEqual({ tone: 'down', words: '1 broken' })
+    const unread = read(day({ limit, faults: null }))
+    expect(cardSignal(unread.held, unread.faults, known, false).tone).toBe('unread')
   })
 
   test('a lost login is his to act on, with or without a forecast', () => {

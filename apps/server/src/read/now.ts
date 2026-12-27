@@ -10,6 +10,7 @@ import {
   type NowPartName,
   type NowReason,
   type NowWindow,
+  FAULT_WORK_NAME,
   RUNWAY_PACE_DAYS,
   runwayHoursOf,
   type RunwayModel,
@@ -253,10 +254,12 @@ async function readNowLimit(
   }
 }
 
-/** The open faults as the rail counts them. */
+/** The open faults as the rail counts them: a work repo's is counted and never named. */
 function openFaults(broken: FaultsModel['faults'] | null): NowModel['faults'] {
   const open = broken?.filter((fault) => fault.endedAt === null)
-  return open ? { count: open.length, names: open.map((fault) => fault.name) } : null
+  return open
+    ? { count: open.length, names: open.filter((fault) => fault.name !== FAULT_WORK_NAME).map((fault) => fault.name) }
+    : null
 }
 
 /** What is and was broken; null where it cannot be read, which is said in the log. */

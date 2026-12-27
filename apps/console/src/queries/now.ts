@@ -19,7 +19,7 @@ import { useAwaySince } from '@/lib/away'
 import { dayBand } from '@/lib/band'
 import type { Undo } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
-import { cardSignal, faultsOf, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
+import { cardSignal, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { lastsWords, reasonOptions } from '@/lib/queue'
@@ -28,7 +28,6 @@ import { quotaWords } from '@/lib/subscriptions'
 import { streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
-import { usePulse } from './pulse.ts'
 import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
@@ -175,8 +174,8 @@ export function useNowReadings(window: NowWindow) {
 }
 
 /**
- * The Factory card's reads: the day of the head (the Overview's own queries, so both show the same figures), the open
- * incidents of the Pulse and the forecast of the accounts.
+ * The Factory card's reads: the day of the head (the Overview's own queries, so both show the same figures) and the
+ * forecast of the accounts. The faults are the head's `faults` and nothing else: the Pulse's open incidents do not count.
  */
 export function useCardReadings() {
   const { now, missed } = useHead('24h')
@@ -188,13 +187,11 @@ export function useCardReadings() {
     at: view.readAt,
     value: { buckets: dayBand(view.limits, Date.parse(view.readAt)), present },
   }))
-  const pulse = useMain(shotState(usePulse()))
   const accounts = useMain(shotState(useAccounts()))
-  const faults = readingOf(pulse.query, clock, (model) => ({ at: model.at, value: faultsOf(model) }))
   const pool = readingOf(accounts.query, clock, (view) => ({ at: view.at, value: poolWords(view, new Date(clock)) }))
-  const refreshFailed = missed || pulse.missed || accounts.missed
+  const refreshFailed = missed || accounts.missed
   const shown = [now.hours, band, now.shipped, now.atWork, now.queued].map((reading) => reading.state)
-  return { now, band, faults, pool, signal: cardSignal(now.held, faults, pool, refreshFailed, shown) }
+  return { now, band, pool, signal: cardSignal(now.held, now.faults, pool, refreshFailed, shown) }
 }
 
 export function useAtWorkReading() {
@@ -212,6 +209,12 @@ export function useFaultReadings() {
     wrong: readingOf(query, now, (model) => ({ at: model.at, value: wrongLines(model, now) })),
     any: (query.data?.faults.length ?? 0) > 0,
   }
+}
+
+/** The products nobody can use now: the names of `/v1/now`'s faults, the figure the card and the heading read. */
+export function useDownProducts(): ReadonlySet<string> {
+  const since = useAwaySince()
+  return new Set(useQuery(nowQuery('24h', since)).data?.faults?.names ?? [])
 }
 
 /** The cards of the faults that hit one project. */
