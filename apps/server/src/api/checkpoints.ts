@@ -684,8 +684,7 @@ export const checkpointRoutes = (
       {
         query: z.object({
           /** words, "quoted phrases" and -excluded ones */
-          // the query parser hands a value with a comma over as a list: the words are put back together
-          q: z.preprocess((value) => (Array.isArray(value) ? value.join(',') : value), z.string().min(1).max(300)),
+          q: z.string().min(1).max(300),
           /** `true` also searches the retired ones */
           retired: z.enum(['true']).optional(),
           limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).optional(),
