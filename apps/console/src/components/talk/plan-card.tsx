@@ -23,7 +23,10 @@ function useHold(thread: number, write: () => Promise<unknown>, words: { done: s
     mutationFn: write,
     onSuccess: async () => {
       notify('success', { message: words.done })
-      await readHeld(client, thread)
+      // the write is recorded: a failed re-read says so of the card, never of the hold
+      await readHeld(client, thread).catch(() =>
+        notify('warning', { message: 'The card could not be read again. It catches up on the next read' }),
+      )
     },
     onError: (error) => notify('error', { title: words.failed, message: error.message }),
   })
