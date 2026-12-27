@@ -193,7 +193,7 @@ export function ClockChart({
                 </div>
               ) : null}
               {phone && !compact ? null : (
-                <Part name="changes" reading={changes} height={52} className="shrink-0">
+                <Part name="changes" reading={changes} height={68} className="shrink-0">
                   {(views, { old: stale }) => (
                     <div className={cn(stale && 'grayscale')}>
                       <ChangePoints changes={views} clock={clock} gutter={gutter} mark={mark?.id} />

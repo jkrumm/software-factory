@@ -118,7 +118,7 @@ The band is absent until one hour has a verdict.
 Right of the panes, above the products' figures, "What held it back" lists the five longest causes of the window with their
 hours, in the band's colors; an hour with nothing to do held nothing. A phone has no room there and reads the band's words.
 
-**The changes.** Above the bars, each change to the machine as a numbered point (`GET /v1/changes`): green worked, red worse,
+**The changes.** Above the bars, under the one word "Changes" at the left, each change to the machine as a numbered point (`GET /v1/changes`): green worked, red worse,
 grey no effect and taken back, an outline waiting for proof, a hatched one never measured (ring and fill differ too: thick ring, thick ring filled, fill alone, dashed ring, hatched); an order is a small point with no
 number on its own line under them. Where the plot is narrower than 400 px the orders stand between
 the numbers on one line. Points that would overlap, or neighbours of more than nine, become one square with their count, in the tone of the worst

@@ -183,7 +183,9 @@ export function ChangePoints({
     : [...placed(orders, true), ...placed(numbered, false)]
   if (points.length === 0) return null
   return (
-    <div ref={setBox} data-testid="overview-changes" className={cn('w-full', oneLine ? 'h-8' : 'h-13')}>
+    <div ref={setBox} data-testid="overview-changes" className={cn('w-full', oneLine ? 'h-12' : 'h-17')}>
+      {/* what the row counts, at its left as each pane under it names its own */}
+      <p className="h-4 text-xs text-muted-foreground">Changes</p>
       {width > 0
         ? points.map(({ point, order, x }) => (
             <Fragment key={point.changes.map(changeId)[0]}>
@@ -192,7 +194,7 @@ export function ChangePoints({
                   aria-hidden
                   className={cn(
                     'pointer-events-none absolute bottom-8 left-(--x) border-l border-dashed border-border',
-                    oneLine ? 'top-8' : 'top-13',
+                    oneLine ? 'top-12' : 'top-17',
                   )}
                   style={vars({ '--x': `${x}px` })}
                 />
@@ -202,7 +204,7 @@ export function ChangePoints({
                 // the orders stand on their own line under the numbers, so neither covers the other
                 className={cn(
                   'absolute left-(--x) z-1 flex -translate-x-1/2 -translate-y-1/2',
-                  order && !oneLine ? 'top-10' : 'top-4',
+                  order && !oneLine ? 'top-14' : 'top-8',
                 )}
                 style={vars({ '--x': `${x}px` })}
               >

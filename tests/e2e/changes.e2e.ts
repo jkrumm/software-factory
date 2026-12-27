@@ -45,6 +45,8 @@ test('with no judged hour there is no band', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('overview-hour')).toBeVisible()
   await expect(page.getByTestId('overview-changes')).toBeVisible()
+  // the row says what it counts
+  await expect(page.getByTestId('overview-changes').getByText('Changes', { exact: true })).toBeVisible()
   await expect(page.getByTestId('overview-band')).toHaveCount(0)
 })
 
