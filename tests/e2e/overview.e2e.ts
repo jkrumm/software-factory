@@ -155,9 +155,16 @@ test('the meters say the load against its limit, and since when a machine is awa
   await expect(line).toContainText('GitHub')
 })
 
+/** The last hour the clock's axis names; which of them stand there follows the time of day (none of 06:00 from 05:00 to 06:00). */
+const axisHour = (page: Page) =>
+  page
+    .getByTestId('overview-clock')
+    .getByText(/^(06|12|18):00$/)
+    .last()
+
 test('the clock is whole, axis and all: on the first screen of a small desk, and on a phone', async ({ page }) => {
   await serveNow(page, nowFixture({ limit: limitFixture() }))
-  const axis = page.getByTestId('overview-clock').getByText('06:00', { exact: true }).last()
+  const axis = axisHour(page)
   for (const size of [
     { width: 1280, height: 800 },
     { width: 390, height: 844 },
@@ -234,7 +241,7 @@ test('40 products: sixteen rows on the clock’s own columns, the rest in one li
   expect(await shown(page, 'queued')).toBe(212)
   // the bars stand on the clock's columns: they begin and end where its plot does
   const bars = await rows(page).first().locator('[data-column="bars"]').boundingBox()
-  const plot = await page.getByTestId('overview-clock').getByText('06:00', { exact: true }).last().boundingBox()
+  const plot = await axisHour(page).boundingBox()
   expect(bars && plot && plot.x > bars.x && plot.x < bars.x + bars.width).toBe(true)
   // opened in place, and the sums hold
   await fold.click()

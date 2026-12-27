@@ -137,8 +137,10 @@ const DEFAULT_BRANCHES: readonly string[] = ['master', 'main']
 const SECOND_BRANCH_MS = 86_400_000
 /**
  * A host broken as a whole must still lose the step quickly, whatever fails there: this many branches red on one host
- * within `BROKEN_HOST_MS` hold it for every branch. Two is what two branches' own changes do; a broken host fails
- * every run, so a repo with many branches reaches three within hours.
+ * within `BROKEN_HOST_MS`, with no green run there since the first of them, hold it for every branch. Two is what two
+ * branches' own changes do; a broken host fails every run, so a repo with many branches reaches three within hours. In
+ * the three weeks to 27 December 2026 the one broken spell had no green run between its reds; the six others that reached three
+ * branches had 1 to 16, and were flaky tests.
  */
 const BROKEN_HOST_BRANCHES = 3
 const BROKEN_HOST_MS = 6 * 3_600_000
@@ -169,14 +171,18 @@ const within = (e: LedgerEvent, earlier: LedgerEvent, ms: number): boolean => {
 /**
  * The ledger with each disagreement that holds its own branch only marked: a named branch, not the default one, of a run
  * that neither wrote files nor wanted the network, with no red of the same failure on another branch in the day before
- * it (`sameFailure`), on a host not red on `BROKEN_HOST_BRANCHES` branches just before.
+ * it (`sameFailure`), on a host whose last runs were not red on `BROKEN_HOST_BRANCHES` branches.
  */
 function scopedOf(events: readonly LedgerEvent[]): (LedgerEvent & { branchOnly: boolean })[] {
   const proofs = events.filter((e) => e.kind === 'disagreed' && e.branch !== undefined && !onOldImage(e))
+  const redSinceGreen = (e: LedgerEvent): LedgerEvent[] => {
+    const reds = proofs.filter((o) => o.host === e.host && within(e, o, BROKEN_HOST_MS))
+    const greens = events.filter((o) => o.kind === 'green' && o.host === e.host && within(e, o, BROKEN_HOST_MS))
+    return reds.filter((red) => !greens.some((green) => green.at > red.at))
+  }
   const sharedOrBroken = (e: LedgerEvent): boolean =>
     proofs.some((other) => other.branch !== e.branch && within(e, other, SECOND_BRANCH_MS) && sameFailure(e, other)) ||
-    new Set(proofs.filter((o) => o.host === e.host && within(e, o, BROKEN_HOST_MS)).map((o) => o.branch)).size >=
-      BROKEN_HOST_BRANCHES
+    new Set(redSinceGreen(e).map((o) => o.branch)).size >= BROKEN_HOST_BRANCHES
   return events.map((e) => ({
     ...e,
     branchOnly:
