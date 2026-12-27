@@ -269,7 +269,7 @@ function startScript(
     `cat > ${dir}.run/agent.js || exit 125`,
     `printf %s ${shq(input.root)} > ${dir}.run/worktree && touch ${dir}.run/used || exit 125`,
     `if [ -e ${dir}/.git ]; then ${worktreeGit(grant)} checkout -q -f --detach ${input.sha} && ${worktreeGit(grant)} clean -q -fdx -e node_modules`,
-    `else ${repoGit(grant)} worktree prune && ${repoGit(grant)} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
+    `else ${repoGit(grant)} worktree add -f -f -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
     ...volumeLines(grant, input.image),
     ...passwdLines(grant, input.image),
     ...installLines(grant, input),

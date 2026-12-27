@@ -95,7 +95,7 @@ function fakeHost(): BoxHost {
         proc.exited,
       ])
       // the start script ran a container: its agent is this process's, on the checkout it made
-      const checkout = /git -C .* worktree add -q --detach "\$HOME"\/'([^']+)'/.exec(script)?.[1]
+      const checkout = /git -C .* worktree add -f -f -q --detach "\$HOME"\/'([^']+)'/.exec(script)?.[1]
       if (code === 0 && checkout !== undefined) {
         socket = join(home, `s${agents.length}`)
         agents.push(
