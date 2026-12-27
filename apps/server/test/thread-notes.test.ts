@@ -82,6 +82,12 @@ beforeEach(async () => {
   chat = (await begin('a', 'where does the upload stand?')).thread
 })
 
+/** the count once it reads `want`, or its last value after 5 seconds: a background read lands when the host lets it */
+const settleAt = async (count: () => number, want: number): Promise<number> => {
+  for (let waited = 0; waited < 5_000 && count() !== want; waited += 10) await Bun.sleep(10)
+  return count()
+}
+
 const call = (token: string, method: string, path: string, body?: unknown) =>
   app.handle(
     new Request(`http://localhost/v1/threads${path}`, {
@@ -201,16 +207,17 @@ describe('the page of notes', () => {
   })
 
   test("the runner's look reads a waiting chat's state, at most once a minute", async () => {
-    const look = async (afterMs: number) => {
+    const look = async (afterMs: number, readsWanted: number) => {
       now = new Date(T0.getTime() + afterMs)
+      const noRead = readsWanted === reads
       await chats.desk()
-      // the read runs beside the look
-      await Bun.sleep(100)
-      return reads
+      // a read that should not happen never lands, so a look that expects none waits a window for a stray one
+      if (noRead) await Bun.sleep(100)
+      return settleAt(() => reads, readsWanted)
     }
-    expect(await look(0)).toBe(1)
-    expect(await look(30_000)).toBe(1)
-    expect(await look(61_000)).toBe(2)
+    expect(await look(0, 1)).toBe(1)
+    expect(await look(30_000, 1)).toBe(1)
+    expect(await look(61_000, 2)).toBe(2)
   })
 
   test('with the chats off, a take is 404 for a chat with no home product', async () => {
