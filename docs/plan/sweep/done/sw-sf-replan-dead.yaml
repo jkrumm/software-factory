@@ -5,6 +5,8 @@ after:
   - sw-sf-inferred-edges
   - sw-sf-work-names
   - sw-sf-agent-text
+issue: 11886
+outcome: done
 facts:
   why: |-
     Since 6 December only the owner starts a Replan. The code that filed one for a stalled or held plan is still there with its texts, its keys, a query in every needs answer and its tests. About 220 lines.
