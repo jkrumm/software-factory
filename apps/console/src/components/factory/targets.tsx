@@ -12,7 +12,7 @@ import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, W
 import type { ReactNode } from 'react'
 import { useWindowKeys } from '@/components/shortcuts'
 import { useControl } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Fold, InfoHint, Section, StatCard } from '@/components/kit'
 import { EmptyState } from '@/components/page'
 import { TONE_TEXT } from '@/components/kit/tone'
@@ -490,7 +490,7 @@ export function TargetsSection() {
       title="Targets"
       {...(summary === undefined ? {} : { summary })}
       {...(model ? { info: `Last ${model.days} days, ${windowWords(model.window)}` } : {})}
-      controls={filterSlot([spec(factoryFilters.field.days, 'Window', { as: 'segmented' })])}
+      controls={filters([filter(factoryFilters.field.days, 'Window', { as: 'segmented' })])}
     >
       <div className="grid min-w-0 gap-6 @container">
         {model ? (

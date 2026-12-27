@@ -61,7 +61,7 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
 **Form:** a way (rail or section bar) that shows the places, the rail with the Factory card above them, a header that is quiet until it has something to say,
-filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filterSlot`, `ConnectionIndicator`; window classes at 840 and
+filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filters`, `ConnectionIndicator`; window classes at 840 and
 1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit stays on `GET /health`, the start time on
 `GET /v1/host`); the needs count is absent until it is known and while it is zero; the connection is drawn only when it is
 not live. No figure of the host or the accounts is in the frame but on the Factory card, which names the accounts only while
@@ -239,7 +239,7 @@ Each screen answers one question. The question is the design's, and no screen pr
   on top, factory-wide (Running, Waiting, Ready, Held: a number and its word, no sub-line; Running, Waiting and Ready filter
   the Moving tab, Held opens its tab). The limit and the stalled leads are the Figures page's, not Work's. Under the counts
   tabs (`as=`): **Moving** (running, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
-  **Form:** a list is one line per Issue, a chain shows who waits on whom. A line is a state dot with its word, the title with
+  **Form:** a list is one line per Issue (a title too long for its column ends in an ellipsis), a chain shows who waits on whom. A line is a state dot with its word, the title with
   its number, the project, why it stands there in a few words (the Pulse's reason, or for a closed Issue how it ended) and its
   age; origin, seat and the age bar are columns the column menu switches on, off on the first visit (a default view of the
   device holds that). **Parts:** `useDataTable` (one table, its filters, search, sort and saved views in the `PageBar`) and

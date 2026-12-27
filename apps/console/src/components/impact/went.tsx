@@ -2,7 +2,7 @@ import { linkOptions } from '@tanstack/react-router'
 import { type ControlHandle, useControl } from 'basalt-ui'
 import { BarList } from 'basalt-ui/cards'
 import { Bars, ChartCard } from 'basalt-ui/charts'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { SERIES } from '@/components/kit/series'
@@ -25,7 +25,7 @@ export function WentSection({ went, by }: { went: Went & { quota: string | null 
     counts: Object.fromEntries(went.series.map((one) => [one.key, one.weeks[at] ?? 0])),
   }))
   return (
-    <Section title="Where the work went" controls={filterSlot([spec(by, 'Stacked', { as: 'segmented' })])}>
+    <Section title="Where the work went" controls={filters([filter(by, 'Stacked', { as: 'segmented' })])}>
       <div data-testid="impact-went" className="@container min-w-0">
         <div className="grid min-w-0 gap-4 @wide:grid-cols-2">
           <ChartCard

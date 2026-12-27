@@ -1,7 +1,7 @@
 import { createFormat, useControl } from 'basalt-ui'
 import { frameTabs } from 'basalt-ui/cards'
 import { Bars, ChartCard } from 'basalt-ui/charts'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { SERIES } from '@/components/kit/series'
 import { TimeChart } from '@/components/kit/time-chart'
 import { bucketWords } from '@/lib/flow'
@@ -38,8 +38,8 @@ export default function QueueChart() {
             ? `the most at any instant of ${bucket === 'day' ? 'a day' : 'an hour'} and the average over it`
             : `closed done per ${per}`
         }
-        tabs={frameTabs(spec(factoryFilters.field.series, 'Series'))}
-        controls={filterSlot([spec(factoryFilters.widget.trend.window, 'Window', { as: 'segmented' })])}
+        tabs={frameTabs(filter(factoryFilters.field.series, 'Series'))}
+        controls={filters([filter(factoryFilters.widget.trend.window, 'Window', { as: 'segmented' })])}
         phase={count ? trend : query}
         figure={{
           value: count

@@ -18,7 +18,8 @@ test('neighbouring hours are one stretch with its word, and a stretch opens its 
   await page.goto('/')
   const band = page.getByTestId('overview-band')
   await expect(band.locator('text', { hasText: 'mini' }).first()).toBeVisible()
-  await expect(band.locator('text', { hasText: 'merge line' })).toHaveCount(1)
+  // the stretch is too narrow for its long word, so it carries the short one
+  await expect(band.locator('text', { hasText: /^merge$/ })).toHaveCount(1)
   // the clock runs a third of its window past the present; the band stops at the present
   const [strip, axis] = await Promise.all([
     band.locator('svg').first().boundingBox(),

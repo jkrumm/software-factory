@@ -9,7 +9,7 @@ import {
 } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section, usePhone } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { PageStamp, Part } from '@/components/overview/part'
@@ -326,7 +326,7 @@ export function DeliveryRoom() {
   const { reading, note } = useWayReading(window)
   const { label } = useConnection()
   const where = useWhereReading()
-  const controls = filterSlot([spec(deliveryFilters.field.window, 'Window', { as: 'segmented' })])
+  const controls = filters([filter(deliveryFilters.field.window, 'Window', { as: 'segmented' })])
   return (
     <Page wide>
       <PageHeader title={ROOM.name} {...(note ? { note } : {})} controls={controls} />

@@ -1,7 +1,7 @@
 import { useIsRestoring } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
 import { XIcon } from '@phosphor-icons/react'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { usePhone, useSizeClass } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Belt } from '@/components/overview/belt'
@@ -80,7 +80,7 @@ export function Overview() {
     <PageHeader
       title={ROOM.name}
       {...(note ? { note } : {})}
-      controls={filterSlot([spec(overviewFilters.field.window, 'Window', { as: 'segmented' })])}
+      controls={filters([filter(overviewFilters.field.window, 'Window', { as: 'segmented' })])}
     />
   )
   if (restoring) return <Page fluid>{header}</Page>

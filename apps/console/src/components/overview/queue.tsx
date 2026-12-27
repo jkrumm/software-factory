@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { QueueListEntry, QueueListModel } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section, usePhone, useSizeClass } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { BuildNext } from '@/components/overview/build-next'
@@ -189,11 +189,11 @@ export function QueueRoom() {
   const { reading, unread, note, products, reasons } = useQueueReading()
   const lasts = useLastsReading()
   const { label } = useConnection()
-  const controls = filterSlot([
-    spec(queueFilters.field.product, 'Product', {
+  const controls = filters([
+    filter(queueFilters.field.product, 'Product', {
       options: [{ value: '', label: 'All' }, ...products.map((name) => ({ value: name, label: name }))],
     }),
-    spec(queueFilters.field.reason, 'Reason', {
+    filter(queueFilters.field.reason, 'Reason', {
       options: [{ value: '', label: 'All' }, ...reasons.map(({ value, label: words }) => ({ value, label: words }))],
     }),
   ])
