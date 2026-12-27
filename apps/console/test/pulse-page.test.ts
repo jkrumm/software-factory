@@ -6,7 +6,6 @@ import {
   ageShort,
   countPoints,
   meanOfFullDays,
-  percentAgainst,
   shippedPoints,
 } from '../src/lib/pulse-page.ts'
 import { limitHeadline } from '../src/lib/capacity.ts'
@@ -62,11 +61,7 @@ test('shipped per hour or day from the flow read’s windows, ending at its time
   expect(shippedPoints(read, '30d')).toHaveLength(30)
 })
 
-test('a figure against its base: signed percent, none against zero', () => {
-  expect(percentAgainst(292, 236)).toBe('+24 %')
-  expect(percentAgainst(200, 250)).toBe('−20 %')
-  expect(percentAgainst(10, 10)).toBe('±0 %')
-  expect(percentAgainst(5, 0)).toBeNull()
+test('the base of Shipped in 24 h is the mean of the full days, none with no full day', () => {
   // today so far is not a full day
   expect(meanOfFullDays([{ count: 10 }, { count: 20 }, { count: 3 }])).toBe(15)
   expect(meanOfFullDays([{ count: 3 }])).toBe(0)

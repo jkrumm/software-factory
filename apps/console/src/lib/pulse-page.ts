@@ -113,16 +113,6 @@ export function wholeTicks(most: number): number[] {
 
 // -- the runway's figures -----------------------------------------------------------------------------------------------------
 
-/**
- * A figure against its base in percent, signed and rounded: "+24 %", "-8 %"; null where the base is zero. The base of
- * Shipped in 24 h is the mean of the full days before today.
- */
-export function percentAgainst(value: number, base: number): string | null {
-  if (base <= 0) return null
-  const change = Math.round(((value - base) / base) * 100)
-  return `${change > 0 ? '+' : change < 0 ? '−' : '±'}${Math.abs(change)} %`
-}
-
 /** The mean of the days before the last one, the last being today so far; 0 with no full day. */
 export function meanOfFullDays(days: readonly { count: number }[]): number {
   const full = days.slice(0, -1)
