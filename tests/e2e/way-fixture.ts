@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { IssueSpans } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
 
 /**
  * Answers of `GET /v1/issues/:id/spans` for "Its way": the seeded world has no minutes of its own, so the pages read these.
@@ -131,3 +132,10 @@ export async function routeWay(page: Page, answer: keyof typeof WAY): Promise<vo
     await route.fulfill({ json: WAY[answer](issue) })
   })
 }
+
+const SPANS = /^\/v1\/issues\/(\d+)\/spans$/
+
+/** `GET /v1/issues/:id/spans` for the shots: the three-ring case for any Issue. */
+export const shotAnswers: ShotAnswer[] = [
+  { path: SPANS, answer: ({ url }) => Response.json(WAY.three(`issue_${SPANS.exec(url.pathname)?.[1]}`)) },
+]

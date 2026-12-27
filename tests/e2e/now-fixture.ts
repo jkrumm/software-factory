@@ -10,6 +10,8 @@ import type {
   NowModel,
   NowWindow,
 } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
+import { NowQuery } from '@software-factory/contract'
 
 // The factory now as `GET /v1/now` answers it on a day with work, on a quiet one and with a limit. The seeded world ships a
 // handful of Issues and has no stored look at the limit, so the shots and the states the seed cannot make read this.
@@ -484,3 +486,45 @@ export async function serveNow(
     return route.fulfill({ json: nowFixture({ window, ...fixture }) })
   })
 }
+
+/** `SHOT_FAULTS=1`: two that last (one is his) and one that is over, above the limit and on a product's page. */
+const shotFaults = () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+  return [
+    faultFixture({ name: 'argo', what: 'Argo does not answer' }),
+    faultFixture({
+      name: 'mail',
+      what: 'The mail backup fails and needs its password again',
+      projects: ['argo'],
+      matter: { id: 'errand_1', act: 'Type the backup password on the box' },
+    }),
+    faultFixture({ name: 'github', what: "GitHub's reads for this hour are used up", endedAt: ago(10 * 60_000) }),
+  ]
+}
+
+export const shotAnswers: ShotAnswer[] = [
+  {
+    path: '/v1/now',
+    answer: ({ url }) =>
+      Response.json(
+        nowFixture({
+          productCount: Number(process.env.SHOT_PRODUCTS ?? 34),
+          window: NowQuery.parse(Object.fromEntries(url.searchParams)).window,
+          limit: process.env.SHOT_LIMIT ? limitFixture() : null,
+        }),
+      ),
+  },
+  {
+    path: '/v1/faults',
+    answer: () =>
+      process.env.SHOT_FAULTS ? Response.json({ at: new Date().toISOString(), faults: shotFaults() }) : null,
+  },
+  {
+    // the seeded world reads no GitHub budget: the Console's own host answer, with it
+    path: '/v1/host',
+    answer: async (asked) => {
+      const answer = await asked.forward()
+      return Response.json({ ...((await answer.json()) as object), github: githubFixture() })
+    },
+  },
+]

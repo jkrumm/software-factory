@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { WAY_PARTS, type WayModel, type WayParts, type WayRow } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // `GET /v1/way` on a day with work. The seeded world has no closed changes with a way time, so the shots and the states
 // the seed cannot make read this.
@@ -112,3 +113,8 @@ export async function serveWay(
 ): Promise<void> {
   await page.route('**/v1/way*', (route) => route.fulfill({ json: model(new URL(route.request().url()).searchParams) }))
 }
+
+/** `GET /v1/way` for the shots: a day with work. */
+export const shotAnswers: ShotAnswer[] = [
+  { path: '/v1/way', answer: ({ url }) => Response.json(wayFixture(url.searchParams)) },
+]

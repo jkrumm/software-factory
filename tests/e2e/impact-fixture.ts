@@ -11,6 +11,7 @@ import type {
   WeekSpendModel,
 } from '@software-factory/contract'
 import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // What the Impact page reads, as a full day of work answers it. The seeded world has no insights, decisions or follows,
 // so the Impact tests and its shots read this.
@@ -294,3 +295,22 @@ export async function serveImpact(page: Page, answers: ImpactAnswers = {}): Prom
   await page.route('**/v1/week-spend*', (route) => route.fulfill(json(impactSpend())))
   await page.route('**/v1/finders*', (route) => route.fulfill(json(impactFinders())))
 }
+
+/** The Impact room's reads for the shots: the Shipped list with its own counts on `first=picture`, and the room's answers. */
+export const shotAnswers: ShotAnswer[] = [
+  {
+    path: '/v1/shipped',
+    answer: ({ url }) =>
+      !url.searchParams.has('thread') && url.searchParams.get('first') === 'picture'
+        ? Response.json(impactShipped(url.searchParams))
+        : null,
+  },
+  {
+    path: /^\/v1\/(insights|decision-results|ship-split|fix-follow|finders|week-spend)$/,
+    answer: ({ url, request }) => {
+      if (request.method !== 'GET') return null
+      const impact = impactAnswerOf(url.pathname)
+      return impact ? Response.json(impact) : null
+    },
+  },
+]

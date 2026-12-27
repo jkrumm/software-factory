@@ -7,6 +7,7 @@ import {
   limitNowWords,
 } from '@software-factory/contract'
 import { limitFixture } from './now-fixture.ts'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // The room behind the limit as `GET /v1/bottleneck` answers it, one fixture per kind: the seeded world has no stored look.
 
@@ -162,3 +163,15 @@ export async function serveLimit(
   await page.route('**/v1/bottleneck*', (route) => route.fulfill({ json: room() }))
   await page.route('**/v1/limit', (route) => route.fulfill({ json: line() }))
 }
+
+/** The line under the head and the room behind it, for `SHOT_LIMIT=1` (`SHOT_KIND`, else the merge line). */
+export const shotAnswers: ShotAnswer[] = [
+  { path: '/v1/limit', answer: () => (process.env.SHOT_LIMIT ? Response.json(limitReply(cureFixture())) : null) },
+  {
+    path: '/v1/bottleneck',
+    answer: () =>
+      process.env.SHOT_LIMIT
+        ? Response.json(bottleneckFixture((process.env.SHOT_KIND as LimitKind | undefined) ?? 'merge'))
+        : null,
+  },
+]

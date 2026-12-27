@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { MachineEntry, MachinesModel, MachineUseModel, MiniCause } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // Three machines as the Machines section reads them, the MacBook away for a stretch of every window.
 
@@ -133,3 +134,11 @@ export async function serveMachines(page: Page): Promise<void> {
     route.fulfill({ json: machineUseFixture(Number(new URL(route.request().url()).searchParams.get('hours'))) }),
   )
 }
+
+export const shotAnswers: ShotAnswer[] = [
+  { path: '/v1/machines', answer: () => Response.json(machinesFixture()) },
+  {
+    path: '/v1/machine-use',
+    answer: ({ url }) => Response.json(machineUseFixture(Number(url.searchParams.get('hours')))),
+  },
+]

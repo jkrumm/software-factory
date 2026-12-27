@@ -1,4 +1,5 @@
 import type { QueueListEntry, QueueListModel, RunwayModel } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // The line as `GET /v1/queue` answers it: the seeded world has no stored look, so the page's test and the design shots read
 // this. The figures are the page's own: how many can start, how many cannot yet, by which reason.
@@ -135,3 +136,13 @@ export function queueRunwayFixture(now = Date.now()): RunwayModel {
     dated: [],
   }
 }
+
+export const shotAnswers: ShotAnswer[] = [
+  // the seeded world stores no look of admission
+  { path: '/v1/queue', answer: () => Response.json(queueFixture()) },
+  // the runway beside it, on the queue room alone
+  {
+    path: '/v1/runway',
+    answer: ({ routes }) => (routes.includes('/queue') ? Response.json(queueRunwayFixture()) : null),
+  },
+]
