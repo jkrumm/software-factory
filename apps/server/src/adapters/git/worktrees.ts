@@ -513,7 +513,9 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
    */
   async function clearTree(repo: string, path: string): Promise<void> {
     await gitIn(repo, 'worktree', 'lock', '--reason', HALF_MADE_LOCK, path)
-    await rm(path, { recursive: true, force: true })
+    await rm(path, { recursive: true, force: true }).catch((cause) => {
+      throw new Failed(`the half-made worktree at ${path} could not be cleared (${String(cause)})`)
+    })
     await gitIn(repo, 'worktree', 'unlock', path)
     await gitIn(repo, 'worktree', 'prune')
   }
@@ -544,7 +546,11 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       made = await make(repo, branch, base, local ? 'local' : onRemote ? 'pushed' : 'cut')
     } catch (error) {
       // nothing was at the path: what is there now is this call's, and must not pass for a whole tree next time
-      await clearTree(repo, path)
+      const stuck = await clearTree(repo, path).then(
+        () => undefined,
+        (cause: unknown) => (cause instanceof Failed ? cause.message : String(cause)),
+      )
+      if (stuck && error instanceof Failed) throw new Failed(`${error.message}; ${stuck}`, error.kind)
       throw error
     }
     // An add killed after it cut the branch left it tracking the default, where a bare `git push` would go.

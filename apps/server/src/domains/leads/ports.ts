@@ -305,7 +305,8 @@ export interface Worktrees {
   tips(input: { path: string; branch: string }): Promise<Result<string | null>>
   /**
    * A dormant lead's worktree at the path it had: untouched when it is there, made again on its branch when something
-   * removed it while the lead waited (`restored`). Never replaces a directory that is no worktree.
+   * removed it while the lead waited (`restored`). A tree a killed add left half made is made again too: its
+   * uncommitted files are gone, its branch kept. Never replaces a directory that is no worktree.
    */
   restore(input: { repo: string; branch: string; path: string }): Promise<Result<{ restored: boolean }>>
 }
