@@ -1,10 +1,17 @@
 // A chat's page of notes (Markdown under five headings), read and changed line by line.
 
+import { NOTE_HEADINGS } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import * as z from 'zod'
 
-/** In the order the tab shows them: where it stands and what is next first. The server writes the same five headings. */
-export const NOTE_SECTIONS = ['Where it stands', 'Next', 'Decided', 'What for', 'Not now'] as const
+/** In the order the tab shows them: where it stands and what is next first. The headings are the contract's. */
+export const NOTE_SECTIONS = [
+  NOTE_HEADINGS[1], // Where it stands
+  NOTE_HEADINGS[3], // Next
+  NOTE_HEADINGS[2], // Decided
+  NOTE_HEADINGS[0], // What for
+  NOTE_HEADINGS[4], // Not now
+] as const
 export type NoteSection = (typeof NOTE_SECTIONS)[number]
 
 export interface NoteLine {
