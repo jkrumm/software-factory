@@ -155,6 +155,16 @@ describe('where a chat stands and its sentence', () => {
     expect(await one(dead)).toMatchObject({ state: 'quiet', sentence: 'No answer yet' })
   })
 
+  test('stopped while its helpers run: it says so, and is not at work', async () => {
+    const thread = await chat('a')
+    const message = await say(thread, 'message', 'go', { minutes: 9, taken: 8 })
+    await session(thread, true)
+    await db.sql`UPDATE factory.thread_messages SET stopped_at = ${ago(1)} WHERE n = ${message}`
+    expect(await one(thread)).toMatchObject({ state: 'quiet', sentence: 'Stopped. Its helpers finish.' })
+    await say(thread, 'message', 'and this', { minutes: 1, taken: 1 })
+    expect(await one(thread)).toMatchObject({ state: 'works', sentence: 'Working for 1 min' })
+  })
+
   test('what he has not read comes before the last answer, which stays once he has', async () => {
     const thread = await chat('a')
     await say(thread, 'message', 'go', { minutes: 30, answered: true })

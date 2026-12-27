@@ -74,13 +74,14 @@ test('a new chat is received, read and answered under the message', async ({ pag
   await expect(page.getByTestId('talk-line')).toHaveText('Starting an agent')
 
   await withSql(async (sql) => sql`UPDATE factory.thread_messages SET taken_at = now() WHERE n = ${row.n}`)
-  await expect(said(page, 'Is the filter bar live?')).toContainText('Reading since')
+  await expect(said(page, 'Is the filter bar live?')).not.toContainText('Received')
   await withSql(async (sql) => {
     await sql`
       INSERT INTO factory.thread_sessions (thread, key, started_at, last_hook, last_hook_at)
       VALUES (${row.thread}, ${`thread-${row.thread}`}, now(), 'turn_started', now())`
   })
   await expect(page.getByTestId('talk-line')).toContainText('Working for')
+  await expect(said(page, 'Is the filter bar live?')).not.toContainText('Reading since')
 
   await answer(row, 'Yes, since this morning.')
   await expect(said(page, 'Is the filter bar live?')).toContainText('Answered')

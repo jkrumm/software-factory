@@ -16,6 +16,7 @@ import {
   plansInOrder,
   planStand,
   planWords,
+  stateWords,
   stepLine,
   talkItems,
   underOf,
@@ -27,6 +28,13 @@ describe('why a message waits', () => {
     expect(heldWords('no account until 14:30')).toBe('Goes on at 14:30')
     expect(heldWords('no account until 2026-12-28 09:00')).toBe('Goes on at 2026-12-28 09:00')
     expect(heldWords('no account')).toBe('No account is free. It goes on once one is.')
+  })
+})
+
+describe('the line under a message', () => {
+  test('leaves a turn at work to the line over the box', () => {
+    const under = (state: string) => stateWords({ state } as ThreadView['messages'][number])
+    expect([under('received'), under('reading'), under('answered')]).toEqual(['Received', null, 'Answered'])
   })
 })
 

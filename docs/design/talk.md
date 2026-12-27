@@ -68,6 +68,8 @@ six at most.
 - While a turn or a message can be ended, the line is a band with Stop, with a lit dot while a turn runs. A stopped
   message reads "You stopped this" with Go on; while its helpers still run the line reads "Stopped. Its helpers finish.",
   else it is empty.
+- The running state is said once: the message under a turn at work has no state word, and the Plan panel of a chat with
+  no plan repeats the line only where the talk is not drawn.
 - The server does not answer: "The factory does not answer. What you write is kept and sent."
 - A message the agent was not handed says why, in words; a stuck chat offers Try again.
 - Sent from the mini itself: refused in words. A missing number: "No chat here".
