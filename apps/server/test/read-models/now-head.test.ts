@@ -25,7 +25,6 @@ const facts = (patch: Partial<HeadFacts> = {}): HeadFacts => ({
   zone: 'UTC',
   away: null,
   limit: limit(),
-  cure: 'none',
   dates: [],
   ...patch,
 })
@@ -91,31 +90,19 @@ test('without a clock that needs him the limit stands under it, and one that end
     })
 })
 
-test('a limit says what it means and what the factory does about it', () => {
+test('a limit says what it means; what the factory does about it stands in a line of its own', () => {
   expect(headOf(facts())).toEqual({
     kind: 'limit',
     title: 'Held back by the merge line of Basalt UI',
-    line: '4 changes stand in line to merge, the oldest for 15 minutes. No cure for it is known yet.',
+    line: '4 changes stand in line to merge, the oldest for 15 minutes.',
     under: null,
   })
-  const cure = {
-    issue: 'issue_1' as const,
-    title: 'x',
-    state: 'live' as const,
-    since: '2026-12-25T19:08:00.000Z',
-    auto: true,
-    undone: false,
-  }
-  expect(headOf(facts({ cure })).line).toEndWith('Its cure went live yesterday at 19:08.')
-  expect(headOf(facts({ cure: 'unread' })).line).toBe('4 changes stand in line to merge, the oldest for 15 minutes.')
   const paced = limit({
     kind: 'ramp',
     words: 'the pace of starts',
     proof: [{ words: 'Issues waiting for room', value: 111, unit: 'Issues' }],
   })
-  expect(headOf(facts({ limit: paced, cure: null })).line).toBe(
-    'Only a few agents may start at a time, and 111 changes wait. No cure for it is known yet.',
-  )
+  expect(headOf(facts({ limit: paced })).line).toBe('Only a few agents may start at a time, and 111 changes wait.')
 })
 
 test('nothing to do, and no reading', () => {

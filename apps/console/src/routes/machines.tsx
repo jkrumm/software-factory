@@ -15,7 +15,7 @@ export const Route = createFileRoute('/machines')({
   component: MachinesRoom,
 })
 
-const [, , , , ROOM] = ROOMS
+const [, , , , , ROOM] = ROOMS
 
 /** How loaded each machine is now, what runs there and who waits for it, the fullest first. */
 function MachinesRoom() {

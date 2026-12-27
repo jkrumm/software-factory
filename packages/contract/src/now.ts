@@ -97,6 +97,9 @@ export const CURE_OTHERS = 10
 export const LimitCureState = z.enum(['next', 'building', 'live', 'waiting'])
 export type LimitCureState = z.infer<typeof LimitCureState>
 
+/** A further repair of the same limit: only a waiting one can still be put next. */
+export const LimitOtherCure = z.object({ issue: IssueRef, title: z.string(), state: LimitCureState })
+
 export const LimitCure = z.object({
   issue: IssueRef,
   title: z.string(),
@@ -114,11 +117,13 @@ export type LimitCure = z.infer<typeof LimitCure>
 /** `GET /v1/limit`; a null `limit`: no look was ever stored. */
 export const LimitNowReply = z
   .object({
+    /** when it was read */
+    at,
     limit: NowLimit.nullable(),
     /** `none`: no repair is written for this limit; null: no limit, or one nothing can repair */
     cure: z.union([z.literal('none'), LimitCure]).nullable(),
     /** further open Issues that cure it, the oldest first */
-    others: z.array(z.object({ issue: IssueRef, title: z.string() })).max(CURE_OTHERS),
+    others: z.array(LimitOtherCure).max(CURE_OTHERS),
   })
   .meta({ id: 'LimitNowReply' })
 export type LimitNowReply = z.infer<typeof LimitNowReply>

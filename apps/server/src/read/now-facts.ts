@@ -13,7 +13,7 @@ import type { PortError, Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { boundedRead } from './bounded.ts'
 import { readGithubBudget } from './github-budget.ts'
-import { type AwayFacts, type HeadFacts, headOf } from './now-head.ts'
+import { type AwayFacts, headOf } from './now-head.ts'
 import { datesOf, type DateFacts } from './now-dates.ts'
 import { readIncidents } from './production.ts'
 import { shippedSince } from './ship-split.ts'
@@ -24,8 +24,6 @@ export interface NowFactSources {
   sql: SQL
   /** the accounts as the package judges them, with the offers that run; absent: no account dates */
   accounts?: (() => Promise<Result<AccountsView, PortError>>) | undefined
-  /** the cure of the standing limit (`app/next-cure.ts`); absent: none is said */
-  cure?: ((now: Date, named: (repo: string) => boolean) => Promise<HeadFacts['cure']>) | undefined
   /** the owner's time zone; default: the host's */
   zone?: string | undefined
 }
@@ -125,7 +123,7 @@ export async function readHeadAndDates(
   const { sql } = sources
   // the host's zone is his (`hostTimeZone` of the capacity domain, which `read/` may not import)
   const zone = sources.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const [away, accounts, github, gates, cure] = await Promise.all([
+  const [away, accounts, github, gates] = await Promise.all([
     orLog('away', async () => (from && rowOf ? readAway(sql, from, rowOf, broken, plansDone) : null)),
     orLog('accounts', async () => {
       const view = await sources.accounts?.()
@@ -134,12 +132,7 @@ export async function readHeadAndDates(
     }),
     orLog('github', (): Promise<GithubHour[]> => readGithubBudget(sql, now)),
     orLog('gates', () => readGates(sql, now)),
-    sources.cure && limit && rowOf
-      ? orLog('cure', async () => ({ of: await sources.cure?.(now, (repo) => Boolean(rowOf(repo))) })).then((read) =>
-          read ? (read.of ?? null) : ('unread' as const),
-        )
-      : Promise.resolve('unread' as const),
   ])
   const dates = datesOf({ now, aheadMs, zone, accounts, github: github ?? [], gates: gates ?? [], dated })
-  return { head: headOf({ now, zone, away, limit, cure, dates }), dates }
+  return { head: headOf({ now, zone, away, limit, dates }), dates }
 }

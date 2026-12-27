@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ReadingRouteImport } from './routes/_reading'
 import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as AtWorkRouteImport } from './routes/at-work'
+import { Route as BottleneckRouteImport } from './routes/bottleneck'
 import { Route as CapacityRouteImport } from './routes/capacity'
 import { Route as ChainRouteImport } from './routes/chain'
 import { Route as DeliveryRouteImport } from './routes/delivery'
@@ -72,6 +73,11 @@ const AccountsRoute = AccountsRouteImport.update({
 const AtWorkRoute = AtWorkRouteImport.update({
   id: '/at-work',
   path: '/at-work',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BottleneckRoute = BottleneckRouteImport.update({
+  id: '/bottleneck',
+  path: '/bottleneck',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CapacityRoute = CapacityRouteImport.update({
@@ -285,6 +291,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
   '/at-work': typeof AtWorkRoute
+  '/bottleneck': typeof BottleneckRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/delivery': typeof DeliveryRoute
@@ -331,6 +338,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accounts': typeof AccountsRoute
   '/at-work': typeof AtWorkRoute
+  '/bottleneck': typeof BottleneckRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/delivery': typeof DeliveryRoute
@@ -378,6 +386,7 @@ export interface FileRoutesById {
   '/_reading': typeof ReadingRouteWithChildren
   '/accounts': typeof AccountsRoute
   '/at-work': typeof AtWorkRoute
+  '/bottleneck': typeof BottleneckRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
   '/delivery': typeof DeliveryRoute
@@ -426,6 +435,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accounts'
     | '/at-work'
+    | '/bottleneck'
     | '/capacity'
     | '/chain'
     | '/delivery'
@@ -472,6 +482,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accounts'
     | '/at-work'
+    | '/bottleneck'
     | '/capacity'
     | '/chain'
     | '/delivery'
@@ -518,6 +529,7 @@ export interface FileRouteTypes {
     | '/_reading'
     | '/accounts'
     | '/at-work'
+    | '/bottleneck'
     | '/capacity'
     | '/chain'
     | '/delivery'
@@ -566,6 +578,7 @@ export interface RootRouteChildren {
   ReadingRoute: typeof ReadingRouteWithChildren
   AccountsRoute: typeof AccountsRoute
   AtWorkRoute: typeof AtWorkRoute
+  BottleneckRoute: typeof BottleneckRoute
   CapacityRoute: typeof CapacityRoute
   ChainRoute: typeof ChainRoute
   DeliveryRoute: typeof DeliveryRoute
@@ -626,6 +639,13 @@ declare module '@tanstack/react-router' {
       path: '/at-work'
       fullPath: '/at-work'
       preLoaderRoute: typeof AtWorkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bottleneck': {
+      id: '/bottleneck'
+      path: '/bottleneck'
+      fullPath: '/bottleneck'
+      preLoaderRoute: typeof BottleneckRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/capacity': {
@@ -964,6 +984,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReadingRoute: ReadingRouteWithChildren,
   AccountsRoute: AccountsRoute,
   AtWorkRoute: AtWorkRoute,
+  BottleneckRoute: BottleneckRoute,
   CapacityRoute: CapacityRoute,
   ChainRoute: ChainRoute,
   DeliveryRoute: DeliveryRoute,

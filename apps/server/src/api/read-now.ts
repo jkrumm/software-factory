@@ -1,6 +1,18 @@
-import { ErrorBody, LimitNowReply, NowModel, NowQuery, type NowWindow } from '@software-factory/contract'
+import {
+  BottleneckModel,
+  BottleneckQuery,
+  ErrorBody,
+  hourOfKey,
+  LimitHourKey,
+  LimitNowReply,
+  NowModel,
+  NowQuery,
+  type NowWindow,
+} from '@software-factory/contract'
 import { Elysia } from 'elysia'
+import { bottleneck } from '../app/bottleneck.ts'
 import { limitCure } from '../app/next-cure.ts'
+import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { nowReader, readProductRows } from '../read/now.ts'
@@ -23,7 +35,15 @@ export const readNowRoutes = (
   deps:
     | Pick<
         ReadModelDeps,
-        'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile' | 'accounts' | 'loops' | 'stepHostReadings'
+        | 'sql'
+        | 'now'
+        | 'queueReasons'
+        | 'seatTable'
+        | 'productsFile'
+        | 'accounts'
+        | 'loops'
+        | 'stepHostReadings'
+        | 'ciCapJobs'
       >
     | undefined,
 ) => {
@@ -32,7 +52,6 @@ export const readNowRoutes = (
     nowReader({
       ...deps,
       productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
-      cure: async (now, named) => (await limitCure(deps.sql, now, named)).cure,
       faults: (now) => readFaults(faultSources(deps), now),
     })
   const run = sharedRun(
@@ -53,7 +72,7 @@ export const readNowRoutes = (
       const limit = await readLimitNow(deps.sql, now, { productOf: (project) => rows.rowOf(project) || null })
       // a work repo and an unknown one have no row: their Issues are not named
       const cure = await limitCure(deps.sql, now, (repo) => Boolean(rows.rowOf(repo)))
-      return Response.json(LimitNowReply.parse({ limit, ...cure }))
+      return Response.json(LimitNowReply.parse({ at: now.toISOString(), limit, ...cure }))
     },
     {
       response: { 200: LimitNowReply, ...errorResponses(503) },
@@ -64,7 +83,28 @@ export const readNowRoutes = (
       },
     },
   )
-  return app.use(wayRoutes(deps)).get(
+  const rooms = app.use(wayRoutes(deps)).get(
+    '/bottleneck',
+    async ({ query }) => {
+      if (!deps) return unavailable
+      const now = (deps.now ?? (() => new Date()))()
+      const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+      const hour = query.at === undefined ? null : hourOfKey(LimitHourKey.parse(query.at))
+      const ciCap = deps.ciCapJobs ?? DEFAULT_CI_CAP_JOBS
+      return Response.json(BottleneckModel.parse(await bottleneck({ sql: deps.sql, rows, ciCap }, now, hour)))
+    },
+    {
+      query: BottleneckQuery.extend({ at: LimitHourKey.optional() }),
+      response: { 200: BottleneckModel, ...errorResponses(400, 422, 503) },
+      detail: {
+        operationId: 'read.bottleneck',
+        summary:
+          'the room behind the limit, of this minute or of an hour (at): who uses it, the other limits, what held, what was tried and its cure',
+        'x-cli': { hidden: true },
+      },
+    },
+  )
+  return rooms.get(
     '/now',
     async ({ query, request }) => {
       const model = await run(`${query.window ?? '24h'}|${query.since ?? ''}|${pollMode(request)}`)

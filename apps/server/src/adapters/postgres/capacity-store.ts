@@ -539,12 +539,16 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     },
 
     async setLendSwitch(project, { on, by, why, at }) {
-      if (project === EVERY_PROJECT) await tx`DELETE FROM factory.queue_lending`
+      // the orchestrator switching off what the owner already switched off leaves his row: it is his No, by his date
+      const repeat = !on && by === 'orchestrator'
+      if (project === EVERY_PROJECT)
+        await tx`DELETE FROM factory.queue_lending WHERE NOT ${repeat} OR lending OR by = 'orchestrator'`
       await tx`
         INSERT INTO factory.queue_lending (project, lending, by, why, at)
         VALUES (${project}, ${on}, ${by}, ${why}, ${at})
         ON CONFLICT (project) DO UPDATE SET lending = EXCLUDED.lending, by = EXCLUDED.by, why = EXCLUDED.why,
-          at = EXCLUDED.at`
+          at = EXCLUDED.at
+        WHERE NOT ${repeat} OR queue_lending.lending OR queue_lending.by = 'orchestrator'`
     },
 
     async lendStretches() {

@@ -73,6 +73,13 @@ export const machinesFilters = defineControls({
   fields: { at: field.string('', { history: 'push' }) },
 })
 
+/** The hour the room behind the limit is about, UTC (`2026-12-25T13`); empty: this minute. */
+export const bottleneckFilters = defineControls({
+  id: 'bottleneck',
+  scope: 'page',
+  fields: { at: field.string('', { history: 'push' }) },
+})
+
 /**
  * The list behind "shipped": the Overview's window, or a stretch of its clock (`from`, `to`, which then stand over the
  * window), one product and one group of who sees it. An empty string is "All".

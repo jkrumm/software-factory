@@ -144,9 +144,7 @@ test('a limit is the largest words with one line of proof; an unknown one says i
   await serveNow(page, () => nowFixture({ limit }))
   await page.goto('/')
   await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Held back by the merge line')
-  await expect(sentence(page)).toContainText(
-    '7 changes stand in line to merge, the oldest for 41 minutes. Its cure is being built.',
-  )
+  await expect(sentence(page)).toContainText('7 changes stand in line to merge, the oldest for 41 minutes.')
   limit = unknownLimitFixture()
   await page.reload()
   await expect(sentence(page)).toHaveText('Not known since 23:33')

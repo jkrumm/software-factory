@@ -15,6 +15,7 @@ test.use({ serviceWorkers: 'block' })
 /** The read a room cannot do without, and whether a part of it draws from another read. */
 const READ = {
   overview: { path: '/v1/now', others: true },
+  bottleneck: { path: '/v1/bottleneck', others: false },
   subscriptions: { path: '/v1/accounts', others: false },
   queue: { path: '/v1/queue', others: true },
   flow: { path: '/v1/flow-map', others: false },

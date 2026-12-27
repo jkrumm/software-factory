@@ -67,6 +67,10 @@ import {
   WayModel,
   type WayWindow,
   YoursModel,
+  BottleneckModel,
+  LimitNowReply,
+  QueueLendReply,
+  QueuePlacesReply,
   PulseModel,
   ReadIssueCards,
   ReadIssueDetail,
@@ -383,6 +387,17 @@ async function sendJson<T>(
 
 const postJson = <T>(path: string, body: unknown, schema: Schema<T>) => sendJson('POST', path, body, schema)
 
+/** The limit of this minute and its cure. */
+export const fetchLimit = (signal?: AbortSignal) => getJson('/v1/limit', LimitNowReply, signal)
+/** The room behind the limit, of this minute or of the hour `at`. */
+export const fetchBottleneck = (at: string, signal?: AbortSignal) =>
+  getJson(`/v1/bottleneck${at ? `?at=${encodeURIComponent(at)}` : ''}`, BottleneckModel, signal)
+export const putQueuePlaces = (project: string, places: number, until: string) =>
+  sendJson('PUT', `/v1/queue/places/${encodeURIComponent(project)}`, { places, until }, QueuePlacesReply)
+export const dropQueuePlaces = (project: string) =>
+  sendJson('DELETE', `/v1/queue/places/${encodeURIComponent(project)}`, undefined, QueuePlacesReply)
+export const putQueueLend = (project: string, on: boolean) =>
+  sendJson('PUT', '/v1/queue/lend', { on, project }, QueueLendReply)
 export const putQueueNext = (issue: string, why: string) => postJson('/v1/queue/next', { issue, why }, QueueNextReply)
 export const dropQueueNext = (issue: string) =>
   sendJson('DELETE', `/v1/queue/next/${encodeURIComponent(issue)}`, undefined, QueueNextReply)

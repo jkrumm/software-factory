@@ -24,7 +24,7 @@ export const Route = createFileRoute('/flow')({
   component: FlowRoom,
 })
 
-const ROOM = ROOMS[3]
+const ROOM = ROOMS[4]
 
 /** The factory as a living picture. It steers nothing: every count leads to its list, every square to its agent. */
 function FlowRoom() {

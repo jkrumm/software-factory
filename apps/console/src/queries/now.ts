@@ -4,18 +4,23 @@ import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
 import {
   dropQueueNext,
+  dropQueuePlaces,
   fetchAtWork,
+  fetchBottleneck,
   fetchChanges,
   fetchFaults,
   fetchFlowList,
   fetchFlowMap,
+  fetchLimit,
   fetchLimits,
   fetchNow,
   fetchPlaces,
   fetchQueue,
   fetchStanding,
   fetchWay,
+  putQueueLend,
   putQueueNext,
+  putQueuePlaces,
   sendUndo,
 } from '@/lib/api'
 import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
@@ -35,7 +40,7 @@ import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
 import { streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
-import { useAccounts, useKpis, useWeekSpend } from './figures.ts'
+import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useYours } from './yours.ts'
@@ -123,6 +128,18 @@ const changesQuery = (days: number) =>
       queryKey: ['changes', days],
       queryFn: ({ signal }) => fetchChanges(days, signal),
     }),
+    everyMinute,
+  )
+
+/** The limit of this minute with its cure. */
+const limitQuery = liveQuery(
+  queryOptions({ queryKey: ['limit'], queryFn: ({ signal }) => fetchLimit(signal) }),
+  everyMinute,
+)
+
+const bottleneckQuery = (at: string) =>
+  liveQuery(
+    queryOptions({ queryKey: ['bottleneck', at], queryFn: ({ signal }) => fetchBottleneck(at, signal) }),
     everyMinute,
   )
 
@@ -469,7 +486,67 @@ export function useBuildNext(issue: string, title: string) {
           undo: { revert: () => write.mutate(false) },
         })
     },
-    onSettled: () => client.invalidateQueries({ queryKey: queueQuery.queryKey }),
+    onSettled: () =>
+      Promise.all(
+        [queueQuery.queryKey, limitQuery.queryKey, ['bottleneck']].map((queryKey) =>
+          client.invalidateQueries({ queryKey }),
+        ),
+      ),
   })
   return { busy: write.isPending, put: () => write.mutate(true), undo: () => write.mutate(false) }
+}
+
+/** The line under the head of the Overview: the cure of the limit. */
+export function useCureReading() {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(useQuery(limitQuery))
+  return readingOf(query, now, (model) => ({ at: model.at, value: model }))
+}
+
+/** The title of the Issue put first, when the queue's newest look names one. */
+export function useFirstInLine(except: string) {
+  const query = shotState(useQuery(queueQuery))
+  return query.data?.entries?.find((entry) => entry.next !== null && entry.issue !== except)?.title ?? null
+}
+
+export function useBottleneckReading(at: string) {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(shotState(useQuery(bottleneckQuery(at))))
+  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model })), note }
+}
+
+/** Where the checks of the mini's last day stayed, by their reason. */
+export function useStayedReading() {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(useMachineUse(24))
+  return readingOf(query, now, (model) => ({ at: model.at, value: model.miniCauses }))
+}
+
+/** "3 places until 08:00" and its Undo, and the answer to the question about lending. */
+export function useLimitActs(project: string) {
+  const client = useQueryClient()
+  const settled = () =>
+    Promise.all(
+      [['bottleneck'], limitQuery.queryKey, queueQuery.queryKey].map((queryKey) =>
+        client.invalidateQueries({ queryKey }),
+      ),
+    )
+  const failed = (title: string) => (error: Error) => notify('error', { title, message: error.message })
+  const places = useMutation({
+    mutationFn: (set: { places: number; until: string } | null) =>
+      set ? putQueuePlaces(project, set.places, set.until) : dropQueuePlaces(project),
+    onError: failed('The places did not change'),
+    onSettled: settled,
+  })
+  const lend = useMutation({
+    mutationFn: (on: boolean) => putQueueLend(project, on),
+    onError: failed('Your answer was not stored'),
+    onSettled: settled,
+  })
+  return {
+    busy: places.isPending || lend.isPending,
+    setPlaces: (count: number, until: string) => places.mutate({ places: count, until }),
+    clearPlaces: () => places.mutate(null),
+    answer: (on: boolean) => lend.mutate(on),
+  }
 }

@@ -11,9 +11,10 @@ import { SQL } from 'bun'
 import { seedResults } from './seed-results.ts'
 import { seedPlanShots } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
-import { NowQuery, PlanRoadmapModel } from '@software-factory/contract'
+import { type LimitKind, NowQuery, PlanRoadmapModel } from '@software-factory/contract'
 import { changesFixture, limitsFixture } from './band-fixture.ts'
 import { flowAnswer } from './flow-map-fixture.ts'
+import { bottleneckFixture, cureFixture, limitReply } from './limit-fixture.ts'
 import globalSetup from './global-setup.ts'
 import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
@@ -102,6 +103,10 @@ try {
       // `SHOT_FAULTS=1`: two that last (one is his) and one that is over, above the limit and on a product's page
       if (url.pathname === '/v1/faults' && process.env.SHOT_FAULTS)
         return Response.json({ at: new Date().toISOString(), faults: shotFaults() })
+      // `SHOT_LIMIT=1`: the line under the head, and the room behind it (`SHOT_KIND`, else the merge line)
+      if (url.pathname === '/v1/limit' && process.env.SHOT_LIMIT) return Response.json(limitReply(cureFixture()))
+      if (url.pathname === '/v1/bottleneck' && process.env.SHOT_LIMIT)
+        return Response.json(bottleneckFixture((process.env.SHOT_KIND as LimitKind | undefined) ?? 'merge'))
       if (url.pathname === '/v1/now')
         return Response.json(
           nowFixture({
