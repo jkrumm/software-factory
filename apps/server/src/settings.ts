@@ -45,7 +45,7 @@ const Env = z.object({
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
   /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`); unset: none */
   FACTORY_TEAM: z.string().optional(),
-  /** the products whose chats are on, comma-separated slugs (`planning-poker`); unset: none */
+  /** the products whose chats are on, comma-separated slugs (`planning-poker`), or `all` (no work repo, a checkout here) with `-<slug>` to leave one out; unset: none */
   FACTORY_THREADS: z.string().optional(),
   /** the agw binary the server calls for agent work */
   FACTORY_AGW_BIN: z.string().min(1).optional(),

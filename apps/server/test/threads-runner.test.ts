@@ -449,6 +449,79 @@ const transcript = async (thread: number) => {
   await hook(thread, 'turn_ended', { transcriptPath: '/t.jsonl' })
 }
 
+describe('every product (`all`)', () => {
+  test('a pass over 30 products is one query and starts nothing', async () => {
+    for (let i = 0; i < 27; i++)
+      await postgresPlanningStore(db.sql).saveProject({
+        name: `product-${i}`,
+        repo: `/src/product-${i}`,
+        source: 'file',
+        project: defaultProject(`product-${i}`),
+        projectSha: null,
+        projectError: null,
+        projectWarnings: [],
+        plan: null,
+        planSha: null,
+        planError: null,
+        planWarnings: [],
+        branch: null,
+        syncedAt: T0,
+      })
+    let transactions = 0
+    const uow = composeUow(db.sql)
+    const chats = threads({
+      uow: {
+        inTransaction: () => uow.inTransaction(),
+        run: (work) => {
+          transactions++
+          return uow.run(work)
+        },
+      },
+      clock,
+      listed: ['all'],
+      productsFile: async () => PRODUCTS,
+      log: () => {},
+    })
+    expect(await beat(serverOf(['all'], chats.desk))).toEqual([])
+    expect([transactions, core.started, core.looks]).toEqual([1, [], 0])
+  })
+
+  test('more than eight agents at once are said, eight are not', async () => {
+    const said: number[] = []
+    const desk = (agents: number) => async () =>
+      ok({
+        chats: Array.from({ length: agents }, (_, i) => ({
+          thread: i + 1,
+          product: 'argo',
+          products: ['argo'],
+          open: [],
+          off: false,
+          ended: null,
+          session: { id: i + 1, address: `t${i}`, startedAt: now },
+        })) as never,
+        reposOf: () => ['argo'],
+      })
+    const runner = (agents: number) =>
+      threadSessions({
+        clock,
+        uow: composeUow(db.sql),
+        desk: desk(agents),
+        // no terminal is found: a session just started is left as it is
+        terminals: { ...core, findMany: async () => ok(new Map()) },
+        spoolReplayed: () => true,
+        crowded: async (n: number) => {
+          said.push(n)
+          return ok(true)
+        },
+      } as never)
+    await runner(8).pass()
+    const nine = runner(9)
+    await nine.pass()
+    await nine.pass()
+    expect(said).toEqual([9])
+  })
+})
+
 describe('a quiet agent', () => {
   test('is closed after 60 minutes, not at 59', async () => {
     const { thread } = await settled()

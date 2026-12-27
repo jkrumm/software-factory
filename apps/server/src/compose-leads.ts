@@ -44,7 +44,7 @@ import { threadToken } from './kernel/thread-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
 import { sessionEvents, type SessionEvents, type StoriesUow } from './app/session-events.ts'
 import { threadHooks, type ThreadUow } from './app/thread-hooks.ts'
-import { threadSessions, type ThreadSessions } from './app/thread-sessions.ts'
+import { threadSessions, type ThreadSessionDeps, type ThreadSessions } from './app/thread-sessions.ts'
 import type { Threads } from './app/threads.ts'
 import { type ShiftPacket, teamShifts, type TeamShifts } from './app/team-shifts.ts'
 import type { TeamUses } from './app/team.ts'
@@ -85,7 +85,7 @@ export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDe
 }
 
 /** The factory's own repo: its main checkout holds the members' charters (`team/<member>.md`) and names their tabs' space. */
-const SELF_REPO = 'software-factory'
+export const SELF_REPO = 'software-factory'
 
 /** How long one reading of the light seat's tripwire serves the starts. */
 const LIGHT_GATE_FRESH_MS = 10 * 60_000
@@ -153,6 +153,7 @@ export function composeLeads(input: {
   storiesUow: StoriesUow
   /** the chats the runner looks at */
   threadDesk: Threads['desk']
+  threadCrowded: NonNullable<ThreadSessionDeps['crowded']>
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -326,6 +327,7 @@ export function composeLeads(input: {
       self: SELF_REPO,
       dataDir: input.team.dataDir,
       spoolReplayed: () => spoolReplayed,
+      crowded: input.threadCrowded,
     }),
     listen: () =>
       listenOnSocket(s.socket, {

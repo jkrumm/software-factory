@@ -77,6 +77,7 @@ import { loadNeedsSettings } from './read/needs-settings.ts'
 import { createLifecycle, drainListener } from 'basalt-server/lifecycle'
 import { startTelemetry } from 'basalt-server/telemetry'
 import { randomBytes } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { APPROVED_RUN_HANG_GUARD_MS } from './app/checkpoints-approve.ts'
@@ -129,7 +130,7 @@ import { filePictures } from './adapters/blobs/pictures.ts'
 import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
 import { storedChecks } from './app/leads-checks.ts'
-import { composeLeads, lightReaders, openReaders } from './compose-leads.ts'
+import { composeLeads, lightReaders, openReaders, SELF_REPO } from './compose-leads.ts'
 import { heldSlotCwds } from './app/leads-quiesce.ts'
 import { plannedSeatTable } from './app/leads-seat-table.ts'
 import { loginErrands } from './app/login-errands.ts'
@@ -568,6 +569,7 @@ async function serve(booted: Booted): Promise<void> {
     ...writes,
     planLooks,
     listed: settings.threads,
+    hasCheckout: (path) => existsSync(join(path, '.git')),
     productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
     projectGroups: () => readProjectGroups(settings.projectGroupsFile),
     locate: (repo) => repos.locate(repo),
@@ -609,6 +611,21 @@ async function serve(booted: Booted): Promise<void> {
     threadUow: uow,
     storiesUow: uow,
     threadDesk: conversations.desk,
+    threadCrowded: async (agents) => {
+      const load = loadavg()
+      const said = await conversations.crowded({
+        agents,
+        load: `${load.map((one) => one.toFixed(1)).join(', ')} over 1, 5 and 15 minutes, ${availableParallelism()} cores`,
+        self: SELF_REPO,
+      })
+      if (!said.ok)
+        reportLine(
+          'error',
+          `the line about many agents was not stored: ${JSON.stringify(said.error)}`,
+          'threads.crowd_failed',
+        )
+      return said
+    },
     settings: leadSettings,
     version: settings.version,
     capacity: planning.leads,

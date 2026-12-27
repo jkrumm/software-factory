@@ -8,6 +8,8 @@ needs:
   - tk-chat-notes
   - tk-thread-plans
   - tk-thread-asks
+issue: 12057
+outcome: done
 facts:
   why: |-
     Two products can be talked to after tk-talk-live. For all others he still needs a tab, so Herdr stays open. The next form of the factory itself spans several repos and has to live in one chat.

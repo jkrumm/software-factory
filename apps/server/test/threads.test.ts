@@ -467,6 +467,94 @@ describe('the messages of a chat', () => {
     ])
   })
 })
+describe('FACTORY_THREADS=all', () => {
+  const everything = (
+    listed: string[],
+    options: { checkout?: (path: string) => boolean; products?: unknown; statements?: () => void } = {},
+  ) =>
+    threads({
+      uow: composeUow(db.sql),
+      clock: { now: () => now },
+      listed,
+      productsFile: async () => options.products ?? PRODUCTS,
+      hasCheckout: options.checkout,
+      log: (line) => logged.push(line),
+    })
+  const on = async (wired: Threads) => {
+    const view = await wired.products()
+    if (!view.ok) throw new Error(JSON.stringify(view.error))
+    return view.value.on.map((one) => one.product).toSorted()
+  }
+
+  test('every product without a work repo is on, and a repo synced later has them too', async () => {
+    const wired = everything(['all'])
+    expect(await on(wired)).toEqual(['iris', 'planning-poker', 'unlisted'])
+    await project('added')
+    expect(await on(wired)).toEqual(['added', 'iris', 'planning-poker', 'unlisted'])
+    await wired.check()
+    // what is off under `all` is meant to be: no line
+    expect(logged).toEqual([])
+  })
+
+  test('an exception is left out, and no chat is begun for it or for a work repo', async () => {
+    const wired = everything(['all', '-iris'])
+    expect(await on(wired)).toEqual(['planning-poker', 'unlisted'])
+    for (const product of ['iris', 'mixed']) {
+      expect(await wired.create({ id: product, text: 'x', product, products: [], author: 'owner' })).toMatchObject({
+        ok: false,
+        error: { kind: 'no_product' },
+      })
+    }
+  })
+
+  test('a product whose first repo has no checkout here is left out', async () => {
+    expect(await on(everything(['all'], { checkout: (path) => path !== '/src/iris' }))).toEqual([
+      'planning-poker',
+      'unlisted',
+    ])
+  })
+
+  test('of two products with one slug the first has it, the other is told off once', async () => {
+    await project('second')
+    const products = {
+      products: [
+        { name: 'Iris', repos: ['iris'] },
+        { name: 'IRIS', repos: ['second'] },
+      ],
+    }
+    const wired = everything(['all'], { products })
+    await wired.check()
+    await wired.check()
+    const view = await wired.products()
+    expect(view.ok && view.value.on.find((one) => one.product === 'iris')).toMatchObject({
+      name: 'Iris',
+      repos: ['iris'],
+    })
+    expect(logged).toEqual(['the chats of IRIS (FACTORY_THREADS) are off: Iris has the name iris'])
+  })
+
+  test('many agents are said once a day in the newest chat of the factory', async () => {
+    await project('software-factory')
+    const wired = everything(['all'])
+    const said = () => wired.crowded({ agents: 9, load: '1.0', self: 'software-factory' })
+    expect(await said()).toEqual({ ok: true, value: false })
+    const made = await wired.create({
+      id: 'f',
+      text: 'x',
+      product: 'software-factory',
+      products: [],
+      author: 'owner',
+    })
+    if (!made.ok) throw new Error(JSON.stringify(made.error))
+    await said()
+    await said()
+    const news = await db.sql`SELECT text FROM factory.thread_messages WHERE kind = 'news'`
+    expect([...news]).toEqual([
+      { text: "9 chat agents are running at once. Nothing is stopped or limited. This host's load is 1.0." },
+    ])
+  })
+})
+
 describe("the agent's verbs", () => {
   const agent = (token: string, path: string, body?: unknown) =>
     app.handle(
