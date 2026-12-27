@@ -87,7 +87,7 @@ test.describe('on a phone', () => {
     await page.goto('/machines/macbook')
     await expect(page.getByTestId('macbook-switch')).toBeInViewport()
     await expect(page.getByRole('heading', { name: 'Runs now' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Last 24 hours' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Load, last 24 hours' })).toBeVisible()
     expect(
       await page.evaluate<number>(
         '(() => { const m = document.querySelector("main"); return m.scrollWidth - m.clientWidth })()',
