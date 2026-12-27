@@ -99,6 +99,7 @@ const debouncedRoot: RootRule = () => false
  */
 const BY_ROOT: Record<string, RootRule> = {
   now: debouncedRoot,
+  'flow-map': debouncedRoot,
   needs: listsAffected,
   yours: listsAffected,
   'at-work': listsAffected,

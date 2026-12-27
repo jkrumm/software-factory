@@ -12,6 +12,7 @@ const SCREENS = [
   { name: 'yours', path: '/yours' },
   { name: 'overview', path: '/' },
   { name: 'at-work', path: '/at-work' },
+  { name: 'flow', path: '/flow' },
   { name: 'pulse', path: '/pulse' },
   { name: 'work', path: '/work' },
   { name: 'work-waiting', path: '/work?state=waiting' },

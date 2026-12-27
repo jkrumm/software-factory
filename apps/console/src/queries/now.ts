@@ -1,4 +1,4 @@
-import type { NowWindow } from '@software-factory/contract'
+import type { FlowListKey, NowWindow } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
@@ -7,10 +7,13 @@ import {
   fetchAtWork,
   fetchChanges,
   fetchFaults,
+  fetchFlowList,
+  fetchFlowMap,
   fetchHost,
   fetchLimits,
   fetchNow,
   fetchQueue,
+  fetchStanding,
   putQueueNext,
   sendUndo,
 } from '@/lib/api'
@@ -19,12 +22,14 @@ import { useAwaySince } from '@/lib/away'
 import { dayBand } from '@/lib/band'
 import type { Undo } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
+import { flowListView, flowPicture } from '@/lib/flow-room'
 import { cardSignal, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { lastsWords, reasonOptions } from '@/lib/queue'
-import { FAILED, isOld, LOADING, readingOf, seal } from '@/lib/sealed'
+import { FAILED, isOld, join, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
+import { useTabShown } from '@/lib/tab-shown'
 import { streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachines, useWeekSpend } from './figures.ts'
@@ -55,6 +60,12 @@ const queueQuery = liveQuery(
 /** Every agent at work; a step's start and a test slot are no change of the stream, the safety read brings them. */
 const atWorkQuery = liveQuery(
   queryOptions({ queryKey: ['at-work'], queryFn: ({ signal }) => fetchAtWork(signal) }),
+  streamFed,
+)
+
+/** How work flows: paced like the Overview's read (`lib/live.ts`), at most one in 4 seconds. */
+const flowMapQuery = liveQuery(
+  queryOptions({ queryKey: ['flow-map'], queryFn: ({ signal }) => fetchFlowMap(signal) }),
   streamFed,
 )
 
@@ -198,6 +209,47 @@ export function useAtWorkReading() {
   const now = useNow(CLOCK_MS)
   const { query, note } = useMain(shotState(useQuery(atWorkQuery)))
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
+}
+
+/** The picture of the Flow room, from the map and the agents at work; a hidden tab reads neither for it. */
+export function useFlowReading() {
+  const now = useNow(CLOCK_MS)
+  const enabled = useTabShown()
+  const { query, note } = useMain(shotState(useQuery({ ...flowMapQuery, enabled })))
+  const work = shotState(useQuery({ ...atWorkQuery, enabled }))
+  const yours = useYours()
+  const acts = actsOf(yours.data)
+  const map = readingOf(query, now, (model) => ({ at: model.at, value: model }))
+  const agents = readingOf(work, now, (model) => ({ at: model.at, value: model }))
+  return { reading: join(map, agents, (flow, stand) => flowPicture(flow, stand, acts, now)), note }
+}
+
+const flowListQuery = (of: FlowListKey) =>
+  liveQuery(
+    queryOptions({ queryKey: ['flow-list', of], queryFn: ({ signal }) => fetchFlowList(of, signal) }),
+    everyMinute,
+  )
+/** What one count of the picture counted. */
+export function useFlowListReading(of: FlowListKey) {
+  const now = useNow(CLOCK_MS)
+  return readingOf(useQuery(flowListQuery(of)), now, (model) => ({ at: model.at, value: flowListView(model, now) }))
+}
+
+const standingQuery = (id: string) =>
+  liveQuery(
+    queryOptions({ queryKey: ['standing-agent', id], queryFn: ({ signal }) => fetchStanding(id, signal) }),
+    everyMinute,
+  )
+/** A standing agent from near: its last shifts and its charter. */
+export function useStandingReading(id: string) {
+  const now = useNow(CLOCK_MS)
+  return readingOf(useQuery(standingQuery(id)), now, (model) => ({
+    at: model.at,
+    value: {
+      ...model,
+      shifts: model.shifts.map((shift) => ({ ...shift, words: timeWords(shift.at, now) })),
+    },
+  }))
 }
 
 /** What is broken; `any`: something lasts or ended in the last day, which is when "Went wrong" has a place. */

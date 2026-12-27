@@ -24,7 +24,8 @@ test('the root is the Overview, the badge is the API count and no id leaks onto 
 
 test('every address a screen had before leads to the place that took it', async ({ page }) => {
   for (const [from, to] of [
-    ['/flow', /\/$/],
+    // the list that stood here, by one of its filters; without one it is the Flow room
+    ['/flow?project=argo', /\/work\?.*argo/],
     ['/chain', /\/work\?.*as=chain/],
     ['/artifacts', /\/reading$/],
     ['/accounts', /\/subscriptions$/],

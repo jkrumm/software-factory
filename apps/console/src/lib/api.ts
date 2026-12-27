@@ -23,6 +23,9 @@ import {
   MatterLaterReply,
   ErrorBody,
   FaultsModel,
+  FlowListModel,
+  type FlowListKey,
+  FlowMapModel,
   FlowModel,
   FlowTrendSeries,
   FindersModel,
@@ -61,6 +64,7 @@ import {
   PulseModel,
   ReadIssueCards,
   ReadIssueDetail,
+  StandingAgentModel,
   SignalAck,
   SignalDismissed,
   SinceVisit,
@@ -225,6 +229,14 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
  */
 /** Every agent at work with its station. */
 export const fetchAtWork = (signal?: AbortSignal) => getJson('/v1/at-work', AtWork, signal)
+/** How work comes in, where it stands and which standing agent acts on it. */
+export const fetchFlowMap = (signal?: AbortSignal) => getJson('/v1/flow-map', FlowMapModel, signal)
+/** The list behind one of its counts. */
+export const fetchFlowList = (of: FlowListKey, signal?: AbortSignal) =>
+  getJson(`/v1/flow-map/list/${of}`, FlowListModel, signal)
+/** A standing agent's last shifts and its charter. */
+export const fetchStanding = (id: string, signal?: AbortSignal) =>
+  getJson(`/v1/flow-map/standing/${encodeURIComponent(id)}`, StandingAgentModel, signal)
 export const fetchNow = (window: NowWindow, since: string | undefined, signal?: AbortSignal) =>
   getJson(`/v1/now?window=${window}${since ? `&since=${encodeURIComponent(since)}` : ''}`, NowModel, signal)
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */

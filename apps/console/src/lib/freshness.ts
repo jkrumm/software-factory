@@ -39,6 +39,9 @@ export function refreshingRead(state: {
 
 const LABELS: Record<string, string> = {
   now: 'Overview',
+  'flow-map': 'Flow',
+  'flow-list': 'Flow',
+  'standing-agent': 'Standing agent',
   limits: 'What held it back',
   changes: 'Changes',
   host: 'GitHub reads',

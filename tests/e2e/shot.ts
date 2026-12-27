@@ -12,6 +12,7 @@ import { seedPlanShots } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
 import { NowQuery, PlanRoadmapModel } from '@software-factory/contract'
 import { changesFixture, limitsFixture } from './band-fixture.ts'
+import { flowAnswer } from './flow-map-fixture.ts'
 import globalSetup from './global-setup.ts'
 import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
@@ -55,6 +56,9 @@ try {
     port: 0,
     fetch: async (request) => {
       const url = new URL(request.url)
+      // the Flow room's reads, on that room alone: the others keep the seeded agents
+      const flow = routes.some((route) => route.startsWith('/flow')) ? flowAnswer(url.pathname, { jam: true }) : null
+      if (flow) return Response.json(flow)
       if (url.pathname === '/v1/shipped') return Response.json(shippedFixture(url.searchParams))
       // the seeded world stores no minutes: an Issue's way is the three-ring case
       const spans = /^\/v1\/issues\/(\d+)\/spans$/.exec(url.pathname)

@@ -10,7 +10,7 @@ import { agentHref } from '@/lib/rooms'
 import type { Reading } from '@/lib/sealed'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
-function stationLink(id: BeltStation) {
+export function stationLink(id: BeltStation) {
   if (id === 'queued') return linkOptions({ to: '/queue' })
   if (id === 'shipped') return linkOptions(listOf({ window: '24h' }))
   if (id === 'proving') return linkOptions({ to: '/at-work' })
@@ -22,7 +22,11 @@ const SQUARE_TONE = {
   stuck: 'bg-muted-foreground',
   // oxlint-disable-next-line basalt/tw-off-law -- the amber outline is a state mark on a square, no part draws one; no basalt-ui gap
   act: 'bg-muted-foreground ring-2 ring-warn',
+  live: 'rounded-full bg-muted-foreground/60',
 } as const
+
+/** The same where a square is big enough for a shape: longer than usual is a frame, not only another grey. */
+export const PICTURE_TONE = { ...SQUARE_TONE, stuck: 'border-4 border-muted-foreground' } as const
 
 /** The stations whose number counts agents at work. */
 const AT_AGENTS = { building: 1, checking: 1, reviewing: 1, landing: 1, going_live: 1, unknown: 1 }
@@ -30,14 +34,25 @@ const AT_AGENTS = { building: 1, checking: 1, reviewing: 1, landing: 1, going_li
 /** The keys that walk the squares, and how far each goes. */
 const STEPS: Partial<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
-interface Roving {
+export interface Roving {
   focused: string | null
   onFocus: (issue: string) => void
 }
 
-function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; roving: Roving }) {
+export function Squares({
+  squares,
+  old,
+  roving,
+  large = false,
+}: {
+  squares: Square[]
+  old: boolean
+  roving: Roving
+  /** the Flow room's, big enough to follow */
+  large?: boolean
+}) {
   return (
-    <div className="flex min-w-0 flex-wrap gap-0.5">
+    <div className={cn('flex min-w-0 flex-wrap', large ? 'gap-1' : 'gap-0.5')}>
       {squares.map((square) => (
         <Tooltip key={square.issue} label={square.words}>
           <Link
@@ -48,10 +63,18 @@ function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; ro
             tabIndex={roving.focused === square.issue ? 0 : -1}
             onFocus={() => roving.onFocus(square.issue)}
             // above the station's own link; by touch the whole station is the target and leads to the list
-            className="relative z-1 flex size-2.5 focus-ring pointer-coarse:pointer-events-none"
+            className={cn(
+              'relative z-1 flex focus-ring pointer-coarse:pointer-events-none',
+              large ? 'size-3.5' : 'size-2.5',
+            )}
           >
             {/* the focus ring rounds its own box: the square is drawn inside it */}
-            <span className={cn('size-full', old ? 'bg-muted-foreground/40' : SQUARE_TONE[square.tone])} />
+            <span
+              className={cn(
+                'size-full',
+                old ? 'bg-muted-foreground/40' : (large ? PICTURE_TONE : SQUARE_TONE)[square.tone],
+              )}
+            />
           </Link>
         </Tooltip>
       ))}
@@ -112,14 +135,13 @@ function Cell({ station, agents, old, roving }: { station: Station; agents: numb
   )
 }
 
-function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
+/** One tab stop for all squares; the arrows walk them. */
+export function useSquareKeys(shown: readonly Square[]) {
   const [focused, setFocused] = useState<string | null>(null)
-  const shown = stations.flatMap((station) => ((station.count ?? 0) > SQUARES_MOST ? [] : station.squares))
   const roving: Roving = {
     focused: shown.some((square) => square.issue === focused) ? focused : (shown[0]?.issue ?? null),
     onFocus: setFocused,
   }
-  const agents = stations.reduce((sum, s) => (s.id in AT_AGENTS ? sum + (s.count ?? 0) : sum), 0)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = STEPS[event.key]
     const all = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-square]'))
@@ -128,6 +150,13 @@ function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
     event.preventDefault()
     all[Math.min(all.length - 1, Math.max(0, at + step))]?.focus()
   }
+  return { roving, onKeyDown }
+}
+
+function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
+  const shown = stations.flatMap((station) => ((station.count ?? 0) > SQUARES_MOST ? [] : station.squares))
+  const { roving, onKeyDown } = useSquareKeys(shown)
+  const agents = stations.reduce((sum, s) => (s.id in AT_AGENTS ? sum + (s.count ?? 0) : sum), 0)
   return (
     <div role="toolbar" tabIndex={-1} aria-label="Stations" onKeyDown={onKeyDown}>
       <ul className="flex min-w-0 flex-col gap-1 @regular:flex-row">

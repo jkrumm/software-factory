@@ -462,6 +462,56 @@ export const FlowMapModel = z
   .meta({ id: 'FlowMapModel' })
 export type FlowMapModel = z.infer<typeof FlowMapModel>
 
+/** What a count of the flow map opens: all that came in, one source of it, or one kind of what came back. */
+export const FLOW_LISTS = [
+  'all',
+  ...FLOW_SOURCES,
+  'red_landings',
+  'regressions',
+  'rollbacks',
+  'repairs',
+] as const satisfies readonly string[]
+export type FlowListKey = (typeof FLOW_LISTS)[number]
+export const FLOW_LIST_MOST = 200
+
+/** The list behind one count of the flow map (`GET /v1/flow-map/list/:of`), newest first. */
+export const FlowListModel = z
+  .strictObject({
+    at,
+    window: z.enum(FLOW_MAP_WINDOWS),
+    of: z.enum(FLOW_LISTS),
+    /** the count of the map; null: the deploy log could not be read */
+    total: count.nullable(),
+    /** of a work repo or of no known product: in the count alone */
+    otherWork: count,
+    /** at most `FLOW_LIST_MOST` */
+    entries: z.array(
+      z.strictObject({
+        at: z.string(),
+        title: z.string(),
+        issue: z.string().nullable(),
+        product: z.string().nullable(),
+        /** what came in: whether it led to work; null for what came back */
+        fate: z.enum(['became', 'without', 'waiting']).nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'FlowListModel' })
+export type FlowListModel = z.infer<typeof FlowListModel>
+
+/** One standing agent from near (`GET /v1/flow-map/standing/:id`). */
+export const StandingAgentModel = z
+  .strictObject({
+    at,
+    id: z.string(),
+    /** a member's closed shifts, newest first; a loop keeps its last pass alone. `text` null: no line, or it names a work repo */
+    shifts: z.array(z.strictObject({ at: z.string(), text: z.string().nullable() })),
+    /** the member's charter as Markdown, without its title; null for a loop, which has none */
+    charter: z.string().nullable(),
+  })
+  .meta({ id: 'StandingAgentModel' })
+export type StandingAgentModel = z.infer<typeof StandingAgentModel>
+
 export const FlowModel = z
   .strictObject({
     at,

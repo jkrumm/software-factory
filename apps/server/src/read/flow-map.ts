@@ -1,8 +1,11 @@
 import {
   AT_WORK_STATIONS,
   type AtWork,
+  FLOW_LIST_MOST,
   FLOW_MAP_STATIONS,
   FLOW_SOURCES,
+  type FlowListKey,
+  type FlowListModel,
   type FlowMapModel,
   type FlowMapStationKey,
   type FlowMapWindow,
@@ -63,12 +66,16 @@ const Filing = z.object({
   loop: z.string().nullable(),
   found: Flag,
 })
-const SignalRow = Filing.extend({
-  trust: z.string(),
-  signal_state: z.string(),
+/** What an input is called in the list behind its count. */
+const Named = z.object({
   issue_id: z.string().nullable(),
+  title: z.string().nullable(),
+  repo: z.string().nullable(),
+  at: z.coerce.date(),
 })
+const SignalRow = Filing.extend({ ...Named.shape, trust: z.string(), signal_state: z.string() })
 const DirectRow = Filing.extend({
+  ...Named.shape,
   actor: z.string(),
   origin: z.string().nullable(),
   plan: z.string().nullable(),
@@ -77,7 +84,7 @@ const DirectRow = Filing.extend({
   filer_message: z.string().nullable(),
   filer_session: z.string().nullable(),
 })
-const BatchRow = z.object({ issue_id: z.string().nullable(), taken: Flag, declined: Flag })
+const BatchRow = Named.extend({ taken: Flag, declined: Flag })
 const EntryRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
@@ -97,7 +104,8 @@ const LandRow = z.object({
 const BackRow = z.object({ red: z.coerce.number(), regressed: z.coerce.number(), repairs: z.coerce.number() })
 const ActRow = z.object({ loop: z.string(), n: z.coerce.number() })
 
-type Came = { source: FlowSourceKey; fate: 'became' | 'without' | 'waiting' }
+type Judged = { source: FlowSourceKey; fate: 'became' | 'without' | 'waiting' }
+type Came = Judged & { named: z.infer<typeof Named> }
 
 /** An Issue closed before any lead started led to no work. */
 const fateOf = (row: z.infer<typeof Filing>): Came['fate'] =>
@@ -105,7 +113,7 @@ const fateOf = (row: z.infer<typeof Filing>): Came['fate'] =>
 
 const isUpkeep = (row: z.infer<typeof Filing>): boolean => row.found || row.loop !== null
 
-function signalCame(row: z.infer<typeof SignalRow>): Came {
+function signalCame(row: z.infer<typeof SignalRow>): Judged {
   const source: FlowSourceKey =
     row.trust === 'owner'
       ? 'chats'
@@ -141,14 +149,16 @@ async function readCame(tx: SQL, from: Date): Promise<Came[]> {
     EXISTS (SELECT 1 FROM factory.loop_findings g WHERE g.issue_id = i.id) AS found`
   // a send of marks is one input of its own: what it filed is not counted twice
   const signals: unknown[] = await tx`
-    SELECT s.trust, s.state AS signal_state, s.issue_id, ${filing}
+    SELECT s.trust, s.state AS signal_state, s.issue_id, s.title, coalesce(i.repo, s.repo) AS repo, s.received_at AS at,
+      ${filing}
     FROM factory.intake_signals s
     LEFT JOIN factory.issues i ON i.id = s.issue_id
     LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.version = 1
     WHERE s.received_at >= ${from}
       AND NOT EXISTS (SELECT 1 FROM factory.marks m WHERE m.issue_id = s.issue_id)`
   const direct: unknown[] = await tx`
-    SELECT f.actor, f.payload->>'origin' AS origin, f.payload->>'plan' AS plan,
+    SELECT f.issue_id, coalesce(i.title, f.payload->>'title') AS title, i.repo, f.at, f.actor,
+      f.payload->>'origin' AS origin, f.payload->>'plan' AS plan,
       f.payload->'filer'->>'plan' AS filer_plan, f.payload->'filer'->>'folder' AS filer_folder,
       f.payload->'filer'->>'message' AS filer_message, f.payload->'filer'->>'session' AS filer_session, ${filing}
     FROM factory.issue_events f
@@ -158,21 +168,24 @@ async function readCame(tx: SQL, from: Date): Promise<Came[]> {
         WHERE s.issue_id = i.id AND s.state IN ('filed', 'promoted'))
       AND NOT EXISTS (SELECT 1 FROM factory.marks m WHERE m.issue_id = i.id)`
   const batches: unknown[] = await tx`
-    SELECT max(issue_id) AS issue_id, bool_or(holder IS NOT NULL OR thread IS NOT NULL) AS taken,
+    SELECT max(issue_id) AS issue_id, min(comment) AS title, min(repo) AS repo, min(sent_at) AS at, bool_or(holder IS NOT NULL OR thread IS NOT NULL) AS taken,
       bool_and(disposition IS NOT DISTINCT FROM 'declined') AS declined
     FROM factory.marks
     WHERE sent_at >= ${from} AND pathname <> ${MARK_PROBE_PATH}
     GROUP BY coalesce(batch, n::text)`
   return [
-    ...signals.map((raw) => signalCame(SignalRow.parse(raw))),
+    ...signals.map((raw): Came => {
+      const row = SignalRow.parse(raw)
+      return { ...signalCame(row), named: row }
+    }),
     ...direct.map((raw): Came => {
       const row = DirectRow.parse(raw)
-      return { source: directSource(row), fate: fateOf(row) }
+      return { source: directSource(row), fate: fateOf(row), named: row }
     }),
     ...batches.map((raw): Came => {
       const row = BatchRow.parse(raw)
       const fate = row.declined ? 'without' : row.issue_id !== null || row.taken ? 'became' : 'waiting'
-      return { source: 'marks', fate }
+      return { source: 'marks', fate, named: row }
     }),
   ]
 }
@@ -325,6 +338,8 @@ export interface Charter {
   name: string
   does: string
   actsOn: string | null
+  /** the whole of it below its title */
+  text: string
 }
 
 /** A charter as the map shows it: its title, the first sentence under it and its `Acts on:` line. */
@@ -339,6 +354,7 @@ function charterOf(id: string, text: string): Charter {
     name: title?.slice(2).trim() ?? id,
     does: does.charAt(0).toUpperCase() + does.slice(1),
     actsOn: /^Acts on: `?([a-z_]+)/m.exec(text)?.[1] ?? null,
+    text: (title ? text.replace(title, '') : text).trim(),
   }
 }
 
@@ -440,13 +456,92 @@ export interface FlowMapOptions {
   samples?: (() => ReturnType<typeof readStationSamples>) | undefined
 }
 
-async function readRollbacks(dataDir: string | undefined, window: { from: Date; to: Date }): Promise<number | null> {
+async function readRollbacks(dataDir: string | undefined, window: { from: Date; to: Date }): Promise<Date[] | null> {
   if (!dataDir) return null
   try {
     return rollbacksIn(await readFile(join(dataDir, 'deploys.log'), 'utf8'), window)
   } catch (error) {
     reportLine('warn', `the flow map has no deploy log: ${String(error)}`, 'read.flow_map_log_failed')
     return null
+  }
+}
+
+/** A line that names a work repo, or its project, is not shown. */
+function wordsOf(projects: Awaited<ReturnType<typeof loadProjects>>): (text: string) => string | null {
+  const work = projects.filter((project) => project.work)
+  const names = work.flatMap((p) => [
+    p.name,
+    projectOf([p], p.repo)?.name ?? p.name,
+    p.repo.split('/').at(-1) ?? p.repo,
+  ])
+  const hidden = [...new Set(names)].map((name) => name.toLowerCase())
+  return (text) => (hidden.some((name) => text.toLowerCase().includes(name)) ? null : text)
+}
+
+/** `words` for a read of one standing agent. */
+export const readWordsFilter = async (sql: SQL) => wordsOf(await loadProjects(sql))
+
+/** What came back since `from`, by the same rules as its counts (`readBack`). */
+async function readReturned(tx: SQL, of: FlowListKey, from: Date): Promise<z.infer<typeof Named>[]> {
+  const rows: unknown[] =
+    of === 'red_landings'
+      ? await tx`
+          SELECT i.id AS issue_id, coalesce(i.title, 'A landing outside an Issue') AS title, i.repo, w.released_at AS at
+          FROM factory.merge_windows w
+          LEFT JOIN factory.issues i ON i.id = 'issue_' || substring(w.cwd FROM '/\\.claude/worktrees/factory-([0-9]+)-')
+          WHERE w.released_at >= ${from} AND w.acquired_at IS NOT NULL AND w.exit_code IS DISTINCT FROM 0`
+      : of === 'regressions'
+        ? await tx`
+            SELECT e.issue_id, i.title, i.repo, e.at
+            FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
+            WHERE e.kind = 'regressed' AND e.result = 'applied' AND e.at >= ${from}`
+        : await tx`
+            SELECT f.issue_id, coalesce(i.title, f.payload->>'title') AS title, i.repo, f.at
+            FROM factory.issue_events f JOIN factory.issues i ON i.id = f.issue_id
+            WHERE f.kind = 'filed' AND f.version = 1 AND f.at >= ${from} AND f.payload->>'kind' IN ('bug', 'incident')`
+  return rows.map((raw) => Named.parse(raw))
+}
+
+type Listed = { named: z.infer<typeof Named>; fate: Came['fate'] | null }
+
+/** The list behind one count of the map: every row the count counted, a work repo's in `otherWork` alone. */
+export async function readFlowList(
+  sql: SQL,
+  options: Pick<FlowMapOptions, 'now' | 'window' | 'productsFile' | 'dataDir'> & { of: FlowListKey },
+): Promise<FlowListModel> {
+  const { now, window, of } = options
+  const from = new Date(now.getTime() - WINDOW_MS[window])
+  const head = { at: now.toISOString(), window, of }
+  if (of === 'rollbacks') {
+    const ended = await readRollbacks(options.dataDir, { from, to: now })
+    const entries = (ended ?? []).toReversed().map((at) => ({
+      at: at.toISOString(),
+      title: 'A deploy of the factory that failed and was put back',
+      issue: null,
+      product: null,
+      fate: null,
+    }))
+    return { ...head, total: ended?.length ?? null, otherWork: 0, entries: entries.slice(0, FLOW_LIST_MOST) }
+  }
+  const source = of === 'all' ? null : FLOW_SOURCES.find((key) => key === of)
+  const [products, listed] = await Promise.all([
+    readProductRows(sql, options.productsFile),
+    boundedRead(sql, TIMEOUT_MS, async (tx): Promise<Listed[]> => {
+      if (source === undefined) return (await readReturned(tx, of, from)).map((named) => ({ named, fate: null }))
+      return (await readCame(tx, from)).filter((item) => source === null || item.source === source)
+    }),
+  ])
+  const shown = listed.flatMap(({ named, fate }) => {
+    const product = named.repo === null ? null : products.rowOf(named.repo) || null
+    // a landing outside an Issue names nothing
+    if (product === null && (named.repo !== null || named.issue_id !== null || of !== 'red_landings')) return []
+    return [{ at: named.at.toISOString(), title: named.title ?? 'No title', issue: named.issue_id, product, fate }]
+  })
+  return {
+    ...head,
+    total: listed.length,
+    otherWork: listed.length - shown.length,
+    entries: shown.toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, FLOW_LIST_MOST),
   }
 }
 
@@ -471,14 +566,7 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     readRollbacks(options.dataDir, { from, to: now }),
   ])
 
-  // a line that names a work repo, or its project, is not shown
-  const work = projects
-    .filter((project) => project.work)
-    .flatMap((p) => [p.name, projectOf([p], p.repo)?.name ?? p.name])
-  const repos = projects.filter((project) => project.work).map((p) => p.repo.split('/').at(-1) ?? p.repo)
-  const hidden = [...new Set([...work, ...repos])].map((name) => name.toLowerCase())
-  const words = (text: string): string | null =>
-    hidden.some((name) => text.toLowerCase().includes(name)) ? null : text
+  const words = wordsOf(projects)
 
   const queued = queue
     ? open
@@ -509,7 +597,7 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     back: {
       redLandings: record.back.red,
       regressions: record.back.regressed,
-      rollbacks,
+      rollbacks: rollbacks?.length ?? null,
       repairs: record.back.repairs,
     },
     standing: [...(await options.members({ from, now }, words)), ...loopStanding(options.loops(), record.acts, words)],

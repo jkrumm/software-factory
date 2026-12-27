@@ -155,6 +155,16 @@ export const queueFilters = defineControls({
   },
 })
 
+/** The Flow room narrows nothing: its fields are the count whose list is open and the standing agent that is. */
+export const flowFilters = defineControls({
+  id: 'flow',
+  scope: 'page',
+  fields: {
+    list: field.string('', { history: 'push' }),
+    agent: field.string('', { history: 'push' }),
+  },
+})
+
 /** The Subscriptions page's one address field: the account whose detail is open; empty: none. */
 export const subscriptionFilters = defineControls({
   id: 'subscriptions',
