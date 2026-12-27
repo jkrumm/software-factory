@@ -9,7 +9,7 @@ import {
 } from '../../domains/quality/evidence.ts'
 import type { Ci } from '../../domains/quality/ports.ts'
 import type { WorkflowRun } from '../../domains/quality/workflows.ts'
-import { conclusionVerdict, statusVerdict } from '../../kernel/checks.ts'
+import { conclusionVerdict, isFinishedRun, statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { commitChecks } from '../github/commit-checks.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
@@ -39,10 +39,6 @@ const Compared = z.looseObject({ status: z.string() })
 const Branch = z.array(
   z.looseObject({ sha: z.string().min(1), parents: z.array(z.looseObject({ sha: z.string().min(1) })) }),
 )
-
-/** A check run with a conclusion and a completed_at has finished, whatever its status still says: GitHub lags on it. */
-const finished = (run: { status: string; conclusion?: string | null; completed_at?: string | null }): boolean =>
-  run.status === 'completed' || (!!run.conclusion && !!run.completed_at)
 
 const Commit = z.looseObject({ parents: z.array(z.looseObject({ sha: z.string().min(1) })) })
 
@@ -105,7 +101,7 @@ export function githubCi(options: GithubCiOptions): Ci {
     const lines: CiLine[] = [
       ...checks.runs.map((run) => ({
         name: run.name,
-        status: finished(run) ? 'completed' : run.status,
+        status: isFinishedRun(run) ? 'completed' : run.status,
         conclusion: run.conclusion ?? null,
         url: run.html_url ?? null,
       })),

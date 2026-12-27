@@ -6,7 +6,7 @@ import type { IntakeSink, ProjectSignals, Writeback } from '../../domains/intake
 import { fingerprintOf, workflowSubject } from '../../domains/intake/rules.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
-import { conclusionVerdict, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
+import { conclusionVerdict, isFinishedRun, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
 import { githubGet, GithubHttpError, githubHeaders, rateLimited } from '../github/checks.ts'
 import { type CheckRunItem, commitChecks } from '../github/commit-checks.ts'
@@ -505,14 +505,14 @@ export function githubPoller(deps: GithubPollerDeps): {
   ): Promise<Healed> {
     const concluded = new Set(
       [
-        ...head.runs.filter((item) => item.status === 'completed' && conclusionVerdict(item.conclusion)),
+        ...head.runs.filter((item) => isFinishedRun(item) && conclusionVerdict(item.conclusion)),
         ...head.statuses.filter((s) => statusVerdict(s.state)).map((s) => ({ name: s.context })),
       ].map((item) => checkName(item.name)),
     )
     // a finished check run that says nothing of the code (skipped, cancelled, neutral) is not running on the head
     const running = new Set(
       [
-        ...head.runs.filter((item) => item.status !== 'completed').map((item) => item.name),
+        ...head.runs.filter((item) => !isFinishedRun(item)).map((item) => item.name),
         ...head.statuses.filter((s) => !statusVerdict(s.state)).map((s) => s.context),
       ]
         .map(checkName)
@@ -608,7 +608,7 @@ export function githubPoller(deps: GithubPollerDeps): {
       if (!runs) return false
       // a check run of the name ends the walk for it, whatever its state: it keeps the subject down and never heals it
       for (const run of runs)
-        if (run.status === 'completed' || !running.has(checkName(run.name))) unsaid.delete(checkName(run.name))
+        if (isFinishedRun(run) || !running.has(checkName(run.name))) unsaid.delete(checkName(run.name))
       const statuses = await commitReads.statusesOf(repo, sha).then(
         (read) => read.statuses,
         (error: unknown) => {
@@ -654,7 +654,7 @@ export function githubPoller(deps: GithubPollerDeps): {
 
       const checks = new Map<string, Check>()
       for (const item of head.runs) {
-        const verdict = item.status === 'completed' ? conclusionVerdict(item.conclusion) : undefined
+        const verdict = isFinishedRun(item) ? conclusionVerdict(item.conclusion) : undefined
         if (!verdict) continue
         const state = verdict === 'red' ? 'down' : 'up'
         // two workflows may run a job of one name: another workflow's green never replaces a red of that name
@@ -695,9 +695,7 @@ export function githubPoller(deps: GithubPollerDeps): {
         new Set(
           head.runs
             .filter((item) =>
-              item.status === 'completed'
-                ? conclusionVerdict(item.conclusion) === 'red'
-                : !settled.has(checkName(item.name)),
+              isFinishedRun(item) ? conclusionVerdict(item.conclusion) === 'red' : !settled.has(checkName(item.name)),
             )
             .map((item) => shardFamilyOf(item.name)),
         )
