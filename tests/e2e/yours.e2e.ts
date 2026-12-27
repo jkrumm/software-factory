@@ -259,14 +259,23 @@ const wordsOf = async (apiUrl: string) =>
     await api<{ permissions: { id: string; withdrawnAt: string | null }[] }>(apiUrl, '/v1/permissions')
   ).permissions.filter((word) => word.withdrawnAt === null)
 
-/** A direction Decision of the argo lead, open until it is answered: its address is its id. */
-async function askDirection(apiUrl: string, question: string): Promise<string> {
+/**
+ * A direction Decision of a lead the seed gave none: a lead holds one open Decision and a second ask amends it, so an ask on
+ * a seeded Decision's lead would take away the one `needs-you` answers. Its address is its id.
+ */
+async function askDirection(
+  apiUrl: string,
+  question: string,
+  [first, other]: [string, string] = ['keep', 'replace'],
+): Promise<string> {
   const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
-  const lead = issues.find((issue) => issue.title === 'Pick a cache store')
-  const { decision } = await api<{ decision: { id: string } }>(apiUrl, `/v1/issues/${lead?.id}/ask`, {
-    ...form(`${question.slice(0, -1)} at ${Date.now()}?`, 'keep', ['replace']),
+  const lead = issues.find((issue) => issue.title.startsWith('Marks on /pricing'))
+  if (!lead) throw new Error('the seed has no lead for the marks on /pricing')
+  const { decision } = await api<{ decision: { id: string } | null }>(apiUrl, `/v1/issues/${lead.id}/ask`, {
+    ...form(`${question.slice(0, -1)} at ${Date.now()}?`, first, [other]),
     under: 'none',
   })
+  if (!decision) throw new Error('the ask raised no Decision')
   await api(apiUrl, '/v1/checkpoints/pass', {})
   return decision.id
 }
@@ -349,23 +358,13 @@ test('a check that disagrees keeps the matter and says so, one that agrees ends 
 })
 
 test('a Decision is answered by a key, the recommended first', async ({ page, apiUrl }) => {
-  const stored = async () => (await yours(apiUrl)).matters.find((matter) => matter.act.includes('cache store'))
-  // `needs-you` answers the seeded one, and a shard may run it first in this world: the lead asks again then
-  if (!(await stored())) {
-    const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
-    const lead = issues.find((issue) => issue.title === 'Pick a cache store')
-    // other words than the seeded question: the same ones would replay the answered Decision
-    await api(apiUrl, `/v1/issues/${lead?.id}/ask`, form('Which cache store should argo keep?', 'memory', ['redis']))
-    await api(apiUrl, '/v1/checkpoints/pass', {})
-  }
-  const decision = await stored()
-  if (!decision) throw new Error('the seeded Decision is not his')
-  await open(page, decision.id)
+  const decision = await askDirection(apiUrl, 'Should argo keep the cache in memory or in redis?', ['memory', 'redis'])
+  await open(page, decision)
   const options = matterOf(page).getByTestId('matter-choices').getByRole('button')
   await expect(options.first()).toHaveText('memory')
   await page.keyboard.press('1')
   await expect(page.getByText('Stored: memory')).toBeVisible()
-  const settled = await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision.id}`)
+  const settled = await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision}`)
   expect(settled.answer).toBe('memory')
 })
 
