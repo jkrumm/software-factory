@@ -8,13 +8,13 @@ import { timeWords } from './sealed.ts'
 /** A meter ends a quarter past the limit, so the limit is a tick on the track and what is over it shows. */
 export const METER_END = 1.25
 
-const whole = (n: number): string => format.number(n, { maximumFractionDigits: 0 })
+export const whole = (n: number): string => format.number(n, { maximumFractionDigits: 0 })
 const percent = (share: number): string => `${whole(Math.round(share * 100))} %`
 const one = (n: number): string => format.number(n, { maximumFractionDigits: 1 })
 const plural = (n: number, word: string): string => `${whole(n)} ${word}${n === 1 ? '' : 's'}`
 
 /** How long a step has run or waited: "under 1 min", "4 min", "3 h". */
-const ageWords = (ms: number): string =>
+export const ageWords = (ms: number): string =>
   ms < 60_000
     ? 'under 1 min'
     : ms < 2 * 3_600_000

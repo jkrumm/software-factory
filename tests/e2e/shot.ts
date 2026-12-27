@@ -11,7 +11,7 @@ import { SQL } from 'bun'
 import { seedResults } from './seed-results.ts'
 import { seedPlanShots } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
-import { type LimitKind, NowQuery, PlanRoadmapModel } from '@software-factory/contract'
+import { type LimitKind, NowQuery, type PlacesModel, PlanRoadmapModel } from '@software-factory/contract'
 import { changesFixture, limitsFixture } from './band-fixture.ts'
 import { flowAnswer } from './flow-map-fixture.ts'
 import { bottleneckFixture, cureFixture, limitReply } from './limit-fixture.ts'
@@ -19,7 +19,7 @@ import globalSetup from './global-setup.ts'
 import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
 import { impactAnswerOf, impactShipped } from './impact-fixture.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
-import { placesFixture } from './places-fixture.ts'
+import { macbookFixture, withMacbook } from './places-fixture.ts'
 import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
@@ -29,6 +29,12 @@ import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 
 const APP = join(import.meta.dir, '..', '..', 'apps', 'console')
 const OUT = '.shots/seeded'
+
+/** The places name the same reads as the host's budget, as the server does from one record. */
+const oneReadFigure = (model: PlacesModel): PlacesModel => {
+  const used = githubFixture()[0]?.used ?? null
+  return { ...model, places: model.places.map((p) => (p.key === 'github-reads' ? { ...p, used } : p)) }
+}
 
 const shotFaults = () => {
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
@@ -102,7 +108,8 @@ try {
       if (url.pathname === '/v1/runway' && routes.includes('/queue')) return Response.json(queueRunwayFixture())
       // the seeded world configures no step host
       if (url.pathname === '/v1/machines') return Response.json(machinesFixture())
-      if (url.pathname === '/v1/places') return Response.json(placesFixture())
+      if (url.pathname === '/v1/places') return Response.json(oneReadFigure(withMacbook()))
+      if (url.pathname === '/v1/machines/macbook/mode') return Response.json(macbookFixture())
       if (url.pathname === '/v1/machine-use')
         return Response.json(machineUseFixture(Number(url.searchParams.get('hours'))))
       // `SHOT_FAULTS=1`: two that last (one is his) and one that is over, above the limit and on a product's page

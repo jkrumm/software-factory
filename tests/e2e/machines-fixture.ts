@@ -112,7 +112,17 @@ export function machineUseFixture(hours: number): MachineUseModel {
       unmeasuredRuns: 0,
       // the causes add up to the mini's own hours
       cpuHours: (cpu / CAUSED) * mini,
-      topSteps: [{ name: step, runs: 8, cpuHours: (cpu / CAUSED) * mini * 0.6 }],
+      topSteps: [
+        {
+          name: step,
+          runs: 8,
+          cpuHours: (cpu / CAUSED) * mini * 0.6,
+          repair:
+            cause === 'needs_mini'
+              ? { issue: 'issue_101', title: 'Throughput: let the steps leave the mini in argo' }
+              : null,
+        },
+      ],
     })),
   }
 }

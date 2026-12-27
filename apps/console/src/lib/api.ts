@@ -59,6 +59,9 @@ import {
   MachineModel,
   MachinesModel,
   PlacesModel,
+  HostHistoryModel,
+  MacbookModeModel,
+  type MacbookMode,
   MachineUseModel,
   MarkList,
   type MarkListState,
@@ -373,6 +376,10 @@ export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', A
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)
 /** Every machine that runs work, the mini first (`GET /v1/machines`). */
 export const fetchPlaces = (signal?: AbortSignal) => getJson('/v1/places', PlacesModel, signal)
+export const fetchHost = (signal?: AbortSignal) => getJson('/v1/host', HostHistoryModel, signal)
+export const fetchMacbookMode = (signal?: AbortSignal) => getJson('/v1/machines/macbook/mode', MacbookModeModel, signal)
+export const setMacbookMode = (mode: MacbookMode) =>
+  sendJson('POST', '/v1/machines/macbook/mode', { mode }, MacbookModeModel)
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
 export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/machine-use?hours=${hours}`, MachineUseModel, signal)

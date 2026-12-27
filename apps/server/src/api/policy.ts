@@ -223,6 +223,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/flow-map/standing/:id', SHARED),
   // step names of open repos, a work repo's as a count: not for the read token
   rule('GET', '/v1/places', SHARED),
+  rule('GET', '/v1/machines/macbook/mode', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
   rule('GET', '/v1/artifact-collections/:id', SHARED),
   // before `/:id`, which admits the read token: a search would show it a work repo's words
@@ -318,6 +319,7 @@ export const POLICY: readonly Rule[] = [
   rule('PUT', '/v1/queue/places/:project', byConsole(OWNER_AND_DELEGATE)),
   rule('DELETE', '/v1/queue/places/:project', byConsole(OWNER_AND_DELEGATE)),
   rule('PUT', '/v1/queue/lend', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/machines/macbook/mode', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
   // a correction is a record beside the rule's verdict; nothing acts on it
   rule('POST', '/v1/limits/:hour/correct', SHARED),

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { Place, PlacesModel } from '@software-factory/contract'
+import type { MacbookModeModel, Place, PlacesModel } from '@software-factory/contract'
 
 // Where work runs as `GET /v1/places` says it: a full mini with a line, a VPS with room, the MacBook away, GitHub.
 
@@ -109,6 +109,28 @@ export const placesFixture = (): PlacesModel => ({
     }),
   ],
 })
+
+/** The MacBook on automatic, working for it. */
+export const macbookFixture = (over: Partial<MacbookModeModel> = {}): MacbookModeModel => ({
+  at: new Date().toISOString(),
+  reachable: true,
+  mode: 'auto',
+  state: 'serving',
+  offered: 4,
+  reasons: [],
+  since: null,
+  changed: false,
+  ...over,
+})
+
+/** The same places with the MacBook answering, as beside a mode that answers. */
+export function withMacbook(model: PlacesModel = placesFixture()): PlacesModel {
+  const present = { state: 'room' as const, silent: false, since: null, reason: null, used: 1.2, limit: 10 }
+  return {
+    ...model,
+    places: model.places.map((one) => (one.key === 'macbook' ? { ...one, ...present, memoryUsedPct: 38 } : one)),
+  }
+}
 
 export async function servePlaces(page: Page, model: PlacesModel = placesFixture()): Promise<void> {
   await page.route('**/v1/places*', (route) => route.fulfill({ json: model }))

@@ -512,6 +512,7 @@ describe('the Console listener caller', () => {
     'POST /v1/gates/:id/answer',
     'POST /v1/insights/:id/not-useful',
     'POST /v1/looked',
+    'POST /v1/machines/macbook/mode',
     'POST /v1/matters/:id/later',
     'POST /v1/permissions/:id/withdraw',
     'POST /v1/plans/pause',

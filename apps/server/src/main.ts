@@ -62,6 +62,9 @@ import { fileNewIssue, type NewIssueDeps, type NewIssueInput } from './app/issue
 import { marksSend } from './app/marks-send.ts'
 import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
+import { macbookMode } from './app/macbook-mode.ts'
+import { sshMacbookControl } from './adapters/remote/runner-mode.ts'
+import { runHelper } from './adapters/intake/process.ts'
 import { limitHours } from './app/limit-hours.ts'
 import { insightVerbs } from './app/insights.ts'
 import { threadTraces } from './app/thread-traces.ts'
@@ -395,6 +398,16 @@ async function serve(booted: Booted): Promise<void> {
   // One reader for admission and hygiene: a reading one took is the other's, and a project's doctor runs once at a time.
   const doctor = createDoctorReader({ now: () => writes.clock.now() })
   const disagreementSignals: { file?: SignalFiler } = {}
+  const mac = planningEnv.stepHosts.find((host) => host.kind === 'runner-mode')
+  const macbook = mac
+    ? macbookMode({
+        control: sshMacbookControl({ target: mac.target, run: runHelper }),
+        host: mac.name,
+        uow: writes.uow,
+        sql,
+        clock: writes.clock,
+      })
+    : undefined
   const planning = composePlanning({
     writes,
     leadsUow: uow,
@@ -1009,6 +1022,7 @@ async function serve(booted: Booted): Promise<void> {
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),
     queuePlaces: planning.queuePlaces,
+    macbook,
     limits: limitHours({ uow: writes.uow, sql, clock: writes.clock, ciCapJobs: planningEnv.ciCapJobs }),
     insights: insightVerbs({ uow: writes.uow, clock: writes.clock }),
     team,

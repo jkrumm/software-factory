@@ -38,6 +38,8 @@ export interface ChangeStore {
   judge(id: number, verdict: ChangeWord, after: ChangeValue | null, at: Date): Promise<MachineChange | null>
   /** ends the order of this key; `verdict` null leaves it unjudged */
   end(key: string, at: Date, verdict: ChangeWord | null): Promise<void>
+  /** ends every standing order of this source, bar one whose words start with `keep`: a new one replaces it */
+  endSource(source: string, at: Date, keep?: string): Promise<void>
 }
 
 /**

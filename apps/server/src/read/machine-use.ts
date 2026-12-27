@@ -50,6 +50,25 @@ const Sample = z.object({
 
 const Seen = z.object({ host: z.string(), at: z.date() })
 
+const Repair = z.object({ issue_id: z.string(), title: z.string().nullable(), filed: z.string() })
+
+/**
+ * Each listed step with the open Issue the throughput loop filed to let it leave the mini: the one whose text lists the
+ * step among those that stayed (`- <step>: `, the line `improvementText` writes).
+ */
+function withRepairs(
+  causes: MachineUseModel['miniCauses'],
+  repairs: readonly z.infer<typeof Repair>[],
+): MachineUseModel['miniCauses'] {
+  return causes.map((cause) => ({
+    ...cause,
+    topSteps: cause.topSteps.map((step) => {
+      const named = repairs.find((repair) => repair.filed.includes(`- ${step.name}: `))
+      return { ...step, repair: named ? { issue: named.issue_id, title: named.title ?? named.issue_id } : null }
+    }),
+  }))
+}
+
 /** The words `app/capacity-slots.ts` and `kernel/step-hosts.ts` write into `step_placements.why`. */
 const NEEDS_MINI = [
   'an apple step runs on the mini only',
@@ -254,13 +273,25 @@ export function machineUseReader() {
         }
       })
 
+      const repairs: unknown[] = await tx`
+        SELECT lf.issue_id, f.payload->>'title' AS title, s.text AS filed
+        FROM factory.loop_findings lf
+        JOIN factory.intake_signals s ON s.id = lf.signal_id
+        JOIN factory.issues i ON i.id = lf.issue_id AND i.state <> 'closed'
+        JOIN factory.issue_events f ON f.issue_id = lf.issue_id AND f.kind = 'filed' AND f.version = 1
+        WHERE lf.loop = 'throughput' AND lf.class = 'kept_home_minutes'
+        ORDER BY lf.filed_at DESC`
+
       return {
         at: now.toISOString(),
         hours,
         from: from.toISOString(),
         machines,
         series: seriesOf(runs, samples, names, from, now, hours),
-        miniCauses: causesOf(runs, input.open),
+        miniCauses: withRepairs(
+          causesOf(runs, input.open),
+          repairs.map((raw) => Repair.parse(raw)),
+        ),
       }
     })
 }
