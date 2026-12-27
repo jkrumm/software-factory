@@ -332,29 +332,43 @@ async function readGithubFaults(sql: SQL, now: Date): Promise<Found[]> {
       first,
     ),
   )
-  return windows.flatMap((row): Found[] => {
+  const spells = windows.flatMap((row) => {
     const starts = [row.used_since, row.refused_since].filter((at) => at !== null)
     if (starts.length === 0) return []
-    const since = starts.reduce(earliest)
     const open =
       row.reset_at > now &&
       (row.used_since !== null ||
         (row.refused_last !== null && now.getTime() - row.refused_last.getTime() < REFUSED_FRESH_MS))
     const endedAt = open ? null : row.used_since ? row.reset_at : row.refused_last
-    return [
-      base({
-        id: `github:${row.reset_at.toISOString()}`,
-        kind: 'github',
-        name: 'GitHub',
-        what: row.used_since ? "GitHub's reads for this hour are used up" : 'GitHub refuses requests',
-        hits: 'agents',
-        since,
-        endedAt,
-        seen: since,
-        lookAgainAt: open ? row.reset_at.toISOString() : null,
-      }),
-    ]
+    const lookAgain = open ? row.reset_at : null
+    return [{ window: row.reset_at, since: starts.reduce(earliest), endedAt, lookAgain, used: row.used_since !== null }]
   })
+  // two budgets have windows of their own: refused over the same time, they are one event
+  const events: typeof spells = []
+  for (const spell of spells.sort((a, b) => a.since.getTime() - b.since.getTime())) {
+    const last = events.at(-1)
+    if (!last || (last.endedAt !== null && spell.since > last.endedAt)) events.push(spell)
+    else
+      events[events.length - 1] = {
+        ...last,
+        endedAt: last.endedAt && spell.endedAt ? latest(last.endedAt, spell.endedAt) : null,
+        lookAgain: max(last.lookAgain, spell.lookAgain),
+        used: last.used || spell.used,
+      }
+  }
+  return events.map((event) =>
+    base({
+      id: `github:${event.window.toISOString()}`,
+      kind: 'github',
+      name: 'GitHub',
+      what: event.used ? "GitHub's reads for this hour are used up" : 'GitHub refuses requests',
+      hits: 'agents',
+      since: event.since,
+      endedAt: event.endedAt,
+      seen: event.since,
+      lookAgainAt: event.lookAgain?.toISOString() ?? null,
+    }),
+  )
 }
 
 const LoginRow = z.object({ account: z.string(), at: z.date(), auth_ok: z.boolean(), first: z.boolean() })
