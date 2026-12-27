@@ -132,6 +132,11 @@ const ON_TOP = 'is tested for all of them'
 const pushedOnTop = (lead: Lead) =>
   until(async () => (await git(origin, 'ls-tree', '--name-only', lead.branch, 'one.txt')) === 'one.txt')
 const greens = (said: string) => said.match(/land: ci: green on [0-9a-f]+ \(/g)?.length ?? 0
+/** The head this land last stacked has its own green run: a count of greens also takes a run on an earlier stack. */
+const standingIsGreen = (said: string) => {
+  const head = [...said.matchAll(/ahead: ([0-9a-f]+) is the change on top of/g)].at(-1)?.[1]
+  return head !== undefined && said.includes(`land: ci: green on ${head} (`)
+}
 const subjects = async (from: string) =>
   (await git(origin, 'log', '--reverse', '--format=%s', `${from}..master`)).split('\n')
 
@@ -752,8 +757,8 @@ describe('factory land on top of the land ahead', () => {
     await b.done
     await c.says('back on origin/master')
     await until(async () => c.said().split(STACKED).length === 3)
-    // green on the tree it stands on now, before the land ahead lands: its own run is read, as in the cases above
-    await until(async () => greens(c.said()) === 2)
+    // green on the tree it stands on now, before the land ahead lands: the run on the killed land's tree does not count
+    await until(async () => standingIsGreen(c.said()))
     await first.ci(GREEN)
     expect((await a.done).code).toBe(0)
     const result = await c.done
