@@ -8,6 +8,9 @@
     { "name": "jkrumm.com", "repos": ["jkrumm.com", "jkrumm"] },
     { "name": "Native Lab", "repos": ["basalt-native-lab"] },
     { "name": "Shutterflow", "repos": ["shutterflow"] },
-    { "name": "Home", "repos": ["home"] }
+    { "name": "Home", "repos": ["home"] },
+    { "name": "WalkingPad", "repos": ["walkingpad-mac"] },
+    { "name": "Weatherorb", "repos": ["weatherorb"] },
+    { "name": "Brain", "repos": ["brain"] }
   ]
 }
