@@ -225,7 +225,9 @@ function lastsOf(now: Date, rows: Rows, runway: RunwayModel) {
     all: runway.all.hours,
     products: new Map(rows.names.map((name) => [name, hoursOf(now, of(name))])),
     dated: runway.dated.flatMap((wait) =>
-      wait.date === null ? [] : [{ ...wait, date: wait.date, his: wait.kind === 'owner' || wait.kind === 'switch' }],
+      wait.date === null
+        ? []
+        : [{ ...wait, date: wait.date, his: wait.kind === 'owner' || wait.kind === 'switch', of: wait.kind }],
     ),
   }
 }

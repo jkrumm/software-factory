@@ -200,7 +200,16 @@ export const NowHead = z.strictObject({
 })
 export type NowHead = z.infer<typeof NowHead>
 
-export const NOW_DATE_KINDS = ['reset_offer', 'account_reset', 'offer_end', 'github', 'gate', 'dated'] as const
+export const NOW_DATE_KINDS = [
+  'reset_offer',
+  'account_reset',
+  'offer_end',
+  'github',
+  'gate',
+  'dated',
+  'plan_start',
+  'measurement_end',
+] as const
 export const NOW_DATES = 8
 
 /** A stored date ahead. `target`: a path of the Console or an address outside it. */

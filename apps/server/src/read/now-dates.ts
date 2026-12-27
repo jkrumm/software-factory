@@ -1,4 +1,10 @@
-import { type AccountsView, type GithubHour, NOW_DATES, type NowDate } from '@software-factory/contract'
+import {
+  type AccountsView,
+  type GithubHour,
+  NOW_DATES,
+  type NowDate,
+  type RunwayDated,
+} from '@software-factory/contract'
 
 /** The stored dates ahead of `GET /v1/now` (`NowModel.dates`): pure over the facts, soonest first, none past. */
 
@@ -13,7 +19,15 @@ export interface DateFacts {
   /** open owner gates with a default that is still to be taken */
   gates: readonly { due: Date }[]
   /** waits of open plans that end on a date */
-  dated: readonly { ref: string; project: string; title: string; date: string; his: boolean; by: string }[]
+  dated: readonly {
+    ref: string
+    project: string
+    title: string
+    date: string
+    his: boolean
+    by: string
+    of: RunwayDated['kind']
+  }[]
 }
 
 /**
@@ -99,7 +113,7 @@ export function datesOf({ now, aheadMs, zone, accounts, github, gates, dated }: 
         ? [
             {
               at: wait.date,
-              kind: 'dated',
+              kind: wait.of === 'plan_start' || wait.of === 'measurement_end' ? wait.of : 'dated',
               words: cut(wait.title),
               needsHim: wait.his,
               target: wait.ref.startsWith('issue_') ? `/issues/${wait.ref}` : `/projects/${wait.project}/plan`,

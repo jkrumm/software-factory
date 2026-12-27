@@ -131,7 +131,7 @@ test("an Issue weighs its tier's median, and a date or owner wait is no work", a
   expect(of(ids.dated)).toMatchObject({ kind: 'date', date: '2026-12-20T00:00:00.000Z' })
   expect(of(ids.lagged)).toMatchObject({ kind: 'date', date: null })
   expect(of(ids.asked)).toMatchObject({ kind: 'owner' })
-  expect(of('row:idle:far')).toMatchObject({ kind: 'date', date: '2027-01-15T00:00:00.000Z' })
+  expect(of('row:idle:far')).toMatchObject({ kind: 'plan_start', date: '2027-01-15T00:00:00.000Z' })
 })
 
 test('a row of a later plan adds to no runway count', async () => {

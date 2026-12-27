@@ -68,6 +68,7 @@ test("an account's reset, a dated wait of today and not of tomorrow", () => {
     date: iso(hours),
     his,
     by: 'issue_7',
+    of: 'date' as const,
   })
   expect(
     datesOf(facts({ accounts: accounts([], [account('me2', 2)]), dated: [dated(4, false), dated(23, true)] })),
@@ -77,12 +78,34 @@ test("an account's reset, a dated wait of today and not of tomorrow", () => {
   ])
 })
 
+test('a plan starts and a measurement ends are named; any other dated wait is not', () => {
+  const wait = (title: string, of: DateFacts['dated'][number]['of']) => ({
+    ref: `row:argo:${title}`,
+    project: 'argo',
+    title,
+    date: iso(2),
+    his: false,
+    by: `row:argo:${title}`,
+    of,
+  })
+  expect(
+    datesOf(
+      facts({ dated: [wait('build', 'plan_start'), wait('read', 'measurement_end'), wait('other', 'date')] }),
+    ).map((date) => [date.kind, date.words]),
+  ).toEqual([
+    ['plan_start', 'build'],
+    ['dated', 'other'],
+    ['measurement_end', 'read'],
+  ])
+})
+
 test("an owner gate's default is one date, and the Issues behind one root share theirs", () => {
   const wait = (ref: string, by: string, hours: number, his: boolean) => ({
     ref,
     by,
     project: 'argo',
     title: ref,
+    of: 'date' as const,
     date: iso(hours),
     his,
   })
