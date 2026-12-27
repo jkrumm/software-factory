@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
+import type { MakeCall } from '@software-factory/contract'
 import { z } from 'zod'
 
 /** The two keys of `checks:` read here; the schema of the file holds the rest (`factory project check`). */
@@ -9,6 +10,39 @@ const Declared = z.object({
     .object({ fast: z.string(), full: z.string().default('make check'), ownSlots: z.boolean().default(false) })
     .nullish(),
 })
+
+/** The keys of a step read here; `steps.defaults` is no step and has no `remote`. */
+const DeclaredSteps = z.object({
+  steps: z
+    .record(
+      z.string(),
+      z.object({ make: z.string().optional(), remote: z.boolean().optional(), vars: z.array(z.string()).default([]) }),
+    )
+    .nullish(),
+})
+
+/**
+ * Whether the call is a step the project declares `remote: true`, read as the server's `declaredMakeStep` reads it: the
+ * step the name's last word says, unless the `make` call runs another, else the one step whose target and `vars` the
+ * `make` call fits. False where `project.yaml` is absent or cannot be read: it only words a notice.
+ */
+export function declaredRemote(name: string, make: MakeCall | null, root: string): boolean {
+  let steps: NonNullable<z.output<typeof DeclaredSteps>['steps']>
+  try {
+    steps = DeclaredSteps.parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8'))).steps ?? {}
+  } catch {
+    return false
+  }
+  const label = name.split(' ').at(-1) ?? ''
+  const fits = ([step, declared]: [string, (typeof steps)[string]]): boolean =>
+    make === null
+      ? step === label
+      : (declared.make ?? step) === make.target && make.vars.every((variable) => declared.vars.includes(variable))
+  const matching = Object.entries(steps).filter(fits)
+  const labelled = matching.find(([step]) => step === label)
+  const [, declared] = labelled ?? (matching.length === 1 ? (matching[0] ?? []) : [])
+  return declared?.remote === true
+}
 
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }
 

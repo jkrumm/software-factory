@@ -172,6 +172,29 @@ describe('where factory slot run runs a command', () => {
     }
   })
 
+  test('a step declared remote that runs inside a held slot says why it stays', async () => {
+    writeFileSync(
+      join(repo, 'project.yaml'),
+      'steps:\n  defaults: { network: true }\n  core: { remote: true }\n  web: { make: test-web, remote: true, vars: [SHARD] }\n  home: { make: home }\n',
+    )
+    writeFileSync(join(repo, 'Makefile'), 'core test-web home:\n\t@true\n')
+    const held = { FACTORY_SLOT_ACTIVE: '1' }
+    const line = 'is declared remote: true but stays on this host'
+    const said = async (command: string[], env: Record<string, string> = held) => {
+      const run = await slotRun(command, undefined, env)
+      expect(run.exitCode).toBe(0)
+      return run.stderr.includes(line)
+    }
+    expect(await said(['make', 'core'])).toBe(true)
+    expect(await said(['make', 'test-web', 'SHARD=1/3'])).toBe(true)
+    // not declared remote, a variable the step does not take, a step host, and a caller that asked to stay
+    expect(await said(['make', 'home'])).toBe(false)
+    expect(await said(['make', 'test-web', 'OTHER=1'])).toBe(false)
+    expect(await said(['make', 'core'], { ...held, FACTORY_STEP_CORES: '2' })).toBe(false)
+    expect(await said(['make', 'core'], { ...held, FACTORY_SLOT_HOST: 'mini' })).toBe(false)
+    expect(asked).toHaveLength(0)
+  })
+
   test('a wrapped check that takes its own slots holds none around them; any other wrapped make keeps the one', async () => {
     writeFileSync(
       join(repo, 'Makefile'),
