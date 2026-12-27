@@ -171,7 +171,11 @@ function ProductChats({
             to="/projects/$name"
             params={{ name: group.product }}
             data-rail-row
-            className={cn(heading, 'rounded-ctrl py-1 outline-none hover:text-foreground focus-ring', large && 'py-3')}
+            className={cn(
+              heading,
+              'rounded-ctrl py-1 outline-none hover:text-foreground focus-ring pointer-coarse:min-w-11 pointer-coarse:py-3.5',
+              large && 'py-3',
+            )}
           >
             {group.name}
           </Link>

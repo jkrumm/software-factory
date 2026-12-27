@@ -30,7 +30,8 @@ const KIND_ICON: Record<LookAtEntry['kind'], Icon> = {
   result: ImageIcon,
 }
 
-const LINK = 'inline-flex min-h-6 items-center self-start rounded-sm underline underline-offset-4 focus-ring'
+const LINK =
+  'inline-flex min-h-6 items-center self-start rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11'
 
 /** The small picture at its own proportions, else the icon of its kind; a picture that is gone shows the row without one. */
 function Thumb({ entry, large }: { entry: LookAtEntry; large?: boolean }) {

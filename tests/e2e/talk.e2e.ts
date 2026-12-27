@@ -4,6 +4,7 @@ import { expect, test } from './fixtures.ts'
 import { seedResults } from './seed-results.ts'
 import { addMessage, makeChat, type SeededChat } from './seed-thread.ts'
 import { atWork, hearChat, helper, reads, says } from './talk-work.ts'
+import { TABLETS, TOUCH } from './touch.ts'
 
 /**
  * The chat pages against the real server: what is written here is read back from the table, and the agent is played by
@@ -1095,5 +1096,39 @@ test.describe('the results of a chat', () => {
       await expect(page.getByTestId('talk-result').getByTestId('talk-mark')).toHaveCount(3)
       await expect(page.getByTestId('result-pin')).toHaveCount(0)
     })
+  })
+})
+
+test.describe('the tablet turned in the middle of a draft', () => {
+  const [lying, standing] = TABLETS as [(typeof TABLETS)[number], (typeof TABLETS)[number]]
+  test.use({ viewport: standing, ...TOUCH })
+
+  test('keeps the chat, the place read in it and the words typed', async ({ page }) => {
+    await page.goto(`/chats/${seeded().day}`)
+    const read = page.getByTestId('talk-message').filter({ hasText: 'Where does the queue stand?' }).first()
+    await read.scrollIntoViewIfNeeded()
+    await box(page).fill('Half a sentence about the')
+    // the box gives its words to the store a moment after they are typed; a hand turns no faster
+    await expect
+      .poll(() => page.evaluate(() => Object.values(localStorage).join('\n')))
+      .toContain('Half a sentence about the')
+    await expect(read).toBeInViewport()
+    for (const viewport of [lying, standing]) {
+      await page.setViewportSize(viewport)
+      await expect(page).toHaveURL(new RegExp(`/chats/${seeded().day}$`))
+      await expect(box(page)).toHaveValue('Half a sentence about the')
+      await expect(read).toBeInViewport()
+    }
+  })
+
+  test('keeps the words of a new chat', async ({ page }) => {
+    await page.goto('/chats?for=argo')
+    await newBox(page).fill('A wish half written')
+    await expect
+      .poll(() => page.evaluate(() => Object.values(localStorage).join('\n')))
+      .toContain('A wish half written')
+    await page.setViewportSize(lying)
+    await expect(page).toHaveURL(/\/chats\?for=argo$/)
+    await expect(newBox(page)).toHaveValue('A wish half written')
   })
 })

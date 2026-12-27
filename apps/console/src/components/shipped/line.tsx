@@ -57,7 +57,7 @@ export function Line({ line }: { line: ShippedLine }) {
             to="/issues/$id"
             params={{ id: number }}
             data-keynav
-            className="min-h-6 truncate rounded-sm font-medium focus-ring hover:underline @regular:whitespace-normal"
+            className="min-h-6 pointer-coarse:min-h-11 truncate rounded-sm font-medium focus-ring hover:underline @regular:whitespace-normal"
           >
             {line.title}
           </Link>

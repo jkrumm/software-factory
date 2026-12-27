@@ -313,6 +313,17 @@
   );
 }
 
+/* A thumb opens an artifact's folded blocks and writes its general comment (ov-fit-tablet). */
+@media (pointer: coarse) {
+  .artifact-prose summary,
+  textarea[aria-label='General comment'] {
+    min-height: var(--basalt-hit);
+  }
+  .artifact-prose summary {
+    line-height: var(--basalt-hit);
+  }
+}
+
 /* a block of prose in a row: its first and last element add no margin to the row's own */
 @utility flush-ends {
   & :first-child {

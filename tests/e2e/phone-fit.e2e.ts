@@ -1,13 +1,17 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
-import { networkQuiet } from './network.ts'
+import { serveFlow } from './flow-map-fixture.ts'
+import { serveLookAt } from './look-fixture.ts'
+import { serveMachines } from './machines-fixture.ts'
+import { networkQuiet, watchNetwork } from './network.ts'
+import { TABLETS, TOUCH, untouchable } from './touch.ts'
 import type { SeededHistory } from './seed-history.ts'
 import type { SeededChat } from './seed-thread.ts'
 import { api } from './seed.ts'
 
 /**
- * The fit at the three widths a screen is read on: the phone, the tablet and the desk. The Shell's `main` scrolls inside itself, so `document.scrollWidth` says nothing, and a box wider than the
+ * The fit at the widths a screen is read on: the phone, the tablet by touch (lying and standing), a narrow window and the desk. The Shell's `main` scrolls inside itself, so `document.scrollWidth` says nothing, and a box wider than the
  * column is clipped by `main` or by an `overflow-hidden` ancestor instead of widening the page. The proof is geometry:
  * no element of `main` has a right edge past the viewport, whatever clips it, unless it sits inside a scroller meant to
  * scroll sideways (and that scroller itself ends inside the viewport).
@@ -20,6 +24,7 @@ const VIEWPORTS = [
   { width: PHONE, height: 844 },
   { width: 900, height: 1200 },
   { width: 1800, height: 1200 },
+  ...TABLETS.map((tablet) => ({ ...tablet, touch: true })),
 ]
 
 /** Every element of `root` (default `main`) that reaches past the viewport's right edge, and the root if it scrolls sideways; empty when all fit. */
@@ -153,9 +158,9 @@ const PATHS = [
   '/projects/argo/setup',
 ]
 
-for (const viewport of VIEWPORTS) {
-  test.describe(`${viewport.width} wide`, () => {
-    test.use({ viewport })
+for (const { touch, ...viewport } of VIEWPORTS as { width: number; height: number; touch?: boolean }[]) {
+  test.describe(`${viewport.width} wide${touch ? ' by touch' : ''}`, () => {
+    test.use({ viewport, ...(touch ? TOUCH : {}) })
 
     for (const path of PATHS) {
       // the short seed is tried on the phone alone: content as long as the live data is the stricter case
@@ -203,6 +208,8 @@ for (const viewport of VIEWPORTS) {
       page,
       apiUrl,
     }) => {
+      // every card in turn, under one budget
+      test.slow()
       const word = `https://example.com/${'a-very-long-path-segment-'.repeat(8)}`
       await api(apiUrl, '/signals', {
         from: 'feedback:phoneapp',
@@ -225,6 +232,65 @@ for (const viewport of VIEWPORTS) {
     })
   })
 }
+
+/** The places that stay. The pages under "Before", and those Yours and Documents replace, are held to the fit alone. */
+const places = () => {
+  const chats = JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
+  const { rich, working } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
+  const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
+  return [
+    '/',
+    '/yours',
+    '/look',
+    '/at-work',
+    '/library',
+    '/chats',
+    `/chats/${chats.day}`,
+    `/chats/${chats.ended}`,
+    `/agents/lead-${working.replace('issue_', '')}-1`,
+    `/issues/${rich.replace('issue_', '')}`,
+    `/artifacts/${shotSpec}`,
+    '/shipped',
+    '/subscriptions',
+    '/flow',
+    '/machines',
+  ]
+}
+
+for (const viewport of TABLETS) {
+  test(`every control of the places that stay is 44 px for a thumb, ${viewport.width} wide`, async ({
+    browser,
+    consoleUrl,
+  }) => {
+    test.slow()
+    const context = await browser.newContext({ viewport, ...TOUCH, baseURL: consoleUrl })
+    const page = await context.newPage()
+    watchNetwork(page)
+    await serveLookAt(page)
+    await serveFlow(page)
+    await serveMachines(page)
+    const found: string[] = []
+    for (const path of places()) {
+      await page.goto(path)
+      await settle(page)
+      found.push(...(await untouchable(page)).map((line) => `${path}: ${line}`))
+    }
+    await context.close()
+    expect(found).toEqual([])
+  })
+}
+
+test('standing, an open document has the page alone', async ({ browser, consoleUrl }) => {
+  const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
+  const context = await browser.newContext({ viewport: TABLETS[1] ?? null, ...TOUCH, baseURL: consoleUrl })
+  const page = await context.newPage()
+  watchNetwork(page)
+  await page.goto(`/artifacts/${shotSpec}`)
+  await settle(page)
+  await expect(page.locator('.artifact-prose').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Artifacts and collections' })).toBeHidden()
+  await context.close()
+})
 
 test.describe('a wide table on the phone', () => {
   test.use({ viewport: { width: PHONE, height: 844 } })

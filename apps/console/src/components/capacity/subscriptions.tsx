@@ -90,7 +90,7 @@ function AccountLine({
   return (
     <DividedItem className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 @regular:grid-cols-[minmax(0,3fr)_minmax(0,5fr)_minmax(0,2fr)_minmax(0,5fr)_minmax(0,2fr)]">
       <div data-account={row.id} data-word={row.word} className="order-1 flex min-w-0 flex-wrap items-center">
-        <Button type="button" variant="ghost" size="sm" data-keynav onClick={() => open(row.id)}>
+        <Button type="button" variant="ghost" size="sm" data-keynav data-basalt-hit="" onClick={() => open(row.id)}>
           <span className="font-semibold">{row.id}</span>
         </Button>
         <span className={cn('px-1', QUIET)}>{note.join(' · ')}</span>

@@ -131,7 +131,11 @@ function PanelBody({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-4">
       <ChangeById reading={reading} id={id} />
-      <Link to="/changes/$id" params={{ id }} className="rounded-sm text-sm text-muted-foreground focus-ring underline">
+      <Link
+        to="/changes/$id"
+        params={{ id }}
+        className="rounded-sm text-sm text-muted-foreground focus-ring underline pointer-coarse:min-h-11"
+      >
         Open its page
       </Link>
     </div>

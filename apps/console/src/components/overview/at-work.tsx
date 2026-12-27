@@ -31,7 +31,11 @@ function Waiting({ title, rows }: { title: string; rows: WaitingRow[] }) {
       <DividedList label={title} padding="compact">
         {rows.map((row) => (
           <DividedItem key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-            <Link to="/issues/$id" params={{ id: String(row.number) }} className="min-w-0 rounded-sm focus-ring">
+            <Link
+              to="/issues/$id"
+              params={{ id: String(row.number) }}
+              className="min-w-0 rounded-sm focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            >
               {row.title}
             </Link>
             <span className="text-muted-foreground tabular-nums">

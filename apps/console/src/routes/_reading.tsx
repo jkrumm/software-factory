@@ -37,7 +37,9 @@ function Reading() {
   const { fromLibrary, fromList } = state
   const chosen = keyOfPath(pathname)
   // a phone's open item has the whole page: the list's filters have nothing to filter there
-  const barHidden = useSizeClass() === 'compact' && chosen !== null
+  // the split's own line is 800 px, the width of the upright tablet: in a compact window a narrower column keeps the document alone
+  const compact = useSizeClass() === 'compact'
+  const barHidden = compact && chosen !== null
   const data = useReadingData()
   // an answer this bundle cannot read shows the skeleton while the new bundle is fetched, never "unreachable"
   const listScreen = useScreen(data.list)
@@ -192,30 +194,32 @@ function Reading() {
       {chosen === null ? (
         table
       ) : (
-        <SplitPage
-          selected
-          onBack={() => {
-            // from the Library, Back returns to the same row; else to where the document belongs
-            if (fromLibrary) router.history.back()
-            else void navigate({ to: fromList ? '/reading' : '/library' })
-          }}
-          backLabel="Documents"
-          scroll="panes"
-          resize={{ id: 'reading', initial: 360, min: 280, max: 560 }}
-          list={() => (
-            <ScrollArea aria-label="Artifacts and collections" className="max-h-full">
-              <div className="p-3">{table}</div>
-            </ScrollArea>
-          )}
-          detail={() => (
-            <div className="flex h-full min-h-0 flex-col">
-              <OpenDocumentTabs id={chosen.startsWith('a:') ? idOfKey(chosen).id : ''} />
-              <div className="min-h-0 flex-1">
-                <Outlet />
+        <div className={compact ? '@container mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col' : 'contents'}>
+          <SplitPage
+            selected
+            onBack={() => {
+              // from the Library, Back returns to the same row; else to where the document belongs
+              if (fromLibrary) router.history.back()
+              else void navigate({ to: fromList ? '/reading' : '/library' })
+            }}
+            backLabel="Documents"
+            scroll="panes"
+            resize={{ id: 'reading', initial: 360, min: 280, max: 560 }}
+            list={() => (
+              <ScrollArea aria-label="Artifacts and collections" className="max-h-full">
+                <div className="p-3">{table}</div>
+              </ScrollArea>
+            )}
+            detail={() => (
+              <div className="flex h-full min-h-0 flex-col">
+                <OpenDocumentTabs id={chosen.startsWith('a:') ? idOfKey(chosen).id : ''} />
+                <div className="min-h-0 flex-1">
+                  <Outlet />
+                </div>
               </div>
-            </div>
-          )}
-        />
+            )}
+          />
+        </div>
       )}
     </Page>
   )

@@ -31,7 +31,7 @@ const Quiet = ({ children }: { children: ReactNode }) => (
   <span className="text-xs text-muted-foreground tabular-nums">{children}</span>
 )
 
-const ROW_LINK = `${LINK} inline-flex min-h-6 items-center underline`
+const ROW_LINK = `${LINK} inline-flex min-h-6 items-center underline pointer-coarse:min-h-11`
 
 const planLine = ({ state, built, total, figures }: LeftPlan): string =>
   [

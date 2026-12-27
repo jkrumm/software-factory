@@ -65,7 +65,7 @@ function IssueProject({ issueId, repo }: { issueId: string; repo: string | null 
 
 // py-1 gives the link a 24 px target
 const LINK_CLASS =
-  'inline-flex min-w-0 items-center gap-1 rounded-md py-1 font-mono outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+  'inline-flex min-w-0 items-center gap-1 rounded-md py-1 font-mono outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11'
 
 /**
  * The header's first line: kind, project, who filed it, the revision shown and when the owner read it, then the way back
@@ -116,7 +116,9 @@ function ReadingMenu({ size }: { size: ReadingSize }) {
   return (
     <Popover>
       <RichTooltip title="Reading options">
-        <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" aria-label="Reading options" />}>
+        <PopoverTrigger
+          render={<Button type="button" variant="ghost" size="sm" data-basalt-hit="" aria-label="Reading options" />}
+        >
           <span aria-hidden="true" className="font-semibold">
             Aa
           </span>
@@ -549,7 +551,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
                   // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
                   search={{ revision: n, compare }}
                   aria-current={n === detail.revision ? 'page' : undefined}
-                  className="min-w-6 rounded-md px-2 py-0.5 text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                  className="min-w-6 rounded-md px-2 py-0.5 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
                 >
                   {n}
                 </Link>

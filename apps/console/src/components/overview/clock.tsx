@@ -319,7 +319,10 @@ export function ClockChart({
           {!compact && kept && focus.index === null && kept.shipped > 0 ? (
             <>
               {' '}
-              <Link {...listed(kept)} className="inline-flex min-h-6 items-center rounded-sm underline focus-ring">
+              <Link
+                {...listed(kept)}
+                className="inline-flex min-h-6 items-center rounded-sm underline focus-ring pointer-coarse:min-h-11"
+              >
                 See what shipped
               </Link>
             </>

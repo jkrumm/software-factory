@@ -10,7 +10,8 @@ import type { Yours } from '@/lib/now'
 import type { Reading } from '@/lib/sealed'
 import { YOURS_LIST } from '@/lib/yours'
 
-const FOOT_LINK = 'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring'
+const FOOT_LINK =
+  'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
 /**
  * What is his, in the Overview's right column: the read's sentence and at most four matters. A click opens the drawer
@@ -28,7 +29,10 @@ export function YoursBlock({ reading }: { reading: Reading<Yours> }) {
           {lines.length === 0 ? null : (
             <DividedList label="Yours" ordered padding="compact">
               {lines.map((line) => (
-                <DividedItem key={line.id} className="relative flex min-w-0 items-baseline gap-2">
+                <DividedItem
+                  key={line.id}
+                  className="relative flex min-w-0 items-baseline gap-2 pointer-coarse:min-h-11"
+                >
                   <span className="grid min-w-0 grow gap-0.5">
                     <Link {...to(line.id)} data-keynav="" className={cn(ROW_LINK, 'after:-inset-x-2')}>
                       <span>{line.act}</span>

@@ -26,7 +26,7 @@ export const TRAIL_WIDTH = 'w-59 @wide:w-87'
 
 /** The outline of 48 hours in px. */
 const LASTS_PX = 48
-const ROW = 'relative flex min-h-7 min-w-0 items-center'
+const ROW = 'relative flex min-h-7 min-w-0 items-center pointer-coarse:min-h-11'
 const NAME = 'min-w-0 truncate pr-2'
 const nameWidth = (phone: boolean): string => (phone ? 'flex-1' : 'w-28 shrink-0')
 const BUCKET_WORDS = { hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day' } as const
@@ -94,7 +94,7 @@ function Figures({
           // above the row's own link
           <Link
             {...listOf({ window: '24h', product: listed })}
-            className="relative z-1 inline-flex min-h-6 min-w-6 items-center justify-end rounded-sm focus-ring hover:underline"
+            className="relative z-1 inline-flex min-h-6 min-w-6 items-center justify-end rounded-sm focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             {day}
             <span className="sr-only"> shipped in 24 hours by {listed}</span>
@@ -164,7 +164,11 @@ function Plans({ product, plans }: { product: string; plans: ListProps['plans'] 
         <ul aria-label={`Open plans of ${product}`} className="flex min-w-0 flex-col pb-1">
           {(byProduct[product] ?? []).map((line) => (
             <li key={line.plan} className="flex min-w-0 gap-2 text-xs text-muted-foreground">
-              <Link to="/projects/$name/plan" params={{ name: line.project }} className="min-w-0 truncate">
+              <Link
+                to="/projects/$name/plan"
+                params={{ name: line.project }}
+                className="min-w-0 truncate pointer-coarse:leading-11"
+              >
                 {line.name}
               </Link>
               <span className="shrink-0 tabular-nums">{line.words}</span>
@@ -219,7 +223,7 @@ function ProductList(props: ListProps) {
           <DividedItem>
             <div data-testid="products-fold" className={ROW}>
               <div className="min-w-0 flex-1">
-                <Button variant="link" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+                <Button variant="link" size="sm" data-basalt-hit="" aria-expanded={open} onClick={() => setOpen(!open)}>
                   {open ? 'Fold the quieter ones' : folded.label}
                 </Button>
               </div>

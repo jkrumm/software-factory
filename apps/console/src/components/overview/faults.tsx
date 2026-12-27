@@ -14,7 +14,10 @@ import { CARDS_SHOWN, type FaultCard, type StepView, type WrongLine } from '@/li
 import type { Reading } from '@/lib/sealed'
 
 /** A link that looks like one where no hover can show it. */
-const SEEN_LINK = cn(LINK, 'inline-flex min-h-6 items-center justify-self-start underline underline-offset-4')
+const SEEN_LINK = cn(
+  LINK,
+  'inline-flex min-h-6 items-center justify-self-start underline underline-offset-4 pointer-coarse:min-h-11',
+)
 
 /** The lamp beside a line, as tall as the line: red while it lasts. */
 function Lamp({ lit }: { lit: boolean }) {
