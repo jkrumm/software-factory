@@ -1313,6 +1313,14 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       return rows.length === 1
     },
 
+    async refilePage(checkpoints, page) {
+      await tx`
+        UPDATE factory.checkpoint_pages
+        SET issue_id = ${page.issueId === '' ? null : page.issueId}, title = ${page.title}, body = ${page.body}
+        WHERE checkpoint = ANY (SELECT jsonb_array_elements_text(${JSON.stringify(checkpoints)}::text::jsonb))
+          AND sent_at IS NULL AND cancelled_at IS NULL`
+    },
+
     async lastSittingNotice() {
       const [row] = await tx`
         SELECT max(planned_at) AS at FROM factory.checkpoint_pages WHERE checkpoint = ${SITTING_NOTICE}`

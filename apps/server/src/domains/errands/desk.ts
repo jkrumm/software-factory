@@ -174,6 +174,9 @@ function pushable(errand: ErrandRecord, includePlace: boolean): boolean {
 export function pushRefusal(errand: ErrandRecord, now: Date): string | null {
   if (errand.doneAt !== null) return 'it is closed already'
   if (errand.command === null) return 'it has no command to run'
+  if (errand.reachedOwnerAt === null) return 'it has not reached you yet: the second screen reads it first'
+  if (splitsWithoutSecret(errand.command))
+    return 'part of its command would run on the MacBook that belongs on the mini'
   if (errand.need === 'approval') return 'it needs your yes, not the MacBook: Approve runs it on the mini'
   if (errand.host !== 'macbook') return 'its command does not run on the MacBook'
   if (errand.runStatus === 'running') return 'its command is still running in a MacBook terminal'

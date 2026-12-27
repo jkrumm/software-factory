@@ -590,6 +590,27 @@ describe('the desk pass', () => {
       expect(rows).toEqual([{ issue_id: incident }])
     })
 
+    test('an incident that joins a page still unsent takes it over, so quiet hours do not hold it', async () => {
+      const id = await reachedFor(await workingIssue('example', 'feature', 'example/build'), 'Plug in the sensor')
+      const incident = await workingIssue('example', 'incident')
+      await raise(incident, { summary: 'Plug in the sensor' })
+      const rows = await db.sql`SELECT issue_id FROM factory.checkpoint_pages WHERE checkpoint = ${id}`
+      expect([...rows]).toEqual([{ issue_id: incident }])
+    })
+
+    test('Run refuses a command that has not passed the screen', async () => {
+      const raised = await raise(await workingIssue('example'), {
+        summary: 'Restart the collector',
+        cmd: 'make collector',
+        host: 'macbook',
+      })
+      const refused = await errandPusher({ checkpoints: deps, desk: deps.uow as never, push, dialogs: new Set() })(
+        raised.errand.id,
+      )
+      expect(!refused.ok && 'detail' in refused.error ? refused.error.detail : '').toContain('not reached you yet')
+      expect(pushed).toEqual([])
+    })
+
     test('a corrected request that ends tonight sends no second page', async () => {
       const ask = (text: string) =>
         requestErrand(deps, {

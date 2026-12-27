@@ -80,19 +80,18 @@ export async function planErrandPage(
   const endsAt = endsByMorning(errand.expiresAt, at)
   if (!stops && !endsAt) return
   const same = await sameMatter(stores, errand)
+  const page = errandPage({
+    link: deepLink(consoleUrl, errand.id),
+    errand: errand.id,
+    act: plainAct(errand.summary, null),
+    minutes,
+    stops: stops ? { id: stops.id, repo: stops.repo, title: stops.title } : null,
+    endsAt,
+  })
   // its own page too: planning it again would send it again
-  if (await stores.checkpoints.pagedAmong([errand.id, ...same])) return
-  await stores.checkpoints.planPage(
-    errandPage({
-      link: deepLink(consoleUrl, errand.id),
-      errand: errand.id,
-      act: plainAct(errand.summary, null),
-      minutes,
-      stops: stops ? { id: stops.id, repo: stops.repo, title: stops.title } : null,
-      endsAt,
-    }),
-    at,
-  )
+  if (!(await stores.checkpoints.pagedAmong([errand.id, ...same]))) await stores.checkpoints.planPage(page, at)
+  // an incident came to a matter whose page still waits: held for the morning under another Issue, it would be late
+  else if (stops?.kind === 'incident') await stores.checkpoints.refilePage([errand.id, ...same], page)
 }
 
 /** An Issue began to wait for an Errand that may be with him already: its page goes now, if the matter had none. */

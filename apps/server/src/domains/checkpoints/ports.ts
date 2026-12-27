@@ -504,6 +504,8 @@ export interface CheckpointStore {
   pages(limit: number): Promise<PageRecord[]>
   /** whether one of these checkpoints has a page that was sent or still waits to be */
   pagedAmong(checkpoints: readonly string[]): Promise<boolean>
+  /** what a page of these checkpoints that was not sent yet says and which Issue it is filed under */
+  refilePage(checkpoints: readonly string[], page: Page): Promise<void>
   /** when the sitting's last notice was planned (`SITTING_NOTICE`); null before the first */
   lastSittingNotice(): Promise<Date | null>
   /** the page stored under `key`, whatever its status; null when none */
