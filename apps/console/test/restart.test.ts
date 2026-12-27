@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ApiError, failureNote, RESTART_NOTE } from '../src/lib/api.ts'
+import { ApiError, failureNote, isOfflineFailure, RESTART_NOTE, ShapeError } from '../src/lib/api.ts'
 import { isNetworkError, restartPhase, RESTART_WINDOW_MS, retryDelay } from '../src/lib/restart.ts'
 
 describe('restartPhase', () => {
@@ -21,6 +21,17 @@ test('only a rejected fetch is a network error, with a 1 s to 10 s backoff', () 
   expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true)
   expect(isNetworkError(new ApiError(502, '/v1/x'))).toBe(false)
   expect([0, 1, 2, 3, 4, 5].map(retryDelay)).toEqual([1_000, 2_000, 4_000, 8_000, 10_000, 10_000])
+})
+
+test('only a failure with no answer, or a 5xx, says the server is offline', () => {
+  expect(isOfflineFailure(new TypeError('Failed to fetch'))).toBe(true)
+  expect(isOfflineFailure(new ApiError(503, '/v1/x'))).toBe(true)
+  expect(isOfflineFailure(new ApiError(500, '/v1/x'))).toBe(true)
+  // a missing record is the server answering: its page shows its empty state, the chip stays live
+  expect(isOfflineFailure(new ApiError(404, '/v1/threads/999999'))).toBe(false)
+  expect(isOfflineFailure(new ApiError(409, '/v1/x'))).toBe(false)
+  expect(isOfflineFailure(new ShapeError('/v1/x', 'bad'))).toBe(false)
+  expect(isOfflineFailure(null)).toBe(false)
 })
 
 test('failureNote says the server restarts for a network error or no error while it does', () => {
