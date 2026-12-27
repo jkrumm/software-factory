@@ -27,8 +27,9 @@ const PLAN_FOLDER_FILE = /^docs\/plan\/(.+\.yaml|[^/]+\/plan\.md)$/
 export const isPlanFolderOnly = (paths: readonly string[]): boolean =>
   paths.length > 0 && paths.every((path) => PLAN_FOLDER_FILE.test(path))
 
-/** The plan files among a plan-only change's paths: `factory plan check` reads each. */
-export const planFilesOf = (paths: readonly string[]): string[] => paths.filter((path) => PLAN_FILE.test(path))
+/** The paths `factory plan check` reads, each told apart alone: the plan files and each plan's plan.md. */
+export const planFilesOf = (paths: readonly string[]): string[] =>
+  paths.filter((path) => PLAN_FILE.test(path) || PLAN_FOLDER_FILE.test(path))
 
 /** The Markdown files among them: `make docs-check` reads the tree where the repo has it. */
 export const proseFilesOf = (paths: readonly string[]): string[] => paths.filter((path) => PROSE.test(path))

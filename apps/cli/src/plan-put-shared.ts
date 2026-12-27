@@ -1,11 +1,13 @@
 import { existsSync, symlinkSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { parseYamlText } from '@software-factory/contract/plan'
-import { FactoryError, usage } from './exit.ts'
+import { EXIT, FactoryError, usage } from './exit.ts'
 import { mergerOfCheckout } from './land.ts'
 import type { Io } from './operation.ts'
+import { checkFolder } from './plan-folder-check.ts'
+import { legacyRows } from './plan-later.ts'
 
 /** What both forms of `plan put` share: their commands, the temporary worktree and the land of its commit. */
 
@@ -18,6 +20,12 @@ interface Ran {
   out: string
   err: string
 }
+
+const failed = (cmd: readonly string[], ran: Ran): FactoryError =>
+  new FactoryError(
+    'general',
+    `${cmd.join(' ')} failed (exit ${ran.code}): ${(ran.err || ran.out).trim().split('\n').slice(-5).join(' ')}`,
+  )
 
 /** The commands of one put: a signal reaches the running one, and no further one starts but the clean-up's. */
 export class Commands {
@@ -66,12 +74,16 @@ export class Commands {
   /** A command whose failure ends the put, with its own words. */
   async must(cmd: string[], options: Parameters<Commands['run']>[1] = {}): Promise<string> {
     const ran = await this.run(cmd, { timeout: GIT_MS, ...options })
-    if (ran.code !== 0)
-      throw new FactoryError(
-        'general',
-        `${cmd.join(' ')} failed (exit ${ran.code}): ${(ran.err || ran.out).trim().split('\n').slice(-5).join(' ')}`,
-      )
+    if (ran.code !== 0) throw failed(cmd, ran)
     return ran.out
+  }
+
+  /** A command the caller's role may be refused: false then, and its refusal is not printed. */
+  async allowed(cmd: string[]): Promise<{ out: string } | false> {
+    const ran = await this.run(cmd, { timeout: GIT_MS })
+    if (ran.code === EXIT.auth) return false
+    if (ran.code !== 0) throw failed(cmd, ran)
+    return { out: ran.out }
   }
 
   async json<T>(cmd: string[]): Promise<T> {
@@ -102,6 +114,25 @@ export async function startedIssue(commands: Commands, issue: string | null | un
     number,
   ])
   return shown.lead === null && !shown.insights?.attempts ? null : number
+}
+
+/** Checks the plan folder as written in the put's tree; a problem is printed by file and line, and nothing is landed. */
+export async function refuseBrokenPlan(
+  io: Io,
+  { tree, project, plan }: { tree: string; project: string; plan: string },
+): Promise<void> {
+  const root = join(tree, 'docs', 'plan')
+  const legacy = join(tree, 'docs', 'plan.yaml')
+  const checked = await checkFolder({
+    target: { root, plan: join(root, plan), legacy },
+    read: (at) => io.readFile(at),
+    legacyRows: await legacyRows(legacy, io),
+    project,
+  })
+  if (checked.problems.length === 0) return
+  for (const problem of checked.problems)
+    io.err(`${relative(tree, problem.file)}:${problem.line}: ${problem.message}\n`)
+  throw usage(`nothing was written: ${checked.problems.length} problem(s) in the plan folder`)
 }
 
 /** Lands the branch's one commit; a push that lost a race is landed again, as `land` says itself. */

@@ -51,7 +51,8 @@ case "$1 $2" in
   "project show") cat "$LAND_STATE/project-show-$3" 2>/dev/null || cat "$LAND_STATE/project-show" ;;
   "issue show") cat "$LAND_STATE/issue-show" ;;
   "plan list") cat "$LAND_STATE/plan-list" ;;
-  "project sync"|"plan pass") echo '{}' ;;
+  "project sync") echo '{}' ;;
+  "plan pass") if [ -f "$LAND_STATE/pass-refused" ]; then echo '{"error":{"kind":"auth","message":"forbidden"}}' >&2; exit 3; fi; echo '{}' ;;
   "read seats") cat "$LAND_STATE/seats" ;;
 esac
 `,
@@ -296,6 +297,14 @@ describe('factory plan put --folder', () => {
       'M\tdocs/plan/big/big-a.yaml',
     ])
     await expectClean()
+  })
+
+  test('a caller refused the planning pass is told that the server files the rows', async () => {
+    await writeFile(join(state, 'pass-refused'), '')
+    const landed = await folderPut(await draft({ 'plan.md': PLAN_MD, ...rowFiles(['big-a']) }))
+    expect(landed.code).toBe(0)
+    expect(landed.out).toContain("filed nothing: the server's own pass files the rows")
+    expect(landed.err).not.toContain('forbidden')
   })
 
   test('a broken row, a closed plan and, for a chat, a work repo land nothing', async () => {
