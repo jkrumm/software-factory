@@ -92,7 +92,7 @@ describe('the cards under a turn', () => {
       stands: 'Agents at work finish what they have: 2 steps',
     })
     const all = { ...card, built: 12 }
-    expect(planWords(all, planStand(all, 'active'))).toEqual({ state: 'Finished', stands: 'All 12 steps built' })
+    expect(planWords(all, planStand(all, 'active'))).toEqual({ state: 'Finished', stands: null })
   })
 
   test('an Issue is stopped only while a lead has it', () => {

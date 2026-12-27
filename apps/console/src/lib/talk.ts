@@ -141,9 +141,10 @@ const STAND_WORDS: Record<PlanStand, string> = {
 export function planWords(
   { atWork, total, now }: { atWork: number; total: number; now: string | null },
   stand: PlanStand,
-): { state: string; stands: string } {
+): { state: string; stands: string | null } {
   const state = STAND_WORDS[stand]
-  if (stand === 'finished') return { state, stands: `All ${stepsWords(total)} built` }
+  // the bar under it already says all are built
+  if (stand === 'finished') return { state, stands: null }
   if (stand === 'stopped') {
     const stands = atWork > 0 ? `Agents at work finish what they have: ${stepsWords(atWork)}` : 'No step is at work'
     return { state, stands }

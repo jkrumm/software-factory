@@ -49,7 +49,7 @@ export function PlanCard({
   const words = planWords(plan, stand)
   const project = planRef.split('/')[0] ?? planRef
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-testid="talk-plan" data-plan={planRef}>
+    <div className="flex min-w-0 flex-col gap-1" data-testid="talk-plan" data-plan={planRef} data-shot="plan-card">
       <Card>
         <CardLink
           href={navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: project } }))}
@@ -63,9 +63,11 @@ export function PlanCard({
             </span>
           </div>
           {plan.outcome ? <p className="min-w-0 text-sm wrap-anywhere">{plan.outcome}</p> : null}
-          <p className="text-sm text-muted-foreground" data-testid="talk-plan-stands">
-            {words.stands}
-          </p>
+          {words.stands ? (
+            <p className="text-sm text-muted-foreground" data-testid="talk-plan-stands">
+              {words.stands}
+            </p>
+          ) : null}
           <p className="text-sm text-muted-foreground tabular-nums">{asLandedWords(act.detail)}</p>
           {plan.total > 0 ? (
             <div className="flex items-center gap-3">
@@ -107,8 +109,8 @@ export function IssueCard({ thread, act, number }: { thread: number; act: Thread
   const state = act.state ?? 'closed'
   return (
     <Card>
-      <div className="flex min-w-0 items-center gap-3" data-testid="talk-issue" data-issue={number}>
-        <Link to="/issues/$id" params={{ id: number }} className="min-w-0 flex-1 truncate text-sm">
+      <div className="flex min-w-0 items-center gap-3" data-testid="talk-issue" data-issue={number} data-shot="issue-card">
+        <Link to="/issues/$id" params={{ id: number }} className="min-w-0 flex-1 text-sm wrap-anywhere">
           {act.title ?? `#${number}`}
         </Link>
         <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
