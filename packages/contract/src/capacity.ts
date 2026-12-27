@@ -522,6 +522,8 @@ export const Slot = z
     runMs: z.number().int(),
     /** why the caller waits, when it does */
     why: z.string().nullable().default(null),
+    /** what kind of wait `why` words: the same while only its figures move, so a caller says it once; an older server sends none */
+    kind: z.string().optional(),
     /** where the granted step runs; an older server grants on the mini only */
     host: StepHost.default('mini'),
     /** set when `host` is not the mini: how to run the step there */
