@@ -891,18 +891,45 @@ describe('the land that fixes a red default branch', () => {
     expect((await b.done).code).toBe(0)
   })
 
+  test('lands writing the batch at once lose no write', async () => {
+    const [queue, heads] = [join(locks, 'app.merge.queue'), join(locks, 'app.merge.heads')]
+    await mkdir(queue, { recursive: true })
+    const members = ['1', '2', '3'].map((n) => `00000000000000${n}-${n}-0a`)
+    const writer = join(dir, 'writer.ts')
+    // the pause between the read and the write is where an unheld writer undoes another's
+    await writeFile(
+      writer,
+      `import { lineOf } from '${join(import.meta.dir, '../src/merge-heads.ts')}'
+const [queue, heads, entry] = process.argv.slice(2) as [string, string, string]
+const line = lineOf({ queue, heads, entry })
+line.holdBatch((setBatch) => {
+  const now = line.batch() ?? { base: 'master', members: [], suspects: [] }
+  Bun.sleepSync(200)
+  return setBatch({ ...now, members: [...now.members, { entry, tree: 'a'.repeat(40) }] })
+})
+`,
+    )
+    const writers = members.map((entry) => Bun.spawn(['bun', writer, queue, heads, entry]))
+    sleepers.push(...writers)
+    expect(await Promise.all(writers.map((proc) => proc.exited))).toEqual([0, 0, 0])
+    const batch = lineOf({ queue, heads, entry: members[0] as string }).batch()
+    expect(batch?.members.map((member) => member.entry).toSorted()).toEqual(members)
+  })
+
   test('a green batch does not go past the fix', async () => {
     const [queue, heads] = [join(locks, 'app.merge.queue'), join(locks, 'app.merge.heads')]
     await mkdir(queue, { recursive: true })
     const [fix, member] = ['000000000000001-1-0a', '001800000000000-2-0a']
     for (const entry of [fix, member]) await writeFile(join(queue, entry), String(process.pid))
     const line = lineOf({ queue, heads, entry: member })
-    line.setBatch({
-      base: 'master',
-      members: [{ entry: member, tree: 'a'.repeat(40) }],
-      suspects: [],
-      verdict: 'green',
-    })
+    line.holdBatch((setBatch) =>
+      setBatch({
+        base: 'master',
+        members: [{ entry: member, tree: 'a'.repeat(40) }],
+        suspects: [],
+        verdict: 'green',
+      }),
+    )
     expect(line.order([fix])).toEqual([fix])
   })
 })

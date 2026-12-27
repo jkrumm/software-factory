@@ -79,7 +79,7 @@ import { parse } from 'yaml'
 import { formatCheckOf } from './format-check.ts'
 import { type Held, lockDirOf, type WindowFacts, withLock } from './deploy-lock.ts'
 import { FactoryError, usage } from './exit.ts'
-import { type Batch, type Line, type Red, type StandingHead, treeVerdicts } from './merge-heads.ts'
+import { type Batch, type Line, type Red, type SetBatch, type StandingHead, treeVerdicts } from './merge-heads.ts'
 import type { Io } from './operation.ts'
 import { fixInLine } from './pid-lock.ts'
 import { exitCodeOf, signalGroup } from './slot.ts'
@@ -1683,22 +1683,21 @@ class Lander {
     const current = batch !== undefined && batch.members.length >= 2 && isTop(batch)
     if (!batch || (!current && !isTop(batch.next))) return
     const verdict = (green: boolean, proof?: ProofSource) => {
-      const now = line.batch()
-      if (!now) return
-      const answer = { verdict: green ? ('green' as const) : ('red' as const), proof: green ? proof : undefined }
-      // the batch ahead of its turn keeps its answer until it is the one merging
-      if (now.next && isTop(now.next)) {
-        line.setBatch({ ...now, next: { ...now.next, ...answer } })
-        return
-      }
-      // another batch since: this run answers no question any more
-      if (!isTop(now)) return
-      const members = new Set(now.members.map((member) => member.entry))
-      line.setBatch({
-        ...now,
-        ...answer,
-        suspects: green ? now.suspects.filter((entry) => !members.has(entry)) : [...members],
-        next: green ? now.next : undefined,
+      line.holdBatch((setBatch) => {
+        const now = line.batch()
+        if (!now) return false
+        const answer = { verdict: green ? ('green' as const) : ('red' as const), proof: green ? proof : undefined }
+        // the batch ahead of its turn keeps its answer until it is the one merging
+        if (now.next && isTop(now.next)) return setBatch({ ...now, next: { ...now.next, ...answer } })
+        // another batch since: this run answers no question any more
+        if (!isTop(now)) return false
+        const members = new Set(now.members.map((member) => member.entry))
+        return setBatch({
+          ...now,
+          ...answer,
+          suspects: green ? now.suspects.filter((entry) => !members.has(entry)) : [...members],
+          next: green ? now.next : undefined,
+        })
       })
     }
     // this head already ran, for an earlier batch or while this one replaced it: the same tree, the same answer
@@ -1979,6 +1978,10 @@ class Lander {
    * merging behind it. A red run halves the batch until the land that breaks it runs alone. True when one was declared.
    */
   private declare(line: Line, tree: string): boolean {
+    return line.holdBatch((setBatch) => this.declareHeld(line, tree, setBatch))
+  }
+
+  private declareHeld(line: Line, tree: string, setBatch: SetBatch): boolean {
     const standing = this.batchOf(line, tree)
     if (standing && standing.verdict !== 'red' && standing.members.at(-1)?.entry !== line.entry) return false
     // the lands a batch let go past wait for their window before another batch passes them: each is passed once
@@ -1987,7 +1990,7 @@ class Lander {
     const limit = suspects.includes(line.entry) ? Math.ceil(suspects.length / 2) : MAX_BATCH
     const members = [{ entry: line.entry, tree }, ...this.stackedOn(line, tree).members].slice(0, limit)
     if (members.length < 2 && suspects.length === 0) return false
-    if (!line.setBatch({ base: this.repo.base, members, suspects })) return false
+    if (!setBatch({ base: this.repo.base, members, suspects })) return false
     line.recordPassed(this.passedBy(line, members))
     return members.length >= 2
   }
@@ -1997,24 +2000,34 @@ class Lander {
    * once: one batch ahead. Not while a red run is looked into, nor past a land a batch already let go past.
    */
   private declareNext(line: Line, tree: string): void {
-    const batch = this.batchOf(line, tree)
-    if (!batch || batch.next || batch.verdict === 'red' || batch.suspects.length > 0) return
-    const top = batch.members.at(-1)
-    if (!top || this.passedAhead(line)) return
-    const { members, ready } = this.stackedOn(line, top.tree, { after: top.entry, limit: MAX_BATCH })
-    if (members.length === 0) return
-    this.nextSince ??= Date.now()
-    if (!ready && members.length < MAX_BATCH && Date.now() - this.nextSince < this.gatherMs) return
-    if (line.setBatch({ ...batch, next: { members } })) this.nextSince = undefined
+    line.holdBatch((setBatch) => {
+      const batch = this.batchOf(line, tree)
+      if (!batch || batch.next || batch.verdict === 'red' || batch.suspects.length > 0) return false
+      const top = batch.members.at(-1)
+      if (!top || this.passedAhead(line)) return false
+      const { members, ready } = this.stackedOn(line, top.tree, { after: top.entry, limit: MAX_BATCH })
+      if (members.length === 0) return false
+      this.nextSince ??= Date.now()
+      if (!ready && members.length < MAX_BATCH && Date.now() - this.nextSince < this.gatherMs) return false
+      if (!setBatch({ ...batch, next: { members } })) return false
+      this.nextSince = undefined
+      return true
+    })
   }
 
   /**
    * The top of a green batch is merging: the one run ahead takes its place, with whatever its run has said. False: there is
    * none, or a member left or restacked, or a land it passed is waiting.
    */
-  private promote(line: Line, batch: Batch, tree: string): boolean {
-    const { next } = batch
-    if (!next || this.passedAhead(line)) return false
+  private promote(line: Line, tree: string): boolean {
+    return line.holdBatch((setBatch) => this.promoteHeld(line, tree, setBatch))
+  }
+
+  private promoteHeld(line: Line, tree: string, setBatch: SetBatch): boolean {
+    // read again here: the run ahead may have written its verdict since the caller looked
+    const batch = this.batchOf(line, tree)
+    const next = batch?.next
+    if (!batch || !next || this.passedAhead(line)) return false
     let under = tree
     for (const member of next.members) {
       const published = line.headOf(member.entry)
@@ -2022,7 +2035,7 @@ class Lander {
       under = member.tree
     }
     const suspects = next.verdict === 'red' ? next.members.map((member) => member.entry) : []
-    if (!line.setBatch({ ...next, base: batch.base, suspects })) return false
+    if (!setBatch({ ...next, base: batch.base, suspects })) return false
     line.recordPassed(this.passedBy(line, next.members))
     return true
   }
@@ -2059,7 +2072,7 @@ class Lander {
         )
         // the batch run ahead takes over, else the next one may start its run while this one merges
         if (!top) this.declareNext(line, tree)
-        else if (!this.promote(line, batch, tree)) this.declare(line, tree)
+        else if (!this.promote(line, tree)) this.declare(line, tree)
         return true
       }
       if (!(await this.needsRun(head))) return false
@@ -2075,7 +2088,13 @@ class Lander {
         continue
       }
       // a batch whose member left or restacked proves nothing: its file goes, and with it the order it set
-      if (!batch && line.batch()?.members.some((member) => member.entry === line.entry)) line.setBatch(undefined)
+      if (!batch)
+        line.holdBatch(
+          (setBatch) =>
+            !this.batchOf(line, tree) &&
+            line.batch()?.members.some((member) => member.entry === line.entry) === true &&
+            setBatch(undefined),
+        )
       // the lands a batch let go past go first: no batch is gathered for a window that declare would refuse
       if (batch?.verdict !== 'red' && this.passedAhead(line)) return false
       const { members, ready } = this.stackedOn(line, tree)
