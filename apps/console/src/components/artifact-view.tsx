@@ -195,8 +195,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   const [held, setHeld] = useState<number>()
   // a view is drawn from its latest revision alone, so it follows the newest
   const holds = !peek && !glance && revision === undefined && live.data?.artifact.format !== 'view'
-  if (holds && held === undefined && live.data && live.isFetchedAfterMount)
-    setHeld(live.data.revision)
+  if (holds && held === undefined && live.data && live.isFetchedAfterMount) setHeld(live.data.revision)
   const holding = revision === undefined && held !== undefined
   const pinned = useArtifact(id, held, holding)
   const primary = holding && pinned.data ? pinned : live
