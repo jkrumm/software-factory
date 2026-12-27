@@ -193,7 +193,9 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   const live = useArtifact(id, revision, true, true)
   // the page holds the revision it opened with: a newer one is offered in a line above, the text never changes by itself
   const [held, setHeld] = useState<number>()
-  if (!peek && !glance && held === undefined && revision === undefined && live.data && live.isFetchedAfterMount)
+  // a view is drawn from its latest revision alone, so it follows the newest
+  const holds = !peek && !glance && revision === undefined && live.data?.artifact.format !== 'view'
+  if (holds && held === undefined && live.data && live.isFetchedAfterMount)
     setHeld(live.data.revision)
   const holding = revision === undefined && held !== undefined
   const pinned = useArtifact(id, held, holding)

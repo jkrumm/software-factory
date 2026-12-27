@@ -715,10 +715,13 @@ export const checkpointRoutes = (
         // the read token sees what the document route shows it, and nothing of when the owner opened it
         if (redact) {
           const seen = await uses.artifact({ artifactId: id, revision: null })
-          const open = seen.ok && openProjects ? await openProjects() : []
-          if (seen.ok && !readTokenSees(seen.value.artifact, open)) return unknownId('artifact', params.id)
-          if (!seen.ok && seen.error.kind !== 'timeout' && seen.error.kind !== 'gone')
-            return unknownId('artifact', params.id)
+          // the compare checks no repo, so a visibility read that fails ends the request
+          if (!seen.ok)
+            return seen.error.kind === 'timeout' || seen.error.kind === 'gone'
+              ? failed(seen.error)
+              : unknownId('artifact', params.id)
+          const open = openProjects ? await openProjects() : []
+          if (!readTokenSees(seen.value.artifact, open)) return unknownId('artifact', params.id)
         }
         const result = await uses.changes({
           artifactId: id,

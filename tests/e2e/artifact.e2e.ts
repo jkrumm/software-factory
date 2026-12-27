@@ -620,6 +620,23 @@ test('what is new since his last look: stepped by key and button, commented on, 
   await expect(page.locator('[data-shot="change-steps"]')).toHaveCount(0)
 })
 
+test('a comment keeps its mark when the struck words leave the paragraph', async ({ page, apiUrl }) => {
+  const text = (limit: string) => `# Lines\n\nAlpha stays. The limit is ${limit} entries. Omega holds.\n\n${STAY}\n`
+  const id = await filed(apiUrl, 'A mark beside struck words', text('200'))
+  await openAt(page, apiUrl, id)
+  await revise(apiUrl, id, text('300'))
+  await page.goto(`/artifacts/${id}`)
+  await expect(page.locator('.artifact-prose del[data-was]')).toHaveCount(1)
+  await page.evaluate(SELECT('Omega holds'))
+  const composer = page.getByRole('form', { name: 'Comment on the selection' })
+  await composer.getByRole('textbox', { name: 'Comment' }).fill('Since when?')
+  await composer.getByRole('button', { name: 'Add comment' }).click()
+  await expect.poll(() => painted(page, 'annotation')).toEqual(['Omega holds'])
+  await page.getByRole('button', { name: 'Show it plain' }).click()
+  await expect(page.locator('.artifact-prose del[data-was]')).toHaveCount(0)
+  await expect.poll(() => painted(page, 'annotation')).toEqual(['Omega holds'])
+})
+
 test('a rewrite says which headings are new instead of marking', async ({ page, apiUrl }) => {
   const id = await filed(
     apiUrl,

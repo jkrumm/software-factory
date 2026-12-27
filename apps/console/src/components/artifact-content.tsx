@@ -474,7 +474,8 @@ function MarkdownContent({
     if (!primary || !root.current) return
     paintHighlights(root.current, quotes)
     return clearHighlights
-  }, [primary, quotes, content])
+    // taking the struck words out rejoins a text node, which collapses the ranges in it
+  }, [primary, quotes, content, changes])
 
   useEffect(() => {
     if (!primary || !focus || focus.image || focus.scroll === false || !root.current) return
@@ -488,7 +489,7 @@ function MarkdownContent({
   // the passage in focus is painted again whenever the text or the comments change under it, without scrolling to it
   useEffect(() => {
     if (primary && root.current) paintActive(root.current, focus?.image ? null : focus)
-  }, [primary, focus, content, quotes])
+  }, [primary, focus, content, quotes, changes])
 
   // The numbers follow the text: measured again whenever it or the column around it changes its size.
   const report = useEffectEvent((places: ReadonlyMap<string, number>) => onPlaces?.(places))

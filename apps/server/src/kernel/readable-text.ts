@@ -3,12 +3,9 @@ import {
   blockList,
   decodeEntities,
   htmlBlocks,
+  INLINE_TAGS,
   type TextBlock,
 } from '@software-factory/contract'
-
-/** Tags that sit inside a line of text: a browser shows `<code>make</code>,` as `make,`, so they leave no space behind. */
-const INLINE_TAGS =
-  'a|abbr|b|bdi|bdo|cite|code|data|dfn|em|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|del|ins'
 
 /** A tag or comment written into a Markdown source arrives as one piece of text; a literal `<` arrives alone. */
 const RAW_TAG = /^<(?:\/?[a-z][^<>]*|!--[\s\S]*?--)>$/i

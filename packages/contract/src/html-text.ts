@@ -93,8 +93,10 @@ export function blockList() {
   }
 }
 
-const HTML_INLINE =
-  /^(a|abbr|b|bdi|bdo|cite|code|data|dfn|em|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|del|ins|font|label)$/
+/** Tags that sit inside a line of text: a browser shows `<code>make</code>,` as `make,`, so they leave no space behind. */
+export const INLINE_TAGS =
+  'a|abbr|b|bdi|bdo|cite|code|data|dfn|em|font|i|kbd|label|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|del|ins'
+const HTML_INLINE = new RegExp(`^(${INLINE_TAGS})$`)
 const HTML_KIND: Record<string, Exclude<TextBlock['kind'], 'picture'>> = {
   li: 'item',
   dt: 'item',

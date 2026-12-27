@@ -154,7 +154,7 @@ export {
   ShipBody,
   ShipShown,
 } from './quality.ts'
-export { blockList, decodeEntities, htmlBlocks, type TextBlock } from './html-text.ts'
+export { blockList, decodeEntities, htmlBlocks, INLINE_TAGS, type TextBlock } from './html-text.ts'
 export { type SpecHead, specHead } from './spec-head.ts'
 export {
   AnnotateBody,
