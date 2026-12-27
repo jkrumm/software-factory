@@ -501,6 +501,72 @@ describe('git worktrees', () => {
     expect(again).toEqual(first)
   })
 
+  /** What a `git worktree add` killed part way leaves: the tree, git's own lock on it, no marker. */
+  async function halfMade(work: string, branch: string): Promise<string> {
+    const path = join(work, '.claude', 'worktrees', branch.replaceAll('/', '-'))
+    await git(work, 'worktree', 'add', '-q', '-b', branch, path, 'origin/master')
+    await git(work, 'worktree', 'lock', '--reason', 'initializing', path)
+    return path
+  }
+
+  test('create clears a locked tree with no marker that a killed add left, and makes a fresh one', async () => {
+    const work = await repo()
+    const path = await halfMade(work, 'factory/50-1')
+    writeFileSync(join(path, 'left.txt'), 'of the killed add\n')
+
+    const tree = await value(trees.create({ repo: work, branch: 'factory/50-1' }))
+
+    expect(existsSync(join(tree.path, 'a.txt'))).toBe(true)
+    expect(existsSync(join(tree.path, 'left.txt'))).toBe(false)
+    expect(await git(work, 'worktree', 'list', '--porcelain')).not.toContain('locked')
+    expect(await value(trees.create({ repo: work, branch: 'factory/50-1' }))).toEqual(tree)
+  })
+
+  test('a half-made tree that cannot be cleared is named in the failure', async () => {
+    const work = await repo()
+    await halfMade(work, 'factory/51-1')
+    const stuck = gitWorktrees({
+      run: (cmd, timeoutMs, options) =>
+        cmd.includes('remove')
+          ? Promise.resolve({ exitCode: 128, stdout: '', stderr: 'fatal: cannot remove' })
+          : runProcess(cmd, timeoutMs, options),
+    })
+
+    const result = await stuck.create({ repo: work, branch: 'factory/51-1' })
+
+    if (result.ok) throw new Error('the create did not fail')
+    expect(result.error.detail).toBe(
+      'the half-made worktree of factory/51-1 could not be cleared (git worktree failed (exit 128): fatal: cannot remove)',
+    )
+  })
+
+  test('the add gets minutes, not the 30 s of other git calls, and a kill reaches its children', async () => {
+    const work = await repo()
+    const adds: { timeoutMs: number; group: boolean | undefined }[] = []
+    const watched = gitWorktrees({
+      run: (cmd, timeoutMs, options) => {
+        if (cmd.includes('add')) adds.push({ timeoutMs, group: options?.group })
+        return runProcess(cmd, timeoutMs, options)
+      },
+    })
+
+    await value(watched.create({ repo: work, branch: 'factory/52-1' }))
+
+    expect(adds).toEqual([{ timeoutMs: 300_000, group: true }])
+  })
+
+  test('create leaves a tree with commits and no marker alone', async () => {
+    const work = await repo()
+    const path = await halfMade(work, 'factory/53-1')
+    await git(path, 'commit', '-q', '--allow-empty', '-m', 'somebody worked here')
+
+    const result = await trees.create({ repo: work, branch: 'factory/53-1' })
+
+    if (result.ok) throw new Error('the create did not refuse')
+    expect(result.error.detail).toContain('has commits and no finished setup')
+    expect(existsSync(join(path, 'a.txt'))).toBe(true)
+  })
+
   test('create hides the worktrees in info/exclude, once, keeping what is there', async () => {
     const work = await repo()
     const exclude = join(work, '.git', 'info', 'exclude')
