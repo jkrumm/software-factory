@@ -1,4 +1,10 @@
-import { type ARTIFACT_FORMATS, decodeEntities } from '@software-factory/contract'
+import {
+  type ARTIFACT_FORMATS,
+  blockList,
+  decodeEntities,
+  htmlBlocks,
+  type TextBlock,
+} from '@software-factory/contract'
 
 /** Tags that sit inside a line of text: a browser shows `<code>make</code>,` as `make,`, so they leave no space behind. */
 const INLINE_TAGS =
@@ -51,6 +57,92 @@ function markdownText(content: string): string {
       { tables: true, strikethrough: true, tasklists: true, autolinks: true },
     )
     .replace(new RegExp(`${RAW}[^${RAW}]*${RAW}`, 'g'), '')
+}
+
+/** Marks of one block, one picture and the parts of their data in the rendered string; no text of a document holds them. */
+const OPEN = '\u0002'
+const CLOSE = '\u0003'
+const PART = '\u0004'
+const BLOCK_MARK = new RegExp(`([${OPEN}${CLOSE}])`)
+
+const marked = (...parts: string[]): string => `${OPEN}${parts.join(PART)}${CLOSE}`
+
+/** A Markdown source as the page shows it, block by block: the same renderer and the same words as `readableText`. */
+function markdownBlocks(content: string): TextBlock[] {
+  const as = (kind: TextBlock['kind']) => (children: string) => marked(kind, '0', shown(children))
+  const rendered = Bun.markdown
+    .render(
+      content.replace(new RegExp(`[${RAW}${OPEN}${CLOSE}${PART}]`, 'g'), ''),
+      {
+        heading: (children: string, { level }: { level: number }) => marked('heading', String(level), shown(children)),
+        paragraph: as('paragraph'),
+        blockquote: (children: string) => children,
+        code: as('code'),
+        codespan: shown,
+        list: (children: string) => children,
+        listItem: as('item'),
+        table: (children: string) => children,
+        thead: (children: string) => children,
+        tbody: (children: string) => children,
+        tr: as('row'),
+        th: (children: string) => ` ${children} `,
+        td: (children: string) => ` ${children} `,
+        hr: () => ' ',
+        strong: inline,
+        emphasis: inline,
+        strikethrough: inline,
+        link: inline,
+        image: (alt: string, { src }: { src: string }) => marked('picture', src, alt),
+        html: detailsWords,
+        text: (piece: string) => (RAW_TAG.test(piece) ? `${RAW}${piece}${RAW}` : piece),
+      },
+      { tables: true, strikethrough: true, tasklists: true, autolinks: true },
+    )
+    .replace(new RegExp(`${RAW}[^${RAW}]*${RAW}`, 'g'), '')
+
+  const list = blockList()
+  /** the blocks open around the text: a parent's words before a child are a block of their own, in order */
+  const open: { kind: TextBlock['kind']; data: string; text: string }[] = []
+  let loose = ''
+  const flush = () => {
+    const at = open.at(-1)
+    if (!at) {
+      list.text('paragraph', loose)
+      loose = ''
+    } else if (at.kind !== 'picture') {
+      // a paragraph in a list item is the item's line
+      const kind = at.kind === 'paragraph' && open.at(-2)?.kind === 'item' ? 'item' : at.kind
+      list.text(kind, at.text, Number(at.data))
+      at.text = ''
+    }
+  }
+  for (const piece of rendered.split(BLOCK_MARK)) {
+    if (piece === OPEN) {
+      flush()
+      open.push({ kind: 'paragraph', data: '', text: '' })
+    } else if (piece === CLOSE) {
+      const at = open.at(-1)
+      if (at?.kind === 'picture') list.picture(at.data, at.text)
+      else flush()
+      open.pop()
+    } else {
+      const at = open.at(-1)
+      if (!at) loose += piece
+      else if (at.data === '' && piece.includes(PART)) {
+        const [kind = '', data = '', ...rest] = piece.split(PART)
+        at.kind = kind as TextBlock['kind']
+        at.data = data
+        at.text = rest.join(' ')
+      } else at.text += piece
+    }
+  }
+  flush()
+  return list.blocks
+}
+
+/** The blocks of a document's text, in the order they show. */
+export function readableBlocks(content: string, format: (typeof ARTIFACT_FORMATS)[number]): TextBlock[] {
+  return format === 'html' ? htmlBlocks(content) : markdownBlocks(content)
 }
 
 /**

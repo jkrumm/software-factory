@@ -715,6 +715,37 @@ export const ArtifactDetail = z
 export type ArtifactDetail = z.infer<typeof ArtifactDetail>
 
 /** The plans of one document as they stand now, read apart from the document so that the document never waits for them. */
+/** One place where a document differs from an older revision, anchored in the newer text as a comment is. */
+export const ArtifactChange = z.object({
+  n: z.number().int(),
+  kind: z.enum(['added', 'changed', 'removed', 'picture']),
+  /** the kind of block it stands in */
+  block: z.enum(['heading', 'paragraph', 'item', 'row', 'caption', 'code', 'picture']),
+  quote: z.string(),
+  occurrence: z.number().int(),
+  prefix: z.string(),
+  suffix: z.string(),
+  path: z.string(),
+  was: z.string().nullable(),
+  picture: z.number().int().nullable(),
+})
+export type ArtifactChange = z.infer<typeof ArtifactChange>
+
+/** What is new in a document between two revisions (`GET /v1/artifacts/:id/changes`). */
+export const ArtifactChanges = z
+  .object({
+    artifact: z.string(),
+    /** null when the owner never opened the document and no `from` was given: then there are no changes */
+    from: z.number().int().nullable(),
+    to: z.number().int(),
+    share: z.number(),
+    rewritten: z.boolean(),
+    changes: z.array(ArtifactChange),
+    headings: z.object({ added: z.array(z.string()), removed: z.array(z.string()) }),
+  })
+  .meta({ id: 'ArtifactChanges' })
+export type ArtifactChanges = z.infer<typeof ArtifactChanges>
+
 export const ArtifactPlansView = z.object({
   plans: z.array(ArtifactPlanLine),
   newer: z.object({ id: z.string(), title: z.string() }).nullable(),

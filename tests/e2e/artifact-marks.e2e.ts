@@ -381,6 +381,8 @@ test.describe('marks at their places', () => {
     )
     const changed = card(page, 'Say when it runs again.')
     await expect(changed.getByTestId('mark-state')).toHaveText('In the text', { timeout: 30_000 })
+    // the text under his eyes stays; the newer version is offered above it
+    await page.locator('[data-shot="newer-version"]').getByRole('button', { name: 'Show' }).click()
     await expect(changed).toContainText('A retry goes to the back.')
     await changed.getByText('Say when it runs again.').click()
     await expect

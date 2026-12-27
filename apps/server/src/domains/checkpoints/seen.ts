@@ -11,6 +11,29 @@ export interface SeenMark {
   at: Date
 }
 
+/** After this long with the new revision open, the revision before it is dropped: the page is then plain. */
+export const OPENED_BEFORE_HOURS = 12
+
+/** The newest revision the owner had open on the page, since when, and the one he had open before it. */
+export interface OpenedMark {
+  revision: number
+  since: Date
+  before: number | null
+}
+
+/**
+ * The revision the changes up to `to` are counted from: the one he had open before this visit, whether or not this visit's
+ * opening is stored yet. Null when he never opened the page; `to` itself when nothing is new to him.
+ */
+export function changesFrom(mark: OpenedMark | null, to: number, now: Date): number | null {
+  if (!mark) return null
+  if (mark.revision < to) return mark.revision
+  // a newer one open elsewhere: this page still shows what was new up to its revision
+  if (mark.revision > to) return mark.before !== null && mark.before < to ? mark.before : to
+  const recent = now.getTime() - mark.since.getTime() <= OPENED_BEFORE_HOURS * 3_600_000
+  return mark.before !== null && recent ? mark.before : to
+}
+
 /** One change in words, for the list the owner reads. */
 export interface SeenChange {
   kind: ChangeFact['kind']

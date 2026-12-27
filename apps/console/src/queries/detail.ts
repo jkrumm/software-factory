@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import { fetchArtifact, fetchArtifactPlans, fetchArtifactView, fetchIssue } from '@/lib/api'
+import { fetchArtifact, fetchArtifactChanges, fetchArtifactPlans, fetchArtifactView, fetchIssue } from '@/lib/api'
 import { polled, retryUnlessMissing, streamFed, streamFedUnlessMissing, warm } from './client.ts'
 import { prefetchDecision } from './needs.ts'
 
@@ -13,6 +13,20 @@ export const artifactQuery = (id: string, revision?: number) =>
     }),
     streamFed,
   )
+
+/** What is new in revision `to`, since `from` or since he last had the document open. */
+const artifactChangesQuery = (id: string, to: number, from?: number) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['artifact', id, 'changes', to, from ?? 'seen'],
+      queryFn: ({ signal }) => fetchArtifactChanges(id, to, from, signal),
+    }),
+    streamFed,
+  )
+
+export function useArtifactChanges(id: string, to: number | undefined, from?: number) {
+  return useQuery({ ...artifactChangesQuery(id, to ?? 0, from), enabled: to !== undefined })
+}
 
 /** One document's plans as they stand now: read apart from the document, which never waits for them; they follow the change stream. */
 const artifactPlansQuery = (id: string) =>

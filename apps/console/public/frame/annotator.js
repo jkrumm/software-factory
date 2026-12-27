@@ -426,6 +426,45 @@
     }
   })
 
+  /** What is new since the owner last had the document open: painted green, the step he is on stronger. */
+  let changeStyle = null
+  let outlined = []
+  window.addEventListener('message', (event) => {
+    if (event.source !== parent) return
+    const data = event.data
+    if (data?.type !== 'factory.changes' || !Array.isArray(data.items)) return
+    if (!changeStyle) {
+      changeStyle = document.createElement('style')
+      changeStyle.textContent =
+        '::highlight(factory-change){background-color:color-mix(in srgb,var(--basalt-good,#2f9e62) 24%,transparent)}' +
+        '::highlight(factory-change-current){background-color:color-mix(in srgb,var(--basalt-good,#2f9e62) 42%,transparent);text-decoration:underline dashed;text-decoration-thickness:2px;text-underline-offset:3px}' +
+        'img[data-factory-change]{outline:3px dashed var(--basalt-good,#2f9e62);outline-offset:3px}'
+      document.head.appendChild(changeStyle)
+    }
+    for (const picture of outlined) picture.removeAttribute('data-factory-change')
+    outlined = []
+    const idx = index()
+    const passages = []
+    const current = []
+    let reach = null
+    for (const item of data.items) {
+      const picture = Number.isInteger(item?.picture) ? document.body.querySelectorAll('img')[item.picture] : null
+      if (picture) {
+        picture.setAttribute('data-factory-change', '')
+        outlined.push(picture)
+      }
+      const anchor = anchorOfMessage(item)
+      const range = anchor ? rangeOf(idx, anchor) : null
+      if (range && !picture && item.kind !== 'removed') (item.n === data.current ? current : passages).push(range)
+      if (item.n === data.current) reach = picture || range?.startContainer.parentElement
+    }
+    if (window.CSS && CSS.highlights && typeof Highlight !== 'undefined') {
+      CSS.highlights.set('factory-change', new Highlight(...passages))
+      CSS.highlights.set('factory-change-current', new Highlight(...current))
+    }
+    if (data.scroll && reach) reach.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+
   window.addEventListener('message', (event) => {
     if (event.source !== parent) return
     const data = event.data

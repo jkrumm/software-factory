@@ -1,6 +1,7 @@
 import {
   AnnotateBody,
   AnswerBody,
+  ArtifactChanges,
   ArtifactDetail,
   ArtifactList,
   ArtifactReply,
@@ -703,6 +704,47 @@ export const checkpointRoutes = (
         params: z.object({ name: z.string() }),
         response: errorResponses(404, 422),
         detail: { 'x-cli': { hidden: true } },
+      },
+    )
+    .get(
+      '/artifacts/:id/changes',
+      async ({ params, query, request }) => {
+        const id = idOf('artifact', params.id)
+        if (!id) return unknownId('artifact', params.id)
+        const redact = callerOf(request) === 'read'
+        // the read token sees what the document route shows it, and nothing of when the owner opened it
+        if (redact) {
+          const seen = await uses.artifact({ artifactId: id, revision: null })
+          const open = seen.ok && openProjects ? await openProjects() : []
+          if (seen.ok && !readTokenSees(seen.value.artifact, open)) return unknownId('artifact', params.id)
+          if (!seen.ok && seen.error.kind !== 'timeout' && seen.error.kind !== 'gone')
+            return unknownId('artifact', params.id)
+        }
+        const result = await uses.changes({
+          artifactId: id,
+          from: query.from ?? null,
+          to: query.to ?? null,
+          byOpening: !redact,
+        })
+        if (!result.ok) return failed(result.error)
+        return Response.json(ArtifactChanges.parse(result.value))
+      },
+      {
+        params: Id,
+        query: z.object({
+          from: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe('the older revision; without it, the one he had open'),
+          to: z.coerce.number().int().min(1).optional().describe('the newer revision; without it, the newest'),
+        }),
+        response: RESPONSES(ArtifactChanges, 400, 404, 422, 503),
+        detail: {
+          operationId: 'artifact.changes',
+          summary: 'what is new in a document between two revisions, by default since the owner last had it open',
+        },
       },
     )
     .get(
