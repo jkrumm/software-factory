@@ -310,8 +310,8 @@ and saved on `master` alone: a pull request's own entry serves no other run and 
 job of `ci.yml` saves master's entry after a push that changed `package.json` or the setup action, since the matrix is
 mostly skipped there.
 
-The run is green only when every job is, which is all `merge-guard` reads. On a push to the default branch the eight jobs
-may be skipped: `proven` (`scripts/ci-proven.ts`, one job of a few seconds, skipped on a pull request) finds the merged
+The run is green only when every job is, which is all `merge-guard` reads. On a push to the default branch the jobs
+may be skipped: `proven` (`scripts/ci-proven.ts`, one job of a few seconds, on a pull request too, where it names the scope only) finds the merged
 pull request of the pushed commit and stands on the head's green `pull_request` run (or, where the head has no judged run of
 its own, on the newest judged `pull_request` run of this repo's own branches on the same tree) when the commit has exactly that
 head's tree, the head contains the commit's first parent and master's last judged run of the workflow is green. The run is
@@ -319,11 +319,12 @@ then a `success` of `ci.yml` with `proven` green and the matrix skipped, and the
 on. Any doubt (a direct push, another tree, a head with no green run, a red master, a lookup that failed) runs the full
 gate, so a fix of a red master is proven on master itself. `merge-guard`, the Watch and the intake read the run as before.
 
-The jobs are one matrix with `fail-fast`, so the
-first red job (`static` is known minutes before the tests end) cancels the rest and the run ends `failure`. A `gh run
+`static` is its own job. The matrix (`unit (2/2)`, `scenarios`, `e2e`) is one `fail-fast` matrix, so its first red job cancels the rest of the matrix and the run ends `failure`. A red `static` does not cancel the matrix: the matrix jobs beside it run to their end. A `gh run
 cancel` from a step would end it `cancelled`, which `merge-guard` skips as superseded and so hides a red head or
 master (measured 2026-11-15). `make check` stays the whole gate locally (a change to the test layout, the Makefile or CI
 runs it); to reproduce one CI failure, run that suite alone inside a slot.
+
+**A plan-folder change runs `static` alone.** `proven` also names a scope (`only`, `scripts/ci-proven.ts`): a push whose change since master's last judged green run, or a pull request whose diff against its merge base, is plan-folder files alone (the files under `docs/plan`, the rows and each plan's `plan.md`; the rule is `isPlanFolderOnly` in `packages/contract/src/plan-only.ts`) skips the matrix, and `static` runs alone. Any other change (Markdown outside `docs/plan` included), a red or unfinished newest run, or a failed lookup runs the full matrix. A green run stands for a merged tree only when it ran the whole matrix: a plan-folder run proves nothing beyond `static`.
 
 ## Steps off the mini
 

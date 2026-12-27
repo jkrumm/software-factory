@@ -18,17 +18,24 @@
  * Any doubt, a lookup that failed included, runs the full gate. The script never fails the run: it prints the run it
  * stands on to `$GITHUB_OUTPUT` as `run=<id>` (empty: run the matrix) and the reason to the job summary.
  *
- * `bun scripts/ci-proven.ts` reads GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REF_NAME, GITHUB_RUN_ID and gh's token.
+ * The same job also names the matrix's scope (`scopeOf`, the `only` output): a push whose change since master's last
+ * judged green run, or a pull request's change against its merge base, is plan-folder files alone (`isPlanFolderOnly`)
+ * runs the job `static` alone. Any doubt, a failed lookup included, leaves `only` empty: the full matrix.
+ *
+ * `bun scripts/ci-proven.ts` reads GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REF_NAME, GITHUB_RUN_ID, GITHUB_EVENT_NAME,
+ * GITHUB_EVENT_PATH and gh's token.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { type BranchRun, redRun } from '../packages/contract/src/landing.ts'
+import { isPlanFolderOnly } from '../packages/contract/src/plan-only.ts'
 
 const WORKFLOW = 'ci.yml'
 
 export interface Run extends BranchRun {
   id: number
   event?: string
+  headSha?: string
 }
 
 export interface TreeRun extends Run {
@@ -57,6 +64,25 @@ export interface ProvenPorts {
   runsOn(sha: string): Run[] | null
   /** the workflow's newest completed `pull_request` runs of this repo's own branches, newest first; null when they cannot be read */
   pullRuns(): TreeRun[] | null
+  /** the jobs of a run with their conclusions (`skipped` where the run did not start one); null when they cannot be read */
+  jobsOf(runId: number): JobRun[] | null
+}
+
+export interface JobRun {
+  name: string
+  conclusion: string | null
+}
+
+/** Jobs a pull request run skips on any change: they prove nothing about the matrix. */
+const NOT_MATRIX = new Set(['proven', 'warm'])
+
+/** A green run stands only when it ran the whole matrix: a plan-folder run skipped the matrix and proves `static` alone. */
+function standing({ ports, run, head, pull }: { ports: ProvenPorts; run: Run; head: string; pull: number }): Verdict {
+  const jobs = ports.jobsOf(run.id)
+  if (jobs === null) return full(`the jobs of run ${run.id} cannot be read`)
+  const skipped = jobs.find((job) => job.conclusion === 'skipped' && !NOT_MATRIX.has(job.name))
+  if (skipped) return full(`run ${run.id} skipped ${skipped.name}: a plan-folder run proves only static`)
+  return { stands: true, run, head, pull }
 }
 
 /** A cancelled or skipped run judged nothing. */
@@ -108,7 +134,7 @@ function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
   if (runs === null) return full("the head's runs cannot be read")
   const own = runs.filter((run) => run.event === 'pull_request' && judged(run))
   const green = own.find((run) => run.conclusion === 'success')
-  if (green) return { stands: true, run: green, head: pull.headSha, pull: pull.number }
+  if (green) return standing({ ports, run: green, head: pull.headSha, pull: pull.number })
   if (own.length > 0) return full(`the head of #${pull.number} has no green pull_request run`)
 
   const recent = ports.pullRuns()
@@ -118,7 +144,90 @@ function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
     return full(
       `the head of #${pull.number} has no green pull_request run, and ${same ? 'the last run on its tree is not green' : 'no run has its tree'}`,
     )
-  return { stands: true, run: same, head: same.headSha, pull: pull.number }
+  return standing({ ports, run: same, head: same.headSha, pull: pull.number })
+}
+
+export interface ScopePorts {
+  /** the workflow's runs on the ref, newest first, the current run excluded; null when they cannot be read */
+  branchRuns(): Run[] | null
+  /** whether `head` has `ancestor` in its history; null when it cannot be read */
+  contains(head: string, ancestor: string): boolean | null
+  /** the paths that the diff of `base...head` changes, a rename's old path too; null when they cannot be read */
+  changed(base: string, head: string): string[] | null
+}
+
+/** The matrix a run takes: `static` alone, or empty for the full matrix. */
+export interface Scope {
+  only: 'static' | ''
+  reason: string
+}
+
+/** The API lists at most 300 files of a comparison: a list that long may be cut, so it is no proof of its range. */
+const FILE_CAP = 300
+
+const fullMatrix = (reason: string): Scope => ({ only: '', reason })
+
+function onlyPlanFiles(paths: string[] | null, what: string): Scope {
+  if (paths === null) return fullMatrix(`the files of ${what} cannot be read`)
+  if (paths.length === 0) return fullMatrix(`${what} changes no file`)
+  if (paths.length >= FILE_CAP) return fullMatrix(`${what} lists ${FILE_CAP} files or more`)
+  if (!isPlanFolderOnly(paths)) return fullMatrix(`${what} has a file outside docs/plan`)
+  return { only: 'static', reason: `${what} is plan-folder files alone` }
+}
+
+/**
+ * The matrix for a run: `static` alone when the change is plan-folder files alone. On a push the change is everything
+ * since the newest judged run of the branch, which must be a green one (an unfinished newest run, a red one, or a lookup
+ * that failed runs the full matrix); on a pull request (`pull`) it is the diff against the merge base. Never throws.
+ */
+export function scopeOf({
+  ports,
+  sha,
+  pull,
+}: {
+  ports: ScopePorts
+  sha: string
+  pull?: { base: string; head: string }
+}): Scope {
+  try {
+    if (pull) return onlyPlanFiles(ports.changed(pull.base, pull.head), 'the diff against the merge base')
+    const runs = ports.branchRuns()
+    if (runs === null) return fullMatrix("the branch's runs cannot be read")
+    const newest = runs[0]
+    if (newest && newest.status !== 'completed') return fullMatrix("the branch's newest run is not finished")
+    const green = runs.find(judged)
+    if (green?.conclusion !== 'success')
+      return fullMatrix(`the branch's last judged run is ${green?.conclusion ?? 'missing'}`)
+    if (!green.headSha) return fullMatrix('the last green run names no commit')
+    const contained = ports.contains(sha, green.headSha)
+    if (contained === null) return fullMatrix("the last green run's commit cannot be compared")
+    if (!contained) return fullMatrix('the last green run is not in the history of the commit')
+    return onlyPlanFiles(ports.changed(green.headSha, sha), `the change since ${green.headSha.slice(0, 7)}`)
+  } catch (error) {
+    return fullMatrix(`a lookup failed: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/** The base and head commits of the pull request event a run was started for; null when the event names neither. */
+export function pullOf(path: string | undefined): { base: string; head: string } | null {
+  if (!path) return null
+  try {
+    const event = JSON.parse(readFileSync(path, 'utf8')) as {
+      pull_request?: { base?: { sha?: string }; head?: { sha?: string } }
+    }
+    const base = event.pull_request?.base?.sha
+    const head = event.pull_request?.head?.sha
+    return base && head ? { base, head } : null
+  } catch {
+    return null
+  }
+}
+
+/** The `only` output and the job summary line for a scope. */
+export function scopeReport(scope: Scope): { output: string; summary: string } {
+  return scope.only
+    ? { output: `only=${scope.only}\n`, summary: `The matrix runs \`${scope.only}\` alone: ${scope.reason}.\n` }
+    : { output: 'only=\n', summary: `The full matrix runs: ${scope.reason}.\n` }
 }
 
 /** The text of the job summary and the `run` output for a verdict. */
@@ -146,7 +255,7 @@ function gh(args: string[]): unknown {
   }
 }
 
-const RUN_FIELDS = 'databaseId,status,conclusion,url,event'
+const RUN_FIELDS = 'databaseId,status,conclusion,url,event,headSha'
 
 /** The fields of `ApiRun` alone: a whole run is about 12 KB, most of it the two repository objects. */
 const PULL_RUN_FIELDS = `{workflow_runs: [.workflow_runs[] | {id, event, status, conclusion, html_url, head_sha,
@@ -159,6 +268,7 @@ interface ListedRun {
   conclusion: string
   url: string
   event: string
+  headSha: string
 }
 
 interface ApiRun {
@@ -175,7 +285,10 @@ interface ApiRun {
 const asRuns = (listed: unknown): Run[] | null =>
   Array.isArray(listed) ? (listed as ListedRun[]).map(({ databaseId, ...rest }) => ({ id: databaseId, ...rest })) : null
 
-export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId: number }): ProvenPorts {
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId: number }): ProvenPorts & ScopePorts {
   return {
     branchRuns: () => {
       const runs = asRuns(
@@ -247,6 +360,20 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
           tree: run.head_commit?.tree_id ?? '',
         }))
     },
+    changed: (base, head) => {
+      // the API lists a file's old path too when it was renamed: a rename out of the code is no plan-only change
+      const paths = gh([
+        'api',
+        `repos/${repo}/compare/${base}...${head}`,
+        '--jq',
+        '[.files[]? | (.filename, .previous_filename) | select(. != null)]',
+      ])
+      return isStrings(paths) ? paths : null
+    },
+    jobsOf: (runId) => {
+      const jobs = gh(['api', `repos/${repo}/actions/runs/${runId}/jobs`, '--jq', '[.jobs[] | {name, conclusion}]'])
+      return Array.isArray(jobs) ? (jobs as JobRun[]) : null
+    },
     runsOn: (sha) =>
       asRuns(
         gh([
@@ -268,13 +395,27 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
 }
 
 if (import.meta.main) {
-  const { GITHUB_SHA: sha, GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: ref, GITHUB_RUN_ID: runId } = process.env
-  const verdict: Verdict =
-    sha && repo && ref && runId
-      ? judge({ ports: ghPorts({ repo, ref, runId: Number(runId) }), sha })
-      : full('the run environment is incomplete')
-  const { output, summary } = report(verdict)
+  const env = process.env
+  const { GITHUB_SHA: sha, GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: ref, GITHUB_RUN_ID: runId } = env
+  const ports = repo && ref && runId ? ghPorts({ repo, ref, runId: Number(runId) }) : null
+  const event = env.GITHUB_EVENT_NAME
+  // a pull request has no default-branch run to stand on: only its scope is read
+  const proven = !(sha && ports)
+    ? report(full('the run environment is incomplete'))
+    : event === 'push'
+      ? report(judge({ ports, sha }))
+      : { output: 'run=\n', summary: '' }
+  const pull = event === 'pull_request' ? pullOf(env.GITHUB_EVENT_PATH) : null
+  const scope: Scope = !(sha && ports)
+    ? fullMatrix('the run environment is incomplete')
+    : event === 'push'
+      ? scopeOf({ ports, sha })
+      : event === 'pull_request' && pull
+        ? scopeOf({ ports, sha, pull })
+        : fullMatrix(`the event ${event ?? 'none'} names no change`)
+  const matrix = scopeReport(scope)
+  const summary = proven.summary + matrix.summary
   process.stdout.write(summary)
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, output)
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, proven.output + matrix.output)
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, summary)
 }

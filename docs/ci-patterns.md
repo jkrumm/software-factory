@@ -33,6 +33,7 @@ true; an entry without a result says so.
 | Do not end warm places at the cleanup's own line | the disk rested at 76 %, the line for warm boxes was 75 %: 244 cold starts in a day within 30 minutes of the last step, about 20 s each | warm boxes have a higher line, and go least recently used first | shipped 26 December: of the steps that follow one of the same worktree within 3 to 30 minutes, 78 % found a warm box (338 of 435, night to 27 December), 30 % before |
 | Give the compiler cache room | Rust hits 48 % with the cache full at 5 GB | a cap of 15 GB; 12 GB are used | Rust 63 %, all languages 71 % in place of 60 % |
 | Let lands share a run past a release | a release waiting in basalt-ui's merge line stopped the lands behind it from sharing one CI run | the lands stack on the one before the release | lands that share a run merge in 22 to 49 s in place of 8 to 13 min; not yet seen behind a release (#1956) |
+| Run only `static` for plan files | 19 commits on master in 24 hours touched only `docs/plan`, each run about 31 job minutes of the 40 runners; a red run on a Markdown file held two landings | the range since master's last judged green run (a pull request: its diff) is plan-folder files alone: the matrix is `static` alone | not measured yet: the first plan-only push's run id is in its ship note |
 
 ## Why a step stays on the mini
 

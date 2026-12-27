@@ -1,7 +1,7 @@
 ---
 # Read by `agw review route` (the tier of a range) and by the reviewer. Globs are repo-relative.
 none:        [bun.lock]
-sensitive:   [apps/server/migrations/**, apps/server/src/adapters/postgres/**, apps/server/src/main.ts,
+sensitive:   [apps/server/migrations/**, scripts/ci-proven.ts, packages/contract/src/plan-only.ts, apps/server/src/adapters/postgres/**, apps/server/src/main.ts,
               apps/server/src/domains/capacity/**, apps/server/src/domains/quality/evidence.ts,
               apps/server/src/domains/quality/gate.ts, apps/server/src/domains/quality/watch.ts,
               apps/server/src/domains/work/machine.ts, apps/server/src/domains/work/table.ts, apps/server/src/domains/work/events.ts,

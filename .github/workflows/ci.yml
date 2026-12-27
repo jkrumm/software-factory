@@ -19,20 +19,23 @@ concurrency:
 # for it. The tests start their own throwaway Postgres from the PostgreSQL packages that ship on the runner image
 # (basalt-server/test finds /usr/lib/postgresql/<major>/bin); shellcheck ships there too.
 #
-# One matrix, fail-fast: the first job that goes red cancels the ones still queued or running, and the run ends
-# `failure`. (A red `static` is known minutes before the test jobs end. `gh run cancel` from a step does the same but
-# ends the run `cancelled`, which merge-guard reads as superseded, so a red head or master
-# would not show as red.) Job names are the matrix entries' `name`.
+# The matrix is fail-fast: the first of its jobs that goes red cancels the ones still queued or running, and the run ends
+# `failure`. `static` is its own job beside the matrix (a plan-folder change runs it alone), so a red `static` does not
+# cancel the matrix. `gh run cancel` from a step would end the run `cancelled`, which merge-guard reads as superseded, so a
+# red head or master would not show as red. Job names are `static` and the matrix entries' `name`.
 #
 # On a push to the default branch the matrix may stand on the merged pull request's run: `proven` (scripts/ci-proven.ts)
 # names a green pull_request run of that head (or of another commit with the same tree) when the pushed commit has exactly the head's tree, master's last judged run is green and
 # the head contains the commit's first parent. The matrix is then skipped, the run is still a `success` of this workflow
 # for `merge-guard`, the Watch and the intake, and the job summary names the run it stands on. Any doubt (a direct push,
 # another tree, a head with no green run, a red master, a lookup that failed) leaves the output empty and the matrix runs.
-# On a pull request `proven` is skipped and takes no runner.
+# The same job names the matrix's scope (`only`, scripts/ci-proven.ts): a change that is plan-folder files alone (the
+# range since master's last judged green run on a push, the diff against the merge base on a pull request; the rule is
+# `isPlanFolderOnly` of packages/contract/src/plan-only.ts) runs the job `static` alone, the rest of the matrix is skipped.
+# Plan files turned master red twice on the test jobs they do not touch, and the static job holds format, scans and half
+# the unit tests. Any other change, a red or unfinished last run, or a failed lookup runs the full matrix.
 jobs:
   proven:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # An optimisation, never a verdict: whatever goes wrong in this job (a download, a checkout, the script) leaves the
     # output empty and the matrix runs, so the run's conclusion is the matrix's alone.
@@ -44,13 +47,28 @@ jobs:
       pull-requests: read
     outputs:
       run: ${{ steps.judge.outputs.run }}
+      only: ${{ steps.judge.outputs.only }}
     steps:
-      # Only the script, the one contract file it reads and package.json (the Bun pin): no install, no history.
+      # Only the script, the two contract files it reads and package.json (the Bun pin): no install, no history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: |
             scripts/ci-proven.ts
             packages/contract/src/landing.ts
+            packages/contract/src/plan-only.ts
+            package.json
+          sparse-checkout-cone-mode: false
+      # A pull request's scope is judged by the base's copy of the script and its contract: a pull request that edited them
+      # would otherwise name its own matrix. The pull request's merge commit is what the checkout above reads.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          sparse-checkout: |
+            scripts/ci-proven.ts
+            packages/contract/src/landing.ts
+            packages/contract/src/plan-only.ts
             package.json
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -59,7 +77,7 @@ jobs:
       # A crash is no verdict: the step may fail, the output stays empty and the matrix runs.
       - id: judge
         continue-on-error: true
-        run: bun scripts/ci-proven.ts
+        run: bun ${{ github.event_name == 'pull_request' && 'base/' || '' }}scripts/ci-proven.ts
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -89,21 +107,32 @@ jobs:
         with:
           playwright: 'true'
 
+  # `static`: format, lint, types, boundaries, scans, the first half of the unit tests and the guide: what a lead runs
+  # locally (project.yaml `checks.fast`). The unit tests are half of it (203 s of a 234 s job). `guide-check` (docs/guide:
+  # its own install, Basalt tokens current, the VitePress build; pages.yml deploys it) is too short for a job of its own.
+  static:
+    needs: proven
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: UNIT_BASE (the merge base with origin/master) is the base of the dead-code audit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          playwright: 'false'
+      - run: make check-fast CHECK_FAST_ALL=1 UNIT_SHARD=1/2 guide-check
   ci:
     name: ${{ matrix.name }}
     needs: proven
-    if: ${{ !cancelled() && needs.proven.outputs.run == '' }}
+    # A plan-folder change (`only: static`) runs `static` alone: the matrix is skipped.
+    if: ${{ !cancelled() && needs.proven.outputs.run == '' && needs.proven.outputs.only != 'static' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
       matrix:
         include:
-          # What a lead runs locally (project.yaml `checks.fast`): format, lint, types, boundaries, scans, every unit test.
-          # The unit tests are half of it (203 s of a 234 s job): `static` runs the first of two shards beside the checks.
-          # `history` fetches every commit: UNIT_BASE (the merge base with origin/master) is the base of the dead-code audit.
-          # `guide-check` (docs/guide: its own install, Basalt tokens current, the VitePress build; pages.yml deploys it) is
-          # too short for a job of its own.
-          - { name: static, make: check-fast CHECK_FAST_ALL=1 UNIT_SHARD=1/2 guide-check, history: 'true' }
           - { name: unit (2/2), make: test-unit UNIT_SHARD=2/2, hc: 'true' }
           # The files of a scenarios or e2e shard are planned by seconds (scripts/shard.ts, shard-weights.json beside the
           # tests): bun and Playwright cut by count, and one scenarios shard of three ran 265 s against 167 and 191.
@@ -116,8 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Strings: in an expression the number 0 is falsy, so `&& 0 || 1` always gave 1.
-          fetch-depth: ${{ matrix.history == 'true' && '0' || '1' }}
+          fetch-depth: 1
       - uses: ./.github/actions/setup
         with:
           playwright: ${{ matrix.playwright || 'false' }}
