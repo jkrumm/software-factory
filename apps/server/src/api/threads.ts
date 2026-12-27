@@ -16,6 +16,9 @@ import {
   ThreadProbeBody,
   ThreadProbeEndedView,
   ThreadProbeView,
+  ThreadPutBody,
+  ThreadPutView,
+  type ThreadShownView,
   ThreadSplitBody,
   ThreadSplitView,
   ThreadStopView,
@@ -66,6 +69,8 @@ import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates } from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
+import { minutesOf } from '../app/library-shelf.ts'
+import { readShownCards } from '../read/chat-shown.ts'
 import { readProductsFile } from '../read/roadmap.ts'
 import { readOffers } from '../read/thread-traces.ts'
 import { callerOf, threadOf } from './auth.ts'
@@ -159,6 +164,7 @@ const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent }: ThreadPage,
   cards: ReadonlyMap<string, ThreadPlanCard>,
   traces: ReadonlyMap<number, ThreadTraceView>,
+  shown: ReadonlyMap<string, ThreadShownView>,
 ): Response => {
   const actView = (act: ThreadPage['own'][number]) => {
     // the standing chat shows no plan and no progress: what its agent did stays a line
@@ -173,6 +179,7 @@ const page = (
         ...view(m),
         trace: traces.get(m.n),
         acts: m.acts.map(actView),
+        ...(m.card && shown.has(m.card) ? { shown: shown.get(m.card) } : {}),
         ...(m.travel?.from ? { from: m.travel.from } : {}),
         ...(m.travel?.passed ? { passed: m.travel.passed } : {}),
       })),
@@ -283,7 +290,12 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     const acts = [...done.own, ...done.messages.flatMap((m) => m.acts)]
     const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))].toSorted()
     const cards = reads && refs.length > 0 ? await planCards(JSON.stringify(refs)) : new Map<string, ThreadPlanCard>()
-    return page(done, cards, await traceViews(done.messages))
+    const named = [...new Set(done.messages.flatMap((m) => m.card ?? []))]
+    const shown =
+      reads && named.length > 0
+        ? await readShownCards(reads.sql, named, { minutesOf, keptPicture: reads.keptPicture })
+        : new Map<string, ThreadShownView>()
+    return page(done, cards, await traceViews(done.messages), shown)
   }
   return new Elysia({ prefix: '/v1' })
     .get(
@@ -729,6 +741,20 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.landed',
           summary: 'tell the chat a plan its agent landed; the same commit again is the same act',
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/show',
+      async ({ params, body, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadPutView, (chats) => chats.show(params.thread, body)),
+      {
+        params: ByNumber,
+        body: ThreadPutBody,
+        response: { 200: ThreadPutView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.put',
+          summary: "put a picture, a document or a shipped Issue in a chat (what 'thread show <thing>' sends)",
         },
       },
     )

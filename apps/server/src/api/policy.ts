@@ -42,7 +42,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - chat moves: `POST /v1/threads/:thread/end|split|join|undo|move|pass` pass the owner, the orchestrator, the Console and
  *   the chat's own agent (held to its chat in the handler). The Console also writes the page (`PUT .../notes`, as the
  *   owner's) and takes a rhythm away (`POST .../rhythm` with `off`; its handler refuses it a new one).
- * - thread: `POST /v1/threads/:thread/take|say|landed|rhythm|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
+ * - thread: `POST /v1/threads/:thread/take|say|show|landed|rhythm|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
  *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
  *   agent's (the page as its writer's); `landed` refuses them in its handler.
  * - public: `GET /health`, the only route without a token.
@@ -358,6 +358,7 @@ export const POLICY: readonly Rule[] = [
   // the agent's receipt and what it says on its own: its handlers refuse another chat
   rule('POST', '/v1/threads/:thread/take', THREAD),
   rule('POST', '/v1/threads/:thread/say', THREAD),
+  rule('POST', '/v1/threads/:thread/show', THREAD),
   // a plan it landed: its handler lets no one but that chat's agent tell one
   rule('POST', '/v1/threads/:thread/landed', THREAD),
   rule('POST', '/v1/threads/:thread/rhythm', byConsole(THREAD)),

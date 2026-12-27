@@ -188,6 +188,14 @@ for (const { touch, ...viewport } of VIEWPORTS as { width: number; height: numbe
       expect(await overhang(page)).toEqual([])
     })
 
+    test('a chat with a document, a shipped change and a wide picture stays inside the viewport', async ({ page }) => {
+      const { shown } = JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
+      await page.goto(`/chats/${shown}`)
+      await settle(page)
+      await expect(page.getByTestId('talk-picture')).toBeVisible()
+      expect(await overhang(page)).toEqual([])
+    })
+
     test('every tab of an Issue page stays inside the viewport, with a long title', async ({ page }) => {
       const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
       await liveShaped(page)

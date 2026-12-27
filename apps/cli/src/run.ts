@@ -17,7 +17,7 @@ import { deployLockVerb } from './deploy-lock.ts'
 import { landVerb } from './land.ts'
 import { markDoctorVerb } from './mark-doctor.ts'
 import { threadDoctorVerb } from './thread-doctor.ts'
-import { isThreadVerb, threadVerb } from './thread.ts'
+import { isThreadVerb, showsThing, showThing, threadVerb } from './thread.ts'
 import { doorTokenVerb } from './door.ts'
 import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
 import { correctFlags, positionalAsFlag } from './corrections.ts'
@@ -728,6 +728,10 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     if (argv[0] === 'schema' && argv[1] === '--index') {
       if (argv.length > 2) throw usage(`usage: ${BIN} schema --index`)
       io.out(schemaIndex(operations))
+      return EXIT.ok
+    }
+    if (argv[0] === 'thread' && argv[1] === 'show' && showsThing(argv.slice(2))) {
+      await showThing(argv.slice(2), operations, io)
       return EXIT.ok
     }
     if (argv[0] === 'thread' && isThreadVerb(argv[1])) {

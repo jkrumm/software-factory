@@ -53,7 +53,11 @@ export function TabRow({
           </Button>
         </Tooltip>
       ) : null}
-      <Tabs value={tab} onValueChange={(value) => onTab(tabs.find((one) => one === value) ?? 'talk')}>
+      <Tabs
+        className="min-w-0"
+        value={tab}
+        onValueChange={(value) => onTab(tabs.find((one) => one === value) ?? 'talk')}
+      >
         <TabsList>
           {tabs.map((one) => (
             <TabsTrigger key={one} value={one} {...(counts?.[one] ? { count: counts[one] } : {})}>

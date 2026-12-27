@@ -658,7 +658,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
                   AND (held.until IS NULL OR NOT EXISTS (SELECT 1 FROM factory.thread_plans other
                     WHERE other.project = held.project AND other.plan = held.plan AND other.until IS NULL)))
               OR artifacts.id IN (SELECT named[1] FROM factory.thread_messages m,
-                regexp_matches(m.text, '(artifact_[0-9A-Za-z-]+)', 'g') AS named
+                regexp_matches(concat_ws(' ', m.text, m.card), '(artifact_[0-9A-Za-z-]+)', 'g') AS named
                 WHERE m.thread = ${chat.thread})
             )`
         : tx``

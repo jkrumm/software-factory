@@ -2,7 +2,7 @@ import { THREAD_FILE_MAX_BYTES, THREAD_FILE_UNNAMED_MS } from '@software-factory
 import { join } from 'node:path'
 import type { Pictures } from '../domains/quality/ports.ts'
 import type { ThreadStore } from '../domains/threads/thread.ts'
-import { PICTURE_TYPES, type PictureType, typeOf } from '../kernel/picture.ts'
+import { PICTURE_TYPES, typeOf } from '../kernel/picture.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -28,8 +28,10 @@ const tooLarge = (bytes: number): ThreadFileRefusal => ({
   detail: `the picture is ${megabytes(bytes)}: a message takes pictures of at most ${megabytes(THREAD_FILE_MAX_BYTES)}`,
 })
 
-/** The bytes of one upload, or why they are not kept. */
-function pictureOf(data: string): Result<{ bytes: Uint8Array; type: PictureType }, ThreadFileRefusal> {
+const NO_PICTURE: ThreadFileRefusal = { kind: 'text', detail: 'the file is no png, jpeg or webp by its first bytes' }
+
+/** The bytes of one upload, or why they are not read. */
+function bytesOf(data: string): Result<Uint8Array, ThreadFileRefusal> {
   if (data.length > BASE64_MAX) return err(tooLarge(Math.floor((data.length * 3) / 4)))
   let bytes: Uint8Array
   try {
@@ -37,24 +39,29 @@ function pictureOf(data: string): Result<{ bytes: Uint8Array; type: PictureType 
   } catch {
     return err({ kind: 'text', detail: 'the picture is not base64' })
   }
-  if (bytes.length > THREAD_FILE_MAX_BYTES) return err(tooLarge(bytes.length))
-  const type = typeOf(bytes)
-  return type
-    ? ok({ bytes, type })
-    : err({ kind: 'text', detail: 'the file is no png, jpeg or webp by its first bytes' })
+  return ok(bytes)
 }
 
-/** Keeps one picture and answers its sha256; the same bytes again are the same file, and renew its day. */
+/** Keeps bytes that are a picture by the rules above; the same bytes again are the same file, and renew its day. */
+export async function keepPictureBytes(
+  store: ThreadFileStore,
+  bytes: Uint8Array,
+): Promise<Result<{ sha: string }, ThreadFileRefusal | PortError>> {
+  if (bytes.length > THREAD_FILE_MAX_BYTES) return err(tooLarge(bytes.length))
+  const type = typeOf(bytes)
+  if (!type) return err(NO_PICTURE)
+  const sha = sha256(bytes)
+  const put = await store.files.put({ name: `${sha}.${type}`, bytes })
+  return put.ok ? ok({ sha }) : put
+}
+
+/** Keeps one uploaded picture and answers its sha256. */
 export async function keepPicture(
   store: ThreadFileStore,
   data: string,
 ): Promise<Result<{ sha: string }, ThreadFileRefusal | PortError>> {
-  const picture = pictureOf(data)
-  if (!picture.ok) return picture
-  const { bytes, type } = picture.value
-  const sha = sha256(bytes)
-  const put = await store.files.put({ name: `${sha}.${type}`, bytes })
-  return put.ok ? ok({ sha }) : put
+  const bytes = bytesOf(data)
+  return bytes.ok ? keepPictureBytes(store, bytes.value) : bytes
 }
 
 /** The name a picture is stored under; null: none is kept by that sha256. */

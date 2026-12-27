@@ -32,6 +32,7 @@ function factory(fault: Fault = {}) {
     points: null,
     answers: null,
     about: [],
+    card: null,
     files: [],
     n: ++last,
     id: `m${last}`,

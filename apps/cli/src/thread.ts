@@ -1,4 +1,5 @@
 import { THREAD_SAY_KINDS } from '@software-factory/contract'
+import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { usage } from './exit.ts'
 import { exampleLine } from './help.ts'
@@ -60,6 +61,66 @@ const rhythmFlags = (values: Record<string, string | boolean | string[] | undefi
       values[name] === undefined ? [] : [[name, values[name]]],
     ),
   )
+
+const SHOW_USAGE = 'factory thread show <file> --title <t> | artifact_<n> | issue_<n> [--format json|plain]'
+
+/**
+ * `thread show <number>` reads a chat (the generated verb); `thread show <thing>` puts the thing in the agent's own chat:
+ * a picture of a file, or the card of a document or a shipped Issue.
+ */
+export const showsThing = (argv: readonly string[]): boolean => {
+  const { positionals } = parseArgs({
+    args: [...argv],
+    options: {
+      format: { type: 'string' },
+      title: { type: 'string' },
+      before: { type: 'string' },
+      limit: { type: 'string' },
+    },
+    allowPositionals: true,
+    strict: false,
+  })
+  const [first] = positionals
+  return first !== undefined && !/^\d+$/.test(first)
+}
+
+export async function showThing(argv: readonly string[], operations: readonly Operation[], io: Io): Promise<void> {
+  let parsed
+  try {
+    parsed = parseArgs({
+      args: [...argv],
+      options: { format: { type: 'string' }, title: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+      allowPositionals: true,
+      strict: true,
+    })
+  } catch (error) {
+    throw usage(`thread show: ${error instanceof Error ? error.message : String(error)}`, SHOW_USAGE)
+  }
+  const { values, positionals } = parsed
+  if (values.help) return io.out(`usage: ${SHOW_USAGE}\n${exampleLine('thread put')}\n`)
+  const [thing, ...more] = positionals
+  if (thing === undefined || more.length > 0) throw usage('thread show: name one thing', SHOW_USAGE)
+  const thread = io.env.FACTORY_THREAD
+  if (!thread) throw usage('thread show: no chat: FACTORY_THREAD is not set', SHOW_USAGE)
+  const format = values.format ?? 'plain'
+  if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
+  const operation = operations.find((op) => op.operationId === 'thread.put')
+  if (!operation) throw usage('thread show: not in this CLI')
+  const card = /^(artifact|issue)_[0-9a-f-]+$/.test(thing)
+  if (!card && !values.title) throw usage('thread show: a picture needs --title', SHOW_USAGE)
+  await runOperation(
+    operation,
+    {
+      args: [thread],
+      flags: {
+        all: true,
+        ...(card ? { ref: thing } : { file: resolve(io.cwd?.() ?? '.', thing), title: values.title }),
+      },
+      format: format satisfies Format,
+    },
+    io,
+  )
+}
 
 /** The generated operation run with what the environment and stdin say. */
 export async function threadVerb(

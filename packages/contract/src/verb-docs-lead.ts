@@ -41,6 +41,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread rhythm --every 60m --until 2027-01-02 --do "Read the throughput"',
     index: ['thread'],
   },
+  'thread put': {
+    task: 'steer',
+    line: 'what `thread show <thing>` sends',
+    example: 'factory thread put 12 --file "$FACTORY_THREAD_DIR/shot.png" --title "The new page"',
+    index: ['thread'],
+  },
   'thread say': {
     task: 'steer',
     line: 'ask or tell him; text on stdin, --option per answer',

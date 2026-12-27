@@ -41,6 +41,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'plan.resume',
   'artifact.collection-new',
   'artifact.new',
+  // a chat shows a thing once: the same card or picture again is the stored message
+  'thread.put',
   // a read mark is idempotent: a repeat moves nothing back
   'artifact.collection-read',
   'artifact.read',

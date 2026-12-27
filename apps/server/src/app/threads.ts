@@ -1,5 +1,6 @@
 import {
   newProductKey,
+  THREAD_FILE_MAX_BYTES,
   THREAD_PAGE,
   THREAD_TAKE_MAX,
   THREAD_TEXT_MAX,
@@ -49,6 +50,8 @@ import {
   standingRefusal,
   TALK_TITLE,
   paceWords,
+  cardId,
+  pictureId,
   type ReadThreadAct,
   replyNoteId,
   productSlug,
@@ -81,9 +84,11 @@ import {
 } from '../domains/threads/traces.ts'
 import { storeAnswer } from './thread-answer.ts'
 import type { Pressed } from './thread-sessions.ts'
-import { keepPicture, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
+import { keepPicture, keepPictureBytes, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
+import { seatRepos } from '../domains/threads/seat.ts'
 import { finish, keptBy } from './thread-ending.ts'
 import { joinChats, passMessage, splitChat, undoJoin } from './thread-moves.ts'
+import { addCard } from './thread-cards.ts'
 import {
   checkDecided,
   firstNotes,
@@ -102,6 +107,7 @@ import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
+import { idOf } from '../kernel/ids.ts'
 import { productsOf } from '../read/products.ts'
 import type { ProjectGroups } from '../read/project-groups.ts'
 import {
@@ -149,6 +155,8 @@ export interface ThreadsDeps {
   planLooks?: ((refs: readonly string[]) => Promise<PlanLook[]>) | undefined
   /** the pictures of messages; absent, none is taken */
   attachments?: ThreadFileStore | undefined
+  /** where a picture the agent shows may lie, and how it is read; absent, none is taken */
+  agentFiles?: AgentFiles | undefined
   /** a message to an agent was stored: the runner looks now and not at its next beat */
   kick?: () => void
   /** presses the stop key of a chat's agent (`app/thread-sessions.ts`); absent: no agent runs here */
@@ -161,6 +169,17 @@ export interface ThreadsDeps {
     /** a reading that failed or took long, for the log */
     built(thread: number, ms: number, failed: string | null): void
   }
+}
+
+export interface AgentFiles {
+  /** the chat's own folder (FACTORY_THREAD_DIR) */
+  dir(thread: number): string
+  /** the factory's own project name, where a chat with no home starts */
+  self: string
+  /** the main checkout of a repo, where the chat's agent starts; null: none here */
+  checkout(repo: string): Promise<string | null>
+  /** the bytes of a file inside one of `roots` with every link followed (`adapters/shell/thread-files.ts`) */
+  read(path: string, roots: readonly string[], maxBytes: number): Promise<Result<Uint8Array, string>>
 }
 
 /** How many products of his newest chats the "For" list names first. */
@@ -479,6 +498,19 @@ async function pageOf(
   }
 }
 
+/** The act of `factory artifact new`, as the agent of a chat makes it. */
+const PUBLISH_ACT = 'artifact.new'
+
+/** What a show answers: the message it added, else the one the chat had. */
+async function putMessage(
+  store: ThreadStore,
+  added: ThreadMessage | null,
+  id: string,
+): Promise<Result<{ thread: number; n: number; stored: boolean }, ThreadError>> {
+  const message = added ?? (await store.byId(id))
+  return message ? ok({ thread: message.thread, n: message.n, stored: added !== null }) : err({ kind: 'taken', id })
+}
+
 /** Why a tapped answer is not stored; null when it is. A question is answered once, with words it gave, by him. */
 async function answersRefusal(
   store: ThreadStore,
@@ -641,6 +673,7 @@ export function threads(deps: ThreadsDeps) {
     planLooks,
     hasCheckout,
     attachments,
+    agentFiles,
   } = deps
   const all = listed.includes(ALL)
   const except = new Set(listed.flatMap((entry) => (entry.startsWith('-') ? [entry.slice(1)] : [])))
@@ -734,6 +767,73 @@ export function threads(deps: ThreadsDeps) {
         repos: [...(reposBySlug.get(slug) ?? [])],
       }),
     }
+  }
+
+  /** The `ref` as it is stored, or why the chat may show no card of it: a card only for what he can open. */
+  const openable = async (
+    { checkpoints, work, threads: store }: Stores,
+    ref: string,
+    rightsRepo: (repo: string) => RightsRepo,
+  ): Promise<Result<string, ThreadError>> => {
+    const artifact = idOf('artifact', ref)
+    const issue = artifact ? null : idOf('issue', ref)
+    let repo: string | null | undefined
+    if (artifact) {
+      const found = await checkpoints.artifact(artifact)
+      if (!found) return err({ kind: 'text', detail: `there is no ${ref}` })
+      if (found.retiredAt) return err({ kind: 'text', detail: `${ref} is retired` })
+      repo = found.repo ?? found.issueRepo
+    } else if (issue) {
+      const history = await work.history(issue)
+      if (!history) return err({ kind: 'text', detail: `there is no ${ref}` })
+      if (!(await store.hasShipped(issue))) return err({ kind: 'text', detail: `${ref} has not shipped` })
+      repo = replay(issue, history).repo
+    } else return err({ kind: 'text', detail: `${ref} is no file, artifact_<n> or issue_<n>` })
+    const home = repo ? rightsRepo(repo) : null
+    if (home && (home.work || home.productHasWork)) return err({ kind: 'work_repo', repo: home.repo })
+    return ok(artifact ?? issue ?? ref)
+  }
+
+  /** The file is read and kept outside every transaction, then named by the message. */
+  const showPicture = async (
+    number: number,
+    file: string,
+    title: string,
+  ): Promise<Result<{ thread: number; n: number; stored: boolean }, ThreadError | PortError>> => {
+    if (title.trim() === '') return err({ kind: 'text', detail: 'give the picture a title (--title)' })
+    if (!attachments || !agentFiles) return err(portError('gone', 'no picture store'))
+    const roots = await run<string[]>(async (store, offOf, _stores, reposOf) => {
+      const chat = await store.thread(number)
+      if (chat === null || offOf(chat) || chat.endedAt !== null) return err({ kind: 'no_thread', thread: number })
+      return ok([seatRepos(chat, reposOf, agentFiles.self).home])
+    })
+    if (!roots.ok) return roots
+    const [home = agentFiles.self] = roots.value
+    const checkout = await agentFiles.checkout(home)
+    const read = await agentFiles.read(
+      file,
+      [agentFiles.dir(number), ...(checkout === null ? [] : [checkout])],
+      THREAD_FILE_MAX_BYTES,
+    )
+    if (!read.ok) return err({ kind: 'text', detail: read.error })
+    const kept = await keepPictureBytes(attachments, read.value)
+    if (!kept.ok) return kept
+    return inOpenThread(number, async (store) => {
+      await store.lock(number)
+      const id = pictureId(number, kept.value.sha, title)
+      const added = await store.add({
+        id,
+        thread: number,
+        plan: null,
+        author: 'thread',
+        kind: 'news',
+        to: null,
+        text: title.trim(),
+        files: [kept.value.sha],
+        at: clock.now(),
+      })
+      return putMessage(store, added, id)
+    })
   }
 
   const post =
@@ -2005,6 +2105,9 @@ export function threads(deps: ThreadsDeps) {
         const at = clock.now()
         const { message, wrong } = await followed(store, number, input.message)
         await store.act(number, { act: input.act, target: input.target, message, wrong, detail: {}, at })
+        // a document it publishes makes its card by itself
+        if (input.act === PUBLISH_ACT && input.target.startsWith('artifact_'))
+          await addCard(store, number, input.target, at)
         const joins = input.joins ?? []
         if (joins.length > 0) await store.addProducts(number, joins)
         for (const product of joins) {
@@ -2014,6 +2117,27 @@ export function threads(deps: ThreadsDeps) {
         if (!chat.standing) await noticePace(store, number, at)
         return ok(null)
       }),
+
+    /**
+     * What the agent puts in its chat to be looked at: a picture of its own, or the card of a document or a shipped
+     * Issue. The same one again is the same message (`stored` false).
+     */
+    show: async (
+      number: number,
+      input: { ref?: string | undefined; file?: string | undefined; title?: string | undefined },
+    ): Promise<Result<{ thread: number; n: number; stored: boolean }, ThreadError | PortError>> => {
+      const { ref, file, title = '' } = input
+      if ((ref === undefined) === (file === undefined))
+        return err({ kind: 'text', detail: 'name one thing to show: a file, artifact_<n> or issue_<n>' })
+      if (file !== undefined) return showPicture(number, file, title)
+      return inThread(number, async (store, thread, stores, rightsRepo) => {
+        if (thread.endedAt !== null) return err({ kind: 'no_thread', thread: number })
+        const found = await openable(stores, ref ?? '', rightsRepo)
+        if (!found.ok) return found
+        await store.lock(number)
+        return putMessage(store, await addCard(store, number, found.value, clock.now()), cardId(number, found.value))
+      })
+    },
 
     /** sets the chat's rhythm, replacing one it has; `off` takes it away */
     rhythm: (number: number, input: RhythmInput & { off?: boolean | undefined }) =>
