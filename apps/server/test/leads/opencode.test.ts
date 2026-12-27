@@ -123,6 +123,7 @@ describe('the opencode profile', () => {
     expect(section).toContain('@implementer')
     expect(section).toContain('agw review prepare --cwd /trees/a')
     expect(section).toContain('--thread factory-4279')
+    expect(section).toContain('--min standard')
     expect(section).toContain('agw review covered')
     expect(section).toContain('`subagent` tool with `agent: reviewer`')
     expect(section).toContain('--reviewer <model> --session "$FACTORY_SESSION"')
