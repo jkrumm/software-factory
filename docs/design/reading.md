@@ -26,7 +26,7 @@ wide tier the table shows alone, and a chosen item takes the page.
 ## Parts
 
 `DataTable` over `useDataTable` (client mode, kind columns; the title and revision cells are own cells), `PageBar` with
-`tabs`, `search` and `filterSlot`, `SplitPage`, `ScrollArea`, `Badge`, the Console's `ArtifactView` (unchanged renderer and
+`tabs`, `search` and `filters`, `SplitPage`, `ScrollArea`, `Badge`, the Console's `ArtifactView` (unchanged renderer and
 comments).
 
 ## Open documents

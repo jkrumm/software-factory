@@ -166,11 +166,13 @@ export function ClockChart({
   const listed = (point: ClockPoint) => ({ to: '/shipped' as const, search: point.counted })
   const panesRef = useRef<HTMLDivElement>(null)
   const [hours, setHours] = useHours()
-  // a press that began by touch marks and opens nothing; nor does one beside a marked stretch, which only ends it
-  const press = useRef<{ touch: boolean; marked: Hours | null; set: boolean }>({
+  // a press that began by touch marks and opens nothing; nor does one beside a marked stretch, which only ends it.
+  // Enter on a focused bucket keeps it open here, where a click on a shipped bar leaves for its list
+  const press = useRef<{ touch: boolean; marked: Hours | null; set: boolean; key: boolean }>({
     touch: false,
     marked: null,
     set: false,
+    key: false,
   })
   const range: ChartRange<Date> | undefined = compact
     ? undefined
@@ -200,12 +202,6 @@ export function ClockChart({
       stopPropagation: false,
     },
   )
-  // with a focus handle the chart steps by the arrow keys but proposes nothing on Enter, upstream:issue_11929
-  const held = focus.index === null ? null : points[focus.index]
-  useHotkey('Enter', () => open(held === kept ? null : held), {
-    target: panesRef,
-    enabled: !compact && held !== null,
-  })
   const panes = useMemo(
     () =>
       PANES.map((pane) => {
@@ -235,7 +231,7 @@ export function ClockChart({
       ref={panesRef}
       className="flex min-w-0 flex-col gap-2"
       onPointerDownCapture={(event) => {
-        press.current = { touch: event.pointerType === 'touch', marked: hours, set: false }
+        press.current = { touch: event.pointerType === 'touch', marked: hours, set: false, key: false }
       }}
       // a tap that set the hour ends here: the blocks of now leave from above the clock before its click is dispatched,
       // which then lands on whatever moved under the finger
@@ -243,7 +239,7 @@ export function ClockChart({
         if (press.current.set) event.preventDefault()
       }}
       onKeyDownCapture={() => {
-        press.current = { touch: false, marked: null, set: false }
+        press.current = { touch: false, marked: null, set: false, key: true }
       }}
     >
       {/* low on a narrow column, so the whole clock stands on the first screen of a small desk under the belt; the points
@@ -305,7 +301,8 @@ export function ClockChart({
                               selected: kept,
                               onSelect: (point: ClockPoint | null | undefined) => {
                                 if (press.current.touch || isBeside(press.current.marked, point, { start, end })) return
-                                if (key === 'shipped' && point && point.shipped > 0) void navigate(listed(point))
+                                if (key === 'shipped' && !press.current.key && point && point.shipped > 0)
+                                  void navigate(listed(point))
                                 else open(point)
                               },
                             },

@@ -1,6 +1,6 @@
 import { useControl } from 'basalt-ui'
 import { CartesianChart, ChartCard } from 'basalt-ui/charts'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
 import tokens from '@/basalt.tokens'
 import { SERIES } from '@/components/kit/series'
@@ -38,7 +38,7 @@ export function Activity() {
         title="Activity"
         headingLevel={2}
         info={INFO}
-        controls={filterSlot([spec(pulseFilters.widget.activity.window, 'Window', { as: 'segmented' })])}
+        controls={filters([filter(pulseFilters.widget.activity.window, 'Window', { as: 'segmented' })])}
         phase={query}
         figure={{
           value: shipped,

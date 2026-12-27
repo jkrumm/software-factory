@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { CHANGE_DAYS_MAX, type ChangeView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Button } from 'basalt-ui/ui/button'
 import { ChangeList } from '@/components/overview/change-list'
 import { Part } from '@/components/overview/part'
@@ -38,8 +38,8 @@ function Filters({ changes }: { changes: ChangeView[] }) {
     <>
       <PageHeader
         title="Changes"
-        controls={filterSlot([
-          spec(changesFilters.field.limit, 'Limit', {
+        controls={filters([
+          filter(changesFilters.field.limit, 'Limit', {
             options: [{ value: '', label: 'All' }, ...limits.map((name) => ({ value: name, label: name }))],
           }),
         ])}

@@ -1,6 +1,6 @@
 import type { WeekSpendModel } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Section } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Meter, type MeterPart } from 'basalt-ui/ui/meter'
@@ -85,7 +85,7 @@ export function WeekSpend({ model, now }: { model: WeekSpendModel; now: Date }) 
   return (
     <Section
       title="Where the week went"
-      controls={filterSlot([spec(subscriptionFilters.field.weeks, 'Period', { as: 'segmented' })])}
+      controls={filters([filter(subscriptionFilters.field.weeks, 'Period', { as: 'segmented' })])}
     >
       <div data-testid="week-spend" className="grid gap-3">
         {model.unavailable === null ? null : (

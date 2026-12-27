@@ -1,5 +1,5 @@
 import { useControl } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
 import { CardGrid, Section } from 'basalt-ui/page'
 import { Details } from '@/components/capacity/detail'
@@ -47,7 +47,7 @@ export function MachinesSection({ now }: { now: Date }) {
     <Section
       title="Machines"
       {...(model ? { info: epochLine(model) ?? `Over ${windowName(model.hours)}` } : {})}
-      controls={filterSlot([spec(factoryFilters.field.hours, 'Window', { as: 'segmented' })])}
+      controls={filters([filter(factoryFilters.field.hours, 'Window', { as: 'segmented' })])}
     >
       <div className="grid min-w-0 gap-4 @container">
         {use.data && !machines.isPending ? (

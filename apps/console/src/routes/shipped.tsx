@@ -8,7 +8,7 @@ import {
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { DividedList, Section } from 'basalt-ui/page'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
@@ -83,10 +83,10 @@ function Shipped() {
   const stretch = stretchOf(ask)
   const first = query.data?.pages[0]
   const names = [...new Set([...(first?.products ?? []), ...(product ? [product] : [])])]
-  const byProduct = spec(shippedFilters.field.product, 'Product', {
+  const byProduct = filter(shippedFilters.field.product, 'Product', {
     options: [{ value: '', label: 'All' }, ...names.map((name) => ({ value: name, label: name }))],
   })
-  const bySeen = spec(shippedFilters.field.seenBy, 'Who sees it', {
+  const bySeen = filter(shippedFilters.field.seenBy, 'Who sees it', {
     options: [
       { value: '' as const, label: 'All' },
       ...SHIPPED_GROUPS.map((value) => ({ value, label: SEEN_WORDS[value] })),
@@ -94,8 +94,8 @@ function Shipped() {
   })
   // a stretch of the clock stands over the window, so the window is no choice then
   const controls = stretch
-    ? filterSlot([byProduct, bySeen])
-    : filterSlot([spec(shippedFilters.field.window, 'Window', { as: 'segmented' }), byProduct, bySeen])
+    ? filters([byProduct, bySeen])
+    : filters([filter(shippedFilters.field.window, 'Window', { as: 'segmented' }), byProduct, bySeen])
   const asked: NowWindow = NOW_WINDOWS.find((one) => one === window) ?? '24h'
   const phrase = stretch
     ? `from ${dayAndTime(stretch.from)}${stretch.to ? ` to ${dayAndTime(stretch.to)}` : ''}`

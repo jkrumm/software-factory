@@ -27,7 +27,7 @@ export function PageHeader({
   note?: string
   compact?: boolean
   loading?: boolean
-  /** the screen's filters: `filterSlot([...])` */
+  /** the screen's filters: `filters([...])` */
   controls?: ControlsSlot<'page' | 'global'>
   parent?: PageBarProps['parent']
   actions?: readonly [PageAction?, PageAction?]

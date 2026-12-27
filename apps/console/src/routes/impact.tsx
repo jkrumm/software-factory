@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Button } from 'basalt-ui/ui/button'
 import { CaretDownIcon } from '@phosphor-icons/react'
 import { type ReactNode, useState } from 'react'
@@ -127,7 +127,7 @@ function Impact() {
     <Page fluid>
       <PageHeader
         title={ROOM.name}
-        controls={filterSlot([spec(impactFilters.field.window, 'Window', { as: 'segmented' })])}
+        controls={filters([filter(impactFilters.field.window, 'Window', { as: 'segmented' })])}
         {...(shipped.note ? { note: shipped.note } : {})}
       />
       <div className="flex min-w-0 flex-col gap-6" data-now={clock}>

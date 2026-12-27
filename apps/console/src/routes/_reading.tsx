@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
-import { filterSlot, spec } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Page, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -54,11 +54,11 @@ function Reading() {
   const [all] = useControl(readingFilters.field.all)
   const [tab] = useControl(readingFilters.field.who)
   const [q] = useControl(readingFilters.field.q)
-  const filters = useMemo(() => ({ ...(kind ? { kind } : {}), ...(project ? { project } : {}) }), [kind, project])
+  const narrowed = useMemo(() => ({ ...(kind ? { kind } : {}), ...(project ? { project } : {}) }), [kind, project])
   const listed = useMemo(() => readingListed(data.rows, data.hidden, all), [data.rows, data.hidden, all])
   const everything = useMemo(
-    () => searched(readingRows(listed, data.entries, data.hidden, filters), q),
-    [listed, data.entries, data.hidden, filters, q],
+    () => searched(readingRows(listed, data.entries, data.hidden, narrowed), q),
+    [listed, data.entries, data.hidden, narrowed, q],
   )
   const shown = useMemo(() => rowsOfTab(everything, tab), [everything, tab])
   const forYou = everything.filter((row) => row.forOwner).length
@@ -109,15 +109,15 @@ function Reading() {
 
   const kinds = kindCounts(listed, project)
   const projects = projectCounts(listed, kind)
-  const controls = filterSlot([
-    spec(readingFilters.field.kind, 'Kind', {
+  const controls = filters([
+    filter(readingFilters.field.kind, 'Kind', {
       options: [
         { value: '', label: 'All' },
         ...ARTIFACT_KINDS.map((k) => ({ value: k, label: ARTIFACT_KIND_LABEL[k] ?? k })),
       ],
       facets: ARTIFACT_KINDS.map((k) => ({ value: k, count: kinds[k] })),
     }),
-    spec(readingFilters.field.project, 'Project', {
+    filter(readingFilters.field.project, 'Project', {
       as: pick,
       options: [
         { value: '', label: 'All' },
@@ -125,7 +125,7 @@ function Reading() {
       ],
       facets: projectsOfRows(listed, project).map((name) => ({ value: name, count: projects[name] ?? 0 })),
     }),
-    spec(readingFilters.field.all, 'Show all', { as: 'switch' }),
+    filter(readingFilters.field.all, 'Show all', { as: 'switch' }),
   ])
 
   const filtered = Boolean(kind || project || q)

@@ -140,7 +140,10 @@ function Work() {
           }
         />
       ) : (
-        <DataTable table={t} />
+        // one line per Issue (DESIGN.md "Work"): a long title ends in an ellipsis
+        <div data-shot-cut="one line per Issue; a tap opens the Issue, which says the title whole">
+          <DataTable table={t} />
+        </div>
       )}
       {views.panel}
     </Page>

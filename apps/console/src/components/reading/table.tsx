@@ -41,8 +41,12 @@ const cameFrom = (previous: { fromLibrary?: boolean | undefined }) =>
 function TitleCell({ row }: { row: TableRow }) {
   // beside an open document a title changes it in place, as a click on the row does: Back keeps leading out
   const beside = useLocation({ select: (location) => location.pathname.startsWith('/artifacts/') })
-  // oxlint-disable-next-line basalt/app-spacing -- the title link grows to the 24 px hit floor by padding, the negative margin keeps the row's height; no basalt-ui gap
-  const className = cn(LINK, '-my-0.5 min-w-0 truncate py-0.5', row.unread ? 'font-semibold' : 'font-normal')
+  const className = cn(
+    LINK,
+    // oxlint-disable-next-line basalt/app-spacing -- the title link grows to the 24 px hit floor by padding, the negative margin keeps the row's height; no basalt-ui gap
+    '-my-0.5 min-w-0 py-0.5 wrap-anywhere whitespace-normal',
+    row.unread ? 'font-semibold' : 'font-normal',
+  )
   const words = (
     <>
       {row.unread ? <span className="sr-only">Unread: </span> : null}

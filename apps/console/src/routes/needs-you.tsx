@@ -1,7 +1,7 @@
 import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
-import { filterSlot, spec, ViewTabs } from 'basalt-ui/controls'
+import { filters, filter, ViewTabs } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
@@ -66,7 +66,7 @@ function NeedsYou() {
   // a snapshot restored from storage may be older than the item: say it is settled only on data fetched since the page opened
   const [openedAt] = useState(() => Date.now())
 
-  const filters: NeedsSearch = { ...(only ? { kind: only } : {}), ...(project ? { project } : {}) }
+  const picked: NeedsSearch = { ...(only ? { kind: only } : {}), ...(project ? { project } : {}) }
   const closeItem = () => needsFilters.field.item.clear({ replace: true })
   const onSent = (message: string) => {
     setSent(message)
@@ -141,25 +141,25 @@ function NeedsYou() {
   }
 
   const titles = new Map((cards.data?.issues ?? []).map((card) => [card.ref, card.title]))
-  const visible = visibleNeeds(data.items, filters, openId)
+  const visible = visibleNeeds(data.items, picked, openId)
   const selected = visible.find((item) => item.id === openId)
   const issueTitleOf = (item: NeedItem) => (item.issue ? (titles.get(item.issue) ?? null) : null)
   const detail = selected ? (
     <NeedDetail key={selected.id} item={selected} issueTitle={issueTitleOf(selected)} onSent={onSent} />
   ) : null
-  const defaulted = filters.kind
+  const defaulted = picked.kind
     ? []
-    : (data.defaulted ?? []).filter((line) => !filters.project || line.repo === filters.project)
+    : (data.defaulted ?? []).filter((line) => !picked.project || line.repo === picked.project)
   const firstIntake = INTAKE_KINDS.find((kind) => visible.some((i) => i.kind === kind))
   const kinds = kindCounts(data.items, project)
   const projects = projectCounts(data.items, only)
   const projectNames = projectsOfNeeds(data.items, project)
-  const controls = filterSlot([
-    spec(needsFilters.field.kind, 'Kind', {
+  const controls = filters([
+    filter(needsFilters.field.kind, 'Kind', {
       options: [{ value: '', label: 'All' }, ...NEED_KINDS.map((kind) => ({ value: kind, label: KIND_LABEL[kind] }))],
       facets: NEED_KINDS.map((kind) => ({ value: kind, count: kinds[kind] })),
     }),
-    spec(needsFilters.field.project, 'Project', {
+    filter(needsFilters.field.project, 'Project', {
       as: pick,
       options: [{ value: '', label: 'All' }, ...projectNames.map((name) => ({ value: name, label: name }))],
       facets: projectNames.map((name) => ({ value: name, count: projects[name] ?? 0 })),
@@ -239,7 +239,7 @@ function NeedsYou() {
                           item={i}
                           issueTitle={issueTitleOf(i)}
                           open={openId === i.id}
-                          search={{ ...filters, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
+                          search={{ ...picked, ...needsFilters.field.item.link(openId === i.id ? '' : i.id).search }}
                           onVisit={() => setSent(null)}
                           focusSelection={!sheet}
                         />
