@@ -37,16 +37,16 @@ export function useThread(thread: number) {
  * reads the newest page alone.
  */
 export async function readHeld(client: QueryClient, thread: number): Promise<void> {
-  const oldest = client.getQueryData<ThreadView>(threadKey(thread))?.messages[0]?.n
-  let page: ThreadView | undefined
-  do {
-    const before = page?.messages[0]?.n
-    page = await fetchThreadPage(thread, before)
-    const read = page
+  const oldest = client.getQueryData<ThreadView>(threadKey(thread))?.messages[0]?.n ?? Number.POSITIVE_INFINITY
+  const readPage = async (before?: number): Promise<ThreadView> => {
+    const page = await fetchThreadPage(thread, before)
     client.setQueryData<ThreadView>(threadKey(thread), (held) =>
-      held ? mergeThread(held, read, before !== undefined) : read,
+      held ? mergeThread(held, page, before !== undefined) : page,
     )
-  } while (page.more && oldest !== undefined && (page.messages[0]?.n ?? 0) > oldest)
+    return page
+  }
+  let page = await readPage()
+  while (page.more && (page.messages[0]?.n ?? 0) > oldest) page = await readPage(page.messages[0]?.n)
 }
 
 /** Reads the page before the oldest message held, one at a time. */
