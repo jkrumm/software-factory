@@ -5,7 +5,7 @@
  */
 
 /** A check run that ended in one of these is red. `cancelled`, `skipped` and `neutral` say nothing of the code. */
-const RED_CONCLUSIONS: ReadonlySet<string> = new Set(['failure', 'timed_out', 'startup_failure'])
+export const RED_CONCLUSIONS: ReadonlySet<string> = new Set(['failure', 'timed_out', 'startup_failure'])
 /** A commit status in one of these states is red; `pending` (or anything unknown) has not concluded. */
 const RED_STATES: ReadonlySet<string> = new Set(['failure', 'error'])
 

@@ -463,6 +463,8 @@ describe('the red runs a seat row leaves per lead attempt', () => {
     await ciRun(303, 'check', 'b-issue_301-2', 'sha-b', 'cancelled', false)
     await ciRun(304, 'check', 'b-issue_301-2', 'sha-c', 'failure', true)
     await ciRun(305, 'check', 'b-issue_301-2', 'sha-d', 'success', false)
+    // a head whose only red run ended startup_failure (the kernel's red set) is a red head too
+    await ciRun(306, 'check', 'b-issue_301-2', 'sha-e', 'startup_failure', false)
     // three red committed-tree steps: the worktree, a subdirectory of it, attempt 2's worktree
     await gateStep('/wt/issue_301-1', 1, false, null)
     await gateStep('/wt/issue_301-1/apps/server', 1, false, null)
@@ -478,7 +480,7 @@ describe('the red runs a seat row leaves per lead attempt', () => {
     const kpis = await readSeatKpis(sql, RED_W, { now: RED_NOW, cost: costs() })
     expect(kpis.rows.find((row) => row.seat === 'lead')).toMatchObject({
       issues: 1,
-      redCiPerAttempt: 0.5,
+      redCiPerAttempt: 1,
       redGatesPerAttempt: 1.5,
     })
   })

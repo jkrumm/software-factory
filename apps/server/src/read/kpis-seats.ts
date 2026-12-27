@@ -22,6 +22,7 @@ import {
   TRIPWIRE_TARGET_WATCHES,
   tripwireFrom,
 } from '@software-factory/contract'
+import { RED_CONCLUSIONS } from '../kernel/checks.ts'
 import { followFigures, type FollowShip, readFollowShips } from './fix-follow.ts'
 import { attemptKey, type IssueCosts, issueCosts } from './issue-costs.ts'
 import { percentile, per, windowOf } from './stats.ts'
@@ -249,7 +250,7 @@ const RedRunsRow = z.object({
 
 /**
  * The red runs of each Issue's lead attempts that had a worktree, from `from` on: the distinct pull-request heads on an
- * attempt's branch whose CI ended failed or timed out (a cancelled or stood-in run is not one), and the steps that exited
+ * attempt's branch whose CI ended red as the kernel reads it (`RED_CONCLUSIONS`; a cancelled or stood-in run is not one), and the steps that exited
  * non-zero on a committed tree (not dirty, not a placement fault) in the worktree or below it. A step is matched to a worktree
  * as `cwd_issue` does in `throughput-account.ts`: each parent of its directory compared by equality, never a prefix over the table.
  * Each count is made once over all attempts and joined: a count read per Issue scanned the week's steps once an Issue (101 s on
@@ -265,7 +266,7 @@ async function redRunsOf(sql: SQL, from: Date, issues: readonly string[]): Promi
     red_heads AS MATERIALIZED (
       SELECT a.issue_id, count(DISTINCT r.head_sha) AS runs
       FROM att a JOIN factory.ci_runs r ON r.repo = a.repo AND r.head_branch = a.branch
-      WHERE r.event = 'pull_request' AND r.conclusion IN ('failure', 'timed_out') AND NOT coalesce(r.stood_in, false)
+      WHERE r.event = 'pull_request' AND r.conclusion = ANY(${sql.array([...RED_CONCLUSIONS], 'TEXT')}) AND NOT coalesce(r.stood_in, false)
       GROUP BY a.issue_id),
     red_steps AS MATERIALIZED (
       SELECT a.issue_id, count(DISTINCT s.id) AS runs
