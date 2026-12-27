@@ -259,6 +259,12 @@ describe('what a step is granted', () => {
     expect(memoryCeilingMib(2000, 4931)).toBe(4931)
   })
 
+  test('a stated minMemory is the floor of the ceiling', () => {
+    expect(memoryCeilingMib(2000, 4931, 12_288)).toBe(12_288)
+    expect(memoryCeilingMib(10_000, 0, 8192)).toBe(15_000)
+    expect(memoryCeilingMib(100, 0, null)).toBe(2048)
+  })
+
   test('the idle cores, at least one', () => {
     expect(grantedCores(reading())).toBe(10)
     expect(grantedCores(reading({ load1: 14 }))).toBe(1)
