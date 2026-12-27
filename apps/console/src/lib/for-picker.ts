@@ -1,4 +1,4 @@
-import { type NowModel, THREAD_NEW_PRODUCT, type ThreadsView } from '@software-factory/contract'
+import { type NowModel, newProductKey, THREAD_NEW_PRODUCT, type ThreadsView } from '@software-factory/contract'
 
 // What the "For" picker lists, as pure functions: the groups, the search over them and the words of state.
 
@@ -32,15 +32,20 @@ const asNew = (name: string, group: string, shown: string = name): ForProduct =>
 export const usedLast = (used: ThreadsView['used'], on: readonly ForProduct[]): ForProduct[] =>
   used.flatMap((slug) => on.find((one) => one.product === slug) ?? [])
 
-const matches = (one: ForProduct, query: string): boolean =>
-  [one.name, ...one.repos].some((word) => word.toLowerCase().includes(query))
+/** Holds the query as typed, or as the server would compare a name: "planning_poker" finds "Planning Poker". */
+const matches = (one: ForProduct, query: string): boolean => {
+  const key = newProductKey(query)
+  return [one.name, ...one.repos].some(
+    (word) => word.toLowerCase().includes(query) || (key !== '' && newProductKey(word).includes(key)),
+  )
+}
 
 /** The last group: a name no product has begins a new one, and with no name yet the row asks for it. */
 function newGroup(on: readonly ForProduct[], fresh: readonly string[], query: string): ForGroup[] {
   const name = query.trim()
-  const lower = name.toLowerCase()
+  const key = newProductKey(name)
   const taken = [...on.flatMap((one) => [one.name, one.product, ...one.repos]), ...fresh].some(
-    (word) => word.toLowerCase() === lower,
+    (word) => newProductKey(word) === key,
   )
   if (name !== '' && (taken || !THREAD_NEW_PRODUCT.test(name))) return []
   const shown = name === '' ? 'A new product…' : `New: ${name}`

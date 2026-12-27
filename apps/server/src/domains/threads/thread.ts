@@ -27,17 +27,6 @@ import type { Trace } from './traces.ts'
 /** A product's name as it is written everywhere: lower case, every other character a dash. */
 export const productSlug = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
 
-/**
- * What makes two names one, before either is a product: case and punctuation aside, every letter of every script counts
- * (`productSlug` keeps a-z alone, which would make "Küche" and "Köche" one).
- */
-export const newProductKey = (name: string): string =>
-  name
-    .normalize('NFKC')
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{N}]+/gu, '-')
-    .replaceAll(/^-|-$/g, '')
-
 /** Why a name is none for a new product; null when it is one. */
 export const newProductRefusal = (name: string): string | null =>
   THREAD_NEW_PRODUCT.test(name)

@@ -1,4 +1,5 @@
 import {
+  newProductKey,
   THREAD_PAGE,
   THREAD_TAKE_MAX,
   THREAD_TEXT_MAX,
@@ -35,7 +36,6 @@ import {
   filedBy,
   isStopped,
   JOIN_ACT,
-  newProductKey,
   newProductRefusal,
   LANDED_ACT,
   MARKS_IDS,

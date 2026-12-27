@@ -142,6 +142,17 @@ export type ThreadTraceView = z.infer<typeof ThreadTraceView>
 /** What a new product may be called: short and plain, since a repo gets the name later. */
 export const THREAD_NEW_PRODUCT = /^(?=.*[\p{L}\p{N}])[\p{L}\p{N} ._-]{1,40}$/u
 
+/**
+ * What makes two names one, before either is a product: case and punctuation aside, every letter of every script counts
+ * (a product's slug keeps a-z alone, which would make "Küche" and "Köche" one). The picker and the server both ask it.
+ */
+export const newProductKey = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, '-')
+    .replaceAll(/^-|-$/g, '')
+
 /** A chat to begin, with its first message. Strict, as a message is. */
 export const ThreadNewBody = z
   .strictObject({

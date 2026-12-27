@@ -1,4 +1,4 @@
-import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
+import { newProductKey, type ThreadListItemView, type ThreadsView } from '@software-factory/contract'
 import { format } from './format.ts'
 
 /** One product's part of the list of chats: the rows that stand, and the ones behind its number. */
@@ -28,7 +28,7 @@ export function railGroups({ threads, on }: Pick<ThreadsView, 'threads' | 'on'>)
     if (chat.standing || (!chat.shown && chat.state === 'ended')) continue
     const fresh = chat.product === null && chat.newProduct !== null
     // no slug holds a colon, so a new product's key is nobody else's
-    const key = chat.product ?? (chat.newProduct === null ? '' : `new:${chat.newProduct.toLowerCase()}`)
+    const key = chat.product ?? (chat.newProduct === null ? '' : `new:${newProductKey(chat.newProduct)}`)
     let group = groups.get(key)
     if (!group) {
       const name =

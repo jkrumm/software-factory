@@ -39,6 +39,9 @@ describe('the "For" list', () => {
       forGroups(on, [], query, fresh).flatMap((group) => group.products.map((one) => one.name))
     expect(rows('Garden')).toEqual(['New: Garden'])
     expect(rows('basalt-ui')).toEqual(['BASALT'])
+    // a name the server would refuse as taken finds its product instead
+    expect(rows('basalt_ui')).toEqual(['BASALT'])
+    expect(rows('alpha.')).toEqual(['ALPHA'])
     expect(rows('a/b')).toEqual([])
     expect(rows('').at(-1)).toBe('A new product…')
     expect(rows('garden', ['Garden'])).toEqual(['Garden'])
