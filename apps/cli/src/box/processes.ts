@@ -11,7 +11,7 @@ const POLL_MS = 50
 const GONE_MS = 2_000
 
 /** A process of the run outside its group (a database that made a session of its own); `/proc` only, so none is found on macOS. */
-function strays(id: string): number[] {
+function strays(mark: string): number[] {
   let names: string[]
   try {
     names = readdirSync('/proc')
@@ -22,7 +22,7 @@ function strays(id: string): number[] {
     .filter((name) => /^\d+$/.test(name))
     .flatMap((name) => {
       try {
-        const marked = readFileSync(`/proc/${name}/environ`, 'utf8').split('\0').includes(`${RUN_MARK}=${id}`)
+        const marked = readFileSync(`/proc/${name}/environ`, 'utf8').split('\0').includes(`${RUN_MARK}=${mark}`)
         return marked ? [Number(name)] : []
       } catch {
         return []
@@ -40,14 +40,14 @@ function signal(pid: number, name: 'SIGTERM' | 'SIGKILL' | 0): boolean {
 }
 
 /** Ends the run's group and its strays: TERM, KILL after `graceMs`. Resolves once none is left. */
-export async function endProcesses(run: { id: string; group: number; graceMs: number }): Promise<void> {
+export async function endProcesses(run: { mark: string; group: number; graceMs: number }): Promise<void> {
   const all = (name: 'SIGTERM' | 'SIGKILL'): void => {
     signal(-run.group, name)
-    for (const pid of strays(run.id)) signal(pid, name)
+    for (const pid of strays(run.mark)) signal(pid, name)
   }
   const goneWithin = async (ms: number): Promise<boolean> => {
     const until = Date.now() + ms
-    while (signal(-run.group, 0) || strays(run.id).length > 0) {
+    while (signal(-run.group, 0) || strays(run.mark).length > 0) {
       if (Date.now() >= until) return false
       await Bun.sleep(POLL_MS)
     }
