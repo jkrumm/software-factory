@@ -274,7 +274,7 @@ describe('the probe of the MacBook', () => {
   test('crossing the disk line or a step that found it full trims before the hour is over', async () => {
     const idle = VM_OUT.replace('step 11-abc 1764590000', '')
     const h = harness(JSON.stringify(status()), idle)
-    const trims = () => h.calls.filter((c) => c.includes('worktree prune')).length
+    const trims = () => h.calls.filter((c) => c.includes('unregister()')).length
     await h.ask()
     await Bun.sleep(20)
     expect(trims()).toBe(1)
@@ -292,7 +292,7 @@ describe('the probe of the MacBook', () => {
       const h = harness(JSON.stringify(status()), vm)
       await h.ask()
       await Bun.sleep(20)
-      return h.calls.filter((c) => c.includes('worktree prune')).length
+      return h.calls.filter((c) => c.includes('unregister()')).length
     }
     expect(await trims(VM_OUT)).toBe(0)
     expect(await trims(VM_OUT.replace('994662584320 583527256064', '100000000000 80000000000'))).toBe(1)
@@ -302,7 +302,7 @@ describe('the probe of the MacBook', () => {
     const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
     await h.ask()
     await Bun.sleep(20)
-    const trim = h.calls.find((c) => c.includes('worktree prune'))
+    const trim = h.calls.find((c) => c.includes('unregister()'))
     expect(trim).toBeDefined()
     expect(trim).toContain(DOCKER)
     expect(trim).toContain('.factory-steps/*/[0-9]*.run')

@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { boxReaper, endScript, listScript, overOf, parseBoxes } from '../../src/adapters/remote/boxes.ts'
@@ -233,6 +243,38 @@ describe('the boxes of a step host', () => {
     expect(existsSync(join(home, dir))).toBe(true)
   })
 
+  // `git worktree add` makes `worktrees/<n>` before it locks it: a `git worktree prune` beside it deletes that entry
+  test('the box reaper and the retention remove their own worktree record, never one an add is making', () => {
+    const bare = join(home, 'factory-steps/p.git')
+    const git = (...args: string[]): string => {
+      const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
+      const env = { HOME: home, PATH: '/usr/bin:/bin' }
+      const done = Bun.spawnSync(['git', ...identity, '--git-dir', bare, ...args], { env })
+      if (done.exitCode !== 0) throw new Error(done.stderr.toString())
+      return done.stdout.toString().trim()
+    }
+    mkdirSync(bare, { recursive: true })
+    git('init', '-q', '--bare')
+    // the empty tree, which every repository has
+    git('update-ref', 'refs/heads/main', git('commit-tree', '-m', 'base', '4b825dc642cb6eb9a060e54bf8d69288fbee4904'))
+    const reaped = box('9a', { used: 45 })
+    rmSync(join(home, reaped), { recursive: true })
+    git('worktree', 'add', '-q', '--detach', join(home, reaped), 'main')
+    git('worktree', 'add', '-q', '--detach', join(home, 'factory-steps/p/1'), 'main')
+    mkdirSync(join(home, 'factory-steps/p/1.run'))
+    utimesSync(join(home, 'factory-steps/p/1.run'), 0, 0)
+    const records = () => readdirSync(join(bare, 'worktrees')).sort()
+
+    mkdirSync(join(bare, 'worktrees/2'))
+    expect(sh(endScript([{ dir: reaped, why: 'idle' }], 'server')).stdout).toContain(`ended ${reaped}`)
+    expect(records()).toEqual(['1', '2'])
+
+    writeFileSync(join(home, 'containers'), '')
+    sh(trimScript({ stepLabel: 'factory.step', scratch: false, diskPct: 100 }))
+    expect(existsSync(join(home, 'factory-steps/p/1'))).toBe(false)
+    expect(records()).toEqual(['2'])
+  })
+
   test('the listing says what is busy and what idles', () => {
     box('6a', { used: 45, run: 'going' })
     expect(listed().boxes).toMatchObject([{ busy: true, idle: true, settled: true, left: false }])
@@ -248,7 +290,7 @@ describe('the boxes of a step host', () => {
     const gits = [...script.replaceAll(/echo "trim: [^\n]*/g, '').matchAll(/.*(?<![\w./-])git .*/g)].map(
       ([line]) => line,
     )
-    expect(gits).toHaveLength(3)
+    expect(gits).toHaveLength(1)
     for (const line of gits) expect(line).toMatch(/GIT_COMMON_DIR=\S+ GIT_DIR=\S+ (?:\$low )?git -C /)
   })
 

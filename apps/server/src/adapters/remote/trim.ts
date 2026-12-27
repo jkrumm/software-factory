@@ -8,7 +8,7 @@
  *   container left root-owned are removed by a container (the step image, else any local image) when docker answers.
  * - a slot copy (`<project>/<n>` and `<project>/<n>.run`) whose `.run` directory, rewritten by every step of the slot, has
  *   not changed for `COPY_IDLE_DAYS` (`PRESSURE_IDLE_DAYS` while the disk is over `DISK_TRIM_PCT` percent used) is removed,
- *   then the project's bare repository prunes the worktree record. The bare repository (50 to 140 MB) stays, so the next
+ *   then its worktree record in the project's bare repository. The bare repository (50 to 140 MB) stays, so the next
  *   snapshot pushes only what is new.
  * - last, while the step directory is still over `ROOT_CAP_GIB`, slot copies go least recently used first, never one whose
  *   `.run` changed in the last `SETUP_MINUTES` (a step checking out has no container yet).
@@ -91,6 +91,20 @@ export const BUSY_FUNCTION = [
   '    [ ! -f "$run/running" ] || return 0',
   '  done',
   '  return 1',
+  '}',
+].join('\n')
+
+/**
+ * `unregister <bare> <copy>` removes the removed copy's own record, the entry whose `gitdir` names it. Never
+ * `git worktree prune`: `git worktree add` makes `worktrees/<n>` before it locks it, and a prune deletes an entry that
+ * has neither lock nor `gitdir` yet, a sibling's being added.
+ */
+export const UNREGISTER_FUNCTION = [
+  'unregister() {',
+  '  for entry in "$1"/worktrees/*/; do',
+  '    [ -f "$entry/gitdir" ] || continue',
+  `    case "$(cat "$entry/gitdir")" in */"\${2#/}"/.git) rm -rf "$entry" ;; esac`,
+  '  done',
   '}',
 ].join('\n')
 
@@ -410,6 +424,7 @@ export function trimScript(input: {
         ]
       : ['[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }']),
     'copies=0; entries=0',
+    UNREGISTER_FUNCTION,
     // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it. The `.run` goes only
     // after its copy is gone: without it no later pass would find the copy
     'drop() {',
@@ -427,7 +442,7 @@ export function trimScript(input: {
     '  rm -rf "$copy"',
     '  [ ! -e "$copy" ] || { echo "trim: $copy was not removed"; return 1; }',
     '  rm -rf "$1" && copies=$((copies + 1))',
-    `  ${stepGitEnv('"$proj.git"')} git -C "$proj.git" worktree prune 2>/dev/null`,
+    '  unregister "$proj.git" "$copy"',
     '  rmdir "$proj" 2>/dev/null',
     // `rmdir` fails while the project has another slot; the copy is gone all the same
     '  return 0',
