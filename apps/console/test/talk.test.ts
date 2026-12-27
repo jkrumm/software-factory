@@ -9,7 +9,6 @@ import {
   mergeThread,
   planStand,
   planWords,
-  stoppable,
   underOf,
 } from '../src/lib/talk.ts'
 
@@ -54,6 +53,7 @@ describe('the cards under a turn', () => {
       title: null,
       state: 'active',
       wait: null,
+      stops: false,
       detail: { plan: 'argo/phone', added: 12, changed: 0, dropped: 0 },
       at: '2026-12-27T10:00:00.000Z',
       ...over,
@@ -95,13 +95,14 @@ describe('the cards under a turn', () => {
     expect(planWords(all, planStand(all, 'active'))).toEqual({ state: 'Finished', stands: null })
   })
 
-  test('an Issue is stopped only while a lead has it', () => {
-    expect([stoppable('queued', null), stoppable('working', null), stoppable('waiting', 'paused')]).toEqual([
-      false,
-      true,
-      false,
-    ])
-    expect(issueWords('waiting', 'paused')).toBe('Stopped')
+  test('an Issue says where it stands, and a hold reaches the card on an older page', () => {
+    expect([issueWords('waiting', 'paused'), issueWords('watching', null)]).toEqual(['Stopped', 'Checking'])
+    const filed = (state: string, stops: boolean) =>
+      act({ act: 'issue.new', target: 'issue_7', detail: {}, state, stops })
+    const at = (n: number, acts: ThreadView['own'], own: ThreadView['own'] = []) =>
+      ({ messages: [{ n, acts }], own, more: false }) as unknown as ThreadView
+    const merged = mergeThread(at(1, [filed('working', true)]), at(2, [], [filed('waiting', false)]))
+    expect(merged.messages.flatMap((m) => m.acts.map((one) => one.stops))).toEqual([false])
   })
 
   test('every card of a plan says where the newest read says it stands', () => {

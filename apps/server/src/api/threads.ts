@@ -45,6 +45,7 @@ import * as z from 'zod'
 import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
+import { takesStop } from '../domains/work/table.ts'
 import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
@@ -140,7 +141,9 @@ const page = (
 ): Response => {
   const actView = (act: ThreadPage['own'][number]) => {
     const plan = cards.get(landedPlan(act) ?? '')
-    return { ...act, at: act.at.toISOString(), ...(plan ? { plan } : {}) }
+    // the column holds nothing but the wait reasons the machine writes
+    const stops = takesStop(act.state ?? '', act.wait as Parameters<typeof takesStop>[1])
+    return { ...act, at: act.at.toISOString(), stops, ...(plan ? { plan } : {}) }
   }
   return Response.json(
     ThreadView.parse({

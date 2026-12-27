@@ -162,10 +162,6 @@ export function issueWords(state: string, wait: string | null): string {
   return wait === 'paused' ? 'Stopped' : 'In work'
 }
 
-/** A lead has it, so there is something to stop. */
-export const stoppable = (state: string, wait: string | null): boolean =>
-  state === 'working' || state === 'watching' || (state === 'waiting' && wait !== 'paused')
-
 /** What stands under a turn: an act as a line, a plan as its card (once, at its first landing) or a filed Issue as its card. */
 export type Under =
   | { kind: 'line'; act: ThreadActView }
@@ -201,19 +197,20 @@ export function underOf(
   return under
 }
 
-/** Every card of a plan says where the plan stands now, on an older page too: the newest read of each counts. */
-function withNewestCards(messages: Message[], newest: ThreadView): Message[] {
-  const cards = new Map(
-    [...newest.messages.flatMap((m) => m.acts), ...newest.own].flatMap((act) => {
-      const plan = planOf(act)
-      return plan !== null && act.plan ? [[plan, { plan: act.plan, state: act.state }] as const] : []
+/** What a card is about: the plan it landed or the Issue it filed; null for an act that is a line. */
+const cardOf = (act: ThreadActView): string | null => planOf(act) ?? (act.act === 'issue.new' ? act.target : null)
+
+/** The held cards say what the page just read says of their plan or Issue, on an older page too. */
+function withRead(held: ThreadView, page: ThreadView): Pick<ThreadView, 'messages' | 'own'> {
+  const read = new Map(
+    [...page.messages.flatMap((m) => m.acts), ...page.own].flatMap((act) => {
+      const card = cardOf(act)
+      const { plan, state, wait, stops, title } = act
+      return card === null ? [] : [[card, { ...(plan ? { plan } : {}), state, wait, stops, title }] as const]
     }),
   )
-  if (cards.size === 0) return messages
-  return messages.map((message) => ({
-    ...message,
-    acts: message.acts.map((act) => ({ ...act, ...cards.get(planOf(act) ?? '') })),
-  }))
+  const now = (act: ThreadActView): ThreadActView => ({ ...act, ...read.get(cardOf(act) ?? '') })
+  return { messages: held.messages.map((m) => ({ ...m, acts: m.acts.map(now) })), own: held.own.map(now) }
 }
 
 /**
@@ -227,15 +224,13 @@ export function mergeThread(held: ThreadView, page: ThreadView, older = false): 
   for (const m of page.messages) messages.set(m.n, m)
   const own = new Map([...held.own, ...page.own].map((act) => [actKey(act), act]))
   const newest = older ? held : page
-  return {
+  const merged = {
     ...newest,
-    messages: withNewestCards(
-      [...messages.values()].toSorted((a, b) => a.n - b.n),
-      older ? held : page,
-    ),
+    messages: [...messages.values()].toSorted((a, b) => a.n - b.n),
     own: [...own.values()].toSorted((a, b) => a.at.localeCompare(b.at)),
     more: older ? page.more : held.more,
   }
+  return { ...merged, ...withRead(merged, page) }
 }
 
 /** The closing lines an ending writes (`Out:`, `Waits:`, `Yours:`), and the factory's ask for them. */

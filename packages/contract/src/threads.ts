@@ -221,6 +221,8 @@ export const ThreadActView = z
     state: z.string().nullable(),
     /** of a waiting Issue: why; `paused` is his Stop */
     wait: z.string().nullable(),
+    /** of an Issue: whether his Stop would be taken now */
+    stops: z.boolean(),
     /** of a landing: the plan as it is now; left out when nothing reads it */
     plan: ThreadPlanCard.optional(),
     /** of a landing: the plan, the commit, the rows added, changed and dropped, the dollars */

@@ -469,6 +469,7 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await expect(running).toContainText('In work')
   await expect(queued).toContainText('Not started')
   await expect(queued.getByRole('button')).toHaveCount(0)
+  await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()
   await running.getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByRole('heading', { name: 'Not stopped' })).toBeVisible()
   expect(asked).toEqual([JSON.stringify({ reason: 'stopped in the chat' })])

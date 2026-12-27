@@ -8,8 +8,8 @@ import { Button } from 'basalt-ui/ui/button'
 import { Card, CardLink } from 'basalt-ui/ui/card'
 import { Progress } from 'basalt-ui/ui/progress'
 import { pauseIssue, pausePlan, resumePlan } from '@/lib/api'
-import { asLandedWords, issueWords, planStand, planWords, stoppable } from '@/lib/talk'
-import { threadKey } from '@/queries/threads'
+import { asLandedWords, issueWords, planStand, planWords } from '@/lib/talk'
+import { readHeld } from '@/queries/threads'
 
 /**
  * The cards a chat's turn leaves: a plan that was landed and runs already, and an Issue that was filed. Stop is a hold
@@ -23,7 +23,7 @@ function useHold(thread: number, write: () => Promise<unknown>, words: { done: s
     mutationFn: write,
     onSuccess: async () => {
       notify('success', { message: words.done })
-      await client.invalidateQueries({ queryKey: threadKey(thread) })
+      await readHeld(client, thread)
     },
     onError: (error) => notify('error', { title: words.failed, message: error.message }),
   })
@@ -115,13 +115,17 @@ export function IssueCard({ thread, act, number }: { thread: number; act: Thread
         data-issue={number}
         data-shot="issue-card"
       >
-        <Link to="/issues/$id" params={{ id: number }} className="min-w-0 flex-1 py-0.5 text-sm wrap-anywhere underline-offset-2 hover:underline">
+        <Link
+          to="/issues/$id"
+          params={{ id: number }}
+          className="min-w-0 flex-1 py-0.5 text-sm wrap-anywhere underline-offset-2 hover:underline"
+        >
           {act.title ?? `#${number}`}
         </Link>
         <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
           {issueWords(state, act.wait)}
         </span>
-        {stoppable(state, act.wait) ? (
+        {act.stops ? (
           <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
             <SquareIcon />
             Stop
