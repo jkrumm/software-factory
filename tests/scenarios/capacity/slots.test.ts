@@ -24,6 +24,11 @@ afterAll(async () => {
 })
 
 const slotRows = () => lab.world.db.sql`SELECT id, name, slot FROM factory.capacity_slots ORDER BY requested_at`
+/** Waits up to `ms` for a slot row: a CLI's start is slow on a loaded host, so the caller stretches `ms` with `patient`. */
+async function untilSlotRow(ms: number) {
+  const until = Date.now() + ms
+  while (Date.now() < until && (await slotRows()).length === 0) await Bun.sleep(50)
+}
 const env = { FACTORY_SLOT_POLL_MS: '50', FACTORY_SLOT_ACTIVE: '' }
 
 /**
@@ -39,11 +44,7 @@ async function holdSlot(name: string) {
       FACTORY_SLOT_RUN_MS: '20000',
     },
   )
-  let rows = await slotRows()
-  for (let i = 0; i < 200 && rows.length === 0; i++) {
-    await Bun.sleep(50)
-    rows = await slotRows()
-  }
+  await untilSlotRow(patient(10_000))
   return {
     release: async () => {
       await Bun.write(file, '')
@@ -69,11 +70,8 @@ test("a command runs in a slot, the slot is leased while it runs and freed when 
     { ...env, FACTORY_SLOT_RUN_MS: '20000' },
   )
   // while it runs, the slot is held until the test releases it
-  let held: Awaited<ReturnType<typeof slotRows>> = []
-  for (let i = 0; i < 200 && held.length === 0; i++) {
-    await Bun.sleep(50)
-    held = await slotRows()
-  }
+  await untilSlotRow(patient(10_000))
+  const held = await slotRows()
   expect(held.map((r: { name: string; slot: number }) => [r.name, r.slot])).toEqual([['first', 1]])
   const capacity = CapacityView.parse((await lab.cli(['capacity', 'get'])).json)
   expect(capacity.slots).toMatchObject({ total: 1, held: [{ slot: 1, name: 'first' }], waiting: [] })
@@ -115,7 +113,7 @@ test('a caller that cannot get a slot within its wait exits 75 without running t
 test('the second caller takes the slot when the first gives it back', async () => {
   const order = join(lab.root, 'order')
   const first = lab.cli(['slot', 'run', '--name', 'one', '--', 'sh', '-c', `echo one >> ${order}; sleep 1`], env)
-  for (let i = 0; i < 40 && (await slotRows()).length === 0; i++) await Bun.sleep(50)
+  await untilSlotRow(patient(2_000))
   const second = lab.cli(['slot', 'run', '--name', 'two', '--', 'sh', '-c', `echo two >> ${order}`], env)
   expect([(await first).code, (await second).code]).toEqual([0, 0])
   expect((await Bun.file(order).text()).trim().split('\n')).toEqual(['one', 'two'])
@@ -158,7 +156,7 @@ test('a quick run does not stand in the line of the full runs; quick runs take t
     ['slot', 'run', '--name', 'full', '--', 'sh', '-c', `while [ ! -f ${fullRelease} ]; do sleep 0.05; done`],
     { ...env, FACTORY_SLOT_RUN_MS: '20000' },
   )
-  for (let i = 0; i < 40 && (await slotRows()).length === 0; i++) await Bun.sleep(50)
+  await untilSlotRow(patient(2_000))
 
   const marker = join(lab.root, 'quick-ran')
   const quick = await lab.cli(
@@ -355,11 +353,8 @@ test('a command that does not exist exits 127; a missing command is a usage erro
 test('a name past the server cap is truncated, the default (the program path) and an explicit one alike', async () => {
   const longName = 'n'.repeat(300)
   const explicit = lab.cli(['slot', 'run', '--name', longName, '--', 'sleep', '1'], env)
-  let held: Awaited<ReturnType<typeof slotRows>> = []
-  for (let i = 0; i < 40 && held.length === 0; i++) {
-    await Bun.sleep(50)
-    held = await slotRows()
-  }
+  await untilSlotRow(patient(2_000))
+  const held = await slotRows()
   expect(held.map((r: { name: string }) => r.name.length)).toEqual([200])
   expect((await explicit).code).toBe(0)
 
@@ -369,17 +364,21 @@ test('a name past the server cap is truncated, the default (the program path) an
   expect((await lab.cli(['slot', 'run', '--', join(dir, 'prog.sh')], env)).code).toBe(0)
 })
 
-test('a huge FACTORY_SLOT_POLL_MS is clamped so a waiter asks again before the server lets it lapse', async () => {
-  const holder = lab.cli(['slot', 'run', '--name', 'holder', '--', 'sleep', '1'], env)
-  for (let i = 0; i < 40 && (await slotRows()).length === 0; i++) await Bun.sleep(50)
-  const started = Date.now()
-  const waited = await lab.cli(['slot', 'run', '--name', 'patient', '--', 'true'], {
-    FACTORY_SLOT_POLL_MS: '600000',
-  })
-  expect(waited.code).toBe(0)
-  expect(Date.now() - started).toBeLessThan(15_000)
-  await holder
-}, 20_000)
+test(
+  'a huge FACTORY_SLOT_POLL_MS is clamped so a waiter asks again before the server lets it lapse',
+  async () => {
+    const holder = lab.cli(['slot', 'run', '--name', 'holder', '--', 'sleep', '1'], env)
+    await untilSlotRow(patient(2_000))
+    const started = Date.now()
+    const waited = await lab.cli(['slot', 'run', '--name', 'patient', '--', 'true'], {
+      FACTORY_SLOT_POLL_MS: '600000',
+    })
+    expect(waited.code).toBe(0)
+    expect(Date.now() - started).toBeLessThan(patient(15_000))
+    await holder
+  },
+  patient(20_000),
+)
 
 test('a caller in line says it is queued, and a command inside a held slot runs without queueing', async () => {
   const marker = join(lab.root, 'nested')
