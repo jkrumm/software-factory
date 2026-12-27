@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { SHIPPED_ORDER, type ShippedGroup, type ShippedLine, type ShippedModel } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // The list behind "shipped" as `GET /v1/shipped` answers it on a day with work. The seeded world keeps no pictures and names
 // no one who sees a change, so the shots and the states the seed cannot make read this.
@@ -94,3 +95,19 @@ export async function serveShipped(
       : route.fulfill({ contentType: 'image/svg+xml', body: pictureFixture(Number(number)) })
   })
 }
+
+const PICTURE = /^\/v1\/issues\/(9\d{3})\/picture$/
+
+export const shotAnswers: ShotAnswer[] = [
+  {
+    path: '/v1/shipped',
+    answer: ({ url }) => (url.searchParams.has('thread') ? null : Response.json(shippedFixture(url.searchParams))),
+  },
+  {
+    path: PICTURE,
+    answer: ({ url }) =>
+      new Response(pictureFixture(Number(PICTURE.exec(url.pathname)?.[1])), {
+        headers: { 'content-type': 'image/svg+xml' },
+      }),
+  },
+]

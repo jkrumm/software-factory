@@ -10,6 +10,7 @@ import { TABLETS, TOUCH } from './touch.ts'
 /**
  * The chat pages against the real server: what is written here is read back from the table, and the agent is played by
  * writing its times and answer into the same table.
+ * A test of a new part of a chat goes in a file of its own, as talk-plan.e2e.ts does: this file keeps its tests.
  */
 
 // a service worker's fetches pass `page.route` by

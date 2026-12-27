@@ -6,6 +6,7 @@ import {
   type LimitKind,
   type LimitsView,
 } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // The limits and the changes as the band and the numbers above the bars read them. The seeded world has judged no hour and
 // recorded no act, so the shots and the states of `changes.e2e.ts` read these.
@@ -136,3 +137,17 @@ export async function serveBand(page: Page, served: BandServed = {}): Promise<vo
     return route.fulfill({ json: { days, readAt: new Date().toISOString(), changes: changes() } })
   })
 }
+
+/** `GET /v1/limits` and `GET /v1/changes` for the shots: the band and the numbers above the bars. */
+export const shotAnswers: ShotAnswer[] = [
+  { path: '/v1/limits', answer: ({ url }) => Response.json(limitsFixture(Number(url.searchParams.get('hours')))) },
+  {
+    path: '/v1/changes',
+    answer: ({ url }) =>
+      Response.json({
+        days: Number(url.searchParams.get('days')),
+        readAt: new Date().toISOString(),
+        changes: changesFixture(),
+      }),
+  },
+]

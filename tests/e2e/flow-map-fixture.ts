@@ -11,6 +11,7 @@ import {
   type StandingAgentModel,
 } from '@software-factory/contract'
 import { atWorkFixture, type Stations } from './now-fixture.ts'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // The Flow room's two reads on a day with work, on a quiet one, with a jam and with 60 agents: the seeded world has a handful
 // of Issues, no look at the queue and no agent that moves on.
@@ -241,3 +242,15 @@ export async function serveFlow(page: Page, fixture: FlowFixture = {}, work?: ()
     },
   )
 }
+
+/** The Flow room's reads for the shots: a jam, on the shots of a `/flow` route only. */
+export const shotAnswers: ShotAnswer[] = [
+  {
+    path: /^\/v1\/(flow-map|at-work)/,
+    answer: ({ url, routes }) => {
+      if (!routes.some((route) => route.startsWith('/flow'))) return null
+      const flow = flowAnswer(url.pathname, { jam: true })
+      return flow ? Response.json(flow) : null
+    },
+  },
+]

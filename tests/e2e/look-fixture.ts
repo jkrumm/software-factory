@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import type { LookAtEntry, LookAtModel } from '@software-factory/contract'
 import { suiteNow } from './fixtures.ts'
 import { pictureFixture } from './shipped-fixture.ts'
+import type { ShotAnswer } from './shot-answers.ts'
 
 // "Look at" as `GET /v1/look-at` answers it. The seeded world keeps no pictures, so the entries are served here; an entry
 // he opens (`POST /v1/looked`) is listed under `seen` from then on, as the server does it.
@@ -116,3 +117,18 @@ export async function serveLookAt(
       : route.fulfill({ contentType: 'image/svg+xml', body: pictureFixture(Number(number)) })
   })
 }
+
+/** `GET /v1/look-at` for the shots: what is new, or what he has looked at with `seen=true`. */
+export const shotAnswers: ShotAnswer[] = [
+  {
+    path: '/v1/look-at',
+    answer: ({ url }) => {
+      const seen = url.searchParams.get('seen') === 'true'
+      // what he has looked at is no part of what is new
+      const listed = seen ? shotLookedEntries() : shotLookEntries()
+      const entries = seen || url.searchParams.get('all') === 'true' ? listed : listed.slice(0, 5)
+      const minutes = listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0)
+      return Response.json({ at: new Date().toISOString(), entries, more: listed.length - entries.length, minutes })
+    },
+  },
+]

@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 import type { MacbookModeModel, Place, PlacesModel } from '@software-factory/contract'
+import type { ShotAnswer } from './shot-answers.ts'
+import { githubFixture } from './now-fixture.ts'
 
 // Where work runs as `GET /v1/places` says it: a full mini with a line, a VPS with room, the MacBook away, GitHub.
 
@@ -135,3 +137,15 @@ export function withMacbook(model: PlacesModel = placesFixture()): PlacesModel {
 export async function servePlaces(page: Page, model: PlacesModel = placesFixture()): Promise<void> {
   await page.route('**/v1/places*', (route) => route.fulfill({ json: model }))
 }
+
+/** The places name the same reads as the host's budget, as the server does from one record. */
+const oneReadFigure = (model: PlacesModel): PlacesModel => {
+  const used = githubFixture()[0]?.used ?? null
+  return { ...model, places: model.places.map((p) => (p.key === 'github-reads' ? { ...p, used } : p)) }
+}
+
+/** `GET /v1/places` with the MacBook away, and its mode. */
+export const shotAnswers: ShotAnswer[] = [
+  { path: '/v1/places', answer: () => Response.json(oneReadFigure(withMacbook())) },
+  { path: '/v1/machines/macbook/mode', answer: () => Response.json(macbookFixture()) },
+]

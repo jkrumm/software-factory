@@ -1,4 +1,6 @@
 import type { Page } from '@playwright/test'
+import type { ShotAnswer } from './shot-answers.ts'
+import { PlanRoadmapModel } from '@software-factory/contract'
 
 const DAY = 86_400_000
 
@@ -281,3 +283,19 @@ export const manyPlansOf = (now: number) => {
   }))
   return { ...model, entries }
 }
+
+export const shotAnswers: ShotAnswer[] = [
+  {
+    path: '/v1/plan-roadmap',
+    answer: async ({ url, request, upstream }) => {
+      // the fixture's plans, and those of the seeded chats as the world itself reads them
+      const read = await fetch(new URL(`${url.pathname}${url.search}`, upstream), { headers: request.headers })
+      // the seeded world has no working times, so the seeded plans are given days left
+      const own = PlanRoadmapModel.parse(await read.json())
+        .entries.filter((entry) => entry.plan.startsWith('argo/'))
+        .map((entry) => ({ ...entry, estimateDays: 2 }))
+      const fixture = roadmapOf(Date.now())
+      return Response.json({ ...fixture, entries: [...fixture.entries, ...own] })
+    },
+  },
+]
