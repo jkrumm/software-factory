@@ -266,7 +266,7 @@ const hostSummary = (pass: HostPass): string =>
 
 const SWEEP_EVERY_MS = 86_400_000
 
-/** The daily clean-up of the shipped pictures, outside the pass's transaction: its line, empty while none is due. */
+/** The daily clean-up of the pictures of ships and chats, outside the pass's transaction: its line, empty while none is due. */
 async function sweepDue(deps: Pick<HostPassDeps, 'clock' | 'pictures'>): Promise<string> {
   const { pictures, clock } = deps
   if (!pictures) return ''
@@ -274,9 +274,7 @@ async function sweepDue(deps: Pick<HostPassDeps, 'clock' | 'pictures'>): Promise
   if (pictures.sweptAt.current !== null && now.getTime() - pictures.sweptAt.current < SWEEP_EVERY_MS) return ''
   pictures.sweptAt.current = now.getTime()
   const swept = await pictures.sweep(now)
-  return swept.ok
-    ? `; removed ${swept.value} shipped picture(s)`
-    : `; shipped pictures not cleaned: ${swept.error.detail}`
+  return swept.ok ? `; removed ${swept.value} unused picture(s)` : `; pictures not cleaned: ${swept.error.detail}`
 }
 
 /** The hours' limits that are due, outside the pass's transaction: its line, empty while none is. */

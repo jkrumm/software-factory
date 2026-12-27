@@ -245,6 +245,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/threads', SHARED),
   rule('GET', '/v1/threads/:thread', SHARED),
   rule('GET', '/v1/threads/:thread/notes', SHARED),
+  rule('GET', '/v1/threads/files/:sha', SHARED),
 
   // what a lead looked at before it shipped: the handler answers the read token 404 for a work repo's Issue
   rule('GET', '/v1/issues/:id/picture', READ),
@@ -320,6 +321,7 @@ export const POLICY: readonly Rule[] = [
   // a chat and a message in one; what his screen sends is stored as `owner`, every other caller's as `host`, and either
   // starts a session
   rule('POST', '/v1/threads', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/threads/files', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/threads/:thread/messages', byConsole(OWNER_AND_DELEGATE)),
   // Try again on the chat's page: the waiting messages get new starts
   rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER_AND_DELEGATE)),

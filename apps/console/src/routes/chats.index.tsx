@@ -1,7 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { persisted, useControl } from 'basalt-ui'
-import { Composer } from 'basalt-ui/ai'
 import { PageBar, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { useEffect, useRef, useState } from 'react'
@@ -9,6 +8,7 @@ import * as z from 'zod'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
 import { ChatList } from '@/components/talk/chat-rail'
+import { WritingBox } from '@/components/talk/box'
 import { ForPicker } from '@/components/talk/for-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
@@ -75,6 +75,7 @@ function Chats() {
       text: one.text,
       product: one.product ?? null,
       products: one.products ?? [],
+      ...(one.files === undefined ? {} : { files: one.files }),
     })
     client.setQueryData(threadKey(chat.thread), chat)
     await navigate({ to: '/chats/$id', params: { id: String(chat.thread) } })
@@ -104,7 +105,8 @@ function Chats() {
                 }}
               />
             </div>
-            <Composer
+            <WritingBox
+              box="new"
               aria-label="New chat"
               placeholder="One sentence is enough"
               defaultValue={kept}
@@ -113,12 +115,13 @@ function Chats() {
                 draft.set(text)
                 keepFor(text, chosen)
               }}
-              onSend={(message) => {
+              onSend={(text, files) => {
                 lastFor.set(chosen)
                 chosenFor.set(null)
                 setPicked(null)
                 put({
-                  text: message.text,
+                  text,
+                  ...(files.length > 0 ? { files } : {}),
                   product: chosen.length === 1 ? (chosen[0] ?? null) : null,
                   products: chosen.length === 1 ? [] : chosen,
                 })

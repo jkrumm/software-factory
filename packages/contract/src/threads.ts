@@ -4,6 +4,22 @@ import { isStorable } from './storable.ts'
 /** The most characters a message holds. A longer one is refused, never cut. */
 export const THREAD_TEXT_MAX = 20_000
 
+/** How many pictures a message holds. */
+export const THREAD_FILES_MAX = 4
+/** The most bytes of one picture as it is stored. */
+export const THREAD_FILE_MAX_BYTES = 4 * 1024 * 1024
+/** How long a picture no message names is kept. */
+export const THREAD_FILE_UNNAMED_MS = 86_400_000
+
+/** A picture by the sha256 of its bytes. */
+export const ThreadFileSha = z.string().regex(/^[0-9a-f]{64}$/, 'is the sha256 of an uploaded picture')
+const ThreadFiles = z.array(ThreadFileSha).max(THREAD_FILES_MAX)
+
+/** A picture to keep for a message: base64 of a png, jpeg or webp, told by its first bytes. */
+export const ThreadFileBody = z.strictObject({ data: z.string().min(1) }).meta({ id: 'ThreadFileBody' })
+export const ThreadFileView = z.object({ sha: z.string() }).meta({ id: 'ThreadFileView' })
+export type ThreadFileView = z.infer<typeof ThreadFileView>
+
 /** How many messages one read answers: the default and the most. */
 export const THREAD_PAGE = 50
 export const THREAD_PAGE_MAX = 200
@@ -65,6 +81,8 @@ export const ThreadSendBody = z
     plan: Name.optional(),
     /** the number of the question this answers: the text is then the words of one of its answers */
     answers: z.number().int().min(1).optional(),
+    /** the pictures of the message, each uploaded before */
+    files: ThreadFiles.optional(),
   })
   .meta({ id: 'ThreadSendBody' })
 
@@ -79,6 +97,8 @@ export const ThreadNewBody = z
     product: Name.nullable().optional(),
     /** the slugs of the other products it touches */
     products: z.array(Name).max(50).optional(),
+    /** the pictures of the first message, each uploaded before */
+    files: ThreadFiles.optional(),
   })
   .meta({ id: 'ThreadNewBody' })
 
@@ -206,6 +226,8 @@ export const ThreadMessageView = z
     options: z.array(ThreadOption).nullable(),
     /** of a tapped answer: the number of the question */
     answers: z.number().int().nullable(),
+    /** the pictures of the message, by their sha256 */
+    files: z.array(z.string()).default([]),
     sourceSha: z.string().nullable(),
     heldWhy: z.string().nullable(),
     /** null for what the agent or the factory said */
@@ -397,7 +419,11 @@ export type ThreadView = z.infer<typeof ThreadView>
 export const THREAD_TAKE_MAX = 90_000
 
 /** A message as taken: `again` says an earlier take handed it out. */
-export const ThreadTakenView = ThreadMessageView.extend({ again: z.boolean() }).meta({ id: 'ThreadTakenView' })
+export const ThreadTakenView = ThreadMessageView.extend({
+  again: z.boolean(),
+  /** where each picture lies on this host, in the order of `files`; one that is gone is left out */
+  paths: z.array(z.string()).default([]),
+}).meta({ id: 'ThreadTakenView' })
 export type ThreadTakenView = z.infer<typeof ThreadTakenView>
 
 /** What one take hands out, oldest first; `left` numbers the unanswered messages that did not fit. */
@@ -568,7 +594,13 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
       // a stopped message is never handed out, so one that carries the time was opened again
       ...(m.stoppedAt ? ['he stopped your work on it, then said go on'] : []),
     ].join(' · ')
-    return `--- [${tag}] ${head} ---\n${m.text}\n--- [${tag}] end of message ${m.n} ---`
+    // the tag stands in these lines too, so a text cannot write one of its own
+    const gone = m.files.length - m.paths.length
+    const pictures = [
+      ...m.paths.map((path) => `[${tag}] picture, open it with the Read tool: ${path}`),
+      ...(gone > 0 ? [`[${tag}] ${gone} picture(s) of this message are no longer kept`] : []),
+    ].map((line) => `${line}\n`)
+    return `--- [${tag}] ${head} ---\n${m.text}\n${pictures.join('')}--- [${tag}] end of message ${m.n} ---`
   })
   const rest = take.left.length
     ? [`not printed, answer these first and take again: messages ${take.left.join(', ')}`]

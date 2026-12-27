@@ -61,6 +61,8 @@ export interface ThreadMessage {
   text: string
   options: ThreadOption[] | null
   answers: number | null
+  /** the sha256 of each picture */
+  files: string[]
   sourceSha: string | null
   heldWhy: string | null
   storedAt: Date
@@ -390,6 +392,7 @@ export interface NewThreadMessage {
   sourceSha?: string
   options?: ThreadOption[]
   answers?: number
+  files?: string[]
   at: Date
 }
 
@@ -545,6 +548,8 @@ export interface ThreadStore {
   writerOf(artifact: string): Promise<number | null>
   /** the chat that holds the plan (`<project>/<plan>`) now */
   holderOf(plan: string): Promise<number | null>
+  /** the sha256 of every picture a message of any chat names */
+  namedFiles(): Promise<string[]>
   /** the message with this id and those whose id continues it after a colon, oldest first */
   family(id: string): Promise<ThreadMessage[]>
   /** replaces what a message that has not been taken says, and by which way it now came */

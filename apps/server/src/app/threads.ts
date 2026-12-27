@@ -59,6 +59,7 @@ import {
 } from '../domains/threads/thread.ts'
 import { storeAnswer } from './thread-answer.ts'
 import type { Pressed } from './thread-sessions.ts'
+import { keepPicture, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
 import { finish, keptBy } from './thread-ending.ts'
 import { joinChats, passMessage, splitChat, undoJoin } from './thread-moves.ts'
 import {
@@ -78,7 +79,7 @@ import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '..
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
-import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { productsOf } from '../read/products.ts'
 import type { ProjectGroups } from '../read/project-groups.ts'
 import {
@@ -122,6 +123,8 @@ export interface ThreadsDeps {
   log: (message: string) => void
   /** where the plans chats hold stand (`read/plan-news.ts`): what ending a chat reads; absent, a plan keeps its chat open */
   planLooks?: ((refs: readonly string[]) => Promise<PlanLook[]>) | undefined
+  /** the pictures of messages; absent, none is taken */
+  attachments?: ThreadFileStore | undefined
   /** a message to an agent was stored: the runner looks now and not at its next beat */
   kick?: () => void
   /** presses the stop key of a chat's agent (`app/thread-sessions.ts`); absent: no agent runs here */
@@ -545,12 +548,34 @@ async function statePage(
 
 /** The chats: what is stored and read, and which of them are on. */
 export function threads(deps: ThreadsDeps) {
-  const { uow, clock, listed, productsFile, projectGroups, locate, log, kick, press, state, planLooks, hasCheckout } =
-    deps
+  const {
+    uow,
+    clock,
+    listed,
+    productsFile,
+    projectGroups,
+    locate,
+    log,
+    kick,
+    press,
+    state,
+    planLooks,
+    hasCheckout,
+    attachments,
+  } = deps
   const all = listed.includes(ALL)
   const except = new Set(listed.flatMap((entry) => (entry.startsWith('-') ? [entry.slice(1)] : [])))
   /** the listed slugs, without `all` and its exceptions */
   const named = listed.filter((entry) => entry !== ALL && !entry.startsWith('-'))
+
+  /** Why a message's pictures are not taken: one the server does not hold. Looked up before the transaction. */
+  const filesRefusal = async (shas: readonly string[]): Promise<ThreadError | null> => {
+    for (const sha of shas) {
+      if (!attachments || !(await pictureName(attachments, sha)))
+        return { kind: 'text', detail: `no picture ${sha}: upload it first (POST /v1/threads/files)` }
+    }
+    return null
+  }
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
@@ -1058,8 +1083,11 @@ export function threads(deps: ThreadsDeps) {
       product: string | null
       products: readonly string[]
       author: ThreadAuthor
+      files?: string[]
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
+      const missing = await filesRefusal(input.files ?? [])
+      if (missing) return err(missing)
       const made = await run<ThreadPage>(async (store, offOf, stores) => {
         const refusal = (input.author === 'probe' ? null : idRefusal(input.id)) ?? textRefusal(input.text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
@@ -1082,6 +1110,7 @@ export function threads(deps: ThreadsDeps) {
           kind: 'message',
           to: null,
           text: input.text,
+          ...(input.files ? { files: input.files } : {}),
           at,
         })
         // read after the message: the title is its start
@@ -1343,8 +1372,10 @@ export function threads(deps: ThreadsDeps) {
     /** stores a message; the same id again answers the stored one */
     send: async (
       number: number,
-      input: { id: string; text: string; plan?: string; answers?: number; author: ThreadAuthor },
+      input: { id: string; text: string; plan?: string; answers?: number; files?: string[]; author: ThreadAuthor },
     ) => {
+      const missing = await filesRefusal(input.files ?? [])
+      if (missing) return err(missing)
       const sent = await inThread<ThreadMessage>(number, async (store) => {
         const probe = input.author === 'probe'
         if (probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
@@ -1365,6 +1396,7 @@ export function threads(deps: ThreadsDeps) {
           to: null,
           text: input.text,
           ...(input.answers === undefined ? {} : { answers: input.answers }),
+          ...(input.files ? { files: input.files } : {}),
           at: clock.now(),
         })
         // a message opens an ended chat again; the same one sent again does not
@@ -1394,7 +1426,7 @@ export function threads(deps: ThreadsDeps) {
       if (listed.length === 0) return err({ kind: 'no_thread' as const, thread: number })
       const facts = await stateOfChat(number)
       const files = state ? await state.files(number) : null
-      return run<{
+      const taken = await run<{
         messages: (ThreadMessage & { again: boolean })[]
         left: number[]
         wrong: number[]
@@ -1426,8 +1458,28 @@ export function threads(deps: ThreadsDeps) {
           : null
         return ok({ messages, left: open.slice(handed.length).map((m) => m.n), wrong, state: page })
       })
+      if (!taken.ok) return taken
+      // the files are looked up outside the transaction
+      const messages = await Promise.all(
+        taken.value.messages.map(async (m) => ({
+          ...m,
+          paths: attachments ? await picturePaths(attachments, m.files) : [],
+        })),
+      )
+      return ok({ ...taken.value, messages })
     },
 
+    /** keeps a picture for a message to come; answers its sha256 */
+    keepFile: (data: string) =>
+      attachments ? keepPicture(attachments, data) : Promise.resolve(err(portError('gone', 'no picture store'))),
+
+    /** the bytes of a kept picture and its type by name; null: none */
+    file: async (sha: string): Promise<{ name: string; bytes: Uint8Array } | null> => {
+      const name = attachments ? await pictureName(attachments, sha) : null
+      if (!name || !attachments) return null
+      const read = await attachments.files.get(name)
+      return read.ok ? { name, bytes: read.value } : null
+    },
     /** the chat's page of notes as it stands; read by its agent, the next write starts from it */
     notes: (number: number, { agent }: { agent: boolean }) =>
       inThread<ThreadNotes>(number, async (store, thread) => {

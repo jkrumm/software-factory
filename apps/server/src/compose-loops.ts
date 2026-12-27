@@ -4,6 +4,8 @@ import type { agwPort } from './adapters/agw/port.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
 import { filePictures } from './adapters/blobs/pictures.ts'
 import { sweepShipPictures } from './app/quality-read.ts'
+import { sweepThreadFiles } from './app/thread-files.ts'
+import { threadFileStore } from './adapters/blobs/thread-files.ts'
 import { gitDeploys } from './adapters/git/deploys.ts'
 import type { rootedRepos } from './adapters/git/repos.ts'
 import { createFixCommitReader } from './adapters/hygiene/fix-commits.ts'
@@ -540,7 +542,12 @@ export function composeLoops(ctx: LoopContext) {
         }),
         memory: freshHostMemory(),
         pictures: {
-          sweep: (now) => sweepShipPictures({ uow, pictures: filePictures(join(ctx.dataDir, 'ships')) }, now),
+          sweep: async (now) => {
+            const ships = await sweepShipPictures({ uow, pictures: filePictures(join(ctx.dataDir, 'ships')) }, now)
+            if (!ships.ok) return ships
+            const chats = await sweepThreadFiles({ uow, files: threadFileStore(ctx.dataDir).files }, now)
+            return chats.ok ? ok(ships.value + chats.value) : chats
+          },
           sweptAt: { current: null },
         },
         // What each attempt's worktree takes on disk, measured by this loop; the times it was last measured live here between passes.

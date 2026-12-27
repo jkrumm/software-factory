@@ -57,6 +57,7 @@ const Row = z.object({
   text: z.string(),
   options: z.array(ThreadOption).nullable(),
   answers_n: z.coerce.number().int().nullable(),
+  files: z.array(z.string()).nullable(),
   source_sha: z.string().nullable(),
   held_why: z.string().nullable(),
   stored_at: z.date(),
@@ -80,6 +81,7 @@ function messageOf(raw: unknown): ThreadMessage {
     text: row.text,
     options: row.options,
     answers: row.answers_n,
+    files: row.files ?? [],
     sourceSha: row.source_sha,
     heldWhy: row.held_why,
     storedAt: row.stored_at,
@@ -90,6 +92,8 @@ function messageOf(raw: unknown): ThreadMessage {
     goneOnAt: row.gone_on_at,
   }
 }
+
+const Named = z.object({ sha: z.string() })
 
 const ActRow = z.object({
   act: z.string(),
@@ -459,9 +463,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const made = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, stored_at, answered_at, from_thread, from_n)
-          VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${of.options}::jsonb, ${at},
-            ${answeredAt}, ${of.thread}, ${of.n})
+            (id, thread, plan, author, kind, to_n, text, options, files, stored_at, answered_at, from_thread, from_n)
+          VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${of.options}::jsonb,
+            ${of.files.length ? of.files : null}::jsonb, ${at}, ${answeredAt}, ${of.thread}, ${of.n})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -702,13 +706,19 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return first(await tx`SELECT * FROM factory.thread_messages WHERE n = ${n}`)
     },
 
+    async namedFiles() {
+      const rows = await tx`
+        SELECT DISTINCT jsonb_array_elements_text(files) AS sha FROM factory.thread_messages WHERE files IS NOT NULL`
+      return rows.map((row: unknown) => Named.parse(row).sha)
+    },
+
     async add(m) {
       const added = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, answers_n, source_sha, stored_at)
+            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, source_sha, stored_at)
           VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
-            ${m.answers ?? null}, ${m.sourceSha ?? null}, ${m.at})
+            ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb, ${m.sourceSha ?? null}, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )

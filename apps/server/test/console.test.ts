@@ -432,6 +432,18 @@ describe('the API forward', () => {
 })
 
 describe('the writes the listener takes', () => {
+  test('a picture of a message goes through up to 6 MB, every other write up to 64 KiB', async () => {
+    const init = (size: number) => ({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: 'x'.repeat(size),
+    })
+    expect((await call('/v1/threads/files', init(5 * 1024 * 1024))).status).toBe(200)
+    expect((await call('/v1/threads/files', init(6 * 1024 * 1024 + 1))).status).toBe(413)
+    expect((await call('/v1/threads/1/messages', init(100 * 1024))).status).toBe(413)
+    expect((await call('/v1/threads', init(100 * 1024))).status).toBe(413)
+  })
+
   /** The listener with its real forward; answers the authorization the API was handed, or the listener's own status. */
   const sent = async (method: string, path: string, headers: Record<string, string>) => {
     let seen: Request | undefined

@@ -12,6 +12,7 @@ import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { IssueCard, PlanCard } from '@/components/talk/plan-card'
 import { actKey, actLine, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
+import { PictureRow } from './picture-strip.tsx'
 import { TurnWorkView } from './turn-work.tsx'
 
 type ChatMessage = ThreadView['messages'][number]
@@ -131,7 +132,10 @@ function Turn({
         {message.options ? null : folded ? (
           <Folded message={message} />
         ) : (
-          <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
+          <div className="flex min-w-0 flex-col gap-2">
+            <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
+            <PictureRow files={message.files} />
+          </div>
         )}
       </Message>
       <div className={`flex flex-col gap-1 ${toAgent ? 'items-end text-right' : 'items-start'}`}>
@@ -211,7 +215,10 @@ function Item({
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="talk-pending">
       <Message from="user">
-        <Words text={item.pending.text} plain />
+        <div className="flex min-w-0 flex-col gap-2">
+          <Words text={item.pending.text} plain />
+          <PictureRow files={item.pending.files ?? []} />
+        </div>
       </Message>
       <div className="flex flex-col items-end gap-1">
         <p className="text-right text-xs text-muted-foreground">{refused.get(item.pending.id) ?? 'Sending'}</p>

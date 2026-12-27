@@ -13,6 +13,9 @@ import {
   threadTakeText,
   ThreadView,
 } from '@software-factory/contract'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defaultProject } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
 import type { TestCluster } from '@software-factory/tests/pg'
@@ -22,6 +25,8 @@ import { createApp } from '../src/api/app.ts'
 import { threadHooks } from '../src/app/thread-hooks.ts'
 import { threadSessions } from '../src/app/thread-sessions.ts'
 import { threadActs } from '../src/api/thread-acts.ts'
+import { threadFileStore } from '../src/adapters/blobs/thread-files.ts'
+import { sweepThreadFiles } from '../src/app/thread-files.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
@@ -55,11 +60,14 @@ let chats: Threads
 let logged: string[]
 let now = T0
 
+let dataDir: string
 beforeAll(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'factory-thread-files-'))
   db = await startMigratedCluster()
 })
 afterAll(async () => {
   await db.stop()
+  await rm(dataDir, { recursive: true, force: true })
 })
 
 async function project(name: string, work = false) {
@@ -97,6 +105,7 @@ const chatsOf = (listed: string[]) =>
   threads({
     uow: composeUow(db.sql),
     clock: { now: () => now },
+    attachments: threadFileStore(dataDir),
     listed,
     productsFile: async () => PRODUCTS,
     log: (line) => logged.push(line),
@@ -612,6 +621,79 @@ describe('FACTORY_THREADS=all', () => {
     expect([...news]).toEqual([
       { text: "9 chat agents are running at once. Nothing is stopped or limited. This host's load is 1.0." },
     ])
+  })
+})
+
+describe('the pictures of a message', () => {
+  const png = (fill: number, size = 64) => {
+    const bytes = new Uint8Array(size).fill(fill)
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    return bytes
+  }
+  const upload = (bytes: Uint8Array) => call('owner', '/files', { data: bytes.toBase64() })
+  const shaOf = async (bytes: Uint8Array) => {
+    const answer = await upload(bytes)
+    return ((await answer.json()) as { sha: string }).sha
+  }
+  let chat: number
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+  })
+
+  test('a picture is stored and served byte for byte, and the same again is the same file', async () => {
+    const bytes = png(7)
+    const sha = await shaOf(bytes)
+    expect(sha).toMatch(/^[0-9a-f]{64}$/)
+    expect(await shaOf(bytes)).toBe(sha)
+    const served = await call('owner', `/files/${sha}`)
+    expect(served.status).toBe(200)
+    expect(served.headers.get('content-type')).toBe('image/png')
+    expect(served.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(bytes)
+  })
+
+  test('a text file is refused whatever its name, and a big one with the number', async () => {
+    const text = await call('owner', '/files', { data: btoa('not a picture.png') })
+    expect([text.status, await error(text)]).toEqual([422, 'the file is no png, jpeg or webp by its first bytes'])
+    const big = await upload(png(1, 5 * 1024 * 1024))
+    expect(big.status).toBe(422)
+    expect(await error(big)).toBe('the picture is 5 MB: a message takes pictures of at most 4 MB')
+  })
+
+  test('a fifth picture is refused, and one the server does not hold', async () => {
+    const shas = await Promise.all([1, 2, 3, 4, 5].map((fill) => shaOf(png(fill))))
+    expect((await send(chat, { id: 'five', text: 'look', files: shas })).status).toBe(422)
+    const unknown = await send(chat, { id: 'no', text: 'look', files: ['a'.repeat(64)] })
+    expect([unknown.status, await error(unknown)]).toEqual([422, expect.stringContaining('upload it first')])
+    expect((await stored(chat, { id: 'four', text: 'look', files: shas.slice(1) })).files).toEqual(shas.slice(1))
+  })
+
+  test('a path instead of a sha is 404', async () => {
+    for (const path of ['/files/..%2F..%2Fetc%2Fpasswd', `/files/${'a'.repeat(64)}`, '/files/x.png'])
+      expect((await call('owner', path)).status).toBe(404)
+  })
+
+  test('take prints the absolute path of each picture under its message', async () => {
+    const sha = await shaOf(png(9))
+    await stored(chat, { id: 'shot', text: 'what is wrong here?', files: [sha] })
+    const taken = ThreadTakeView.parse(await (await call('owner', `/${chat}/take`, {})).json())
+    const path = join(dataDir, 'thread-files', `${sha}.png`)
+    expect(taken.messages.at(-1)?.paths).toEqual([path])
+    expect(threadTakeText(taken, 't')).toContain(
+      `what is wrong here?\n[t] picture, open it with the Read tool: ${path}\n--- [t] end`,
+    )
+  })
+
+  test('a picture no message names is gone after a day; a named one stays', async () => {
+    await rm(join(dataDir, 'thread-files'), { recursive: true, force: true })
+    const named = await shaOf(png(3))
+    const loose = await shaOf(png(4))
+    await stored(chat, { id: 'keep', text: 'this one', files: [named] })
+    const sweep = (at: Date) => sweepThreadFiles({ uow: composeUow(db.sql), files: threadFileStore(dataDir).files }, at)
+    expect(await sweep(new Date(Date.now() + 3_600_000))).toEqual(ok(0))
+    expect(await sweep(new Date(Date.now() + 2 * 86_400_000))).toEqual(ok(1))
+    expect(await readdir(join(dataDir, 'thread-files'))).toEqual([`${named}.png`])
+    expect((await call('owner', `/files/${loose}`)).status).toBe(404)
   })
 })
 
