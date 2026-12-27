@@ -74,6 +74,10 @@ describe.each([false, true])('box: %p', (box) => {
       expect(script().split('\n')[0]).toContain("trap 'sync; docker rm -f ")
     })
 
+    test('the step runs unable to dump core: a dump would land in the worktree it runs in', () => {
+      expect(script()).toContain('\nulimit -c 0\n')
+    })
+
     test('a variable the make command assigns itself keeps its own value, not the exported one', () => {
       const make = (command: string[]) =>
         remoteScript({

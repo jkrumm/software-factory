@@ -6,6 +6,7 @@ import { openSinks } from '../redirect.ts'
 import { returnChanged } from '../returns.ts'
 import {
   copyBack,
+  NO_CORE_DUMP,
   cutStartMark,
   STEP_STARTED_MARK,
   startErrorOf,
@@ -114,6 +115,7 @@ function boxWrapper(): string {
     // Not by `/.dockerenv`: these words also run in a test of theirs, inside a step's container
     '[ "$FACTORY_JUNIT_DIR" != /factory/junit ] || find /tmp -mindepth 1 -maxdepth 1 ! -name box.sock -exec rm -rf {} + 2>/dev/null',
     'root=$(git rev-parse --show-toplevel) || exit 125',
+    NO_CORE_DUMP,
     // the index as a checkout leaves it: an earlier run may have added to it or taken from it
     'git -C "$root" read-tree --reset "$FACTORY_STEP_TREE" || exit 125',
     'git -C "$root" clean -q -fdx -e node_modules || exit 125',

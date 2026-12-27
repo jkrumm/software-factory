@@ -252,6 +252,9 @@ export function wroteFind(returns: readonly string[], stamp: string): string {
   return `find . \\( -name node_modules -o -name .git -o -name .cache -o -name .turbo${returned} \\) -prune -o -type f -newer ${stamp} ! -name '*.tsbuildinfo' ! -name .eslintcache -print 2>/dev/null | head -n 21`
 }
 
+/** A crashed child leaves no core file in the worktree, where the copy back would take it for a file the step wrote. */
+export const NO_CORE_DUMP = 'ulimit -c 0'
+
 /**
  * The shell the step's container runs: a sampler of the cgroup's anonymous memory (the RSS the mini measures, not the page
  * cache `memory.peak` counts), the step, and its CPU time at the end.
@@ -261,6 +264,7 @@ function stepWrapper(returns: readonly string[]): string {
     FLUSH_ON_EXIT,
     'root=$PWD',
     'cd "$FACTORY_STEP_CWD" || exit 125',
+    NO_CORE_DUMP,
     // a mark in the run directory: what the step writes after it is what a step host does not return (`wrote`)
     stampLine('/factory/stamp'),
     "( m=0; while :; do a=$(awk '/^anon /{print $2}' /sys/fs/cgroup/memory.stat 2>/dev/null)",
