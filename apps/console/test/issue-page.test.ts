@@ -22,6 +22,8 @@ import {
   milestoneLines,
   workedWords,
   TAB_KEYS,
+  defaultTab,
+  tabOrder,
   TAB_LABEL,
   tabCounts,
   tabOf,
@@ -107,17 +109,17 @@ const node = (id: string, title: string): ChainNode => ({
 // local-time dates so the clock words are the same in any zone
 const at = (day: number, h: number, m: number, s = 0) => new Date(2026, 10, day, h, m, s)
 
-test('the tabs read Overview, History, Evidence and Asks, and the old values still name them', () => {
-  expect(TAB_KEYS.map((key) => TAB_LABEL[key])).toEqual(['Overview', 'History', 'Evidence', 'Asks'])
+test('the tabs read Its way, Overview, History, Evidence and Asks, and the old values still name them', () => {
+  expect(TAB_KEYS.map((key) => TAB_LABEL[key])).toEqual(['Its way', 'Overview', 'History', 'Evidence', 'Asks'])
   expect(tabOf('activity')).toBe('activity')
   expect(tabOf('checkpoints')).toBe('checkpoints')
 })
 
-test('a tab value is one of the four, else the overview', () => {
+test('a tab value is one of the five, else none', () => {
   expect(TAB_KEYS.map(tabOf)).toEqual([...TAB_KEYS])
-  expect(tabOf('nope')).toBe('overview')
-  expect(tabOf(undefined)).toBe('overview')
-  expect(tabOf(3)).toBe('overview')
+  expect(tabOf('nope')).toBeUndefined()
+  expect(tabOf(undefined)).toBeUndefined()
+  expect(tabOf(3)).toBeUndefined()
   expect(Object.keys(TAB_LABEL)).toEqual([...TAB_KEYS])
 })
 
@@ -278,7 +280,13 @@ test('tab counts: activity lines, evidence with ships, checkpoints without notes
       notes: [{}, {}, {}] as ReadIssueDetail['notes'],
       atOwner: { decisions: [], review: null },
     }),
-  ).toEqual({ overview: null, activity: 1, evidence: 3, checkpoints: 3 })
+  ).toEqual({ way: null, overview: null, activity: 1, evidence: 3, checkpoints: 3 })
+})
+
+test('a closed change opens on its way and lists it first; an open one opens on the overview', () => {
+  expect([defaultTab(true), defaultTab(false)]).toEqual(['way', 'overview'])
+  expect(tabOrder(true)).toEqual(['way', 'overview', 'activity', 'evidence', 'checkpoints'])
+  expect(tabOrder(false)).toEqual(['overview', 'way', 'activity', 'evidence', 'checkpoints'])
 })
 
 test('a ship reads refused, regressed, passed, watching or shipped', () => {

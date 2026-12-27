@@ -1,4 +1,4 @@
-import { type TabKey, TAB_KEYS } from '@/lib/issue-page'
+import { type TabKey, tabOf } from '@/lib/issue-page'
 
 /**
  * The peek: an Issue, an artifact or one item that waits on the owner, opened in a right-side panel over whatever page the owner is on. It lives in the
@@ -6,7 +6,7 @@ import { type TabKey, TAB_KEYS } from '@/lib/issue-page'
  * artifact's revision), so a reload and the browser's back button restore it.
  */
 export type Peek =
-  | { kind: 'issue'; id: string; tab?: Exclude<TabKey, 'overview'> }
+  | { kind: 'issue'; id: string; tab?: TabKey }
   | { kind: 'artifact'; id: string; revision?: number }
   | { kind: 'need'; id: string }
   /** the open plan rows of a product, `id` the projects that hold its plan, comma-joined */
@@ -21,9 +21,6 @@ const positive = (value: unknown): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined
 }
 
-const tabOfPeek = (value: unknown): Exclude<TabKey, 'overview'> | undefined =>
-  TAB_KEYS.find((key): key is Exclude<TabKey, 'overview'> => key !== 'overview' && key === value)
-
 /** What a URL's search says is peeked at; null for none or for a value that names nothing we can show. */
 export function peekOf(search: Record<string, unknown>): Peek | null {
   const value = text(search.peek)
@@ -32,7 +29,7 @@ export function peekOf(search: Record<string, unknown>): Peek | null {
   const id = rest.join('/')
   if (!id) return null
   if (collection === 'issues' && /^\d+$/.test(id)) {
-    const tab = tabOfPeek(search.peekTab)
+    const tab = tabOf(search.peekTab)
     return { kind: 'issue', id, ...(tab ? { tab } : {}) }
   }
   if (collection === 'artifacts') {

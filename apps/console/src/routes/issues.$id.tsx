@@ -7,10 +7,13 @@ import { warm } from '@/queries/client'
 import { prefetchDetail } from '@/queries/detail'
 
 export const Route = createFileRoute('/issues/$id')({
-  /** `?tab=activity|evidence|checkpoints` (History, Evidence, Asks); the overview is the bare address. */
+  /**
+   * `?tab=way|overview|activity|evidence|checkpoints` (Its way, Overview, History, Evidence, Asks); the bare address is Its way
+   * for a closed change and the overview for an open one.
+   */
   validateSearch: (search: Record<string, unknown>): { tab?: TabKey } => {
     const tab = tabOf(search.tab)
-    return tab === 'overview' ? {} : { tab }
+    return tab ? { tab } : {}
   },
   /**
    * Starts the reads of the page without waiting for them (a hover or focus on any link to it runs this through the router's
@@ -32,7 +35,7 @@ function IssuePage() {
       <IssueView
         id={id}
         tab={tab}
-        onTab={(next) => void navigate({ search: next === 'overview' ? {} : { tab: next }, replace: true })}
+        onTab={(next) => void navigate({ search: next ? { tab: next } : {}, replace: true })}
       />
     </Page>
   )

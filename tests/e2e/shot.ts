@@ -18,6 +18,7 @@ import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
 import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
+import { WAY } from './way-fixture.ts'
 import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 
 const APP = join(import.meta.dir, '..', '..', 'apps', 'console')
@@ -55,6 +56,9 @@ try {
     fetch: async (request) => {
       const url = new URL(request.url)
       if (url.pathname === '/v1/shipped') return Response.json(shippedFixture(url.searchParams))
+      // the seeded world stores no minutes: an Issue's way is the three-ring case
+      const spans = /^\/v1\/issues\/(\d+)\/spans$/.exec(url.pathname)
+      if (spans) return Response.json(WAY.three(`issue_${spans[1]}`))
       const picture = /^\/v1\/issues\/(9\d{3})\/picture$/.exec(url.pathname)
       if (picture)
         return new Response(pictureFixture(Number(picture[1])), { headers: { 'content-type': 'image/svg+xml' } })

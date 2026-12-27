@@ -3,6 +3,7 @@ import {
   lostOf,
   lostSeconds,
   splitOf,
+  usualOf,
   type LostFacts,
   type LostRun,
   type LostSpan,
@@ -141,6 +142,17 @@ describe('lostOf', () => {
     ]
     const runs = [run('11:20:00', '11:28:00', true), run('11:31:00', '11:39:00', true, 'fixed')]
     expect(lostSeconds(lostOf(heard, facts({ runs })))).toEqual({ known_red: 180 })
+  })
+})
+
+describe('usualOf', () => {
+  test('the median of each change and of each kind where it occurred; none under three changes', () => {
+    expect(usualOf([{ agent: 600 }, { agent: 1200 }])).toEqual({ changes: 2, minutes: null, kinds: {} })
+    expect(usualOf([{ agent: 600, ci: 60 }, { agent: 1200 }, { agent: 900, ci: 180 }])).toEqual({
+      changes: 3,
+      minutes: 18,
+      kinds: { agent: 900, ci: 120 },
+    })
   })
 })
 

@@ -19,18 +19,26 @@ import { ageWords } from './age.ts'
 
 type Ship = ReadIssueDetail['shipping'][number]
 
-export const TAB_KEYS = ['overview', 'activity', 'evidence', 'checkpoints'] as const
+export const TAB_KEYS = ['way', 'overview', 'activity', 'evidence', 'checkpoints'] as const
 export type TabKey = (typeof TAB_KEYS)[number]
 
 export const TAB_LABEL: Record<TabKey, string> = {
+  way: 'Its way',
   overview: 'Overview',
   activity: 'History',
   evidence: 'Evidence',
   checkpoints: 'Asks',
 }
 
-/** The tab a URL value names; anything unknown or missing is the overview. */
-export const tabOf = (value: unknown): TabKey => TAB_KEYS.find((key) => key === value) ?? 'overview'
+/** The tab a URL value names; anything unknown or missing is none, and the page takes the one of its state. */
+export const tabOf = (value: unknown): TabKey | undefined => TAB_KEYS.find((key) => key === value)
+
+/** The bare address of a change: its way once it is closed, else the overview. */
+export const defaultTab = (closed: boolean): TabKey => (closed ? 'way' : 'overview')
+
+/** The tabs in the order the page offers them: its way first for a closed change, second for an open one. */
+export const tabOrder = (closed: boolean): readonly TabKey[] =>
+  closed ? TAB_KEYS : ['overview', 'way', ...TAB_KEYS.filter((key) => key !== 'way' && key !== 'overview')]
 
 /** What the lozenge shows: the outcome once the Issue closed with a known one, else the count it stands in. */
 export function lozengeStateOf(issue: Pick<ReadIssueDetail, 'state' | 'outcome' | 'stands'>): LozengeState {
@@ -250,6 +258,7 @@ export function tabCounts(
 ): Record<TabKey, number | null> {
   const tally = checkpointTally(issue)
   return {
+    way: null,
     overview: null,
     activity: milestoneLines(issue.timeline).length,
     evidence: issue.shipping.length + issue.evidence.length,

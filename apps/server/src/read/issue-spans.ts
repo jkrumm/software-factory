@@ -76,7 +76,10 @@ const WindowRow = z.object({
 })
 const BudgetRow = z.object({ at: date, reset_at: date })
 const SampleRow = z.object({ at: date })
-const RepairRow = z.object({ key: z.string(), issue_id: z.string(), state: z.string(), live: z.boolean() })
+const RepairRow = z.object({ key: z.string(), issue_id: z.string(), state: z.string(), live_at: nullDate })
+const WayRow = z.object({ seconds: z.partialRecord(z.enum(SPAN_KINDS), num) })
+/** How far back the closed changes of a product set its usual time. */
+const USUAL_DAYS = 7
 const ShipRow = z.object({ attempt: num, at: date, live_seen_at: nullDate, live_seen_by: text, live_commit: text })
 const WatchRow = z.object({ attempt: num, watch: num, started_at: date, answer: text, answered_at: nullDate })
 const ReviewRow = z.object({
@@ -96,7 +99,7 @@ const ReviewRow = z.object({
 
 type Attempt = z.infer<typeof AttemptRow>
 
-async function readRows(tx: SQL, issue: string) {
+async function readRows(tx: SQL, issue: string, now: Date) {
   const issues: unknown[] = await tx`
     SELECT repo, state, wait_reason AS wait FROM factory.issues WHERE id = ${issue}`
   if (issues.length === 0) return null
@@ -160,10 +163,15 @@ async function readRows(tx: SQL, issue: string) {
     repairs: parse(
       RepairRow,
       await tx`SELECT DISTINCT ON (f.key) f.key, f.issue_id, i.state,
-          EXISTS (SELECT 1 FROM factory.quality_ships s WHERE s.issue_id = f.issue_id AND s.result = 'accepted'
-            AND s.live_seen_at IS NOT NULL) AS live
+          (SELECT min(s.live_seen_at) FROM factory.quality_ships s WHERE s.issue_id = f.issue_id
+            AND s.result = 'accepted') AS live_at
         FROM factory.loop_findings f JOIN factory.issues i ON i.id = f.issue_id
         WHERE f.loop = 'throughput' AND f.class = 'lost_minutes' ORDER BY f.key, f.filed_at DESC`,
+    ),
+    way: parse(
+      WayRow,
+      await tx`SELECT seconds FROM factory.way_time WHERE project = ${IssueRow.parse(issues[0]).repo}
+        AND closed_at >= ${new Date(now.getTime() - USUAL_DAYS * 86_400_000)}`,
     ),
     slots: parse(
       SlotRow,
@@ -535,11 +543,13 @@ export interface IssueSpansOptions {
 }
 
 /** The newest repair filed against a lost cause, by its ledger key: open, or live since. */
-export type Repairs = ReadonlyMap<string, { issue: string; state: 'open' | 'live' }>
+export type Repairs = ReadonlyMap<string, NonNullable<IssueSpans['lost'][number]['repair']>>
 
 /** What the store says of one change: the answer without its lost minutes, and what they are worked out from. */
 export interface IssueTimes {
-  view: Omit<IssueSpans, 'lost' | 'lostMinutes' | 'lostSentence' | 'split'>
+  view: Omit<IssueSpans, 'lost' | 'lostMinutes' | 'lostSentence' | 'split' | 'usual'>
+  /** the splits of the product's changes closed in the last seven days */
+  usual: Partial<Record<SpanKind, number>>[]
   spans: LostSpan[]
   facts: LostFacts
   repairs: Repairs
@@ -548,11 +558,13 @@ export interface IssueTimes {
 function repairsOf(rows: Rows): Repairs {
   return new Map(
     rows.repairs.flatMap((row) =>
-      row.state !== 'closed' || row.live
+      row.state !== 'closed' || row.live_at
         ? [
             [
               row.key,
-              { issue: row.issue_id, state: row.state === 'closed' ? ('live' as const) : ('open' as const) },
+              row.state === 'closed'
+                ? { issue: row.issue_id, state: 'live' as const, since: row.live_at?.toISOString() ?? null }
+                : { issue: row.issue_id, state: 'open' as const, since: null },
             ] as const,
           ]
         : [],
@@ -569,7 +581,7 @@ export async function readIssueSpans(
   issue: string,
   { now, mergeLine, mergeTimeoutMs = MERGE_LINE_TIMEOUT_MS }: IssueSpansOptions,
 ): Promise<IssueTimes | null> {
-  const rows = await boundedRead(sql, TIMEOUT_MS, (tx) => readRows(tx, issue))
+  const rows = await boundedRead(sql, TIMEOUT_MS, (tx) => readRows(tx, issue, now))
   if (!rows) return null
   const open = rows.issue.state !== 'closed'
   const worktree = rows.attempts.at(-1)?.worktree
@@ -647,5 +659,5 @@ export async function readIssueSpans(
     station: stationOf(rows, spans, lineAnswered),
     unknown,
   }
-  return { view, spans, facts: lostFacts(rows, now), repairs: repairsOf(rows) }
+  return { view, spans, facts: lostFacts(rows, now), repairs: repairsOf(rows), usual: rows.way.map((w) => w.seconds) }
 }

@@ -6,6 +6,7 @@ import type { SeededChain } from './seed-chain.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { expectHint } from './hints.ts'
 import { fullLeft, routeLeft } from './left-fixture.ts'
+import { routeWay } from './way-fixture.ts'
 import { api } from './seed.ts'
 
 /**
@@ -20,9 +21,10 @@ const chained = (): SeededChain => JSON.parse(process.env.E2E_CHAIN ?? '{}') as 
 const numberOf = (ref: string) => ref.replace('issue_', '')
 const detailOf = (apiUrl: string, ref: string) => api<ReadIssueDetail>(apiUrl, `/v1/issues/${numberOf(ref)}`)
 
-const TABS = ['overview', 'activity', 'evidence', 'checkpoints'] as const
+const TABS = ['way', 'overview', 'activity', 'evidence', 'checkpoints'] as const
 type Tab = (typeof TABS)[number]
 const TAB_NAME: Record<Tab, string> = {
+  way: 'Its way',
   overview: 'Overview',
   activity: 'History',
   evidence: 'Evidence',
@@ -39,8 +41,9 @@ const SESSION_WORD: Record<string, string> = {
   dead: 'Gone',
 }
 
-const open = async (page: Page, ref: string, tab?: Tab) => {
-  await page.goto(`/issues/${numberOf(ref)}${tab && tab !== 'overview' ? `?tab=${tab}` : ''}`)
+/** The page on a tab; the overview when none is named (the bare address is Its way for a closed change). */
+const open = async (page: Page, ref: string, tab: Tab = 'overview') => {
+  await page.goto(`/issues/${numberOf(ref)}?tab=${tab}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 const tabOf = (page: Page, tab: Tab): Locator => page.getByRole('tab', { name: new RegExp(`^${TAB_NAME[tab]}`) })
@@ -207,21 +210,23 @@ test('the tabs are reachable by click and by link, keep the tab on reload and co
 }) => {
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
+  const home: Tab = issue.state === 'closed' ? 'way' : 'overview'
   const counts: Record<Tab, number | null> = {
+    way: null,
     overview: null,
     activity: issue.timeline.filter((line) => !AGENT_KINDS.has(line.kind)).length,
     evidence: issue.shipping.length + issue.evidence.length,
     checkpoints: issue.asks.length + issue.artifacts.length,
   }
-  await open(page, rich)
+  await page.goto(`/issues/${numberOf(rich)}`)
   await expect(page.getByRole('tablist', { name: 'Issue sections' })).toBeVisible()
-  await expect(tabOf(page, 'overview')).toHaveAttribute('aria-selected', 'true')
+  await expect(tabOf(page, home)).toHaveAttribute('aria-selected', 'true')
   for (const tab of TABS) {
     const n = counts[tab]
     if (n) await expect(tabOf(page, tab)).toHaveAccessibleName(new RegExp(`^${TAB_NAME[tab]}\\s*${n}`))
   }
 
-  for (const tab of TABS.slice(1)) {
+  for (const tab of TABS) {
     await tabOf(page, tab).click()
     await expect(page).toHaveURL(new RegExp(`\\?tab=${tab}$`))
     await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
@@ -232,21 +237,22 @@ test('the tabs are reachable by click and by link, keep the tab on reload and co
     await noIds(page, idsOf(issue))
   }
   await tabOf(page, 'overview').click()
-  await expect(page).not.toHaveURL(/tab=/)
+  await expect(page).toHaveURL(/tab=overview$/)
 
   for (const tab of TABS) {
     await page.goto(`/issues/${numberOf(rich)}?tab=${tab}`)
     await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
   }
   await page.goto(`/issues/${numberOf(rich)}?tab=x`)
-  await expect(tabOf(page, 'overview')).toHaveAttribute('aria-selected', 'true')
-  await expect(workFold(page)).toBeVisible()
+  await expect(tabOf(page, home)).toHaveAttribute('aria-selected', 'true')
 })
 
-test('the arrow keys move between the tabs', async ({ page }) => {
+test('the arrow keys move between the tabs', async ({ page, apiUrl }) => {
   const { rich } = seeded()
   await open(page, rich)
   await tabOf(page, 'overview').focus()
+  // an open change lists its way second, a closed one first
+  if ((await detailOf(apiUrl, rich)).state !== 'closed') await page.keyboard.press('ArrowRight')
   await page.keyboard.press('ArrowRight')
   await expect(tabOf(page, 'activity')).toBeFocused()
   await page.keyboard.press('Enter')
@@ -568,6 +574,75 @@ test('an Issue with no chain says it waits on nothing', async ({ page }) => {
   await open(page, rich)
   await expect(aside(page).getByText('This Issue waits on nothing and nothing waits on it.')).toBeVisible()
   await expect(section(aside(page), 'About')).toBeVisible()
+})
+
+const itsWay = (page: Page) => page.getByRole('tabpanel', { name: /^Its way/ })
+const cards = (page: Page) => itsWay(page).getByRole('list', { name: 'For nothing' })
+
+test.describe('its way', () => {
+  test('a clean ship shows its minutes against the usual, no ring and no card', async ({ page }) => {
+    const { done } = chained()
+    await routeWay(page, 'clean')
+    await open(page, done, 'way')
+    await expect(itsWay(page).getByRole('heading', { name: '44 minutes', exact: true })).toBeVisible()
+    await expect(itsWay(page).getByText('usually 38, the median of 7 days')).toBeVisible()
+    await expect(cards(page)).toHaveCount(0)
+    await expect(itsWay(page).getByText(/^Not known/)).toHaveCount(0)
+  })
+
+  test('three rings: the head, the largest cause and a card each, with the repair', async ({ page }) => {
+    const { rich } = seeded()
+    await routeWay(page, 'three')
+    await open(page, rich, 'way')
+    await expect(itsWay(page).getByRole('heading', { name: '100 minutes, 23 for nothing' })).toBeVisible()
+    await expect(itsWay(page).getByText(/11 min 36 s were lost/)).toBeVisible()
+    await expect(cards(page).getByRole('listitem')).toHaveCount(3)
+    await expect(cards(page).getByRole('link', { name: /^Repair is live since/ })).toBeVisible()
+    await expect(cards(page).getByRole('link', { name: 'Repair filed' })).toBeVisible()
+    await expect(itsWay(page).getByRole('status')).toHaveText('')
+  })
+
+  test('two attempts share one clock, a running one says so far, an unknown part stands in one line', async ({
+    page,
+  }) => {
+    const { rich } = seeded()
+    await routeWay(page, 'twoAttempts')
+    await open(page, rich, 'way')
+    await expect(itsWay(page).getByRole('heading', { name: '54 minutes' })).toBeVisible()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await routeWay(page, 'running')
+    await page.reload()
+    await expect(itsWay(page).getByRole('heading', { name: '14 minutes so far' })).toBeVisible()
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await routeWay(page, 'unknown')
+    await page.reload()
+    await expect(itsWay(page).getByText('Not known: when it went live.')).toBeVisible()
+  })
+
+  test('the panel beside a list has its head and track, and no card', async ({ page }) => {
+    const { rich } = seeded()
+    await routeWay(page, 'three')
+    await page.goto(`/work?peek=issues%2F${numberOf(rich)}`)
+    const peek = page.getByRole('dialog')
+    await expect(peek.getByRole('heading', { name: '100 minutes, 23 for nothing' })).toBeVisible()
+    await expect(peek.getByRole('list', { name: 'For nothing' })).toHaveCount(0)
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } })
+
+    test('the lanes are a list with their sums and nothing scrolls sideways', async ({ page }) => {
+      const { rich } = seeded()
+      await routeWay(page, 'three')
+      await open(page, rich, 'way')
+      await expect(itsWay(page).getByRole('list', { name: 'Minutes per lane' })).toBeVisible()
+      await expect(itsWay(page).getByRole('listitem').filter({ hasText: 'Checks at GitHub' })).toContainText(
+        'a run failed',
+      )
+      const widths = await scrolls(page)
+      expect(widths.scroll).toBeLessThanOrEqual(widths.client)
+    })
+  })
 })
 
 test('an unknown Issue says so', async ({ page }) => {

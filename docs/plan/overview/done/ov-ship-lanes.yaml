@@ -5,6 +5,8 @@ needs:
   - ov-ship-lost
   - ov-page-top
   - ov-bui-charts
+issue: 11976
+outcome: done
 facts:
   why: |-
     "to see how and where we run CI" and "how and where what happens". Between "started" and "shipped" the page of a change shows one hour of nothing.

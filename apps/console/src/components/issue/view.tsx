@@ -4,13 +4,15 @@ import { Checkpoints } from '@/components/issue/checkpoints'
 import { Evidence } from '@/components/issue/evidence'
 import { Header } from '@/components/issue/header'
 import { Overview } from '@/components/issue/overview'
+import { ItsWay } from '@/components/issue/way'
+import { issueNumber } from '@/lib/needs'
 import { IssueSkeleton } from '@/components/issue/skeleton'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
 import { EmptyState } from '@/components/page'
 import { Tabs, TabsList, TabsContent as TabsPanel, TabsTrigger as TabsTab } from 'basalt-ui/ui/tabs'
 import { ApiError } from '@/lib/api'
 import { useScreen } from '@/lib/screen'
-import { checkpointTally, TAB_KEYS, TAB_LABEL, type TabKey, tabCounts, tabOf } from '@/lib/issue-page'
+import { checkpointTally, defaultTab, TAB_LABEL, type TabKey, tabCounts, tabOf, tabOrder } from '@/lib/issue-page'
 import { useNow } from 'basalt-ui'
 import { useIssue } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
@@ -55,14 +57,17 @@ export function IssueView({
 
   const counts = tabCounts(data)
   const open = checkpointTally(data).open
+  const closed = data.state === 'closed'
+  // an address can carry any word: the router passes it through beside the validated search
+  const current = tabOf(tab) ?? defaultTab(closed)
   return (
     // the page's own column widths follow this container; a peek stays one column
     <div className="@container flex flex-col gap-8">
       <Header issue={data} now={now} />
       <div className={cn('grid items-start gap-8', !peek && '@wide:grid-cols-[minmax(0,1fr)_auto]')}>
-        <Tabs value={tabOf(tab)} onValueChange={(value) => onTab(tabOf(value))}>
+        <Tabs value={current} onValueChange={(value) => onTab(tabOf(value) ?? defaultTab(closed))}>
           <TabsList aria-label="Issue sections">
-            {TAB_KEYS.map((key) => (
+            {tabOrder(closed).map((key) => (
               <TabsTab key={key} value={key}>
                 {TAB_LABEL[key]}
                 {/* while something is open its dot is the count: two numbers side by side read as one */}
@@ -87,6 +92,9 @@ export function IssueView({
               </TabsTab>
             ))}
           </TabsList>
+          <TabsPanel value="way">
+            <ItsWay id={Number(issueNumber(data.ref))} />
+          </TabsPanel>
           <TabsPanel value="overview">
             <Overview issue={data} now={now} />
           </TabsPanel>

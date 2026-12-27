@@ -179,7 +179,7 @@ for (const viewport of VIEWPORTS) {
     test('every tab of an Issue page stays inside the viewport, with a long title', async ({ page }) => {
       const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
       await liveShaped(page)
-      for (const tab of ['overview', 'activity', 'evidence', 'checkpoints']) {
+      for (const tab of ['way', 'overview', 'activity', 'evidence', 'checkpoints']) {
         await page.goto(`/issues/${rich.replace('issue_', '')}?tab=${tab}`)
         await settle(page)
         expect(await overhang(page), tab).toEqual([])
