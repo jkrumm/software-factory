@@ -15,6 +15,11 @@
  *     the tree proof of NL83 merges a head whose own run never finishes),
  *   - master's last judged run of this workflow (this run excluded) is a success: on a red master the full gate runs,
  *     so the fix is proven on master and every red check gets its green.
+ * A member of a batch of lands (NL89) below its top has no run on its tree. It stands on the top's run instead when no
+ * judged run of its own head or tree exists, a green whole-matrix `pull_request` run of this repo has a head that
+ * carries a commit of exactly the pushed tree and not the pushed commit itself (a head built after the land has that
+ * too), and a later commit of master has exactly that head's tree. The top merges last, so the job asks for that commit
+ * again for a few minutes.
  * Any doubt, a lookup that failed included, runs the full gate. The script never fails the run: it prints the run it
  * stands on to `$GITHUB_OUTPUT` as `run=<id>` (empty: run the matrix) and the reason to the job summary.
  *
@@ -64,6 +69,12 @@ export interface ProvenPorts {
   runsOn(sha: string): Run[] | null
   /** the workflow's newest completed `pull_request` runs of this repo's own branches, newest first; null when they cannot be read */
   pullRuns(): TreeRun[] | null
+  /** the newest commits of a head's history, newest first; null when they cannot be read */
+  commitsOf(head: string): { sha: string; tree: string }[] | null
+  /** the ref's newest commits, newest first; null when they cannot be read */
+  history(): { sha: string; tree: string }[] | null
+  /** blocks the job while the top of a batch is on its way */
+  sleep(ms: number): void
   /** the jobs of a run with their conclusions (`skipped` where the run did not start one); null when they cannot be read */
   jobsOf(runId: number): JobRun[] | null
 }
@@ -89,7 +100,9 @@ function standing({ ports, run, head, pull }: { ports: ProvenPorts; run: Run; he
 const judged = (run: Run): boolean =>
   run.status === 'completed' && run.conclusion !== 'cancelled' && run.conclusion !== 'skipped'
 
-export type Verdict = { stands: true; run: Run; head: string; pull: number } | { stands: false; reason: string }
+export type Verdict =
+  | { stands: true; run: Run; head: string; pull: number; top?: string }
+  | { stands: false; reason: string }
 
 const full = (reason: string): Verdict => ({ stands: false, reason })
 
@@ -140,11 +153,62 @@ function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
   const recent = ports.pullRuns()
   if (recent === null) return full('the pull_request runs of the workflow cannot be read')
   const same = recent.find((run) => run.tree === commit.tree && judged(run))
-  if (same?.conclusion !== 'success')
-    return full(
-      `the head of #${pull.number} has no green pull_request run, and ${same ? 'the last run on its tree is not green' : 'no run has its tree'}`,
-    )
+  const none = `the head of #${pull.number} has no green pull_request run, and`
+  if (same === undefined) {
+    const member = batchMember({ ports, sha, tree: commit.tree, recent, pull: pull.number })
+    return member.stands ? member : full(`${none} no run has its tree; ${member.reason}`)
+  }
+  if (same.conclusion !== 'success') return full(`${none} the last run on its tree is not green`)
   return standing({ ports, run: same, head: same.headSha, pull: pull.number })
+}
+
+/** How many of the newest heads are read for the tree: two batches of four, and the runs that finished around them. */
+const HEADS_READ = 30
+/** The members of a batch merge about a minute apart, the top last. */
+const TOP_ASKS = 18
+const TOP_ASK_MS = 10_000
+
+/** Whether the pushed commit is a member of a batch whose top is green and on master: the run of the top, else why not. */
+function batchMember({
+  ports,
+  sha,
+  tree,
+  recent,
+  pull,
+}: {
+  ports: ProvenPorts
+  sha: string
+  tree: string
+  recent: TreeRun[]
+  pull: number
+}): Verdict {
+  const newest = new Map<string, TreeRun>()
+  for (const run of recent) if (judged(run) && !newest.has(run.headSha)) newest.set(run.headSha, run)
+  const green = [...newest.values()].filter((run) => run.conclusion === 'success').slice(0, HEADS_READ)
+
+  const tops: TreeRun[] = []
+  for (const run of green) {
+    const commits = ports.commitsOf(run.headSha)
+    if (commits === null) return full(`the commits of ${run.headSha} cannot be read`)
+    if (commits.some((commit) => commit.sha === sha) || !commits.some((commit) => commit.tree === tree)) continue
+    const verdict = standing({ ports, run, head: run.headSha, pull })
+    if (verdict.stands) tops.push(run)
+  }
+  if (tops.length === 0) return full('no green head of a whole run carries it')
+
+  for (let asked = 0; asked <= TOP_ASKS; asked++) {
+    if (asked > 0) ports.sleep(TOP_ASK_MS)
+    const history = ports.history()
+    if (history === null) return full("the branch's commits cannot be read")
+    const own = history.findIndex((commit) => commit.sha === sha)
+    if (own === -1) return full("the commit is not among the branch's newest commits")
+    const later = history.slice(0, own)
+    for (const run of tops) {
+      const top = later.find((commit) => commit.tree === run.tree)
+      if (top) return { stands: true, run, head: run.headSha, pull, top: top.sha }
+    }
+  }
+  return full('the top of its batch did not reach the branch in time')
 }
 
 export interface ScopePorts {
@@ -234,10 +298,10 @@ export function scopeReport(scope: Scope): { output: string; summary: string } {
 export function report(verdict: Verdict): { output: string; summary: string } {
   if (!verdict.stands) return { output: 'run=\n', summary: `Full gate: ${verdict.reason}.\n` }
   const url = verdict.run.url ?? `run ${verdict.run.id}`
-  return {
-    output: `run=${verdict.run.id}\n`,
-    summary: `Stands for #${verdict.pull} on the green run of \`${verdict.head}\`: the trees are identical. ${url}\n`,
-  }
+  const why = verdict.top
+    ? `a batch member: its tree is in the history of \`${verdict.head}\`, the batch's top, merged as \`${verdict.top}\`, on the top's green run`
+    : `on the green run of \`${verdict.head}\`: the trees are identical`
+  return { output: `run=${verdict.run.id}\n`, summary: `Stands for #${verdict.pull} ${why}. ${url}\n` }
 }
 
 /** Above any answer asked for here: Node's default ends at 1 MiB, and 100 full runs are more (ENOBUFS, status 0, half a JSON). */
@@ -289,6 +353,15 @@ const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === 'string')
 
 export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId: number }): ProvenPorts & ScopePorts {
+  const newestCommits = (from: string, count: number): { sha: string; tree: string }[] | null => {
+    const commits = gh([
+      'api',
+      `repos/${repo}/commits?sha=${from}&per_page=${count}`,
+      '--jq',
+      '[.[] | {sha, tree: .commit.tree.sha}]',
+    ])
+    return Array.isArray(commits) ? (commits as { sha: string; tree: string }[]) : null
+  }
   return {
     branchRuns: () => {
       const runs = asRuns(
@@ -370,6 +443,9 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
       ])
       return isStrings(paths) ? paths : null
     },
+    commitsOf: (head) => newestCommits(head, 30),
+    history: () => newestCommits(ref, 50),
+    sleep: (ms) => Bun.sleepSync(ms),
     jobsOf: (runId) => {
       const jobs = gh(['api', `repos/${repo}/actions/runs/${runId}/jobs`, '--jq', '[.jobs[] | {name, conclusion}]'])
       return Array.isArray(jobs) ? (jobs as JobRun[]) : null

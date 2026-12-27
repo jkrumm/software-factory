@@ -37,6 +37,9 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     contains: () => true,
     runsOn: () => [green(50, 'pull_request')],
     pullRuns: () => [],
+    commitsOf: () => [],
+    history: () => [],
+    sleep: () => {},
     jobsOf: () => [
       { name: 'static', conclusion: 'success' },
       { name: 'unit (2/2)', conclusion: 'success' },
@@ -147,6 +150,88 @@ describe('judge', () => {
       const verdict = judge({ ports: ports({ [name]: () => null }), sha: SHA })
       expect(verdict).toMatchObject({ stands: false })
     }
+  })
+})
+
+describe('judge on a batch member', () => {
+  const TOP_HEAD = 'e'.repeat(40)
+  const MERGED = 'd'.repeat(40)
+  const top = { ...green(60, 'pull_request'), headSha: TOP_HEAD, tree: 'TOP' }
+  const arrived = [
+    { sha: MERGED, tree: 'TOP' },
+    { sha: SHA, tree: 'T' },
+    { sha: PARENT, tree: 'P' },
+  ]
+  /** The top's head: the member's commit as it was stacked, under the top's own. */
+  const stacked = [
+    { sha: TOP_HEAD, tree: 'TOP' },
+    { sha: HEAD, tree: 'T' },
+  ]
+  /** A member of tree T: its own run was cancelled, the top's head carries T, and master has the top's tree. */
+  const member = (over: Partial<ProvenPorts> = {}) =>
+    ports({
+      runsOn: () => [{ ...green(50, 'pull_request'), conclusion: 'cancelled' }],
+      pullRuns: () => [top],
+      commitsOf: (head) => (head === TOP_HEAD ? stacked : []),
+      history: () => arrived,
+      ...over,
+    })
+
+  test('a member below a green, merged top stands on the run of the top', () => {
+    const verdict = judge({ ports: member(), sha: SHA })
+    expect(verdict).toEqual({ stands: true, run: top, head: TOP_HEAD, pull: 7, top: MERGED })
+    expect(report(verdict).summary).toContain('batch member')
+    expect(report(verdict).summary).toContain('https://ci/60')
+  })
+
+  test('a member waits for a top that is still on its way', () => {
+    let asked = 0
+    const history = () => (++asked < 3 ? arrived.slice(1) : arrived)
+    expect(judge({ ports: member({ history }), sha: SHA })).toMatchObject({ stands: true })
+  })
+
+  test('a top that never reaches master runs the full gate after 3 minutes', () => {
+    let waited = 0
+    const verdict = judge({
+      ports: member({ history: () => arrived.slice(1), sleep: (ms) => (waited += ms) }),
+      sha: SHA,
+    })
+    expect(verdict).toMatchObject({ stands: false, reason: expect.stringContaining('did not reach') })
+    expect(waited).toBe(180_000)
+  })
+
+  test("the top's tree at or before the commit is no later commit", () => {
+    const before = [{ sha: SHA, tree: 'T' }, ...arrived.filter((commit) => commit.sha !== SHA)]
+    expect(judge({ ports: member({ history: () => before }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('a red, cancelled or plan-only run on the head that carries the tree does not stand', () => {
+    for (const conclusion of ['failure', 'cancelled'])
+      expect(judge({ ports: member({ pullRuns: () => [{ ...top, conclusion }] }), sha: SHA })).toMatchObject({
+        stands: false,
+      })
+    const jobsOf = () => [{ name: 'unit (2/2)', conclusion: 'skipped' }]
+    expect(judge({ ports: member({ jobsOf }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('the same head with a newer red run does not stand on its older green one', () => {
+    const pullRuns = () => [{ ...top, id: 61, conclusion: 'failure' }, top]
+    expect(judge({ ports: member({ pullRuns }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('a head built after the land, which holds the commit itself, does not stand', () => {
+    const commitsOf = () => [...stacked, { sha: SHA, tree: 'T' }]
+    expect(judge({ ports: member({ commitsOf }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('a red master runs the full gate', () => {
+    const red = { ...green(91), conclusion: 'failure' }
+    expect(judge({ ports: member({ branchRuns: () => [red] }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  test('a failed lookup runs the full gate', () => {
+    for (const over of [{ commitsOf: () => null }, { history: () => null }, { jobsOf: () => null }])
+      expect(judge({ ports: member(over), sha: SHA })).toMatchObject({ stands: false })
   })
 })
 
