@@ -54,6 +54,9 @@ const TEXTS: Readonly<Record<number, readonly string[]>> = {
   22: [
     'Ask me with your tool AskUserQuestion whether you shall go on. If you do not have that tool or it is refused, say so in one line and ask nothing.',
   ],
+  23: [
+    'Take a screenshot of the page https://example.com as a png file in your chat folder ($FACTORY_THREAD_DIR), show it here with `factory thread show <file> --title "example.com as it looks now"`, then answer in one line whether that worked.',
+  ],
 }
 
 /** The words of one message of a case; null when the case has no such message. */
