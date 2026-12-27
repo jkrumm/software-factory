@@ -33,6 +33,8 @@ import { Route as YoursRouteImport } from './routes/yours'
 import { Route as ReadingReadingRouteImport } from './routes/_reading.reading'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
 import { Route as ArtifactsIndexRouteImport } from './routes/artifacts.index'
+import { Route as ChangesIndexRouteImport } from './routes/changes.index'
+import { Route as ChangesIdRouteImport } from './routes/changes.$id'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsIdRouteImport } from './routes/chats.$id'
 import { Route as CheckpointsIdRouteImport } from './routes/checkpoints.$id'
@@ -169,6 +171,16 @@ const ArtifactsIndexRoute = ArtifactsIndexRouteImport.update({
   path: '/artifacts/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChangesIndexRoute = ChangesIndexRouteImport.update({
+  id: '/changes/',
+  path: '/changes/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangesIdRoute = ChangesIdRouteImport.update({
+  id: '/changes/$id',
+  path: '/changes/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatsIndexRoute = ChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
@@ -274,11 +286,13 @@ export interface FileRoutesByFullPath {
   '/yours': typeof YoursRoute
   '/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
+  '/changes/$id': typeof ChangesIdRoute
   '/chats/$id': typeof ChatsIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/artifacts/': typeof ArtifactsIndexRoute
+  '/changes/': typeof ChangesIndexRoute
   '/chats/': typeof ChatsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
@@ -315,10 +329,12 @@ export interface FileRoutesByTo {
   '/yours': typeof YoursRoute
   '/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
+  '/changes/$id': typeof ChangesIdRoute
   '/chats/$id': typeof ChatsIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/artifacts': typeof ArtifactsIndexRoute
+  '/changes': typeof ChangesIndexRoute
   '/chats': typeof ChatsIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
@@ -357,11 +373,13 @@ export interface FileRoutesById {
   '/yours': typeof YoursRoute
   '/_reading/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
+  '/changes/$id': typeof ChangesIdRoute
   '/chats/$id': typeof ChatsIdRoute
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/artifacts/': typeof ArtifactsIndexRoute
+  '/changes/': typeof ChangesIndexRoute
   '/chats/': typeof ChatsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
@@ -400,11 +418,13 @@ export interface FileRouteTypes {
     | '/yours'
     | '/reading'
     | '/agents/$id'
+    | '/changes/$id'
     | '/chats/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/projects/$name'
     | '/artifacts/'
+    | '/changes/'
     | '/chats/'
     | '/projects/'
     | '/artifacts/$id'
@@ -441,10 +461,12 @@ export interface FileRouteTypes {
     | '/yours'
     | '/reading'
     | '/agents/$id'
+    | '/changes/$id'
     | '/chats/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/artifacts'
+    | '/changes'
     | '/chats'
     | '/projects'
     | '/artifacts/$id'
@@ -482,11 +504,13 @@ export interface FileRouteTypes {
     | '/yours'
     | '/_reading/reading'
     | '/agents/$id'
+    | '/changes/$id'
     | '/chats/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
     | '/projects/$name'
     | '/artifacts/'
+    | '/changes/'
     | '/chats/'
     | '/projects/'
     | '/_reading/artifacts/$id'
@@ -524,11 +548,13 @@ export interface RootRouteChildren {
   WorkRoute: typeof WorkRoute
   YoursRoute: typeof YoursRoute
   AgentsIdRoute: typeof AgentsIdRoute
+  ChangesIdRoute: typeof ChangesIdRoute
   ChatsIdRoute: typeof ChatsIdRoute
   CheckpointsIdRoute: typeof CheckpointsIdRoute
   IssuesIdRoute: typeof IssuesIdRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ArtifactsIndexRoute: typeof ArtifactsIndexRoute
+  ChangesIndexRoute: typeof ChangesIndexRoute
   ChatsIndexRoute: typeof ChatsIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
@@ -701,6 +727,20 @@ declare module '@tanstack/react-router' {
       path: '/artifacts'
       fullPath: '/artifacts/'
       preLoaderRoute: typeof ArtifactsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changes/': {
+      id: '/changes/'
+      path: '/changes'
+      fullPath: '/changes/'
+      preLoaderRoute: typeof ChangesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/changes/$id': {
+      id: '/changes/$id'
+      path: '/changes/$id'
+      fullPath: '/changes/$id'
+      preLoaderRoute: typeof ChangesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chats/': {
@@ -882,11 +922,13 @@ const rootRouteChildren: RootRouteChildren = {
   WorkRoute: WorkRoute,
   YoursRoute: YoursRoute,
   AgentsIdRoute: AgentsIdRoute,
+  ChangesIdRoute: ChangesIdRoute,
   ChatsIdRoute: ChatsIdRoute,
   CheckpointsIdRoute: CheckpointsIdRoute,
   IssuesIdRoute: IssuesIdRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ArtifactsIndexRoute: ArtifactsIndexRoute,
+  ChangesIndexRoute: ChangesIndexRoute,
   ChatsIndexRoute: ChatsIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }

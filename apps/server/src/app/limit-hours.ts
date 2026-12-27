@@ -33,8 +33,9 @@ export function limitHours({ uow, sql, clock, ciCapJobs }: LimitHoursDeps) {
       return ok(due.length)
     },
 
-    async list(hours: number = LIMIT_HOURS): Promise<{ hours: number; limits: LimitHourView[] }> {
-      return { hours, limits: await readLimitHours(sql, { now: clock.now(), hours }) }
+    async list(hours: number = LIMIT_HOURS): Promise<{ hours: number; readAt: string; limits: LimitHourView[] }> {
+      const now = clock.now()
+      return { hours, readAt: now.toISOString(), limits: await readLimitHours(sql, { now, hours }) }
     },
 
     async correct(

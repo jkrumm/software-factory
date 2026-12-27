@@ -101,6 +101,6 @@ export type ChangeReply = z.infer<typeof ChangeReply>
 export const ChangesQuery = z.object({ days: z.coerce.number().int().min(1).max(CHANGE_DAYS_MAX).optional() })
 
 export const ChangesView = z
-  .object({ days: z.number().int(), changes: z.array(ChangeView) })
+  .object({ days: z.number().int(), readAt: z.string(), changes: z.array(ChangeView) })
   .meta({ id: 'ChangesView' })
 export type ChangesView = z.infer<typeof ChangesView>

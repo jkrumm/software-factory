@@ -13,20 +13,28 @@ import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
 import { LookAtBlock } from '@/components/yours/look-at'
 import { Page, PageHeader } from '@/components/page'
+import { ChangePanel } from '@/components/overview/change'
 import { YoursBlock } from '@/components/yours/block'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
 import {
+  bandHoursOf,
+  useChangesReading,
   useFaultReadings,
+  useLimitsReading,
   useLoadReadings,
   useLookAtReading,
   useNowReadings,
   usePlansReading,
   useYoursReading,
 } from '@/queries/now'
+import type { NowWindow } from '@software-factory/contract'
 
 const [ROOM] = ROOMS
+
+/** The changes a window of the clock shows, with a day to spare. */
+const CHANGES_DAYS = { '24h': 2, '7d': 8, '30d': 32 } as const satisfies Record<NowWindow, number>
 
 /**
  * The first screen (`docs/design/overview.md`): what holds the factory back, three counts, the load of the machines and one
@@ -37,6 +45,8 @@ export function Overview() {
   const [window] = useControl(overviewFilters.field.window)
   const { now, belt, note } = useNowReadings(window)
   const loads = useLoadReadings()
+  const limits = useLimitsReading(bandHoursOf(window))
+  const changes = useChangesReading(CHANGES_DAYS[window])
   const yours = useYoursReading()
   const look = useLookAtReading()
   const plans = usePlansReading()
@@ -66,7 +76,12 @@ export function Overview() {
   const counts = <Counts now={now} window={window} />
   const stations = <Belt reading={belt} />
   const meters = <Loads machines={loads.machines} github={loads.github} />
-  const chart = <Clock reading={now.clock} products={now.products} plans={plans} />
+  const chart = (
+    <>
+      <Clock reading={now.clock} limits={limits} changes={changes} products={now.products} plans={plans} />
+      <ChangePanel />
+    </>
+  )
   const broken = <FaultCards reading={faults.cards} />
   const slots: SlotNodes = {
     look: <LookAtBlock reading={look} />,

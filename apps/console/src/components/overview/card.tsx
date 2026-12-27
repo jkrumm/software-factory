@@ -1,5 +1,7 @@
 import { MiniBars } from 'basalt-ui/charts'
+import { cn } from 'basalt-ui/core/cn'
 import { Status } from 'basalt-ui/ui/status'
+import { BandLine } from '@/components/overview/band'
 import { Part, ReadAt } from '@/components/overview/part'
 import type { Reading } from '@/lib/sealed'
 import { useCardReadings } from '@/queries/now'
@@ -24,9 +26,9 @@ function Count({ word, part, reading }: { word: string; part: string; reading: R
  * as one link to the Overview, so nothing in here takes focus. It counts nothing itself (`GET /v1/now`).
  */
 export function FactoryCard() {
-  const { now, faults, pool, signal } = useCardReadings()
+  const { now, band, faults, pool, signal } = useCardReadings()
   const { tone } = signal
-  const readAt = oldestOf([now.held, now.hours, now.shipped, now.atWork, now.queued, faults, pool])
+  const readAt = oldestOf([now.held, now.hours, band, now.shipped, now.atWork, now.queued, faults, pool])
   return (
     <section
       aria-label="The factory now"
@@ -75,8 +77,14 @@ export function FactoryCard() {
               tooltip={false}
               sentence="Shipped by the hour, the last 24 hours"
             />
-            {/* the limit of each hour: grey until the hours carry one */}
-            <div aria-hidden="true" data-slot="card-band" className="h-1 rounded-full bg-muted" />
+          </div>
+        )}
+      </Part>
+      {/* what held each hour, under its bar */}
+      <Part name="card-band" reading={band} height={4} stamp={false}>
+        {({ buckets, present }, { old }) => (
+          <div className={cn(old && 'grayscale')}>
+            <BandLine buckets={buckets} present={present} />
           </div>
         )}
       </Part>

@@ -39,6 +39,8 @@ export function refreshingRead(state: {
 
 const LABELS: Record<string, string> = {
   now: 'Overview',
+  limits: 'What held it back',
+  changes: 'Changes',
   host: 'GitHub reads',
   needs: 'Needs you',
   yours: 'Yours',

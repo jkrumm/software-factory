@@ -16,6 +16,7 @@ import {
   type NowWindow,
   type PulseModel,
 } from '@software-factory/contract'
+import { AROUND } from './changes.ts'
 import { format } from './format.ts'
 import { machineWords } from './machines.ts'
 import { endsSoon, matterLine } from './yours.ts'
@@ -75,8 +76,10 @@ export interface Clock {
   readAt: Date
   /** the dates ahead that the chart draws, those within half an hour under one rule */
   rules: ClockDate[]
-  /** the next two dates, however far: what a narrow screen says as text */
+  /** the next two dates he would plan around, however far: the line under the chart */
   next: ClockDate[]
+  /** the kind that holds the factory back this minute; null: not named */
+  limit: string | null
 }
 
 export interface ClockDate {
@@ -94,6 +97,12 @@ const WINDOW_MS = { '24h': 24 * HOUR_MS, '7d': 7 * 24 * HOUR_MS, '30d': 30 * 24 
 const SHARE_MS = HOUR_MS / 2
 
 const dateWords = ({ at, words }: NowDate, now: number): string => `${timeWords(at, now)} ${words}`
+
+/**
+ * A date he would plan around is named: his subscriptions' and offers', his default being taken, and a wait that is on
+ * him. Another wait's end (a dependency bump, an exemption) and GitHub's next hour keep their rule and no name.
+ */
+const planned = ({ kind, needsHim }: NowDate): boolean => kind !== 'github' && (kind !== 'dated' || needsHim)
 
 function dateRules(dates: readonly NowDate[], now: number, end: number): ClockDate[] {
   const rules: (ClockDate & { more: number })[] = []
@@ -150,7 +159,8 @@ export function clockOf(model: NowModel, now: number): Clock | null {
     readAt: new Date(readAt),
     rules: dateRules(model.dates, now, end),
     // as the chart groups them, however far ahead
-    next: dateRules(model.dates, now, Number.POSITIVE_INFINITY).slice(0, 2),
+    next: dateRules(model.dates.filter(planned), now, Number.POSITIVE_INFINITY).slice(0, 2),
+    limit: model.limit?.kind ?? null,
   }
 }
 
@@ -160,7 +170,25 @@ export function bucketName(point: Pick<ClockPoint, 'from' | 'to'>, bucket: NowMo
   return `${format.date(point.from, 'weekday')} ${hhmm(point.from)} to ${hhmm(point.to)}`
 }
 
-export const mean = (value: number): string => format.number(value, { maximumFractionDigits: 1 })
+/** The stretch of a clock from six hours before `at` to twelve after; null: the clock holds none of it. */
+export function aroundClock(clock: Clock, at: string): Clock | null {
+  const time = Date.parse(at)
+  const points = clock.points.filter(
+    (point) => point.to.getTime() > time - AROUND.before && point.from.getTime() < time + AROUND.after,
+  )
+  const [first] = points
+  const last = points.at(-1)
+  if (!first || !last) return null
+  // the stretch is over: no date ahead stands on it
+  const present = new Date(Math.min(+clock.present, +last.to))
+  return { ...clock, points, start: first.from, end: last.to, present, rules: [], next: [] }
+}
+
+/** The hour that starts at `hour`: "Sat 09:00 to 10:00". */
+export const hourName = (hour: string): string =>
+  bucketName({ from: new Date(hour), to: new Date(Date.parse(hour) + HOUR_MS) }, 'hour')
+
+export const mean = (value: number): string => format.number(value, { maximumFractionDigits: 0 })
 
 /** The bucket an address names, on this clock; null: it names none of this window. */
 export function pointAt(clock: Clock, at: string): ClockPoint | null {

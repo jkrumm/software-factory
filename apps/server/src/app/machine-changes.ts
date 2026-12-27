@@ -71,8 +71,9 @@ export function machineChanges({ uow, sql, clock }: MachineChangesDeps) {
       })
     },
 
-    async list(days: number = CHANGE_DAYS): Promise<{ days: number; changes: ChangeView[] }> {
-      return { days, changes: await readMachineChanges(sql, { now: clock.now(), days }) }
+    async list(days: number = CHANGE_DAYS): Promise<{ days: number; readAt: string; changes: ChangeView[] }> {
+      const now = clock.now()
+      return { days, readAt: now.toISOString(), changes: await readMachineChanges(sql, { now, days }) }
     },
   }
 }
