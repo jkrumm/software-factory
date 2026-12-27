@@ -122,6 +122,7 @@ const BY_ROOT: Record<string, RootRule> = {
   marks: anyChange,
   thread: threadAffected,
   threads: threadAffected,
+  'thread-notes': threadAffected,
   library: listsAffected,
   issue: issueAffected,
   decision: (change, key) => detailAffects(change, 'decision', String(key[1])),

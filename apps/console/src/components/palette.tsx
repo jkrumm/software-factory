@@ -5,6 +5,7 @@ import {
   FolderIcon,
   ArrowRightIcon,
   ChatCircleIcon,
+  ChatsIcon,
   FileTextIcon,
   FoldersIcon,
   HashIcon,
@@ -17,7 +18,7 @@ import { navTarget } from 'basalt-ui/router'
 import { CommandPalette, type PaletteGroup, type PaletteRow } from 'basalt-ui/shell'
 import { defaultRank } from 'basalt-ui/ui/combobox'
 import { type ComponentProps, useMemo, useState, useSyncExternalStore } from 'react'
-import type { IssueKind } from '@software-factory/contract'
+import type { IssueKind, ThreadFindView } from '@software-factory/contract'
 import { KIND_ICON } from '@/components/kit/kind-badge'
 import { consoleCommands } from '@/lib/commands'
 import { projectsOf } from '@/lib/flow'
@@ -49,6 +50,7 @@ import { format } from '@/lib/format'
 import { plainDays, plainSentence } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
 import { SEARCH_MIN, useDocumentSearch, useLibrary } from '@/queries/library'
+import { useThreadFind, useThreads } from '@/queries/threads'
 
 const KIND_WORD: Record<RecentType, string> = {
   issue: 'Issue',
@@ -109,6 +111,55 @@ const openedRow = (document: OpenedDocument): PaletteRow => ({
   to: pageOf.artifact(document.id),
 })
 
+/** A hit in a message opens the chat at it, one in the notes opens them. */
+const chatAt = (hit: ThreadFindView['results'][number]): NavTarget =>
+  navTarget(
+    linkOptions({
+      to: '/chats/$id',
+      params: { id: String(hit.thread) },
+      search: hit.where === 'notes' ? { tab: 'notes' as const } : hit.n === null ? {} : { at: String(hit.n) },
+    }),
+  )
+
+/** A chat row names its product by the word he gave it, the day of the hit and whether it ended. */
+function chatGroup(found: ChatsFound): PaletteGroup {
+  if (found.away)
+    return {
+      label: 'Chats',
+      rows: [
+        {
+          id: 'chats-away',
+          title: 'The chat search does not answer',
+          icon: ChatsIcon,
+          to: navTarget(linkOptions({ to: '/chats' })),
+        },
+      ],
+    }
+  return {
+    label: 'Chats',
+    rows: found.hits.map((hit) => ({
+      id: `chat-${hit.thread}`,
+      title: hit.title,
+      icon: ChatsIcon,
+      reference: [
+        found.names.get(hit.product ?? '') ?? hit.product,
+        format.date(new Date(hit.at), 'day'),
+        hit.ended ? 'ended' : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      ...(hit.passage === '' ? {} : { detail: hit.passage }),
+      to: chatAt(hit),
+    })),
+  }
+}
+
+interface ChatsFound {
+  hits: ThreadFindView['results']
+  away: boolean
+  names: ReadonlyMap<string, string>
+}
+
 /** What the text search answered for the typed words; `away` when it did not, `hits` then empty. */
 interface Searched {
   hits: readonly SearchHit[]
@@ -121,6 +172,7 @@ function textGroups(
   result: PaletteResult,
   artifacts: readonly ArtifactEntry[],
   searched: Searched,
+  chats: ChatsFound,
 ): PaletteGroup[] {
   const documents: PaletteRow[] = searched.away
     ? result.artifacts.map((artifact) => ({
@@ -147,6 +199,7 @@ function textGroups(
   // with nothing found there is no list to see all of; while the search is away it is the way on
   const more = documents.length > 0 || comments.length > 0 || searched.away
   return [
+    chatGroup(chats),
     {
       label: searched.away ? 'Titles only: the text search does not answer' : 'Documents',
       rows: more ? [...documents, all] : [],
@@ -169,7 +222,12 @@ function groupsOf(
   query: string,
   result: PaletteResult,
   pageRow: (entry: PaletteResult['context'][number]) => PaletteRow,
-  documents: { again: readonly OpenedDocument[]; artifacts: readonly ArtifactEntry[]; searched: Searched },
+  documents: {
+    again: readonly OpenedDocument[]
+    artifacts: readonly ArtifactEntry[]
+    searched: Searched
+    chats: ChatsFound
+  },
   commands: readonly PaletteRow[],
 ): PaletteGroup[] {
   const issue = (number: number, title: string, kind: string | null): PaletteRow => ({
@@ -195,7 +253,7 @@ function groupsOf(
   // on an empty query the actions on this page lead; on a typed one the things that match do, and the actions follow them
   const typed = query !== ''
   const searchable = query.length >= SEARCH_MIN
-  const text = searchable ? textGroups(query, result, documents.artifacts, documents.searched) : []
+  const text = searchable ? textGroups(query, result, documents.artifacts, documents.searched, documents.chats) : []
   // a bare number names an Issue and a project's whole name the project: the documents follow them
   const textFirst = numberOf(query) === null && !result.projectFirst
   const opened = new Set(documents.again.map((document) => document.id))
@@ -279,6 +337,16 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
       away: search.isError || search.failureCount > 0,
     }),
     [search.data, search.isError, search.failureCount],
+  )
+  const chatSearch = useThreadFind(open ? typed : '')
+  const products = useThreads().data?.on
+  const chats = useMemo(
+    (): ChatsFound => ({
+      hits: chatSearch.data?.results ?? [],
+      away: chatSearch.isError || chatSearch.failureCount > 0,
+      names: new Map((products ?? []).map((one) => [one.product, one.name])),
+    }),
+    [chatSearch.data, chatSearch.isError, chatSearch.failureCount, products],
   )
   const [recent, setRecent] = useState(readRecent)
   // Read again at every opening: the visits since the last one are in storage.
@@ -390,7 +458,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
           query,
           searchPalette(query, source, recent),
           pageRow,
-          { again, artifacts: source.artifacts, searched },
+          { again, artifacts: source.artifacts, searched, chats },
           leading,
         )
       }}

@@ -84,6 +84,8 @@ import {
   ThreadStopView,
   ThreadSplitView,
   ThreadView,
+  ThreadFindView,
+  ThreadNotesView,
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
@@ -411,6 +413,10 @@ export const fetchSpans = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/issues/${encodeURIComponent(id)}/spans`, IssueSpans, signal)
 export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/threads/${thread}`, ThreadView, signal)
 export const fetchThreads = (signal?: AbortSignal) => getJson('/v1/threads', ThreadsView, signal)
+export const fetchThreadFind = (q: string, signal?: AbortSignal) =>
+  getJson(`/v1/threads/search?${new URLSearchParams({ q })}`, ThreadFindView, signal)
+export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>
+  getJson(`/v1/threads/${thread}/notes`, ThreadNotesView, signal)
 export const fetchThreadPage = (thread: number, before?: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */

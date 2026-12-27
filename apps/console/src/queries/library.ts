@@ -32,14 +32,19 @@ export function usePastDocuments(product: string, enabled: boolean) {
 export const SEARCH_MIN = 3
 const PATIENCE_MS = 150
 
-/** Documents and comments by their text; the last answer stays while the next one runs. */
-export function useDocumentSearch(words: string, product = '') {
+/** The words once typing has rested, trimmed. */
+export function useRested(words: string): string {
   const [rested, setRested] = useState(words)
   useEffect(() => {
     const timer = setTimeout(() => setRested(words), PATIENCE_MS)
     return () => clearTimeout(timer)
   }, [words])
-  const q = rested.trim()
+  return rested.trim()
+}
+
+/** Documents and comments by their text; the last answer stays while the next one runs. */
+export function useDocumentSearch(words: string, product = '') {
+  const q = useRested(words)
   return useQuery({
     queryKey: ['artifact-search', q, product],
     queryFn: ({ signal }) => fetchArtifactSearch(q, product, signal),
