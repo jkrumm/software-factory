@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { AdmitAnswer, LoopRunReply, type TickAnswer } from '@software-factory/contract'
 import { readState, statePathOf, withState } from './fakes/hc-state.ts'
-import { type Caller, factory, mustRoute, type ServerProcess, type World } from './harness.ts'
+import { type Caller, factory, mustRoute, route, type ServerProcess, type World } from './harness.ts'
 import { patient } from './patience.ts'
 
 /**
@@ -52,6 +52,20 @@ export async function must(flow: Flow, args: string[], as: Caller = 'owner'): Pr
   return result
 }
 
+/**
+ * The owner's `POST` for a step that only arranges a scenario, without a CLI process: each one costs about 0.3 CPU-seconds
+ * to start, and on a CI runner a story of them ran into its test's time limit. A `version_conflict` is retried as in `must`.
+ */
+async function arrange(flow: Flow, path: string, body: object): Promise<unknown> {
+  let result = await route(flow.server, 'POST', path, 'owner', body)
+  for (let retry = 0; retry < 5 && result.code !== 0 && result.err.includes('version_conflict'); retry++) {
+    await Bun.sleep(100)
+    result = await route(flow.server, 'POST', path, 'owner', body)
+  }
+  if (result.code !== 0) throw new Error(`POST ${path} refused: ${result.err}`)
+  return result.json
+}
+
 export const issueOf = (json: unknown): string => {
   const issue = (json as { issue?: unknown } | null)?.issue
   if (typeof issue !== 'string') throw new Error(`no Issue in ${JSON.stringify(json)}`)
@@ -60,16 +74,12 @@ export const issueOf = (json: unknown): string => {
 
 let filings = 0
 
-/** The owner files an Issue (`issue new`); it begins `settling`. */
+/** The owner files an Issue (the route of `issue new`); it begins `settling`. */
 export async function fileIssue(
   flow: Flow,
   input: { repo: string; title: string; text?: string; key?: string; after?: string[]; checkpoint?: 'spec' | 'gate' },
 ): Promise<string> {
-  const args = ['issue', 'new', '--repo', input.repo, '--title', input.title, '--key', input.key ?? `flow-${++filings}`]
-  if (input.text) args.push('--text', input.text)
-  if (input.checkpoint) args.push('--checkpoint', input.checkpoint)
-  for (const after of input.after ?? []) args.push('--after', after)
-  return issueOf((await must(flow, args)).json)
+  return issueOf(await arrange(flow, '/issues', { ...input, key: input.key ?? `flow-${++filings}` }))
 }
 
 /** A door alert files an incident in the repo its monitor is routed to; returns the Issue. */
@@ -98,9 +108,9 @@ export async function fileIncident(flow: Flow, input: { repo: string; title: str
   return issueOf(await mustRoute(flow.server, 'POST', '/signals/alerts', 'machine', alert))
 }
 
-/** `plan settle`: the Issue is queued, waiting for the Issues in `after` to close. */
+/** The route of `plan settle`: the Issue is queued, waiting for the Issues in `after` to close. */
 export async function settle(flow: Flow, issue: string, after: string[] = []): Promise<void> {
-  await must(flow, ['plan', 'settle', '--body', JSON.stringify({ issue, after })])
+  await arrange(flow, '/planning/settle', { issue, after })
 }
 
 /**

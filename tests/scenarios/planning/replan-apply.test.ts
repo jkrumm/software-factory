@@ -248,5 +248,4 @@ test('the approved call changes the chain and cancels once, and the plan row the
   const pass = PlanningPassAnswer.parse((await must(lab, ['plan', 'pass', '--fetch', 'true'])).json)
   expect(pass.errors).toEqual([])
   expect(pass.filed).toMatchObject([{ project: 'app', row: 'reshaped' }])
-  // 19 to 30 s on a hosted runner (26 December 2026): one CLI call after the other
 }, 120_000)
