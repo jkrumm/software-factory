@@ -64,6 +64,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // the body's own id names the chat or the message: the same id again answers the stored one
   'thread.new',
   'thread.open',
+  'thread.tell',
+  'thread.unsay',
   'thread.probe',
   // an ended chat stays ended, and the takes are answered again
   'thread.probe-end',

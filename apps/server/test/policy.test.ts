@@ -532,6 +532,8 @@ describe('the Console listener caller', () => {
     'POST /v1/threads/:thread/undo',
     'POST /v1/threads/:thread/unpin',
     'POST /v1/threads/files',
+    'POST /v1/threads/say',
+    'POST /v1/threads/say/undo',
     'PUT /v1/queue/lend',
     'PUT /v1/queue/places/:project',
   ]

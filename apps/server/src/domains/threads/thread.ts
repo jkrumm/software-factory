@@ -14,6 +14,7 @@ import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
 import type { JoinMoved } from './moves.ts'
 import type { Rhythm } from './rhythm.ts'
+import type { Trace } from './traces.ts'
 
 /**
  * A chat of the owner about one undertaking (a thread, in code): what was said, message by message, kept for good. A
@@ -81,6 +82,8 @@ export interface ThreadMessage {
   /** when he stopped the agent on it, and when he opened it again; both null: never stopped */
   stoppedAt: Date | null
   goneOnAt: Date | null
+  /** what a line of the factory is about; null for every other message */
+  trace: Trace | null
 }
 
 /** Stopped by him and not opened again: it is pointed at by nothing and is no reason to start or end an agent. */
@@ -283,6 +286,7 @@ export const ENDED_BY_AGENT = 'Closed by its agent'
 export const ENDED_BY_HIM = 'Closed by you'
 export const ENDED_PROBE = 'Its probe is over'
 export const ENDED_QUIET = 'Nothing was open'
+export const ENDED_TAKEN_BACK = 'Taken back'
 
 /** How many Issues and plan rows an act brought in: an Issue filed is one, a landing its added rows. */
 export const filedBy = (act: Pick<ThreadAct, 'act' | 'detail'>): number => {
@@ -403,6 +407,7 @@ export interface NewThreadMessage {
   options?: ThreadOption[]
   answers?: number
   files?: string[]
+  trace?: Trace | null
   at: Date
 }
 
@@ -510,6 +515,8 @@ export interface ThreadStore {
     at: Date
     answeredAt: Date | null
   }): Promise<ThreadMessage | null>
+  /** removes a message nobody has taken yet; false: it was taken, or something of the chat points at it */
+  unsay(n: number): Promise<boolean>
   /** closes a message with no answer: it went on in another chat */
   settle(n: number, at: Date): Promise<void>
   travel(ns: readonly number[]): Promise<MessageTravel[]>

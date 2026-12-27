@@ -329,6 +329,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/threads/files', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/threads/:thread/messages', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/threads/say', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/threads/say/undo', byConsole(OWNER_AND_DELEGATE)),
   // Try again on the chat's page: the waiting messages get new starts
   rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER_AND_DELEGATE)),
   // Stop beside "Working for …": it ends a turn and starts nothing; Go on is the retry above

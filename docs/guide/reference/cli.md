@@ -440,8 +440,10 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread split <thread>` | a new chat that begins with message n and a copy of the notes |
 | `factory thread stop <thread>` | Stop: end the turn of the chat's agent; its open messages wait until he goes on |
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
+| `factory thread tell` | put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); the same --id again is one message |
 | `factory thread undo <thread>` | put a joined chat back, within the hour |
 | `factory thread unpin <thread>` | take a chat off the pinned ones |
+| `factory thread unsay` | take a told sentence back while the agent has not taken it |
 | `factory thread write-notes <thread>` | write a chat's page of notes: the whole page, at most 8000 characters |
 
 ## version

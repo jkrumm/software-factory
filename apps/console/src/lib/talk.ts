@@ -246,7 +246,10 @@ function withRead(held: ThreadView, page: ThreadView): Pick<ThreadView, 'message
 export function mergeThread(held: ThreadView, page: ThreadView, older = false): ThreadView {
   // more arrived than a page holds since the last read: what is held no longer joins up, so it is read again by scrolling
   if (!older && page.more && !page.messages.some((m) => held.messages.some((one) => one.n === m.n))) return page
-  const messages = new Map(held.messages.map((m) => [m.n, m]))
+  // the newest page is all there is from its first message on: one it no longer has was taken back
+  const from = page.messages[0]?.n ?? 0
+  const kept = older ? held.messages : held.messages.filter((m) => m.n < from)
+  const messages = new Map(kept.map((m) => [m.n, m]))
   for (const m of page.messages) messages.set(m.n, m)
   const own = new Map([...held.own, ...page.own].map((act) => [actKey(act), act]))
   const newest = older ? held : page

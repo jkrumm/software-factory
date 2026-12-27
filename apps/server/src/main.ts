@@ -64,8 +64,11 @@ import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
 import { limitHours } from './app/limit-hours.ts'
 import { insightVerbs } from './app/insights.ts'
+import { threadTraces } from './app/thread-traces.ts'
 import { threadWakes } from './app/thread-wakes.ts'
 import { threads } from './app/threads.ts'
+import { readFaults } from './read/faults.ts'
+import { readTraceEvents } from './read/thread-traces.ts'
 import { readPlanNews } from './read/plan-news.ts'
 import { threadFiles } from './adapters/shell/thread-files.ts'
 import { stoppingSql } from './read/bounded.ts'
@@ -148,7 +151,7 @@ import { hostRule, planningSettings } from './app/planning-settings.ts'
 import { queueMovedAt } from './read/queue.ts'
 import { readStepHostLines } from './read/host-lines.ts'
 import { type LineSources, readHealthLines } from './read/lines.ts'
-import { queueReasonMap } from './api/read-models.ts'
+import { faultSources, queueReasonMap } from './api/read-models.ts'
 import { loadEpoch } from './adapters/throughput-epoch.ts'
 import { loadSettings, type Settings } from './settings.ts'
 import { composeLoops } from './compose-loops.ts'
@@ -568,6 +571,7 @@ async function serve(booted: Booted): Promise<void> {
     })
   const conversations = threads({
     ...writes,
+    self: SELF_REPO,
     planLooks,
     listed: settings.threads,
     hasCheckout: (path) => existsSync(join(path, '.git')),
@@ -605,6 +609,23 @@ async function serve(booted: Booted): Promise<void> {
     uow,
     chats: conversations.every,
     news: planLooks,
+  })
+  const chatTraces = threadTraces({
+    clock: systemClock,
+    events: (since) => readTraceEvents(sql, since),
+    faults: async (now) =>
+      (
+        await readFaults(
+          faultSources({
+            sql,
+            loops: () => runner.view(),
+            productsFile: DEFAULT_PRODUCTS_FILE,
+            stepHostReadings: () => planning.stepHostReadings(),
+          }),
+          now,
+        )
+      ).faults,
+    leave: conversations.leave,
   })
   const leads = composeLeads({
     light,
@@ -780,7 +801,10 @@ async function serve(booted: Booted): Promise<void> {
     // the standing chat too: the projects may be synced only after the start
     threadWake: async () => {
       const made = await conversations.stand()
-      return made.ok ? chatWakes.tick() : made
+      if (!made.ok) return made
+      const woken = await chatWakes.tick()
+      const traced = await chatTraces.tick()
+      return woken.ok ? traced : woken
     },
     team: {
       members: settings.team,

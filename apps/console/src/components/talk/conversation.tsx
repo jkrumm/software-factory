@@ -11,6 +11,7 @@ import { OwnChat } from '@/components/talk/own-chat'
 import { format } from '@/lib/format'
 import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { IssueCard, PlanCard } from '@/components/talk/plan-card'
+import { TraceLine } from '@/components/talk/trace-line'
 import { actKey, actLine, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
@@ -118,6 +119,12 @@ function Turn({
   splits: Splits
 }) {
   const own = work.get(message.n)
+  if (message.kind === 'note')
+    return (
+      <div data-testid="talk-message" data-n={message.n} data-shot="talk-message-note">
+        <TraceLine message={message} />
+      </div>
+    )
   const toAgent = message.state !== null
   const folded = message.kind === 'comment' || message.kind === 'marks'
   return (

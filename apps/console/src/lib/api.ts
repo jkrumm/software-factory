@@ -83,6 +83,9 @@ import {
   ThreadRetryView,
   ThreadStopView,
   ThreadSplitView,
+  ThreadOwnerSaidView,
+  type ThreadOwnerSayBody,
+  ThreadUnsaidView,
   ThreadView,
   ThreadFindView,
   ThreadNotesView,
@@ -421,6 +424,11 @@ export const fetchThreadPage = (thread: number, before?: number, signal?: AbortS
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */
 const SEND_MS = 15_000
+/** His sentence from a page into the chat it belongs to; the same id is one message. */
+export const sayInChat = (body: z.input<typeof ThreadOwnerSayBody>) =>
+  sendJson('POST', '/v1/threads/say', body, ThreadOwnerSaidView, AbortSignal.timeout(SEND_MS))
+export const unsayInChat = (id: string) =>
+  sendJson('POST', '/v1/threads/say/undo', { id }, ThreadUnsaidView, AbortSignal.timeout(SEND_MS))
 const UPLOAD_MS = 60_000
 /** A picture of a message, as base64; a slow line needs longer than words do. */
 export const uploadThreadFile = (data: string) =>

@@ -10,6 +10,8 @@ after:
   - ov-next-cure
   - ov-next-places
   - ov-broken-show
+issue: 12074
+outcome: done
 facts:
   why: |-
     An act on a page that leaves no trace in a chat is forgotten the next day: he finds no word of who changed the order. And an offer that has expired must not keep its button.

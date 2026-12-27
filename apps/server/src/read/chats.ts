@@ -365,7 +365,7 @@ export async function readChatFacts(
           WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news') AND ${shown}) AS is_new,
         a.text AS answer, a.stored_at AS answer_at,
         (SELECT m.stored_at FROM factory.thread_messages m
-          WHERE m.thread = t.thread ORDER BY m.n DESC LIMIT 1) AS last_at,
+          WHERE m.thread = t.thread AND m.kind <> 'note' ORDER BY m.n DESC LIMIT 1) AS last_at,
         (SELECT m.stored_at FROM factory.thread_messages m
           WHERE m.thread = t.thread AND m.author = 'owner' ORDER BY m.n DESC LIMIT 1) AS his_at
       FROM factory.threads t

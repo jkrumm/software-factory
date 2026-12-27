@@ -29,6 +29,11 @@ import {
   ThreadNamedView,
   ThreadNewBody,
   type ThreadNoteAuthor,
+  ThreadOwnerSaidView,
+  ThreadOwnerSayBody,
+  type ThreadTraceView,
+  ThreadUnsaidView,
+  ThreadUnsayBody,
   ThreadNotesBody,
   ThreadNotesView,
   ThreadNumber,
@@ -50,6 +55,7 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
+import { offerNow } from '../app/thread-traces.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
@@ -57,11 +63,13 @@ import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates } from '../read/chats.ts'
+import { readFaults } from '../read/faults.ts'
 import { readProductsFile } from '../read/roadmap.ts'
+import { readOffers } from '../read/thread-traces.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
-import type { ReadModelDeps } from './read-models.ts'
+import { faultSources, type ReadModelDeps } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -146,6 +154,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
 const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent }: ThreadPage,
   cards: ReadonlyMap<string, ThreadPlanCard>,
+  traces: ReadonlyMap<number, ThreadTraceView>,
 ): Response => {
   const actView = (act: ThreadPage['own'][number]) => {
     // the standing chat shows no plan and no progress: what its agent did stays a line
@@ -158,6 +167,7 @@ const page = (
       ...chat(thread),
       messages: messages.map((m) => ({
         ...view(m),
+        trace: traces.get(m.n),
         acts: m.acts.map(actView),
         ...(m.travel?.from ? { from: m.travel.from } : {}),
         ...(m.travel?.passed ? { passed: m.travel.passed } : {}),
@@ -238,12 +248,36 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     },
     { keepMs: CARDS_FRESH_MS },
   )
+  /** What the lines of the factory on a page are about, read now: what became of an offer, the times of a fault. */
+  const traceViews = async (messages: ThreadPage['messages']): Promise<ReadonlyMap<number, ThreadTraceView>> => {
+    const traced = messages.flatMap((m) => (m.trace ? [{ n: m.n, ...m.trace }] : []))
+    if (!reads || traced.length === 0) return new Map()
+    const offers = await readOffers(reads.sql, [...new Set(traced.flatMap((one) => one.offer?.issue ?? []))])
+    const faults = traced.some((one) => one.fault) ? (await readFaults(faultSources(reads), now())).faults : []
+    return new Map(
+      traced.map((one) => {
+        const offered = one.offer && offers.get(one.offer.issue)
+        const fault = faults.find((each) => each.id === one.fault)
+        const offer = offered && {
+          issue: Number(offered.id.replace('issue_', '')),
+          became: offerNow({
+            shippedAt: offered.shipped_at,
+            closedAt: offered.closed_at,
+            same: offered.put_at?.toISOString() === one.offer?.at,
+            endedAt: offered.ended_at,
+            endedHow: offered.ended_how,
+          }),
+        }
+        return [one.n, { ...(offer ? { offer } : {}), ...(fault ? { fault } : {}) }] as const
+      }),
+    )
+  }
   /** A chat's page, its landed plans as they stand now; with no read models their lines stay lines. */
   const pageWithCards = async (done: ThreadPage): Promise<Response> => {
     const acts = [...done.own, ...done.messages.flatMap((m) => m.acts)]
     const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))].toSorted()
     const cards = reads && refs.length > 0 ? await planCards(JSON.stringify(refs)) : new Map<string, ThreadPlanCard>()
-    return page(done, cards)
+    return page(done, cards, await traceViews(done.messages))
   }
   return new Elysia({ prefix: '/v1' })
     .get(
@@ -411,6 +445,36 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         params: z.object({ sha: z.string() }),
         response: errorResponses(404, 503),
         detail: { operationId: 'thread.file', 'x-cli': { hidden: true } },
+      },
+    )
+    .post(
+      '/threads/say',
+      async ({ body, request }) => {
+        if (!threads) return unwired()
+        const done = await threads.said({ ...body, author: messageAuthor(request) })
+        return done.ok ? Response.json(ThreadOwnerSaidView.parse(done.value)) : refused(done.error)
+      },
+      {
+        body: ThreadOwnerSayBody,
+        response: { 200: ThreadOwnerSaidView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.tell',
+          summary:
+            'put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); the same --id again is one message',
+        },
+      },
+    )
+    .post(
+      '/threads/say/undo',
+      async ({ body, request }) => {
+        if (!threads) return unwired()
+        const done = await threads.unsay(body.id, messageAuthor(request))
+        return done.ok ? Response.json(ThreadUnsaidView.parse(done.value)) : refused(done.error)
+      },
+      {
+        body: ThreadUnsayBody,
+        response: { 200: ThreadUnsaidView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.unsay', summary: 'take a told sentence back while the agent has not taken it' },
       },
     )
     .post(

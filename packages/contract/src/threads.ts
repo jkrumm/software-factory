@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { Fault } from './faults.ts'
 import { isStorable } from './storable.ts'
 
 /** The most characters a message holds. A longer one is refused, never cut. */
@@ -28,7 +29,7 @@ export const THREAD_PAGE_MAX = 200
 export const THREAD_AUTHORS = ['owner', 'host', 'thread', 'factory', 'probe'] as const
 export type ThreadAuthor = (typeof THREAD_AUTHORS)[number]
 
-export const THREAD_KINDS = ['message', 'answer', 'question', 'news', 'marks', 'comment'] as const
+export const THREAD_KINDS = ['message', 'answer', 'question', 'news', 'marks', 'comment', 'note'] as const
 export type ThreadKind = (typeof THREAD_KINDS)[number]
 
 /** Where a message to the agent stands, derived from its times. */
@@ -85,6 +86,58 @@ export const ThreadSendBody = z
     files: ThreadFiles.optional(),
   })
   .meta({ id: 'ThreadSendBody' })
+
+/**
+ * Where a sentence of his goes when a page says it: the chat named, else the one that holds the plan (named, or the
+ * Issue's), else the product's chat he wrote in last, else a new one. `machine` is what concerns the whole factory.
+ */
+export const ThreadSayTarget = z
+  .strictObject({
+    thread: z.number().int().min(1).max(THREAD_NUMBER_MAX).optional(),
+    /** `<project>/<plan>` */
+    plan: Name.optional(),
+    /** an Issue as `issue_12` or `12` */
+    issue: Name.optional(),
+    /** a product's slug or one of its projects */
+    product: Name.optional(),
+    machine: z.boolean().optional(),
+  })
+  .refine((to) => Object.values(to).some((value) => value !== undefined && value !== false), 'names no chat')
+
+/** A sentence a page says for him. Strict, as a message is. */
+export const ThreadOwnerSayBody = z
+  .strictObject({
+    to: ThreadSayTarget,
+    text: z.string().min(1),
+    /** what it is about, the title of a chat this opens */
+    about: z.string().min(1).max(200).optional(),
+    /** made by the sender: the same id again is the same message */
+    id: Name,
+  })
+  .meta({ id: 'ThreadOwnerSayBody' })
+
+export const ThreadOwnerSaidView = z
+  .object({ thread: z.number().int(), title: z.string(), n: z.number().int(), id: z.string() })
+  .meta({ id: 'ThreadOwnerSaidView' })
+export type ThreadOwnerSaidView = z.infer<typeof ThreadOwnerSaidView>
+
+/** Takes a said sentence back, while the agent has not taken it. */
+export const ThreadUnsayBody = z.strictObject({ id: Name }).meta({ id: 'ThreadUnsayBody' })
+
+/** `undone` false: there was no such message, or the agent took it. */
+export const ThreadUnsaidView = z.object({ undone: z.boolean() }).meta({ id: 'ThreadUnsaidView' })
+export type ThreadUnsaidView = z.infer<typeof ThreadUnsaidView>
+
+/** What a line of the factory is about, read now. */
+export const ThreadTraceView = z
+  .object({
+    /** an Issue put next: `became` says what happened to it since, null: it can still be taken back */
+    offer: z.object({ issue: z.number().int(), became: z.string().nullable() }).optional(),
+    /** a fault that is still in the list of what is broken */
+    fault: Fault.optional(),
+  })
+  .meta({ id: 'ThreadTraceView' })
+export type ThreadTraceView = z.infer<typeof ThreadTraceView>
 
 /** A chat to begin, with its first message. Strict, as a message is. */
 export const ThreadNewBody = z
@@ -407,6 +460,8 @@ export const ThreadView = z
     messages: z.array(
       ThreadMessageView.extend({
         acts: z.array(ThreadActView),
+        /** of a line of the factory: what it is about */
+        trace: ThreadTraceView.optional(),
         /** the chat (and message) it was moved, passed or split from */
         from: z.object({ thread: z.number().int(), n: z.number().int().nullable() }).optional(),
         /** the chat it went on to: it is answered there */

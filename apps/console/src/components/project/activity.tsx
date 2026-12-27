@@ -1,4 +1,6 @@
 import { useFormat } from 'basalt-ui'
+import { SayInChat } from '@/components/talk/say-in-chat'
+import { useThreads } from '@/queries/threads'
 import { Link } from '@tanstack/react-router'
 import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
 import { Lozenge, Section } from '@/components/kit'
@@ -46,6 +48,8 @@ export function PlanTable({
     .join(', ')
   const ordered = planOrder(rows)
   const f = useFormat()
+  // only where the project's product has chats on: else there is no chat to say it in
+  const said = useThreads().data?.on.some((one) => one.repos.includes(project)) ?? false
   // a plan's dates are UTC days: the reader's zone must not move one
   const day = (at: Date) => f.date(at, 'day', { year: 'numeric', timeZone: 'UTC' })
   return (
@@ -94,6 +98,16 @@ export function PlanTable({
                 return (
                   <tr key={row.key}>
                     <td className={cn(TD, 'min-w-0 whitespace-normal')}>
+                      {said && row.state !== 'done' ? (
+                        <div className="float-right pl-2">
+                          <SayInChat
+                            to={{ ...(row.plan ? { plan: `${project}/${row.plan}` } : {}), product: project }}
+                            text={`Where does the step "${row.title ?? row.key}" stand? (plan row ${row.key})`}
+                            about={row.title ?? row.key}
+                            label="Ask"
+                          />
+                        </div>
+                      ) : null}
                       {row.issue ? (
                         <Link to="/issues/$id" params={{ id: String(numberOf(row.issue)) }} className={LINK}>
                           {row.title ?? row.key}
