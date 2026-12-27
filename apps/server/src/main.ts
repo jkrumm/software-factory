@@ -73,7 +73,7 @@ import { threads } from './app/threads.ts'
 import { readFaults } from './read/faults.ts'
 import { readTraceEvents } from './read/thread-traces.ts'
 import { readPlanNews } from './read/plan-news.ts'
-import { threadFiles } from './adapters/shell/thread-files.ts'
+import { readWithin, threadFiles } from './adapters/shell/thread-files.ts'
 import { stoppingSql } from './read/bounded.ts'
 import { readThreadState } from './read/thread-state.ts'
 import { marksVerbs } from './app/marks-verbs.ts'
@@ -591,6 +591,15 @@ async function serve(booted: Booted): Promise<void> {
     productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
     projectGroups: () => readProjectGroups(settings.projectGroupsFile),
     attachments: threadFileStore(factoryDataDir(env, { home: leadSettings.home })),
+    agentFiles: {
+      dir: (thread) => join(factoryDataDir(env, { home: leadSettings.home }), 'threads', String(thread)),
+      self: SELF_REPO,
+      checkout: async (repo) => {
+        const found = await repos.locate(repo)
+        return found.ok ? found.value : null
+      },
+      read: readWithin,
+    },
     locate: (repo) => repos.locate(repo),
     log: (message) => reportLine('error', message, 'threads.off'),
     // the loops are composed further down; no message is stored before the listeners start

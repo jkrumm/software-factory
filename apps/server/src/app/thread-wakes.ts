@@ -4,6 +4,7 @@ import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads
 import type { PlanHolding, StoredRhythm, Thread, ThreadStore } from '../domains/threads/thread.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { endingStep } from './thread-ending.ts'
+import { addCard } from './thread-cards.ts'
 import type { Key } from '../kernel/keys.ts'
 import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { ThreadUow } from './thread-hooks.ts'
@@ -88,6 +89,20 @@ export function threadWakes(deps: ThreadWakesDeps) {
     })
   }
 
+  /**
+   * A ship of the chat's own plan that has a picture makes its card, once. The chat's agent is told nothing: the card is
+   * for him, so it wakes nobody.
+   */
+  async function shipsOf(chat: Thread, holding: PlanHolding): Promise<Result<null>> {
+    return deps.uow.run(async ({ threads }) => {
+      const shipped = await threads.shippedWithPicture(holding.ref, holding.since)
+      if (shipped.length === 0 || !(await threads.spoken(chat.thread))) return ok(null)
+      await threads.lock(chat.thread)
+      for (const issue of shipped) await addCard(threads, chat.thread, issue, deps.clock.now())
+      return ok(null)
+    })
+  }
+
   async function wake(): Promise<Result<Woken, PortError>> {
     const chats = await deps.chats()
     if (!chats.ok)
@@ -120,6 +135,12 @@ export function threadWakes(deps: ThreadWakesDeps) {
       const stored = await planOf(chat, holding, look)
       if (!stored.ok) return stored
       if (stored.value) woken.push(chat.thread)
+    }
+    for (const holding of holdings) {
+      const chat = byNumber.get(holding.thread)
+      if (chat?.endedAt !== null) continue
+      const stored = await shipsOf(chat, holding)
+      if (!stored.ok) return stored
     }
     for (const chat of byNumber.values()) {
       if (chat.endedAt !== null) continue

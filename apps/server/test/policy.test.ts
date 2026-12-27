@@ -109,6 +109,7 @@ const THREAD_WRITES = [
   'POST /slots/answered',
   'POST /v1/threads/:thread/take',
   'POST /v1/threads/:thread/say',
+  'POST /v1/threads/:thread/show',
   'POST /v1/threads/:thread/end',
   'POST /v1/threads/:thread/split',
   'POST /v1/threads/:thread/join',

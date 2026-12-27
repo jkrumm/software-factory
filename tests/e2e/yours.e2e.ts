@@ -770,7 +770,9 @@ async function closedByCheck(): Promise<{ id: string; words: string }> {
 async function defaultedGate(): Promise<{ words: string; issue: string }> {
   const words = `Ship it behind a flag ${Date.now()}?`
   const issue = await inDb(async (sql) => {
-    const [row] = await sql`SELECT id FROM factory.issues WHERE state = 'queued' ORDER BY id DESC LIMIT 1`
+    // with a history: another file's bare row has none, and the server takes no answer on such an Issue
+    const [row] = await sql`SELECT id FROM factory.issues i WHERE state = 'queued'
+      AND EXISTS (SELECT 1 FROM factory.issue_events e WHERE e.issue_id = i.id) ORDER BY id DESC LIMIT 1`
     const { id } = row as { id: string }
     await sql`INSERT INTO factory.planning_gates
       (issue_id, kind, ref, source, created_at, default_answer, answers, outcome, passed_at, defaulted_at, answered_at, answered_by)

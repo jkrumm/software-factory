@@ -1,4 +1,5 @@
 import type { SQL } from 'bun'
+import { join } from 'node:path'
 
 /** The product of the seeded world whose chats are on (`FACTORY_THREADS` in global-setup.ts). */
 export const THREAD_PRODUCT = 'argo'
@@ -34,6 +35,10 @@ const DAY: readonly { text: string; answer?: string; kind?: 'question' | 'news' 
 ]
 
 export interface SeededChat {
+  /** a chat that shows a document, a shipped change with its picture and a picture */
+  shown: number
+  /** the Issue of the shipped change it shows */
+  shipped: number
   /** the chat of the seeded day */
   day: number
   /** a chat that has ended */
@@ -271,8 +276,47 @@ async function seedWords(sql: SQL, issue: string, now: Date): Promise<void> {
       'applied', 90, 'closed')`
 }
 
+/** A wide picture of the repo stands in for a shot of a page: a narrow phone must not grow with it. */
+const WIDE_PICTURE = join(import.meta.dir, '..', '..', 'docs', 'brand', 'social-1280x640.png')
+
+const SHIPPED_ISSUE = 7101
+
+/** A chat whose agent showed a document, a shipped change with its picture and a picture of its own. */
+export async function seedShown(
+  sql: SQL,
+  dataDir: string,
+  artifact: string,
+  now = new Date(),
+): Promise<{ shown: number; shipped: number }> {
+  const bytes = await Bun.file(WIDE_PICTURE).bytes()
+  const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+  for (const folder of ['thread-files', 'ships']) await Bun.write(join(dataDir, folder, `${sha}.png`), bytes)
+  const issue = await builtIssue(sql, SHIPPED_ISSUE, 'The sign-in page is shorter', now)
+  await sql`UPDATE factory.issues SET title = 'The sign-in page is shorter' WHERE id = ${issue}`
+  await sql`
+    INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('ev_shown', ${issue}, 'k_shown', 'shipped',
+      ${JSON.stringify({ tried: 'live', picture: `${sha}.png` })}::text::jsonb, 'lead', ${now}, 'applied', 3, 'closed')`
+  const shown = await makeChat(sql, 'The sign-in page', now)
+  await addMessage(sql, shown, {
+    id: 'shown-ask',
+    kind: 'message',
+    author: 'owner',
+    text: 'Show me the sign-in page as it is now, and what the plan says.',
+    at: now,
+    answeredAt: now,
+  })
+  const show = (id: string, text: string, card: string | null, files: string[] | null) => sql`
+    INSERT INTO factory.thread_messages (id, thread, author, kind, text, card, files, stored_at)
+    VALUES (${id}, ${shown}, 'thread', 'news', ${text}, ${card}, ${files}::jsonb, ${now})`
+  await show('shown-document', 'Showed a document', artifact, null)
+  await show('shown-change', 'Showed a shipped change', issue, null)
+  await show('shown-picture', 'The sign-in page at 1280 wide', null, [sha])
+  return { shown, shipped: SHIPPED_ISSUE }
+}
+
 /** Writes the day, oldest first, the last message an hour ago, and an ended chat beside it. */
-export async function seedThread(sql: SQL, now = new Date()): Promise<SeededChat> {
+export async function seedThread(sql: SQL, now = new Date()): Promise<Omit<SeededChat, 'shown' | 'shipped'>> {
   let at = now.getTime() - 20 * 60 * MINUTE_MS
   const day = await makeChat(sql, 'The export and the queue', new Date(at))
   for (const [i, line] of DAY.entries()) {

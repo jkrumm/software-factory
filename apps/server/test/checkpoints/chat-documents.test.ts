@@ -75,6 +75,7 @@ test('a chat has the documents it wrote, those of its plans and those a message 
   await file('revised', 100)
   await file('planned', 100, 'app', ['app/see'])
   await file('linked', 100)
+  await file('carded', 100)
   await file('theirs', 100, 'app', ['app/gone'])
   await file('retired', 100)
   await file('work', 100, 'secret-work')
@@ -95,11 +96,22 @@ test('a chat has the documents it wrote, those of its plans and those a message 
     text: `Read /artifacts/${id('linked')}, and then ${id('work')}.`,
     at: minutesAgo(1),
   })
+  await postgresThreadStore(sql).add({
+    id: 'thread:card:1',
+    thread: mine,
+    plan: null,
+    author: 'thread',
+    kind: 'news',
+    to: null,
+    text: 'Showed a document',
+    card: id('carded'),
+    at: minutesAgo(1),
+  })
   await postgresCheckpointStore(sql).retireArtifact(id('retired'), minutesAgo(1))
   // newer ones elsewhere come first in the list's order and hide none: the chat is in the query before the limit
   for (let n = 0; n < 60; n++) await file(`elsewhere${n}`, 1)
 
-  expect(await documents(mine)).toEqual([id('linked'), id('planned'), id('revised'), id('written')])
+  expect(await documents(mine)).toEqual([id('carded'), id('linked'), id('planned'), id('revised'), id('written')])
   expect(await documents(other)).toEqual([id('theirs')])
   const first = await postgresCheckpointStore(sql).artifacts({ chat: { thread: mine, open: OPEN }, limit: 4 })
   expect(first).toHaveLength(4)

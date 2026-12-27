@@ -434,6 +434,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread probe` | say one fixed text of a probe in a probe chat: what 'thread doctor' sends |
 | `factory thread probe-end <thread>` | end a probe chat and its agent; no other chat |
 | `factory thread probe-stop <thread>` | press Stop in a probe chat; no other chat |
+| `factory thread put <thread>` | put a picture, a document or a shipped Issue in a chat (what 'thread show &lt;thing>' sends) |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
 | `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |
 | `factory thread rhythm <thread>` | set a chat's clock: a look every interval until an end date; off takes it away |

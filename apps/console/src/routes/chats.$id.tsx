@@ -37,7 +37,7 @@ import {
   talkItems,
   type SideTab,
   type TalkTab,
-  type Under,
+  type LookFor,
   underOf,
   unseenCount,
   messageBody,
@@ -183,8 +183,10 @@ function Chat({ thread }: { thread: number }) {
       setRev(rev === undefined ? '' : String(rev))
     })
   const show = useRef(showDocument)
+  const listed = useRef<ReadonlySet<string>>(new Set())
   useEffect(() => {
     show.current = showDocument
+    listed.current = new Set(docs?.map((one) => one.id))
   })
   // a link to a document in this chat opens it beside the talk, before the peek or the router takes the click
   useEffect(() => {
@@ -194,7 +196,8 @@ function Chat({ thread }: { thread: number }) {
       if (!(anchor instanceof HTMLAnchorElement) || anchor.target || !anchor.closest('[data-documents-here]')) return
       const url = new URL(anchor.href)
       const target = url.origin === window.location.origin ? peekTarget(url.pathname, url.searchParams) : null
-      if (target?.kind !== 'artifact') return
+      // one the tab does not list (a card of a document of no open product) opens in the peek
+      if (target?.kind !== 'artifact' || !listed.current.has(target.id)) return
       event.preventDefault()
       show.current(target.id, target.revision)
     }
@@ -238,7 +241,7 @@ function Chat({ thread }: { thread: number }) {
     const found = lines.find((line) => marksOfResult(marks, thread, line.look).length > 0)
     return found ? { title: found.title, open: () => openOn(issueNumber(found)) } : null
   }
-  const look = (under: Under) => {
+  const look = (under: LookFor) => {
     if (under.kind === 'line') return null
     const found = lines.find((line) =>
       under.kind === 'issue' ? issueNumber(line) === under.number : line.planRef === under.plan,

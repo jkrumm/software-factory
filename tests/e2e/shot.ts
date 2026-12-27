@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SQL } from 'bun'
 import { seedResults } from './seed-results.ts'
-import { seedPlanShots, shotChips } from './seed-thread.ts'
+import { type SeededChat, seedPlanShots, shotChips } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
 import globalSetup from './global-setup.ts'
 import { matches, type ShotRequest, shotAnswers } from './shot-answers.ts'
@@ -25,9 +25,12 @@ try {
   const plans = await seedPlanShots(sql)
   const chats = { ...plans, results: (await seedResults(sql, process.env.E2E_DATA_DIR ?? '')).thread }
   await sql.end()
+  const all = { ...chats, shown: (JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat).shown }
   const routes = process.argv
     .slice(2)
-    .map((route) => route.replace(/\{(plan|none|many|results)\}/g, (_, key: keyof typeof chats) => String(chats[key])))
+    .map((route) =>
+      route.replace(/\{(plan|none|many|results|shown)\}/g, (_, key: keyof typeof all) => String(all[key])),
+    )
   const base = process.env.E2E_CONSOLE_URL
   if (!base) throw new Error('the seeded world names no E2E_CONSOLE_URL')
   await rm(join(APP, OUT), { recursive: true, force: true })

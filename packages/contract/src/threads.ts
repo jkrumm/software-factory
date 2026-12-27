@@ -378,6 +378,8 @@ export const ThreadMessageView = z
     about: z.array(ThreadAbout).default([]),
     /** the places of a picture the message points at */
     points: ThreadPoints.nullable().default(null),
+    /** what the message shows as a card: `artifact_…` or `issue_…` */
+    card: z.string().nullable().default(null),
     sourceSha: z.string().nullable(),
     heldWhy: z.string().nullable(),
     /** null for what the agent or the factory said */
@@ -391,6 +393,42 @@ export const ThreadMessageView = z
   })
   .meta({ id: 'ThreadMessageView' })
 export type ThreadMessageView = z.infer<typeof ThreadMessageView>
+
+/** A card of a message: a document or a shipped Issue, as it is now. */
+export const ThreadShownView = z
+  .object({
+    /** `artifact_…` or `issue_…` */
+    ref: z.string(),
+    /** null: it is no longer there to open */
+    title: z.string().nullable(),
+    /** of a document: its first line */
+    line: z.string().nullable(),
+    /** of a document: how long it takes to read; null: not known */
+    minutes: z.number().int().nullable(),
+    /** of a shipped Issue: whether it was tried live or only tested */
+    tried: z.enum(['live', 'tested']).nullable(),
+    /** of a shipped Issue: whether its picture is kept */
+    picture: z.boolean(),
+  })
+  .meta({ id: 'ThreadShownView' })
+export type ThreadShownView = z.infer<typeof ThreadShownView>
+
+/** What `thread show <thing>` puts in a chat: a card (`ref`) or a picture of the agent's (`file`, `title`). */
+export const ThreadPutBody = z
+  .strictObject({
+    /** `artifact_…` or `issue_…` */
+    ref: Name.optional(),
+    /** the absolute path of a png, jpeg or webp in the agent's checkout or its chat's folder */
+    file: z.string().min(1).max(4000).optional(),
+    /** of a picture: what it shows */
+    title: Name.optional(),
+  })
+  .meta({ id: 'ThreadPutBody' })
+
+/** `stored` is false when the chat showed it before. */
+export const ThreadPutView = z
+  .object({ thread: z.number().int(), n: z.number().int(), stored: z.boolean() })
+  .meta({ id: 'ThreadPutView' })
 
 /** One thing the agent of a chat did; its target's title and state are read now, null where it has none. */
 /** A landed plan as it is now, on the card under the turn that landed it. */
@@ -540,6 +578,8 @@ export const ThreadView = z
         acts: z.array(ThreadActView),
         /** of a line of the factory: what it is about */
         trace: ThreadTraceView.optional(),
+        /** of a message with a `card`: what it shows */
+        shown: ThreadShownView.optional(),
         /** the chat (and message) it was moved, passed or split from */
         from: z.object({ thread: z.number().int(), n: z.number().int().nullable() }).optional(),
         /** the chat it went on to: it is answered there */

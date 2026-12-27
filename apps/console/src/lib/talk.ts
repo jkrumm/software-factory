@@ -233,6 +233,9 @@ export type Under =
   | { kind: 'plan'; act: ThreadActView; plan: string; later: string[] }
   | { kind: 'issue'; act: ThreadActView; number: string }
 
+/** What a result is looked up by: a card's Issue or plan. */
+export type LookFor = { kind: 'line' } | { kind: 'issue'; number: string } | { kind: 'plan'; plan: string }
+
 /**
  * How each act is drawn, by its key. A plan's card stands where it first landed; a later landing is one line under that
  * card and nothing where it happened (`null`). A landing nothing reads stays a line.

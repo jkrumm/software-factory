@@ -66,6 +66,18 @@ down swipe scrolls, and a box is a drag that starts sideways. Esc takes the last
 a point is set, the marks rest. Under the picture each message with points on it is one row ("3 points sent 11:18"). In
 the talk the message names its result and shows the picture small with its numbers; a press opens it on the Result tab, each point with the part of the answer that names its number (the take asks the agent for one line a point).
 
+## What the agent shows
+
+- Question: what did it make for me to look at? Answer: the thing itself, named, one click away.
+- A document: its title, its reading minutes, its first line. A shipped Issue: its picture, title, "Tried live" or
+  "Tested, not tried live". A picture of the agent's: the picture, then what it shows; a click opens it large.
+- Each stands where its message stands (no bubble), with the time under it, as the drawing's `card` and `pic` kinds
+  (the chats Mail and Sites). Title and state are the record's now; one that is gone says so and opens nothing.
+- A shipped card whose change is among the chat's results opens on the Result tab. Every other card opens in the peek
+  beside the talk, as every link to a document or an Issue does; "Open full page" leads on. A document the chat lists opens
+  in its Documents tab, and a chat lists what it has shown.
+- A picture keeps a fixed shape, so a late load moves no line, and is never wider than the talk.
+
 ## States
 
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a

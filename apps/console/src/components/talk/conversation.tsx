@@ -25,11 +25,13 @@ import {
   isStuck,
   stateWords,
   type EndingRowOf,
+  type LookFor,
   type TalkItem,
   type Under,
 } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
+import { PictureCard, ShownCard } from './shown-card.tsx'
 import { Thin } from './thin-line.tsx'
 import { PointsThumb } from './point-layer.tsx'
 import { TurnWorkView } from './turn-work.tsx'
@@ -105,7 +107,7 @@ function Folded({ message }: { message: ChatMessage }) {
 interface Acted {
   thread: number
   /** opens the result of a card's plan or Issue; null: it has none */
-  look: (under: Under) => (() => void) | null
+  look: (under: LookFor) => (() => void) | null
   /** the result a batch of marks is on */
   marked: (marks: readonly MarkView[]) => { title: string; open: () => void } | null
   under: ReadonlyMap<string, Under | null>
@@ -114,6 +116,10 @@ interface Acted {
   /** the title of the result on an Issue */
   titleOf: (issue: number) => string
 }
+
+/** Opens a shown change on the Result tab; null where the chat's results do not hold it. */
+const lookOf = (acted: Acted, ref: string) =>
+  ref.startsWith('issue_') ? acted.look({ kind: 'issue', number: ref.slice('issue_'.length) }) : null
 
 /** The acts as lines, or those drawn as cards: a card stands under the answer of its turn. */
 function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: Acted; cards: boolean }) {
@@ -180,6 +186,13 @@ function Turn({
     )
   const toAgent = message.state !== null
   const folded = message.kind === 'comment' || message.kind === 'marks'
+  // what the agent showed stands as its card, not as words in a bubble
+  const picture = message.author === 'thread' && message.kind === 'news' ? message.files[0] : undefined
+  const card = message.shown ? (
+    <ShownCard shown={message.shown} onLook={lookOf(acted, message.shown.ref)} />
+  ) : picture ? (
+    <PictureCard sha={picture} title={message.text} />
+  ) : null
   return (
     <div
       className="flex min-w-0 flex-col gap-2"
@@ -187,39 +200,41 @@ function Turn({
       data-n={message.n}
       data-shot={`talk-message-${message.state}`}
     >
-      <Message from={toAgent ? 'user' : 'assistant'}>
-        {message.options ? (
-          <AskCard message={message} asking={asking} />
-        ) : message.kind === 'question' || message.kind === 'news' ? (
-          <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
-            {message.kind === 'question' ? 'Question' : 'News'}
-          </Badge>
-        ) : null}
-        {message.options ? null : message.kind === 'marks' ? (
-          <MarksMessage
-            message={message.n}
-            state={message.state}
-            subject={acted.marked}
-            fallback={<Folded message={message} />}
-          />
-        ) : folded ? (
-          <Folded message={message} />
-        ) : rows ? (
-          <EndingLines rows={rows} />
-        ) : (
-          <div className="flex min-w-0 flex-col gap-2">
-            <AboutChips about={message.about} />
-            {message.points ? (
-              <>
-                <p className="text-sm font-medium wrap-anywhere">{acted.titleOf(message.points.issue)}</p>
-                <PointsThumb of={message.points} onOpen={acted.pointed ? () => acted.pointed?.(message.n) : null} />
-              </>
-            ) : null}
-            <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
-            <PictureRow files={message.files} />
-          </div>
-        )}
-      </Message>
+      {card ?? (
+        <Message from={toAgent ? 'user' : 'assistant'}>
+          {message.options ? (
+            <AskCard message={message} asking={asking} />
+          ) : message.kind === 'question' || message.kind === 'news' ? (
+            <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
+              {message.kind === 'question' ? 'Question' : 'News'}
+            </Badge>
+          ) : null}
+          {message.options ? null : message.kind === 'marks' ? (
+            <MarksMessage
+              message={message.n}
+              state={message.state}
+              subject={acted.marked}
+              fallback={<Folded message={message} />}
+            />
+          ) : folded ? (
+            <Folded message={message} />
+          ) : rows ? (
+            <EndingLines rows={rows} />
+          ) : (
+            <div className="flex min-w-0 flex-col gap-2">
+              <AboutChips about={message.about} />
+              {message.points ? (
+                <>
+                  <p className="text-sm font-medium wrap-anywhere">{acted.titleOf(message.points.issue)}</p>
+                  <PointsThumb of={message.points} onOpen={acted.pointed ? () => acted.pointed?.(message.n) : null} />
+                </>
+              ) : null}
+              <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
+              <PictureRow files={message.files} />
+            </div>
+          )}
+        </Message>
+      )}
       <div className={`flex flex-col gap-1 ${toAgent ? 'items-end text-right' : 'items-start'}`}>
         <div className="flex items-center gap-1">
           <p className="text-xs text-muted-foreground tabular-nums">

@@ -76,6 +76,7 @@ const Row = z.object({
   files: z.array(z.string()).nullable(),
   about: z.array(ThreadAbout).nullable(),
   points: ThreadPoints.nullable(),
+  card: z.string().nullable(),
   source_sha: z.string().nullable(),
   held_why: z.string().nullable(),
   stored_at: z.date(),
@@ -105,6 +106,7 @@ function messageOf(raw: unknown): ThreadMessage {
     files: row.files ?? [],
     about: row.about ?? [],
     points: row.points,
+    card: row.card,
     sourceSha: row.source_sha,
     heldWhy: row.held_why,
     storedAt: row.stored_at,
@@ -281,7 +283,10 @@ const HoldingRow = z.object({
   thread: z.number().int(),
   ref: z.string(),
   seen: z.string().nullable(),
+  since: z.date(),
 })
+
+const IssueIdRow = z.object({ id: z.string() })
 
 const RhythmRow = z.object({
   thread: z.number().int(),
@@ -362,7 +367,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async holdings(thread) {
       const narrow = thread === undefined ? tx`` : tx`AND thread = ${thread}`
       const rows: unknown[] = await tx`
-        SELECT id, thread, project || '/' || plan AS ref, seen FROM factory.thread_plans
+        SELECT id, thread, project || '/' || plan AS ref, seen, since FROM factory.thread_plans
         WHERE until IS NULL ${narrow} ORDER BY id`
       return rows.map((raw) => HoldingRow.parse(raw))
     },
@@ -515,11 +520,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const made = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, files, about, points, stored_at, answered_at,
+            (id, thread, plan, author, kind, to_n, text, options, files, about, points, card, stored_at, answered_at,
              from_thread, from_n)
           VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${of.options}::jsonb,
             ${of.files.length ? of.files : null}::jsonb, ${of.about.length ? of.about : null}::jsonb,
-            ${of.points}::jsonb, ${at}, ${answeredAt}, ${of.thread}, ${of.n})
+            ${of.points}::jsonb, ${of.card}, ${at}, ${answeredAt}, ${of.thread}, ${of.n})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
@@ -831,11 +836,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const added = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, about, points, source_sha, trace,
+            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, about, points, card, source_sha, trace,
              stored_at)
           VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
             ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb,
-            ${m.about?.length ? m.about : null}::jsonb, ${m.points ?? null}::jsonb, ${m.sourceSha ?? null},
+            ${m.about?.length ? m.about : null}::jsonb, ${m.points ?? null}::jsonb, ${m.card ?? null}, ${m.sourceSha ?? null},
             ${m.trace ?? null}::jsonb, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
@@ -853,6 +858,22 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           AND NOT EXISTS (SELECT 1 FROM factory.thread_messages c WHERE c.from_n = m.n OR c.to_n = m.n)
         RETURNING m.n`
       return rows.length > 0
+    },
+    async hasShipped(issue) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.issue_events
+        WHERE issue_id = ${issue} AND kind = 'shipped' AND result = 'applied' LIMIT 1`
+      return rows.length > 0
+    },
+
+    async shippedWithPicture(plan, since) {
+      const rows: unknown[] = await tx`
+        SELECT e.issue_id AS id, min(e.at) AS at FROM ${issuePlanRows(tx)}
+        JOIN factory.issue_events e ON e.issue_id = issue_plan.issue_id
+        WHERE issue_plan.plan = ${plan} AND e.kind = 'shipped' AND e.result = 'applied'
+          AND e.payload->>'picture' <> '' AND e.at >= ${since}
+        GROUP BY e.issue_id ORDER BY 2, 1`
+      return rows.map((row) => IssueIdRow.parse(row).id)
     },
 
     async answered(n, at) {

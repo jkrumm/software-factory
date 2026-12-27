@@ -10,12 +10,12 @@ import { seedDigests } from './seed-digests.ts'
 import { ARGO_PROJECT_YAML, PROJECT, PROJECT_GROUPS, seedProjectPage } from './seed-projects.ts'
 import { seedCapacity } from './seed-capacity.ts'
 import { seedHost } from './seed-host.ts'
-import { seedThread, THREAD_PRODUCT } from './seed-thread.ts'
+import { seedShown, seedThread, THREAD_PRODUCT } from './seed-thread.ts'
 import { seedAgentFilings, seedTeam } from './seed-team.ts'
 import { seedLeadTime, seedThroughput } from './seed-throughput.ts'
 import { seedKpiHistory } from './seed-kpis.ts'
 import { LEAD_REPOS, seed } from './seed.ts'
-import { ARTIFACT_REPOS, seedArtifacts } from './seed-artifacts.ts'
+import { ARTIFACT_REPOS, type SeededArtifacts, seedArtifacts } from './seed-artifacts.ts'
 import { MARK_REPOS, seedMarks } from './seed-marks.ts'
 import { PAGE_REPO } from './marks-page.ts'
 import { CHAIN_REPOS, chainPlan, seedChain } from './seed-chain.ts'
@@ -117,7 +117,11 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   await seedProjectPage(world.db.sql)
   await seedTeam(world.db.sql)
   await seedAgentFilings(world.db.sql)
-  env.E2E_CHATS = JSON.stringify(await seedThread(world.db.sql))
+  const { spec } = JSON.parse(env.E2E_ARTIFACTS) as SeededArtifacts
+  env.E2E_CHATS = JSON.stringify({
+    ...(await seedThread(world.db.sql)),
+    ...(await seedShown(world.db.sql, dataDir, spec)),
+  })
   // the chat suite writes its results' pictures where this world's server keeps them
   env.E2E_DATA_DIR = dataDir
   // the same environment the lab used, so the restarted server keeps the Console port and the repos

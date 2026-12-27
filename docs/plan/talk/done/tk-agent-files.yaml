@@ -4,6 +4,8 @@ prio: 42
 seat: { role: lead, moveUp: true }
 needs:
   - tk-files-page
+issue: 12130
+outcome: done
 facts:
   why: |-
     The drawing has a document with its minutes and a result with its picture as cards in the talk. The record can only hold text: a picture he sends arrives, one the agent makes does not.

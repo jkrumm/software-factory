@@ -18,7 +18,7 @@ import {
   ThreadView,
   ThreadFindView,
 } from '@software-factory/contract'
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultProject } from '@software-factory/contract/project'
@@ -31,6 +31,8 @@ import { threadHooks } from '../src/app/thread-hooks.ts'
 import { threadSessions } from '../src/app/thread-sessions.ts'
 import { threadActs } from '../src/api/thread-acts.ts'
 import { threadFileStore } from '../src/adapters/blobs/thread-files.ts'
+import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
+import { readWithin } from '../src/adapters/shell/thread-files.ts'
 import { sweepThreadFiles } from '../src/app/thread-files.ts'
 import { POLICY } from '../src/api/policy.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
@@ -115,6 +117,12 @@ const chatsOf = (listed: string[]) =>
     uow: composeUow(db.sql),
     clock: { now: () => now },
     attachments: threadFileStore(dataDir),
+    agentFiles: {
+      dir: (thread) => join(dataDir, 'threads', String(thread)),
+      self: 'poker',
+      checkout: async () => join(dataDir, 'checkout'),
+      read: readWithin,
+    },
     listed,
     productsFile: async () => PRODUCTS,
     log: (line) => logged.push(line),
@@ -1039,6 +1047,129 @@ describe('the points of a picture', () => {
       new Date(Date.now() + 2 * 86_400_000),
     )
     expect((await call('owner', `/files/${sha}`)).status).toBe(200)
+  })
+})
+
+describe('what the agent shows', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+  const checkout = () => join(dataDir, 'checkout')
+  let chat: number
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+    await mkdir(checkout(), { recursive: true })
+    await mkdir(join(dataDir, 'threads', String(chat)), { recursive: true })
+  })
+  const show = (body: object) => call('owner', `/${chat}/show`, body)
+  const page = async () => ThreadView.parse(await (await call('owner', `/${chat}`)).json())
+  const cards = async () => (await page()).messages.filter((m) => m.card !== null)
+  const document = async (id: string, repo: string, content: string) => {
+    const blob = await fileBlobStore(join(dataDir, 'blobs')).put(content)
+    if (!blob.ok) throw new Error(blob.error.detail)
+    await db.sql`
+      INSERT INTO factory.artifacts (id, key, repo, kind, title, format, author, created_at)
+      VALUES (${id}, ${id}, ${repo}, 'report', 'The plan for votes', 'markdown', 'lead', ${T0})`
+    await db.sql`
+      INSERT INTO factory.artifact_revisions (artifact_id, n, key, blob, sha256, bytes, created_at)
+      VALUES (${id}, 1, ${id}, ${blob.value.path}, ${blob.value.sha256}, ${blob.value.bytes}, ${T0})`
+    // what the checkpoints pass stores of it: the first paragraph and the words
+    await db.sql`
+      INSERT INTO factory.artifact_texts (artifact_id, revision, title, body, tsv, sentence, words)
+      VALUES (${id}, 1, 'The plan for votes', ${content}, to_tsvector('simple', ${content}),
+        ${content.split('\n').at(-1) ?? ''}, ${content.split(/\s+/).length})`
+  }
+
+  test("a picture of the checkout or the chat's folder is served byte for byte, once", async () => {
+    for (const [at, path] of [
+      join(checkout(), 'shot.png'),
+      join(dataDir, 'threads', String(chat), 'a.png'),
+    ].entries()) {
+      await writeFile(path, png)
+      const shown = await show({ file: path, title: `Page ${at}` })
+      expect(shown.status).toBe(200)
+      expect(await shown.json()).toMatchObject({ stored: true })
+      expect(await (await show({ file: path, title: `Page ${at}` })).json()).toMatchObject({ stored: false })
+    }
+    const message = (await page()).messages.at(-1)
+    expect(message).toMatchObject({ author: 'thread', kind: 'news', text: 'Page 1' })
+    const served = await call('owner', `/files/${message?.files[0]}`)
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(png)
+  })
+
+  test('a text file named .png, a file elsewhere and a link out of the checkout are refused', async () => {
+    const text = join(checkout(), 'words.png')
+    await writeFile(text, 'no picture')
+    const outside = join(dataDir, 'outside.png')
+    await writeFile(outside, png)
+    const link = join(checkout(), 'link.png')
+    await rm(link, { force: true })
+    await symlink(outside, link)
+    const why = async (file: string) => {
+      const answer = await show({ file, title: 'x' })
+      return [answer.status, await error(answer)]
+    }
+    expect(await why(text)).toEqual([422, 'the file is no png, jpeg or webp by its first bytes'])
+    for (const file of ['/etc/hosts', outside, link])
+      expect(await why(file)).toEqual([422, expect.stringContaining('outside your checkout')])
+    expect((await page()).messages).toHaveLength(1)
+  })
+
+  test('a document shows its title, first line and minutes, and says so once it is gone', async () => {
+    await document('artifact_1', 'poker', '# The plan for votes\n\nVotes are counted as they come in. Then more.')
+    expect((await show({ ref: 'artifact_1' })).status).toBe(200)
+    expect((await cards()).map((m) => m.shown)).toEqual([
+      {
+        ref: 'artifact_1',
+        title: 'The plan for votes',
+        line: 'Votes are counted as they come in.',
+        minutes: 1,
+        tried: null,
+        picture: false,
+      },
+    ])
+    await db.sql`UPDATE factory.artifacts SET retired_at = ${T0} WHERE id = 'artifact_1'`
+    expect((await cards())[0]?.shown).toMatchObject({ title: null, line: null })
+  })
+
+  test('a document the agent publishes makes its card by itself, once', async () => {
+    await document('artifact_2', 'poker', 'Words.')
+    for (const _ of [1, 2])
+      expect((await chats.record(chat, { act: 'artifact.new', target: 'artifact_2', message: null })).ok).toBe(true)
+    expect((await cards()).map((m) => m.card)).toEqual(['artifact_2'])
+  })
+
+  test('a work document, an unknown one and an Issue that never shipped are refused', async () => {
+    await document('artifact_3', 'day-job', 'Theirs.')
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_9', 'poker', 'queued', 1, 'Not yet')`
+    expect((await show({ ref: 'artifact_3' })).status).toBe(403)
+    expect((await show({ ref: 'artifact_4' })).status).toBe(422)
+    expect((await show({ ref: 'issue_9' })).status).toBe(422)
+    expect(await cards()).toEqual([])
+  })
+
+  test("a ship of the chat's plan with a picture makes one card", async () => {
+    await db.sql`
+      INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${chat}, 'poker', 'talk', ${T0})`
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title, plan) VALUES
+      ('issue_1', 'poker', 'watching', 2, 'Faster votes', 'poker/talk'),
+      ('issue_2', 'poker', 'watching', 2, 'No picture', 'poker/talk')`
+    const ship = (issue: string, payload: object) => db.sql`
+      INSERT INTO factory.issue_events (id, issue_id, key, kind, actor, payload, result, version, to_state, at)
+      VALUES (${`event_${issue}`}, ${issue}, ${`ship-${issue}`}, 'shipped', 'lead', ${payload}, 'applied', 2, 'watching', ${T0})`
+    await ship('issue_1', { picture: `${'a'.repeat(64)}.png`, tried: 'live' })
+    await ship('issue_2', {})
+    const wakes = threadWakes({
+      clock: { now: () => now },
+      uow: composeUow(db.sql),
+      chats: chats.every,
+      news: async () => [],
+    })
+    for (const minutes of [0, 2, 4]) {
+      now = new Date(T0.getTime() + minutes * 60_000)
+      expect((await wakes.tick()).ok).toBe(true)
+    }
+    expect((await cards()).map((m) => [m.card, m.shown?.title, m.shown?.tried])).toEqual([
+      ['issue_1', 'Faster votes', 'live'],
+    ])
   })
 })
 

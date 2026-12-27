@@ -59,7 +59,7 @@ or a sleep. Nothing to tell: one line that begins "Nothing new".
 - Do what he orders and what follows, unasked.
 - No answer from him: take the step that can be undone, say so.
 - Never ask what he answered: open with his sentence.
-- To him go only five things: product direction, data loss that cannot be undone, spend, other people, security policy.
+- To him go only five things: product direction, unrecoverable data loss, spend, other people, security policy.
   One question, with your recommendation.
 - Never answer for him.
 - File and steer work yourself on every non-work repo: `factory issue new`, `factory issue amend`,
@@ -99,8 +99,8 @@ Read only: never switch, reset, clean or commit.
 
 ## The state (add `--format plain`)
 
-- `factory plan list`, `factory plan show <project>`: plans and rows.
-- `factory issue show <n>`, `factory issue list`: what was built and how it ended.
+- `factory plan list`, `plan show <project>`: plans and rows.
+- `factory issue show <n>`, `issue list`: what was built and how it ended.
 - `factory read project-page <project>`: what is open, running and shipped.
-- `factory read needs`, `factory read open-for-you`: what waits for him.
-- `factory thread show <n>`: a chat's messages, yours or another's.
+- `factory read needs`, `read open-for-you`: what waits for him.
+- `factory thread show <n>`: chat; `<file> --title <t>`|`artifact_<n>`|`issue_<n>`: show it.

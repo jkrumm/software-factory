@@ -92,6 +92,8 @@ export interface ThreadMessage {
   about: ThreadAbout[]
   /** the places of a picture it points at */
   points: ThreadPoints | null
+  /** what it shows as a card: `artifact_…` or `issue_…`; null: no card */
+  card: string | null
   sourceSha: string | null
   heldWhy: string | null
   storedAt: Date
@@ -172,6 +174,18 @@ export function aboutRefusal(about: readonly ThreadAbout[]): string | null {
 export const OWN_IDS = 'thread:'
 /** What the id of a message of marks starts with: the server's own too (`app/marks-send.ts`). */
 export const MARKS_IDS = 'marks:'
+
+/** A chat shows a thing as a card once: the id is the chat and the thing. */
+export const cardId = (thread: number, ref: string): Key => `${OWN_IDS}card:${thread}:${ref}` as Key
+
+/** The words a card's message holds: the card itself reads title and state when it is shown. */
+export const CARD_WORDS = { document: 'Showed a document', shipped: 'Showed a shipped change' } as const
+
+/** The same picture under the same title is the same message. */
+export const pictureId = (thread: number, sha: string, title: string): Key =>
+  `${OWN_IDS}picture:${createHash('sha256')
+    .update(JSON.stringify([thread, sha, title.trim()]))
+    .digest('hex')}` as Key
 
 /** The id of the answer to a message: a message has one. */
 export const answerId = (to: number): Key => `${OWN_IDS}answer:${to}` as Key
@@ -438,6 +452,7 @@ export interface NewThreadMessage {
   points?: ThreadPoints
   trace?: Trace | null
   about?: ThreadAbout[]
+  card?: string
   at: Date
 }
 
@@ -492,6 +507,8 @@ export interface PlanHolding {
   thread: number
   ref: string
   seen: string | null
+  /** since when the chat holds it */
+  since: Date
 }
 
 /** A rhythm with its newest look. */
@@ -630,6 +647,10 @@ export interface ThreadStore {
   get(n: number): Promise<ThreadMessage | null>
   /** stores the message; null when its id, or a second answer to one message, is taken */
   add(message: NewThreadMessage): Promise<ThreadMessage | null>
+  /** whether an Issue has shipped at least once */
+  hasShipped(issue: string): Promise<boolean>
+  /** the Issues of a plan that shipped with a picture since then, the oldest ship first */
+  shippedWithPicture(plan: string, since: Date): Promise<string[]>
   answered(n: number, at: Date): Promise<void>
   /** whether question `n` still waits: no tap answered it and he wrote nothing since */
   openQuestion(thread: number, n: number): Promise<boolean>
