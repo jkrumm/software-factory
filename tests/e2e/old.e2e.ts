@@ -24,11 +24,13 @@ const STAMP = /"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"/g
 const TIMED = /read .*\d{1,2}:\d\d/
 
 const parts = (page: Page) => page.locator('[data-part]')
+// a part with nothing to say takes no room, so the first one that shows is the one to wait for
+const visibleParts = (page: Page) => parts(page).filter({ visible: true })
 const states = (page: Page) => parts(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-reading')))
 
 /** What every room owes once its reads are old, whatever it draws. */
 async function expectOld(page: Page): Promise<void> {
-  await expect(parts(page).first()).toBeVisible({ timeout: 30_000 })
+  await expect(visibleParts(page).first()).toBeVisible({ timeout: 30_000 })
   await expect
     .poll(async () => (await states(page)).filter((state) => state !== 'old' && state !== 'failed'), {
       timeout: 30_000,
@@ -74,7 +76,7 @@ for (const room of ROOMS) {
 
     test('one read refused: its figures are a dash, the others stay', async ({ page }) => {
       await page.goto(room.to)
-      await expect(parts(page).first()).toBeVisible()
+      await expect(visibleParts(page).first()).toBeVisible()
       await networkQuiet(page)
       expect((await states(page)).filter((state) => state === 'live').length).toBeGreaterThan(1)
       await page.evaluate('localStorage.clear()')
@@ -121,7 +123,7 @@ for (const room of ROOMS) {
     test('the server gone for two hours: the figures stay, grey, with their time', async ({ page }) => {
       await page.clock.install()
       await page.goto(room.to)
-      await expect(parts(page).first()).toBeVisible()
+      await expect(visibleParts(page).first()).toBeVisible()
       await expect.poll(async () => (await states(page)).includes('live')).toBe(true)
       await networkQuiet(page)
       await page.route('**/v1/**', (route) => route.abort())
