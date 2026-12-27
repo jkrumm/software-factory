@@ -115,12 +115,7 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`steps`**: one entry per step the Makefile runs through `factory slot run --name "<project> <step>"`, keyed by
   `<step>`. A lead's own label runs as the step in full where the whole command is `make <target>` with that step's
   target and only assignments named in its `vars`; any other command under it is learned and never taken as `remote: true`. Where the label names a step that runs another target, the call is the step declared with its target, else `<project> make <target>` with no step's rule.
-  Entry: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` lets the factory run
-  the step on its Linux step host first, even with a mini slot free: it stays on the mini only when no host has room, or its
-  own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the
-  mini (median run, tree sync included, from at least 5 runs there; with fewer the host is tried); with the mini's line long, the host also takes it when that ends it sooner. A step that says nothing about `remote` and has
-  none of the needs `mac`, `apple`, `secrets`, `services` may try a host too, on trial (see "Steps off the mini" in
-  `operations.md`; one the file does not name stays home where another step needs `mac` or `browser`); `remote: false` keeps it on the mini for good. Set `true` only for a
+  Entry: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` is the repo's word that the step passes in the step image, so a step host is preferred for it. Unset, the step is learned on trial; `remote: false` keeps it on the mini for good. The rules and figures: the row `steps.<name>.remote` below and "Steps off the mini" in `operations.md`. Set `true` only for a
   step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck and Node (the mini's versions), the bun of `packageManager` and the PostgreSQL 16 server
   binaries (`initdb` and `pg_ctl` on `PATH`, `PG_BIN_DIR` set, so a step starts a private cluster in its container as it
   does on the mini; no cluster runs and no `needs` word is declared for it), the install with the network and the step
@@ -140,8 +135,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   the caller's environment, where a lead has no `CI`. A step that compares screenshots or times an animation against
   figures taken on the mini names `platforms: [linux/arm64]` alone (with its `dockerfile`): an amd64 host then never takes
   it, and a host of the mini's architecture still may. A red on the step host is confirmed on another step host that takes the step then, else on the mini (`operations.md` "Confirming a red"), before anyone sees it, unless the step's last 8 judged reds there were red on the mini too (`operations.md` "Trusted red"; `slot run --confirm` runs it anyway); a green on the mini keeps the
-  step home for a hold of 1 hour that doubles with each repeat, up to 7 days. Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
-  `docs/architecture.md` "Steps off the mini". A run under another label that names one step among its words (by its name or
+  step off that host for an hour, for that branch only; once a second branch or the default branch disagrees, for every branch, doubling up to 7 days (`operations.md` "Bench"). Which host it ran on, its wait and its cost are in Capacity's "Steps by host".
+  A run under another label that names one step among its words (by its name or
   its `make` target) counts as that step, and takes its needs and `remote: false` but never its `remote: true` (a `make <target>` call is judged as above).
   **The short form.** `steps.defaults` is not a step: `image`, `platforms`, `network`, `git` and `bun` there apply to
   every step that sets none of its own. `image` is `dockerfile`, `network: true` and `git: true` are the `needs` words,
@@ -159,7 +154,7 @@ factory never edits another repo's file. The server also serves the schema it pa
 
 - **`deploy.mode`** and **`hold`**: `make` when the lead's `make deploy` releases it and `make version` reads the live
   sha; `auto` when the push itself deploys (CI, Vercel, RollHook), so the Watch never asks for `make version`; `none`
-  when nothing the factory can run deploys it. `hold` is how long the Watch keeps verifying before the Issue is done:
+  when nothing the factory can run deploys it. `hold` is how long the Watch waits after the ship before it verifies (one green run then ends it):
   `0m` for a synchronous `make deploy`, the length of the pipeline (`10m`) for an asynchronous one.
 - **`ship`**: `- { via: pr }` for a repo whose changes land through a pull request; the Watch then expects CI on the
   head. One rule is enough: the factory reads only whether any rule says `pr`. Left out, the server reads `push`, but
@@ -249,9 +244,7 @@ names it.
 ## Lanes
 
 `leads: N` caps the leads in a repo; a repo that states none has no cap beyond the host (64, the bound), because memory,
-load and the accounts already decide what runs; a pull-request repo, or a push repo with slow merge windows, also has its places count below that ("Places"). State `leads` only for a shared resource the repo's merge window or its
-files cannot serve in parallel (one merge at a time, rebase conflicts on a ratchet file), with the reason in a comment
-beside it (NL32). Work inside one repo is also not equally heavy: server rows are cheap, an Apple row
+load and the accounts already decide what runs; a pull-request repo, or a push repo with slow merge windows, also has its places count below that ("Places"). When to state a lower number: `leads` under "Choosing the values". Work inside one repo is also not equally heavy: server rows are cheap, an Apple row
 runs xcodebuild and a simulator on the one mini. Give each kind of row a `lane` and cap the heavy lane in the repo's
 `project.yaml` (a lane's `leads`, like the repo's, is at most 64; a larger value is clamped, with a warning in `factory project show`):
 
@@ -274,7 +267,7 @@ hand-filed Issue; `factory project show` lists the project's `lanes` and `factor
   peak against the free memory before it starts. What is no slot step is bounded by the lane's `leads`.
 - **An undeclared lane is unlimited** within `leads`. A row naming a lane the project does not declare is a plan
   **warning**, not a broken plan; the lane then limits nothing (a typo is visible in `factory project show`).
-- **What counts as running:** a lead holding its claim, and a resumed lead working without one. A lead waiting on a
+- **What counts as running:** a lead holding its claim, except in its Watch (it builds nothing, so its place is free), and a resumed lead working without one. A lead waiting on a
   Decision, a review, an Errand, a timer, a dependency or the owner's pause has given its claim back and its lane place with it, so another
   lead of the lane may start meanwhile; when the wait ends the lead takes its lane place back before it is told, and
   waits (like for a repo claim) while the lane is full.
@@ -284,15 +277,13 @@ hand-filed Issue; `factory project show` lists the project's `lanes` and `factor
 
 ## Check tiers
 
-The mini is the bottleneck for parallel leads and most of its load is checks: every lead ran the whole `make check`
-locally, then `merge-guard` demanded the same suite green in CI on the exact head. `checks:` in `project.yaml` splits the
-gate:
+`checks:` in `project.yaml` splits the gate, so that a lead does not run locally what CI runs again on the head:
 
 ```yaml
 checks: { fast: make check-fast, full: make check, ci: true }
 ```
 
-- **`fast`** (required): what a lead runs locally before each push and after each change it authors (format, lint,
+- **`fast`** (required): what a lead runs locally once before its first review and again after its last fix (format, lint,
   types, scans, the unit tests of what the branch changed). **Every heavy part of it runs inside a `factory slot run`
   step**, build and pack test as much as the tests: a part left outside runs in every lead of the repo
   at once, and no slot, cores fit or load tripwire sees it. Slot each part, not the whole target, where one part already
@@ -315,7 +306,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
 - **The brief** (`domains/leads/brief.ts`) gets a `## Checks in this repo` section for such a project: run `fast`
   where the standing orders name the fast gate (step 5 of Land); with `ci: true` leave the full gate to CI (`merge-guard` still demands
   its green run on the exact head); rerun one heavy suite only to reproduce a CI failure. A
-  project without `checks:` gets no section and keeps one `make check`. With or without them, the test-slot hook puts a
+  project without `checks:` gets no section: its brief names no gate, and `factory land` runs `make check` where no CI proves the head. With or without them, the test-slot hook puts a
   lead's own test runs and whole-project typechecks under `factory slot run` (its `--help` says how to name it).
 - **A gate needs a pull request.** With `ci: true` and no `via: pr` ship rule, CI runs after the push and gates
   nothing: `factory project check` warns (never refuses, and the hygiene pass files nothing for it), and the project's
@@ -341,22 +332,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
   a pass; without retry elements a flake shows only as a pass and a fail at one commit.
   Make expands the variable before the slot starts, so put the flags on a target that runs inside the `check` slot, or run it as
   `factory slot run -- make <target>`. Another project's Makefile is its own repo's to adopt.
-- **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's steps whose name ends in the last word of `checks.fast` (its target or script, of a `&&` chain only the last step's; an unnamed `factory slot run -- npm run <script>` records that word) (`<repo> check-changed` or `make check-changed` for `make check-changed`; without `checks:`, its `make check` runs: the check its leads run before each push; seven days of recorded steps with none of those runs is a signal that nothing is measured, so a Makefile that slots only inner steps also slots the whole gate), `peak` the largest peak memory of one step (any slot name, declared under `steps:` or not; one that is no check counts once two sessions ran it within a week; a step the factory mutes, `MUTED_STEPS` in `throughput-loop.ts`, never counts), `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`; `docs/throughput-loop.md`); `peak` is also the target of the throughput loop's memory finding. `documents: { docs/architecture.md: 60KiB }` (`KiB` or `MiB`) names documents with a byte budget: the weekly and daily hygiene passes' `context` probe files a file over its size, or a path git does not track, with the AGENTS.md budgets' finding. It refuses no change.
+- **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's steps whose name ends in the last word of `checks.fast` (its target or script, of a `&&` chain only the last step's; an unnamed `factory slot run -- npm run <script>` records that word) (`<repo> check-changed` or `make check-changed` for `make check-changed`; without `checks:`, its `make check` runs: the check its leads run; seven days of recorded steps with none of those runs is a signal that nothing is measured, so a Makefile that slots only inner steps also slots the whole gate), `peak` the largest peak memory of one step (any slot name, declared under `steps:` or not; one that is no check counts once two sessions ran it within a week; a step the factory mutes, `MUTED_STEPS` in `throughput-loop.ts`, never counts), `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`; `docs/throughput-loop.md`); `peak` is also the target of the throughput loop's memory finding. `documents: { docs/architecture.md: 60KiB }` (`KiB` or `MiB`) names documents with a byte budget: the weekly and daily hygiene passes' `context` probe files a file over its size, or a path git does not track, with the AGENTS.md budgets' finding. It refuses no change.
 - `factory project show` prints `checks` (`null` for none). Another project's `checks:` is its own repo's to adopt: the
   Makefile target and the CI workflow it names are that repo's.
-
-## Retired keys
-
-A retired key is accepted and dropped, so a file written before it was retired still parses, and `factory project
-check` warns on it. These were parsed and read by nothing, checked on 2026-11-17 against the server, the CLI, the
-contract, the Console and the probes that read the raw file (`deploy.targets[].host` stays: the `runrules` probe reads it):
-
-- **`deploy.migrations`**: no gate or brief ever used it. Where a repo's migrations live and how they run belongs in its
-  `AGENTS.md`, which its lead reads first.
-- **`ship[].paths`**: no code ever matched a change against the globs; only `via` is read.
-- **`signals.kuma`**, **`signals.hyperdx`**: removed, not retired (no repo set them, and a typo under `signals` is now an
-  error). The door's registry routes those alerts.
-- **`jobs`**, **`ticktick`**: keys of the old core.
 
 ## Key reference
 

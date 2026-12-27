@@ -2,7 +2,7 @@
 
 The loops, their intervals and the workflows they ask are in [Loops and agw](architecture.md#loops-and-agw). This page holds the rules each one applies.
 
-What each loop decides and files (the rules are in the named docblocks; `docs/guide/loops.md` lists them):
+What each loop decides and files (the rules are in the named docblocks):
 
 - `leads` (`app/leads-tick.ts`): spool replay, start, notes, finalize, the outbox. `planning` (`app/planning-pass.ts`): plan rows whose `after` rows
   closed, dependency and timer waits whose time came. `watch`: verify and probes ([Quality](architecture.md#quality)).
@@ -55,7 +55,7 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 - `asks` (`app/loops/asks.ts`, `app/checkpoints-asks.ts`): every 15 seconds, the owner's questions on his phone (Iris), off unless `FACTORY_IRIS_URL` and `IRIS_TOKEN` are set. It takes back an ask whose Decision, review or gate the factory settled, amended or replaced, places the question of an owner gate (which has no page), long-polls every open ask for 20 seconds and records, then reports, each answer once. No model. `docs/operations.md` "Pages to the owner".
 - `team` (`app/loops/team.ts`, `domains/team/queue-manager-wakes.ts`, `read/team-wake-facts.ts`): the Queue Manager's wake check, without a
   model, composed only while `FACTORY_TEAM` names it. Every 45 seconds, the events: a need whose Errands (grouped as the friction loop groups them) were raised
-  twice within 48 hours, one wake per time the need came back; 3 Issues of one finder, else one repo, filed within 30 minutes (one finder's Issues each to a different repo are a fan-out, no burst), each Issue in one burst only (from midnight to 07:00 host time a burst folds and waits:
+  twice within 48 hours, one wake per time the need came back; 3 Issues of one finder, else one repo, filed within 30 minutes and not by a plan (one finder's Issues each to a different repo are a fan-out, no burst), each Issue in one burst only (from midnight to 07:00 host time a burst folds and waits:
   a night of bursts is one shift, `domains/team/wakes.ts`); an
   owner's `team note`; a failed shift of its own (a shift only a failed one had woken wakes nothing more). `team refer` queues its wake itself.
   Every 45 minutes, the sweep: each Issue of `read stale-waits` once a day, and no Issue ready for 60 minutes (`queue_intervals`) while an
@@ -74,20 +74,20 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
 **Dated work** (`issue new --not-before`): the Issue queues as any other, its queue reason is `date` (`opensAt`) until the instant passes, and no inferred
 edge makes another Issue wait behind it. A lead's `issue defer --until` is cut to 24 hours (`deferIssue`); with `--dated` (and a `--reason` naming the event) it is cut to 30 days, for a filed Issue that waits on a dated event.
 
-**Inferred edges** (`planning_edges.inferred_by`). Triage adds none (`settleRule` answers `size` where it once answered `ask`): a settle answer's kind and size are taken, its edges are
+**Inferred edges** (`planning_edges.inferred_by`). Triage adds none (`settleRule`): a settle answer's kind and size are taken, its edges are
 never read. The `inferred_by` column records who added a standing edge.
 
 **Edge readiness** (`planning_edges.ready_since`, `recordReadiness`): each admission look decides an Issue's edges as if they were gone. The first look that
 finds it admissible sets `ready_since` on its unsatisfied edges. An edge held that way until `satisfied_at` was not needed; one that held it while something
 else would have refused it was needed.
 
-**Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `hygiene`, `selfwatch`, `throughput` and `telemetry` pass one gate. Of a finder's ten
+**Finders** (`domains/improve/finders.ts`, the gate in `app/loops/gate.ts`). `hygiene`, `selfwatch`, `throughput`, `telemetry` and the retro pass one gate. Of a finder's ten
 newest decided Issues (at least 3), a share above one half that were dropped, cancelled or read again as `flat` or `worse` mutes it for 14 days. Then it is on
 **probation**: one Issue at a time until one closes done and its figure is not read as flat or worse (a figure that cannot be read counts as not flat). A finder with no closed Issue is on probation too. The third finding of one key in one repo
 within 7 days is not filed: that subject is **held** (`factory read finders` lists the holds). A paused project (`queue set drain --paused`) gets nothing from a finder but a security finding, which passes mute, probation and hold. Host conditions (`load_over_ceiling`, `swap_growth`, `capacity_lock`, `step_host_hold`) ignore dropped and cancelled Issues: those neither mute nor hold them.
 
 **The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads
-the figure again `READ_AFTER_DAYS` after the Issue closed (the retro 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
+the figure again `READ_AFTER_DAYS` after the Issue closed (the retro and telemetry 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
 (within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure (hygiene's `judgment`) is `flat` when the next
 full pass raises the same key again, `moved` when it does not. `GET /v1/finders` (`app/loops/finders.ts`) answers per finder:
 its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`), those `unmeasured` and the list dollars of its Issues

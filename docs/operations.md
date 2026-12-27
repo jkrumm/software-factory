@@ -93,7 +93,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `threads/:thread/stop` (Stop: the open messages are stored as stopped, then the stop key is pressed once in the chat's agent; it starts nothing, and Go on or his next message takes it back)
   - `POST /v1/plans/pause` (Stop of a plan's card in a chat, recorded as his, so a chat's agent cannot end it without a later message of his; it starts nothing and running leads go on)
   - `POST /v1/plans/resume` (Go on of that card, recorded as his. **It lets steps start again that were landed already**, from any tailnet device)
-  - `POST accounts/:id/mode` (Capacity's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
+  - `POST accounts/:id/mode` (the Factory page's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
   - `DELETE accounts/:id/mode` (clears the mode)
   - `POST /v1/accounts/short-order` (the order for short weeks: on, off or a new one; one call takes it back)
   - `gates/:id/answer` (an owner gate's answer: his answer like a Decision's)
@@ -225,9 +225,7 @@ and no OpenAPI route.
   must see the outage at once uses `health get`. A refused connection is asked again for every verb: nothing was sent.
   After a closed connection or a timeout the first call may have been applied, so only a read and a write the server
   knows as a repeat are asked again (`apps/cli/src/ask-again.ts`): a write with a `call` (`key` for `issue new` and
-  `issue prio`; the CLI sets one per invocation where the caller gave none), and `issue ask`, `errand raise`,
-  `errand request`, `artifact new`, `artifact collection-new`, `team take` and `team decline`, which the server knows by their content and the CLI
-  leaves unnamed. A repeated `issue new` answers `filed: false` with the id the first one filed. The wait line says
+  `issue prio`; the CLI sets one per invocation where the caller gave none), and the writes of its `REPLAYED_BY_CONTENT` (`issue ask`, `errand raise`, `gate answer`, `plan pause`, `mark reply`, ...), which the server knows by their content and the CLI leaves unnamed. A repeated `issue new` answers `filed: false` with the id the first one filed. The wait line says
   "server restarting" only after a refused connection or while a deploy holds its lock. A read waits 30 s for its answer and,
   after a timeout, is asked again once, not for the 90 s: the server may still be at it. `read retro` has the long
   transport timeout (300 s).
@@ -315,7 +313,7 @@ macOS core would take the live core's launchd label.
 
 The rest (`check-fast-steps`) edits
 nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a free step host takes it first (the mini only when none has room or its own runs show the host more than a fifth slower, or 3 times while a queued Issue waits for the mini), it runs on the step host over
-the tree as just formatted (`step_placements`, Capacity's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
+the tree as just formatted (`step_placements`, the Factory page's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
 - `static`: `make check-fast guide-check` with `CHECK_FAST_ALL=1 UNIT_SHARD=1/2`, the checks, the first half of the unit
@@ -557,20 +555,6 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 
 `bun scripts/host-cpu-split.ts measure --minutes 60 --interval 10 --out <file>` samples the process table (CPU time of every process between two snapshots, resident memory, the host's busy cores from `top`) and attributes each process by its ancestry: under a `factory slot run` it is a **test slot**; under a lead session and outside a slot it is the lead's own command (**outside slot**, by command); the lead session itself, the **factory server** (with its Postgres), **system** daemons, `kernel_task`, and the rest. A process that began and ended between two snapshots is not seen: its CPU is the line **short-lived or kernel** (host busy minus attributed). `report <file>` prints the tables. Take one hour with 15 or more leads, before and after a change.
 
-Issue 4649, 3 December 2026 19:45 to 20:45Z, 21 to 25 leads, the mini averaging 9.0 busy cores of 12 (3.9 of them system time):
-
-| group | cores | share |
-|-|-|-|
-| short-lived processes and kernel work not in a process | 3.5 | 39 % |
-| lead sessions (20 Claude at 0.03 each, 2 OpenCode at about 0.4 each) | 1.35 | 15 % |
-| system daemons (fseventsd 0.58, the container VM 0.21) | 1.32 | 15 % |
-| the factory server and its Postgres | 1.01 | 11 % |
-| other (the host's own tools, a browser) | 0.50 | 6 % |
-| `kernel_task` | 0.48 | 5 % |
-| test slots | 0.41 | 5 % |
-| outside slots (rustc 0.17 of 0.28) | 0.28 | 3 % |
-| other Claude sessions | 0.15 | 2 % |
-
 What it says: the test slots are a twentieth of the CPU, the lead's own commands outside them a thirtieth, so moving steps to a step host lifts little of the mini's load. Memory binds first: the 12 minutes after it put the lead sessions at 4.2 GiB of resident memory by `ps` (the owner's footprint reading of 3 December, 20:14Z, was 8.3 GiB for the Claude processes, about 17 of them leads, since `ps` leaves out compressed pages), against 32 GiB of RAM and a swap file that was growing. That is why the lead aim reads memory trouble (NL67). A later 30 minutes with the same tool (18 to 21 leads, 7.2 busy cores) named the largest outside-slot item: one lead's `du -xk -d 4` over the whole home directory and `/private`, about 0.11 of the 0.16 cores the leads' own commands took outside slots; the brief's rule against `find` from `/` or `$HOME` now names `du`.
 
 ## Merging
@@ -721,14 +705,14 @@ outlasts the gap between merges, so unserialised leads rebased against each othe
 The guard refuses, with the reason: a branch that does not contain `origin/master`, a new migration whose number master (or
 the branch) already uses or that sorts before master's newest (the migrator would refuse it at the deploy), a head with no finished green CI run on its exact sha (bar the tree `land` proved, on the step hosts or on top of the land ahead, `MERGE_GUARD_PROVEN_TREE`, NL88 and NL83), and a master whose last finished CI run is
 red (a cancelled run was superseded and a skipped one judged nothing, so both are passed over, as is a red run none of
-whose open jobs reached a step, such as one no hosted runner took; the hygiene pass's landing and `factory land` read the red-run rule from `packages/contract/src/landing.ts`, and the workflow filter (a deleted workflow's run judges nothing) is on the hygiene landing now and reaches `factory land` with Issue 6215; an unreadable `gh` refuses too; a master run still running is not a
+whose open jobs reached a step, such as one no hosted runner took; the hygiene pass's landing and `factory land` read the red-run rule from `packages/contract/src/landing.ts`, and both count only runs of a workflow whose file is on the default branch (a deleted workflow's run judges nothing); an unreadable `gh` refuses too; a master run still running is not a
 refusal). `factory land --allow-red` (`MERGE_GUARD_ARGS=--allow-red`) is for the one change that fixes a red master and
 never skips the head's CI.
 On a red master that landing, its own head green, takes the first place in the merge line behind the holder, and a landing without the flag starts no CI run while it stands there (it waits unpushed, or keeps its place).
 
 ## Deploy
 
-`make deploy`, `make rollback` and `make verify` act on the mini only; `DRY_RUN=1` prints the plan, `FACTORY_REF=<branch>`
+`make deploy`, `make rollback` and `make verify` act on the mini only; `DRY_RUN=1` prints the plan of a deploy or rollback (`make verify` has none and writes a probe mark and the views), `FACTORY_REF=<branch>`
 proves a branch live before it is merged.
 
 - A rollback target is started up to `RESTART_ATTEMPTS` (3) times, `RESTART_PAUSE_SECS` (20) apart, before the deploy gives
@@ -739,15 +723,7 @@ proves a branch live before it is merged.
   line; `make rollback` prints the same line from the previous release's check before it stops anything, and refuses when
   that release would not boot. Nothing is undone: there are no down migrations.
 - A migration that drops or renames ships one release after the code that stopped using it.
-- A rollback goes no further back than the release that wrote `ci_runs` by attempt: older code upserts on (repo, run id), a key the table no longer has.
-- A rollback past the release that added step platforms: first give each `FACTORY_STEP_HOSTS` entry one `platform` string
-  again and remove `steps.<name>.platforms` from every `project.yaml` that names it, then wait for the sync: the old
-  release starts on neither.
-- A rollback past the release that added `steps.<name>.minMemory`: first take the key out of every `project.yaml` that
-  names it and wait for the sync: the earlier schema refuses it.
-- A rollback past the release that added `merge`, `accounts` and `rules` to the project file: first take the three keys out
-  of every host-local project file and every `project.yaml` that names them, then wait for the sync: the earlier schema
-  refuses a stored project that carries them (`StoredProjectFile` is strict).
+- A rollback past a release that added a key to `project.yaml`, a host-local project file or a setting: first take the key out of every file that names it and wait for the sync, since the earlier release refuses it.
 - A branch with a pending migration is never proven with `FACTORY_REF`.
 - It writes `unreachable_s=N stopped_s=N started_s=N load_down=N load_up=N` on its `deploys.log` end line (`factory read
   throughput`, `deploys.days` sums the first). The other two seconds split it: the old process told to stop to gone, then
@@ -762,7 +738,6 @@ proves a branch live before it is merged.
 - The health wait is `HEALTH_WAIT_SECS` (180). Before it stops anything, a deploy or rollback waits up to `LOAD_WAIT_SECS`
   (600) for the one-minute load to fall to `LOAD_MAX` (8 per core, 0 = off) and otherwise refuses with the live service
   untouched (issue 885: at load 200+ the new release and its rollback both missed 60 s).
-
 
 ## The data directory's size
 
@@ -819,7 +794,7 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
   Never restart the core. A restart was seen to keep the programs; the death of the holder ends them all. The
   lost-program case ends one terminal's program.
 - **Schedule:** `make drill-setup` (main checkout only) installs `deploy/com.jkrumm.software-factory-drill.plist.template` as a
-  jobrun under launchd, Sunday 04:30, `--every 604800`. The registry entry is a separate row.
+  jobrun under launchd, Sunday 04:30, `--every 604800`. Its registry entry is `software-factory-drill` in dotfiles' `config/mini/services.yaml`.
 
 ## Logs and traces
 
@@ -830,7 +805,7 @@ Where to look when the server failed or did something odd. ClickStack first, the
 - **A figure not read.** A read that answers around a failed CI, plan or usage query (`read/report-cause.ts`) logs `read.not_measured` once a process for each place (`ref`) and `error.code`, with `limit.ms`. A database without the usage schema logs nothing.
 - **Spans.** `loop.<name>`: one per loop pass that failed or did something (an agw call, an Issue event), with its failed, slow (1 s or more) and agw calls under it in one trace; a routine call is not a span: the pass span counts it as `calls.<program>` (`calls.git`, `calls.hc`, …), and its `count` keeps the total. One `issue.act` child per Issue it acted on (an Issue event, or an agw call on its key): `loop`, `issue` and `count` (the events and calls on it in that pass), at most 100 a pass, zero length: it has no duration of its own. Group spans by `SpanAttributes['issue']` to see what happened to one Issue. A pass that looked and found nothing records nothing, so the volume follows what happened, not the 10 s tick. `db.transaction` (`port` `postgres`): one per unit-of-work transaction, recorded by the rules of a port call (a routine one in a pass counts as `calls.postgres`), `result` `ok`, `rolled_back` (a domain error answer, not a failure) or `threw` (with the SQLSTATE in `error.code`), and `wait.ms`, the time from the call to the transaction's first statement (pool wait and `BEGIN`). `agw.<workflow>` and `process.<program>` (`git`, `hc`, `gh`, `make`, …): one per port call that failed or was an agw call, and inside a recorded pass also one that took 1 s or more, with the Result kind (`result`) and the duration (`duration.ms`); a call in a pass that recorded nothing is dropped with it, a routine call in a recorded pass is counted on that pass, and a call outside any pass is recorded only when it failed or was an agw call. A non-zero exit is an answer, not a failure (`result=exit`, `exit.code`); a timeout or a program that cannot start is. `<METHOD> <route pattern>` (kind Server): one per API request (the method alone for no route; none for a `GET /health` below 500, a `PUT /slots/:id` below 400 and under 1 s, a `/stream` path or an event stream), with `http.request.method`, `http.route`, `http.response.status_code` and `duration.ms`; only a 5xx is in error, `error.type` the class the handler threw, else the status (a thrown one adds an `api.unexpected_error` log, a database timeout or loss `api.database_fault` instead). Every error span has an `error.type`; the span of a failure the caller expects (an offline host) is not in error.
 - **Logs.** The body is a fixed event name (`port.failed`, `loop.pass_failed`, `api.unexpected_error`, `api.database_fault` (a warning), `api.request_refused` (a 400, 403 or 422, a warning), `checkpoints.*`, `leads.*`, `console.error`, …); severity says error or warn. A statement or lock timeout, a deadlock or a lost database answers 503 `unavailable`, not 500; one a handler threw logs `api.database_fault` with the SQLSTATE in `error.code`, one a unit of work returned as a result is on its `port.failed` log. A boot step that fails is the lifecycle's `boot failed at "<step>"` line, and so a `console.error` row, flushed by the telemetry's last drain step. The server's own start-up, composition and loop runner write through `reportLine` (a fixed event name such as `issue_rows.unreplayable`, `steps.state` or `loops.problem`), and `scripts/console-sites.ts` (in `make check`) refuses a new bare `console.warn` or `console.error` in `apps/server/src` outside `adapters/otel`, the telemetry file and tests; the adapters' sites are counted in `scripts/console-sites.allow`, which may only shrink. A line written by code that does not report structured becomes a `console.error` or `console.warn` row with the loop it happened in, its length (`chars`) and its `site` (the repo-relative `path:line` of the code that wrote it; the words are in the local log). A log row has the trace and span of the pass it happened in.
-- **Trace join.** A port call in a pass hands its child `agw` the pass span's W3C value as `TRACEPARENT` in its env; outside a pass an agw call opens its own `agw.<workflow>` span before it runs and hands that span's value, so each such call is one trace. An inherited `TRACEPARENT` is never passed on: with telemetry off, or outside any span, it is removed. The reader that parents agw's run to it is agw's side, plan row `fx-trace-agw`; until it lands the value is set and unread.
+- **Trace join.** A port call in a pass hands its child `agw` the pass span's W3C value as `TRACEPARENT` in its env; outside a pass an agw call opens its own `agw.<workflow>` span before it runs and hands that span's value, so each such call is one trace. An inherited `TRACEPARENT` is never passed on: with telemetry off, or outside any span, it is removed. agw's CLI sends it as the `traceparent` header of the request that starts a run, so the run is in the caller's trace.
 - **Attributes** are ids, names, kinds, counts and durations: `loop`, `issue`, `ref`, `port`, `workflow`, `program`, `verb`, `result`, `error.kind`, `error.type`, `error.code`, `exit.code`, `duration.ms`, `limit.ms`, `count`, `chars`, `site`, `http.*`. `site` is the repo-relative `path:line` of the first frame outside the console tap and the telemetry (a frame under `node_modules` starts at its last `node_modules/` segment, `node_modules/<package>/…`, and a longer one keeps that head and elides the middle with `..`; a bare file name for a frame outside the repo), never a directory above the repo (`callSite` in `adapters/otel/console.ts`). The list and the one-word rule for values are `cleanAttrs` in `kernel/telemetry.ts`: a title, note, fact, signal text, path or error message has no way in, so work repos' words stay off this surface. Add a name there only for an id, a name, a kind, a count or a duration.
 - **Loss.** The SDK batches spans and logs; a push that fails drops its batch and writes one `telemetry: <signal> export failed: …` line in the local log (then one when it works again). Neither fails or delays a pass. There is no count of what was lost.
 - **Gauges** (`adapters/otel/gauges.ts`, `factory.*`, and the package's `process.uptime`) are collected every `FACTORY_OTEL_EVERY_MS`, so the first is that long after a start. The package sends observable gauges with delta temporality, so a series a reading leaves out, or a read that fails, is a gap and not the last value again.
@@ -845,8 +820,7 @@ there with the script; its failure message says what to do.
 
 - **Public repo.** `scripts/public-scan.ts` fails on an address, tailnet name, e-mail, secret, home path, ssh alias, account
   or work-repo name; an exception is a line in `scripts/public-scan.allow` with its reason.
-- **A guide page names a file,** never a line or a quoted block of code: a line number or a copy goes stale on the next change
-  to the code, and every change then costs an edit of a chapter. `scripts/guide-links.ts` fails a line anchor.
+
 - **Dependencies point one way.** Factory → agw, herdr-core, GitHub, the intake sources. Nothing here is imported by agent-workflows.
 - **Facts are stored, state is derived.** The transition table `domains/work/table.ts` is total: a new state or event fills
   every cell, and `docs/language.md`'s diagram is regenerated (`make check` fails when it is stale; so does a stale generated block of states, waits, events, queue reasons or outcomes). The row `factory.issues` is written from the Issue the machine returned, in the event's transaction, and its `version` guards the write; a count or timer of anything else is never a column.
@@ -855,16 +829,13 @@ there with the script; its failure message says what to do.
   `projectOf`); only a second directory of a taken name (`<name>~<hash>`) is stored as its path.
 - **Every effect has a deterministic key** (`kernel/keys.ts`: terminal labels, prompt ids, comment markers, signal
   fingerprints). The Runner looks before it acts. Admission is decided again at every claim.
-- **Deploy locks fail closed:** an unreadable or uncreatable lock refuses the deploy (exit 75 / 1). `factory deploy-lock --project <name> -- <cmd>` holds a host-local symlink to the holder's pid and start time (a pid alive under another start time is a dead holder; a bare pid written before start times is still read, by the pid alone), and has no queue. The factory's own deploy (`scripts/deploy.sh`, `$DATA_DIR/deploy.lock`) still holds a bare pid and is judged by the pid alone. For both, an unreadable or uncreatable lock refuses the deploy (exit 75 / 1) and only a dead holder is reclaimed. A CLI from before the start time reads the new target as unreadable and exits 75 (its lead lands again), and the lock files it leaves behind stay readable by this one.
+- **Deploy locks fail closed:** an unreadable or uncreatable lock refuses the deploy (exit 75 / 1), and only a dead holder is reclaimed. `factory deploy-lock --project <name> -- <cmd>` holds a host-local symlink to the holder's pid and start time (a pid alive under another start time is a dead holder) and has no queue. The factory's own deploy (`scripts/deploy.sh`, `$DATA_DIR/deploy.lock`) holds a bare pid and is judged by the pid alone.
 - **CLI contract.** A role (`config/roles.json`) is a tier (`open-light|open-lead|open-strong|haiku|sonnet|opus`, never a model id) and an effort, and may name its `program` (a lead profile id, `claude-code` or `opencode`; `role get` never prints it); changed only on measured data. Only the rows `open-light`, `open-lead` and `open-strong` (one per rung of the role ladder) name the open model's tier words; the launcher (`FACTORY_OPENCODE_BIN`) maps each, no id lives in the repo. Commands are generated from the OpenAPI document (`apps/cli/src/generated/operations.ts`); `make check`
   fails when it is stale. The hand-written verbs and the credential rules: "The CLI" above.
-- **Tooling.** `.oxlintrc.repo.json` (the Makefile's lint; `.oxlintrc.json` adds the basalt-ui preset for `basalt-ui lint`), `oxfmt.config.ts` (`bun fmt` reads it: `printWidth` 120, `sortPackageJson` off, the repo's ignore list as its only keys beyond the base) and `tsconfig.json` extend `basalt-config`; typescript sits at the base's exact version, and Bun itself is the base's pin (`packageManager`, `@types/bun`). `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-config` and `basalt-ui` are excluded from it, never a third-party package.
+- **Tooling.** `.oxlintrc.repo.json` (the Makefile's lint; `.oxlintrc.json` adds the basalt-ui preset for `basalt-ui lint`), `oxfmt.config.ts` (`bun fmt` reads it: `printWidth` 120, `sortPackageJson` off, the repo's ignore list as its only keys beyond the base) and `tsconfig.json` extend `basalt-config`; typescript sits at the base's exact version, and Bun itself is the base's pin (`packageManager`, `@types/bun`). `bunfig.toml` sets `exact` and a 3-day release-age cooldown; only the owner's own `basalt-*` packages (`minimumReleaseAgeExcludes`) are excluded from it, never a third-party package.
 - **Who may call what.** The orchestrator has the owner's rights bar the five owner-only routes of `policy.ts`'s header.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
-- **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its `WRITES` verbs
-  (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the
   connection (a restart) is tried again for up to 15 s, then the door answers 503.
@@ -900,8 +871,7 @@ there with the script; its failure message says what to do.
 - **State words.** The Console, the Herdr bar and `read/describe.ts` show Not started, In work (Running), Checking and Planned,
   never `queued`, `working`, `waiting`, `watching` or `settling`. `scripts/vocabulary.ts` and `scripts/retired-words.ts` fail
   the same way, and `vocabulary.ts` also reads the CLI's plain output and the Hermes skill and fails on a count label that is not the reason table's; an exception is a line with its reason in the script's `.allow` file.
-- **The README** is six pictures with a paragraph each, an opening of at most 80 words, at most 600 words below it and no fenced block; `make docs-check`
-  fails on a picture left out, a fenced block or a word count over the limit.
+
 - **Hygiene probes** are one catalogue (`packages/contract/src/hygiene-catalogue.ts`): add a probe there, with its default,
   cadence and silence; `docs/hygiene.md` is generated from it.
 
@@ -931,7 +901,7 @@ there with the script; its failure message says what to do.
   never: it has no ask, and the asks loop's "0 placed" is right for it. Only a Decision with no default is asked.
   A refused ask is stored as `refused` and its reason is logged once (`iris.refused`); the asks loop names a refused
   Decision or gate in its problem line on every pass while it stands, and the send loop names a page that failed (Iris silent).
-- **The pin loop** (`pin`, every 5 minutes, `app/loops/pin.ts`, `pin-board.ts`) keeps the factory board on his phone as the pin `factory` (Iris, `PUT /v1/pins/factory`, `staleAfter` 900 s): the redacted reads `factory read overview`, `needs`, `runway` and `plan-roadmap` (`compose-pin.ts`) as a card of what waits on him first, three figures (done in 24 h, running now, how long the queued work lasts), "Zuletzt fertig" (the titles of the last three Issues of his own repos that closed shipped in 24 h, newest first; a work repo's finish is in the figure only, and the block is absent with none) and the programmes (each the plan's name with its build rows built of all; a later, over or drained plan is left out; his first, then those being built, then the rest by last progress; five, then a fold line; a programme says it waits on him only where `read needs` holds an item of its project). A programme's line comes from where the plan stands (`now.state`, `holder`, `until`): being built, its running and following rows; proving, `fertig gebaut, Auswertung am <date>`; waiting, what holds it (`wartet auf dich` only with an item of his, `wartet auf ein anderes Programm`, a release, a pull request, `angehalten`, `weiter am <date>`), and both sort below the programmes being built. A danger callout appears only for a problem of his own repos or a monitor down, named with what and where; a work repo's line is never text and counts in the figures only. PUT when the board changed and, for a board that did not, once 10 minutes have passed since the last PUT, so the card never reads stale; a PUT replaces the card whole, and the loop never deletes a pin or sends an empty one. No model; off unless `FACTORY_IRIS_URL` and `IRIS_TOKEN` are set.
+- **The pin loop** (`pin`) keeps the factory board on his phone: `docs/loops.md`.
 - **The asks loop** (`asks`, every 15 seconds, `app/loops/asks.ts`) keeps Iris as the factory is: an ask whose Decision was answered,
   defaulted, withdrawn or amended, whose revision got a verdict or a newer one, or whose gate was answered, is taken back
   (`DELETE`; an amended Decision is asked again in its new form); one Iris says he has answered already (409) stays open and the

@@ -5,13 +5,13 @@ Paths not starting with `apps/`, `packages/`, `docs/`, `scripts/`, `tests/` or `
 What runs on this host, and why an Issue waits. The reasons are in [the limits page](guide/limits.md) and [the leads section](guide/parts.md#leads);
 every setting a loader reads, with its default, is in [settings](settings.md). Each rule names the symbol that holds it.
 
-**Admission** (`domains/capacity/admission.ts`) is pure and decided again at every claim, in this order:
+**Admission** (`domains/capacity/admission.ts`) is pure and decided again at every claim, in the order of `ADMISSION_ORDER`: drain, doctor, boot, load, memory, disk, test line, lane, repo claim, account, lead aim with its pace. By topic:
 
 - **Queue**: `drain` starts nothing, except an incident in a project's drain; a paused project (`--paused`) starts only an Issue whose every finding names an advisory, incidents wait and stop no line; the message names who set it, why and when it ends (`capacity_queue_states`); a drain whose `until` has passed reads as `run` and nothing is written.
 - **Doctor** (`domains/capacity/doctor.ts`): a red `doctor` target holds the project's Issues queued and skips its hygiene `check` probe.
   The self-watch's `doctor_red` Issue is not refused. A doctor that cannot run admits.
 - **Boot grace** (`domains/capacity/boot.ts`): for 30 minutes after boot, no lead until the newest samples show low load and memory; then one lead every 2 minutes.
-- **Load** (`domains/capacity/host.ts`, `hostRule`): a load ceiling in multiples of the cores. A process storm is the selfwatch loop's finding, no gate.
+- **Load** (`loadTrip` in `domains/capacity/host.ts`; ceiling from `hostRule` in `app/planning-settings.ts`): a ceiling in multiples of the cores, held by the tripwire described under Test slots, "Grant"; with too few fresh samples the reading now decides. A process storm is the selfwatch loop's finding, no gate.
 - **Memory**: the swap-out and swap ceilings of the host reading. Nothing is reserved on top for a repo or a lane. Refusal kind `memory`.
 - **Disk** (`domains/capacity/disk.ts`): a fit of the repo's worktree footprint (p80 of ten attempts) against free disk less headroom
   (10 GiB or 10 % of the volume, the disk alert's line at 90 % used; 12 % for a repo whose learned worktree is over 2 GiB). Kind `disk`. Disk is no cap.
@@ -87,7 +87,7 @@ before the Spec is submitted. The owner files one with `factory plan replan <pro
 stays `waiting` with its `held:` reason until a person or a planning session settles it; `factory plan show` names it. A proposal is settled by rule and applied at once through the
 ship path, unless a row it names under `plan` is an owner gate: that one goes to the owner. One Replan is open per project.
 
-On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with
+On a verdict of Looks good the lead edits the row files `docs/plan/<plan>/<key>.yaml` through the ship path and applies edge changes and cancellations with
 `factory issue replan <id> --attempt <n> --body '<json>'`. The server gates that verb (`app/planning-replan.ts`, `applyReplan`): the Issue must be a
 Replan its lead works on, its latest Spec revision must say Looks good, and every Issue it re-edges or cancels must be of the Replan's project
 (a blocker may be any open Issue; a removed edge's dependent may be another
