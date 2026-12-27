@@ -127,6 +127,7 @@ import { shipPicture, showQuality } from './app/quality-read.ts'
 import { reopenIssue } from './app/quality-reopen.ts'
 import { shipIssue } from './app/quality-ship.ts'
 import { filePictures } from './adapters/blobs/pictures.ts'
+import { threadFileStore } from './adapters/blobs/thread-files.ts'
 import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
 import { storedChecks } from './app/leads-checks.ts'
@@ -572,6 +573,7 @@ async function serve(booted: Booted): Promise<void> {
     hasCheckout: (path) => existsSync(join(path, '.git')),
     productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
     projectGroups: () => readProjectGroups(settings.projectGroupsFile),
+    attachments: threadFileStore(factoryDataDir(env, { home: leadSettings.home })),
     locate: (repo) => repos.locate(repo),
     log: (message) => reportLine('error', message, 'threads.off'),
     // the loops are composed further down; no message is stored before the listeners start

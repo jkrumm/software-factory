@@ -2,7 +2,6 @@ import { createFileRoute, linkOptions, useRouterState } from '@tanstack/react-ro
 import { QuestionIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useControl, useNow } from 'basalt-ui'
-import { Composer } from 'basalt-ui/ai'
 import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
@@ -11,6 +10,7 @@ import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
 import { AgentLine } from '@/components/talk/agent-line'
+import { WritingBox } from '@/components/talk/box'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
@@ -88,6 +88,7 @@ function Chat({ thread }: { thread: number }) {
       id: one.id,
       text: one.text,
       ...(one.answers === undefined ? {} : { answers: one.answers }),
+      ...(one.files === undefined ? {} : { files: one.files }),
     })
     await client.invalidateQueries({ queryKey: threadKey(thread) })
   })
@@ -252,13 +253,14 @@ function Chat({ thread }: { thread: number }) {
               </span>
             </Pressable>
           ) : null}
-          <Composer
+          <WritingBox
+            box={thread}
             aria-label="Message"
             placeholder={`Write to ${data.title}`}
             defaultValue={kept}
             onDraftChange={(text) => draft.set(text)}
-            onSend={(message) => {
-              put({ text: message.text })
+            onSend={(text, files) => {
+              put({ text, ...(files.length > 0 ? { files } : {}) })
               draft.set('')
             }}
           />

@@ -2,6 +2,9 @@ import {
   ErrorBody,
   ThreadEndBody,
   ThreadEndedView,
+  ThreadFileBody,
+  ThreadFileSha,
+  ThreadFileView,
   ThreadJoinBody,
   ThreadJoinedView,
   ThreadMoveBody,
@@ -48,6 +51,7 @@ import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../ap
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
+import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates } from '../read/chats.ts'
@@ -341,6 +345,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           text: body.text,
           product: body.product ?? null,
           products: body.products ?? [],
+          ...(body.files === undefined ? {} : { files: body.files }),
           author: messageAuthor(request),
         })
         return done.ok ? pageWithCards(done.value) : refused(done.error)
@@ -368,6 +373,40 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           operationId: 'thread.open',
           summary: 'open a chat with a title, notes and plans and no message; its first message starts the agent',
         },
+      },
+    )
+    .post(
+      '/threads/files',
+      async ({ body }) => {
+        if (!threads) return unwired()
+        const done = await threads.keepFile(body.data)
+        return done.ok ? Response.json(ThreadFileView.parse(done.value)) : refused(done.error)
+      },
+      {
+        body: ThreadFileBody,
+        response: { 200: ThreadFileView, ...errorResponses(422, 503) },
+        detail: { operationId: 'thread.file-put', 'x-cli': { hidden: true } },
+      },
+    )
+    .get(
+      '/threads/files/:sha',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const found = ThreadFileSha.safeParse(params.sha).success ? await threads.file(params.sha) : null
+        if (!found) return failure(404, 'no picture', 'not_found')
+        return new Response(Uint8Array.from(found.bytes), {
+          // the address is the content's hash, so it never answers anything else
+          headers: {
+            'content-type': `image/${pictureTypeOfName(found.name)}`,
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'private, max-age=31536000, immutable',
+          },
+        })
+      },
+      {
+        params: z.object({ sha: z.string() }),
+        response: errorResponses(404, 503),
+        detail: { operationId: 'thread.file', 'x-cli': { hidden: true } },
       },
     )
     .post(
@@ -427,6 +466,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           text: body.text,
           ...(body.plan === undefined ? {} : { plan: body.plan }),
           ...(body.answers === undefined ? {} : { answers: body.answers }),
+          ...(body.files === undefined ? {} : { files: body.files }),
           author: messageAuthor(request),
         })
         return done.ok ? Response.json(ThreadMessageView.parse(view(done.value))) : refused(done.error)

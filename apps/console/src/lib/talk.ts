@@ -22,6 +22,8 @@ const Pending = z.object({
   at: z.number(),
   /** of a tapped answer: the number of the question */
   answers: z.number().optional(),
+  /** the pictures of the message, uploaded already */
+  files: z.array(z.string()).optional(),
   /** of a new chat: what it is for */
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),
@@ -35,6 +37,20 @@ export type Box = number | 'new'
 export const outboxStore = (box: Box) =>
   persisted(`talk:outbox:${box}`, { version: 1, initial: [] as Pending[], schema: z.array(Pending) })
 export const draftStore = (box: Box) => persisted(`talk:draft:${box}`, { version: 1, initial: '', schema: z.string() })
+/**
+ * A picture in a box that is not sent: `data` until the factory has it, then its `sha`. `why` says why it was not taken,
+ * or that the factory no longer has it. It stays with the draft, so a reload keeps it.
+ */
+const Picture = z.object({
+  id: z.string(),
+  sha: z.string().nullable(),
+  data: z.string().nullable(),
+  why: z.string().nullable(),
+})
+export type Picture = z.infer<typeof Picture>
+
+export const pictureStore = (box: Box) =>
+  persisted(`talk:pictures:${box}`, { version: 1, initial: [] as Picture[], schema: z.array(Picture) })
 export const placeStore = (thread: number) =>
   persisted(`talk:place:${thread}`, {
     version: 1,

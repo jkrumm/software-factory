@@ -30,6 +30,7 @@ function factory(fault: Fault = {}) {
   const said = (over: Partial<ThreadMessageView>): ThreadMessageView => ({
     options: null,
     answers: null,
+    files: [],
     n: ++last,
     id: `m${last}`,
     stoppedAt: null,

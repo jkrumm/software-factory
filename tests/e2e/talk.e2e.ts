@@ -243,6 +243,123 @@ test('a send whose answer is lost and a server gone for 10 seconds store one mes
   expect(await rowsOf('Ship the dark mode today.')).toHaveLength(1)
 })
 
+/** A small png the browser can draw, as a file of the given colour. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC',
+  'base64',
+)
+const strip = (page: Page) => page.getByTestId('talk-pictures').getByRole('listitem')
+
+/** A paste or a drop of one picture onto the box, as the browser hands it over. */
+const give = (page: Page, how: 'paste' | 'drop') =>
+  box(page).evaluate(
+    (element, { how: type, data }) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }))
+      element.dispatchEvent(
+        type === 'paste'
+          ? new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
+          : new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }),
+      )
+    },
+    { how, data: PNG.toString('base64') },
+  )
+
+const filesOf = (text: string) =>
+  withSql(async (sql) => {
+    const rows = await sql`SELECT files FROM factory.thread_messages WHERE text = ${text}`
+    return rows.map((row: { files: string[] | null }) => row.files?.length ?? 0)
+  })
+
+test('a picture pasted, dropped and chosen goes with the words, once, though the server is gone', async ({ page }) => {
+  const thread = await chatOf('Pictures')
+  let gone: number | undefined
+  await page.goto(`/chats/${thread}`)
+  await give(page, 'paste')
+  await give(page, 'drop')
+  await page.getByTestId('talk-picker').setInputFiles({ name: 'chosen.png', mimeType: 'image/png', buffer: PNG })
+  await expect(strip(page)).toHaveCount(3)
+  await expect(page.locator('[data-testid="talk-pictures"] [data-state="ready"]')).toHaveCount(3)
+
+  // a reload keeps the words and the pictures of the draft
+  await box(page).pressSequentially('What is wrong on these?')
+  // the composer reports its draft every 200 ms; wait until the device holds it
+  await page.waitForFunction(() => Object.values(localStorage).some((value) => String(value).includes('on these?')))
+  await page.reload()
+  await expect(box(page)).toHaveValue('What is wrong on these?')
+  await expect(strip(page)).toHaveCount(3)
+  await page.getByRole('button', { name: 'Remove picture 3' }).click()
+  await expect(strip(page)).toHaveCount(2)
+
+  await page.route(`**/v1/threads/${thread}/messages`, async (route) => {
+    if (gone === undefined) {
+      gone = Date.now() + 10_000
+      await route.fetch()
+      await route.abort('connectionreset')
+      return
+    }
+    if (Date.now() < gone) await route.abort('connectionrefused')
+    else await route.continue()
+  })
+  await box(page).press('Enter')
+  await expect(page.getByTestId('talk-pending').getByRole('img')).toHaveCount(2)
+  await expect(strip(page)).toHaveCount(0)
+  await expect(page.getByTestId('talk-pending')).toHaveCount(0, { timeout: 30_000 })
+  expect(await filesOf('What is wrong on these?')).toEqual([2])
+
+  const shown = said(page, 'What is wrong on these?').getByTestId('talk-files')
+  await expect(shown.getByRole('img')).toHaveCount(2)
+  await shown.getByRole('button', { name: 'Open Picture 2' }).click()
+  await expect(page.getByRole('dialog', { name: 'Pictures of the message' })).toBeVisible()
+})
+
+test('a picture the factory swept from a draft says so after a reload', async ({ page }) => {
+  await page.goto(`/chats/${await chatOf('Swept')}`)
+  await page.getByTestId('talk-picker').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.locator('[data-testid="talk-pictures"] [data-state="ready"]')).toHaveCount(1)
+  // swept: the server answers 404, whatever the browser still has of it
+  await page.route('**/v1/threads/files/*', (route) => route.fulfill({ status: 404, body: '' }))
+  await page.reload()
+  await expect(page.getByTestId('talk-pictures')).toContainText('The factory no longer has it')
+})
+
+test('a draft picture that does not load once stays: only a 404 says it is gone', async ({ page }) => {
+  await page.goto(`/chats/${await chatOf('Blip')}`)
+  await page.getByTestId('talk-picker').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.locator('[data-testid="talk-pictures"] [data-state="ready"]')).toHaveCount(1)
+  let asked = 0
+  await page.route('**/v1/threads/files/*', (route) => {
+    asked += 1
+    return route.fulfill({ status: 503, body: '' })
+  })
+  await page.reload()
+  // the image and the look past the cache have both been answered
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(2)
+  await expect(page.locator('[data-testid="talk-pictures"] [data-state="ready"]')).toHaveCount(1)
+})
+
+test('a new chat begins with a picture, and a picture still on its way holds Send', async ({ page }) => {
+  let held = true
+  await page.route('**/v1/threads/files', async (route) => {
+    if (held) await route.abort('connectionrefused')
+    else await route.continue()
+  })
+  await page.goto('/chats?for=argo')
+  await page.getByTestId('talk-picker').setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: PNG })
+  await expect(page.locator('[data-testid="talk-pictures"] [data-state="sending"]')).toHaveCount(1)
+  await newBox(page).fill('A new chat with a shot')
+  await newBox(page).press('Enter')
+  await expect(page.getByText('Still uploading')).toBeVisible()
+  await expect(newBox(page)).toHaveValue('A new chat with a shot')
+  held = false
+  await expect(page.locator('[data-testid="talk-pictures"] [data-state="ready"]')).toHaveCount(1, { timeout: 15_000 })
+  await newBox(page).press('Enter')
+  await expect(page).toHaveURL(/\/chats\/\d+$/)
+  await expect(said(page, 'A new chat with a shot').getByTestId('talk-files').getByRole('img')).toHaveCount(1)
+  expect(await filesOf('A new chat with a shot')).toEqual([1])
+})
+
 test('a half-written text stays with its chat while he opens another', async ({ page }) => {
   const one = await chatOf('Draft one')
   await chatOf('Draft two')

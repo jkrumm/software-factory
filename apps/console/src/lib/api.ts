@@ -72,6 +72,7 @@ import {
   NoteAnswer,
   SessionStory,
   ThreadMarkView,
+  ThreadFileView,
   ThreadMessageView,
   ThreadRetryView,
   ThreadStopView,
@@ -399,10 +400,24 @@ export const fetchThreadPage = (thread: number, before?: number, signal?: AbortS
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */
 const SEND_MS = 15_000
-export const sendThreadMessage = (thread: number, body: { id: string; text: string; answers?: number }) =>
-  sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
-export const startThread = (body: { id: string; text: string; product: string | null; products: string[] }) =>
-  sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
+const UPLOAD_MS = 60_000
+/** A picture of a message, as base64; a slow line needs longer than words do. */
+export const uploadThreadFile = (data: string) =>
+  sendJson('POST', '/v1/threads/files', { data }, ThreadFileView, AbortSignal.timeout(UPLOAD_MS))
+/** Whether the factory no longer holds a picture it took, asked past the browser's cache. */
+export const threadFileGone = async (sha: string): Promise<boolean> =>
+  (await fetch(`/v1/threads/files/${sha}`, { cache: 'no-store' })).status === 404
+export const sendThreadMessage = (
+  thread: number,
+  body: { id: string; text: string; answers?: number; files?: string[] },
+) => sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
+export const startThread = (body: {
+  id: string
+  text: string
+  product: string | null
+  products: string[]
+  files?: string[]
+}) => sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
 /** Stop waits for the agent's terminal to answer: longer than a send. */
 export const stopThread = (thread: number) => postJson(`/v1/threads/${thread}/stop`, {}, ThreadStopView)
 export const retryThread = (thread: number) => postJson(`/v1/threads/${thread}/retry`, {}, ThreadRetryView)

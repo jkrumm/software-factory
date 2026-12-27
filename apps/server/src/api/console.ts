@@ -8,7 +8,7 @@ import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 export interface ConsoleHandlerOptions {
   /** the Console build */
   dir: string
-  /** answers `/health`, `/v1/*` and the forty-six verbs (`WRITES`) from the API; the caller decides what credentials it carries */
+  /** answers `/health`, `/v1/*` and the forty-seven verbs (`WRITES`) from the API; the caller decides what credentials it carries */
   forward: (request: Request) => Promise<Response>
   /** the marks listener's own handler, called in process: what the Agentation toolbar calls, under `/marks` */
   marks: (request: Request) => Promise<Response>
@@ -143,7 +143,9 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * change is carried as a fact, as a note beside an answer reaches a lead. The six writes on a chat (end, split, join, undo,
  * move, pass) move his own stored words between chats or close one: a message opens a closed chat again, a join has its
  * undo, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
- * `owner`, and they start its session, from any tailnet device (`docs/operations.md` "The Console listener"). Stop on a chat ends a turn and starts nothing.
+ * `owner`, and they start its session, from any tailnet device. A picture of a message is one write more: it
+ * stores a file a message may name, starts nothing and is gone after a day when none does (`docs/operations.md` "The Console
+ * listener"). Stop on a chat ends a turn and starts nothing.
  *
  * The cards of a chat add three holds, each recorded as his: `plans/pause` (Stop: the plan's queued Issues are not
  * admitted, running leads go on), `plans/resume` (Go on: those steps, landed already, may start again) and
@@ -157,6 +159,9 @@ const isWrite = (request: Request, path: string): boolean =>
   WRITES.some((route) => route.method === request.method && route.path.test(path))
 
 const MAX_BODY = 64 * 1024
+/** The one write that carries a picture: 4 MB of it in base64 and its JSON. */
+const FILE_MAX_BODY = 6 * 1024 * 1024
+const FILE_WRITE = '/v1/threads/files'
 /** A Send carries every mark of a page: the marks listener's own cap. */
 const MARKS_MAX_BODY = 256 * 1024
 
@@ -217,7 +222,7 @@ function fileOf(dir: string, rawPath: string): string | null {
 /**
  * The Console listener's handler. No per-request identity: the perimeter is the tailnet ACL. Gates in a fixed order, for
  * every path: the toolbar's calls under `/marks` go to the marks listener (`options.marks`, writes of at most 256 KiB, one of
- * which, Send, may file one Issue per batch); else a read method (or one of the forty-six verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
+ * which, Send, may file one Issue per batch); else a read method (or one of the forty-seven verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB, 6 MB for a picture of a message), then either the API's slice
  * (`/health`, `/v1/*`, the verbs) or a static file. Nothing else that writes or starts a session passes. A text answer to a GET is
  * compressed (br or gzip, whatever the client accepts), a static file once; the event stream is never touched.
  */
@@ -282,9 +287,10 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     return new Request(request.url, { method: request.method, headers, body, signal: request.signal })
   }
 
-  /** One of the forty-six verbs, forwarded verbatim. */
+  /** One of the forty-seven verbs, forwarded verbatim. */
   const write = async (request: Request): Promise<Response> => {
-    const passed = await admitted(request, MAX_BODY, request.headers)
+    const max = new URL(request.url).pathname === FILE_WRITE ? FILE_MAX_BODY : MAX_BODY
+    const passed = await admitted(request, max, request.headers)
     return passed instanceof Response ? passed : forward(passed)
   }
 
@@ -308,7 +314,7 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     if (isMarks(rawPath)) return marks(request)
     if (isWrite(request, rawPath)) return write(request)
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return errorResponse(405, 'the Console listener reads, and takes forty-six verbs', 'method_not_allowed', {
+      return errorResponse(405, 'the Console listener reads, and takes forty-seven verbs', 'method_not_allowed', {
         allow: 'GET, HEAD',
       })
     }

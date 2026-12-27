@@ -1,5 +1,5 @@
 /** What a stored picture is, by its bytes and its name. */
-const PICTURE_TYPES = ['png', 'jpeg', 'webp'] as const
+export const PICTURE_TYPES = ['png', 'jpeg', 'webp'] as const
 export type PictureType = (typeof PICTURE_TYPES)[number]
 
 /** `<sha256>.<type>`: what a stored picture is named, and all a shipped event holds of it. */
