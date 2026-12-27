@@ -5,7 +5,7 @@ What there is for the owner to check out: the first slot of the Overview's right
 - Question: what is there for me to check out?
 - Answer at rest: at most five entries; on `/look` the count, "7 things to look at", with the reading minutes of the new documents.
 - Rows: one thing to look at, at most one a plan, in this order (`read/look-at.ts`, the same in `factory read look-at`):
-  a result he can try (a picture and a running page), the newest first; a finished plan with a figure or a picture, never a
+  a result he can try (a picture and a running page, not a commit or pull request), the newest first; a finished plan with a figure or a picture, never a
   sweep or upkeep plan; what answers his marks, or his comments of the last three days; a new document of a plan; a result
   with no page to open.
 - Measures: minutes, for a document only.

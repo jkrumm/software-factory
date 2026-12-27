@@ -226,6 +226,22 @@ describe('look at', () => {
     expect(ids(await look('?seen=true'))).toEqual(['app/bare', doc])
   })
 
+  test('a code page is nothing to try, and a fix of a sweep is named by what it says', async () => {
+    const code = await ship({ plan: 'app/one', look: 'https://github.com/someone/app/compare/main...x', at: ago(0.1) })
+    await planned('app/sweep', 'The app stays in order.')
+    const fix = await ship({ plan: 'app/sweep', title: 'The list scrolls on a phone', at: ago(1) })
+    await building('app/sweep')
+    await building('app/one')
+    const entries = (await look()).entries
+    expect(entries.map((entry) => entry.id)).toEqual([fix, code])
+    expect(entries[0]?.title).toBe('The list scrolls on a phone')
+    for (const page of ['https://github.com/someone/app/pull/328', 'https://github.com/someone/app/commit/bbfe87b']) {
+      await db.sql`UPDATE factory.issue_events SET payload = jsonb_set(payload, '{look}', to_jsonb(${page}::text))
+        WHERE issue_id = ${code} AND kind = 'shipped'`
+      expect(ids(await look())).toEqual([fix, code])
+    }
+  })
+
   test('a marked ship with nothing to try says what became of the marks', async () => {
     await ship({ picture: false, marks: ['applied', 'applied'] })
     expect((await look()).entries).toMatchObject([{ kind: 'answer', line: 'Both your marks are fixed' }])
