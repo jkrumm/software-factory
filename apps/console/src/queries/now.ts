@@ -15,6 +15,7 @@ import {
   fetchAtWork,
   fetchBottleneck,
   fetchChanges,
+  fetchDone,
   fetchFaults,
   fetchFlowList,
   fetchFlowMap,
@@ -55,6 +56,7 @@ import { useThreads } from './threads.ts'
 import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
 import { dayBand } from '@/lib/band'
+import type { Hours } from '@/lib/hours'
 import type { Undo } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
 import { flowListView, flowPicture } from '@/lib/flow-room'
@@ -78,12 +80,12 @@ import { useSettled } from './settled.ts'
 // The reads of the rooms, handed out as sealed readings: a component of a room gets no raw answer (`lib/sealed.ts`).
 
 /** The factory now. Its changes come through the pacer of `lib/live.ts`: at most one read in 4 seconds. */
-export const nowQuery = (window: NowWindow, since?: string) =>
+export const nowQuery = (window: NowWindow, since?: string, hours: Hours | null = null) =>
   liveQuery(
-    // another window keeps the figures on screen until its own arrive
+    // another window or stretch keeps the figures on screen until its own arrive
     queryOptions({
-      queryKey: ['now', window, since ?? ''],
-      queryFn: ({ signal }) => fetchNow(window, since, signal),
+      queryKey: ['now', window, since ?? '', hours?.from ?? '', hours?.to ?? ''],
+      queryFn: ({ signal }) => fetchNow(window, since, hours, signal),
       placeholderData: keepPreviousData,
     }),
     streamFed,
@@ -121,6 +123,8 @@ const faultsQuery = liveQuery(
 
 /** The limits and the changes: once a minute. */
 const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
+/** A finished stretch does not move: it is read once, and turns old only after an hour on screen. */
+const DONE_OLD_MS = 3_600_000
 
 /** Ages move between two reads: a figure turns old without one. */
 const CLOCK_MS = 10_000
@@ -194,6 +198,22 @@ export function useChangesReading(days: number) {
   }))
 }
 
+/** What was done in the stretch the Overview is asked about; `to` is no later than the reading that named it. */
+export function useDoneReading(hours: Hours) {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(
+    useQuery(
+      queryOptions({
+        queryKey: ['done', hours.from, hours.to],
+        queryFn: ({ signal }) => fetchDone(hours, signal),
+        // `to` moves with each reading while the stretch holds the running hour: the lists stand while they are read again
+        placeholderData: (previous, query) => (query?.queryKey[1] === hours.from ? previous : undefined),
+      }),
+    ),
+  )
+  return readingOf(query, now, (model) => ({ at: model.at, value: model }), DONE_OLD_MS)
+}
+
 /** One clock of the Overview's read, for the stretch around a change; null: that window is no longer kept. */
 export function useClockAround(window: NowWindow | null) {
   const now = useNow(CLOCK_MS)
@@ -221,17 +241,17 @@ export function useUndoOrder() {
  * The head's figures: `/v1/now`, and `/v1/at-work` for the agents at work, so head and belt count from one answer. `missed`:
  * the last read of either failed, whether or not an older answer is still shown.
  */
-function useHead(window: NowWindow) {
+function useHead(window: NowWindow, hours: Hours | null = null) {
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
-  const { query, note, missed } = useMain(shotState(useQuery(nowQuery(window, since))))
+  const { query, note, missed } = useMain(shotState(useQuery(nowQuery(window, since, hours))))
   const work = shotState(useQuery(atWorkQuery))
   return { now: nowReadings(query, now, work), note, missed: missed || work.error !== null, query, work, clock: now }
 }
 
 /** The head and the belt of the Overview. */
-export function useNowReadings(window: NowWindow) {
-  const { now, note, query, work, clock } = useHead(window)
+export function useNowReadings(window: NowWindow, hours: Hours | null = null) {
+  const { now, note, query, work, clock } = useHead(window, hours)
   const yours = useYours()
   // an act of his on the change makes a stuck square amber
   return { now, belt: beltReading(query, work, actsOf(yours.data), clock), note }

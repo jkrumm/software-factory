@@ -53,7 +53,7 @@ function Bars({ row, table, scope }: { row: ProductRow } & Pick<ListProps, 'tabl
         highlight={-1}
         tooltip={false}
         focus={scope}
-        sentence={`${row.name}: shipped per column of the clock, ${row.day} in 24 hours`}
+        sentence={`${row.name}: shipped per column of the clock, ${row.day} ${table.hours ? 'in the stretch' : 'in 24 hours'}`}
       />
     </div>
   )
@@ -83,26 +83,32 @@ function Figures({
   atWork,
   queued,
   listed,
-}: Pick<ProductRow, 'day' | 'atWork' | 'queued'> & {
-  /** the product whose count opens the list it counted */
-  listed?: string
-}) {
+  hours,
+}: Pick<ProductRow, 'day' | 'atWork' | 'queued'> &
+  Pick<ProductsTable, 'hours'> & {
+    /** the product whose count opens the list it counted */
+    listed?: string
+  }) {
+  const span = hours ? 'in the stretch' : 'in 24 hours'
   return (
     <>
       <div data-column="day" className="w-9 shrink-0 text-right font-medium tabular-nums">
         {listed && day ? (
           // above the row's own link
           <Link
-            {...listOf({ window: '24h', product: listed })}
+            {...listOf({ window: '24h', product: listed, ...hours })}
             className="relative z-1 inline-flex min-h-6 min-w-6 items-center justify-end rounded-sm focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             {day}
-            <span className="sr-only"> shipped in 24 hours by {listed}</span>
+            <span className="sr-only">
+              {' '}
+              shipped {span} by {listed}
+            </span>
           </Link>
         ) : (
           <>
             {day}
-            <span className="sr-only">{day ? ' shipped in 24 hours' : null}</span>
+            <span className="sr-only">{day ? ` shipped ${span}` : null}</span>
           </>
         )}
       </div>
@@ -142,7 +148,13 @@ function Row({ row, table, scope, phone, plans }: { row: ProductRow } & ListProp
             <Lasts lasts={row.lasts} />
           </>
         )}
-        <Figures day={row.day} atWork={row.atWork} queued={row.queued} {...(project ? { listed: row.name } : {})} />
+        <Figures
+          day={row.day}
+          atWork={row.atWork}
+          queued={row.queued}
+          hours={table.hours}
+          {...(project ? { listed: row.name } : {})}
+        />
         {phone ? null : (
           <div
             data-column="own"
@@ -191,17 +203,23 @@ function Captions({ table, phone, plans }: Pick<ListProps, 'table' | 'phone' | '
       {phone ? null : (
         <>
           <div data-testid="products-scale" className="min-w-0 flex-1 truncate">
-            Shipped {BUCKET_WORDS[table.bucket]}, one scale to {table.most}
+            Shipped {BUCKET_WORDS[table.bucket]}, one scale to {table.most}{' '}
           </div>
           <div className="flex w-24 shrink-0 items-center gap-1 pl-1">
-            Lasts <InfoHint word="lasts" />
+            {table.hours ? null : (
+              <>
+                Lasts <InfoHint word="lasts" />
+              </>
+            )}
           </div>
         </>
       )}
-      <div className="w-9 shrink-0 text-right">24 h</div>
+      <div className="w-9 shrink-0 text-right">{table.hours ? 'Ships' : '24 h'}</div>
       <div className="w-13 shrink-0 text-right">At work</div>
       <div className="w-13 shrink-0 text-right">Queued</div>
-      {phone ? null : <div className="hidden w-28 shrink-0 truncate pl-3 @wide:block">Its own limit</div>}
+      {phone ? null : (
+        <div className="hidden w-28 shrink-0 truncate pl-3 @wide:block">{table.hours ? null : 'Its own limit'}</div>
+      )}
     </div>
   )
 }
@@ -213,6 +231,9 @@ function ProductList(props: ListProps) {
   const { folded, other } = table
   return (
     <div className={cn('flex min-w-0 flex-col text-sm', !phone && 'px-4')}>
+      {table.hours ? (
+        <p className="pb-1 text-xs text-muted-foreground">At work and queued are averages over these hours.</p>
+      ) : null}
       <Captions {...props} />
       <DividedList label="Products" padding="none">
         {table.rows.map((row) => (
@@ -227,7 +248,9 @@ function ProductList(props: ListProps) {
                   {open ? 'Fold the quieter ones' : folded.label}
                 </Button>
               </div>
-              {open ? null : <Figures day={folded.day} atWork={folded.atWork} queued={folded.queued} />}
+              {open ? null : (
+                <Figures day={folded.day} atWork={folded.atWork} queued={folded.queued} hours={table.hours} />
+              )}
               {phone ? null : <div className="hidden w-28 shrink-0 @wide:block" />}
             </div>
           </DividedItem>

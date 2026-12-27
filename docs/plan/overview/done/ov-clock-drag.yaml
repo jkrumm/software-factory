@@ -5,6 +5,8 @@ needs:
   - ov-clock-band
   - ov-bui-drag
   - ov-page-products
+issue: 12117
+outcome: done
 facts:
   why: |-
     "we need to really see how and where what happens". He sees a dip at 23:00 and has no way to ask the page what went on in those two hours.

@@ -26,6 +26,8 @@ import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readLimitNow } from './limit-now.ts'
 import { awayFromOf, type NowFactSources, readHeadAndDates } from './now-facts.ts'
 import { readWeek } from './now-week.ts'
+import { meansOf, type NowBucket } from './now-means.ts'
+import { readStretch, type Stretch } from './now-stretch.ts'
 import { readStateIntervals } from './flow-trend.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -33,6 +35,8 @@ import { readProductsFile } from './roadmap.ts'
 import { readRunway } from './runway.ts'
 import type { SeatTable } from './seats.ts'
 import { shippedSince } from './ship-split.ts'
+
+export { meansOf, type NowBucket } from './now-means.ts'
 
 /**
  * The factory now (`GET /v1/now`): the counts, the clock and every product, in the words of the contract's `now.ts`. Four
@@ -66,12 +70,6 @@ const tally = (rows: Iterable<string>): Map<string, number> => {
   return counts
 }
 
-export interface NowBucket {
-  from: number
-  to: number
-  running: boolean
-}
-
 /** The buckets of a window that ends at `now`, on UTC multiples of their size: the first is cut at the window's start, the last at `now`. */
 export function nowBuckets(now: Date, window: NowWindow): NowBucket[] {
   const size = BUCKET_MS[NOW_BUCKETS[window]]
@@ -83,23 +81,6 @@ export function nowBuckets(now: Date, window: NowWindow): NowBucket[] {
     from = full
   }
   return buckets
-}
-
-/** The mean number of intervals open at once in each bucket. */
-export function meansOf(
-  buckets: readonly NowBucket[],
-  intervals: readonly { from: Date; to: Date | null }[],
-): number[] {
-  const open = buckets.map(() => 0)
-  for (const interval of intervals) {
-    const from = interval.from.getTime()
-    const to = interval.to?.getTime() ?? Infinity
-    buckets.forEach((bucket, i) => {
-      const covered = Math.min(to, bucket.to) - Math.max(from, bucket.from)
-      if (covered > 0) open[i] = (open[i] ?? 0) + covered
-    })
-  }
-  return buckets.map((bucket, i) => Math.round(((open[i] ?? 0) / (bucket.to - bucket.from)) * 100) / 100)
 }
 
 /** The kinds that keep a queued Issue from an agent beside the host, an account and the pace; empty: it can start. */
@@ -308,7 +289,12 @@ async function readNowFaults({ faults }: Pick<NowSources, 'faults'>, now: Date):
 /** A read of the factory now; it holds the last good figures of each part, for the time a newer try fails. */
 export function nowReader(
   sources: NowSources,
-): (options: { now: Date; window: NowWindow; since?: Date | undefined }) => Promise<NowModel> {
+): (options: {
+  now: Date
+  window: NowWindow
+  since?: Date | undefined
+  stretch?: Stretch | undefined
+}) => Promise<NowModel> {
   const last = new Map<string, { at: Date; value: unknown }>()
   /** `key` names what the figures depend on: the clock's are of one window */
   async function part<T>(
@@ -329,7 +315,7 @@ export function nowReader(
     }
   }
 
-  return async ({ now, window, since }) => {
+  return async ({ now, window, since, stretch }) => {
     const { sql } = sources
     // shared by the parts that need them: each awaits its own, so one that rejects fails only those
     const rowsRead = readProductRows(sql, sources.productsFile)
@@ -352,15 +338,28 @@ export function nowReader(
       }),
     ])
 
-    const perRow = {
-      atWork: work.value?.atWork,
-      proving: work.value?.proving,
-      queued: work.value?.queued,
-      canStart: queue.value?.canStart,
-      cannotYet: queue.value?.cannotYet,
-      shipped: clock.value && new Map([...clock.value.shipped].map(([row, n]) => [row, n.reduce((a, b) => a + b, 0)])),
-      shipped24h: clock.value?.shipped24h,
-    }
+    const asked = stretch ? await readStretch(sql, { ...stretch, now, rows: rowsRead }) : null
+    // what only the present knows has no figure in a stretch
+    const perRow = asked
+      ? {
+          atWork: asked.atWork,
+          proving: asked.proving,
+          queued: asked.queued,
+          canStart: null,
+          cannotYet: null,
+          shipped: asked.shipped,
+          shipped24h: asked.shipped,
+        }
+      : {
+          atWork: work.value?.atWork,
+          proving: work.value?.proving,
+          queued: work.value?.queued,
+          canStart: queue.value?.canStart,
+          cannotYet: queue.value?.cannotYet,
+          shipped:
+            clock.value && new Map([...clock.value.shipped].map(([row, n]) => [row, n.reduce((a, b) => a + b, 0)])),
+          shipped24h: clock.value?.shipped24h,
+        }
     /** the figures of one row, or of the headline; null where the part was never read */
     const figures = (of: (rows: PerRow) => number) => {
       const figure = (rows: PerRow | null | undefined): number | null => (rows ? of(rows) : null)
@@ -388,7 +387,8 @@ export function nowReader(
     const [limit, broken] = await Promise.all([readNowLimit(sources, rowsRead, now), readNowFaults(sources, now)])
     const rows = await rowsRead.catch(() => null)
     const from = await awayFromOf(sql, since, now)
-    const undertakings = await readNowWeek(sources, { now, window, from, rowsRead })
+    // the week is told of up to now: a stretch of hours has none
+    const undertakings = stretch ? undefined : await readNowWeek(sources, { now, window, from, rowsRead })
     const longAway = from !== null && now.getTime() - from.getTime() >= NOW_WEEK_AWAY_MS
     const headAndDates = await readHeadAndDates(sources, {
       now,
@@ -397,6 +397,10 @@ export function nowReader(
       from,
       plansDone: longAway ? (undertakings?.plansDone ?? null) : null,
       limit,
+      stretch:
+        stretch && asked
+          ? { ...stretch, shipped: asked.shipped ? sumOf(asked.shipped) : null, limit: asked.limit }
+          : undefined,
       rowOf: rows?.rowOf ?? null,
       broken,
       dated: lasts.value?.dated ?? [],
@@ -406,21 +410,24 @@ export function nowReader(
     return {
       at: now.toISOString(),
       window,
+      ...(stretch && asked
+        ? { stretch: { from: stretch.from.toISOString(), to: stretch.to.toISOString(), broke: asked.broke } }
+        : {}),
       bucket: NOW_BUCKETS[window],
       parts: { work: stateOf(work), queue: stateOf(queue), clock: stateOf(clock), lasts: stateOf(lasts) },
       limit,
       ...headAndDates,
       ...(undertakings === undefined ? {} : { undertakings }),
       faults: openFaults(broken),
-      counts: { ...figures(sumOf), lastsHours: lasts.value?.all ?? null },
-      cannotYetReasons: queue.value?.reasons ?? [],
+      counts: { ...figures(sumOf), lastsHours: asked ? null : (lasts.value?.all ?? null) },
+      cannotYetReasons: asked ? [] : (queue.value?.reasons ?? []),
       buckets: clock.value?.buckets ?? [],
       products: names.map((product) => ({
         product,
         project: rows?.firstProject(product) ?? product,
         ...rowFigures(product),
-        lastsHours: lasts.value?.products.get(product) ?? null,
-        own: queue.value?.own.get(product) ?? null,
+        lastsHours: asked ? null : (lasts.value?.products.get(product) ?? null),
+        own: asked ? null : (queue.value?.own.get(product) ?? null),
       })),
       other: seen.has(OTHER) ? rowFigures(OTHER) : null,
     }

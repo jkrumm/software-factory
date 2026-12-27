@@ -64,6 +64,7 @@ import {
   type MarkListState,
   NeedsModel,
   NowModel,
+  DoneModel,
   AtWork,
   QueueListModel,
   QueueNextReply,
@@ -270,8 +271,18 @@ export const fetchFlowList = (of: FlowListKey, signal?: AbortSignal) =>
 /** A standing agent's last shifts and its charter. */
 export const fetchStanding = (id: string, signal?: AbortSignal) =>
   getJson(`/v1/flow-map/standing/${encodeURIComponent(id)}`, StandingAgentModel, signal)
-export const fetchNow = (window: NowWindow, since: string | undefined, signal?: AbortSignal) =>
-  getJson(`/v1/now?window=${window}${since ? `&since=${encodeURIComponent(since)}` : ''}`, NowModel, signal)
+export const fetchNow = (
+  window: NowWindow,
+  since: string | undefined,
+  hours: { from: string; to: string } | null,
+  signal?: AbortSignal,
+) => {
+  const search = new URLSearchParams({ window, ...(since ? { since } : {}), ...hours })
+  return getJson(`/v1/now?${search}`, NowModel, signal)
+}
+/** What was done between two instants: the plan rows that shipped by product, the upkeep by class. */
+export const fetchDone = ({ from, to }: { from: string; to: string }, signal?: AbortSignal) =>
+  getJson(`/v1/done?${new URLSearchParams({ from, to })}`, DoneModel, signal)
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)

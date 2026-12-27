@@ -682,3 +682,120 @@ test('look at: opening the last new one on /look keeps its picture until he clos
   // the count is of the cards still on screen
   await expect(page.getByTestId('look-total')).toHaveText('1 thing to look at')
 })
+
+const marked = /[?&]from=[^&]+&to=|[?&]to=[^&]+&from=/
+const stretchTitle = /\d\d:\d\d to .*\d\d:\d\d: \d+ shipped/
+
+/** Drags over the shipped pane from one share of its width to another. */
+async function drag(page: Page, from: number, to: number): Promise<void> {
+  const box = await page
+    .getByTestId('overview-clock')
+    .getByRole('group', { name: /^Shipped/ })
+    .boundingBox()
+  if (!box) throw new Error('the clock is not drawn')
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width * from, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * to, y, { steps: 8 })
+  await page.mouse.up()
+}
+
+test('a drag over the clock asks for those hours: the address keeps them, Esc and Back end it', async ({ page }) => {
+  await page.goto('/')
+  await expect(hour(page)).toContainText('so far')
+  const heading = sentence(page).getByRole('heading', { level: 1 })
+  const column = page.getByTestId('overview-stretch')
+  await drag(page, 0.2, 0.5)
+  await expect(page).toHaveURL(marked)
+  await expect(heading).toHaveText(stretchTitle)
+  await expect(column).toContainText('Shipped here')
+  await expect(column).toContainText('Changed on the machine')
+  // what is only known of now is not drawn under a head of past hours
+  await expect(page.getByTestId('overview-clock').getByTestId('overview-hour')).not.toContainText('so far')
+  await expect(page.getByRole('button', { name: 'Back to now' })).toBeInViewport()
+  await expect(page.getByRole('link', { name: 'Load of the machines and GitHub' })).toHaveCount(0)
+  await expect(part(page, 'queued')).toHaveText(/^about \d+$/)
+  await expect(part(page, 'shipped-in')).toHaveText(/^in .*\d\d:\d\d to /)
+  // a room opened from here keeps the stretch
+  await page.getByRole('navigation', { name: 'Rooms' }).getByRole('link', { name: 'Queued' }).click()
+  await expect(page).toHaveURL(/\/queue\?/)
+  await expect(page).toHaveURL(marked)
+  await page.goBack()
+  await page.reload()
+  await expect(heading).toHaveText(stretchTitle)
+  // a panel over the page takes the key first; the stretch stays under it
+  await page.goto(`${page.url()}&peek=issues/1`)
+  await expect(heading).toHaveText(stretchTitle)
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/peek=/)
+  await expect(page).toHaveURL(marked)
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(marked)
+  await expect(column).toHaveCount(0)
+  await expect(heading).not.toHaveText(stretchTitle)
+  await drag(page, 0.3, 0.6)
+  await expect(page).toHaveURL(marked)
+  await page.goBack()
+  await expect(page).not.toHaveURL(marked)
+  // a click inside the stretch still opens what it was pressed on
+  await drag(page, 0.2, 0.6)
+  await expect(page).toHaveURL(marked)
+  const inside = await page
+    .getByTestId('overview-clock')
+    .getByRole('group', { name: /^Shipped/ })
+    .boundingBox()
+  if (!inside) throw new Error('the clock is not drawn')
+  await page.mouse.click(inside.x + inside.width * 0.4, inside.y + inside.height - 4)
+  await expect(page).toHaveURL(/\/shipped\?|[?&]at=/)
+  await page.goBack()
+  // a click beside the stretch ends it and opens nothing
+  await drag(page, 0.3, 0.5)
+  await expect(page).toHaveURL(marked)
+  const beside = await page
+    .getByTestId('overview-clock')
+    .getByRole('group', { name: /^Shipped/ })
+    .boundingBox()
+  if (!beside) throw new Error('the clock is not drawn')
+  await page.mouse.click(beside.x + beside.width * 0.7, beside.y + beside.height / 2)
+  await expect(page).not.toHaveURL(marked)
+  await expect(page).not.toHaveURL(/\/shipped|[?&]at=/)
+})
+
+test('by keyboard the hours take focus, Shift and an arrow widen, Enter sets', async ({ page }) => {
+  await page.goto('/')
+  await expect(hour(page)).toContainText('so far')
+  await page
+    .getByTestId('overview-clock')
+    .getByRole('group', { name: /^Shipped/ })
+    .focus()
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft']) {
+    await page.keyboard.press(key)
+  }
+  await expect(page).not.toHaveURL(marked)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(marked)
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(stretchTitle)
+})
+
+test.describe('on a phone by touch', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('a tap on a bar sets one hour and opens no list', async ({ page }) => {
+    await page.goto('/')
+    await expect(hour(page)).toContainText('so far')
+    // the blocks above the clock arrive on their own: a tap into a page still settling lands elsewhere
+    await networkQuiet(page)
+    const pane = page.getByTestId('overview-clock').getByRole('group', { name: /^Shipped/ })
+    await pane.scrollIntoViewIfNeeded()
+    const box = await pane.boundingBox()
+    if (!box) throw new Error('the clock is not drawn')
+    await page.touchscreen.tap(box.x + box.width * 0.4, box.y + box.height * 0.8)
+    await expect(page).toHaveURL(marked)
+    await expect(page).not.toHaveURL(/\/shipped/)
+    const { searchParams } = new URL(page.url())
+    expect(Date.parse(searchParams.get('to') ?? '') - Date.parse(searchParams.get('from') ?? '')).toBe(3_600_000)
+    // the column of the stretch stays inside the phone
+    await expect(page.getByTestId('overview-stretch')).toContainText('Shipped here')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+})

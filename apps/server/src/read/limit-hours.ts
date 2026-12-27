@@ -1,4 +1,4 @@
-import { LIMIT_KINDS, LimitParts, type LimitHourView } from '@software-factory/contract'
+import { LIMIT_KINDS, type LimitKind, LimitParts, type LimitHourView } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { HourInput, SampleSet } from '../domains/improve/limit-hour.ts'
@@ -67,6 +67,14 @@ export async function readLimitHours(sql: SQL, options: { now: Date; hours: numb
     const hour = end - (i + 1) * HOUR_MS
     return viewOf(new Date(hour), rows.get(hour))
   })
+}
+
+/** The verdict of each judged hour a stretch touches, oldest first; a correction stands over the rule's. */
+export async function readLimitKinds(sql: SQL, from: Date, to: Date): Promise<LimitKind[]> {
+  const rows = await boundedRead(sql, TIMEOUT_MS, (tx) => rowsFrom(tx, new Date(startOfHour(from.getTime())), to))
+  return [...rows.values()]
+    .toSorted((a, b) => a.hour.getTime() - b.hour.getTime())
+    .flatMap((row) => row.corrected_kind ?? (row.rule_version === null ? [] : row.kind))
 }
 
 export async function readLimitHour(sql: SQL, hour: Date): Promise<LimitHourView> {

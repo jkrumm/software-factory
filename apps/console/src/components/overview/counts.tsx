@@ -1,5 +1,6 @@
 import type { NowWindow } from '@software-factory/contract'
 import { Figure, Part } from '@/components/overview/part'
+import type { Hours } from '@/lib/hours'
 import { listOf } from '@/lib/shipped'
 import type { NowReadings } from '@/lib/now'
 
@@ -7,7 +8,10 @@ import type { NowReadings } from '@/lib/now'
 export function Counts({
   now,
   window,
+  hours,
 }: {
+  /** the stretch the figures are of; null: now and the window */
+  hours: Hours | null
   /** the window of the figures, for the list behind "shipped" */
   window: NowWindow
 
@@ -15,21 +19,24 @@ export function Counts({
 }) {
   return (
     <section aria-label="Counts" data-testid="overview-counts" className="grid min-w-0 grid-cols-3 gap-4">
-      <Figure label="Queued" word="queued" reading={now.queued} list={{ to: '/queue' }}>
-        <Part
-          name="split"
-          reading={now.split}
-          height={32}
-          className="flex flex-col"
-          stamp={now.split.readAt !== now.queued.readAt}
-        >
-          {({ canStart, cannotYet }) => (
-            <>
-              <span>{canStart} can start</span>
-              <span>{cannotYet} cannot yet</span>
-            </>
-          )}
-        </Part>
+      {/* the queue behind the figure is the one of now: a stretch opens no list */}
+      <Figure label="Queued" word="queued" reading={now.queued} {...(hours ? {} : { list: { to: '/queue' } })}>
+        {hours ? null : (
+          <Part
+            name="split"
+            reading={now.split}
+            height={32}
+            className="flex flex-col"
+            stamp={now.split.readAt !== now.queued.readAt}
+          >
+            {({ canStart, cannotYet }) => (
+              <>
+                <span>{canStart} can start</span>
+                <span>{cannotYet} cannot yet</span>
+              </>
+            )}
+          </Part>
+        )}
       </Figure>
       <Figure label="At work" word="at work" reading={now.atWork}>
         <Part name="proving" reading={now.proving} height={16} stamp={false}>
@@ -39,7 +46,7 @@ export function Counts({
           {(usual) => `usually ${usual}`}
         </Part>
       </Figure>
-      <Figure label="Shipped" word="shipped" reading={now.shipped} list={listOf({ window })}>
+      <Figure label="Shipped" word="shipped" reading={now.shipped} list={listOf({ window, ...hours })}>
         <Part name="shipped-in" reading={now.shippedIn} height={16} stamp={false}>
           {(window) => `in ${window}`}
         </Part>

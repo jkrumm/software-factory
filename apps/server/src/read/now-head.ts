@@ -1,4 +1,11 @@
-import { NOW_AWAY_MS, type NowDate, type NowHead, type NowLimit } from '@software-factory/contract'
+import {
+  type LimitKind,
+  limitNowWords,
+  NOW_AWAY_MS,
+  type NowDate,
+  type NowHead,
+  type NowLimit,
+} from '@software-factory/contract'
 
 /**
  * The largest words of `GET /v1/now` (`NowModel.head`), pure over its figures and in the owner's zone. The first that fits:
@@ -16,9 +23,20 @@ export interface AwayFacts {
   plansDone: number | null
 }
 
+export interface StretchFacts {
+  from: Date
+  to: Date
+  /** null: not read */
+  shipped: number | null
+  /** the limit of most of its hours; null: not known */
+  limit: LimitKind | null
+}
+
 export interface HeadFacts {
   now: Date
   zone: string
+  /** the stretch asked for; its head stands over every other */
+  stretch?: StretchFacts | undefined
   /** null: no visit stored, or the figures were not read */
   away: AwayFacts | null
   limit: NowLimit | null
@@ -132,8 +150,30 @@ function clockUnder(date: NowDate, now: Date): NonNullable<NowHead['under']> {
   return { words, needsHim: true, action: { words: 'Open it', target: date.target } }
 }
 
+/** "held back by …" for a limit that names a thing; the others have their own words. */
+function heldWords(kind: LimitKind): string {
+  if (kind === 'idle') return 'with nothing to do'
+  if (kind === 'quiet') return 'in quiet hours'
+  if (kind === 'other') return 'held back by no single limit'
+  return `held back by ${limitNowWords(kind)}`
+}
+
+/** "23:00 to 01:00"; a stretch that began over a day ago, or runs a day or longer, names its days. */
+function stretchWords({ from, to }: Pick<StretchFacts, 'from' | 'to'>, now: Date, zone: string): string {
+  const long = to.getTime() - from.getTime() >= 24 * HOUR_MS
+  if (!long) return `${sinceWords(from, now, zone)} to ${hhmm(to, zone)}`
+  return `${dayName(from, zone)}, ${hhmm(from, zone)} to ${dayName(to, zone)}, ${hhmm(to, zone)}`
+}
+
+function stretchHead(stretch: StretchFacts, now: Date, zone: string): NowHead {
+  const shipped = stretch.shipped === null ? 'ships not read' : `${stretch.shipped} shipped`
+  const held = stretch.limit ? `, ${heldWords(stretch.limit)}` : ''
+  return { kind: 'stretch', title: `${stretchWords(stretch, now, zone)}: ${shipped}${held}`, line: null, under: null }
+}
+
 export function headOf(facts: HeadFacts): NowHead {
   const { away, now, zone, dates } = facts
+  if (facts.stretch) return stretchHead(facts.stretch, now, zone)
   if (!away || now.getTime() - away.since.getTime() < NOW_AWAY_MS) return limitHead(facts)
   const today = dayKey(now, zone)
   const clock = dates.find(
