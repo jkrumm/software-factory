@@ -191,8 +191,7 @@ describe('where factory slot run runs a command', () => {
     // the name's step keeps the call though its vars do not fit, as the server reads it
     expect(await said(['make', 'core', 'OTHER=1'])).toBe(true)
     // unnamed, the target of three steps names none of them; of one step, it is that step
-    const unnamed = async (command: string[]) =>
-      (await slotRun(command, undefined, held, [], [])).stderr.includes(line)
+    const unnamed = async (command: string[]) => (await slotRun(command, undefined, held, [], [])).stderr.includes(line)
     expect(await unnamed(['make', 'core'])).toBe(false)
     expect(await unnamed(['make', 'test-web'])).toBe(true)
     // not declared remote, a variable the step does not take, a step host, and a caller that asked to stay
