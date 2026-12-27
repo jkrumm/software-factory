@@ -1,4 +1,4 @@
-import { type ErrandView, plainText, type YoursModel } from '@software-factory/contract'
+import { type ErrandList, plainText, type YoursModel } from '@software-factory/contract'
 import { XIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -78,7 +78,7 @@ export function Sitting({ yours }: { yours: YoursModel }) {
 }
 
 /** The words that prove a matter ended: the check's or the dialog's, where a person can read them. */
-function proofWords(closed: readonly ErrandView[]): string {
+function proofWords(closed: ErrandList['errands']): string {
   if (closed.some((errand) => errand.closedKind === 'turned_back')) return 'The agent tries it itself.'
   if (endedAs(closed) === 'gone') return 'It is no longer on your list.'
   const said = closed.flatMap((errand) => plainText(errand.doneNote) ?? [])[0]
@@ -86,7 +86,7 @@ function proofWords(closed: readonly ErrandView[]): string {
 }
 
 /** How an ended matter leaves: handed back, turned away or replaced is off the list and yet nothing he did. */
-function endedAs(closed: readonly ErrandView[]): 'done' | 'gone' {
+function endedAs(closed: ErrandList['errands']): 'done' | 'gone' {
   return closed.some((errand) => errand.closedKind === 'done' || errand.closedKind === 'not_needed') ? 'done' : 'gone'
 }
 
