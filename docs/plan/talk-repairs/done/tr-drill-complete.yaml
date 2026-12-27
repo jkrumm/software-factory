@@ -3,6 +3,8 @@ kind: bug
 prio: 0
 after:
   - sw-sf-away-look
+issue: 11722
+outcome: done
 facts:
   why: |-
     Before the owner leaves on 11 February 2027 a check says whether the recovery drill passed. One green case is enough for it today. On 20 December the drill skipped the rollback case and the line would still have read done.
