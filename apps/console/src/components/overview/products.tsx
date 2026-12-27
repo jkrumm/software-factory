@@ -149,10 +149,10 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
             <span className="block truncate text-xs text-muted-foreground @wide:hidden">{row.own}</span>
           ) : null}
         </div>
-        {/* beside the name, never on it; above the row's link and its bars, with a mouse only under the pointer and by keyboard */}
+        {/* at the end of the name's cell, off the bars so each stays pointable; with a mouse only under the pointer and by keyboard */}
         {project ? (
           <span className="relative w-0 shrink-0 self-stretch">
-            <span className="absolute inset-y-0 right-0 z-2 flex items-center bg-background opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-fine:pointer-events-none pointer-fine:right-auto pointer-fine:left-0 pointer-fine:group-hover/row:pointer-events-auto pointer-fine:focus-within:pointer-events-auto pointer-fine:has-data-popup-open:pointer-events-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100">
+            <span className="absolute inset-y-0 right-0 z-1 flex items-center bg-background opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:bg-transparent pointer-coarse:opacity-100">
               <AskAbout
                 quiet
                 row
