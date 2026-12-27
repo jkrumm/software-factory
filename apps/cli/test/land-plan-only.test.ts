@@ -87,6 +87,12 @@ describe('factory land of a plan-only range', () => {
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
+  test('a plan.md beside other Markdown in a via: pr repo is still checked', async () => {
+    await branchWith({ 'docs/plan/demo/plan.md': '---\n---\n', 'docs/a.md': 'a\n' })
+    expect((await land().done).code).toBe(0)
+    expect(await calls()).toContain('factory plan check docs/plan/demo/plan.md')
+  })
+
   test('the plan-only docs-check sees the landing it runs in', async () => {
     await masterMoves('Makefile', 'docs-check:\n\t@echo "$(FACTORY_LANDING)" > "$(LAND_STATE)/docs-check"\n')
     await branchWith({ 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })

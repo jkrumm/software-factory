@@ -6,12 +6,11 @@ import { parsePlanMd } from '@software-factory/contract/plan-folder'
 import { EXIT, FactoryError, usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { render } from './output.ts'
-import { checkFolder } from './plan-folder-check.ts'
-import { legacyRows } from './plan-later.ts'
 import {
   type Commands,
   land,
   openTree,
+  refuseBrokenPlan,
   refuseWorkRows,
   type Scratch,
   type ShownRow,
@@ -237,9 +236,11 @@ async function fileRows(
     '--landed',
     `${project}/${plan}/${landed}`,
   ])
-  const pass = await commands.json<{ errors?: string[] }>(['factory', 'plan', 'pass'])
+  // the pass is the owner's and a chat's: for any other caller the server's own files the rows
+  const ran = await commands.allowed(['factory', 'plan', 'pass', '--format', 'json'])
+  const pass = ran ? (JSON.parse(ran.out) as { errors?: string[] }) : null
   for (const each of sync.broken?.filter((b) => b.project === project) ?? []) io.err(`plan put: ${each.message}\n`)
-  for (const error of [...(sync.errors ?? []), ...(pass.errors ?? [])]) io.err(`plan put: ${error}\n`)
+  for (const error of [...(sync.errors ?? []), ...(pass?.errors ?? [])]) io.err(`plan put: ${error}\n`)
   const rows = (await rowsOf(commands, project)).filter((row) => row.plan === plan)
   const filed = rows.flatMap((row) =>
     row.issue && !had.has(row.key) ? [{ key: row.key, issue: row.issue.replace(/^issue_/, '') }] : [],
@@ -259,6 +260,7 @@ async function fileRows(
     if (status === 'later') none = 'the plan is later: it files nothing until plan promote'
     else if (status === 'paused' || status === 'shelved')
       none = `the plan is ${status}: it files nothing until it is resumed`
+    else if (!pass) none = "the server's own pass files the rows"
     else none = rows.find((row) => row.key === changes.added[0])?.reason ?? 'no row is due yet'
   }
   return { filed, first, none }
@@ -429,18 +431,7 @@ export async function putFolder(commands: Commands, io: Io, input: FolderPut, sc
   const wrote = changes.plan || changes.added.length + changes.changed.length + changes.dropped.length > 0
   if (!wrote) return answer(io, format, { project, plan, dryRun, changes, started: [] })
 
-  const legacy = join(tree, 'docs', 'plan.yaml')
-  const checked = await checkFolder({
-    target: { root, plan: planDir, legacy },
-    read: (at) => io.readFile(at),
-    legacyRows: await legacyRows(legacy, io),
-    project,
-  })
-  if (checked.problems.length > 0) {
-    for (const problem of checked.problems)
-      io.err(`${relative(tree, problem.file)}:${problem.line}: ${problem.message}\n`)
-    throw usage(`nothing was written: ${checked.problems.length} problem(s) in the plan folder`)
-  }
+  await refuseBrokenPlan(io, { tree, project, plan })
   const had = new Map(
     (await rowsOf(commands, project)).flatMap((row) =>
       row.plan === plan && row.issue ? [[row.key, row.issue] as const] : [],

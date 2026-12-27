@@ -53,8 +53,8 @@ describe('isPlanOnly', () => {
   })
 
   test('plan files and prose files are told apart', () => {
-    const paths = ['docs/plan.yaml', 'docs/plan/a.yaml', 'docs/plan/a.md', 'docs/b.md']
-    expect(planFilesOf(paths)).toEqual(['docs/plan.yaml', 'docs/plan/a.yaml'])
-    expect(proseFilesOf(paths)).toEqual(['docs/plan/a.md', 'docs/b.md'])
+    const paths = ['docs/plan.yaml', 'docs/plan/a.yaml', 'docs/plan/a.md', 'docs/plan/p/plan.md', 'docs/b.md']
+    expect(planFilesOf(paths)).toEqual(['docs/plan.yaml', 'docs/plan/a.yaml', 'docs/plan/p/plan.md'])
+    expect(proseFilesOf(paths)).toEqual(['docs/plan/a.md', 'docs/plan/p/plan.md', 'docs/b.md'])
   })
 })

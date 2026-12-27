@@ -7,8 +7,6 @@ import { PlanKey } from '@software-factory/contract/plan'
 import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { render } from './output.ts'
-import { checkFolder } from './plan-folder-check.ts'
-import { legacyRows } from './plan-later.ts'
 import { targetOf } from './plan-new.ts'
 import { putFolder } from './plan-put-folder.ts'
 import {
@@ -16,6 +14,7 @@ import {
   GIT_MS,
   land,
   openTree,
+  refuseBrokenPlan,
   refuseWorkRows,
   type Scratch,
   type ShownRow,
@@ -101,18 +100,7 @@ async function put(
 
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, text)
-  const legacy = join(tree, 'docs', 'plan.yaml')
-  const checked = await checkFolder({
-    target: { root, plan: folder, legacy },
-    read: (at) => io.readFile(at),
-    legacyRows: await legacyRows(legacy, io),
-    project,
-  })
-  if (checked.problems.length > 0) {
-    for (const problem of checked.problems)
-      io.err(`${relative(tree, problem.file)}:${problem.line}: ${problem.message}\n`)
-    throw usage(`nothing was written: ${checked.problems.length} problem(s) in the plan folder`)
-  }
+  await refuseBrokenPlan(io, { tree, project, plan })
   if (dryRun) return answer(io, format, { project, plan, key, result, dryRun })
 
   await commands.must(['git', '-C', tree, 'add', '--', path])
