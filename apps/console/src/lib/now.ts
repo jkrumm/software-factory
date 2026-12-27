@@ -437,10 +437,9 @@ export const downProjects = ({ exceptions }: Pick<PulseModel, 'exceptions'>): st
 
 export function faultsOf({ count: broken, names }: NonNullable<NowModel['faults']>): Faults {
   if (broken === 0) return { count: 0, words: '' }
-  return {
-    count: broken,
-    words: broken <= 2 ? `${count(broken)} broken: ${names.join(', ')}` : `${count(broken)} broken`,
-  }
+  // a work repo's fault is counted and never named, so the names fall short of the count: then a count alone
+  const named = broken <= 2 && names.length === broken
+  return { count: broken, words: named ? `${count(broken)} broken: ${names.join(', ')}` : `${count(broken)} broken` }
 }
 
 /** What the card says of the subscriptions, only while the forecast is worth his eye (`pool.speaks`). */
