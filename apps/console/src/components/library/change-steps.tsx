@@ -53,8 +53,9 @@ export function ChangeSteps({
   const previous = () => {
     if (!plain) onStep(at === null ? total - 1 : (at + total - 1) % total)
   }
-  useHotkey('N', next)
-  useHotkey('P', previous)
+  // before the shell's `n` (New chat), which the same press must not reach while there is a change to step to
+  useHotkey('N', next, { capture: true, enabled: !plain })
+  useHotkey('P', previous, { enabled: !plain })
   const current = changes.changes[at ?? 0]
   const before = current ? beforeLine(current, format) : null
   return (
