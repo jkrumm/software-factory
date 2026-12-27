@@ -18,6 +18,7 @@ import { queueMovedAt } from '../../src/read/queue.ts'
 import { setQueueState } from '../../src/app/capacity-queue.ts'
 import { setPrio } from '../../src/app/planning-chain.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
+import { WAKE_RETRY_MS } from '../../src/domains/capacity/claims.ts'
 import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
 import { issueId, issueNumber } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
@@ -871,6 +872,9 @@ describe('claims and the claim on resume', () => {
     const refused = await resumeClaim(world.deps, one)
     expect(refused).toMatchObject({ ok: false, error: { kind: 'refused' } })
     expect(!refused.ok && refused.error.detail).toContain('waits for a claim in solo')
+
+    // asked again after a minute, not on the outbox's doubling backoff: a freed place is taken within a minute
+    expect(!refused.ok && refused.error.retryAfterMs).toBe(WAKE_RETRY_MS)
 
     // the owed lead is served before any new one: a third Issue cannot take the place it waits for
     const three = await world.queued({ repo: 'solo' })

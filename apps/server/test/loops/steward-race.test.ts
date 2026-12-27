@@ -5,7 +5,7 @@ import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
-import { steward, type StewardDeps } from '../../src/app/loops/steward.ts'
+import { noteClaimStalls, steward, type StewardDeps } from '../../src/app/loops/steward.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { DEFAULT_STEWARD_RULES, LEFT_UNDONE } from '../../src/domains/planning/stall.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -293,4 +293,47 @@ test('a lost lead is requeued once by the steward, then stopped: one note, one s
     await steward(deps, more.id, pass())
   }
   expect(new Set(findings)).toEqual(new Set([`app:${cause}`]))
+})
+
+test('a claim that freed a moment ago is no stall, however old the refusals; one that stays free is', async () => {
+  const w = world()
+  const id = await w.blocked('refused for a claim')
+  let now = T0.getTime()
+  let free = true
+  const deps = {
+    ...w.writes,
+    clock: { now: () => new Date(now) },
+    uow: {
+      run: (fn: (stores: object) => Promise<unknown>) =>
+        w.uow.run(
+          (stores) =>
+            fn({
+              ...stores,
+              loopReads: {
+                claimRefusals: async () => [
+                  { issue: id, repo: 'app', since: new Date(T0.getTime() - 90 * 60_000), refusals: 20 },
+                ],
+              },
+            }) as never,
+        ),
+    },
+    claimStalled: async () => ok(free ? [{ issue: id, account: 'me' }] : []),
+    claimStallMs: 15 * 60_000,
+    claimSeenFree: new Map(),
+  } as unknown as StewardDeps
+  const stallsAfter = async (ms: number) => {
+    now += ms
+    const counted = pass()
+    await noteClaimStalls(deps, counted)
+    return counted.claimStalls
+  }
+  expect(await stallsAfter(0)).toBe(0)
+  expect(await stallsAfter(60_000)).toBe(0)
+  // taken and free again: the count starts over
+  free = false
+  expect(await stallsAfter(60_000)).toBe(0)
+  free = true
+  expect(await stallsAfter(60_000)).toBe(0)
+  expect(await stallsAfter(120_000)).toBe(1)
+  expect((await w.kinds(id)).at(-1)).toBe('noted')
 })

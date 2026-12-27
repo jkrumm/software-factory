@@ -5,6 +5,7 @@ import { raiseRefusal, readErrand } from '../../domains/errands/errand.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
 import type { CallPolicy } from '../../domains/planning/calls.ts'
 import { checkoutOwner, judgeMainCheckout, type MainCheckoutLine } from '../../domains/leads/checkout.ts'
+import { WAKE_RETRY_MS } from '../../domains/capacity/claims.ts'
 import { type SlotRow, slotLiveIn } from '../../domains/capacity/slots.ts'
 import type { CiLive, MergeLine } from '../../domains/improve/ports.ts'
 import type { ClaimHolder } from '../../domains/planning/ports.ts'
@@ -93,6 +94,8 @@ export interface StewardDeps extends WriteDeps {
   resume?: ResumeRules
   /** a note refused for a claim this long while a claim is free for it is a stall */
   claimStallMs: number
+  /** since when the passes have seen a claim free for a refused lead; kept between passes, lost on a restart */
+  claimSeenFree: Map<IssueId, number>
   /** whether a quiet window holds the Issue's lead: it is not nudged and no idle stall is counted; absent: never */
   quietParked?(issue: IssueId): Promise<boolean>
   rules: StewardRules
@@ -1125,13 +1128,13 @@ async function deferHolder(deps: StewardDeps, holder: ClaimHolder): Out<boolean>
 }
 
 /**
- * The claim livelock: a lead's note has been refused for a claim for longer than `claimStallMs` while a claim would be
- * granted to it now. A full repo, or free places that go to resumed leads ahead of it (a herd woken at once), is a
+ * The claim livelock: a lead's note has been refused for a claim for longer than `claimStallMs` and a claim has stood
+ * free for it over two retries (a place freed a moment ago is taken by the next one, however old the refusals). A full repo, or free places that go to resumed leads ahead of it (a herd woken at once), is a
  * rightful wait; a free place nobody takes is a stall of the order that serves resumed leads, so it is a problem line
  * on the pass and one note on the Issue (once per run of refusals). The account is named and is never the reason: no
  * account holds a resume back.
  */
-async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Promise<void> {
+export async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Promise<void> {
   const refused = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.claimRefusals(PASS_LIMIT)))
   if (!refused.ok) {
     pass.problems.push(`claim refusals: ${refused.error.detail}`)
@@ -1139,15 +1142,22 @@ async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Promise<vo
   }
   const now = deps.clock.now().getTime()
   const overdue = refused.value.filter((r) => now - r.since.getTime() >= deps.claimStallMs)
-  if (overdue.length === 0) return
+  if (overdue.length === 0) {
+    deps.claimSeenFree.clear()
+    return
+  }
   const stalled = await deps.claimStalled(overdue.map((r) => r.issue))
   if (!stalled.ok) {
     pass.problems.push(`claim stalled: ${stalled.error.detail}`)
     return
   }
   const accountOf = new Map(stalled.value.map((s) => [s.issue, s.account]))
+  for (const issue of deps.claimSeenFree.keys()) if (!accountOf.has(issue)) deps.claimSeenFree.delete(issue)
   for (const stall of overdue) {
     if (!accountOf.has(stall.issue)) continue
+    const freeSince = deps.claimSeenFree.get(stall.issue) ?? now
+    deps.claimSeenFree.set(stall.issue, freeSince)
+    if (now - freeSince < 2 * WAKE_RETRY_MS) continue
     const on = accountOf.get(stall.issue) ?? 'no account on file'
     pass.claimStalls++
     pass.problems.push(
