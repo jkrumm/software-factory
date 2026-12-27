@@ -3,11 +3,13 @@ import { Elysia } from 'elysia'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { readWay } from '../read/way.ts'
 import { errorResponses } from './errors.ts'
-import type { ReadModelDeps } from './read-models.ts'
+import { pollMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
 /** A ship takes hours: a finished answer is served for two minutes. */
 const WAY_FRESH_MS = 120_000
+/** How old the stored reading grows before the loop renews it (`kernel/stored-readings.ts`). */
+const WAY_STORED_MS = 105_000
 
 const unavailable = Response.json(
   ErrorBody.parse({ error: 'the read models are not wired in this process', code: 'unavailable' }),
@@ -15,20 +17,27 @@ const unavailable = Response.json(
 )
 
 /** `GET /v1/way`: the read of the Delivery page. */
-export const wayRoutes = (deps: Pick<ReadModelDeps, 'sql' | 'now' | 'productsFile'> | undefined) => {
-  const run = sharedRun(
-    async (window: WayWindow) => {
-      if (!deps) return null
-      const now = (deps.now ?? (() => new Date()))()
-      return WayModel.parse(
-        await readWay(deps.sql, { now, window, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }),
-      )
-    },
-    { keepMs: WAY_FRESH_MS },
-  )
+export const wayRoutes = (deps: Pick<ReadModelDeps, 'sql' | 'now' | 'productsFile' | 'readings'> | undefined) => {
+  const read = async (window: string) => {
+    if (!deps) return null
+    const now = (deps.now ?? (() => new Date()))()
+    const productsFile = deps.productsFile ?? DEFAULT_PRODUCTS_FILE
+    return WayModel.parse(await readWay(deps.sql, { now, window: window as WayWindow, productsFile }))
+  }
+  const shared = sharedRun(read, { keepMs: WAY_FRESH_MS })
+  const polled =
+    deps?.readings?.reading({
+      name: 'way',
+      everyMs: WAY_STORED_MS,
+      keys: ['24h', '7d'],
+      parse: (value) => WayModel.parse(value),
+      read,
+      other: shared,
+    }) ?? shared
   return new Elysia().get(
     '/way',
-    async ({ query }) => {
+    async ({ query, request }) => {
+      const run = pollMode(request) === 'poll' ? polled : shared
       const model = await run(query.window ?? '24h')
       return model ? Response.json(model) : unavailable
     },

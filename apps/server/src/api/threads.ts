@@ -76,7 +76,7 @@ import { readOffers } from '../read/thread-traces.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
-import { faultSources, type ReadModelDeps } from './read-models.ts'
+import { faultSources, pollMode, type ReadModelDeps } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -208,6 +208,18 @@ const ByRenewal = ByNumber.extend({ id: z.coerce.number().int().min(1) })
 
 /** The plans chats hold are read off the whole roadmap, which a poll must not pay every few seconds. */
 const PLANS_FRESH_MS = 30_000
+/** How old the stored figures grow before they are renewed; a plan's progress moves by the ship. */
+const PLANS_STORED_MS = 60_000
+const PlanStates = z.array(
+  z.tuple([
+    z.string(),
+    z.object({
+      built: z.number(),
+      total: z.number(),
+      now: z.object({ state: z.string(), sentence: z.string(), since: z.string().nullable() }).nullable(),
+    }),
+  ]),
+)
 /** A card's progress moves while he looks at it, and only a chat with a landed plan pays for it. */
 const CARDS_FRESH_MS = 8_000
 
@@ -247,13 +259,21 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     ])
     return { sql: reads.sql, options: { now: now(), queue, productsFile, seatTable: reads.seatTable, slate: slateOf } }
   }
-  const planStates = sharedRun(
-    async (key: string) => {
-      const { sql, options } = await horizon()
-      return readChatPlanStates(sql, JSON.parse(key) as string[], options)
-    },
-    { keepMs: PLANS_FRESH_MS },
-  )
+  const readStates = async (key: string) => {
+    const { sql, options } = await horizon()
+    return [...(await readChatPlanStates(sql, JSON.parse(key) as string[], options))]
+  }
+  /** the rail asks on every page: where this process stores readings, the plans' figures are one of them */
+  const planStates = sharedRun(readStates, { keepMs: PLANS_FRESH_MS })
+  const storedStates =
+    reads?.readings?.reading({
+      name: 'chat-plan-states',
+      everyMs: PLANS_STORED_MS,
+      parse: (value) => PlanStates.parse(value),
+      // the list is read again after his own click: that read says what the click did
+      freshAfterWrite: true,
+      read: readStates,
+    }) ?? planStates
   const planCards = sharedRun(
     async (key: string) => {
       const { sql, options } = await horizon()
@@ -300,12 +320,17 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   return new Elysia({ prefix: '/v1' })
     .get(
       '/threads',
-      async ({ query }) => {
+      async ({ query, request }) => {
         if (!threads || !reads) return unwired()
+        const states = pollMode(request) === 'poll' ? storedStates : planStates
         const [done, on] = await Promise.all([threads.list(), threads.products()])
         if (!done.ok) return refused(done.error)
         if (!on.ok) return refused(on.error)
-        const facts = await readChatFacts(reads.sql, done.value, (refs) => planStates(JSON.stringify(refs.toSorted())))
+        const facts = await readChatFacts(
+          reads.sql,
+          done.value,
+          async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
+        )
         const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
         return Response.json(ThreadsView.parse({ ...chats, ...on.value }))
       },
