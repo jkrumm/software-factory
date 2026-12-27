@@ -61,9 +61,14 @@ export const lastSign = (session: Pick<ThreadSession, 'startedAt' | 'lastHookAt'
 export const atWall = (session: Pick<ThreadSession, 'startedAt' | 'walledAt'>): boolean =>
   session.walledAt !== null && session.walledAt >= session.startedAt
 
-/** Whether an agent with nothing open may be closed now; `large`: its context is past the bound. */
-export function quietFor(session: ThreadSession, now: Date): { long: boolean; large: boolean } {
-  const quiet = now.getTime() - lastSign(session)
+/**
+ * Whether an agent with nothing open and no background work may be closed now; `large`: its context is past the bound.
+ * Once its hooks say the turn ended and the core does not say `working`, a change of the screen is no sign of life:
+ * Claude Code redraws an idle one by itself (a banner from its remote flags held a chat's agent for another hour).
+ */
+export function quietFor(session: ThreadSession, working: boolean, now: Date): { long: boolean; large: boolean } {
+  const rests = session.lastHook === 'turn_ended' && !working
+  const quiet = now.getTime() - lastSign(rests ? { ...session, screenAt: null } : session)
   return { long: quiet >= QUIET_MS, large: quiet >= LARGE_QUIET_MS }
 }
 
