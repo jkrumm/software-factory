@@ -169,6 +169,7 @@ export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan:
     ...MAIL_PLAN,
     steps: MAIL_PLAN.steps.map((step) => (step.key === 'bar' ? { ...step, issue: built } : step)),
   })
+  await seedWords(sql, built, now)
   const none = await makeChat(sql, 'Why is the sync slow', now)
   const many = await makeChat(sql, 'The phone, all of it', now)
   for (let i = 1; i <= 56; i++)
@@ -224,6 +225,30 @@ async function seedTalk(sql: SQL, now: Date): Promise<void> {
       to: n,
     })
   }
+}
+
+/** What the drawing shows under the plan, and as many choices as one day of leads states. */
+async function seedWords(sql: SQL, issue: string, now: Date): Promise<void> {
+  const said = [
+    'I want to answer mails from the phone. On the sofa, one thumb.',
+    'Send at once, 10 seconds to undo',
+    'No templates',
+  ].map((words, i) => ({ date: `2026-12-0${3 - i}`, words }))
+  await sql`
+    UPDATE factory.plans SET decided = ${said}::jsonb WHERE id = ${`${THREAD_PRODUCT}/${MAIL_PLAN.folder}`}`
+  const first = [
+    'The bar sits at the bottom, not in a menu',
+    'Speaking uses Iris',
+    'Attachments open, but are not added yet',
+  ]
+  const decided = Array.from(
+    { length: 134 },
+    (_, i) => `${first[i] ?? `The list keeps its place after answer ${i}`}. Revert: put it back`,
+  )
+  await sql`
+    INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('shot-words', ${issue}, 'shot-words', 'shipped', ${{ attempt: 1, decided }}::jsonb, 'lead', ${now},
+      'applied', 90, 'closed')`
 }
 
 /** Writes the day, oldest first, the last message an hour ago, and an ended chat beside it. */

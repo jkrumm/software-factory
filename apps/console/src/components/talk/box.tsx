@@ -1,6 +1,6 @@
 import { ImageIcon } from '@phosphor-icons/react'
 import { Composer } from 'basalt-ui/ai'
-import { useRef, type ClipboardEvent, type DragEvent } from 'react'
+import { useRef, type ClipboardEvent, type ComponentProps, type DragEvent } from 'react'
 import type { Box } from '@/lib/talk'
 import { PictureStrip } from './picture-strip.tsx'
 import { usePictures } from './pictures.ts'
@@ -18,7 +18,9 @@ export function WritingBox({
   ...composer
 }: {
   box: Box
-  onSend: (text: string, files: string[]) => void
+  /** `plan`: the one the message is about, where a chip named it */
+  onSend: (text: string, files: string[], plan?: string) => void
+  about?: ComponentProps<typeof Composer>['about']
   'aria-label': string
   placeholder: string
   defaultValue: string
@@ -76,7 +78,7 @@ export function WritingBox({
             // the composer gives the words back
             throw new Error('the pictures are not all there')
           }
-          onSend(message.text, files)
+          onSend(message.text, files, message.about[0]?.id)
           clear()
         }}
       />

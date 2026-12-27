@@ -1,4 +1,5 @@
 import type { PlanGraphModel, PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
+import { PencilSimpleIcon } from '@phosphor-icons/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { ChainView } from 'basalt-ui/cards'
@@ -7,6 +8,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Progress } from 'basalt-ui/ui/progress'
 import { useMemo, type ReactNode } from 'react'
 import { ChainSkeleton } from '@/components/skeletons'
+import { PlanWords, type PlanWordsActs } from '@/components/talk/plan-words'
 import { openPeek } from '@/lib/peek'
 import {
   blockersInOrder,
@@ -113,15 +115,31 @@ function Steps({ graph }: { graph: PlanGraphModel }) {
 }
 
 /** One plan: its outcome, how far it is, what it is at and the order of its steps. */
-function OnePlan({ plan, roadmap }: { plan: ChatPlan; roadmap: PlanRoadmapModel | undefined }) {
+function OnePlan({
+  plan,
+  roadmap,
+  acts,
+  onChange,
+}: {
+  plan: ChatPlan
+  roadmap: PlanRoadmapModel | undefined
+  acts: PlanWordsActs
+  onChange: (plan: ChatPlan) => void
+}) {
   const now = useNow(60_000)
   const graph = usePlanGraph(plan.plan)
   const figures = planFigures(roadmap, plan.plan)
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <Heading level={2} size="headline">
-        {plan.outcome ?? plan.name}
-      </Heading>
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <Heading level={2} size="headline">
+          {plan.outcome ?? plan.name}
+        </Heading>
+        <Button variant="ghost" size="sm" className="shrink-0" onClick={() => onChange(plan)}>
+          <PencilSimpleIcon />
+          Change
+        </Button>
+      </div>
       <Bar name={plan.name} figures={figures} end={planEnd(figures, now)} />
       {figures.now ? <p className="text-sm text-muted-foreground">{figures.now.sentence}</p> : null}
       {graph.data ? (
@@ -134,6 +152,7 @@ function OnePlan({ plan, roadmap }: { plan: ChatPlan; roadmap: PlanRoadmapModel 
       ) : (
         <ChainSkeleton />
       )}
+      <PlanWords plan={plan.plan} acts={acts} />
     </div>
   )
 }
@@ -144,6 +163,8 @@ export function PlanTab({
   asked,
   onPick,
   idle,
+  acts,
+  onChange,
 }: {
   /** in the order of the picker */
   plans: readonly ChatPlan[]
@@ -151,6 +172,9 @@ export function PlanTab({
   asked: string
   onPick: (plan: string) => void
   idle: ReactNode
+  acts: PlanWordsActs
+  /** he wants to say what is to change in this plan */
+  onChange: (plan: ChatPlan) => void
 }) {
   const roadmap = usePlanRoadmap().data
   const open = openPlan(plans, asked)
@@ -162,5 +186,5 @@ export function PlanTab({
       </div>
     )
   if (!open) return <PlanRows plans={plans} roadmap={roadmap} onPick={onPick} />
-  return <OnePlan key={open.plan} plan={open} roadmap={roadmap} />
+  return <OnePlan key={open.plan} plan={open} roadmap={roadmap} acts={acts} onChange={onChange} />
 }

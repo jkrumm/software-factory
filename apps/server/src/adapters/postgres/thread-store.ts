@@ -18,7 +18,8 @@ import type {
   ThreadStore,
 } from '../../domains/threads/thread.ts'
 import { END_IDS } from '../../kernel/end-ids.ts'
-import { ENDED_BY_AGENT, FILING_ACTS, FOUND_IN } from '../../domains/threads/thread.ts'
+import { ENDED_BY_AGENT, FOUND_IN } from '../../domains/threads/thread.ts'
+import { FILING_ACTS } from '../../kernel/filing-acts.ts'
 import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
 import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'

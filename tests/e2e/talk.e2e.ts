@@ -620,6 +620,67 @@ test('a plan landed from Just talk stays a line: the talk shows no plan and no p
   await expect(page.getByTestId('talk-plan')).toHaveCount(0)
 })
 
+test('what was decided stands under the plan: Undo clicked twice is one message, Change sends nothing', async ({
+  page,
+}) => {
+  const thread = await chatOf('Undo a choice')
+  await withSql(async (sql) => {
+    await storePlan(sql, 'argo', 'choices', 'Choices', 1)
+    await sql`
+      UPDATE factory.plans SET decided = ${[{ date: '2026-12-01', words: 'One thumb' }]}::jsonb
+      WHERE id = 'argo/choices'`
+    await sql`
+      UPDATE factory.plan_rows SET facts = ${{ decided: 'The bar sits at the bottom. Speaking uses Iris.' }}::jsonb
+      WHERE project = 'argo' AND plan = 'choices'`
+    await sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', 'choices', now())`
+  })
+  await page.goto(`/chats/${thread}?tab=plan`)
+  await expect(page.getByTestId('plan-said')).toContainText('One thumb')
+  const line = page.getByTestId('plan-decided').getByRole('listitem').filter({ hasText: 'The bar sits at the bottom.' })
+  await line.getByRole('button', { name: 'Undo' }).dblclick()
+  await expect(line).toContainText('Asked to undo')
+  const stored = () =>
+    withSql(async (sql) => [...(await sql`SELECT text, plan FROM factory.thread_messages WHERE thread = ${thread}`)])
+  await expect.poll(async () => (await stored()).length).toBe(1)
+  expect(await stored()).toEqual([
+    { text: 'Undo this in Choices: The bar sits at the bottom (row choices-1)', plan: 'argo/choices' },
+  ])
+
+  await page.getByRole('button', { name: 'Change' }).click()
+  await expect(box(page)).toBeFocused()
+  await expect(page.getByRole('list', { name: /about/i })).toContainText('Choices')
+  expect(await stored()).toHaveLength(1)
+
+  // on a phone the box is not drawn until Change has switched to the talk
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/chats/${thread}?tab=plan`)
+  await page.getByRole('button', { name: 'Change' }).click()
+  await expect(box(page)).toBeFocused()
+})
+
+test('a click on words he said pages back to a message older than the page read', async ({ page }) => {
+  const thread = await chatOf('Words said long ago')
+  await withSql(async (sql) => {
+    await storePlan(sql, 'argo', 'longago', 'Long ago', 1)
+    await sql`
+      UPDATE factory.plans SET decided = ${[{ date: '2026-12-01', words: 'Only one thumb' }]}::jsonb
+      WHERE id = 'argo/longago'`
+    await sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', 'longago', now())`
+    for (let i = 0; i < 80; i++)
+      await addMessage(sql, thread, {
+        id: `long-ago-${i}`,
+        kind: 'message',
+        author: 'owner',
+        text: i === 0 ? 'Only one thumb, please.' : `Later line ${i}`,
+        at: new Date(Date.now() - (80 - i) * 60_000),
+        answeredAt: new Date(),
+      })
+  })
+  await page.goto(`/chats/${thread}?tab=plan`)
+  await page.getByTestId('plan-said').getByRole('button', { name: 'Only one thumb' }).click()
+  await expect(said(page, 'Only one thumb, please.')).toBeInViewport()
+})
+
 test('an Issue the chat filed is a card of one line, with Stop only while a lead has it', async ({ page }) => {
   const thread = await chatOf('One step')
   await withSql(async (sql) => {

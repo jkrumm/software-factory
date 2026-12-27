@@ -3832,3 +3832,51 @@ export const PlanGraphModel = z
   })
   .meta({ id: 'PlanGraphModel' })
 export type PlanGraphModel = z.infer<typeof PlanGraphModel>
+
+// -- a plan's words ------------------------------------------------------------------------------------------------------
+
+/** The most lines of each list `read plan-words` answers with. */
+export const PLAN_WORDS_MAX = 100
+
+export const PlanWordsQuery = PlanGraphQuery
+export type PlanWordsQuery = z.infer<typeof PlanWordsQuery>
+
+/** One entry of `decided` in plan.md, word for word, with the message of his that has these words, if one does. */
+export const PlanSaid = z.strictObject({
+  date: z.string(),
+  words: z.string(),
+  message: z.strictObject({ thread: z.number().int(), n: z.number().int() }).nullable(),
+})
+export type PlanSaid = z.infer<typeof PlanSaid>
+
+/** One choice made for him: stated on the ship of an Issue of the plan, or a sentence of a row's `decided`. */
+export const PlanChoice = z.strictObject({
+  choice: z.string(),
+  /** how to take it back, as its lead wrote; null: nobody wrote one */
+  revert: z.string().nullable(),
+  /** the Issue that stated it, else the Issue the row was filed as; null: a row not filed yet */
+  issue: z.string().nullable(),
+  /** the plan row whose `decided` holds it; null: stated on a ship */
+  row: z.string().nullable(),
+  /** when it was stated; null for a row's sentence */
+  statedAt: at.nullable(),
+  /** the message that asks to undo it: its id and words; the same id again is the same message */
+  undo: z.strictObject({ id: z.string(), text: z.string() }),
+  /** that message is stored */
+  asked: z.boolean(),
+  /** the shipped Issue the chat's agent filed after that message; null: none yet */
+  takenBackIn: z.string().nullable(),
+})
+export type PlanChoice = z.infer<typeof PlanChoice>
+
+export const PlanWordsModel = z
+  .strictObject({
+    at,
+    plan: z.string(),
+    said: z.array(PlanSaid),
+    saidHidden: z.number().int().min(0),
+    decided: z.array(PlanChoice),
+    decidedHidden: z.number().int().min(0),
+  })
+  .meta({ id: 'PlanWordsModel' })
+export type PlanWordsModel = z.infer<typeof PlanWordsModel>
