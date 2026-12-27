@@ -379,8 +379,8 @@ his count, no button. The words and counts are `src/lib/marks.ts`.
 `/issues/<n>` (the Issue's number; the API takes `12` or `issue_12`) reads `GET /v1/issues/:id` and `GET /v1/chain`, nothing
 else. A header (kind, state, project chip, title, summary, the owner's next moves as links, the facts), then, where the page's
 own column is 50 rem or wider (a container query), two columns: tabs on the left and an aside on the right (Properties; the Chain
-around this Issue, Waits on and Blocks); narrower, the aside stacks under the tabs. The tab is the URL's `?tab=activity|evidence|checkpoints` (the overview is the bare
-address; history is replaced, not pushed). Overview: what it is, a StatCard row (active time, turns, tokens out, cache read
+around this Issue, Waits on and Blocks); narrower, the aside stacks under the tabs. The tab is the URL's `?tab=way|overview|activity|evidence|checkpoints` (the bare
+address is Its way for a closed change and Overview for an open one; history is replaced, not pushed). Overview: what it is, a StatCard row (active time, turns, tokens out, cache read
 share; bars per attempt from two attempts), the attempts, and how it was filed and amended (`triage`). Activity: the event
 log in words as a StepRail per attempt. Evidence: each ship with its commits, review, acceptance, watch and verify runs, then
 the evidence. Checkpoints: Decisions with their options, artifacts, the notes you sent; the tab shows how many wait on you.

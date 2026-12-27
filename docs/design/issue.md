@@ -5,8 +5,9 @@
 **Answer at rest.** The strip when something waits on him (what to do, one button), the milestones with the next one
 marked. Dates and size are one line.
 
-**Surface.** Header: state chips, title, summary, strip, meta line. Tabs: Overview, History, Evidence, Asks (their
-`?tab=` values are unchanged: overview, activity, evidence, checkpoints). Beside them the properties and the chain.
+**Surface.** Header: state chips, title, summary, strip, meta line. Tabs: Its way ([issue-way.md](issue-way.md)), Overview,
+History, Evidence, Asks (`?tab=` way, overview, activity, evidence, checkpoints). A closed change lists Its way first and
+opens on it; an open one lists it second and opens on the overview. Beside them the properties and the chain.
 
 **Form.** `Alert` for the strip, `RowList` for "Where it stands" (`lib/issue-page.ts`: `waitingOnYou`, `milestones`).
 The agents' figures are one closed fold at the foot of Overview ("How the agent worked"); its line says attempts, active

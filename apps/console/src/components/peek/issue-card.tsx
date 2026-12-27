@@ -7,8 +7,10 @@ import { WaitingStrip } from '@/components/issue/header'
 import { BuildNext } from '@/components/overview/build-next'
 import { Part } from '@/components/overview/part'
 import { IssueGap } from '@/components/issue/view'
+import { ItsWay } from '@/components/issue/way'
 import { Lozenge } from '@/components/kit/lozenge'
-import { issueNumber } from '@/lib/chain'
+import { issueNumber as chainNumber } from '@/lib/chain'
+import { issueNumber } from '@/lib/needs'
 import { type ChainLink, chainAround, lozengeStateOf, type Milestone, milestones, waitingOnYou } from '@/lib/issue-page'
 import { useNow } from 'basalt-ui'
 import { useIssue } from '@/queries/detail'
@@ -36,7 +38,7 @@ function ChainGroup({ title, links }: { title: string; links: ChainLink[] }) {
         const key = link.node.id
         const label = link.node.title
         const value = link.closed ? 'Done' : 'Open'
-        const number = issueNumber(link.node)
+        const number = chainNumber(link.node)
         if (!number) return { key, label, labelLines: 2, value }
         return {
           key,
@@ -90,12 +92,12 @@ export function IssueCard({ id }: { id: string }) {
     <div className="flex flex-col gap-6" data-shot="peek-card">
       <header className="flex flex-col items-start gap-3">
         <Lozenge state={lozengeStateOf(issue)} />
-        <Heading level={1} size="headline">
-          {issue.title}
-        </Heading>
+        {/* the card's own title size: with its way drawn below, a fourth size would not read as one card */}
+        <Heading level={1}>{issue.title}</Heading>
       </header>
       {waiting ? <WaitingStrip waiting={waiting} /> : null}
       {issue.state === 'queued' ? <InLine issue={issue.ref} /> : null}
+      <ItsWay id={Number(issueNumber(issue.ref))} brief />
       {latest.length > 0 ? (
         <EventList
           title="Latest milestones"

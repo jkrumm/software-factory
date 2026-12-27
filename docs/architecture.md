@@ -473,7 +473,9 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red its agent had not heard of yet, the same red again (a commit with uncommitted files names none), a green nobody
   read for lack of GitHub reads, a check in line beside a free step host) with the newest repair Issue. The host loop writes a `factory.way_time` row per closed
   Issue (50 a pass, 14 days back); the throughput loop files a cause with three ships or 30 minutes in seven days on software-factory. A kind with no
-  source is listed under `unknown` (a running CI run or review is not stored).
+  source is listed under `unknown` (a running CI run or review is not stored). `usual` is the repo's median of those rows over seven days (`usualOf`, none
+  under three changes). The Console draws it as the tab "Its way" (`?tab=way`, the bare address of a closed change; `lib/way.ts`) and, without the cards,
+  in the panel beside a list.
 - **The flow map** (`GET /v1/flow-map?window=24h|7d`, `factory read flow-map`, `read/flow-map.ts`, kept 5 s): inputs by
   source (`came` = `became` + `without` + `waiting`), the stations with their jam, the last 50 moves (state changes, slot
   steps and merge windows; a running review and a deploy are not recorded), what came back, and each member (from

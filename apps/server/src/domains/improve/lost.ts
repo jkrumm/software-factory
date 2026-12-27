@@ -224,6 +224,32 @@ export function splitOf(spans: readonly LostSpan[], now: Date): Partial<Record<S
   return split
 }
 
+/** Under this many closed changes there is no usual time: one slow ship would set it. */
+const USUAL_FROM = 3
+
+const median = (values: readonly number[]): number => {
+  const sorted = values.toSorted((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 === 1 ? (sorted[mid] ?? 0) : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+}
+
+/** What a change of a product usually takes, from the splits of its closed ones (`factory.way_time`). */
+export function usualOf(splits: readonly Partial<Record<SpanKind, number>>[]): {
+  changes: number
+  minutes: number | null
+  kinds: Partial<Record<SpanKind, number>>
+} {
+  const changes = splits.length
+  if (changes < USUAL_FROM) return { changes, minutes: null, kinds: {} }
+  const total = (split: Partial<Record<SpanKind, number>>) => Object.values(split).reduce((sum, s) => sum + s, 0)
+  const kinds: Partial<Record<SpanKind, number>> = {}
+  for (const kind of SPLIT_ORDER) {
+    const own = splits.map((split) => split[kind]).filter((s) => s !== undefined)
+    if (own.length > 0) kinds[kind] = Math.round(median(own))
+  }
+  return { changes, minutes: Math.round(median(splits.map(total)) / 60), kinds }
+}
+
 /** Seconds lost per cause; a cause that lost none is left out. */
 export function lostSeconds(stretches: readonly Stretch[]): Partial<Record<LostCause, number>> {
   const out: Partial<Record<LostCause, number>> = {}

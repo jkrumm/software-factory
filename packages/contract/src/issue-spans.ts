@@ -42,7 +42,14 @@ const Lost = z.object({
   cause: z.enum(LOST_CAUSES),
   words: z.string(),
   /** the newest Issue filed against this cause while it is open or once it is live; null where there is none */
-  repair: z.object({ issue: z.string(), state: z.enum(['open', 'live']) }).nullable(),
+  repair: z
+    .object({
+      issue: z.string(),
+      state: z.enum(['open', 'live']),
+      /** when a ship of it was first seen live; null while it is open */
+      since: z.string().nullable(),
+    })
+    .nullable(),
 })
 
 export const IssueSpans = z
@@ -68,6 +75,14 @@ export const IssueSpans = z
     lostSentence: z.string().nullable(),
     /** seconds of each kind with the spans made exclusive (`splitOf`); `watch` takes none */
     split: z.partialRecord(z.enum(SPAN_KINDS), z.number()),
+    /** the product's own time over the closed changes of the last seven days (`factory.way_time`) */
+    usual: z.object({
+      changes: z.number().int(),
+      /** median of each change's minutes, its kinds made exclusive; null under three changes */
+      minutes: z.number().nullable(),
+      /** median seconds of a kind over the changes it occurred in; empty under three changes */
+      kinds: z.partialRecord(z.enum(SPAN_KINDS), z.number()),
+    }),
     /** where an open change stands now; null for a closed one */
     station: z
       .object({

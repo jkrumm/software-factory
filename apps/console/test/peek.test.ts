@@ -20,7 +20,8 @@ test('a value that names nothing shows nothing', () => {
   for (const peek of ['issues/', 'issues/abc', 'issues', 'nothing/1', 'artifacts/', 42]) {
     expect(peekOf({ peek })).toBeNull()
   }
-  expect(peekOf({ peek: 'issues/3', peekTab: 'overview' })).toEqual({ kind: 'issue', id: '3' })
+  expect(peekOf({ peek: 'issues/3', peekTab: 'overview' })).toEqual({ kind: 'issue', id: '3', tab: 'overview' })
+  expect(peekOf({ peek: 'issues/3', peekTab: 'x' })).toEqual({ kind: 'issue', id: '3' })
   expect(peekOf({ peek: 'artifacts/a', peekRevision: '0' })).toEqual({ kind: 'artifact', id: 'a' })
 })
 

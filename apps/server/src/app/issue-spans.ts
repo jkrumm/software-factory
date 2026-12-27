@@ -1,6 +1,6 @@
 import type { IssueSpans } from '@software-factory/contract'
 import type { SQL } from 'bun'
-import { CAUSE_WORDS, lostOf, lostSentence, splitOf } from '../domains/improve/lost.ts'
+import { CAUSE_WORDS, lostOf, lostSentence, splitOf, usualOf } from '../domains/improve/lost.ts'
 import { readIssueSpans, type IssueSpansOptions } from '../read/issue-spans.ts'
 
 /** The life of one change as spans with what was lost of it; null where there is no such Issue. */
@@ -21,5 +21,6 @@ export async function issueSpans(sql: SQL, issue: string, options: IssueSpansOpt
     lostMinutes: Math.round(lostMs / 6000) / 10,
     lostSentence: lostSentence(stretches),
     split: splitOf(times.spans, options.now),
+    usual: usualOf(times.usual),
   }
 }

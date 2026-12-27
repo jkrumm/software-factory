@@ -270,8 +270,9 @@ Each screen answers one question. The question is the design's, and no screen pr
   more than the chips, else the description; "What it is" on Overview takes what the header did not). Under it, only while
   an open Decision or a held artifact waits, a strip (`Alert`, warn): what to do and one primary button ("Open the
   Concept", "Answer on Needs you"). Then one meta line: filed, updated or closed, size (S, M, L) and how long it has waited.
-  Tabs: Overview, History, Evidence and Asks (its open count is a dot; their `?tab=` values stay overview, activity,
-  evidence, checkpoints; a narrow column drops the quiet counts). Overview opens with "Where it stands" (`RowList`):
+  Tabs: Its way (`docs/design/issue-way.md`), Overview, History, Evidence and Asks (its open count is a dot; their
+  `?tab=` values are way, overview, activity, evidence, checkpoints; a narrow column drops the quiet counts). A closed
+  change lists Its way first and opens on it; an open one lists it second and opens on Overview. Overview opens with "Where it stands" (`RowList`):
   filed, triaged, lead started, submitted and shipped, what waits on him marked, the next one named; then what it is, how
   it came to be, and one closed Fold "How the agent worked" whose line says attempts, active time, turns and cost, and
   which holds the four cards, a table of attempts and the seat, models, account, weekly quota and window points. History is

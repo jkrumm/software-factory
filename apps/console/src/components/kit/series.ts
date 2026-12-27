@@ -15,4 +15,6 @@ export const SERIES = {
   /** nothing was measured: a band barely there */
   blank: token(alpha(BASALT.inkMuted, 0.18)),
   warn: token(BASALT.warn),
+  /** a run that failed */
+  bad: token(BASALT.bad),
 }
