@@ -51,7 +51,7 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
     const tried = new Map<string, { at: number; writes: number; value: T | null }>()
     const recent = (key: string) => {
       const last = tried.get(key)
-      return last && last.writes === writes() && now() - last.at < spec.everyMs ? last : null
+      return last?.writes === writes() && now() - last.at < spec.everyMs ? last : null
     }
     const only = spec.keys === undefined
     const holds = (key: string) => only || spec.keys?.includes(key) === true
