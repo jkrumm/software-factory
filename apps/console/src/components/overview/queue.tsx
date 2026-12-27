@@ -3,12 +3,13 @@ import type { QueueListEntry, QueueListModel } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
-import { DividedItem, DividedList, Section, usePhone, useSizeClass } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { BuildNext } from '@/components/overview/build-next'
 import { PageStamp, Part } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Page, PageHeader } from '@/components/page'
+import { useRoomPhone, useRoomSize } from '@/lib/pane'
 import { useConnection } from '@/lib/connection'
 import { queueFilters } from '@/lib/filters'
 import { endsWords, firstRows, nextWords, otherWords, type QueueGroup, queueViewOf, ROWS_SHOWN } from '@/lib/queue'
@@ -31,7 +32,7 @@ interface RowProps {
 
 /** One change: its place, its title, what it belongs to and what ends its wait, with "Build it next" behind it. */
 function Row({ entry, canStart, old, now, place }: RowProps) {
-  const phone = usePhone()
+  const phone = useRoomPhone()
   // "next" and what ends the wait come first: the phone's one line cuts its end
   const ends = place === undefined ? endsWords(entry, now) : ''
   // the phone has one line: what ends the wait stands for the product and plan, which the panel has
@@ -109,7 +110,7 @@ function Lists({ model, old }: { model: QueueListModel; old: boolean }) {
   const [all, setAll] = useControl(queueFilters.field.all)
   const now = useNow(60_000)
   // two columns at the desk, one below: at 800 wide two cut every title
-  const size = useSizeClass()
+  const size = useRoomSize()
   const full = queueViewOf(model, { product, reason })
   if (full.queued === 0) return <p className="text-sm text-muted-foreground">The line is empty.</p>
   if (full.matched === 0)

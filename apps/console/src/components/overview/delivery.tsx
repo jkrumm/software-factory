@@ -10,11 +10,12 @@ import {
 import { useControl, useNow } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
-import { DividedItem, DividedList, Section, usePhone } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { PageStamp, Part } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Page, PageHeader } from '@/components/page'
+import { useRoomPhone } from '@/lib/pane'
 import { useConnection } from '@/lib/connection'
 import { deliveryFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
@@ -129,7 +130,7 @@ function Head({ model, old }: { model: WayModel; old: boolean }) {
 }
 
 function Ships({ row, scale }: { row: WayRow; scale: number }) {
-  const phone = usePhone()
+  const phone = useRoomPhone()
   return (
     <ol aria-label={`Slowest ships of ${productName(row.product)}`} className="flex min-w-0 flex-col gap-2 pt-2">
       {row.list.map((ship) => {
@@ -172,7 +173,7 @@ function Ships({ row, scale }: { row: WayRow; scale: number }) {
 }
 
 function Product({ row, scale, open, toggle }: { row: WayRow; scale: number; open: boolean; toggle: () => void }) {
-  const phone = usePhone()
+  const phone = useRoomPhone()
   const name = productName(row.product)
   const pieces = row.parts ? piecesOf(row.parts, scale) : []
   const gate = gateWords(row)
@@ -271,7 +272,7 @@ function Products({ model }: { model: WayModel }) {
 
 function Line({ line }: { line: WayLost }) {
   const now = useNow(60_000)
-  const phone = usePhone()
+  const phone = useRoomPhone()
   const repair = line.repair ? (
     <Link
       to="/issues/$id"

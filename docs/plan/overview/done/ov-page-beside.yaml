@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-side-plan
   - ov-limit-room
+issue: 12190
+outcome: done
 facts:
   why: |-
     He talks about the machine while he looks at it. Without this he goes back and forth between two pages, and the talk loses its place each time.

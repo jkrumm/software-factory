@@ -826,7 +826,11 @@ test('a default is changed from its row', async ({ page }) => {
     await openWith(page, '/yours', words)
     const row = settledRow(page, words)
     await row.getByRole('button', { name: 'Undo' }).click()
+    const sent = page.waitForResponse((reply) => reply.url().includes('/v1/gates/'))
     await row.getByRole('button', { name: 'no flag' }).click()
+    // the row says one sentence for every refusal: the reply itself names which one it was
+    const reply = await sent
+    expect(reply.status(), await reply.text()).toBe(200)
     await expect(row).toContainText('Changed to no flag. The agent takes the other way.')
     const [gate] = await inDb(
       (sql) => sql`SELECT outcome, answered_by FROM factory.planning_gates WHERE ref = ${words}`,

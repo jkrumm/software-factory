@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { BarList } from 'basalt-ui/cards'
 import { BandStrip } from 'basalt-ui/charts'
-import { DividedItem, DividedList, Facts, Heading, usePhone, useSizeClass } from 'basalt-ui/page'
+import { DividedItem, DividedList, Facts, Heading } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Meter } from 'basalt-ui/ui/meter'
 import { Status } from 'basalt-ui/ui/status'
@@ -14,6 +14,7 @@ import { BuildNext } from '@/components/overview/build-next'
 import { PageStamp, Part } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Page, PageHeader } from '@/components/page'
+import { useRoomPhone, useRoomSize } from '@/lib/pane'
 import { useConnection } from '@/lib/connection'
 import { capital, cureSentence, figureWords, limitColor, nextMorning, WHY_WORDS } from '@/lib/limit-room'
 import { CAUSE_WORDS } from '@/lib/machines'
@@ -31,8 +32,8 @@ const [, ROOM] = ROOMS
 export function LimitRoom({ at }: { at: string }) {
   const { reading, note } = useBottleneckReading(at)
   const { label } = useConnection()
-  const phone = usePhone()
-  const wide = useSizeClass() === 'expanded'
+  const phone = useRoomPhone()
+  const wide = useRoomSize() === 'expanded'
   const main = (
     <div className="flex min-w-0 flex-col gap-6">
       <Part name="head" reading={reading} height={96}>

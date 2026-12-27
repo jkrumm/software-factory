@@ -49,6 +49,14 @@ import { Route as ProductsNameRouteImport } from './routes/products.$name'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
+import { Route as ChatsIdBottleneckRouteImport } from './routes/chats.$id.bottleneck'
+import { Route as ChatsIdDeliveryRouteImport } from './routes/chats.$id.delivery'
+import { Route as ChatsIdFlowRouteImport } from './routes/chats.$id.flow'
+import { Route as ChatsIdImpactRouteImport } from './routes/chats.$id.impact'
+import { Route as ChatsIdMachinesRouteImport } from './routes/chats.$id.machines'
+import { Route as ChatsIdOverviewRouteImport } from './routes/chats.$id.overview'
+import { Route as ChatsIdQueueRouteImport } from './routes/chats.$id.queue'
+import { Route as ChatsIdSubscriptionsRouteImport } from './routes/chats.$id.subscriptions'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
 import { Route as ProjectsNameHealthRouteImport } from './routes/projects.$name.health'
 import { Route as ProjectsNameHygieneRouteImport } from './routes/projects.$name.hygiene'
@@ -58,6 +66,7 @@ import { Route as ProjectsNameSetupRouteImport } from './routes/projects.$name.s
 import { Route as ProjectsNameShippedRouteImport } from './routes/projects.$name.shipped'
 import { Route as ProjectsNameWorkRouteImport } from './routes/projects.$name.work'
 import { Route as ReadingArtifactsCollectionsIdRouteImport } from './routes/_reading.artifacts.collections.$id'
+import { Route as ChatsIdMachinesPlaceRouteImport } from './routes/chats.$id.machines_.$place'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -258,6 +267,46 @@ const ReadingArtifactsIdRoute = ReadingArtifactsIdRouteImport.update({
   path: '/artifacts/$id',
   getParentRoute: () => ReadingRoute,
 } as any)
+const ChatsIdBottleneckRoute = ChatsIdBottleneckRouteImport.update({
+  id: '/bottleneck',
+  path: '/bottleneck',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdDeliveryRoute = ChatsIdDeliveryRouteImport.update({
+  id: '/delivery',
+  path: '/delivery',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdFlowRoute = ChatsIdFlowRouteImport.update({
+  id: '/flow',
+  path: '/flow',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdImpactRoute = ChatsIdImpactRouteImport.update({
+  id: '/impact',
+  path: '/impact',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdMachinesRoute = ChatsIdMachinesRouteImport.update({
+  id: '/machines',
+  path: '/machines',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdOverviewRoute = ChatsIdOverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdQueueRoute = ChatsIdQueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
+const ChatsIdSubscriptionsRoute = ChatsIdSubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
 const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -304,6 +353,11 @@ const ReadingArtifactsCollectionsIdRoute =
     path: '/artifacts/collections/$id',
     getParentRoute: () => ReadingRoute,
   } as any)
+const ChatsIdMachinesPlaceRoute = ChatsIdMachinesPlaceRouteImport.update({
+  id: '/machines_/$place',
+  path: '/machines/$place',
+  getParentRoute: () => ChatsIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -334,7 +388,7 @@ export interface FileRoutesByFullPath {
   '/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
   '/changes/$id': typeof ChangesIdRoute
-  '/chats/$id': typeof ChatsIdRoute
+  '/chats/$id': typeof ChatsIdRouteWithChildren
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/machines/$place': typeof MachinesPlaceRoute
@@ -345,6 +399,14 @@ export interface FileRoutesByFullPath {
   '/chats/': typeof ChatsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
+  '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
+  '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
+  '/chats/$id/flow': typeof ChatsIdFlowRoute
+  '/chats/$id/impact': typeof ChatsIdImpactRoute
+  '/chats/$id/machines': typeof ChatsIdMachinesRoute
+  '/chats/$id/overview': typeof ChatsIdOverviewRoute
+  '/chats/$id/queue': typeof ChatsIdQueueRoute
+  '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -354,6 +416,7 @@ export interface FileRoutesByFullPath {
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
+  '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -384,7 +447,7 @@ export interface FileRoutesByTo {
   '/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
   '/changes/$id': typeof ChangesIdRoute
-  '/chats/$id': typeof ChatsIdRoute
+  '/chats/$id': typeof ChatsIdRouteWithChildren
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/machines/$place': typeof MachinesPlaceRoute
@@ -394,6 +457,14 @@ export interface FileRoutesByTo {
   '/chats': typeof ChatsIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
+  '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
+  '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
+  '/chats/$id/flow': typeof ChatsIdFlowRoute
+  '/chats/$id/impact': typeof ChatsIdImpactRoute
+  '/chats/$id/machines': typeof ChatsIdMachinesRoute
+  '/chats/$id/overview': typeof ChatsIdOverviewRoute
+  '/chats/$id/queue': typeof ChatsIdQueueRoute
+  '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -403,6 +474,7 @@ export interface FileRoutesByTo {
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/projects/$name': typeof ProjectsNameIndexRoute
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
+  '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -435,7 +507,7 @@ export interface FileRoutesById {
   '/_reading/reading': typeof ReadingReadingRoute
   '/agents/$id': typeof AgentsIdRoute
   '/changes/$id': typeof ChangesIdRoute
-  '/chats/$id': typeof ChatsIdRoute
+  '/chats/$id': typeof ChatsIdRouteWithChildren
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
   '/machines_/$place': typeof MachinesPlaceRoute
@@ -446,6 +518,14 @@ export interface FileRoutesById {
   '/chats/': typeof ChatsIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
+  '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
+  '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
+  '/chats/$id/flow': typeof ChatsIdFlowRoute
+  '/chats/$id/impact': typeof ChatsIdImpactRoute
+  '/chats/$id/machines': typeof ChatsIdMachinesRoute
+  '/chats/$id/overview': typeof ChatsIdOverviewRoute
+  '/chats/$id/queue': typeof ChatsIdQueueRoute
+  '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -455,6 +535,7 @@ export interface FileRoutesById {
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
   '/_reading/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
+  '/chats/$id/machines_/$place': typeof ChatsIdMachinesPlaceRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -498,6 +579,14 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/projects/'
     | '/artifacts/$id'
+    | '/chats/$id/bottleneck'
+    | '/chats/$id/delivery'
+    | '/chats/$id/flow'
+    | '/chats/$id/impact'
+    | '/chats/$id/machines'
+    | '/chats/$id/overview'
+    | '/chats/$id/queue'
+    | '/chats/$id/subscriptions'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -507,6 +596,7 @@ export interface FileRouteTypes {
     | '/projects/$name/work'
     | '/projects/$name/'
     | '/artifacts/collections/$id'
+    | '/chats/$id/machines/$place'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -547,6 +637,14 @@ export interface FileRouteTypes {
     | '/chats'
     | '/projects'
     | '/artifacts/$id'
+    | '/chats/$id/bottleneck'
+    | '/chats/$id/delivery'
+    | '/chats/$id/flow'
+    | '/chats/$id/impact'
+    | '/chats/$id/machines'
+    | '/chats/$id/overview'
+    | '/chats/$id/queue'
+    | '/chats/$id/subscriptions'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -556,6 +654,7 @@ export interface FileRouteTypes {
     | '/projects/$name/work'
     | '/projects/$name'
     | '/artifacts/collections/$id'
+    | '/chats/$id/machines/$place'
   id:
     | '__root__'
     | '/'
@@ -598,6 +697,14 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/projects/'
     | '/_reading/artifacts/$id'
+    | '/chats/$id/bottleneck'
+    | '/chats/$id/delivery'
+    | '/chats/$id/flow'
+    | '/chats/$id/impact'
+    | '/chats/$id/machines'
+    | '/chats/$id/overview'
+    | '/chats/$id/queue'
+    | '/chats/$id/subscriptions'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -607,6 +714,7 @@ export interface FileRouteTypes {
     | '/projects/$name/work'
     | '/projects/$name/'
     | '/_reading/artifacts/collections/$id'
+    | '/chats/$id/machines_/$place'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -638,7 +746,7 @@ export interface RootRouteChildren {
   YoursRoute: typeof YoursRoute
   AgentsIdRoute: typeof AgentsIdRoute
   ChangesIdRoute: typeof ChangesIdRoute
-  ChatsIdRoute: typeof ChatsIdRoute
+  ChatsIdRoute: typeof ChatsIdRouteWithChildren
   CheckpointsIdRoute: typeof CheckpointsIdRoute
   IssuesIdRoute: typeof IssuesIdRoute
   MachinesPlaceRoute: typeof MachinesPlaceRoute
@@ -932,6 +1040,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReadingArtifactsIdRouteImport
       parentRoute: typeof ReadingRoute
     }
+    '/chats/$id/bottleneck': {
+      id: '/chats/$id/bottleneck'
+      path: '/bottleneck'
+      fullPath: '/chats/$id/bottleneck'
+      preLoaderRoute: typeof ChatsIdBottleneckRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/delivery': {
+      id: '/chats/$id/delivery'
+      path: '/delivery'
+      fullPath: '/chats/$id/delivery'
+      preLoaderRoute: typeof ChatsIdDeliveryRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/flow': {
+      id: '/chats/$id/flow'
+      path: '/flow'
+      fullPath: '/chats/$id/flow'
+      preLoaderRoute: typeof ChatsIdFlowRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/impact': {
+      id: '/chats/$id/impact'
+      path: '/impact'
+      fullPath: '/chats/$id/impact'
+      preLoaderRoute: typeof ChatsIdImpactRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/machines': {
+      id: '/chats/$id/machines'
+      path: '/machines'
+      fullPath: '/chats/$id/machines'
+      preLoaderRoute: typeof ChatsIdMachinesRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/overview': {
+      id: '/chats/$id/overview'
+      path: '/overview'
+      fullPath: '/chats/$id/overview'
+      preLoaderRoute: typeof ChatsIdOverviewRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/queue': {
+      id: '/chats/$id/queue'
+      path: '/queue'
+      fullPath: '/chats/$id/queue'
+      preLoaderRoute: typeof ChatsIdQueueRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
+    '/chats/$id/subscriptions': {
+      id: '/chats/$id/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/chats/$id/subscriptions'
+      preLoaderRoute: typeof ChatsIdSubscriptionsRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
     '/projects/$name/': {
       id: '/projects/$name/'
       path: '/'
@@ -995,6 +1159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReadingArtifactsCollectionsIdRouteImport
       parentRoute: typeof ReadingRoute
     }
+    '/chats/$id/machines_/$place': {
+      id: '/chats/$id/machines_/$place'
+      path: '/machines/$place'
+      fullPath: '/chats/$id/machines/$place'
+      preLoaderRoute: typeof ChatsIdMachinesPlaceRouteImport
+      parentRoute: typeof ChatsIdRoute
+    }
   }
 }
 
@@ -1012,6 +1183,33 @@ const ReadingRouteChildren: ReadingRouteChildren = {
 
 const ReadingRouteWithChildren =
   ReadingRoute._addFileChildren(ReadingRouteChildren)
+
+interface ChatsIdRouteChildren {
+  ChatsIdBottleneckRoute: typeof ChatsIdBottleneckRoute
+  ChatsIdDeliveryRoute: typeof ChatsIdDeliveryRoute
+  ChatsIdFlowRoute: typeof ChatsIdFlowRoute
+  ChatsIdImpactRoute: typeof ChatsIdImpactRoute
+  ChatsIdMachinesRoute: typeof ChatsIdMachinesRoute
+  ChatsIdOverviewRoute: typeof ChatsIdOverviewRoute
+  ChatsIdQueueRoute: typeof ChatsIdQueueRoute
+  ChatsIdSubscriptionsRoute: typeof ChatsIdSubscriptionsRoute
+  ChatsIdMachinesPlaceRoute: typeof ChatsIdMachinesPlaceRoute
+}
+
+const ChatsIdRouteChildren: ChatsIdRouteChildren = {
+  ChatsIdBottleneckRoute: ChatsIdBottleneckRoute,
+  ChatsIdDeliveryRoute: ChatsIdDeliveryRoute,
+  ChatsIdFlowRoute: ChatsIdFlowRoute,
+  ChatsIdImpactRoute: ChatsIdImpactRoute,
+  ChatsIdMachinesRoute: ChatsIdMachinesRoute,
+  ChatsIdOverviewRoute: ChatsIdOverviewRoute,
+  ChatsIdQueueRoute: ChatsIdQueueRoute,
+  ChatsIdSubscriptionsRoute: ChatsIdSubscriptionsRoute,
+  ChatsIdMachinesPlaceRoute: ChatsIdMachinesPlaceRoute,
+}
+
+const ChatsIdRouteWithChildren =
+  ChatsIdRoute._addFileChildren(ChatsIdRouteChildren)
 
 interface ProjectsNameRouteChildren {
   ProjectsNameHealthRoute: typeof ProjectsNameHealthRoute
@@ -1068,7 +1266,7 @@ const rootRouteChildren: RootRouteChildren = {
   YoursRoute: YoursRoute,
   AgentsIdRoute: AgentsIdRoute,
   ChangesIdRoute: ChangesIdRoute,
-  ChatsIdRoute: ChatsIdRoute,
+  ChatsIdRoute: ChatsIdRouteWithChildren,
   CheckpointsIdRoute: CheckpointsIdRoute,
   IssuesIdRoute: IssuesIdRoute,
   MachinesPlaceRoute: MachinesPlaceRoute,

@@ -1,8 +1,8 @@
+import { use } from 'react'
 import { useIsRestoring } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
 import { XIcon } from '@phosphor-icons/react'
 import { filters, filter } from 'basalt-ui/controls'
-import { usePhone, useSizeClass } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Belt } from '@/components/overview/belt'
 import { Clock } from '@/components/overview/clock'
@@ -24,6 +24,7 @@ import { Page, PageHeader } from '@/components/page'
 import { ChangePanel } from '@/components/overview/change'
 import { YoursBlock } from '@/components/yours/block'
 import { SettledBlock } from '@/components/yours/settled-block'
+import { PaneContext, useRoomPhone, useRoomSize } from '@/lib/pane'
 import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
@@ -70,8 +71,8 @@ export function Overview() {
   const week = useWeekReading(window)
   const cure = useCureReading()
   const { label } = useConnection()
-  const size = useSizeClass()
-  const phone = usePhone()
+  const size = useRoomSize()
+  const phone = useRoomPhone()
   const chatsOn = useChatsOn()
   // while the snapshot is restored no query has run
   const restoring = useIsRestoring()
@@ -129,7 +130,9 @@ export function Overview() {
   const stretch = now.stretch && <StretchColumn stretch={now.stretch} />
   // they leave as the address changes, with the belt: one move of the page, which the clock answers.
   // Writing is of any hour: the box stays
-  const ask: SlotNodes = chatsOn ? { ask: <OverviewBox /> } : {}
+  // beside a chat its own box stands at the left: no second one
+  const beside = use(PaneContext) !== null
+  const ask: SlotNodes = chatsOn && !beside ? { ask: <OverviewBox /> } : {}
   const slots: SlotNodes = hours
     ? ask
     : {

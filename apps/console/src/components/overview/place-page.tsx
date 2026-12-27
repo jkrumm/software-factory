@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { ControlHome } from 'basalt-ui/controls'
-import { Heading, Section, usePhone } from 'basalt-ui/page'
+import { Heading, Section } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import type { ReactNode } from 'react'
 import { LoadMeter } from '@/components/overview/load-meter'
 import { Hours, PlaceStatus } from '@/components/overview/machines'
 import { Part } from '@/components/overview/part'
+import { useRoomPhone } from '@/lib/pane'
 import { MODE_WORDS, type PlaceView, type ProductRuns } from '@/lib/place-page'
 import type { Reading } from '@/lib/sealed'
 import { useGithubReadsReading, useMacbookReading, useMacbookSwitch, useMiniChecksReading } from '@/queries/now'
@@ -26,7 +27,7 @@ export function PlacePage({
   at: string
   onAt: (at: string) => void
 }) {
-  const phone = usePhone()
+  const phone = useRoomPhone()
   return (
     <Part name="place" reading={reading} height={480} stamp={false}>
       {({ view }, { old }) =>

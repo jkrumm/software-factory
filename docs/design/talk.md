@@ -12,8 +12,8 @@ One column of the reading width: title in the page bar with the way back to the 
 
 From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan,
 Agents, Result and Documents once the chat has one, Notes: `docs/design/chat-notes-agents.md`); below 1200 Talk is a tab
-beside them. The talk folds away (button, Mod+.). The standing chat is the talk alone; a search hit in its notes opens
-them. A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
+beside them. The talk folds away (button, Mod+.). The standing chat has no tabs of its own (a search hit in its
+notes opens them), but a room can stand beside it, as beside any chat (`docs/design/room-beside.md`). A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
 
 **The Plan tab.** Question: where does this plan stand? Answer at rest: the bar with "14 of 18" and its end, under the
 outcome as title; then the roadmap's one sentence and the steps as `ChainView`, each with a title and one line. More

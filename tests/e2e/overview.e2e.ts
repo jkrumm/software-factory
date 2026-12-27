@@ -116,7 +116,7 @@ test('after five days: the head names the plans done and the week stands above t
   expect((block?.y ?? 0) < (clock?.y ?? 0)).toBe(true)
   // a click opens the plan beside the page
   await week.getByRole('button', { name: 'Mail' }).click()
-  await expect(page).toHaveURL(/plan=argo%2Fmail/)
+  await expect(page).toHaveURL(/week=argo%2Fmail/)
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(week.getByTestId('week-row')).toHaveCount(6)

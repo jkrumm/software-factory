@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList, Section, usePhone } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Part } from '@/components/overview/part'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
+import { useRoomPhone } from '@/lib/pane'
 import { overviewFilters } from '@/lib/filters'
 import { projectOfPlan } from '@/lib/plan-roadmap'
 import type { Reading } from '@/lib/sealed'
@@ -106,7 +107,7 @@ function Axis({ view }: { view: WeekView }) {
 }
 
 function Body({ view, open }: { view: WeekView; open: (id: string) => void }) {
-  const phone = usePhone()
+  const phone = useRoomPhone()
   return (
     <div className="flex min-w-0 flex-col gap-1 text-sm">
       {phone ? null : <Axis view={view} />}
@@ -141,11 +142,11 @@ function Body({ view, open }: { view: WeekView; open: (id: string) => void }) {
 
 /** The plan or group a row names, beside the page. */
 function Panel({ view }: { view: WeekView }) {
-  const [plan] = useControl(overviewFilters.field.plan)
+  const [plan] = useControl(overviewFilters.field.week)
   const now = useNow(60_000)
   const row = view.rows.find((one) => one.id === plan)
   return (
-    <Sheet state={overviewFilters.field.plan}>
+    <Sheet state={overviewFilters.field.week}>
       <SheetContent title={row?.name ?? 'Plan'}>
         {plan === '' ? null : <PlanDetailBody plan={plan} now={now} missing={<Missing plan={plan} />} />}
       </SheetContent>
@@ -167,7 +168,7 @@ function Missing({ plan }: { plan: string }) {
 }
 
 export function Week({ reading }: { reading: Reading<WeekView> }) {
-  const [, setPlan] = useControl(overviewFilters.field.plan)
+  const [, setPlan] = useControl(overviewFilters.field.week)
   return (
     <div data-testid="overview-week" data-shot="overview-week" className="min-w-0">
       <Section title="The week">

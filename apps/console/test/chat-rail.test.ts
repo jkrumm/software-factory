@@ -82,5 +82,11 @@ describe('the handover to Iris', () => {
     expect(irisRecordUrl(chatOfPath('/chats'))).toBe('iris://record?to=factory')
     // the standing chat is also at a name
     expect(irisRecordUrl(chatOfPath('/chats/talk', 7))).toBe('iris://record?to=factory&chat=7')
+    // a room beside a chat leaves that chat open
+    expect([
+      chatOfPath('/chats/12/queue'),
+      chatOfPath('/chats/12/machines/macbook'),
+      chatOfPath('/chats/talk/flow', 7),
+    ]).toEqual([12, 12, 7])
   })
 })
