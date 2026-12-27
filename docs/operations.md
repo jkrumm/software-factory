@@ -687,6 +687,7 @@ red (a cancelled run was superseded and a skipped one judged nothing, so both ar
 whose open jobs reached a step, such as one no hosted runner took; the hygiene pass's landing and `factory land` read the red-run rule from `packages/contract/src/landing.ts`, and the workflow filter (a deleted workflow's run judges nothing) is on the hygiene landing now and reaches `factory land` with Issue 6215; an unreadable `gh` refuses too; a master run still running is not a
 refusal). `factory land --allow-red` (`MERGE_GUARD_ARGS=--allow-red`) is for the one change that fixes a red master and
 never skips the head's CI.
+On a red master that landing, its own head green, takes the first place in the merge line behind the holder, and a landing without the flag starts no CI run while it stands there (it waits unpushed, or keeps its place).
 
 ## Deploy
 

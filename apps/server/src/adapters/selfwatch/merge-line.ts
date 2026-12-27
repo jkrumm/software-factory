@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
+import { entryAskedAt, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
 import type {
   MergeLine,
   MergeLines,
@@ -72,7 +72,7 @@ async function callersInLine(dir: string): Promise<Caller[]> {
     try {
       const text = await readFile(path, 'utf8')
       const project = basename(dirname(path)).slice(0, -MERGE_QUEUE_SUFFIX.length)
-      return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1], project, at: new Date(Number(asked)) }]
+      return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1], project, at: new Date(entryAskedAt(asked ?? '')) }]
     } catch (error) {
       // the call left the line since the directory was listed
       if (missing(error)) return []

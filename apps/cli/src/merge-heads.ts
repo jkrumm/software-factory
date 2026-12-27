@@ -4,6 +4,7 @@
 // All of it is a hint, never a proof: a reader checks the tree.
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isFixEntry } from '@software-factory/contract'
 import * as z from 'zod'
 import { entryAlive } from './pid-lock.ts'
 
@@ -177,6 +178,8 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
     order(ahead) {
       const batch = line.batch()
       if (!batch || batch.verdict === 'red') return ahead
+      // a batch with no verdict yet goes past nobody while the fix of a red default branch stands, nor does it hold it up
+      if (batch.verdict !== 'green' && [...ahead, entry].some(isFixEntry)) return ahead
       const members = batch.members.map((member) => member.entry).filter(live)
       const own = members.indexOf(entry)
       return own === -1
