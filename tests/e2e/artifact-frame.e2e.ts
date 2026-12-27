@@ -244,7 +244,8 @@ test('an HTML document paints what is new in its frame, with the old words at th
   const frame = await artifactFrame(page)
   const painted = (name: string) =>
     frame.evaluate<string[]>(`[...(CSS.highlights.get('${name}') ?? [])].map((range) => range.toString())`)
-  await expect.poll(() => painted('factory-change')).toEqual(['The limit is 300 entries.'])
+  // at rest the first change is the current one, before any step
+  await expect.poll(() => painted('factory-change-current')).toEqual(['The limit is 300 entries.'])
   await steps.getByRole('button', { name: 'Next change' }).click()
   await expect.poll(() => painted('factory-change-current')).toEqual(['The limit is 300 entries.'])
   await expect(page.locator('[data-shot="change-before"]')).toContainText('Before: The limit is 200 entries.')

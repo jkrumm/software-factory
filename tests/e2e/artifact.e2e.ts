@@ -570,7 +570,8 @@ test('what is new since his last look: stepped by key and button, commented on, 
   await page.goto(`/artifacts/${id}`)
   const steps = page.getByRole('navigation', { name: 'Changes' })
   await expect(steps).toContainText('1 of 4 changes')
-  await expect.poll(() => painted(page, 'change')).toContain('The limit is 300 entries.')
+  // at rest the first change is the current one
+  await expect.poll(() => painted(page, 'change-current')).toEqual(['The limit is 300 entries.'])
   // the old words stand struck through before the new ones, and are no part of the text
   await expect(page.locator('.artifact-prose del[data-was]')).toHaveAttribute('data-was', 'The limit is 200 entries. ')
   await expect(page.locator('.artifact-prose')).not.toContainText('200 entries')

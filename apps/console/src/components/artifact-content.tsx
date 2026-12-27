@@ -779,7 +779,12 @@ function HtmlContent({
 
   useEffect(() => {
     if (primary && ready.current)
-      send({ type: 'factory.changes', items: changes, current: step?.n ?? changes[0]?.n ?? null, scroll: step !== null })
+      send({
+        type: 'factory.changes',
+        items: changes,
+        current: step?.n ?? changes[0]?.n ?? null,
+        scroll: step !== null,
+      })
   }, [primary, changes, step])
 
   useEffect(() => {
