@@ -288,6 +288,88 @@ test.describe('the palette', () => {
     await expect(page.getByTestId('talk-side').getByText(`${word}note stays`)).toBeVisible()
   })
 
+  /** The rows whose line holds the word, and for each whether a mark of it can be read: not behind the line's cut. */
+  const marksShown = (page: Page, word: string) =>
+    dialog(page)
+      .getByRole('option')
+      .filter({ hasText: word })
+      .evaluateAll(
+        (rows, sought) =>
+          rows.map((row) =>
+            [...row.querySelectorAll('mark')].some((mark) => {
+              if (mark.textContent?.toLowerCase() !== sought) return false
+              const box = mark.getBoundingClientRect()
+              for (let up = mark.parentElement; up && up !== row; up = up.parentElement) {
+                if (getComputedStyle(up).overflowX === 'visible') continue
+                const cut = up.getBoundingClientRect()
+                if (box.right > cut.right + 1) return false
+              }
+              return box.width > 0 && box.right <= window.innerWidth
+            }),
+          ),
+        word.toLowerCase(),
+      )
+
+  test('marks the word in every result line at each width, a long passage cut around it', async ({ page, apiUrl }) => {
+    const word = unique('tablet')
+    const before = 'A long passage of many words before the reader gets to what he looks for, which is the'
+    const titles = [`A rather long title about what was decided for the ${word} ${unique('a')}`, `Short ${unique('b')}`]
+    await file(apiUrl, titles[0] as string, 'Nothing else.')
+    await file(apiUrl, titles[1] as string, `${before} ${word} in the hall.`)
+    for (const width of [1800, 1280, 800, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
+      await page.goto('/needs-you')
+      await open(page, word)
+      // the heading of the first holds its word, so both have a row
+      await expect.poll(() => marksShown(page, word), { message: `at ${width}` }).toEqual([true, true])
+      const preview = dialog(page).locator('[data-slot="command-palette-preview"]')
+      await expect(preview).toHaveCount(width >= 1200 ? 1 : 0)
+      await page.keyboard.press('Escape')
+      await expect(dialog(page)).toBeHidden()
+    }
+  })
+
+  test('the arrow keys change the preview and the focus stays in the field', async ({ page, apiUrl }) => {
+    const word = unique('beacon')
+    const titles = [`One ${unique('o')}`, `Two ${unique('t')}`]
+    for (const title of titles) await file(apiUrl, title, `The ${word} of ${title} stands here.`)
+    await page.setViewportSize({ width: 1800, height: 1000 })
+    await page.goto('/needs-you')
+    await open(page, word)
+    const preview = dialog(page).locator('[data-slot="command-palette-preview"]')
+    await expect(preview.locator('mark').first()).toHaveText(word)
+    const shown = () => preview.innerText()
+    const first = await shown()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(shown).not.toBe(first)
+    for (const title of titles) expect(`${first}${await shown()}`).toContain(title)
+    await expect(preview).toContainText(/ember · .*(ago|now|yesterday)/)
+    // an Issue row shows what was filed beside its title
+    const { issue } = await world(apiUrl)
+    await page.route(
+      (url) => url.pathname === `/v1/issues/${issue.number}`,
+      async (route) => {
+        const response = await route.fetch()
+        const filed = {
+          at: new Date().toISOString(),
+          outcome: 'filed',
+          title: issue.title,
+          text: `What was filed: ${word} again.`,
+          origin: 'you',
+          trust: 'owner',
+          source: 'owner:cli',
+          kind: 'request',
+          link: null,
+        }
+        await route.fulfill({ response, json: { ...(await response.json()), triage: [filed] } })
+      },
+    )
+    await dialog(page).getByRole('combobox').fill(`#${issue.number}`)
+    await expect(preview).toContainText(issue.title)
+    await expect(preview).toContainText('What was filed:')
+    await expect(dialog(page).getByRole('combobox')).toBeFocused()
+  })
+
   test('searches titles and says so while the text search is away', async ({ page, apiUrl }) => {
     const title = `Offline ${unique('o')}`
     const id = await file(apiUrl, title, 'Anything.')

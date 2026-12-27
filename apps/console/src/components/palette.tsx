@@ -9,6 +9,7 @@ import {
   FileTextIcon,
   FoldersIcon,
   HashIcon,
+  KeyboardIcon,
   PushPinIcon,
 } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -37,10 +38,14 @@ import {
   type PaletteResult,
   type ProjectEntry,
   searchPalette,
+  fromWord,
   textScore,
+  titleFor,
   type ViewFacts,
   viewOf,
 } from '@/lib/palette'
+import { previewFacts } from '@/lib/palette-preview'
+import { PalettePreview } from '@/components/palette-preview'
 import { collectionListQuery, useIssueCards, usePaletteArtifacts } from '@/queries/palette'
 import { useFlow } from '@/queries/work'
 import { useNeeds } from '@/queries/needs'
@@ -96,7 +101,8 @@ const commandRank =
     return defaultRank(
       query,
       items.filter((item) => !item.id.startsWith('nav.') && !above.has(item.id)),
-    )
+      // the shell's own commands come without an icon: their words would stand out of line with every other row
+    ).map((item) => (item.icon === undefined ? { ...item, icon: KeyboardIcon } : item))
   }
 
 const documentAt = (id: string, at: string | undefined): NavTarget =>
@@ -121,8 +127,8 @@ const chatAt = (hit: ThreadFindView['results'][number]): NavTarget =>
     }),
   )
 
-/** A chat row names its product by the word he gave it, the day of the hit and whether it ended. */
-function chatGroup(found: ChatsFound): PaletteGroup {
+/** A chat row names its product by the word he gave it, what was said, the day of the hit and whether it ended. */
+function chatGroup(found: ChatsFound, query: string): PaletteGroup {
   if (found.away)
     return {
       label: 'Chats',
@@ -137,17 +143,18 @@ function chatGroup(found: ChatsFound): PaletteGroup {
     }
   return {
     label: 'Chats',
-    rows: found.hits.map((hit) => ({
-      id: `chat-${hit.thread}`,
-      title: hit.title,
-      icon: ChatsIcon,
-      // the column beside the title is narrow: the product alone there, the day and the end lead the second line
-      reference: found.names.get(hit.product ?? '') ?? hit.product ?? '',
-      detail: [format.date(new Date(hit.at), 'day'), hit.ended ? 'ended' : null, hit.passage]
-        .filter(Boolean)
-        .join(' · '),
-      to: chatAt(hit),
-    })),
+    rows: found.hits.map((hit) => {
+      const passage = fromWord(hit.passage, query)
+      return {
+        id: `chat-${hit.thread}`,
+        title: titleFor(hit.title, passage, query),
+        icon: ChatsIcon,
+        // the column beside the title is narrow: the product alone there, what was said leads the second line
+        reference: found.names.get(hit.product ?? '') ?? hit.product ?? '',
+        detail: [passage, format.date(new Date(hit.at), 'day'), hit.ended ? 'ended' : null].filter(Boolean).join(' · '),
+        to: chatAt(hit),
+      }
+    }),
   }
 }
 
@@ -180,7 +187,7 @@ function textGroups(
       }))
     : documentRows(query, artifacts, searched.hits).map((row) => ({
         id: row.id,
-        title: row.title,
+        title: titleFor(row.title, row.passage, query),
         icon: FileTextIcon,
         reference: row.product,
         ...(row.passage === '' ? {} : { detail: plainDays(row.passage) }),
@@ -196,7 +203,7 @@ function textGroups(
   // with nothing found there is no list to see all of; while the search is away it is the way on
   const more = documents.length > 0 || comments.length > 0 || searched.away
   return [
-    chatGroup(chats),
+    chatGroup(chats, query),
     {
       label: searched.away ? 'Titles only: the text search does not answer' : 'Documents',
       rows: more ? [...documents, all] : [],
@@ -207,7 +214,7 @@ function textGroups(
         id: row.id,
         title: `You, ${format.date(new Date(row.madeAt), 'day', { month: 'long' })}: ${row.comment}`,
         icon: ChatCircleIcon,
-        detail: row.documentTitle,
+        detail: fromWord(row.documentTitle, query),
         to: documentAt(row.document, row.at),
       })),
     },
@@ -229,7 +236,7 @@ function groupsOf(
 ): PaletteGroup[] {
   const issue = (number: number, title: string, kind: string | null): PaletteRow => ({
     id: String(number),
-    title,
+    title: titleFor(title, '', query),
     icon: KIND_ICON[kind as IssueKind] ?? HashIcon,
     reference: `#${number}`,
     kind: 'Issue',
@@ -290,7 +297,7 @@ function groupsOf(
         ? []
         : result.artifacts.map((artifact) => ({
             id: artifact.id,
-            title: artifact.title,
+            title: titleFor(artifact.title, '', query),
             icon: FilesIcon,
             reference: artifact.id,
             kind: 'Artifact',
@@ -301,7 +308,7 @@ function groupsOf(
       label: 'Collections',
       rows: result.collections.map((collection) => ({
         id: collection.id,
-        title: collection.title,
+        title: titleFor(collection.title, '', query),
         icon: FoldersIcon,
         reference: collection.repo,
         kind: 'Collection',
@@ -442,6 +449,21 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
       open={open}
       onOpenChange={onOpenChange}
       placeholder="Find a document, a word in it, an Issue or a command"
+      mark
+      preview={(row, query) => (
+        <PalettePreview
+          row={row}
+          query={query}
+          facts={previewFacts(row.id, {
+            hits: searched.hits,
+            chats: chats.hits,
+            names: chats.names,
+            library,
+            issues: source.issues,
+            projects: source.projects,
+          })}
+        />
+      )}
       groups={(query) => {
         typedQuery.note(query)
         const leading = drawable(commands, query).map(({ command, label }): PaletteRow => ({

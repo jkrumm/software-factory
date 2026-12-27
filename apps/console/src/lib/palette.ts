@@ -251,13 +251,28 @@ function foundWord(passage: string, query: string): RegExpExecArray | undefined 
 /** How much of a line stands before the word, so that a narrow row still shows it. */
 const LEAD = 20
 
+/** Where the first word stands: whole, else as a part of a longer one (a word still being typed). -1 when not at all. */
+function wordStart(text: string, query: string): number {
+  const whole = foundWord(text, query)
+  if (whole) return whole.index
+  const lower = text.toLowerCase()
+  const found = queryWords(query)
+    .map((word) => lower.indexOf(word))
+    .filter((at) => at !== -1)
+  return found.length === 0 ? -1 : Math.min(...found)
+}
+
 /** `text` from shortly before the first of the words on, cut at a word; unchanged when the word stands near its start. */
 export function fromWord(text: string, query: string): string {
-  const at = foundWord(text, query)?.index ?? -1
+  const at = wordStart(text, query)
   if (at <= LEAD) return text
   const space = text.indexOf(' ', at - LEAD)
   return `…${text.slice(space !== -1 && space < at ? space + 1 : at)}`
 }
+
+/** A passage without the heading it repeats at its start: the row's title says it already. */
+const withoutHeading = (passage: string, title: string): string =>
+  passage.startsWith(title) ? passage.slice(title.length).trimStart() : passage
 
 /**
  * The documents of a text search: first the ones whose title starts with the words (also before the words are whole, which
@@ -278,7 +293,7 @@ export function documentRows(
       id,
       title,
       product: hit?.product ?? '',
-      passage: fromWord(passage, query),
+      passage: fromWord(withoutHeading(passage, title), query),
       ...(at === undefined ? {} : { at }),
     }
   }
@@ -322,6 +337,11 @@ export function commentRows(query: string, hits: readonly SearchHit[]): CommentR
       ]
     })
     .slice(0, MAX_COMMENTS)
+}
+
+/** A row's title: cut to the word only when the line under it does not show the word either. */
+export function titleFor(title: string, detail: string, query: string): string {
+  return wordStart(detail, query) === -1 ? fromWord(title, query) : title
 }
 
 /** How many documents he had open the empty palette offers. */
