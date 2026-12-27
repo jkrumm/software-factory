@@ -69,6 +69,69 @@ test('after a night at 08:30: what came out, the clock that needs him and what t
   await expect(dates.getByRole('listitem')).toHaveCount(1)
 })
 
+test('after five days: the head names the plans done and the week stands above the clock, rows against head', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const value = { since: new Date(Date.now() - 5 * 86_400_000).toISOString(), until: Date.now() + 600_000 }
+    sessionStorage.setItem('basalt:console:away', JSON.stringify({ v: 1, value }))
+  })
+  await serveNow(page, { awayDays: 5 })
+  await page.goto('/')
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(
+    /^\d+ shipped, 36 plans done, nothing is broken$/,
+  )
+  const week = page.getByTestId('overview-week')
+  await expect(week.getByTestId('week-row')).toHaveCount(6)
+  await expect(week.getByTestId('week-rest')).toHaveText([
+    /^7 more undertakings/,
+    /^Upkeep208 shipped/,
+    /^Work repos9 shipped/,
+  ])
+  const cleanup = week.getByTestId('week-row').first()
+  await expect(cleanup).toContainText('The cleanup')
+  await expect(cleanup).toContainText('413 of 647 steps')
+  await expect(week.getByTestId('week-row').filter({ hasText: 'Draw' })).toContainText('dropped into any page')
+  // running ones have the open side, over ones none
+  await expect(cleanup.locator('[data-bar="ahead"]')).toHaveCount(1)
+  await expect(week.getByTestId('week-row').filter({ hasText: 'Draw' }).locator('[data-bar="ahead"]')).toHaveCount(0)
+  // every row is a target: the name is 24 px wide at least, and its click area is the whole row
+  for (const row of await week.getByTestId('week-row').all()) {
+    const name = await row.getByRole('button').boundingBox()
+    const whole = await row.boundingBox()
+    expect(name?.width ?? 0).toBeGreaterThanOrEqual(24)
+    expect(whole?.height ?? 0).toBeGreaterThanOrEqual(24)
+  }
+  // the rows add up to the head
+  const heading = await sentence(page).getByRole('heading', { level: 1 }).innerText()
+  const total = Number.parseInt(heading, 10)
+  const words = [
+    ...(await week.getByTestId('week-row').allTextContents()),
+    ...(await week.getByTestId('week-rest').allTextContents()),
+  ]
+  const sum = words.reduce((all, text) => all + Number(/(\d+) shipped/.exec(text)?.[1] ?? 0), 0)
+  expect(sum).toBe(total)
+  // the week stands above the clock
+  const [block, clock] = [await week.boundingBox(), await page.getByTestId('overview-clock').boundingBox()]
+  expect((block?.y ?? 0) < (clock?.y ?? 0)).toBe(true)
+  // a click opens the plan beside the page
+  await week.getByRole('button', { name: 'Mail' }).click()
+  await expect(page).toHaveURL(/plan=argo%2Fmail/)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(week.getByTestId('week-row')).toHaveCount(6)
+  await expect(week.locator('[data-column="bar"]')).toHaveCount(0)
+})
+
+test('the week also opens from 7 days on the clock; a day asks for none', async ({ page }) => {
+  await serveNow(page)
+  await page.goto('/')
+  await expect(page.getByTestId('overview-clock')).toBeVisible()
+  await expect(page.getByTestId('overview-week')).toHaveCount(0)
+  await page.getByRole('group', { name: 'Window' }).getByRole('button', { name: '7 days' }).click()
+  await expect(page.getByTestId('overview-week').getByTestId('week-row')).toHaveCount(6)
+})
+
 test('a quiet day says zero', async ({ page }) => {
   await serveNow(page, { quiet: true })
   await page.goto('/')

@@ -11,7 +11,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
-import { planRowsFiled, type RowSources } from './plan-rows.ts'
+import { issuePlanOf, planRowsFiled, type RowSources } from './plan-rows.ts'
 import { shipShown, type KeptPicture } from './ship-shown.ts'
 import { plain } from './words.ts'
 
@@ -147,9 +147,7 @@ export async function readPlanClosing(
       }),
     ]),
   )
-  // the last entry of an Issue wins: a row file's plan comes after the plan the Issue was filed into
-  const planOf = new Map(input.issues.map((issue) => [issue.id, issue.plan]))
-  for (const [plan, rows] of rowsOf) for (const row of rows) if (row.issue !== null) planOf.set(row.issue, plan)
+  const planOf = issuePlanOf(input.issues, planRowsFiled(input.shared, input.plans))
   const ids = [...planOf].flatMap(([id, plan]) => (rowsOf.has(plan) ? [id] : []))
   const [issueRows, askRows] =
     ids.length === 0

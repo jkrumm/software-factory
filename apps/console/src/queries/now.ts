@@ -1,4 +1,4 @@
-import type { FlowListKey, NowWindow } from '@software-factory/contract'
+import { type FlowListKey, NOW_WEEK_AWAY_MS, type NowWindow } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
@@ -31,6 +31,7 @@ import { lastsWords, reasonOptions } from '@/lib/queue'
 import { FAILED, isOld, join, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
+import { weekView } from '@/lib/week'
 import { streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useWeekSpend } from './figures.ts'
@@ -208,6 +209,21 @@ export function useCardReadings() {
   const refreshFailed = missed || accounts.missed
   const shown = [now.hours, band, now.shipped, now.atWork, now.queued].map((reading) => reading.state)
   return { now, band, pool, signal: cardSignal(now.held, now.faults, pool, refreshFailed, shown) }
+}
+
+/** "The week": read after an absence of `NOW_WEEK_AWAY_MS` and while the clock shows 7 days; else nothing is asked. */
+export function useWeekReading(window: NowWindow) {
+  const now = useNow(CLOCK_MS)
+  const since = useAwaySince()
+  const shown = window === '7d' || (since !== undefined && now - Date.parse(since) >= NOW_WEEK_AWAY_MS)
+  const query = shotState(useQuery({ ...nowQuery('7d', since), enabled: shown }))
+  return {
+    shown,
+    reading: readingOf(query, now, (model) => ({
+      at: model.at,
+      value: model.undertakings ? weekView(model.undertakings) : null,
+    })),
+  }
 }
 
 export function useAtWorkReading() {

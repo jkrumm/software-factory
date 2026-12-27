@@ -54,6 +54,16 @@ export const planRowsFiled = (shared: RowSources, plans: readonly string[]) =>
       })
   })
 
+/** The plan of each Issue: the one it was filed into, overridden by the plan of the row file that names it. */
+export function issuePlanOf(
+  issues: readonly { id: string; plan: string }[],
+  rowsFiled: readonly { plan: string; issue: string | null }[],
+): Map<string, string> {
+  const planOf = new Map(issues.map((issue) => [issue.id, issue.plan]))
+  for (const row of rowsFiled) if (row.issue !== null) planOf.set(row.issue, row.plan)
+  return planOf
+}
+
 /**
  * What holds a plan open and closes it: its rows, each by its Issue's state where it has one, else by where its file lies.
  * A plan with no row file (a legacy `plan.yaml`) counts its Issues instead.

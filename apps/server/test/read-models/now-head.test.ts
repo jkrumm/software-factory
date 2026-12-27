@@ -35,6 +35,7 @@ const night = (patch: Partial<NonNullable<HeadFacts['away']>> = {}): NonNullable
   shipped: 216,
   open: [],
   repaired: 0,
+  plansDone: null,
   ...patch,
 })
 

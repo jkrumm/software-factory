@@ -4,6 +4,8 @@ import {
   limitName,
   NOW_BUCKETS,
   NOW_CAN_START,
+  NOW_WEEK_AWAY_MS,
+  type NowWeek,
   type NowLimit,
   type NowModel,
   type NowPart,
@@ -22,7 +24,8 @@ import { projectOf } from '../kernel/project-of.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readLimitNow } from './limit-now.ts'
-import { type NowFactSources, readHeadAndDates } from './now-facts.ts'
+import { awayFromOf, type NowFactSources, readHeadAndDates } from './now-facts.ts'
+import { readWeek } from './now-week.ts'
 import { readStateIntervals } from './flow-trend.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -254,6 +257,35 @@ async function readNowLimit(
   }
 }
 
+/**
+ * "The week" where it is asked for: after an absence of `NOW_WEEK_AWAY_MS`, over it, else for `window=7d` over seven days.
+ * Absent: not asked. Null: it could not be read, which is said in the log.
+ */
+async function readNowWeek(
+  sources: Pick<NowSources, 'sql' | 'productsFile'>,
+  {
+    now,
+    window,
+    from,
+    rowsRead,
+  }: { now: Date; window: NowWindow; from: Date | null; rowsRead: ReturnType<typeof readProductRows> },
+): Promise<NowWeek | null | undefined> {
+  const away = from && now.getTime() - from.getTime() >= NOW_WEEK_AWAY_MS ? from : null
+  if (!away && window !== '7d') return undefined
+  try {
+    const { rowOf } = await rowsRead
+    return await readWeek(sources.sql, {
+      now,
+      from: away ?? new Date(now.getTime() - WINDOW_MS['7d']),
+      productsFile: sources.productsFile,
+      rowOf,
+    })
+  } catch (error) {
+    reportLine('warn', `the now read has no week: ${String(error)}`, 'read.now_part_failed', { part: 'week' })
+    return null
+  }
+}
+
 /** The open faults as the rail counts them: a work repo's is counted and never named. */
 function openFaults(broken: FaultsModel['faults'] | null): NowModel['faults'] {
   const open = broken?.filter((fault) => fault.endedAt === null)
@@ -355,11 +387,15 @@ export function nowReader(
       .sort((a, b) => a.localeCompare(b))
     const [limit, broken] = await Promise.all([readNowLimit(sources, rowsRead, now), readNowFaults(sources, now)])
     const rows = await rowsRead.catch(() => null)
+    const from = await awayFromOf(sql, since, now)
+    const undertakings = await readNowWeek(sources, { now, window, from, rowsRead })
+    const longAway = from !== null && now.getTime() - from.getTime() >= NOW_WEEK_AWAY_MS
     const headAndDates = await readHeadAndDates(sources, {
       now,
       window,
       aheadMs: WINDOW_MS[window],
-      since,
+      from,
+      plansDone: longAway ? (undertakings?.plansDone ?? null) : null,
       limit,
       rowOf: rows?.rowOf ?? null,
       broken,
@@ -374,6 +410,7 @@ export function nowReader(
       parts: { work: stateOf(work), queue: stateOf(queue), clock: stateOf(clock), lasts: stateOf(lasts) },
       limit,
       ...headAndDates,
+      ...(undertakings === undefined ? {} : { undertakings }),
       faults: openFaults(broken),
       counts: { ...figures(sumOf), lastsHours: lasts.value?.all ?? null },
       cannotYetReasons: queue.value?.reasons ?? [],

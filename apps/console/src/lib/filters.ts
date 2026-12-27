@@ -48,6 +48,8 @@ export const overviewFilters = defineControls({
     stretch: field.string('', { history: 'push' }),
     /** the change to the machine whose panel is open, `act-<n>` or `loop-<n>` */
     change: field.string('', { history: 'push' }),
+    /** the undertaking of "The week" whose panel is open */
+    plan: field.string('', { history: 'push' }),
   },
 })
 

@@ -173,7 +173,57 @@ const datesFixture = (now: number): NowModel['dates'] => [
   },
 ]
 
+/** "The week": a group, plans that run and plans that are over, one that began before he left, the rest and upkeep. */
+export function weekFixture(at: number, days = 7): NonNullable<NowModel['undertakings']> {
+  const DAY = 24 * HOUR
+  const from = at - days * DAY
+  const row = (
+    id: string,
+    name: string,
+    [built, total, shipped]: [number, number, number],
+    began: number,
+    over: { at: number; closing: string } | null = null,
+  ) => ({
+    id,
+    group: id === 'argo/cleanup',
+    name,
+    built,
+    total,
+    shipped,
+    from: iso(from + began * days * DAY),
+    overAt: over ? iso(from + over.at * days * DAY) : null,
+    closing: over?.closing ?? null,
+  })
+  const undertakings = [
+    row('argo/cleanup', 'The cleanup', [413, 647, 212], 0.55),
+    row('argo/mail', 'Mail', [52, 72, 38], 0),
+    row('argo/seo', 'Sites and search console', [30, 32, 21], 0.1),
+    row('argo/tasks', 'Tasks, third view', [28, 28, 17], 0.2, {
+      at: 0.8,
+      closing: 'You see every task in one list and move it with one key.',
+    }),
+    row('basalt-ui/draw', 'Draw', [24, 24, 24], 0, {
+      at: 0.5,
+      closing: 'A chart can be drawn in the browser and dropped into any page of yours.',
+    }),
+    row('software-factory/talk', 'The next form', [2, 20, 2], 0.75),
+  ]
+  const shipped = undertakings.reduce((sum, one) => sum + one.shipped, 0)
+  return {
+    from: iso(from),
+    to: iso(at),
+    shipped: shipped + 31 + 208 + 9,
+    plansDone: 36,
+    undertakings,
+    more: { count: 7, shipped: 31 },
+    upkeep: 208,
+    work: 9,
+  }
+}
+
 export interface NowFixture {
+  /** he has been away this many days: the head names the plans done and every window carries the week */
+  awayDays?: number
   /** how many products the day is shared out to; unset: one, argo, with all of it */
   productCount?: number
   /** agents at work and a queue, but nothing shipped: a Sunday */
@@ -198,6 +248,7 @@ export function nowFixture({
   faults = { count: 0, names: [] },
   ageMs = 0,
   now,
+  awayDays,
 }: NowFixture = {}): NowModel {
   const at = (now ?? Date.now()) - ageMs
   const { bucket, size, n } = SHAPE[window]
@@ -265,6 +316,28 @@ export function nowFixture({
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,
     ...split,
+    ...weekParts(at, window, awayDays, shipped),
+  }
+}
+
+/** A week of the clock adds up to its `shipped`: upkeep takes what the named rows leave. */
+function weekOfClock(at: number, shipped: number): NonNullable<NowModel['undertakings']> {
+  const week = weekFixture(at)
+  const named = week.shipped - week.upkeep
+  return shipped < named ? week : { ...week, shipped, upkeep: shipped - named }
+}
+
+function weekParts(at: number, window: NowWindow, awayDays: number | undefined, shipped: number): Partial<NowModel> {
+  if (awayDays === undefined) return window === '7d' ? { undertakings: weekOfClock(at, shipped) } : {}
+  const week = weekFixture(at, awayDays)
+  return {
+    undertakings: week,
+    head: {
+      kind: 'away',
+      title: `${week.shipped} shipped, ${week.plansDone} plans done, nothing is broken`,
+      line: `since ${new Date(week.from).toDateString().slice(0, 10)}`,
+      under: null,
+    },
   }
 }
 
