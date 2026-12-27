@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { forGroups, forWords, productOfRepo, stateOf, usedLast, type ForProduct } from '../src/lib/for-picker.ts'
+import {
+  forGroups,
+  forWords,
+  newChoice,
+  productOfRepo,
+  stateOf,
+  usedLast,
+  type ForProduct,
+} from '../src/lib/for-picker.ts'
 
 const product = (slug: string, group: string, repos: string[] = [slug]): ForProduct => ({
   product: slug,
@@ -17,13 +25,24 @@ describe('the "For" list', () => {
   test('used last, then the groups in the order the products came', () => {
     const used = usedLast(['alpha', 'gone', 'c'], on)
     expect(used.map((one) => one.product)).toEqual(['alpha', 'c'])
-    expect(forGroups(on, used, '').map((group) => group.label)).toEqual(['Used last', 'Tooling', 'Apps'])
+    expect(forGroups(on, used, '').map((group) => group.label)).toEqual(['Used last', 'Tooling', 'Apps', 'New product'])
   })
 
   test('a search matches a name or a repo and lists each product once', () => {
     const groups = forGroups(on, on, 'server')
-    expect(groups).toEqual([{ label: 'Apps', products: on.slice(1, 2) }])
-    expect(forGroups(on, on, 'nothing')).toEqual([])
+    expect(groups[0]).toEqual({ label: 'Apps', products: on.slice(1, 2) })
+    expect(groups.map((group) => group.label)).toEqual(['Apps', 'New product'])
+  })
+
+  test('a name nobody has is offered as a new product, a taken one or no name is not', () => {
+    const rows = (query: string, fresh: string[] = []) =>
+      forGroups(on, [], query, fresh).flatMap((group) => group.products.map((one) => one.name))
+    expect(rows('Garden')).toEqual(['New: Garden'])
+    expect(rows('basalt-ui')).toEqual(['BASALT'])
+    expect(rows('a/b')).toEqual([])
+    expect(rows('').at(-1)).toBe('A new product…')
+    expect(rows('garden', ['Garden'])).toEqual(['Garden'])
+    expect(forWords([newChoice('Garden')], on)).toBe('New: Garden')
   })
 
   test('one word of state, none where it was not read', () => {

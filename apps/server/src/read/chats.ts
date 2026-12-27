@@ -144,11 +144,14 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
   return facts.lastAt === null ? 'Nothing said yet' : 'No answer yet'
 }
 
-/** By product, those over several products last, and inside one the newest made first: a chat never moves. */
+/** Products first, then new products by name, then those over several. */
+const rankOfPlace = (chat: Thread): number => (chat.product === null ? (chat.newProduct === null ? 2 : 1) : 0)
+
+/** By product, and inside one the newest made first: a chat never moves. */
 const inPlace = (a: Thread, b: Thread): number =>
   Number(b.standing) - Number(a.standing) ||
-  Number(a.product === null) - Number(b.product === null) ||
-  (a.product ?? '').localeCompare(b.product ?? '', 'en') ||
+  rankOfPlace(a) - rankOfPlace(b) ||
+  (a.product ?? a.newProduct ?? '').localeCompare(b.product ?? b.newProduct ?? '', 'en') ||
   b.thread - a.thread
 
 interface Listed {
@@ -193,7 +196,7 @@ export function chatsOf(input: {
   now: Date
   chats: readonly ChatFacts[]
   ended?: number | undefined
-}): Omit<ThreadsView, 'on' | 'used'> {
+}): Omit<ThreadsView, 'on' | 'used' | 'newProducts'> {
   const { now, ended } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats

@@ -358,7 +358,8 @@ A team member is a charter, a figure and a refusal list. The server runs the mem
 
 A chat belongs to one undertaking and is a thread with a number in code (`factory.threads`, `app/threads.ts`): a home
 product or none, and every product it touches. What is said in it is stored message by message (`factory.thread_messages`),
-for good. A chat is on while `FACTORY_THREADS` has its home product (one without a home: has any) and no
+for good. A chat may be begun with a name no product has (`factory.threads.new_product`, `thread new --new-product`): no home, no
+products, shown as a product with "no repo yet". Its agent makes the repo (`config/thread/new-product.md`), and a move drops the name. A chat is on while `FACTORY_THREADS` has its home product (one without a home: has any) and no
 product it touches has a work repo. The setting names slugs, or says `all`: every product without a work repo whose first
 repo is checked out on the host, `-<slug>` beside it leaving one out; a repo synced later has chats from then on. Of two
 products with one slug the first has it. No cap on agents: more than eight at once is one `news` a day in the Factory's
@@ -372,7 +373,7 @@ product that is off, a plan nobody has and a plan another chat holds are refused
 chat. Until someone writes in it, no plan news, close ask or crowded note is stored in it, so its first message is what
 starts the agent, which reads the notes.
 
-**Just talk** is one standing chat beside the others, only for talking. `factory.threads.standing` marks it (at most one), and the server makes it as soon as chats are on for any listed product (`Threads.stand`, at the start and on each wake). It has no product and gains none, holds no plan (a plan its agent lands is recorded as an act and no more), and gets no news of plans or Issues. It cannot be ended, joined, moved or renamed, and no pass ends it. It stands first in the list and is also at `/chats/talk`. Under each of its answers, "Make this its own chat" splits the talk into a chat of the products chosen. Its agent starts in the main checkout of `brain` (`FACTORY_THREAD_REPOS` names that and the factory) with the charter `config/thread/talk.md`, and its notes have no headings.
+**Just talk** is one standing chat beside the others, only for talking. `factory.threads.standing` marks it (at most one), and the server makes it as soon as chats are on for any listed product (`Threads.stand`, at the start and on each wake). It has no product and gains none, holds no plan (a plan its agent lands is recorded as an act and no more), and gets no news of plans or Issues. It cannot be ended, joined, moved or renamed, and no pass ends it. It stands first in the list and is also at `/chats/talk`. Under each of its answers, "Make this its own chat" splits the talk into a chat of the products chosen, or of a new name. Its agent starts in the main checkout of `brain` (`FACTORY_THREAD_REPOS` names that and the factory) with the charter `config/thread/talk.md`, and its notes have no headings.
 
 `GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
 asks, stuck, works, waits, quiet; ended once it ended, as under "A chat ends"), one sentence made by code from the record, the build rows of the

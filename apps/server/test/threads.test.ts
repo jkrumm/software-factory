@@ -631,6 +631,91 @@ describe('the messages of a chat', () => {
     ])
   })
 })
+describe('a chat for a new product', () => {
+  const picker = async () => ThreadsView.parse(await (await call('owner', '')).json())
+
+  test('it has a name and no product, and its take says so', async () => {
+    const chat = await begun({ id: 'a', newProduct: ' Garden ' })
+    expect([chat.product, chat.products, chat.newProduct]).toEqual([null, [], 'Garden'])
+    expect((await list()).map((one) => one.newProduct)).toEqual(['Garden'])
+  })
+
+  test('the same name twice is one product in the list', async () => {
+    await begun({ id: 'a', newProduct: 'Garden' })
+    expect((await begun({ id: 'b', newProduct: 'garden' })).newProduct).toBe('Garden')
+    expect((await picker()).newProducts).toEqual(['Garden'])
+  })
+
+  test('the name of a work repo or of a product there is begins no new one', async () => {
+    const names: [string, string][] = [
+      ['day job', 'work repo'],
+      ['Mixed', 'work repo'],
+      ['planning poker', 'has the name'],
+      ['poker', 'has the name'],
+      ['a/b', 'a name of 1 to 40'],
+    ]
+    for (const [newProduct, words] of names) {
+      const refused = await begin({ id: newProduct, newProduct })
+      expect(refused.status).toBe(422)
+      expect(await error(refused)).toContain(words)
+    }
+    const both = await begin({ id: 'both', newProduct: 'Garden', product: 'iris' })
+    expect(await error(both)).toContain('not both')
+    expect(await list()).toEqual([])
+  })
+
+  test('punctuation at an edge of a name makes no other name', async () => {
+    await begun({ id: 'a', newProduct: 'Garden' })
+    expect((await begun({ id: 'b', newProduct: 'garden.' })).newProduct).toBe('Garden')
+    expect((await begin({ id: 'c', newProduct: 'iris.' })).status).toBe(422)
+  })
+
+  test('two names that differ only beyond a-z stay two', async () => {
+    await begun({ id: 'a', newProduct: 'Küche' })
+    expect((await begun({ id: 'b', newProduct: 'Köche' })).newProduct).toBe('Köche')
+    expect((await picker()).newProducts).toEqual(['Köche', 'Küche'])
+  })
+
+  test('an answer of another chat becomes its own chat for a new name', async () => {
+    const { thread } = await begun({ id: 'a', product: 'iris' })
+    const [first] = (await read(thread)).messages
+    const split = await call('owner', `/${thread}/split`, { n: first?.n, id: 's', product: null, newProduct: 'Garden' })
+    expect(split.status).toBe(200)
+    const made = ((await split.json()) as { thread: number }).thread
+    expect(await read(made)).toMatchObject({ product: null, products: [], newProduct: 'Garden' })
+  })
+
+  test('the move to the product made for the name drops it in every chat that has it', async () => {
+    const first = (await begun({ id: 'a', newProduct: 'Garden' })).thread
+    const second = (await begun({ id: 'b', newProduct: 'garden' })).thread
+    // the project its agent synced, listed as `all` would have it
+    await project('garden')
+    app = appOf(chatsOf(['planning-poker', 'iris', 'garden']))
+    expect((await call('owner', `/${first}/move`, { product: 'garden' })).status).toBe(200)
+    for (const thread of [first, second])
+      expect(await read(thread)).toMatchObject({ product: 'garden', newProduct: null })
+    expect((await picker()).newProducts).toEqual([])
+  })
+
+  test('a repo spelt other than the name takes every chat of the name when the move says it was made', async () => {
+    const first = (await begun({ id: 'a', newProduct: 'Küche' })).thread
+    const second = (await begun({ id: 'b', newProduct: 'Küche' })).thread
+    await project('kueche')
+    app = appOf(chatsOf(['planning-poker', 'iris', 'kueche']))
+    expect((await call('owner', `/${first}/move`, { product: 'kueche', made: true })).status).toBe(200)
+    for (const thread of [first, second])
+      expect(await read(thread)).toMatchObject({ product: 'kueche', newProduct: null })
+  })
+
+  test('a move to another product puts one chat right and leaves the other its name', async () => {
+    const first = (await begun({ id: 'a', newProduct: 'Garden' })).thread
+    const second = (await begun({ id: 'b', newProduct: 'Garden' })).thread
+    expect((await call('owner', `/${first}/move`, { product: 'iris' })).status).toBe(200)
+    expect(await read(first)).toMatchObject({ product: 'iris', newProduct: null })
+    expect(await read(second)).toMatchObject({ product: null, newProduct: 'Garden' })
+  })
+})
+
 describe('FACTORY_THREADS=all', () => {
   const everything = (
     listed: string[],

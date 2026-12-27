@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ForPicker } from '@/components/talk/for-picker'
 import { splitThread } from '@/lib/api'
 import { forBody, lastFor } from '@/lib/for-choice'
-import { usedLast } from '@/lib/for-picker'
+import { newNameOf, usedLast } from '@/lib/for-picker'
 import { refusalOf } from '@/lib/talk'
 import { nowQuery } from '@/queries/now'
 import { threadKey, useThreads } from '@/queries/threads'
@@ -30,7 +30,12 @@ function Picker({ thread, n, onDone }: { thread: number; n: number; onDone: () =
   const [failed, setFailed] = useState<string | null>(null)
   // the same split again is the same chat, so one id for this dialog
   const [id] = useState(() => crypto.randomUUID())
-  const chosen = (picked ?? last).filter((slug) => on.some((one) => one.product === slug))
+  const fresh = threads.data?.newProducts ?? []
+  // as in the new chat: a name stands while he chose it, or while a chat still has it open
+  const chosen = (picked ?? last).filter((slug) => {
+    const name = newNameOf(slug)
+    return name === null ? on.some((one) => one.product === slug) : picked !== null || fresh.includes(name)
+  })
   const make = () => {
     setBusy(true)
     setFailed(null)
@@ -54,6 +59,7 @@ function Picker({ thread, n, onDone }: { thread: number; n: number; onDone: () =
         <ForPicker
           on={on}
           used={usedLast(threads.data?.used ?? [], on)}
+          fresh={fresh}
           now={now.data?.products}
           value={chosen}
           onValueChange={setPicked}

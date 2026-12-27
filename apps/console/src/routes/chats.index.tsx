@@ -13,7 +13,7 @@ import { ForPicker } from '@/components/talk/for-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
 import { forBody, lastFor } from '@/lib/for-choice'
-import { productOfRepo, usedLast } from '@/lib/for-picker'
+import { newNameOf, productOfRepo, usedLast } from '@/lib/for-picker'
 import { useRailOpen } from '@/lib/rail'
 import { useCameFromRepo } from '@/queries/came-from'
 import { nowQuery } from '@/queries/now'
@@ -56,6 +56,7 @@ function Chats() {
   const threads = useThreads()
   const [last] = useControl(lastFor)
   const on = threads.data?.on ?? []
+  const fresh = threads.data?.newProducts ?? []
   // the open rail beside this page holds the chats: they are listed once
   const listed = !useRailOpen()
   const draft = draftStore('new')
@@ -64,7 +65,12 @@ function Chats() {
   const [picked, setPicked] = useState(() => (draft.get() === '' ? null : chosenFor.get()))
   const came = productOfRepo(useCameFromRepo(), on)
   const guess = from ?? came
-  const chosen = (picked ?? (guess ? [guess] : last)).filter((slug) => on.some((one) => one.product === slug))
+  // a new product stands while he writes about it, and as a guess only while a chat still has it open
+  const stands = (slug: string): boolean => {
+    const name = newNameOf(slug)
+    return name === null ? on.some((one) => one.product === slug) : picked !== null || fresh.includes(name)
+  }
+  const chosen = (picked ?? (guess ? [guess] : last)).filter(stands)
   const now = useQuery(nowQuery('24h'))
   /** What is shown stays with the draft, a guess too; with nothing written there is nothing to stay with. */
   const keepFor = (text: string, slugs: string[]) => chosenFor.set(text === '' || on.length === 0 ? null : slugs)
@@ -74,6 +80,7 @@ function Chats() {
       text: one.text,
       product: one.product ?? null,
       products: one.products ?? [],
+      ...(one.newProduct === undefined ? {} : { newProduct: one.newProduct }),
       ...(one.files === undefined ? {} : { files: one.files }),
     })
     client.setQueryData(threadKey(chat.thread), chat)
@@ -96,6 +103,7 @@ function Chats() {
               <ForPicker
                 on={on}
                 used={usedLast(threads.data?.used ?? [], on)}
+                fresh={fresh}
                 now={now.data?.products}
                 value={chosen}
                 onValueChange={(next) => {

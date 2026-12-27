@@ -3,9 +3,13 @@ import { format } from './format.ts'
 
 /** One product's part of the list of chats: the rows that stand, and the ones behind its number. */
 export interface RailGroup {
-  /** the product's slug; null: the chats over several products */
+  /** its own among the groups */
+  key: string
+  /** the product's slug; null: a new product, or the chats over several products */
   product: string | null
   name: string
+  /** a product that has no repo yet: it has a name and no page */
+  fresh: boolean
   /** chat numbers, in the order the read gives */
   shown: readonly number[]
   quiet: readonly number[]
@@ -18,16 +22,21 @@ const SEVERAL = 'Several products'
  * ones behind its number. A product with no open or shown chat has no group.
  */
 export function railGroups({ threads, on }: Pick<ThreadsView, 'threads' | 'on'>): RailGroup[] {
-  const groups = new Map<string | null, { product: string | null; name: string; shown: number[]; quiet: number[] }>()
+  const groups = new Map<string, RailGroup & { shown: number[]; quiet: number[] }>()
   for (const chat of threads) {
     // the standing chat stands above the groups, in none of them
     if (chat.standing || (!chat.shown && chat.state === 'ended')) continue
-    let group = groups.get(chat.product)
+    const fresh = chat.product === null && chat.newProduct !== null
+    // no slug holds a colon, so a new product's key is nobody else's
+    const key = chat.product ?? (chat.newProduct === null ? '' : `new:${chat.newProduct.toLowerCase()}`)
+    let group = groups.get(key)
     if (!group) {
       const name =
-        chat.product === null ? SEVERAL : (on.find((one) => one.product === chat.product)?.name ?? chat.product)
-      group = { product: chat.product, name, shown: [], quiet: [] }
-      groups.set(chat.product, group)
+        chat.product === null
+          ? (chat.newProduct ?? SEVERAL)
+          : (on.find((one) => one.product === chat.product)?.name ?? chat.product)
+      group = { key, product: chat.product, name, fresh, shown: [], quiet: [] }
+      groups.set(key, group)
     }
     group[chat.shown ? 'shown' : 'quiet'].push(chat.thread)
   }

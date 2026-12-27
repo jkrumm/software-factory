@@ -182,7 +182,18 @@ describe('where a chat stands and its sentence', () => {
     await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'poker', 'rooms', ${ago(60)})`
     const facts = await readChatFacts(
       db.sql,
-      [{ thread, title: 't', product: 'poker', products: ['poker'], madeAt: ago(100), endedAt: null, standing: false }],
+      [
+        {
+          thread,
+          title: 't',
+          product: 'poker',
+          products: ['poker'],
+          newProduct: null,
+          standing: false,
+          madeAt: ago(100),
+          endedAt: null,
+        },
+      ],
       async (refs) => {
         expect(refs).toEqual(['poker/rooms'])
         const now = {
@@ -292,6 +303,7 @@ describe('the list', () => {
         title: 't',
         product: 'poker',
         products: ['poker'],
+        newProduct: null,
         madeAt: NOW,
         endedAt: null,
         standing: false,

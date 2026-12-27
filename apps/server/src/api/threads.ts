@@ -383,6 +383,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           text: body.text,
           product: body.product ?? null,
           products: body.products ?? [],
+          ...(body.newProduct === undefined ? {} : { newProduct: body.newProduct }),
           ...(body.files === undefined ? {} : { files: body.files }),
           author: messageAuthor(request),
         })

@@ -8,6 +8,7 @@ const chat = (thread: number, product: string | null, over: Partial<ThreadListIt
   title: `Chat ${thread}`,
   product,
   products: product === null ? [] : [product],
+  newProduct: null,
   madeAt: '2026-12-01T10:00:00.000Z',
   endedAt: null,
   state: 'quiet',
@@ -39,9 +40,17 @@ describe('the rail', () => {
 
   test('keeps the order of the read, several products last, and puts the open rest behind a number', () => {
     expect(railGroups(view)).toEqual([
-      { product: 'argo', name: 'Argo', shown: [4], quiet: [3] },
-      { product: 'draw', name: 'draw', shown: [], quiet: [5] },
-      { product: null, name: 'Several products', shown: [1], quiet: [] },
+      { key: 'argo', product: 'argo', name: 'Argo', fresh: false, shown: [4], quiet: [3] },
+      { key: 'draw', product: 'draw', name: 'draw', fresh: false, shown: [], quiet: [5] },
+      { key: '', product: null, name: 'Several products', fresh: false, shown: [1], quiet: [] },
+    ])
+  })
+
+  test('a new name stands as one product, apart from several', () => {
+    const threads = [chat(9, null, { newProduct: 'Garden' }), chat(8, null, { newProduct: 'garden' }), chat(1, null)]
+    expect(railGroups({ on: [], threads })).toEqual([
+      { key: 'new:garden', product: null, name: 'Garden', fresh: true, shown: [9, 8], quiet: [] },
+      { key: '', product: null, name: 'Several products', fresh: false, shown: [1], quiet: [] },
     ])
   })
 
