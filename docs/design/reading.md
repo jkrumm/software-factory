@@ -42,6 +42,15 @@ document of the same kind as a link. It is the factory's word and stands in its 
 changes. The dot is green at work, amber where the plan waits for him, grey else. A document of no plan says its product.
 Its id, writer, session and how its plan was found are in "About this page", closed behind a button beside the reading options.
 
+## What is new since his last look
+
+A document that changed since he had it open paints the new words green (no number: a comment has one) under "1 of 8
+changes" with arrows (N and P), and opens at the top. Removed words stand struck through before the new ones in a plain
+paragraph of Markdown, else as "Before: …" at the step. More than half new: no marks, "Rewritten since …", the headings
+that are new or gone, and his comments. A newer revision while it is open is a line with Show; the text never changes by
+itself. "Show it plain" hides the marks. Compare with stands under About this page. The comparison is the server's
+(`GET /v1/artifacts/:id/changes`).
+
 ## Columns
 
 Title (an unread dot, bold while unread) · Project · Kind (with pages, Pinned, author, why Show all brought it back) ·
