@@ -589,9 +589,15 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
           name: 'p-app-e2e',
           host: 'mini',
           reason: 'stays',
-          why: 'p\'s step "p-app-e2e" is not named `<project> <step>`',
+          why: 'the label "p-app-e2e" is not named `p <step>`, so it matches no step',
         },
       ])
+    })
+
+    test('a label no step matches says so at the grant', async () => {
+      expect(value(await step('p api tests')).why).toBe(
+        'the label "p api tests" is not named `p <step>`, so it matches no step; it runs on the mini',
+      )
     })
 
     test('a bare name the project declares is placed as <project> <step>; an undeclared one stays home', async () => {
@@ -601,7 +607,12 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(value(await step('unit', { id: 'bare' })).host).toBe('vps')
       await giveSlotBack(world.deps, 'bare')
       expect(await why()).toMatchObject([
-        { name: 'red', host: 'mini', reason: 'stays', why: 'p\'s step "red" is not named `<project> <step>`' },
+        {
+          name: 'red',
+          host: 'mini',
+          reason: 'stays',
+          why: 'the label "red" is not named `p <step>`, so it matches no step',
+        },
         { name: 'p unit', host: 'vps', reason: 'vps' },
       ])
     })
