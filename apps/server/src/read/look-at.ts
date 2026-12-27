@@ -1,9 +1,9 @@
 import {
+  LOOK_AT_ANSWER_DAYS,
   LOOK_AT_DAYS,
   LOOK_AT_FIVE,
   LOOK_AT_SINCE_MAX_DAYS,
   type LookAtEntry,
-  type LookAtKind,
   type LookAtModel,
   Measured,
 } from '@software-factory/contract'
@@ -19,7 +19,7 @@ import { plain } from './words.ts'
 
 /**
  * "Look at" (`GET /v1/look-at`): what there is for the owner to check out, from the record by rules. Taken in the order of
- * `LOOK_AT_KINDS`; one entry a plan, the highest kind and then the newest. An entry leaves when he opens it, when he has
+ * `Rank`; one entry a plan, the highest rank and then the newest. An entry leaves when he opens it, when he has
  * opened a newer one of its plan, or after seven days. Read-only SQL.
  */
 
@@ -43,10 +43,17 @@ export interface LookAtOptions {
 const DAY_MS = 86_400_000
 const HIDDEN = 'Item of a work repository.'
 const DOCUMENT_ORDER: Partial<Record<Shelf.DocumentKind, number>> = { plan: 0, pictures: 1, study: 2 }
-const RANK: Record<LookAtKind, number> = { answer: 0, plan: 1, document: 2, result: 3 }
+/** The order the entries are taken in: what he can open and try, a finished plan, what answers him, the rest. */
+const RANK = { try: 0, plan: 1, answer: 2, document: 3, result: 4 } as const
+type Rank = (typeof RANK)[keyof typeof RANK]
+/** Plans that are housekeeping: a finished one is nothing to look at. */
+const HOUSEKEEPING = /^(sweep|upkeep)(-|$)/
+/** An address of the web that he can open from any of his devices: not one of the host that built it. */
+const OPENABLE = /^https?:\/\/(?!(localhost|127\.|0\.0\.0\.0|\[::1\]))/i
 
 interface Candidate extends Omit<LookAtEntry, 'at' | 'picture'> {
   at: Date
+  rank: Rank
   /** when he last opened it; null: never */
   openedAt: Date | null
   /** the order among documents */
@@ -163,13 +170,6 @@ const MemberRow = z.object({
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
-const figuresWords = (met: number, figures: number): string => {
-  if (figures === 0) return ''
-  if (met < figures) return `, ${met} of ${figures} figures met`
-  if (figures === 1) return ', its figure met'
-  return figures === 2 ? ', both figures met' : `, all ${figures} figures met`
-}
-
 interface Context {
   from: Date
   to: Date
@@ -178,7 +178,7 @@ interface Context {
   isWork: (repo: string | null) => boolean
 }
 
-/** The plans that finished since `from`, each with its count and figures; measured issues are no document. */
+/** The plans that finished since `from` and have a figure or a picture; measured issues are no document. */
 async function finishedPlans(
   sql: SQL,
   { from, to, products, open }: Context,
@@ -217,7 +217,7 @@ async function finishedPlans(
             ORDER BY e.version DESC LIMIT 1) s ON true
           WHERE i.id IN ${sql(ids)}`
   const byId = new Map(members.map((row) => MemberRow.parse(row)).map((row) => [row.id, row]))
-  const cards = over.map(([ref, plan]): Candidate => {
+  const cards = over.flatMap(([ref, plan]): Candidate | never[] => {
     const own = (sources.members.get(ref) ?? []).flatMap((id) => byId.get(id) ?? [])
     const figures = own.flatMap((row) => {
       const parsed = Measured.safeParse(json(row.measured))
@@ -228,15 +228,16 @@ async function finishedPlans(
         row.picture && row.shipped_at ? [{ issue: row.id, name: row.picture, at: row.shipped_at }] : [],
       )
       .sort((a, b) => b.at.getTime() - a.at.getTime())
-    const [project = ''] = ref.split('/')
-    const met = figures.filter((figure) => figure.verdict === 'met').length
+    const [project = '', folder = ''] = ref.split('/')
+    if (HOUSEKEEPING.test(folder) || (figures.length === 0 && !shot)) return []
     return {
       id: ref,
       kind: 'plan',
+      rank: RANK.plan,
       product: plan.product,
       plan: ref,
       title: plain(plan.name, 120),
-      line: `${plan.built} of ${plan.total} built${figuresWords(met, figures.length)}`,
+      line: plain(plan.outcome ?? plan.name, 160),
       at: plan.overSince as Date,
       openedAt: null,
       order: 0,
@@ -251,7 +252,7 @@ async function finishedPlans(
   return { cards, names, measured: sources.measured, shipped: recent }
 }
 
-/** A ship's candidate: what answers him, else a result to see. */
+/** A ship's candidate: a result to try, else what answers him, else a result to see. */
 function shipCandidate(
   row: z.infer<typeof ShipRow>,
   { products, isWork }: Context,
@@ -259,15 +260,18 @@ function shipCandidate(
 ): Candidate {
   const plan = row.plan === null ? undefined : names.get(row.plan)
   const product = plan?.product ?? products.productOf(row.repo)
-  const answers = row.marks > 0
-  const title = plain(row.title, 120)
+  const seen = row.seen_by === 'him' || row.seen_by === 'others'
+  const tries = seen && row.picture !== null && row.look !== null && OPENABLE.test(row.look)
+  const answers = !tries && row.marks > 0
   return {
     id: row.issue_id,
     kind: answers ? 'answer' : 'result',
+    rank: tries ? RANK.try : answers ? RANK.answer : RANK.result,
     product,
     plan: row.plan,
     title: plain(plan?.name ?? (answers ? row.title : product), 120),
-    line: answers ? marksLine(row.marks, row.applied) : title,
+    // the ship's title is the one sentence the record has of what he can now do
+    line: answers ? marksLine(row.marks, row.applied) : plain(row.title, 160),
     at: row.at,
     openedAt: null,
     order: 0,
@@ -282,7 +286,7 @@ function shipCandidate(
 /** A document's candidate: a new version that answers his comments, else a new one of a plan; null: neither. */
 function documentCandidate(
   row: DocumentRow,
-  { from, products, isWork }: Context,
+  { from, to, products, isWork }: Context,
   names: ReadonlyMap<string, { name: string; product: string }>,
   { shelf, measured }: { shelf: typeof Shelf; measured: ReadonlySet<string> },
 ): Candidate | null {
@@ -304,7 +308,11 @@ function documentCandidate(
   const revision = row.revision ?? 1
   if (row.answered > 0 && revision > 1 && row.answered_at !== null) {
     const at = new Date(Math.max(row.answered_at.getTime(), row.revised_at?.getTime() ?? 0))
-    if (at >= from) return { ...base, kind: 'answer', line: versionLine(revision, row.answered), at, order: 0 }
+    if (at >= from) {
+      // an old answer is no news, and the document it answered is not a new one either
+      if (to.getTime() - row.answered_at.getTime() > LOOK_AT_ANSWER_DAYS * DAY_MS) return null
+      return { ...base, kind: 'answer', rank: RANK.answer, line: versionLine(revision, row.answered), at, order: 0 }
+    }
   }
   if (row.plan === null || row.created_at < from) return null
   if (row.issue_id !== null && !row.collected && measured.has(row.issue_id) && !row.asked && !row.owner_commented)
@@ -319,7 +327,7 @@ function documentCandidate(
   }
   const order = shelf.isDocument(artifact) ? DOCUMENT_ORDER[shelf.kindOf(artifact)] : undefined
   if (order === undefined) return null
-  return { ...base, kind: 'document', line: plain(row.sentence ?? row.title, 160), at: row.created_at, order }
+  return { ...base, kind: 'document', rank: RANK.document, line: plain(row.sentence ?? row.title, 160), at: row.created_at, order }
 }
 
 const LookedRow = z.object({ subject: z.string(), at: z.date() })
@@ -338,9 +346,9 @@ const isOpened = (one: Candidate, to: Date): boolean =>
   one.openedAt !== null && one.openedAt <= to && one.openedAt >= one.at
 
 const byRank = (a: Candidate, b: Candidate): number =>
-  RANK[a.kind] - RANK[b.kind] || a.order - b.order || b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id)
+  a.rank - b.rank || a.order - b.order || b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id)
 
-/** One a plan (or the thing itself, of none): nothing at or before what he opened last there, then the highest kind. */
+/** One a plan (or the thing itself, of none): nothing at or before what he opened last there, then the highest rank. */
 function fresh(candidates: readonly Candidate[], to: Date): Candidate[] {
   const groups = new Map<string, Candidate[]>()
   for (const one of candidates) {
@@ -355,7 +363,7 @@ function fresh(candidates: readonly Candidate[], to: Date): Candidate[] {
 }
 
 async function entryOf(one: Candidate, options: LookAtOptions): Promise<LookAtEntry> {
-  const { at, openedAt: _openedAt, order: _order, work, shot, ...entry } = one
+  const { at, openedAt: _openedAt, order: _order, rank: _rank, work, shot, ...entry } = one
   if (work && options.redact) {
     // a plan's ref and address carry the work project's name and the plan's
     const named = entry.kind === 'plan' ? { id: 'work-plan', address: '/' } : {}

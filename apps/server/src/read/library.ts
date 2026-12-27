@@ -158,6 +158,8 @@ interface PlanFacts {
   name: string
   product: string
   state: NonNullable<LibraryPlan['state']>
+  /** what the plan is for, in its words: its outcome, else its title; null: neither is stored */
+  outcome: string | null
   built: number
   total: number
   overSince: Date | null
@@ -168,6 +170,7 @@ const PlanRecord = z.object({
   title: z.string().nullable(),
   name: z.string().nullable(),
   about: z.unknown(),
+  outcome: z.string().nullable(),
 })
 const EventRow = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS), at: z.date() })
 const StepRow = z.object({
@@ -204,7 +207,7 @@ export async function readPlanSources(
   const ids = sql([...wanted])
   const [later, records, events, steps] = await Promise.all([
     readLater(sql),
-    sql`SELECT id, title, name, about FROM factory.plans WHERE id IN ${ids}` as Promise<unknown[]>,
+    sql`SELECT id, title, name, about, outcome FROM factory.plans WHERE id IN ${ids}` as Promise<unknown[]>,
     sql`SELECT DISTINCT ON (plan_id) plan_id, kind, at FROM factory.plan_events WHERE kind <> 'ranked' AND plan_id IN ${ids}
       ORDER BY plan_id, id DESC` as Promise<unknown[]>,
     sql`SELECT r.project || '/' || r.plan AS plan, r.key, r.open,
@@ -283,6 +286,7 @@ export async function readPlanSources(
       name: record?.name ?? shortNameOf(title, folder === FILE_PLAN ? product : folder),
       product,
       state,
+      outcome: record?.outcome ?? record?.title ?? null,
       built: build.filter((row) => !row.open).length,
       total: build.length,
       // a close nobody dated (rows filed done, with no Issue) is long past

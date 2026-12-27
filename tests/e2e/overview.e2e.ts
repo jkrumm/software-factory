@@ -587,15 +587,15 @@ test("a product's page holds the card of what hits it, and no other", async ({ p
 
 const look = (page: Page) => page.locator('[data-slot-id="look"]')
 
-test('look at: an answer with its picture, a finished plan and a document; opened ones leave at the next visit', async ({
+test('look at: a result with its picture, a finished plan and a document; opened ones leave at the next visit', async ({
   page,
 }) => {
   await serveNow(page)
   await serveLookAt(page)
   await page.goto('/')
   await expect(look(page).getByRole('listitem')).toHaveCount(3)
-  await expect(look(page)).toContainText('Both your marks are fixed')
-  await expect(look(page)).toContainText('35 of 37 built, both figures met')
+  await expect(look(page)).toContainText('You can now archive a thread')
+  await expect(look(page)).toContainText('What needs you takes minutes')
   await expect(look(page)).toContainText('4 min')
   await expect(look(page).locator('img')).toHaveCount(1)
 

@@ -10,9 +10,14 @@ export const LOOK_AT_FIVE = 5
 export const LOOK_AT_DAYS = 7
 /** How far back a `since` may widen the window after an absence. */
 export const LOOK_AT_SINCE_MAX_DAYS = 31
+/** A document whose comments were answered stands for this many days after the last answer. */
+export const LOOK_AT_ANSWER_DAYS = 3
 
-/** The kinds in the order they are taken: what answers him, a finished plan, a new document, a result to see. */
-export const LOOK_AT_KINDS = ['answer', 'plan', 'document', 'result'] as const
+/**
+ * What an entry is: a shipped change to see, a finished plan, what answers him, a new document. The order they are
+ * taken in is `readLookAt`'s: a result he can try now comes before the others, one he cannot after them.
+ */
+export const LOOK_AT_KINDS = ['result', 'plan', 'answer', 'document'] as const
 export type LookAtKind = (typeof LOOK_AT_KINDS)[number]
 
 const instant = z.string().refine((text) => !Number.isNaN(Date.parse(text)), 'an ISO instant')

@@ -32,6 +32,8 @@ describe('look at', () => {
     open?: boolean
     seenBy?: string
     picture?: boolean
+    /** the running page its ship named; null: none */
+    look?: string | null
     marks?: ('applied' | 'declined' | null)[]
     measured?: ('met' | 'missed')[]
   }
@@ -51,7 +53,7 @@ describe('look at', () => {
     const payload = {
       ...(name ? { picture: name } : {}),
       seenBy: input.seenBy ?? 'him',
-      look: 'https://example.com/page',
+      ...(input.look === null ? {} : { look: input.look ?? 'https://example.com/page' }),
       ...(input.measured
         ? {
             measured: input.measured.map((verdict, i) => ({
@@ -158,6 +160,11 @@ describe('look at', () => {
       VALUES ('app', '/src/app', 'file', '{}'::jsonb), ('secret', '/src/secret', 'file', '{"work": true}'::jsonb)`
   })
 
+  /** what its plan.md says it is for */
+  const planned = (plan: string, outcome: string) =>
+    db.sql`INSERT INTO factory.plans (id, project, plan, name, outcome, blob, commit, synced_at)
+      VALUES (${plan}, ${plan.split('/')[0]}, ${plan.split('/')[1]}, ${plan.split('/')[1]}, ${outcome}, 'b', 'c', ${NOW})`
+
   afterAll(async () => {
     await db?.stop()
     await rm(pictureDir, { recursive: true, force: true })
@@ -167,23 +174,54 @@ describe('look at', () => {
     expect(await look()).toEqual({ at: NOW.toISOString(), entries: [], more: 0, minutes: 0 })
   })
 
-  test('each kind, in the order: what answers him, a finished plan, a document, a result', async () => {
-    const result = await ship({ plan: 'app/four', picture: true })
-    await building('app/four')
+  test('the order: a result to try, a finished plan, an answer, a new document, a result with no address', async () => {
+    const local = await ship({ plan: 'app/five', look: 'http://127.0.0.1:7733/wiki', at: ago(0.05) })
+    await building('app/five')
     const doc = await document({ plan: 'app/three', at: ago(0.1) })
+    await planned('app/two', 'What he asks for is found in seconds.')
     await ship({ plan: 'app/two', picture: false, measured: ['met', 'met'], at: ago(3) })
-    const answer = await ship({ plan: 'app/one', marks: ['applied', 'applied'], at: ago(5) })
+    const answered = await document({ at: ago(20), answered: { at: ago(2), comments: 5 } })
+    const result = await ship({ plan: 'app/four', at: ago(5), marks: ['applied'] })
+    await building('app/four')
     const model = await look()
-    expect(ids(model)).toEqual([answer, 'app/two', doc, result])
+    expect(ids(model)).toEqual([result, 'app/two', answered, doc, local])
     expect(model.entries.map((e) => [e.kind, e.line])).toEqual([
-      ['answer', 'Both your marks are fixed'],
-      ['plan', '1 of 1 built, both figures met'],
+      ['result', 'change 6'],
+      ['plan', 'What he asks for is found in seconds.'],
+      ['answer', 'Second version, 5 comments answered'],
       ['document', 'First sentence of Plan: thing 3.'],
       ['result', 'change 1'],
     ])
-    expect(model.minutes).toBe(3)
-    expect(model.entries[0]).toMatchObject({ picture: '/v1/issues/5/picture', address: '/issues/5', minutes: null })
-    expect(model.entries[2]).toMatchObject({ address: `/artifacts/${doc}`, picture: null, minutes: 3 })
+    expect(model.minutes).toBe(6)
+    expect(model.entries[0]).toMatchObject({ picture: '/v1/issues/6/picture', address: '/issues/6', minutes: null })
+    expect(model.entries[3]).toMatchObject({ address: `/artifacts/${doc}`, picture: null, minutes: 3 })
+  })
+
+  test('a night of four results, two sweep plans and three answered documents: results first, no sweep', async () => {
+    const results: string[] = []
+    for (let i = 0; i < 4; i++) results.push(await ship({ at: ago(0.1 * (i + 1)) }))
+    await ship({ plan: 'app/sweep', look: null, at: ago(0.01) })
+    await ship({ plan: 'app/sweep-ci', look: null, measured: ['met'], at: ago(0.02) })
+    const documents: string[] = []
+    for (let i = 0; i < 3; i++)
+      documents.push(await document({ at: ago(20), answered: { at: ago(0.3 + i / 10), comments: 2 } }))
+    const model = await look()
+    expect(ids(model).slice(0, 4)).toEqual(results)
+    expect(model.entries[4]?.id).toBe(documents[0])
+    expect((await look('?all=true')).entries.map((entry) => entry.id)).not.toContain('app/sweep-ci')
+    expect((await look('?all=true')).entries.map((entry) => entry.kind)).not.toContain('plan')
+  })
+
+  test('a finished plan needs a figure or a picture, and an answer is news for three days', async () => {
+    await ship({ plan: 'app/bare', picture: false })
+    await ship({ plan: 'app/upkeep', picture: false, measured: ['met'] })
+    await document({ plan: 'app/old', at: ago(5), answered: { at: ago(3.5), comments: 1 } })
+    expect(ids(await look())).toEqual([])
+  })
+
+  test('a marked ship with nothing to try says what became of the marks', async () => {
+    await ship({ picture: false, marks: ['applied', 'applied'] })
+    expect((await look()).entries).toMatchObject([{ kind: 'answer', line: 'Both your marks are fixed' }])
   })
 
   test('a new version that answers his comments says so', async () => {
@@ -191,7 +229,7 @@ describe('look at', () => {
     expect((await look()).entries).toMatchObject([{ id, kind: 'answer', line: 'Second version, 5 comments answered' }])
   })
 
-  test('one a plan: the highest kind, then the newest; plan pages before pictures before studies', async () => {
+  test('one a plan: the highest rank, then the newest; plan pages before pictures before studies', async () => {
     await building('app/one')
     await ship({ plan: 'app/one', at: ago(1) })
     const newer = await ship({ plan: 'app/one', at: ago(0.5) })
@@ -200,7 +238,7 @@ describe('look at', () => {
     await document({ plan: 'app/two', title: 'Study of it', at: ago(0.1) })
     await document({ plan: 'app/two', title: 'Screenshots of it', at: ago(0.2) })
     const plan = await document({ plan: 'app/two', title: 'Plan: it', at: ago(0.3) })
-    expect(ids(await look())).toEqual([plan, newer])
+    expect(ids(await look())).toEqual([newer, plan])
   })
 
   test('a lead’s evidence, a measurement and a page of a collection never count', async () => {
@@ -220,7 +258,7 @@ describe('look at', () => {
     expect((await looked(newer)).status).toBe(200)
     expect(ids(await look())).toEqual([])
     expect(ids(await look('?seen=true'))).toEqual([newer, doc])
-    expect(ids(await look(`?at=${ago(0.6).toISOString()}`))).toEqual([doc, newer])
+    expect(ids(await look(`?at=${ago(0.6).toISOString()}`))).toEqual([newer, doc])
     expect(older).toBeTruthy()
   })
 
@@ -232,7 +270,7 @@ describe('look at', () => {
   })
 
   test('a list as it stood leaves out a mark answered after it', async () => {
-    const id = await ship({ at: ago(2), marks: ['applied'] })
+    const id = await ship({ at: ago(2), marks: ['applied'], look: null })
     await db.sql`UPDATE factory.marks SET answered_at = ${ago(0.5)} WHERE issue_id = ${id}`
     const kindAt = async (query: string) => (await look(query)).entries.map((entry) => entry.kind)
     expect(await kindAt('')).toEqual(['answer'])
@@ -252,7 +290,7 @@ describe('look at', () => {
   })
 
   test('a finished plan that he opened is gone, and a newer ship of its plan stands again', async () => {
-    await ship({ plan: 'app/one', picture: false, at: ago(2) })
+    await ship({ plan: 'app/one', picture: false, measured: ['met'], at: ago(2) })
     expect(ids(await look())).toEqual(['app/one'])
     await looked('app/one')
     expect(ids(await look())).toEqual([])
@@ -278,7 +316,8 @@ describe('look at', () => {
       SELECT 'issue_' || n, 'app', 'closed', 'done', 'change ' || n, 2, ${NOW}::timestamptz - make_interval(mins => n)
       FROM generate_series(1, 700) n`
     await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
-      SELECT 'e' || n, 'issue_' || n, 'e' || n, 'shipped', '{"picture":"x.png","seenBy":"others"}'::jsonb, 'owner',
+      SELECT 'e' || n, 'issue_' || n, 'e' || n, 'shipped',
+        '{"picture":"x.png","seenBy":"others","look":"https://example.com/"}'::jsonb, 'owner',
         ${NOW}::timestamptz - make_interval(mins => n), 'applied', 2, 'watching'
       FROM generate_series(1, 700) n`
     const model = await look()
@@ -290,7 +329,7 @@ describe('look at', () => {
   test('the read token gets a work repo’s entries without words; it cannot mark them', async () => {
     await ship({ repo: 'secret', title: 'work words' })
     await document({ plan: 'secret/quiet-plan', repo: 'secret', title: 'Plan: work words' })
-    await ship({ repo: 'secret', plan: 'secret/finished-plan', picture: false })
+    await ship({ repo: 'secret', plan: 'secret/finished-plan', picture: false, measured: ['met'] })
     const model = await look('', READ)
     expect(JSON.stringify(model)).not.toContain('work words')
     expect(JSON.stringify(model)).not.toContain('secret')
