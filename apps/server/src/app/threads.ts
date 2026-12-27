@@ -666,9 +666,11 @@ export function threads(deps: ThreadsDeps) {
         }
       }
       for (const { slug, name, first } of shadowed) {
-        if (!isListed(slug) || told.has(name)) continue
+        // keyed apart from the listed slugs: the loop above forgets a slug that is on
+        const key = `shadowed:${name}`
+        if (!isListed(slug) || told.has(key)) continue
         log(`the chats of ${name} (FACTORY_THREADS) are off: ${first} has the name ${slug}`)
-        told.add(name)
+        told.add(key)
       }
       const offOf: OffOf = ({ product, products }) => {
         if (product !== null && !isListed(product)) return { product }

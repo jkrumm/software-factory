@@ -449,9 +449,9 @@ export function threadSessions(deps: ThreadSessionDeps) {
       if (!deps.spoolReplayed()) return ok([])
       const looked = await look()
       if (!looked.ok) return err(looked.error)
-      await crowd(looked.value.agents)
-      return ok(
-        await Promise.all(
+      // beside the chats and never before them: a say that throws must not leave the claimed chats claimed
+      const [steps] = await Promise.all([
+        Promise.all(
           looked.value.desk.chats.map(async (chat): Promise<ThreadStep> => {
             const { thread } = chat
             try {
@@ -462,7 +462,9 @@ export function threadSessions(deps: ThreadSessionDeps) {
             }
           }),
         ),
-      )
+        crowd(looked.value.agents),
+      ])
+      return ok(steps)
     },
   }
 }
