@@ -389,6 +389,7 @@ export function composeLoops(ctx: LoopContext) {
       claimStalled: planning.claimStalled,
       quietParked: async (issue) => (await planning.leads.claims.quiet?.(issue)) === true,
       claimStallMs: loopSettings.claimStallMs,
+      claimSeenFree: new Map(),
       slots,
       ciLive,
       mergeLine,

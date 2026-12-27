@@ -1392,7 +1392,8 @@ export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Res
     // A repo that is no project any more has no claim to wait for.
     if (!project) return ok<ResumeClaim>({ result: 'held' })
     const block = resumeBlock(snap, row, project)
-    if (block) return err(portError('refused', block))
+    // not the outbox's doubling backoff, up to five minutes: a freed place is taken within a minute
+    if (block) return err({ ...portError('refused', block), retryAfterMs: WAKE_RETRY_MS })
     const held = await wakeHold(stores, snap, row, project, deps.limits?.leadPace)
     if (held) return err({ ...portError('refused', held), retryAfterMs: WAKE_RETRY_MS })
     const assignment = await stores.capacity.latestAssignment(issue)
