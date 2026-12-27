@@ -320,6 +320,8 @@ describe('the scripts', () => {
     expect(script).toContain('kern.memorystatus_vm_pressure_level')
     expect(script).toContain('colima ssh -p steps -- df -Pk /var/lib/docker')
     expect(script).toContain('ls -d .factory-steps/*/[0-9]*')
+    expect(script).toContain('factory-steps.slice/*')
+    expect(script).toContain('--filter label=factory.box')
   })
 
   test("the retention can leave the home's exp directories alone", () => {

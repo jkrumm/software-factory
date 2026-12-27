@@ -378,8 +378,8 @@ export const SECRET_NAME = /TOKEN|SECRET|PASSWORD|KEY|CREDENTIAL/i
 /**
  * What a caller granted a slot off the mini needs to run its step there: the ssh target (an owner setting, never a
  * tracked file), the project's bare repository and the slot's worktree on that host, the image (the repo's Dockerfile or
- * the factory's with a bun), the git-ignored paths it carries, the memory ceiling of the container (1.5 times the step's
- * learned peak, at least 1 GiB), the cores it may count on, and whether the step itself reaches the network.
+ * the factory's with a bun), the git-ignored paths it carries, the memory ceiling of the container (`memoryCeilingMib`),
+ * the cores it may count on, and whether the step itself reaches the network.
  */
 export const RemoteGrant = z
   .object({

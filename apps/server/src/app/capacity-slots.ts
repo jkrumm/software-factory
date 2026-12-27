@@ -41,6 +41,7 @@ import {
   platformOn,
   tooSmallWhy,
   decideRemote,
+  heldMibOf,
   expectedMiniWaitMs,
   freeRemoteSlot,
   grantedCores,
@@ -303,6 +304,8 @@ interface Size {
   /** the name was found among the words of the caller's label (`looseStepName`) */
   loose: boolean
   mib: number
+  /** the largest peak its learned runs showed; 0: none measured */
+  maxMib: number
   from: PeakFrom
   cores: number
   runMs: number | null
@@ -563,9 +566,12 @@ export async function touchSlot(
       const cached = sized.get(cacheKey)
       if (cached) return cached
       const runs = await runsOf(key)
-      const learnedMib = learnedPeakMib(measuringPeaks(runs))
+      const peaks = measuringPeaks(runs)
+      const learnedMib = learnedPeakMib(peaks)
+      const maxMib = Math.max(0, ...peaks.map((peak) => peak ?? 0))
       const weekRuns = runs.filter((run) => run.at.getTime() >= now.getTime() - PREFER_WINDOW_MS)
       const measured = {
+        maxMib,
         week: {
           miniRunMs: learnedRunMs(weekRuns.filter((run) => run.host === MINI)),
           away: new Map(
@@ -878,12 +884,17 @@ export async function touchSlot(
       const slot = freeRemoteSlot(projectSlots)
       const dir = copyDirOf(project, slot, rootOf(host))
       const probed = probes.get(name) ?? null
+      const heldNow = heldMibOf(holding, probed)
       const room = decideRemote({
         host: name,
         pressure: pressureThreshold(lines.get(name) ?? null),
         reading: probed?.reading ?? null,
         now,
-        holders: sizes.map((size) => ({ peakMib: size.mib, cores: size.cores })),
+        holders: holding.map((row, i) => {
+          const heldMib = heldNow.get(row.id)
+          const { mib = 0, cores = 0 } = sizes[i] ?? {}
+          return { peakMib: mib, cores, ...(heldMib === undefined ? {} : { heldMib }) }
+        }),
         step: { peakMib: mine.mib, cores: mine.cores },
         copyExists: probed?.copies.includes(dir) ?? false,
         offer: probed?.offer,
@@ -1113,7 +1124,7 @@ export async function touchSlot(
         repo: bareRepoOf(project, rootOf(taker.host)),
         dir: taker.dir,
         ...(taker.probed?.docker ? { docker: taker.probed.docker } : {}),
-        memoryMib: memoryCeilingMib(mine.mib),
+        memoryMib: memoryCeilingMib(mine.mib, mine.maxMib),
         cores: taker.probed ? grantedCores(taker.probed.reading) : 1,
       },
     })

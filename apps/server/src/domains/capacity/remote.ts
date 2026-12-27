@@ -157,8 +157,13 @@ export const SLOWDOWN_MIN_STEPS = 3
  */
 const MIN_CEILING_MIB = 2048
 
-/** A step's memory ceiling on the VPS: 1.5 times its learned peak, at least 2 GiB. A runaway stops there, not in production. */
-export const memoryCeilingMib = (peakMib: number): number => Math.max(MIN_CEILING_MIB, Math.ceil(peakMib * 1.5))
+/**
+ * A step's memory ceiling on a step host: 1.5 times its learned peak, at least 2 GiB, and never below the largest peak
+ * it has shown (`maxMib`; a step whose p80 hides one heavy run is not killed under it). A runaway stops there, not in
+ * production.
+ */
+export const memoryCeilingMib = (peakMib: number, maxMib = 0): number =>
+  Math.max(MIN_CEILING_MIB, Math.ceil(peakMib * 1.5), maxMib)
 
 /** A step as the VPS's fit weighs it. */
 export interface RemoteStep {
@@ -177,10 +182,46 @@ export function tooSmallWhy(reading: RemoteReading, minMib: number | null, host:
   return `${hostLabel(host)} has ${gib(sizeAll)} of RAM and swap, the step needs ${gib(minMib)}`
 }
 
-/** A step holding a VPS slot: its learned peak and cores, and what its container holds now (unknown: its peak). */
+/** A step holding a VPS slot: its learned peak and cores, and what its container holds now (absent: not read). */
 export interface RemoteHolder {
   peakMib: number
   cores: number
+  heldMib?: number
+}
+
+/** Whether `cwd` is in `worktree` itself, not in a lead's worktree nested in that checkout. */
+const inWorktree = (cwd: string | null, worktree: string): boolean =>
+  cwd === worktree ||
+  (cwd?.startsWith(`${worktree}/`) === true && !cwd.slice(worktree.length).includes('/.claude/worktrees/'))
+
+/**
+ * What each holder's container holds now, by holder id: its own step container, else the warm box of its worktree (the
+ * one holding most, each box counted for one holder). A holder is absent when nothing was read for it, or the reading is
+ * older than its grant: it then counts its whole peak.
+ */
+export function heldMibOf(
+  holders: readonly { id: string; cwd: string | null; grantedAt: Date | null }[],
+  probed: {
+    reading: { at: Date }
+    steps: readonly { id: string; heldMib?: number }[]
+    boxes?: readonly { worktree: string; heldMib: number }[]
+  } | null,
+): Map<string, number> {
+  const held = new Map<string, number>()
+  if (probed === null) return held
+  const boxes = [...(probed.boxes ?? [])].sort((a, b) => b.heldMib - a.heldMib)
+  for (const holder of holders) {
+    if (holder.grantedAt === null || holder.grantedAt > probed.reading.at) continue
+    const own = probed.steps.find((step) => step.id === holder.id)
+    if (own) {
+      if (own.heldMib !== undefined) held.set(holder.id, own.heldMib)
+      continue
+    }
+    const at = boxes.findIndex((box) => inWorktree(holder.cwd, box.worktree))
+    const [box] = at === -1 ? [] : boxes.splice(at, 1)
+    if (box) held.set(holder.id, box.heldMib)
+  }
+  return held
 }
 
 const gib = (mib: number): string => `${(mib / 1024).toFixed(1)} GiB`
@@ -207,9 +248,9 @@ export const refusalWords = (kind: RemoteRefusal, host: string): string => {
 }
 
 /**
- * Whether the VPS has room for `step` now, by its reading. Memory: the step's peak fits in what is available after the
- * running steps' peaks and the headroom (the mini's rule: 2 GiB or 8 % of RAM); the running steps are counted at their
- * whole peak because their containers' growth is not read. Cores: the step's learned cores fit in the idle ones (cores
+ * Whether the VPS has room for `step` now, by its reading. Memory: the step's peak fits in what is available after what
+ * the running steps will still take and the headroom (the mini's rule: 2 GiB or 8 % of RAM). What a running step holds
+ * is already gone from the available figure, so it counts its peak less that (its whole peak when unread). Cores: the step's learned cores fit in the idle ones (cores
  * less the load, which counts production and the running steps alike). Disk: the copy fits under `DISK_CEILING_PCT`.
  */
 export function decideRemote(input: {
@@ -269,7 +310,7 @@ export function decideRemote(input: {
       kind: 'disk',
       why: `${label} disk would be ${Math.round(usedPct)} % full, over its ceiling of ${ceiling} %`,
     }
-  const held = input.holders.reduce((sum, h) => sum + h.peakMib, 0)
+  const held = input.holders.reduce((sum, h) => sum + Math.max(0, h.peakMib - (h.heldMib ?? 0)), 0)
   const room = reading.availableMib - headroomMib(reading.ramMib)
   if (step.peakMib + held > room)
     return {
