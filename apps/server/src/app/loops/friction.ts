@@ -22,6 +22,7 @@ import {
 } from '../../domains/improve/friction.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
 import { errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
+import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { FrictionPassRecord } from '../../domains/improve/ports.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
@@ -143,7 +144,7 @@ export async function frictionPass(deps: FrictionDeps): Promise<Result<FrictionP
     reading = [
       ...kpisOffTarget(kpis, { whole: model.since === null }),
       ...(judgments ? judgesOverruled(judgments) : []),
-      ...errandsRepeated(errandGroups(reached, now, groupKeyOf)),
+      ...errandsRepeated(errandGroups(oneRaisePerRequest(reached), now, groupKeyOf)),
       ...patternsOver(model.counts, model.closed, recency),
     ]
     retroStatus = await retroDue(deps, now)
