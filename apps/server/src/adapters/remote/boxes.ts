@@ -2,11 +2,11 @@
  * The end of the warm boxes on a step host (plan `of`; `apps/cli/src/box/host.ts` starts them). One ssh lists them, one
  * removes those that are over: the worktree on the mini is gone, 30 idle minutes passed, or the host's memory line
  * tripped. Over the disk line (`BOX_DISK_PCT`) the others go too, least recently used first and one at a time, until the
- * disk is back under it. A box with a run (or being set up) is never touched, and the removal looks again before it
+ * disk is back under it, and no further once `BOX_DISK_MISSES` ended in a row did not lower it. A box with a run (or being set up) is never touched, and the removal looks again before it
  * removes. `BUSY_FUNCTION` is the retention's (`trim.ts`), which asks it too.
  */
 import { BOX_DIR_LABEL, BOX_LABEL, FLUSH_ON_EXIT, STEP_COPY_LABEL, stepGitEnv } from '@software-factory/contract'
-import { BOX_DISK_PCT, BOX_IDLE_MINUTES, BOX_SETTLE_MINUTES } from '../../domains/capacity/remote.ts'
+import { BOX_DISK_MISSES, BOX_DISK_PCT, BOX_IDLE_MINUTES, BOX_SETTLE_MINUTES } from '../../domains/capacity/remote.ts'
 import type { StepHostKind } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import { BUSY_FUNCTION, shq, viaSh } from './trim.ts'
@@ -143,6 +143,8 @@ export interface BoxReaper {
 }
 
 export function boxReaper(input: {
+  /** the host's name, on every line */
+  name: string
   target: string
   root: string
   kind: StepHostKind
@@ -169,19 +171,25 @@ export function boxReaper(input: {
   }
   let asked = 0
   let running = false
+  /** over the disk line: the lowest reading since it went over, and the boxes ended for it that did not lower it */
+  let over: { low: number; misses: number } | null = null
+  const log = (line: string) => input.log(`${input.name}: ${line}`)
+  const warn = (line: string) => input.warn(`${input.name}: ${line}`)
   /** Ends the boxes; answers the ones that went and how full the disk is after (null: not read). */
   const end = async (ending: readonly { dir: string; why: BoxOver }[]) => {
     const done = await ask(endScript(ending, input.kind))
     const said = done.stdout.split('\n')
     const gone = ending.filter(({ dir }) => said.includes(`ended ${dir}`))
-    for (const { dir, why } of gone) input.log(`box ${dir} ended: ${why}`)
-    if (done.exit !== 0) input.warn(`ending boxes failed (exit ${done.exit ?? 'timeout'})`)
+    for (const { dir, why } of gone) log(`box ${dir} ended: ${why}`)
+    if (done.exit !== 0) warn(`ending boxes failed (exit ${done.exit ?? 'timeout'})`)
     return { gone, diskPct: done.exit === 0 ? parseBoxes(done.stdout).diskPct : null }
   }
   const look = async (): Promise<void> => {
     const listed = await ask(listScript(input))
     if (listed.exit !== 0) return
     const found = parseBoxes(listed.stdout)
+    const line = BOX_DISK_PCT[input.kind]
+    if (found.diskPct !== null && found.diskPct <= line) over = null
     if (found.boxes.length === 0) return
     const memory = found.memoryPressure !== null && found.memoryPressure > (await input.memoryLine())
     const ending = found.boxes.flatMap((box) => {
@@ -190,10 +198,32 @@ export function boxReaper(input: {
     })
     const first = ending.length === 0 ? { gone: [], diskPct: found.diskPct } : await end(ending)
     const gone = new Set(first.gone.map(({ dir }) => dir))
-    let diskPct = first.diskPct
-    for (const { dir } of diskQueue(found.boxes.filter((box) => !gone.has(box.dir)))) {
-      if (diskPct === null || diskPct <= BOX_DISK_PCT[input.kind]) return
-      diskPct = (await end([{ dir, why: 'the disk line' }])).diskPct
+    await endOverDisk(diskQueue(found.boxes.filter((box) => !gone.has(box.dir))), first.diskPct)
+  }
+  /** Ends the queue's boxes one at a time while the disk is over its line and ending them still lowers it. */
+  const endOverDisk = async (queue: readonly Box[], read: number | null): Promise<void> => {
+    const line = BOX_DISK_PCT[input.kind]
+    if (read === null) return
+    if (read <= line) {
+      over = null
+      return
+    }
+    if (over === null || read < over.low) over = { low: read, misses: 0 }
+    for (const { dir } of queue) {
+      if (over.misses >= BOX_DISK_MISSES) return
+      const { gone, diskPct } = await end([{ dir, why: 'the disk line' }])
+      if (diskPct === null) return
+      if (diskPct <= line) {
+        over = null
+        return
+      }
+      if (diskPct < over.low) over = { low: diskPct, misses: 0 }
+      // a box whose caller came back stayed: it says nothing about what ending one frees
+      else if (gone.length > 0 && ++over.misses === BOX_DISK_MISSES) {
+        warn(
+          `the disk stays at ${diskPct} percent after ${BOX_DISK_MISSES} boxes ended: none ends for it until it drops`,
+        )
+      }
     }
   }
   return {

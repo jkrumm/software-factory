@@ -215,6 +215,7 @@ export function composePlanning(input: {
 
   const boxes = slots.remote.map((entry) =>
     boxReaper({
+      name: entry.name ?? LEGACY_HOST,
       target: entry.target,
       root: entry.kind === 'runner-mode' ? stepRootOf(entry.kind) : STEP_ROOT,
       kind: entry.kind ?? 'server',

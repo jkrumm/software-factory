@@ -83,6 +83,17 @@ async function tend(
   warned: string[] = [],
 ): Promise<string[]> {
   const said: string[] = []
+  await reaper(host, said, warned).tend()
+  return said
+}
+
+/** A reaper over the fake host that outlives one pass; each look is a minute after the last. */
+function reaper(
+  host: { memory?: number; disk?: number | number[]; endExit?: number },
+  said: string[],
+  warned: string[],
+) {
+  let at = Date.now()
   const readings = [host.disk ?? 0].flat()
   const run: RunProcess = async (command) => {
     const script = command.at(-1) ?? ''
@@ -93,7 +104,9 @@ async function tend(
       .replace(/^disk .*$/m, () => `disk ${(readings.length > 1 ? readings.shift() : readings[0]) ?? 0}`)
     return { exit: done.code, stdout }
   }
-  await boxReaper({
+  return boxReaper({
+    name: 'mac',
+    now: () => new Date((at += 61_000)),
     target: 'host',
     root: 'factory-steps',
     kind: 'server',
@@ -103,8 +116,7 @@ async function tend(
     log: (line) => said.push(line),
     warn: (line) => warned.push(line),
     run,
-  }).tend()
-  return said
+  })
 }
 
 describe('the boxes of a step host', () => {
@@ -113,7 +125,7 @@ describe('the boxes of a step host', () => {
     const young = box('0b', { used: 29 })
     const ran = box('0c', { used: 40, run: 'ended' })
     minutesAgo(join(home, `${ran}.run/state/runs/r1/end.json`), 5)
-    expect(await tend()).toEqual([`box ${old} ended: idle`])
+    expect(await tend()).toEqual([`mac: box ${old} ended: idle`])
     expect(existsSync(join(home, old))).toBe(false)
     expect(existsSync(join(home, `${old}.run`))).toBe(false)
     expect(existsSync(join(home, young))).toBe(true)
@@ -123,7 +135,7 @@ describe('the boxes of a step host', () => {
   test('an ended box is a routine line, not a warning', async () => {
     const dir = box('0d', { used: 31 })
     const warned: string[] = []
-    expect(await tend({}, warned)).toEqual([`box ${dir} ended: idle`])
+    expect(await tend({}, warned)).toEqual([`mac: box ${dir} ended: idle`])
     expect(warned).toEqual([])
   })
 
@@ -131,7 +143,7 @@ describe('the boxes of a step host', () => {
     box('0e', { used: 31 })
     const warned: string[] = []
     expect(await tend({ endExit: 255 }, warned)).toEqual([])
-    expect(warned).toEqual(['ending boxes failed (exit 255)'])
+    expect(warned).toEqual(['mac: ending boxes failed (exit 255)'])
   })
 
   test('pressure ends settled boxes only: not one with a run, one being set up or one just used', async () => {
@@ -140,7 +152,7 @@ describe('the boxes of a step host', () => {
     const locked = box('1c', { used: 90 })
     mkdirSync(join(home, `${locked}.lock`))
     const fresh = box('1d', { used: 1 })
-    expect(await tend({ memory: 20 })).toEqual([`box ${idle} ended: memory pressure`])
+    expect(await tend({ memory: 20 })).toEqual([`mac: box ${idle} ended: memory pressure`])
     expect(await tend({ disk: 90 })).toEqual([])
     for (const dir of [running, locked, fresh]) expect(existsSync(join(home, dir))).toBe(true)
   })
@@ -155,18 +167,41 @@ describe('the boxes of a step host', () => {
     const newest = box('2b', { used: 5 })
     const oldest = box('2c', { used: 20 })
     const middle = box('2d', { used: 10, run: 'ended' })
-    expect(await tend({ disk: [83, 82] })).toEqual([`box ${oldest} ended: the disk line`])
+    expect(await tend({ disk: [83, 82] })).toEqual([`mac: box ${oldest} ended: the disk line`])
     for (const dir of [newest, middle]) expect(existsSync(join(home, dir))).toBe(true)
     expect(await tend({ disk: [88, 83, 80] })).toEqual([
-      `box ${middle} ended: the disk line`,
-      `box ${newest} ended: the disk line`,
+      `mac: box ${middle} ended: the disk line`,
+      `mac: box ${newest} ended: the disk line`,
     ])
+  })
+
+  test('a disk that ending boxes does not lower costs a bounded number of them, across passes', async () => {
+    const dirs = ['8a', '8b', '8c', '8d', '8e'].map((name, i) => box(name, { used: 25 - i }))
+    const said: string[] = []
+    const warned: string[] = []
+    const disk = [90]
+    const host = reaper({ disk }, said, warned)
+    await host.tend()
+    await host.tend()
+    expect(said).toEqual(dirs.slice(0, 3).map((dir) => `mac: box ${dir} ended: the disk line`))
+    expect(warned).toEqual(['mac: the disk stays at 90 percent after 3 boxes ended: none ends for it until it drops'])
+    for (const dir of dirs.slice(3)) expect(existsSync(join(home, dir))).toBe(true)
+  })
+
+  test('once the disk drops or goes under its line the boxes end for it again', async () => {
+    const dirs = ['9a', '9b', '9c', '9d', '9e'].map((name, i) => box(name, { used: 25 - i }))
+    const said: string[] = []
+    const readings = [90, 90, 90, 90, 89, 89, 80]
+    const host = reaper({ disk: readings }, said, [])
+    await host.tend()
+    await host.tend()
+    expect(said).toEqual(dirs.map((dir) => `mac: box ${dir} ended: the disk line`))
   })
 
   test('the boxes that are over anyway go first: none in use ends if that brought the disk under', async () => {
     const idle = box('2e', { used: 45 })
     const used = box('2f', { used: 5 })
-    expect(await tend({ disk: [90, 80] })).toEqual([`box ${idle} ended: idle`])
+    expect(await tend({ disk: [90, 80] })).toEqual([`mac: box ${idle} ended: idle`])
     expect(existsSync(join(home, used))).toBe(true)
   })
 
@@ -176,8 +211,8 @@ describe('the boxes of a step host', () => {
     rmSync(join(home, 'worktree-3a'), { recursive: true })
     rmSync(join(home, 'worktree-3b'), { recursive: true })
     expect((await tend()).sort()).toEqual([
-      `box ${dir} ended: its worktree is gone`,
-      `box ${left} ended: its worktree is gone`,
+      `mac: box ${dir} ended: its worktree is gone`,
+      `mac: box ${left} ended: its worktree is gone`,
     ])
     expect(existsSync(join(home, dir))).toBe(false)
     expect(existsSync(join(home, left))).toBe(false)
@@ -189,7 +224,7 @@ describe('the boxes of a step host', () => {
 
   test('what no container has is removed, and an unfinished run of a gone container does not keep it', async () => {
     const left = box('4a', { used: 10, container: false, run: 'going' })
-    expect(await tend()).toEqual([`box ${left} ended: no container has it`])
+    expect(await tend()).toEqual([`mac: box ${left} ended: no container has it`])
   })
 
   test('the removal looks again: a caller that came back keeps the box', () => {

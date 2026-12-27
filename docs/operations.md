@@ -467,7 +467,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   removes one, with its checkout and `node_modules` volume, when its worktree on the mini is gone, after 30 idle minutes, or
   while the host's memory line is tripped. Over the boxes' own disk line (82 % on a server, 85 % on the MacBook; the
   retention's 75 % ends no box) it also removes boxes used within those 30 minutes, least recently used first, reading the
-  disk again after each and stopping once it is back under the line. A box with a run (the agent's `running` marker) or being set up is left alone,
+  disk again after each and stopping once it is back under the line, or once three ended in a row did not lower it (then
+  none ends for it until the reading drops below that, a count the server keeps across its looks). A box with a run (the agent's `running` marker) or being set up is left alone,
   by the reaper and by the retention. By hand: `docker ps --filter label=factory.box`.
 - **Steps in a box** (`apps/cli/src/box/step.ts`): a grant for a project on [settings](settings.md)
   `FACTORY_STEP_BOX_PROJECTS` says `box: true`, and the step then runs in the worktree's box instead of a container of its

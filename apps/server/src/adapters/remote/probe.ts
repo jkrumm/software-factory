@@ -237,8 +237,9 @@ export function sshProbe(input: {
   // the step host's retention (`trim.ts`), apart from the probe so a long walk never ages the reading past its limit; the
   // slot and cache parts of the script do nothing while a step container runs, save on a host with volumes over its line
   const said = (line: string): void => {
-    if (ORDINARY_LINE.test(line)) (input.removed ?? input.log)?.(line)
-    else input.log?.(line)
+    const named = input.name === undefined ? line : `${input.name}: ${line}`
+    if (ORDINARY_LINE.test(line)) (input.removed ?? input.log)?.(named)
+    else input.log?.(named)
   }
   // the scratch directories of closed Issues (`exp<n>`, `agw<n>`) go by the host's own root sweep, which the VPS cannot decide alone
   const sweep = async (): Promise<void> => {
