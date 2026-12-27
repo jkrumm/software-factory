@@ -55,6 +55,7 @@ import {
   STEP_CACHE_VOLUME,
   STEP_COPY_LABEL,
   STEP_IMAGE_REVISION,
+  stepGitEnv,
 } from '@software-factory/contract'
 import {
   BUILD_CACHE_GB,
@@ -307,7 +308,7 @@ function gcLines(root: string): string[] {
     '  before=$(packs "$repo"); size=$(kib "$repo")',
     `  [ "$before" -gt ${GC_PACKS} ] || [ "$size" -gt ${GC_MIB * 1024} ] || continue`,
     '  touch "$repo/factory-gc"',
-    '  if said=$($low git -C "$repo" -c pack.threads=1 -c pack.windowMemory=100m gc --quiet --prune=1.day.ago 2>&1); then',
+    `  if said=$(${stepGitEnv('"$repo"')} $low git -C "$repo" -c pack.threads=1 -c pack.windowMemory=100m gc --quiet --prune=1.day.ago 2>&1); then`,
     `    echo "trim: removed garbage from \${repo##*/}: $before to $(packs "$repo") packs, $size KiB to $(kib "$repo") KiB"`,
     '  else',
     `    echo "trim: git gc of \${repo##*/} failed: $(printf '%s' "$said" | tail -n 1)"`,
@@ -426,7 +427,7 @@ export function trimScript(input: {
     '  rm -rf "$copy"',
     '  [ ! -e "$copy" ] || { echo "trim: $copy was not removed"; return 1; }',
     '  rm -rf "$1" && copies=$((copies + 1))',
-    '  git -C "$proj.git" worktree prune 2>/dev/null',
+    `  ${stepGitEnv('"$proj.git"')} git -C "$proj.git" worktree prune 2>/dev/null`,
     '  rmdir "$proj" 2>/dev/null',
     // `rmdir` fails while the project has another slot; the copy is gone all the same
     '  return 0',

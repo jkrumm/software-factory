@@ -9,10 +9,13 @@ import {
   installMounts,
   installWrapper,
   passwdLines,
+  pinLine,
   platformArgs,
+  repoGit,
   shq,
   viaSh,
   volumeLines,
+  worktreeGit,
 } from '../remote-step.ts'
 import { agentBundle } from './bundle.ts' with { type: 'macro' }
 import { type BoxClient, boxClient, BoxPipeCut } from './client.ts'
@@ -180,6 +183,7 @@ const limitLine = (grant: RemoteGrant, name: string): string => {
 /** Takes the box's lock, and says whether it is up and with which lockfile installed; a box that is up gets the limits. */
 function lookScript(grant: RemoteGrant, name: string, defaultRef: string | null): string {
   const dir = shq(grant.dir)
+  const has = (git: string, rev: string): string => `${git} rev-parse -q --verify ${shq(rev)} 2>/dev/null || echo -`
   return [
     ...header(grant),
     `mkdir -p ${shq(dirname(grant.dir))} || exit 125`,
@@ -193,8 +197,7 @@ function lookScript(grant: RemoteGrant, name: string, defaultRef: string | null)
     `  for run in ${dir}.run/state/runs/*/; do [ ! -f "$run/running" ] || exit 75; done`,
     `  touch ${dir}.run/used`,
     `  ${limitLine(grant, name)}`,
-    `  has() { git -C "$1" rev-parse -q --verify "$2" 2>/dev/null || echo -; }`,
-    `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null || echo -) $(has ${dir} 'HEAD^') $(has ${shq(grant.repo)} ${shq(defaultRef === null ? '-' : `refs/remotes/${defaultRef}`)})"`,
+    `  echo "up $(cat ${dir}.run/lockfile 2>/dev/null || echo -) $(${has(worktreeGit(grant), 'HEAD^')}) $(${has(repoGit(grant), defaultRef === null ? '-' : `refs/remotes/${defaultRef}`)})"`,
     'else echo down; fi',
   ].join('\n')
 }
@@ -214,6 +217,7 @@ function installLines(
     shq(installWrapper()),
   ]
   return [
+    pinLine(grant),
     `docker rm -f ${input.name}-install >/dev/null 2>&1`,
     `${words.join(' ')} || exit 125`,
     `printf %s ${shq(input.lockfile)} > ${shq(grant.dir)}.run/lockfile || exit 125`,
@@ -241,7 +245,6 @@ function startScript(
 ): string {
   const { name } = input
   const dir = shq(grant.dir)
-  const repo = shq(grant.repo)
   const agent = [
     'docker run -d',
     `--name ${name}`,
@@ -265,8 +268,8 @@ function startScript(
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit ${dir}.run/state || exit 125`,
     `cat > ${dir}.run/agent.js || exit 125`,
     `printf %s ${shq(input.root)} > ${dir}.run/worktree && touch ${dir}.run/used || exit 125`,
-    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && git -C ${dir} clean -q -fdx -e node_modules`,
-    `else git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
+    `if [ -e ${dir}/.git ]; then ${worktreeGit(grant)} checkout -q -f --detach ${input.sha} && ${worktreeGit(grant)} clean -q -fdx -e node_modules`,
+    `else ${repoGit(grant)} worktree prune && ${repoGit(grant)} worktree add -q --detach "$HOME"/${dir} ${input.sha}; fi || exit 125`,
     ...volumeLines(grant, input.image),
     ...passwdLines(grant, input.image),
     ...installLines(grant, input),

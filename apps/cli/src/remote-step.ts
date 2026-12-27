@@ -12,6 +12,7 @@ import {
   STEP_IMAGE_REVISION,
   type StepDisagreement,
   type StepPhases,
+  stepGitEnv,
   type TestResult,
 } from '@software-factory/contract'
 import { collect } from './collect.ts'
@@ -124,6 +125,26 @@ export const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'
 
 /** A script as one `sh -c` word: a MacBook's login shell is zsh, whose globs and quoting are not the script's POSIX sh. */
 export const viaSh = (script: string): string => `sh -c ${shq(script)}`
+
+/** The host's git on the project's bare repository, and on the grant's worktree of it. */
+export const repoGit = (grant: Pick<RemoteGrant, 'repo'>): string => {
+  const repo = shq(grant.repo)
+  return `${stepGitEnv(repo)} git -C ${repo}`
+}
+export const worktreeGit = (grant: Pick<RemoteGrant, 'repo' | 'dir'>): string => {
+  const dir = shq(grant.dir)
+  return `${stepGitEnv(shq(grant.repo), { dir, name: shq(basename(grant.dir)) })} git -C ${dir}`
+}
+
+/**
+ * git's refs are found by the repository's own `commondir`, whatever GIT_COMMON_DIR says. So the host writes one that names
+ * the repository itself, which containers have read-only like the config (`containerArgs`). Put in place in one move.
+ */
+export const pinLine = (grant: Pick<RemoteGrant, 'repo'>): string => {
+  const repo = shq(grant.repo)
+  const pin = `${repo}/commondir`
+  return `{ [ -f ${pin} ] && [ ! -L ${pin} ] && [ "$(cat ${pin})" = . ]; } || { { [ -f ${pin} ] || rm -rf ${pin}; } && echo . > ${repo}.$$ && mv -f ${repo}.$$ ${pin}; } || exit 125`
+}
 
 /** The directory of the host's bare repositories, slot copies and caches, relative to the remote user's home. */
 const rootOf = (grant: Pick<RemoteGrant, 'root'>): string => grant.root ?? 'factory-steps'
@@ -313,7 +334,11 @@ export function containerArgs(input: { grant: RemoteGrant; root: string; name: r
     `-e GIT_CONFIG_KEY_2=safe.directory -e "GIT_CONFIG_VALUE_2=$HOME"/${shq(`${grant.repo}/worktrees/${basename(grant.dir)}`)}`,
     `-v "$HOME"/${dir}:${shq(input.root)}`,
     // the worktree's `.git` names its gitdir in the bare repository by the host's absolute path: mounted there, git works
-    `-v "$HOME"/${shq(grant.repo)}:"$HOME"/${shq(grant.repo)}`,
+    `-v "$HOME"/${repo}:"$HOME"/${repo}`,
+    // its config and `commondir` are the host's, and what a step's own install writes as hooks (lefthook) lives as long as its container;
+    // `exec`, or git skips them
+    `-v "$HOME"/${repo}/config:"$HOME"/${repo}/config:ro -v "$HOME"/${repo}/commondir:"$HOME"/${repo}/commondir:ro`,
+    `--tmpfs "$HOME"/${repo}/hooks:mode=1777,exec`,
     `-v "$HOME"/${dir}.run:/factory`,
     `-v "$HOME"/${dir}.run/passwd:/etc/passwd:ro`,
     ...(volumes === null
@@ -374,7 +399,6 @@ export function remoteScript(input: {
   const { id, grant } = input
   const name = containerName(id)
   const dir = shq(grant.dir)
-  const repo = shq(grant.repo)
   const words = stepWords(input)
   const pair = ([key, value]: readonly [string, string]): string[] => ['-e', shq(`${key}=${value}`)]
   const passed = words.passed.flatMap(pair)
@@ -417,13 +441,13 @@ export function remoteScript(input: {
   // the platform whose install the slot's copy holds: another platform's node_modules (native binaries) is not kept
   const platform = shq(grant.platform ?? '')
   const installedFor = shq(`${grant.repo}/factory-platform-${basename(grant.dir)}`)
-  const clean = `git -C ${dir} clean -q -fdx`
+  const clean = `${worktreeGit(grant)} clean -q -fdx`
   const phases = `${dir}.run/phases`
   return [
     // first, so every exit flushes the session's cgroup, and a container still running (an aborted run) is flushed before it
     // is force-removed, which ends it without its own flush; the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe
     // inside the trap's quotes
-    `trap 'sync; docker rm -f ${name}-install ${name} >/dev/null 2>&1; git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
+    `trap 'sync; docker rm -f ${name}-install ${name} >/dev/null 2>&1; ${stepGitEnv(grant.repo)} git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
@@ -431,8 +455,8 @@ export function remoteScript(input: {
     `ms() { perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000' 2>/dev/null || echo 0; }`,
     `phase() { now=$(ms); echo "$1 $((now - at))" >> ${phases}; at=$now; }`,
     'at=$(ms)',
-    `if [ -e ${dir}/.git ]; then git -C ${dir} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then copy=kept; ${clean} -e node_modules; else copy=platform; ${clean}; fi`,
-    `else copy=new; add() { git -C ${repo} worktree prune && git -C ${repo} worktree add -q --detach "$HOME"/${dir} ${input.sha}; }; add || { sleep 1; rm -rf ${dir}; add; } || { sleep 2; rm -rf ${dir}; add; }; fi || exit 125`,
+    `if [ -e ${dir}/.git ]; then ${worktreeGit(grant)} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then copy=kept; ${clean} -e node_modules; else copy=platform; ${clean}; fi`,
+    `else copy=new; add() { ${repoGit(grant)} worktree prune && ${repoGit(grant)} worktree add -q --detach "$HOME"/${dir} ${input.sha}; }; add || { sleep 1; rm -rf ${dir}; add; } || { sleep 2; rm -rf ${dir}; add; }; fi || exit 125`,
     `printf %s ${platform} > ${installedFor} || exit 125`,
     `echo "copy $copy" >> ${phases}`,
     'phase checkout',
@@ -483,10 +507,11 @@ export function prepareScript(input: { grant: RemoteGrant; tag: string; bun: str
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `mkdir -p ${shq(grant.volumes === true ? rootOf(grant) : `${rootOf(grant)}/.cache`)} && { [ -f ${repo}/config ] || if [ -d ${repo} ]; then git init -q --bare ${repo}; else git init -q --bare ${repo}.$$ && mv ${repo}.$$ ${repo} && rm -rf ${repo}/*.git.$$; fi || [ -f ${repo}/config ]; } || exit 125`,
+    pinLine(grant),
     // written once: a second slot preparing the same repository would meet the config's lock
     ...NO_AUTO_PACK.map((setting) => {
       const [key, value] = setting.split(' ')
-      return `[ "$(git -C ${repo} config ${key})" = ${value} ] || git -C ${repo} config ${setting} || :`
+      return `[ "$(${repoGit(grant)} config ${key})" = ${value} ] || ${repoGit(grant)} config ${setting} || :`
     }),
     // the image's last use, which docker does not keep: the retention removes one nothing touched lately
     `mkdir -p ${shq(`${rootOf(grant)}/.images`)} && touch ${shq(`${rootOf(grant)}/.images/${input.tag.slice(input.tag.indexOf(':') + 1)}`)}`,
@@ -1249,11 +1274,24 @@ export async function pushSnapshot(input: {
     ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
   ]
   const push = () =>
-    collect(['git', '-C', input.root, 'push', '--progress', '--no-verify', `${grant.target}:${grant.repo}`, ...refs], {
-      timeoutMs: PUSH_TIMEOUT_MS,
-      // `pushPart` reads git's progress, which a translated git words otherwise
-      env: { ...input.env, LC_ALL: 'C', GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
-    })
+    collect(
+      [
+        'git',
+        '-C',
+        input.root,
+        'push',
+        '--progress',
+        '--no-verify',
+        `--receive-pack=${stepGitEnv(shq(grant.repo))} git-receive-pack`,
+        `${grant.target}:${grant.repo}`,
+        ...refs,
+      ],
+      {
+        timeoutMs: PUSH_TIMEOUT_MS,
+        // `pushPart` reads git's progress, which a translated git words otherwise
+        env: { ...input.env, LC_ALL: 'C', GIT_SSH_COMMAND: input.ssh.map(shq).join(' ') },
+      },
+    )
   const first = await push()
   // 1 is git's refused ref; a lost connection exits 128 and is the caller's to judge at once
   if (first.code !== 1) return first
@@ -1438,7 +1476,7 @@ export async function runRemoteStep(input: {
           .join('')}if docker info >/dev/null 2>&1; then up=1; else up=0; fi; ` +
           // flushed first: a container this removes ends without its own flush (`FLUSH_ON_EXIT`)
           `sync; docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
-          `git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
+          `${stepGitEnv(shq(grant.repo))} git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
           `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')" "$(cat oom 2>/dev/null)"); printf '%s' "$up"`,
       ),
     ],

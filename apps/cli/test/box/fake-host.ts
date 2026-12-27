@@ -44,11 +44,12 @@ case "$1" in
 esac
 `
 
-/** ssh as the step's calls use it: the options and the target dropped, the rest run by a shell in the host's home. */
+/** ssh as the step's calls use it: the options and the target dropped, the rest run by a shell in the host's home and kept in `scripts`. */
 const ssh = (home: string): string => `#!/bin/sh
 while :; do case "$1" in -o) shift 2 ;; -n) shift ;; *) break ;; esac; done
 shift
 export HOME="${home}" PATH="${home}/bin:$PATH"
+printf '%s\\n' "$*" >> "$HOME/scripts"
 cd "$HOME" && exec sh -c "$*"
 `
 
