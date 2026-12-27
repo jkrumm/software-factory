@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { CapacityView, Slot } from '@software-factory/contract'
 import { bearer } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
+import { patient } from '../patience.ts'
 
 /** `factory slot run`: a lease on the host's test slots from the real server, with the contract's exits. */
 let lab: Lab
@@ -406,28 +407,35 @@ test('a caller in line says it is queued, and a command inside a held slot runs 
   expect((await Bun.file(probe).text()).trim()).toBe('1')
 })
 
-test('a command whose lease lapsed while it ran takes a slot back on its next renewal, even with the others full', async () => {
-  const running = lab.cli(['slot', 'run', '--name', 'long', '--', 'sleep', '3'], {
-    ...env,
-    FACTORY_SLOT_RENEW_MS: '200',
-  })
-  for (let i = 0; i < 40 && (await slotRows()).length === 0; i++) await Bun.sleep(50)
-  // the lease lapses (the server was out of reach) and another caller takes the one slot meanwhile
-  await lab.world.db.sql`DELETE FROM factory.capacity_slots WHERE name = 'long'`
-  await lab.world.db
-    .sql`INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms)
+test(
+  'a command whose lease lapsed while it ran takes a slot back on its next renewal, even with the others full',
+  async () => {
+    // the waits stretch with the load (patient); the command outlasts the renewal wait, so the lease is still held when the test looks
+    const running = lab.cli(['slot', 'run', '--name', 'long', '--', 'sleep', String(patient(3000) / 1000)], {
+      ...env,
+      FACTORY_SLOT_RENEW_MS: '200',
+    })
+    const started = Date.now() + patient(2000)
+    while (Date.now() < started && (await slotRows()).length === 0) await Bun.sleep(50)
+    // the lease lapses (the server was out of reach) and another caller takes the one slot meanwhile
+    await lab.world.db.sql`DELETE FROM factory.capacity_slots WHERE name = 'long'`
+    await lab.world.db
+      .sql`INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms)
     VALUES ('other', 'other', now(), now(), 1, now() + interval '1 hour', now(), 60000)`
-  let rows: Awaited<ReturnType<typeof slotRows>> = []
-  for (let i = 0; i < 40 && !rows.some((r: { name: string }) => r.name === 'long'); i++) {
-    await Bun.sleep(50)
-    rows = await slotRows()
-  }
-  expect(rows.map((r: { name: string; slot: number }) => [r.name, r.slot])).toEqual([
-    ['other', 1],
-    ['long', 2],
-  ])
-  const result = await running
-  expect(result.code).toBe(0)
-  expect(result.err).not.toContain('lapsed')
-  await lab.world.db.sql`DELETE FROM factory.capacity_slots WHERE id = 'other'`
-}, 20_000)
+    let rows: Awaited<ReturnType<typeof slotRows>> = []
+    const renewed = Date.now() + patient(2000)
+    while (Date.now() < renewed && !rows.some((r: { name: string }) => r.name === 'long')) {
+      await Bun.sleep(50)
+      rows = await slotRows()
+    }
+    expect(rows.map((r: { name: string; slot: number }) => [r.name, r.slot])).toEqual([
+      ['other', 1],
+      ['long', 2],
+    ])
+    const result = await running
+    expect(result.code).toBe(0)
+    expect(result.err).not.toContain('lapsed')
+    await lab.world.db.sql`DELETE FROM factory.capacity_slots WHERE id = 'other'`
+  },
+  patient(20_000),
+)
