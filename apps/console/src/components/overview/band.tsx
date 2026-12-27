@@ -139,16 +139,46 @@ const SWATCHES: Record<keyof typeof tokens.series.limit, readonly [strong: strin
   rest: ['held-rest', 'held-quiet-rest'],
 }
 
-/** The band under the card's bars: a color per hour, no words; grey while no hour has a verdict. */
+/** The band under the card's bars: a color per hour, and under it the word of every cause in those hours, so no hue names a cause alone; grey while no hour has a verdict. */
 export function BandLine({ buckets, present }: { buckets: readonly BandBucket[] | null; present: string | null }) {
-  if (!buckets) return <div aria-hidden="true" data-slot="card-band" className="h-1 rounded-full bg-muted" />
+  if (!buckets)
+    return (
+      <div className="min-h-10">
+        <div aria-hidden="true" data-slot="card-band" className="h-1 rounded-full bg-muted" />
+      </div>
+    )
+  const causes = [...new Set(buckets.map(({ state }) => state))].filter(
+    // an hour with nothing to do held nothing: the same rule as heldBack, which the legend beside the clock uses
+    (state): state is Exclude<BandState, 'none' | 'idle'> => state !== 'none' && state !== 'idle',
+  )
   return (
-    <div aria-hidden="true" data-slot="card-band" className="flex h-1 gap-px overflow-hidden rounded-full">
-      {buckets.map(({ key, state }) => {
-        if (state === 'none') return <span key={key} data-state={state} className="flex-1 bg-muted" />
-        const { group, hue } = shadeOf(present, state)
-        return <span key={key} data-state={state} className={cn('flex-1', SWATCHES[hue][group === 'limit' ? 0 : 1])} />
-      })}
+    <div className="flex min-h-10 flex-col gap-1">
+      <div aria-hidden="true" data-slot="card-band" className="flex h-1 gap-px overflow-hidden rounded-full">
+        {buckets.map(({ key, state }) => {
+          if (state === 'none') return <span key={key} data-state={state} className="flex-1 bg-muted" />
+          const { group, hue } = shadeOf(present, state)
+          return (
+            <span key={key} data-state={state} className={cn('flex-1', SWATCHES[hue][group === 'limit' ? 0 : 1])} />
+          )
+        })}
+      </div>
+      <ul
+        aria-label="What held each hour back"
+        className="flex min-w-0 flex-wrap gap-x-3 text-xs whitespace-nowrap text-muted-foreground"
+      >
+        {causes.map((state) => {
+          const { group, hue } = shadeOf(present, state)
+          return (
+            <li key={state} className="flex shrink-0 items-center gap-1">
+              <span
+                aria-hidden
+                className={cn('size-2 shrink-0 rounded-sm', SWATCHES[hue][group === 'limit' ? 0 : 1])}
+              />
+              {BAND_LABELS[state].short}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
