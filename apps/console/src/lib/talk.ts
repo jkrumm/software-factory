@@ -87,12 +87,14 @@ export function refusalOf(error: unknown): string | null {
 
 const clock = (at: string | number): string => format.time(new Date(at), { hour: '2-digit', minute: '2-digit' })
 
-/** Where a message to the agent stands, in one line; null for what the agent or the factory said. */
+/**
+ * Where a message to the agent stands, in one line; null for what the agent or the factory said, and while the agent
+ * works on it: the line over the box says that.
+ */
 export function stateWords(message: Message): string | null {
-  if (message.state === null) return null
+  if (message.state === null || message.state === 'reading') return null
   if (message.state === 'answered') return 'Answered'
   if (message.state === 'stopped') return 'You stopped this'
-  if (message.state === 'reading' && message.takenAt) return `Reading since ${clock(message.takenAt)}`
   return 'Received'
 }
 

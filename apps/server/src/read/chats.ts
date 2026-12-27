@@ -109,8 +109,12 @@ function lasted(ms: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`
 }
 
+/** He pressed Stop, nothing else of his waits, and the helpers it started still run: that time is not the chat's work. */
+const stoppedWithHelpers = (facts: ChatFacts): boolean =>
+  facts.stopped === true && facts.openSince === null && facts.session?.background === true
+
 const atWork = (facts: ChatFacts): boolean =>
-  facts.session !== null && (facts.openSince !== null || facts.session.background)
+  facts.session !== null && (facts.openSince !== null || facts.session.background) && !stoppedWithHelpers(facts)
 
 const BUSY_PLAN: readonly string[] = ['building', 'waiting']
 
@@ -142,6 +146,7 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
   if (ended) return short(ended)
   if (facts.unread) return short(openingOf(facts.unread.text))
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
+  if (stoppedWithHelpers(facts)) return 'Stopped. Its helpers finish.'
   if (facts.stopped) return 'You stopped this'
   const plan = planOf(facts.plans)?.now?.sentence
   if (plan) return short(plan)

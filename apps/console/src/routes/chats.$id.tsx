@@ -107,6 +107,7 @@ const CHATS = { label: 'Chats', href: navTarget(linkOptions({ to: '/chats' })) }
 const NEAR_TOP = 5
 /** Fewer lines than this may not fill the talk. */
 const FILL_ITEMS = 12
+const NO_PLAN = 'Say what you want built, and the plan appears here.'
 
 function Chat({ thread }: { thread: number }) {
   const client = useQueryClient()
@@ -520,14 +521,19 @@ function Chat({ thread }: { thread: number }) {
           wantsBox.current = true
         }}
         idle={
-          <AgentLine
-            agent={data.agent}
-            open={open}
-            heardAt={story.data?.heardAt ?? null}
-            unreachable={unreachable}
-            idle="Say what you want built, and the plan appears here."
-            beside
-          />
+          // beside the talk the line over its box says where the agent stands: it is repeated only out of sight
+          wide && !folded ? (
+            <p className="text-sm text-muted-foreground">{NO_PLAN}</p>
+          ) : (
+            <AgentLine
+              agent={data.agent}
+              open={open}
+              heardAt={story.data?.heardAt ?? null}
+              unreachable={unreachable}
+              idle={NO_PLAN}
+              beside
+            />
+          )
         }
       />
     </SideScroll>
