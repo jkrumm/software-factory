@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test'
 import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { addMessage, makeChat, type SeededChat } from './seed-thread.ts'
+import { atWork, hearChat, helper, reads, says } from './talk-work.ts'
 
 /**
  * The chat pages against the real server: what is written here is read back from the table, and the agent is played by
@@ -356,4 +357,97 @@ test.describe('on the mini itself', () => {
     )
     expect(await rowsOf('From the mini.')).toHaveLength(0)
   })
+})
+
+test('the agent’s sentences stand under his message while it works, and fold away after the answer', async ({
+  page,
+}) => {
+  const thread = await chatOf('At work')
+  const start = Date.now() - 60_000
+  const asked = await withSql(async (sql) => {
+    for (let i = 0; i < 30; i++)
+      await addMessage(sql, thread, {
+        id: `work-${thread}-${i}`,
+        kind: 'news',
+        author: 'thread',
+        text: `Earlier line ${i}`,
+        at: new Date(start - (60 - i) * 60_000),
+      })
+    const n = await addMessage(sql, thread, {
+      id: `work-${thread}`,
+      kind: 'message',
+      author: 'owner',
+      text: 'Why is the queue slow?',
+      at: new Date(start),
+    })
+    await atWork(sql, thread, n, new Date(start))
+    return n
+  })
+  await page.goto(`/chats/${thread}`)
+  await expect(said(page, 'Why is the queue slow?')).toBeVisible()
+  await hearChat(thread, Date.now(), says('Looking at the queue.'), ...reads('src/queue.ts'), ...reads('src/slots.ts'))
+  const work = page.getByTestId('talk-work')
+  await expect(work.getByText('Looking at the queue.')).toBeVisible()
+  await hearChat(thread, Date.now(), says('Both files are read.'))
+  await expect(work.getByText('Read 2 files')).toBeVisible()
+  await expect(work.getByText('src/queue.ts')).toHaveCount(0)
+  await hearChat(thread, Date.now(), ...helper('h1', 'Count the slots'), ...helper('h2', 'Read the log'))
+  await work.getByRole('button', { name: '2 helpers at work' }).click()
+  await expect(work.getByText('Count the slots')).toBeVisible()
+
+  // scrolled up, he stays where he is while more arrives
+  const scroller = page.getByRole('region', { name: 'Conversation' })
+  const old = page.getByText('Earlier line 8', { exact: true })
+  await old.scrollIntoViewIfNeeded()
+  await scroller.evaluate((node) => node.scrollBy(0, -20))
+  // the rows out of view are sized as they are first laid out: read his place once it stands still
+  let before: number | undefined
+  await expect
+    .poll(async () => {
+      const last = before
+      before = (await old.boundingBox())?.y
+      return before === last
+    })
+    .toBe(true)
+  await hearChat(thread, Date.now(), says('The slots are full.'))
+  await expect(page.getByText('The slots are full.')).toBeAttached()
+  await expect.poll(async () => Math.abs(((await old.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThan(2)
+
+  await hearChat(thread, Date.now(), says('Two checks run at once.'))
+  await answer({ n: asked, thread, author: 'owner' }, 'Two checks run at once.')
+  const worked = page.getByTestId('talk-worked')
+  await expect(worked.getByRole('button', { name: /^Worked for / })).toBeAttached()
+  await expect(page.getByText('Two checks run at once.')).toHaveCount(1)
+  await expect(page.getByText('Looking at the queue.')).toHaveCount(0)
+  const trigger = worked.getByRole('button', { name: /^Worked for / })
+  await trigger.click()
+  await expect(worked.getByText('Looking at the queue.')).toBeVisible()
+  await expect(trigger).toBeInViewport()
+  await expect(page.getByText('Two checks run at once.')).toHaveCount(1)
+})
+
+test('a hidden tab of a chat at work asks nothing for five seconds', async ({ page }) => {
+  const thread = await chatOf('Hidden')
+  await withSql(async (sql) => {
+    const n = await addMessage(sql, thread, {
+      id: `hidden-${thread}`,
+      kind: 'message',
+      author: 'owner',
+      text: 'Still there?',
+      at: new Date(),
+    })
+    await atWork(sql, thread, n, new Date())
+  })
+  await page.goto(`/chats/${thread}`)
+  await expect(page.getByTestId('talk-line')).toContainText('Working')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.waitForTimeout(1_500)
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  await page.waitForTimeout(5_000)
+  expect(asked.filter((path) => /^\/v1\/(sessions|threads\/\d)/.test(path))).toEqual([])
 })

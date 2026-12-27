@@ -13,9 +13,9 @@ describe('why a message waits', () => {
 describe('the line over the box', () => {
   const open = { takenAt: null, heldWhy: null }
   test('says nothing where the message itself says why nothing picks it up', () => {
-    expect(agentWords({ agent: null, open, now: 0 })).toBe('Starting an agent')
-    expect(agentWords({ agent: null, open: { ...open, heldWhy: 'stuck: no login' }, now: 0 })).toBeNull()
-    expect(agentWords({ agent: null, open: null, now: 0 })).toBeNull()
+    expect(agentWords({ agent: null, open, heardAt: null, now: 0 })).toBe('Starting an agent')
+    expect(agentWords({ agent: null, open: { ...open, heldWhy: 'stuck: no login' }, heardAt: null, now: 0 })).toBeNull()
+    expect(agentWords({ agent: null, open: null, heardAt: null, now: 0 })).toBeNull()
   })
 })
 

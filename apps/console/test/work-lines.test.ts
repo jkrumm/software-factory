@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { agentOver, phases, presentStep, timeline } from '../src/lib/agent.ts'
-import { type StoryEntry, workLines } from '../src/lib/work-lines.ts'
+import { type StoryEntry, turnsWork, workLines } from '../src/lib/work-lines.ts'
 
 let n = 0
 const entry = (kind: StoryEntry['kind'], at: string, rest: Partial<StoryEntry> = {}): StoryEntry => ({
@@ -124,5 +124,106 @@ describe('the bar and the present step', () => {
       ['changing', 7],
       ['waiting', 5],
     ])
+  })
+})
+
+type Message = Parameters<typeof turnsWork>[0][number]
+
+const message = (n: number, rest: Partial<Message>): Message =>
+  ({
+    n,
+    id: `m${n}`,
+    thread: 1,
+    plan: null,
+    author: 'owner',
+    kind: 'message',
+    to: null,
+    text: `message ${n}`,
+    sourceSha: null,
+    heldWhy: null,
+    state: null,
+    storedAt: '2026-12-26T10:00:00.000Z',
+    typedAt: null,
+    takenAt: null,
+    answeredAt: null,
+    ...rest,
+  }) as Message
+const asked = (n: number, takenAt: string, state: 'reading' | 'answered' = 'answered') =>
+  message(n, { state, takenAt: `2026-12-26T${takenAt}:00.000Z` })
+const answered = (n: number, to: number, time: string, text: string) =>
+  message(n, { author: 'thread', kind: 'answer', to, text, storedAt: `2026-12-26T${time}:00.000Z` })
+const texts = (lines: ReturnType<typeof workLines> | undefined) =>
+  lines?.map((line) => (line.kind === 'sentence' ? line.text : line.words))
+
+describe('the work under his messages', () => {
+  test('sentences, stretches and helpers go to the message that was open then, also past a change of agent', () => {
+    const work = turnsWork(
+      [asked(1, '10:00'), answered(2, 1, '10:10', 'Done.'), asked(3, '11:00', 'reading')],
+      [
+        said('10:01', 'Reading the row.'),
+        stretch('10:02', '10:03', 'reading', 14, ['a.ts', 'b.ts']),
+        entry('helper', '10:04', { text: 'Draft the docs' }),
+        said('10:10', '[#1]\nDone.'),
+        // the first agent ended; what a chat's agent does by itself between two messages is under neither
+        said('10:40', 'Waking to look.'),
+        said('11:01', 'On it.'),
+        stretch('11:02', '11:03', 'changing', 2, ['a.ts']),
+      ],
+      [{ id: 'h', title: 'Look at the queue', since: '2026-12-26T11:02:00.000Z', parent: null }],
+      at('11:04'),
+    )
+    expect(texts(work.get(1)?.lines)).toEqual(['Reading the row.', 'Read 2 files, 1 helper'])
+    expect(work.get(1)).toMatchObject({ open: false, seconds: 600, helperCount: 1, helpers: [] })
+    expect(work.get(1)?.lines.every((line) => line.kind === 'sentence' || line.names.length === 0)).toBe(true)
+    expect(texts(work.get(3)?.lines)).toEqual(['On it.', '2 edits in 1 file'])
+    expect(work.get(3)).toMatchObject({ open: true, helpers: [{ id: 'h', title: 'Look at the queue' }] })
+  })
+
+  test('an open message shows its last three sentences and what lies between them', () => {
+    const work = turnsWork(
+      [asked(1, '10:00', 'reading')],
+      [
+        said('10:01', 'One.'),
+        stretch('10:02', '10:02', 'checking', 1, ['make']),
+        said('10:03', 'Two.'),
+        said('10:04', 'Three.'),
+        stretch('10:05', '10:05', 'checking', 1, ['make']),
+        said('10:06', 'Four.'),
+      ],
+      [],
+      at('10:07'),
+    )
+    expect(texts(work.get(1)?.lines)).toEqual(['Two.', 'Three.', '1 check', 'Four.'])
+  })
+
+  test('the answer is not doubled: a long one, a redacted one, and two answered at once', () => {
+    const long = `Long report. ${'word '.repeat(1200)}end`
+    expect(long.length).toBeGreaterThan(6_000)
+    const work = turnsWork(
+      [
+        asked(1, '10:00'),
+        answered(2, 1, '10:10', long),
+        asked(3, '10:11'),
+        asked(4, '10:12'),
+        answered(5, 3, '10:20', 'The key is sk-abcdefghijklmnop now.'),
+        answered(6, 4, '10:20', 'Second.'),
+      ],
+      [
+        said('10:01', 'Looking.'),
+        said('10:10', `${long.slice(0, 1999)}…`),
+        said('10:13', 'Also looking.'),
+        said('10:20', '[#3]\nThe key is [redacted] now.\n[#4]\nSecond.'),
+      ],
+      [],
+      at('10:30'),
+    )
+    expect(texts(work.get(1)?.lines)).toEqual(['Looking.'])
+    expect(texts(work.get(4)?.lines)).toEqual(['Also looking.'])
+  })
+
+  test('an old chat whose story is gone, and an answer that was all there was, show no fold', () => {
+    const messages = [asked(1, '10:00'), answered(2, 1, '10:01', 'Yes.')]
+    expect(turnsWork(messages, [], [], at('11:00')).size).toBe(0)
+    expect(turnsWork(messages, [said('10:01', 'Yes.')], [], at('11:00')).size).toBe(0)
   })
 })

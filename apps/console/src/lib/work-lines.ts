@@ -1,4 +1,4 @@
-import type { SessionStory, WorkKind } from '@software-factory/contract'
+import type { SessionStory, ThreadView, WorkKind } from '@software-factory/contract'
 import { durationWords } from '../components/kit/step-rail.tsx'
 
 /**
@@ -44,7 +44,7 @@ function workWords(work: WorkKind, calls: number, names: number, cut: boolean): 
       if (names === 0) return count(calls, 'change')
       return `${count(calls, 'edit')} in ${cut ? `over ${names} files` : count(names, 'file')}`
     case 'reading':
-      return count(calls, 'look')
+      return names === 0 ? count(calls, 'look') : `Read ${cut ? `over ${names} files` : count(names, 'file')}`
     case 'checking':
       return count(calls, 'check')
     case 'reviewing':
@@ -101,6 +101,9 @@ export function workLines(entries: readonly StoryEntry[]): WorkLine[] {
   let open: StoryEntry[] = []
   const close = () => {
     const line = between(open)
+    // a helper is told when it ends and began earlier: its line stands behind the sentence, so it takes that time
+    const before = lines.at(-1)
+    if (line && before && line.at < before.at) line.at = before.at
     if (line) lines.push(line)
     open = []
   }
@@ -114,4 +117,124 @@ export function workLines(entries: readonly StoryEntry[]): WorkLine[] {
   }
   close()
   return lines
+}
+
+// --- the talk of a chat -----------------------------------------------------------------------------------------
+
+type Message = ThreadView['messages'][number]
+type Helper = SessionStory['helpers'][number]
+
+/** How many of the agent's newest sentences stand under an open message. */
+const OPEN_SENTENCES = 3
+/** The hooks stamp whole seconds and the answer is stored at the stop: its last events may seem a little later. */
+const LATE_MS = 5_000
+
+/** What the agent did about one message of the owner. */
+export interface TurnWork {
+  /** the answer is not here yet */
+  open: boolean
+  /** oldest first, with no name of a file or command in them */
+  lines: WorkLine[]
+  /** at work now, of an open message only */
+  helpers: Pick<Helper, 'id' | 'title'>[]
+  /** of an answered one: from the agent's taking it to the answer, and the helpers that ended on the way */
+  seconds: number
+  helperCount: number
+}
+
+/** A line `[#12]` or `[#12 goes on]` of a closing text says which message what follows answers. */
+const BLOCK_LINE = /^[ \t]*\[#\d+(?: goes on)?\][ \t]*$/m
+
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** Whether `kept`, a sentence as the story stored it (scrubbed, and cut with "…"), is `whole`. */
+function isKeptOf(kept: string, whole: string): boolean {
+  const cut = kept.endsWith('…')
+  const [head = '', ...rest] = (cut ? kept.slice(0, -1) : kept).split('[redacted]')
+  if (!whole.startsWith(head)) return false
+  let at = head.length
+  for (const piece of rest) {
+    const found = whole.indexOf(piece, at)
+    if (found < 0) return false
+    at = found + piece.length
+  }
+  return cut || at === whole.length || kept.endsWith('[redacted]')
+}
+
+/** Whether a sentence is nothing but what already stands as the agent's answer or word under a message. */
+function isSaid(sentence: string, said: readonly string[]): boolean {
+  const words = sentence
+    .split(BLOCK_LINE)
+    .map(flat)
+    .filter((part) => part !== '')
+  if (words.length === 0) return false
+  if (said.some((whole) => isKeptOf(words.join(' '), whole))) return true
+  // one closing text with a block for each of several messages
+  return words.length > 1 && words.every((part) => said.some((whole) => isKeptOf(part, whole)))
+}
+
+const lastThree = (lines: WorkLine[]): WorkLine[] => {
+  const sentences = lines.flatMap((line, i) => (line.kind === 'sentence' ? [i] : []))
+  return lines.slice(sentences.at(-OPEN_SENTENCES) ?? 0)
+}
+
+/** Block lines are for the server, not for him. */
+const spoken = (text: string): string =>
+  text
+    .split('\n')
+    .filter((line) => !BLOCK_LINE.test(line))
+    .join('\n')
+    .trim()
+
+const unnamed = (line: WorkLine): WorkLine =>
+  line.kind === 'between' ? { ...line, names: [], namesCut: false } : { ...line, text: spoken(line.text) }
+
+/**
+ * The story of a chat's agents, shared out over his messages by time: an entry is the work of the message the agent took
+ * last before it and had not answered yet. A message with nothing but its answer, or whose story is gone, has no work.
+ */
+export function turnsWork(
+  messages: readonly Message[],
+  entries: readonly StoryEntry[],
+  helpers: readonly Helper[],
+  now: number,
+): Map<number, TurnWork> {
+  const said = messages.filter((m) => m.state === null)
+  const texts = said.map((m) => flat(m.text))
+  const turns = messages
+    .flatMap((message) => {
+      const taken = message.takenAt ?? message.typedAt
+      if (message.state === null || taken === null) return []
+      const answer = said.find((m) => m.kind === 'answer' && m.to === message.n)
+      const ended = answer?.storedAt ?? message.answeredAt
+      const open = message.state !== 'answered'
+      return [{ n: message.n, open, from: Date.parse(taken), to: open || !ended ? null : Date.parse(ended) }]
+    })
+    .toSorted((a, b) => a.from - b.from || a.n - b.n)
+  const turnAt = (at: number) =>
+    turns.findLast((turn) => turn.from <= at && (turn.to === null || at <= turn.to + LATE_MS))
+
+  const byTurn = new Map<number, StoryEntry[]>()
+  for (const entry of entries) {
+    const turn = turnAt(Date.parse(entry.from))
+    if (!turn || (entry.kind === 'sentence' && isSaid(entry.text ?? '', texts))) continue
+    byTurn.set(turn.n, [...(byTurn.get(turn.n) ?? []), entry])
+  }
+  const newest = turns.findLast((turn) => turn.open)
+
+  const work = new Map<number, TurnWork>()
+  for (const turn of turns) {
+    const own = byTurn.get(turn.n) ?? []
+    const at = turn === newest ? helpers.filter((helper) => Date.parse(helper.since) >= turn.from) : []
+    if (own.length === 0 && at.length === 0) continue
+    const lines = workLines(own).map(unnamed)
+    work.set(turn.n, {
+      open: turn.open,
+      lines: turn.open ? lastThree(lines) : lines,
+      helpers: at.map(({ id, title }) => ({ id, title })),
+      seconds: Math.round(((turn.to ?? now) - turn.from) / 1000),
+      helperCount: own.filter((entry) => entry.kind === 'helper').length,
+    })
+  }
+  return work
 }

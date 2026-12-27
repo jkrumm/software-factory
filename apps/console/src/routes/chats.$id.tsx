@@ -1,6 +1,7 @@
 import { createFileRoute, linkOptions, useRouterState } from '@tanstack/react-router'
 import { QuestionIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNow } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
 import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
@@ -14,7 +15,9 @@ import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage } from '@/lib/api'
 import { askedOf, CHATS_OFF, draftStore, openMessage, placeStore, plainLine, refusalOf, talkItems } from '@/lib/talk'
+import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
+import { useStory } from '@/queries/story'
 import { threadKey, useOlder, useThread, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -71,6 +74,11 @@ function Chat({ thread }: { thread: number }) {
   const [kept] = useState(() => draft.get())
   const [at] = useState(() => place.get())
   const [notRetried, setNotRetried] = useState<string | null>(null)
+  // read each second only while its agent is at work; a hidden tab is skipped by the ticker
+  const atWork = data?.agent != null && data.agent.state !== 'resting'
+  const story = useStory(`thread-${thread}`, atWork)
+  const now = useNow(1_000)
+  const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const items = useMemo(() => talkItems(data?.messages ?? [], data?.own ?? [], pending), [data, pending])
   // a refused answer answered nothing
   const asked = useMemo(
@@ -146,6 +154,7 @@ function Chat({ thread }: { thread: number }) {
         <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
         <Talk
           items={items}
+          work={work}
           refused={refused}
           onDrop={drop}
           linked={linked}
@@ -175,7 +184,10 @@ function Chat({ thread }: { thread: number }) {
         />
         {data.endedAt ? <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p> : null}
         {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
-        <AgentLine agent={data.agent} open={open} unreachable={unreachable} />
+        {story.isError && atWork ? (
+          <p className="text-sm text-muted-foreground">What it is doing could not be read.</p>
+        ) : null}
+        <AgentLine agent={data.agent} open={open} heardAt={story.data?.heardAt ?? null} unreachable={unreachable} />
         {question !== null && inSight !== question ? (
           <Pressable size="row" className="w-full rounded-ctrl" onClick={() => goTo(question)} data-testid="talk-asked">
             <span className="flex min-w-0 items-center gap-2">
