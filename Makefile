@@ -14,7 +14,7 @@ help:
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
-	@echo "make e2e-clock  the browser files that read the clock, run at 00:10, 05:10 and 23:55 UTC (E2E_PAGE_CLOCK; nightly on master, not per pull request)"
+	@echo "make e2e-clock  the browser files that read the clock, run in the time zones where it is now 00, 06 and 23 o'clock (nightly on master, not per pull request)"
 	@echo "make shot  the design round's basalt-ui shot over one seeded world at 390, 1024, 1280 and 1800 wide plus the manifest's named states (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\" walks those alone, a bare run / and every named state); basalt-ui shot detect --out .shots/seeded in apps/console lists what moves between each pair"
 	@echo "make words  the words a person reads in the main area of each place at 1800x1200 over one seeded world (tests/e2e/words.ts; WORDS_ROUTES=\"/ /work\", default the five places)"
 	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
@@ -242,14 +242,17 @@ e2e-files:
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
 	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
 
-# The browser files that read the clock, at three times of the UTC day: E2E_PAGE_CLOCK fixes every page's clock to that instant
-# (tests/e2e/fixtures.ts), so a test that holds only for some hours of the day fails here. Not per pull request (three runs of CI minutes): once a night on
-# master (.github/workflows/e2e-clock.yml).
+# The browser files that read the clock, at three hours of the day: a time zone in which it is now 00, 06 and 23 o'clock, so a
+# test that holds only for some hours of the day fails here. The instants stay real, so the server, its seeded rows and the
+# pages agree (a page clock fixed ahead of or behind them reads fresh figures as old). Not per pull request (three runs of
+# CI minutes): once a night on master (.github/workflows/e2e-clock.yml). An Etc/GMT zone's sign is inverted: Etc/GMT-2 is UTC+2.
 E2E_CLOCK_FILES ?= overview.e2e.ts subscriptions.e2e.ts agent.e2e.ts chain.e2e.ts old.e2e.ts
+E2E_CLOCK_HOURS ?= 0 6 23
 e2e-clock:
-	@day=$$(date -u +%Y-%m-%d); for t in 00:10 05:10 23:55; do \
-	  echo "==> e2e at $$t UTC"; \
-	  E2E_PAGE_CLOCK="$$day"T"$$t":00Z $(MAKE) --no-print-directory e2e E2E_FILES='$(E2E_CLOCK_FILES)' || exit 1; \
+	@for h in $(E2E_CLOCK_HOURS); do \
+	  zone=$$(H=$$h bun -e 'const o = ((Number(process.env.H) - new Date().getUTCHours() + 36) % 24) - 12; console.log(o === 0 ? "UTC" : "Etc/GMT" + (o > 0 ? "-" : "+") + Math.abs(o))') || exit 1; \
+	  echo "==> e2e at $$h o'clock (TZ=$$zone)"; \
+	  TZ="$$zone" $(MAKE) --no-print-directory e2e E2E_FILES='$(E2E_CLOCK_FILES)' || exit 1; \
 	done
 
 # The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
