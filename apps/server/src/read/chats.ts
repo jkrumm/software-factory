@@ -185,7 +185,7 @@ export function chatsOf(input: {
   now: Date
   chats: readonly ChatFacts[]
   ended?: number | undefined
-}): Omit<ThreadsView, 'on'> {
+}): Omit<ThreadsView, 'on' | 'used'> {
   const { now, ended } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats

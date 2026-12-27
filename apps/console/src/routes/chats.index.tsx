@@ -1,18 +1,20 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { persisted, useControl } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
-import { ControlHome } from 'basalt-ui/controls'
 import { DividedItem, DividedList, PageBar, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
-import { Combobox } from 'basalt-ui/ui/combobox'
 import { useState } from 'react'
 import * as z from 'zod'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
+import { ForPicker } from '@/components/talk/for-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
+import { productOfRepo, usedLast } from '@/lib/for-picker'
 import { format } from '@/lib/format'
+import { useCameFromRepo } from '@/queries/came-from'
+import { nowQuery } from '@/queries/now'
 import { CHATS_OFF, draftStore } from '@/lib/talk'
 import { threadKey, useThreads } from '@/queries/threads'
 
@@ -22,8 +24,14 @@ export const Route = createFileRoute('/chats/')({
   component: Chats,
 })
 
-/** What the last new chat was for: the guess when the address names none. */
+/** What the last new chat was for: the guess when nothing else says. */
 const lastFor = persisted('talk:for', { version: 1, initial: [] as string[], schema: z.array(z.string()) })
+/** What he chose for the chat he is writing: it stays with its draft. */
+const chosenFor = persisted('talk:for:draft', {
+  version: 1,
+  initial: null as string[] | null,
+  schema: z.array(z.string()).nullable(),
+})
 
 function ChatsOff() {
   return (
@@ -40,12 +48,18 @@ function Chats() {
   const client = useQueryClient()
   const threads = useThreads()
   const [last] = useControl(lastFor)
-  const [picked, setPicked] = useState<string[] | null>(null)
   const on = threads.data?.on ?? []
-  const chosen = (picked ?? (from ? [from] : last)).filter((slug) => on.some((one) => one.product === slug))
   const nameOf = (slug: string) => on.find((one) => one.product === slug)?.name ?? slug
   const draft = draftStore('new')
   const [kept] = useState(() => draft.get())
+  // a choice with nothing written is not kept: the page he comes from next says it better
+  const [picked, setPicked] = useState(() => (draft.get() === '' ? null : chosenFor.get()))
+  const came = productOfRepo(useCameFromRepo(), on)
+  const guess = from ?? came
+  const chosen = (picked ?? (guess ? [guess] : last)).filter((slug) => on.some((one) => one.product === slug))
+  const now = useQuery(nowQuery('24h'))
+  /** What is shown stays with the draft, a guess too; with nothing written there is nothing to stay with. */
+  const keepFor = (text: string, slugs: string[]) => chosenFor.set(text === '' || on.length === 0 ? null : slugs)
   const { pending, refused, unreachable, put, drop } = useOutbox('new', async (one) => {
     const chat = await startThread({
       id: one.id,
@@ -70,25 +84,30 @@ function Chats() {
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">For</span>
-              <ControlHome home="picker">
-                <Combobox
-                  multiple
-                  aria-label="For"
-                  placeholder={chosen.length === 0 ? 'Several products' : ''}
-                  options={on.map((one) => ({ value: one.product, label: one.name }))}
-                  value={chosen}
-                  onValueChange={setPicked}
-                />
-              </ControlHome>
+              <ForPicker
+                on={on}
+                used={usedLast(threads.data?.used ?? [], on)}
+                now={now.data?.products}
+                value={chosen}
+                onValueChange={(next) => {
+                  setPicked(next)
+                  keepFor(draft.get(), next)
+                }}
+              />
             </div>
             <Composer
               aria-label="New chat"
               placeholder="One sentence is enough"
               defaultValue={kept}
               tall
-              onDraftChange={(text) => draft.set(text)}
+              onDraftChange={(text) => {
+                draft.set(text)
+                keepFor(text, chosen)
+              }}
               onSend={(message) => {
                 lastFor.set(chosen)
+                chosenFor.set(null)
+                setPicked(null)
                 put({
                   text: message.text,
                   product: chosen.length === 1 ? (chosen[0] ?? null) : null,

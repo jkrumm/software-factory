@@ -8,6 +8,7 @@ import {
   type ThreadOption,
   THREAD_NOTE_AUTHORS,
   type ThreadNoteAuthor,
+  type ThreadsView,
 } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
@@ -76,6 +77,7 @@ import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { productsOf } from '../read/products.ts'
+import type { ProjectGroups } from '../read/project-groups.ts'
 import {
   changesOf,
   marksOf,
@@ -106,6 +108,8 @@ export interface ThreadsDeps {
   listed: readonly string[]
   /** the products file as parsed JSON (`config/products.json` with the host's overlay) */
   productsFile: () => Promise<unknown>
+  /** the owner's sidebar groups (`read/project-groups.ts`); absent, every product is in Other */
+  projectGroups?: (() => Promise<ProjectGroups>) | undefined
   /** the real path of a repo a request names (`adapters/git/repos.ts`); absent: it is taken as said */
   locate?: ((repo: string) => Promise<Result<string, PortError>>) | undefined
   /** one error line for a listed product that is off */
@@ -123,6 +127,11 @@ export interface ThreadsDeps {
     built(thread: number, ms: number, failed: string | null): void
   }
 }
+
+/** How many products of his newest chats the "For" list names first. */
+const USED_MAX = 4
+
+const NO_GROUPS: ProjectGroups = { order: [], of: () => 'Other' }
 
 /** The chats the runner looks at, and the repos of a product's slug. */
 export interface ThreadDesk {
@@ -502,16 +511,21 @@ async function statePage(
 }
 
 /** The chats: what is stored and read, and which of them are on. */
-export function threads({ uow, clock, listed, productsFile, locate, log, kick, state, planLooks }: ThreadsDeps) {
+export function threads(deps: ThreadsDeps) {
+  const { uow, clock, listed, productsFile, projectGroups, locate, log, kick, state, planLooks } = deps
   /** the listed products already told off, so a reason is logged once and not once a poll */
   const told = new Set<string>()
 
   /** the products by slug: their repos, and why no chat may touch one now (null when one may) */
-  const productsNow = async (planning: DocumentStores['planning'], file: unknown) => {
+  const productsNow = async (
+    planning: DocumentStores['planning'],
+    file: unknown,
+    groups: ProjectGroups = NO_GROUPS,
+  ) => {
     const stored = await planning.projects()
     const open = openProjectsOf(stored)
     const projects = stored.map((p) => ({ name: p.name, repo: p.repo, work: isWorkRepo(p.name, open) }))
-    const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
+    const products = productsOf(file, groups, projects)
     const reposBySlug = new Map<string, Set<string>>()
     const names = new Map<string, string>()
     for (const { name } of projects) {
@@ -537,6 +551,13 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
       nameOf,
       offWhy,
       rightsRepo,
+      /** the product's group and its repos by name, as a chat's "For" lists it */
+      listing: (slug: string) => ({
+        product: slug,
+        name: nameOf(slug),
+        group: products.groupOf(nameOf(slug)),
+        repos: [...(reposBySlug.get(slug) ?? [])],
+      }),
     }
   }
 
@@ -981,12 +1002,22 @@ export function threads({ uow, clock, listed, productsFile, locate, log, kick, s
     },
 
     /** the products a chat may be started for now, in the order `FACTORY_THREADS` names them */
-    products: async (): Promise<Result<{ product: string; name: string }[], PortError>> => {
-      if (listed.length === 0) return ok([])
-      const file = await productsFile()
-      return uow.run(async ({ planning }) => {
-        const { offWhy, nameOf } = await productsNow(planning, file)
-        return ok(listed.filter((slug) => offWhy(slug) === null).map((slug) => ({ product: slug, name: nameOf(slug) })))
+    products: async (): Promise<Result<Pick<ThreadsView, 'on' | 'used'>, PortError>> => {
+      if (listed.length === 0) return ok({ on: [], used: [] })
+      const [file, groups] = await Promise.all([productsFile(), projectGroups?.() ?? NO_GROUPS])
+      return uow.run(async ({ planning, threads: store }) => {
+        const { offWhy, listing } = await productsNow(planning, file, groups)
+        const rank = (group: string) => groups.order.indexOf(group)
+        const on = listed
+          .filter((slug) => offWhy(slug) === null)
+          .map(listing)
+          .toSorted((a, b) => rank(a.group) - rank(b.group) || a.name.localeCompare(b.name))
+        const newest = (await store.threads({ probes: false }))
+          .toSorted((a, b) => b.madeAt.getTime() - a.madeAt.getTime())
+          .flatMap((chat) =>
+            chat.product !== null && on.some((one) => one.product === chat.product) ? [chat.product] : [],
+          )
+        return ok({ on, used: [...new Set(newest)].slice(0, USED_MAX) })
       })
     },
 

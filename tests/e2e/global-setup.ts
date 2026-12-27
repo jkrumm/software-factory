@@ -83,7 +83,8 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
     FACTORY_MARKS_PORT: String(marksPort),
     FACTORY_THROUGHPUT_FILE: epochFile,
     FACTORY_PROJECT_GROUPS_FILE: groupsFile,
-    FACTORY_THREADS: THREAD_PRODUCT,
+    // `chat` is the estate's work repo: listed, and still no product a chat may be started for
+    FACTORY_THREADS: `${THREAD_PRODUCT},chat`,
   }
   const lab = await startLab({
     world,

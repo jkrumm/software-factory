@@ -172,6 +172,8 @@ describe('where a chat stands and its sentence', () => {
     expect((await list()).threads[0]).toMatchObject({ state: 'ended', endWhy: 'nothing open', shown: true })
     await read(thread, answer)
     expect((await list()).threads).toEqual([])
+    // its product is still one he used last
+    expect((await list()).used).toEqual(['poker'])
     expect((await list('?ended=30')).threads[0]).toMatchObject({ state: 'ended', shown: false })
   })
 
@@ -306,6 +308,8 @@ describe('the list', () => {
     const body = await list()
     expect(body.threads.map((item) => item.thread)).toEqual([open])
     expect(JSON.stringify(body)).not.toContain('mixed')
+    // the home of the chat over several is none of them, and the work repo's is never named
+    expect(body.used).toEqual([])
     for (const thread of [home, touching]) expect((await read(thread, 1)).status).toBe(404)
   })
 

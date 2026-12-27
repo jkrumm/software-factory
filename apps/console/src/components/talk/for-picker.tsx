@@ -1,0 +1,273 @@
+import { CaretDownIcon, CheckIcon, MagnifyingGlassIcon, PackageIcon, StackIcon } from '@phosphor-icons/react'
+import type { NowModel } from '@software-factory/contract'
+import { ControlHome } from 'basalt-ui/controls'
+import { cn } from 'basalt-ui/core/cn'
+import { useSizeClass } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
+import { Input } from 'basalt-ui/ui/input'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
+import { Sheet, SheetContent, SheetTrigger } from 'basalt-ui/ui/sheet'
+import { Status } from 'basalt-ui/ui/status'
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ProductIcon } from '@/components/talk/product-icon'
+import { forGroups, forWords, stateOf, type ForProduct } from '@/lib/for-picker'
+
+// The one part that asks for a product: a button with its icon and name, and a searchable list in groups. Under 840 px
+// the list is a sheet from below. basalt-ui's Combobox has no button with its search in the list, so the list is our own.
+
+export interface ForPickerProps {
+  /** the products that may be chosen, in the order of their groups */
+  on: readonly ForProduct[]
+  /** at most four, the newest first */
+  used: readonly ForProduct[]
+  /** the state of each product; undefined while not read */
+  now: NowModel['products'] | undefined
+  /** the slugs chosen; none or several: a chat over several products */
+  value: readonly string[]
+  onValueChange: (value: string[]) => void
+}
+
+function Row({
+  id,
+  active,
+  selected,
+  sheet,
+  onPick,
+  onPoint,
+  children,
+}: {
+  id: string
+  active: boolean
+  selected: boolean
+  sheet: boolean
+  onPick: () => void
+  onPoint: () => void
+  children: ReactNode
+}) {
+  return (
+    // the keys are the search field's, which keeps the focus and names the row it stands on
+    <div
+      id={id}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a row with an icon and a word of state, under a search field that keeps the focus
+      role="option"
+      aria-selected={selected}
+      tabIndex={-1}
+      className={cn(
+        'flex w-full cursor-default items-center gap-3 rounded-chip px-3 text-sm select-none',
+        sheet ? 'min-h-12 text-base' : 'min-h-ctl pointer-coarse:min-h-12',
+        active && 'bg-accent',
+      )}
+      onClick={onPick}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onPick()
+      }}
+      onPointerMove={onPoint}
+      // a mouse press must not take the focus off the search field
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse') event.preventDefault()
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
+function GroupLabel({ children }: { children: ReactNode }) {
+  return (
+    <p aria-hidden="true" className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
+      {children}
+    </p>
+  )
+}
+
+function ForList({
+  on,
+  used,
+  now,
+  value,
+  onValueChange,
+  sheet,
+  onDone,
+}: ForPickerProps & { sheet: boolean; onDone: () => void }) {
+  const list = useId()
+  const [query, setQuery] = useState('')
+  // unset until he says so: the choice may still be on its way when the list opens
+  const [asked, setSeveral] = useState<boolean | null>(null)
+  const several = asked ?? value.length > 1
+  const groups = forGroups(on, used, query)
+  const rows = groups.flatMap((group) => group.products.map((product) => ({ group: group.label, product })))
+  // where each group's first row stands among all of them
+  const starts = groups.map((_, g) => groups.slice(0, g).reduce((sum, group) => sum + group.products.length, 0))
+  // the last row turns one choice into several and back
+  const toggleAt = rows.length
+  const [active, setActive] = useState(() => {
+    const chosen = rows.findIndex((row) => row.product.product === value[0])
+    return Math.max(0, chosen)
+  })
+  const at = Math.min(active, toggleAt)
+  const rowId = (index: number) => `${list}-${index}`
+
+  const pick = (index: number) => {
+    const row = rows[index]
+    if (!row) {
+      setSeveral(!several)
+      if (several) onValueChange(value.slice(0, 1))
+      return
+    }
+    const slug = row.product.product
+    if (several) {
+      // stays several while he unchecks down to one
+      setSeveral(true)
+      onValueChange(value.includes(slug) ? value.filter((one) => one !== slug) : [...value, slug])
+      return
+    }
+    onValueChange([slug])
+    onDone()
+  }
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: toggleAt }[event.key]
+    if (to !== undefined) {
+      event.preventDefault()
+      const next = Math.max(0, Math.min(toggleAt, to))
+      setActive(next)
+      document.getElementById(rowId(next))?.scrollIntoView({ block: 'nearest' })
+    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      // a query that names no product picks nothing
+      if (rows.length > 0 || query.trim() === '') pick(at)
+    }
+  }
+
+  const groupsList = (
+    <>
+      {groups.map((group, g) => (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a group of options in a listbox is no fieldset
+        <div key={group.label} role="group" aria-label={group.label}>
+          <GroupLabel>{group.label}</GroupLabel>
+          {group.products.map((product, p) => {
+            const own = (starts[g] ?? 0) + p
+            const state = stateOf(product.name, now)
+            const chosen = value.includes(product.product)
+            return (
+              <Row
+                key={product.product}
+                id={rowId(own)}
+                active={own === at}
+                selected={chosen}
+                sheet={sheet}
+                onPick={() => pick(own)}
+                onPoint={() => setActive(own)}
+              >
+                <ProductIcon slug={product.product} className="size-icon shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{product.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {state?.atWork ? <Status tone="good">{state.words}</Status> : state?.words}
+                </span>
+                <CheckIcon aria-hidden="true" className={cn('size-icon shrink-0', chosen ? undefined : 'invisible')} />
+              </Row>
+            )
+          })}
+        </div>
+      ))}
+      {rows.length === 0 ? <p className="px-3 py-2 text-sm text-muted-foreground">No product by that name</p> : null}
+    </>
+  )
+  const severalRow = (
+    <div>
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a group of options in a listbox is no fieldset */}
+      <div role="group" aria-label="Several products">
+        <GroupLabel>Several products</GroupLabel>
+        <Row
+          id={rowId(toggleAt)}
+          active={at === toggleAt}
+          selected={false}
+          sheet={sheet}
+          onPick={() => pick(toggleAt)}
+          onPoint={() => setActive(toggleAt)}
+        >
+          <StackIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{several ? 'One product only' : 'Choose several'}</span>
+        </Row>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="flex min-h-0 flex-col gap-1" data-testid="for-list">
+      <div className={cn('pb-1', sheet && 'sticky top-0 z-1 bg-popover')}>
+        <ControlHome home="picker">
+          <Input
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={list}
+            aria-activedescendant={rowId(at)}
+            aria-label="Find a product"
+            placeholder="Find a product"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onValueChange={(text) => {
+              setQuery(text)
+              setActive(0)
+            }}
+            onKeyDown={onKeyDown}
+            start={MagnifyingGlassIcon}
+          />
+        </ControlHome>
+      </div>
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a grouped list with icons under a search field: a select holds neither */}
+      <div id={list} role="listbox" aria-label="Products" aria-multiselectable={several}>
+        {sheet ? (
+          groupsList
+        ) : (
+          <ScrollArea fit="wrap" className="max-h-128">
+            {groupsList}
+          </ScrollArea>
+        )}
+        {severalRow}
+      </div>
+    </div>
+  )
+}
+
+export function ForPicker(props: ForPickerProps) {
+  const [open, setOpen] = useState(false)
+  // each opening starts with an empty search, also one that comes before the last list has faded out
+  const [turn, setTurn] = useState(0)
+  const change = (next: boolean) => {
+    if (next) setTurn((n) => n + 1)
+    setOpen(next)
+  }
+  const sheet = useSizeClass() === 'compact'
+  const { on, value } = props
+  const one = value.length === 1 ? on.find((product) => product.product === value[0]) : undefined
+  const words = forWords(value, on)
+  const button = <Button variant="secondary" aria-label={`For: ${words}`} disabled={on.length === 0} />
+  const face = (
+    <>
+      {one ? <ProductIcon slug={one.product} /> : value.length === 0 ? <StackIcon /> : <PackageIcon />}
+      <span className="min-w-0 truncate">{words}</span>
+      <CaretDownIcon />
+    </>
+  )
+  const list = <ForList key={turn} {...props} sheet={sheet} onDone={() => setOpen(false)} />
+  if (sheet)
+    return (
+      <Sheet open={open} onOpenChange={change} present="bottom" fill>
+        <SheetTrigger render={button}>{face}</SheetTrigger>
+        <SheetContent title="For whom?" className="mx-auto max-w-160">
+          {list}
+        </SheetContent>
+      </Sheet>
+    )
+  return (
+    <Popover open={open} onOpenChange={change} present="popup">
+      <PopoverTrigger render={button}>{face}</PopoverTrigger>
+      <PopoverContent aria-label="For whom?" align="start" className="w-90">
+        {list}
+      </PopoverContent>
+    </Popover>
+  )
+}

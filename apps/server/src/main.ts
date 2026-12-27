@@ -34,6 +34,7 @@ import { letterPlansOf } from './app/loops/letter.ts'
 import { slateOf } from './app/planning-slate.ts'
 import { readArtifactPlans } from './read/artifact-plans.ts'
 import { readPlanRoadmap } from './read/plan-roadmap.ts'
+import { readProjectGroups } from './read/project-groups.ts'
 import { loadProjects } from './read/project-page.ts'
 import { productsOf } from './read/products.ts'
 import { readProductsFile } from './read/roadmap.ts'
@@ -568,6 +569,7 @@ async function serve(booted: Booted): Promise<void> {
     planLooks,
     listed: settings.threads,
     productsFile: () => readProductsFile(DEFAULT_PRODUCTS_FILE),
+    projectGroups: () => readProjectGroups(settings.projectGroupsFile),
     locate: (repo) => repos.locate(repo),
     log: (message) => reportLine('error', message, 'threads.off'),
     // the loops are composed further down; no message is stored before the listeners start

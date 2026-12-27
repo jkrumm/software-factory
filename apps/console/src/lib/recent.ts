@@ -2,7 +2,7 @@ import { useRouterState } from '@tanstack/react-router'
 import { persisted } from 'basalt-ui'
 import { useEffect } from 'react'
 import { adoptStored } from './adopt-stored.ts'
-import { pageViewOf, viewOf } from './palette.ts'
+import { pageViewOf, viewOf, type PaletteView } from './palette.ts'
 
 export type RecentType = 'issue' | 'artifact' | 'collection' | 'project'
 export interface RecentEntry {
@@ -47,6 +47,10 @@ function recordVisit(entry: RecentEntry): void {
   recent.set([entry, ...rest].slice(0, LIMIT))
 }
 
+/** The Issue or project the page before the chats showed; null when the last page showed neither. */
+let cameFrom: PaletteView | null = null
+export const readCameFrom = (): PaletteView | null => cameFrom
+
 /** Records the Issue, artifact, collection or project a page or its peek shows, as the address changes. Call it once, in the shell. */
 export function useRecordVisits(): void {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -60,6 +64,9 @@ export function useRecordVisits(): void {
     const at = Date.now()
     const page = pageViewOf(pathname)
     const peeked = peekKey ? viewOf('/', { peek: peekKey }) : null
+    // the chats keep what the page before them showed
+    if (!pathname.startsWith('/chats'))
+      cameFrom = [peeked, page].find((view) => view?.type === 'issue' || view?.type === 'project') ?? null
     // the page first, so the peeked thing, which is on top, ends up newest
     for (const view of [page, peeked]) {
       if (!view) continue
