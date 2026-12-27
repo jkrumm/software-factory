@@ -6,6 +6,8 @@
 import {
   CHATS_SHOWN_MAX,
   CHAT_SENTENCE_MAX,
+  NOTHING_NEW,
+  RHYTHM_IDS,
   type ChatState,
   type ThreadListItemView,
   type ThreadPlanCard,
@@ -15,7 +17,6 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { END_IDS } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
-import { NOTHING_NEW } from '../kernel/nothing-new.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
 import { readPlanGraphShared } from './plan-graph.ts'
@@ -348,7 +349,7 @@ export async function readChatFacts(
   const ids = chats.map((chat) => chat.thread)
   // an answer to a rhythm's look that says there is nothing new is folded: no dot, no line in the list
   const shown = sql`NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
-    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, 'rhythm:')))
+    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${RHYTHM_IDS}::text)))
     AND NOT starts_with(m.id, ${END_IDS}::text)
     AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
   const [factRows, planRows] = (await Promise.all([

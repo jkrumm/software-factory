@@ -1,8 +1,17 @@
-import type { ThreadView } from '@software-factory/contract'
+import type { ThreadNotesView, ThreadView } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useCallback, useState } from 'react'
-import { fetchMarks, fetchShipped, fetchThreadFind, fetchThreadNotes, fetchThreadPage, fetchThreads } from '@/lib/api'
+import {
+  fetchMarks,
+  fetchNoteVersions,
+  fetchShipped,
+  fetchThreadFind,
+  fetchThreadNotes,
+  fetchThreadPage,
+  fetchThreads,
+  fetchTold,
+} from '@/lib/api'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
@@ -92,18 +101,52 @@ export function useThreadFind(words: string) {
   })
 }
 
-/** The chat's page of notes, read while it is shown. */
-export function useThreadNotes(thread: number) {
-  return useQuery(
-    liveQuery(
-      queryOptions({
-        queryKey: ['thread-notes', thread],
-        queryFn: ({ signal }) => fetchThreadNotes(thread, signal),
-        retry: retryUnlessMissing,
-      }),
-      { class: 'pushed', fallback: THREAD_POLL_MS, safety: THREAD_POLL_MS },
-    ),
+const notesKey = (thread: number) => ['thread-notes', thread] as const
+
+/** A write of the notes is no change of the stream: the poll brings the agent's. */
+const notesQuery = (thread: number) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['thread-notes', thread],
+      queryFn: ({ signal }) => fetchThreadNotes(thread, signal),
+      retry: retryUnlessMissing,
+    }),
+    { class: 'pushed', fallback: THREAD_POLL_MS, safety: THREAD_POLL_MS },
   )
+
+export function useThreadNotes(thread: number) {
+  return useQuery(notesQuery(thread))
+}
+
+/** Read when its list is opened, and again with every newer version. */
+export function useNoteVersions(thread: number, version: number, open: boolean) {
+  return useQuery({
+    queryKey: ['thread-note-versions', thread, version],
+    queryFn: ({ signal }) => fetchNoteVersions(thread, signal),
+    enabled: open,
+    retry: retryUnlessMissing,
+  })
+}
+
+/** What a fresh agent was told: a text that does not change. */
+export function useTold(thread: number, change: number, open: boolean) {
+  return useQuery({
+    queryKey: ['thread-told', thread, change],
+    queryFn: ({ signal }) => fetchTold(thread, change, signal),
+    enabled: open,
+    // none yet is no answer to keep: the fresh agent may not have taken its page
+    staleTime: (query) => (query.state.data?.told ? Infinity : 0),
+    retry: retryUnlessMissing,
+  })
+}
+
+/** Reads the notes again after a write of his, or a refused one. */
+export function useNotesRead(thread: number) {
+  const client = useQueryClient()
+  return useCallback(async () => {
+    await client.invalidateQueries({ queryKey: notesKey(thread) })
+    return client.getQueryData<ThreadNotesView>(notesKey(thread))
+  }, [client, thread])
 }
 
 export function useThreads() {

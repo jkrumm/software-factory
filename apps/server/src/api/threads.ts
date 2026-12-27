@@ -36,6 +36,8 @@ import {
   ThreadUnsayBody,
   ThreadNotesBody,
   ThreadNotesView,
+  ThreadNoteVersionsView,
+  ThreadToldView,
   ThreadNumber,
   ThreadOpenBody,
   ThreadQuery,
@@ -96,6 +98,8 @@ export function refused(error: ThreadError | PortError): Response {
       return failure(409, `the id ${error.id} is another chat's message`, 'refused')
     case 'unknown_message':
       return failure(404, `no message ${error.n}`, 'not_found')
+    case 'unknown_renewal':
+      return failure(404, `no change of agent ${error.id} in this chat`, 'not_found')
     case 'work_repo':
       return failure(
         403,
@@ -192,6 +196,7 @@ const page = (
 const messageAuthor = (request: Request): 'owner' | 'host' => (callerOf(request) === 'console' ? 'owner' : 'host')
 
 const ByNumber = z.object({ thread: ThreadNumber })
+const ByRenewal = ByNumber.extend({ id: z.coerce.number().int().min(1) })
 
 /** The plans chats hold are read off the whole roadmap, which a poll must not pay every few seconds. */
 const PLANS_FRESH_MS = 30_000
@@ -604,6 +609,34 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         },
       },
     )
+    .get(
+      '/threads/:thread/notes/versions',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const done = await threads.noteVersions(params.thread)
+        if (!done.ok) return refused(done.error)
+        const versions = done.value.map(({ at, ...version }) => ({ ...version, at: at.toISOString() }))
+        return Response.json(ThreadNoteVersionsView.parse({ thread: params.thread, versions }))
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadNoteVersionsView, ...errorResponses(404, 409, 422, 503) },
+        detail: { hide: true, operationId: 'thread.note-versions' },
+      },
+    )
+    .get(
+      '/threads/:thread/renewals/:id',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const done = await threads.told(params.thread, params.id)
+        return done.ok ? Response.json(ThreadToldView.parse({ ...params, ...done.value })) : refused(done.error)
+      },
+      {
+        params: ByRenewal,
+        response: { 200: ThreadToldView, ...errorResponses(404, 409, 422, 503) },
+        detail: { hide: true, operationId: 'thread.told' },
+      },
+    )
     .put(
       '/threads/:thread/notes',
       async ({ params, body, request }) => {
@@ -653,6 +686,9 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       async ({ params, body, request }) => {
         const refusal = foreign(request, params.thread)
         if (refusal) return refusal
+        // his screen ends a clock and never sets one: a look starts an agent (`docs/operations.md` "The Console listener")
+        if (callerOf(request) === 'console' && !body.off)
+          return failure(403, 'the Console takes a rhythm away and sets none', 'forbidden')
         if (!threads) return unwired()
         const { do: what, every, until, from, to, off } = body
         const done = await threads.rhythm(params.thread, { every, until, from, to, what, off })

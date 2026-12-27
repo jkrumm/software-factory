@@ -4,9 +4,11 @@ import {
   THREAD_TAKE_MAX,
   THREAD_TEXT_MAX,
   THREAD_TITLE_CUT,
+  THREAD_NOTE_VERSIONS,
   type ThreadAuthor,
   type ThreadLandedBody,
   type ThreadOption,
+  RHYTHM_IDS,
   THREAD_NOTE_AUTHORS,
   type ThreadNoteAuthor,
   type ThreadsView,
@@ -91,7 +93,7 @@ import { type AgentNow, agentNow } from '../domains/threads/keep.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
 import { PROBE_IDS, probeText } from '../domains/threads/probes.ts'
 import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
-import { everyWords, nextLook, RHYTHM_IDS, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
+import { everyWords, nextLook, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type Key, key } from '../kernel/keys.ts'
@@ -237,6 +239,7 @@ export type ThreadError =
   /** the sender's id is another chat's message */
   | { kind: 'taken'; id: string }
   | { kind: 'unknown_message'; n: number }
+  | { kind: 'unknown_renewal'; id: number }
   /** a write of the agent's on a work repo */
   | { kind: 'work_repo'; repo: string }
   /** a write of the agent's on an artifact that is no Report */
@@ -304,7 +307,7 @@ export interface ThreadPage {
   /** the acts of the agent's own idea in the time of these messages */
   own: PageAct[]
   /** the changes of agent in that time: when the one before was ended, why, and on which account it ran */
-  renewals: { at: Date; why: string; account: string | null }[]
+  renewals: { id: number; at: Date; why: string; account: string | null }[]
   more: boolean
   /** the plans it holds now, the longest held first */
   plans: { plan: string; name: string; outcome: string | null; since: Date }[]
@@ -1847,6 +1850,17 @@ export function threads(deps: ThreadsDeps) {
         const session = agent ? await store.toldSession(number) : null
         if (session) await store.saw(session.id, current.version)
         return ok(current)
+      }),
+
+    /** the written versions of the notes, newest first; the page made from the first message is none of them */
+    noteVersions: (number: number) =>
+      inThread<ThreadNotes[]>(number, async (store) => ok(await store.noteVersions(number, THREAD_NOTE_VERSIONS))),
+
+    /** what the fresh agent of the change `id` was told */
+    told: (number: number, id: number) =>
+      inThread<{ told: string | null }>(number, async (store) => {
+        const found = await store.toldAfter(number, id)
+        return found ? ok(found) : err({ kind: 'unknown_renewal', id })
       }),
 
     /**

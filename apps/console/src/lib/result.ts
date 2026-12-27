@@ -1,4 +1,4 @@
-import { shownTabs, sideTabOf, type TalkTab } from './talk'
+import { TALK_TABS, sideTabOf, type TalkTab } from './talk'
 import type { MarkView, ShippedLine, ThreadState } from '@software-factory/contract'
 import { answerWords, hasAfter, markNumber, ownMarks } from './marks.ts'
 import { webAddress } from './shipped.ts'
@@ -33,7 +33,7 @@ export function resultView(of: {
   const shownTab: TalkTab = of.tab === 'result' && !has ? 'plan' : of.tab
   const side = sideTabOf(shownTab)
   const covers = of.full && line?.picture === true && (of.wide ? side : shownTab) === 'result'
-  return { lines, line, shownTab, side, covers, tabs: shownTabs(of.tab).filter((one) => one !== 'result' || has) }
+  return { lines, line, shownTab, side, covers, tabs: TALK_TABS.filter((one) => one !== 'result' || has) }
 }
 
 /** The picker's groups: each plan with its results, the plan of the newest one first. */

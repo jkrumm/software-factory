@@ -7,6 +7,8 @@ import {
   type PlanRoadmapModel,
   type ThreadActView,
   type ThreadView,
+  NOTHING_NEW,
+  RHYTHM_IDS,
 } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import * as z from 'zod'
@@ -255,9 +257,11 @@ export function mergeThread(held: ThreadView, page: ThreadView, older = false): 
   const messages = new Map(kept.map((m) => [m.n, m]))
   for (const m of page.messages) messages.set(m.n, m)
   const own = new Map([...held.own, ...page.own].map((act) => [actKey(act), act]))
+  const renewals = new Map([...held.renewals, ...page.renewals].map((one) => [one.id, one]))
   const newest = older ? held : page
   const merged = {
     ...newest,
+    renewals: [...renewals.values()].toSorted((a, b) => a.id - b.id),
     messages: [...messages.values()].toSorted((a, b) => a.n - b.n),
     own: [...own.values()].toSorted((a, b) => a.at.localeCompare(b.at)),
     more: older ? page.more : held.more,
@@ -273,7 +277,80 @@ export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } & 
   | { kind: 'message'; message: Message; replies: Message[] }
   | { kind: 'act'; act: ThreadActView }
   | { kind: 'pending'; pending: Pending }
+  | ThinLine
 )
+
+type Renewal = ThreadView['renewals'][number]
+
+/** A line between the messages: a change of agent, a tidied memory, or the empty looks of a rhythm as one. */
+export type ThinLine = { kind: 'fresh'; renewal: Renewal } | { kind: 'tidied' } | { kind: 'looks'; count: number }
+
+const EVERY_UNIT: Record<string, string> = { m: 'minutes', h: 'hours', d: 'days' }
+const ONE_UNIT: Record<string, string> = { m: 'minute', h: 'hour', d: 'day' }
+
+/** `1h` as "every hour", `30m` as "every 30 minutes". */
+export function everyWords(every: string): string {
+  const [, n = '', unit = ''] = /^(\d+)([mhd])$/.exec(every) ?? []
+  return n === '1' ? `every ${ONE_UNIT[unit]}` : `every ${n} ${EVERY_UNIT[unit]}`
+}
+
+/** What the line of a fresh agent says after its name; null where why the one before ended tells him nothing. */
+export const freshReason = ({ why, reason }: Renewal): string | null =>
+  why === 'quiet' || why === 'fresh' ? null : reason
+
+/** A look of a rhythm that found nothing: the look and its one answer, with nothing done along the way. */
+function isEmptyLook(item: TalkItem): boolean {
+  if (item.kind !== 'message') return false
+  const { message, replies } = item
+  const [answer, ...more] = replies
+  return (
+    message.id.startsWith(RHYTHM_IDS) &&
+    !message.id.includes(':end:') &&
+    message.acts.length === 0 &&
+    more.length === 0 &&
+    answer?.kind === 'answer' &&
+    answer.acts.length === 0 &&
+    answer.text.toLowerCase().startsWith(NOTHING_NEW.toLowerCase())
+  )
+}
+
+/** What may stand inside a run of empty looks without ending it: a tidied memory, a change of agent that says nothing. */
+const inRun = (item: TalkItem): boolean =>
+  item.kind === 'tidied' || (item.kind === 'fresh' && freshReason(item.renewal) === null)
+
+/** Every line but that of the agent a look started, which is named by none of its own. */
+const saysWhy = (item: TalkItem): boolean => item.kind !== 'fresh' || item.renewal.why !== 'fresh'
+
+/** The empty looks in a row as one line. A look of an hour or longer starts a fresh agent: that line is part of the run. */
+function folded(items: readonly TalkItem[]): TalkItem[] {
+  const out: TalkItem[] = []
+  let looks: TalkItem[] = []
+  /** what came after the newest look, or before the first */
+  let between: TalkItem[] = []
+  const close = () => {
+    const [first] = looks
+    if (first)
+      out.push({ id: `looks:${first.id}`, from: 'assistant', at: first.at, kind: 'looks', count: looks.length })
+    // a look is stored before the agent it starts: what follows the last one is still the run's
+    out.push(...(first ? between.filter(saysWhy) : between))
+    looks = []
+    between = []
+  }
+  for (const item of items) {
+    if (isEmptyLook(item)) {
+      // the agent a look started is named by no line of its own
+      if (looks.length === 0) out.push(...between.filter(saysWhy))
+      looks.push(item)
+      between = []
+    } else if (inRun(item)) between.push(item)
+    else {
+      close()
+      out.push(item)
+    }
+  }
+  close()
+  return out
+}
 
 /** How long after the closing lines the answer of the same turn may still come. */
 const TURN_MS = 2 * 60_000
@@ -287,6 +364,7 @@ export function talkItems(
   messages: readonly Message[],
   own: readonly ThreadActView[],
   pending: readonly Pending[],
+  { renewals = [], tidied = [] }: { renewals?: readonly Renewal[]; tidied?: readonly number[] } = {},
 ): TalkItem[] {
   const asks = new Set(messages.filter(isEndAsk).map((m) => m.n))
   const answers = new Set(messages.filter((m) => m.kind === 'answer').map((m) => m.text))
@@ -326,8 +404,18 @@ export function talkItems(
     act,
   }))
   const stored = new Set(messages.map((m) => m.id))
+  const lines: TalkItem[] = [
+    ...renewals.map((renewal): TalkItem => ({
+      id: `fresh:${renewal.id}`,
+      from: 'assistant',
+      at: Date.parse(renewal.at),
+      kind: 'fresh',
+      renewal,
+    })),
+    ...tidied.map((at): TalkItem => ({ id: `tidied:${at}`, from: 'assistant', at, kind: 'tidied' })),
+  ]
   return [
-    ...[...said, ...acts].toSorted((a, b) => a.at - b.at),
+    ...folded([...said, ...acts, ...lines].toSorted((a, b) => a.at - b.at)),
     ...pending
       .filter((one) => !stored.has(one.id))
       .map((one): TalkItem => ({ id: one.id, from: 'user', at: one.at, kind: 'pending', pending: one })),
@@ -417,13 +505,16 @@ export function agentWords(input: {
 // -- what stands beside the talk ------------------------------------------------------------------------------------------
 
 /** The tabs of a chat, in the order drawn; the first is the talk itself, which stands beside the others on a wide screen. */
-export const TALK_TABS = ['talk', 'plan', 'result', 'notes'] as const
+export const TALK_TABS = ['talk', 'plan', 'agents', 'result', 'notes'] as const
 export type TalkTab = (typeof TALK_TABS)[number]
 export type SideTab = Exclude<TalkTab, 'talk'>
-export const TAB_WORDS: Record<TalkTab, string> = { talk: 'Talk', plan: 'Plan', result: 'Result', notes: 'Notes' }
-
-/** The tabs a row draws: Notes only while the address asks for it (a search hit opens them). */
-export const shownTabs = (tab: TalkTab): TalkTab[] => TALK_TABS.filter((one) => one !== 'notes' || tab === 'notes')
+export const TAB_WORDS: Record<TalkTab, string> = {
+  talk: 'Talk',
+  plan: 'Plan',
+  agents: 'Agents',
+  result: 'Result',
+  notes: 'Notes',
+}
 
 /** The side tab a two-pane screen shows for the address's tab. */
 export const sideTabOf = (tab: TalkTab): SideTab => (tab === 'talk' ? 'plan' : tab)

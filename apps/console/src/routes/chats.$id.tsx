@@ -7,18 +7,20 @@ import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
 import { batchWrites, navTarget } from 'basalt-ui/router'
-import { Page as BasaltPage, PageBar, Prose, SplitPage, useSizeClass } from 'basalt-ui/page'
+import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
-import { Markdown } from 'basalt-ui/content'
 import { AgentLine } from '@/components/talk/agent-line'
+import { AgentsTab } from '@/components/talk/agents-tab'
+import { NotesTab } from '@/components/talk/notes-tab'
+import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab } from '@/components/talk/result-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
-import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopThread } from '@/lib/api'
+import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopRhythm, stopThread } from '@/lib/api'
 import { talkControls } from '@/lib/filters'
 import {
   askedOf,
@@ -31,6 +33,7 @@ import {
   plansInOrder,
   refusalOf,
   talkItems,
+  type SideTab,
   type TalkTab,
   type Under,
   underOf,
@@ -39,7 +42,7 @@ import { issueNumber, marksOfResult, resultView } from '@/lib/result'
 import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
-import { holdFrom, threadKey, useOlder, useResults, useThread, useThreadNotes, useThreads } from '@/queries/threads'
+import { holdFrom, threadKey, useOlder, useResults, useThread, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 /** One chat: the talk, and beside it what it is about. */
@@ -94,6 +97,8 @@ const CHATS = { label: 'Chats', href: navTarget(linkOptions({ to: '/chats' })) }
 
 /** How close to the oldest message held the reader has to be for the page before it to be read. */
 const NEAR_TOP = 5
+/** Fewer lines than this may not fill the talk. */
+const FILL_ITEMS = 12
 
 function Chat({ thread }: { thread: number }) {
   const client = useQueryClient()
@@ -125,7 +130,16 @@ function Chat({ thread }: { thread: number }) {
   const now = useNow(1_000)
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const [stopping, setStopping] = useState(false)
-  const items = useMemo(() => talkItems(data?.messages ?? [], data?.own ?? [], pending), [data, pending])
+  const [ending, setEnding] = useState(false)
+  const entries = story.data?.entries
+  const items = useMemo(() => {
+    // the story reaches back further than the messages held
+    const from = data?.more ? Date.parse(data.messages[0]?.storedAt ?? '') : 0
+    const tidied = (entries ?? []).flatMap((entry) =>
+      entry.kind === 'compaction' && Date.parse(entry.from) >= from ? [Date.parse(entry.from)] : [],
+    )
+    return talkItems(data?.messages ?? [], data?.own ?? [], pending, { renewals: data?.renewals ?? [], tidied })
+  }, [data, entries, pending])
   // a refused answer answered nothing
   const asked = useMemo(
     () =>
@@ -234,6 +248,16 @@ function Chat({ thread }: { thread: number }) {
         () => undefined,
       )
   }, [client, thread, newest])
+
+  // folded looks can leave a page too short to scroll, so nothing would ask for the older one: each is asked once
+  const short = data?.more === true && items.length < FILL_ITEMS && items.some((one) => one.kind === 'looks')
+  const oldestHeld = data?.messages[0]?.n
+  const filledFrom = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!short || filledFrom.current === oldestHeld) return
+    filledFrom.current = oldestHeld
+    older()
+  }, [short, oldestHeld, older])
 
   // a link to one message: the chat is read, older pages too, until it is held, then the chat stands at it
   const readFor = useRef('')
@@ -364,6 +388,16 @@ function Chat({ thread }: { thread: number }) {
               </span>
             </Pressable>
           ) : null}
+          {data.rhythm ? (
+            <RhythmLine
+              rhythm={data.rhythm}
+              busy={ending}
+              onStop={() => {
+                setEnding(true)
+                void act(stopRhythm(thread), 'Not stopped').finally(() => setEnding(false))
+              }}
+            />
+          ) : null}
           <div ref={boxRef}>
             <WritingBox
               box={thread}
@@ -452,8 +486,11 @@ function Chat({ thread }: { thread: number }) {
       )}
     </SideScroll>
   )
-  const pane = (shown: TalkTab) =>
-    shown === 'result' ? resultPane() : shown === 'notes' ? <NotesPane thread={thread} /> : planPane()
+  const beside = (shown: SideTab) => {
+    if (shown === 'plan') return planPane()
+    if (shown === 'result') return resultPane()
+    return <SideScroll>{shown === 'agents' ? <AgentsTab chat={data} /> : <NotesTab thread={thread} />}</SideScroll>
+  }
   const sidePane = () => (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b px-3 py-1">
@@ -462,7 +499,7 @@ function Chat({ thread }: { thread: number }) {
           side,
         )}
       </div>
-      {pane(side)}
+      {beside(side)}
     </div>
   )
 
@@ -484,7 +521,9 @@ function Chat({ thread }: { thread: number }) {
                   onPlan={setAskedPlan}
                 />
               </div>
-              <NotesPane thread={thread} />
+              <SideScroll>
+                <NotesTab thread={thread} />
+              </SideScroll>
             </>
           ) : (
             talk()
@@ -493,7 +532,7 @@ function Chat({ thread }: { thread: number }) {
       ) : !wide ? (
         <div className="flex h-full min-h-0 flex-col">
           <div className="border-b px-3 py-1">{tabRow(tabs, shownTab)}</div>
-          {shownTab === 'talk' ? talk() : pane(shownTab)}
+          {shownTab === 'talk' ? talk() : beside(shownTab)}
         </div>
       ) : folded ? (
         sidePane()
@@ -507,24 +546,6 @@ function Chat({ thread }: { thread: number }) {
         />
       )}
     </BasaltPage>
-  )
-}
-
-/** The chat's page of notes, to read. */
-function NotesPane({ thread }: { thread: number }) {
-  const notes = useThreadNotes(thread)
-  return (
-    <SideScroll>
-      {notes.data ? (
-        <Prose density="chat" measure={false} className="min-w-0 wrap-anywhere">
-          <Markdown contentTrust="untrusted">{notes.data.text}</Markdown>
-        </Prose>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {notes.isError ? 'The notes could not be read.' : 'Reading the notes.'}
-        </p>
-      )}
-    </SideScroll>
   )
 }
 

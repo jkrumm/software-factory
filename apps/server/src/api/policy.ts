@@ -40,7 +40,8 @@ import type { MemberName } from '../kernel/events.ts'
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
  * - chat moves: `POST /v1/threads/:thread/end|split|join|undo|move|pass` pass the owner, the orchestrator, the Console and
- *   the chat's own agent (held to its chat in the handler).
+ *   the chat's own agent (held to its chat in the handler). The Console also writes the page (`PUT .../notes`, as the
+ *   owner's) and takes a rhythm away (`POST .../rhythm` with `off`; its handler refuses it a new one).
  * - thread: `POST /v1/threads/:thread/take|say|landed|rhythm|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
  *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
  *   agent's (the page as its writer's); `landed` refuses them in its handler.
@@ -257,6 +258,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/threads/:thread', SHARED),
   rule('GET', '/v1/threads/:thread/notes', SHARED),
   rule('GET', '/v1/threads/files/:sha', SHARED),
+  rule('GET', '/v1/threads/:thread/notes/versions', SHARED),
+  rule('GET', '/v1/threads/:thread/renewals/:id', SHARED),
 
   // what a lead looked at before it shipped: the handler answers the read token 404 for a work repo's Issue
   rule('GET', '/v1/issues/:id/picture', READ),
@@ -355,9 +358,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/:thread/say', THREAD),
   // a plan it landed: its handler lets no one but that chat's agent tell one
   rule('POST', '/v1/threads/:thread/landed', THREAD),
-  rule('POST', '/v1/threads/:thread/rhythm', THREAD),
+  rule('POST', '/v1/threads/:thread/rhythm', byConsole(THREAD)),
   // the chat's page and title: its handlers refuse another chat
-  rule('PUT', '/v1/threads/:thread/notes', THREAD),
+  rule('PUT', '/v1/threads/:thread/notes', byConsole(THREAD)),
   rule('POST', '/v1/threads/:thread/name', THREAD),
   // closing and moving a chat: his screen, his token and the chat's own agent
   rule('POST', '/v1/threads/:thread/end', byConsole(THREAD)),

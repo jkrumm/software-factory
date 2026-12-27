@@ -90,6 +90,10 @@ import {
   ThreadFileView,
   ThreadMessageView,
   ThreadRetryView,
+  ThreadNotesView,
+  ThreadNoteVersionsView,
+  ThreadRhythmView,
+  ThreadToldView,
   ThreadStopView,
   ThreadSplitView,
   ThreadOwnerSaidView,
@@ -97,7 +101,6 @@ import {
   ThreadUnsaidView,
   ThreadView,
   ThreadFindView,
-  ThreadNotesView,
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
@@ -495,6 +498,15 @@ export const splitThread = (
   thread: number,
   body: { n: number; id: string; product: string | null; products: string[]; newProduct?: string },
 ) => postJson(`/v1/threads/${thread}/split`, body, ThreadSplitView)
+export const fetchNoteVersions = (thread: number, signal?: AbortSignal) =>
+  getJson(`/v1/threads/${thread}/notes/versions`, ThreadNoteVersionsView, signal)
+/** Writes the page as his, over the version he read: a newer one refuses it with 409. */
+export const writeThreadNotes = (thread: number, body: { text: string; base: number }) =>
+  sendJson('PUT', `/v1/threads/${thread}/notes`, body, ThreadNotesView)
+export const fetchTold = (thread: number, change: number, signal?: AbortSignal) =>
+  getJson(`/v1/threads/${thread}/renewals/${change}`, ThreadToldView, signal)
+/** Takes the chat's rhythm away; the Console sets none. */
+export const stopRhythm = (thread: number) => postJson(`/v1/threads/${thread}/rhythm`, { off: true }, ThreadRhythmView)
 export const retryThread = (thread: number) => postJson(`/v1/threads/${thread}/retry`, {}, ThreadRetryView)
 /** Stop and Go on of the cards in a chat: each a hold recorded as his. */
 export const pausePlan = (plan: string) =>

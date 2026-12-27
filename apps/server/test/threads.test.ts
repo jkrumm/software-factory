@@ -12,6 +12,8 @@ import {
   ThreadUnsaidView,
   ThreadProbeView,
   ThreadTakeView,
+  ThreadNoteVersionsView,
+  ThreadToldView,
   threadTakeText,
   ThreadView,
   ThreadFindView,
@@ -613,6 +615,51 @@ describe('the messages of a chat', () => {
     expect((await begin({ id: 'a' }, 'agent')).status).toBe(403)
     expect((await send(chat, { id: 'a', text: 'x' }, 'orchestrator')).status).toBe(200)
     expect((await begin({ id: 'b' }, 'orchestrator')).status).toBe(200)
+  })
+
+  test('his screen takes a rhythm away and sets none', async () => {
+    const until = new Date(T0.getTime() + 5 * 86_400_000).toISOString().slice(0, 10)
+    const set = { every: '1h', until, do: 'the queue' }
+    expect((await call('console', `/${chat}/rhythm`, set)).status).toBe(403)
+    expect((await call('owner', `/${chat}/rhythm`, set)).status).toBe(200)
+    expect((await call('console', `/${chat}/rhythm`, { off: true })).status).toBe(200)
+    expect((await read(chat)).rhythm).toBeNull()
+  })
+
+  test('the notes have their versions, and a fresh agent the text it was told; the read token has neither', async () => {
+    const put = (who: Who, text: string, base: number) =>
+      app.handle(
+        new Request(`http://localhost/v1/threads/${chat}/notes`, {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${TOKENS[who]}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ text, base }),
+        }),
+      )
+    expect((await put('console', '## Next\nFirst', 0)).status).toBe(200)
+    expect((await put('console', '## Next\nSecond', 1)).status).toBe(200)
+    expect((await put('console', '## Next\nStale', 1)).status).toBe(409)
+    const versions = ThreadNoteVersionsView.parse(await (await call('console', `/${chat}/notes/versions`)).json())
+    expect(versions.versions.map((one) => [one.version, one.author])).toEqual([
+      [2, 'owner'],
+      [1, 'owner'],
+    ])
+
+    const seat = async (told: string | null, ended: boolean) => {
+      const [row] = await db.sql`
+        INSERT INTO factory.thread_sessions (thread, key, address, started_at, ended_at, end_why, told)
+        VALUES (${chat}, ${`thread-${chat}`}, 'tab', ${T0}, ${ended ? T0 : null}, ${ended ? 'account' : null}, ${told})
+        RETURNING id::int AS id`
+      return Number(row.id)
+    }
+    const first = await seat('the first page', true)
+    await seat('the page for the next', false)
+    const [change] = (await read(chat)).renewals
+    expect([change?.id, change?.reason]).toEqual([first, 'Its account was full'])
+    const told = await call('console', `/${chat}/renewals/${first}`)
+    expect(ThreadToldView.parse(await told.json()).told).toBe('the page for the next')
+    expect((await call('console', `/${chat}/renewals/999999`)).status).toBe(404)
+    for (const path of [`/${chat}/notes/versions`, `/${chat}/renewals/${first}`])
+      expect((await call('read', path)).status).toBe(403)
   })
 
   test('a number no chat has is 404, and what is no number 422', async () => {

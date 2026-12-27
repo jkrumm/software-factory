@@ -528,6 +528,7 @@ describe('the Console listener caller', () => {
     'POST /v1/threads/:thread/pin',
     'POST /v1/threads/:thread/read',
     'POST /v1/threads/:thread/retry',
+    'POST /v1/threads/:thread/rhythm',
     'POST /v1/threads/:thread/split',
     'POST /v1/threads/:thread/stop',
     'POST /v1/threads/:thread/undo',
@@ -537,6 +538,7 @@ describe('the Console listener caller', () => {
     'POST /v1/threads/say/undo',
     'PUT /v1/queue/lend',
     'PUT /v1/queue/places/:project',
+    'PUT /v1/threads/:thread/notes',
   ]
 
   const send = (method: string, path: string, token: string) =>

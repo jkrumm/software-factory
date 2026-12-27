@@ -67,7 +67,7 @@ const queueQuery = liveQuery(
 )
 
 /** Every agent at work; a step's start and a test slot are no change of the stream, the safety read brings them. */
-const atWorkQuery = liveQuery(
+export const atWorkQuery = liveQuery(
   queryOptions({ queryKey: ['at-work'], queryFn: ({ signal }) => fetchAtWork(signal) }),
   streamFed,
 )
