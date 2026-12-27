@@ -451,3 +451,107 @@ test('a hidden tab of a chat at work asks nothing for five seconds', async ({ pa
   await page.waitForTimeout(5_000)
   expect(asked.filter((path) => /^\/v1\/(sessions|threads\/\d)/.test(path))).toEqual([])
 })
+
+/** 40 products in three of his groups, as the list answers them: one of them over several repos. */
+const forty = [
+  ...Array.from({ length: 13 }, (_, i) => ['Tooling', `tool-${i + 1}`]),
+  ...Array.from({ length: 13 }, (_, i) => ['Personal', `own-${i + 1}`]),
+  ...Array.from({ length: 14 }, (_, i) => ['Apps', `app-${i + 1}`]),
+].map(([group = '', slug = '']) => ({
+  product: slug,
+  name: slug,
+  group,
+  repos: slug === 'app-14' ? ['app-14', 'gadget-server'] : [slug],
+}))
+
+/** The real list of chats with 40 products on. */
+const withForty = (page: Page) =>
+  page.route('**/v1/threads', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), on: forty } })
+  })
+
+const forButton = (page: Page) => page.getByRole('button', { name: /^For: / })
+const find = (page: Page) => page.getByRole('combobox', { name: 'Find a product' })
+const row = (page: Page, name: string) =>
+  page.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })
+
+test('the work repo is no product to choose', async ({ page }) => {
+  await page.goto('/chats?for=argo')
+  await expect(forButton(page)).toHaveAccessibleName('For: argo')
+  await forButton(page).click()
+  await expect(row(page, 'argo').first()).toBeVisible()
+  await expect(row(page, 'chat')).toHaveCount(0)
+})
+
+test('keys alone find a product by a repo of it, and the draft stays', async ({ page }) => {
+  await withForty(page)
+  await page.goto('/chats?for=own-2')
+  await newBox(page).fill('Half a wish')
+  await expect(forButton(page)).toHaveAccessibleName('For: own-2')
+  await forButton(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(find(page)).toBeFocused()
+  await expect(page.getByRole('group', { name: 'Tooling' })).toBeVisible()
+  await page.keyboard.type('gadget-server')
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2)
+  await page.keyboard.press('Enter')
+  await expect(forButton(page)).toHaveAccessibleName('For: app-14')
+  await expect(newBox(page)).toHaveValue('Half a wish')
+
+  await forButton(page).press('Enter')
+  await expect(find(page)).toBeFocused()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(forButton(page)).toHaveAccessibleName('For: tool-2')
+  await forButton(page).press('Enter')
+  await expect(find(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(find(page)).toHaveCount(0)
+
+  // the choice is the draft's: it outlasts a reload and the page he came from
+  await page.goto('/chats?for=own-2')
+  await expect(forButton(page)).toHaveAccessibleName('For: tool-2')
+  await expect(newBox(page)).toHaveValue('Half a wish')
+  await newBox(page).fill('')
+})
+
+test('several products are checked rows and one button', async ({ page }) => {
+  await withForty(page)
+  let sent: { product: string | null; products: string[] } | undefined
+  await page.route('**/v1/threads', async (route) => {
+    if (route.request().method() === 'GET') return route.fallback()
+    sent = route.request().postDataJSON()
+    await route.abort('connectionrefused')
+  })
+  await page.goto('/chats?for=tool-1')
+  await forButton(page).click()
+  await page.getByRole('option', { name: 'Choose several' }).click()
+  await row(page, 'own-1').click()
+  await row(page, 'app-1').click()
+  await expect(row(page, 'own-1')).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(forButton(page)).toHaveAccessibleName('For: tool-1 and 2 more')
+  await newBox(page).fill('All three of them')
+  await newBox(page).press('Enter')
+  await expect.poll(() => sent).toMatchObject({ product: null, products: ['tool-1', 'own-1', 'app-1'] })
+})
+
+test.describe('by touch, on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the list is a sheet with rows a finger hits', async ({ page }) => {
+    await withForty(page)
+    await page.goto('/chats?for=tool-1')
+    await forButton(page).tap()
+    await expect(page.getByRole('dialog', { name: 'For whom?' })).toBeVisible()
+    const target = row(page, 'app-9')
+    await target.scrollIntoViewIfNeeded()
+    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(48)
+    await target.tap()
+    await expect(forButton(page)).toHaveAccessibleName('For: app-9')
+    await expect(page.getByRole('dialog', { name: 'For whom?' })).toHaveCount(0)
+  })
+})

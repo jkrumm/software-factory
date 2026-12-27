@@ -142,7 +142,16 @@ export const ThreadsView = z
     threads: z.array(ThreadListItemView),
     rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })),
     /** the products a chat may be started for: listed in `FACTORY_THREADS` and with no work repo */
-    on: z.array(z.object({ product: z.string(), name: z.string() })),
+    on: z.array(
+      z.object({
+        product: z.string(),
+        name: z.string(),
+        /** the owner's sidebar group of the product; the list is in the groups' order */
+        group: z.string(),
+        /** its repos by name, what a search also matches */
+        repos: z.array(z.string()),
+      }),
+    ),
   })
   .meta({ id: 'ThreadsView' })
 export type ThreadsView = z.infer<typeof ThreadsView>
