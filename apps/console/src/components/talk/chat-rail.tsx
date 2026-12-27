@@ -78,7 +78,6 @@ function ChatRow({
       to="/chats/$id"
       params={{ id: chat.standing ? 'talk' : String(chat.thread) }}
       data-chat={chat.thread}
-      data-shot={chat.standing ? 'talk-row' : undefined}
       data-rail-row
       aria-current={current ? 'page' : undefined}
       className={cn(
