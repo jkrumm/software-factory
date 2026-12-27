@@ -15,8 +15,8 @@ const Step = z.object({
   minutes: z.number().nullable(),
   /** the Issues that waited behind it: what it sets going */
   holds: z.array(z.string()),
-  /** how it left the page: ended (`done`), skipped or put off; absent while it is still to come */
-  left: z.enum(['done', 'skipped', 'later']).optional(),
+  /** how it left the page: ended (`done`), handed back or replaced (`gone`), skipped or put off; absent while it comes */
+  left: z.enum(['done', 'gone', 'skipped', 'later']).optional(),
 })
 export type SittingStep = z.infer<typeof Step>
 
@@ -74,7 +74,7 @@ export function progressWords(steps: readonly SittingStep[], current: string): s
 /** "Three things done, 7 minutes. Nothing is left here." */
 export function endWords(kept: Sitting, now: number): string {
   const done = kept.steps.filter((step) => step.left === 'done').length
-  const open = kept.steps.length - done
+  const open = kept.steps.filter((step) => step.left !== 'done' && step.left !== 'gone').length
   const took = minutesWords(Math.max(1, Math.round(((kept.endedAt ?? now) - kept.startedAt) / 60_000)))
   const head = done === 0 ? 'Nothing done' : `${things(done)} done, ${took}`
   const rest = open === 0 ? 'Nothing is left here.' : `${things(open)} ${open === 1 ? 'is' : 'are'} still on your list.`

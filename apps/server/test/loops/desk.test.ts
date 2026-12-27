@@ -562,6 +562,18 @@ describe('the desk pass', () => {
       expect(await pagesOf(id)).toHaveLength(1)
     })
 
+    test("an incident's page is filed under the incident, also when a building plan waits too", async () => {
+      const incident = await workingIssue('example', 'incident')
+      const first = await raise(incident, { summary: 'Plug in the sensor' })
+      await raise(await workingIssue('example', 'feature', 'example/build'), { summary: 'Plug in the sensor' })
+      value(await screenErrands(deps))
+      const rows =
+        (await db.sql`SELECT issue_id FROM factory.checkpoint_pages WHERE checkpoint = ${first.errand.id}`) as {
+          issue_id: string
+        }[]
+      expect(rows).toEqual([{ issue_id: incident }])
+    })
+
     test('a corrected request that ends tonight sends no second page', async () => {
       const ask = (text: string) =>
         requestErrand(deps, {

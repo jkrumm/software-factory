@@ -81,8 +81,16 @@ export function Sitting({ yours }: { yours: YoursModel }) {
 function proofWords(step: SittingStep, errands: ErrandList['errands']): string {
   const closed = errands.filter((errand) => step.ids.includes(errand.id))
   if (closed.some((errand) => errand.closedKind === 'turned_back')) return 'The agent tries it itself.'
+  if (endedAs(step, errands) === 'gone') return 'It is no longer on your list.'
   const said = closed.flatMap((errand) => plainText(errand.doneNote) ?? [])[0]
   return said ? `Done. ${said}` : 'Done.'
+}
+
+/** How an ended matter leaves: handed back, turned away or replaced is off the list and yet nothing he did. */
+function endedAs(step: SittingStep, errands: ErrandList['errands']): 'done' | 'gone' {
+  const closed = errands.filter((errand) => step.ids.includes(errand.id))
+  const his = closed.some((errand) => errand.closedKind === 'done' || errand.closedKind === 'not_needed')
+  return his || closed.every((errand) => errand.closedKind === null) ? 'done' : 'gone'
 }
 
 function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly SittingStep[] }) {
@@ -92,6 +100,7 @@ function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly Sit
   const later = yours.data?.later.some((one) => one.ids.includes(step.id)) === true
   const ended = yours.data !== undefined && (matter === undefined || later)
 
+  const how = later ? 'later' : endedAs(step, errands?.errands ?? [])
   const leave = (left: NonNullable<SittingStep['left']>) => {
     const kept = sitting.get()
     if (kept) sitting.set(leftAs(kept, step.id, left, Date.now()))
@@ -101,10 +110,10 @@ function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly Sit
     if (!ended) return undefined
     const timer = setTimeout(() => {
       const kept = sitting.get()
-      if (kept) sitting.set(leftAs(kept, step.id, later ? 'later' : 'done', Date.now()))
+      if (kept) sitting.set(leftAs(kept, step.id, how, Date.now()))
     }, PROOF_MS)
     return () => clearTimeout(timer)
-  }, [ended, later, step.id])
+  }, [ended, how, step.id])
 
   // the check of the open matter runs on: what is done leaves by itself
   const checked = !ended && matter !== undefined && matter.checks !== 'none' ? matter.ids.join(' ') : ''

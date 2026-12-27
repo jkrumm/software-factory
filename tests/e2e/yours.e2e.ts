@@ -918,6 +918,7 @@ test('the sitting: one matter after the other, one ended by its check, one skipp
   // its check does not see it done, so it stays: he closes it anyway
   await press('Close it anyway')
   await expect(sitting.getByTestId('sitting-end')).toContainText('Two things done', { timeout: 15_000 })
+  await expect(sitting.getByTestId('sitting-end')).not.toContainText('Three things done')
   await expect(sitting.getByTestId('sitting-end')).toContainText('still on your list')
   expect((await errandOf(apiUrl, second.id)).doneAt).toBeNull()
 

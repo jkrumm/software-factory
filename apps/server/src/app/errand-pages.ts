@@ -75,7 +75,8 @@ export async function planErrandPage(
 ): Promise<void> {
   const waiters = await waitersOf(stores, errand)
   const building = new Set(await stores.errands.inBuildingPlan(waiters.map((issue) => issue.id)))
-  const stops = waiters.find((issue) => building.has(issue.id)) ?? waiters.find((issue) => issue.kind === 'incident')
+  // an incident first: its page is filed under it, and only an incident's goes out in quiet hours and while away
+  const stops = waiters.find((issue) => issue.kind === 'incident') ?? waiters.find((issue) => building.has(issue.id))
   const endsAt = endsByMorning(errand.expiresAt, at)
   if (!stops && !endsAt) return
   const same = await sameMatter(stores, errand)
