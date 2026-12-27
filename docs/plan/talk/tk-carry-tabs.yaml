@@ -1,0 +1,22 @@
+title: "What runs in plan tabs today stands in his chats"
+kind: feature
+prio: 39
+seat: { role: lead, moveUp: true }
+needs:
+  - tk-all-on
+facts:
+  why: |-
+    Every product has chats since tk-all-on, but the list is empty: what he is in the middle of still runs in tabs. tk-all-on asked for one chat per running undertaking and its lead could not make one: `POST /v1/threads` is owner, orchestrator and Console only, and it needs a first message, which starts an agent and reads as said by a person.
+  what: |-
+    apps/server/src/api/policy.ts, apps/server/src/api/threads.ts, apps/server/src/app/threads.ts, apps/cli (one verb), docs/operations.md. Read on the host: `~/.local/state/plan/<folder>` (ledger.md, brief.md, resume.md) and `hc ls`.
+  change: |-
+    - A lead opens a chat with a product, a title, its notes and its plans and no message: nothing starts and nothing is said in anybody's name. His first message starts the agent, which reads the notes.
+    - Then one chat for each folder of ~/.local/state/plan touched in the last 14 days whose undertaking is open (a live plan tab, or a round that waits for him) and no work repo's. Notes from the ledger, the brief and resume.md; the last line names the folder. The tab stays.
+  acceptance: |-
+    - `bun test apps/server/test/threads.test.ts apps/server/test/policy.test.ts --bail`: such a chat has its title, notes and plans, no message and no session; a work repo and a product that is off are refused.
+    - The ship lists the chats with their folders, and `hc ls` shows no session for them.
+  decided: |-
+    Running undertakings come along: he starts with them and not with an empty list. This plan's.
+    No message in the new chat, so no agent starts and no words are put in his mouth. This plan's.
+  not: |-
+    Work repos. Ending or closing a tab. A lead writing a message as the owner.
