@@ -2,8 +2,9 @@ import { Link, linkOptions } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { Meter } from 'basalt-ui/ui/meter'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
-import { type KeyboardEvent, useState } from 'react'
+import { type KeyboardEvent, useState, use } from 'react'
 import { Part } from '@/components/overview/part'
+import { PaneContext } from '@/lib/pane'
 import { type BeltStation, SQUARES_MOST, type Square, type Station } from '@/lib/at-work'
 import { listOf } from '@/lib/shipped'
 import { agentHref } from '@/lib/rooms'
@@ -84,7 +85,8 @@ export function Squares({
 }
 
 /** One station: its name and number, a square per agent, and past `SQUARES_MOST` a bar instead. */
-function Cell({ station, agents, old, roving }: { station: Station; agents: number; old: boolean; roving: Roving }) {
+function Cell(props: { station: Station; agents: number; old: boolean; roving: Roving; row: boolean }) {
+  const { station, agents, old, roving, row } = props
   const { id, count, squares, limit, split } = station
   // Queued is never squares: its bar is the share that can start. A crowded station's bar is its share of all agents at
   // work. Shipped counts no agent and is the number alone
@@ -98,16 +100,22 @@ function Cell({ station, agents, old, roving }: { station: Station; agents: numb
       data-station={id}
       data-limit={limit || undefined}
       className={cn(
-        'relative flex min-w-0 items-center gap-3 rounded-lg bg-muted px-1.5 py-1 pointer-coarse:min-h-11 @regular:flex-col @regular:items-stretch @regular:gap-1',
+        'relative flex min-w-0 items-center gap-3 rounded-lg bg-muted px-1.5 py-1 pointer-coarse:min-h-11',
+        row && '@regular:flex-col @regular:items-stretch @regular:gap-1',
         // Proving stands apart and Not known is narrow: as wide as their words, the others share the rest
-        id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-1',
+        row && (id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-1'),
         // Proving is no step a change passes on the way: no fill, and in small
         id === 'proving' && 'bg-transparent',
         'border-2',
         limit ? 'border-foreground/60' : 'border-transparent',
       )}
     >
-      <div className="flex w-32 shrink-0 flex-wrap items-baseline justify-between gap-x-1 @regular:w-auto @regular:flex-col @regular:items-start">
+      <div
+        className={cn(
+          'flex w-32 shrink-0 flex-wrap items-baseline justify-between gap-x-1',
+          row && '@regular:w-auto @regular:flex-col @regular:items-start',
+        )}
+      >
         <Link
           {...stationLink(id)}
           className="inline-flex min-h-6 min-w-0 items-center rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring"
@@ -154,15 +162,20 @@ export function useSquareKeys(shown: readonly Square[]) {
   return { roving, onKeyDown }
 }
 
+const ROW_PX = 700
+
 function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
   const shown = stations.flatMap((station) => ((station.count ?? 0) > SQUARES_MOST ? [] : station.squares))
   const { roving, onKeyDown } = useSquareKeys(shown)
+  // beside a chat a row of nine stations has no room for their names
+  const pane = use(PaneContext)
+  const row = pane === null || pane >= ROW_PX
   const agents = stations.reduce((sum, s) => (s.id in AT_AGENTS ? sum + (s.count ?? 0) : sum), 0)
   return (
     <div role="toolbar" tabIndex={-1} aria-label="Stations" onKeyDown={onKeyDown}>
-      <ul className="flex min-w-0 flex-col gap-1 @regular:flex-row">
+      <ul className={cn('flex min-w-0 flex-col gap-1', row && '@regular:flex-row')}>
         {stations.map((station) => (
-          <Cell key={station.id} station={station} agents={agents} old={old} roving={roving} />
+          <Cell key={station.id} station={station} agents={agents} old={old} roving={roving} row={row} />
         ))}
       </ul>
     </div>

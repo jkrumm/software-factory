@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { Bars, ChartCard } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
-import { Heading, usePhone } from 'basalt-ui/page'
+import { Heading } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Status } from 'basalt-ui/ui/status'
 import type { ReactNode } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { LoadMeter } from '@/components/overview/load-meter'
 import { Part } from '@/components/overview/part'
+import { useRoomPhone } from '@/lib/pane'
 import { placeAddress } from '@/lib/place-page'
 import type { PlaceBlock, PlacesView, RunLine } from '@/lib/places'
 import { hhmm, type Reading } from '@/lib/sealed'
@@ -72,7 +73,7 @@ function Block({
   onAt: (at: string) => void
   small?: boolean
 }) {
-  const phone = usePhone()
+  const phone = useRoomPhone()
   const { load } = block
   const note = [block.memory, block.reason].filter((words) => words !== null).join(' · ')
   const rest: ReactNode = (

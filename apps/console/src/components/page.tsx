@@ -1,8 +1,9 @@
 import type { ControlsSlot } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { Page as BasaltPage, PageBar, type PageAction, type PageBarProps, useSizeClass } from 'basalt-ui/page'
-import type { ReactNode } from 'react'
+import { type ReactNode, use } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
+import { PaneContext } from '@/lib/pane'
 
 export { EmptyState } from '@/components/kit/empty-state'
 
@@ -37,6 +38,19 @@ export function PageHeader({
   tight?: boolean
 }) {
   const empty = !loading && !note
+  // beside a chat the bar is the chat's: the tab names the room, its note and filters stand in the pane
+  if (use(PaneContext) !== null) {
+    const filters = controls?.render()
+    return note || filters ? (
+      // oxlint-disable-next-line basalt/page-root -- a header inside a chat's pane, no page: no basalt-ui gap
+      <>
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
+          {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
+          {filters}
+        </header>
+      </>
+    ) : null
+  }
   return (
     // oxlint-disable-next-line basalt/page-root -- a page header, not a page: it is drawn inside Page, which holds the bar; no basalt-ui gap
     <>
@@ -80,6 +94,7 @@ export function Page({
   fluid?: boolean
 }) {
   const fill = useSizeClass() === 'expanded' && full === true
+  if (use(PaneContext) !== null) return <div className="relative w-full min-w-0">{children}</div>
   const width = full || fluid ? '' : `mx-auto ${wide ? 'max-w-screen-2xl' : 'max-w-4xl'}`
   return (
     <BasaltPage {...(fill ? { fill: { min: 704 } } : {})}>

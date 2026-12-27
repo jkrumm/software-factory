@@ -7,6 +7,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { type ComponentProps, Fragment, type MouseEvent, type ReactNode, useState } from 'react'
+import { besideRoom } from '@/lib/beside'
 import { changeId, loudest, type Point, pointsOf, VERDICT_WORDS, whenWords } from '@/lib/changes'
 import { overviewFilters } from '@/lib/filters'
 import { useWidth } from '@/lib/width'
@@ -33,7 +34,9 @@ function useOpenPanel() {
   const navigate = useNavigate()
   const phone = usePhone()
   // only the Overview mounts the panel and runs the field that opens it; everywhere else the link navigates
-  const overview = useLocation({ select: (location) => location.pathname === '/' })
+  const overview = useLocation({
+    select: (location) => location.pathname === '/' || besideRoom(location.pathname)?.id === 'overview',
+  })
   return (id: string) => (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || !overview)
       return

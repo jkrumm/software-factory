@@ -406,6 +406,7 @@ will go on. Pushed down to the box, its lines would move up with every line that
 **Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **From 1200 px** the talk stands
 left (560 px, resizable) and its thing takes the rest, under one row of tabs; the talk folds away for a full document or
 result, which has "Open the real page". **Below 1200 px** (800x1280, 390) the tabs are Talk and Plan, one drawn at a time.
+A room (`docs/design/room-beside.md`) is one more tab on either, at its own address; "+" or `b` puts one there.
 
 **The talk's model** is T3 Code's screen (8): active work in view, settled chats folded away, no terminal in sight. The sessions
 stay in herdr-core (9). **Voice** (7): no recording in the page; the text comes from Iris or the keyboard's dictation.

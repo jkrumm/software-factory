@@ -15,10 +15,10 @@ import {
   useFocusScope,
 } from 'basalt-ui/charts'
 import { alpha, BASALT } from 'basalt-ui/tokens'
-import { Section, usePhone } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { Status } from 'basalt-ui/ui/status'
-import { Fragment, useMemo, useRef } from 'react'
+import { Fragment, useMemo, useRef, use } from 'react'
 import type { ChangeView, LimitHourView } from '@software-factory/contract'
 import { SERIES } from '@/components/kit/series'
 import type { Hours } from '@/lib/hours'
@@ -28,6 +28,7 @@ import { useHours } from '@/components/overview/hours'
 import { Part } from '@/components/overview/part'
 import { ChangePoints } from '@/components/overview/points'
 import { NAME_WIDTH, Products, TRAIL_ROOM, TRAIL_WIDTH } from '@/components/overview/products'
+import { PaneContext, useRoomPhone } from '@/lib/pane'
 import { overviewFilters } from '@/lib/filters'
 import {
   bucketName,
@@ -155,9 +156,11 @@ export function ClockChart({
     announce: (point) => `${bucketName(point, bucket)}: ${pointWords(point)}`,
   })
   const focus = useChartFocus(scope)
-  const phone = usePhone()
+  const phone = useRoomPhone()
   // under the clock stand the rows of the products: the axis gutter is their name column, the right side their figures
-  const beside = !compact && !phone
+  // beside a chat a narrow pane keeps the plot wide: the legend's column goes
+  const pane = use(PaneContext)
+  const beside = !compact && !phone && (pane === null || pane >= 700)
   const gutter = beside ? NAME_WIDTH : GUTTER
   const kept = at === '' ? null : pointAt(clock, at)
   const open = (point: ClockPoint | null | undefined) => setAt(point?.key ?? '')

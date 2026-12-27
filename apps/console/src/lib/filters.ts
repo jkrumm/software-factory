@@ -29,6 +29,8 @@ export const talkControls = defineControls({
     doc: field.string('', { history: 'push' }),
     rev: field.string('', { history: 'push' }),
     fold: field.openMulti([], { history: 'push' }),
+    /** a room is beside the chat and one of the chat's own tabs stands over it */
+    behind: field.enum(['no', 'yes'], 'no', { history: 'push' }),
   },
 })
 
@@ -60,8 +62,8 @@ export const overviewFilters = defineControls({
     stretch: field.string('', { history: 'push' }),
     /** the change to the machine whose panel is open, `act-<n>` or `loop-<n>` */
     change: field.string('', { history: 'push' }),
-    /** the undertaking of "The week" whose panel is open */
-    plan: field.string('', { history: 'push' }),
+    /** the undertaking of "The week" whose panel is open; not `plan`, which is the chat's own beside this room */
+    week: field.string('', { history: 'push' }),
   },
 })
 
