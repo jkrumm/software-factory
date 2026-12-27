@@ -294,9 +294,9 @@ checks: { fast: make check-fast, full: make check, ci: true }
 
 - **`fast`** (required): what a lead runs locally before each push and after each change it authors (format, lint,
   types, scans, the unit tests of what the branch changed). **Every heavy part of it runs inside a `factory slot run`
-  step**, typecheck, lint, build and pack test as much as the tests: a part left outside runs in every lead of the repo
+  step**, build and pack test as much as the tests: a part left outside runs in every lead of the repo
   at once, and no slot, cores fit or load tripwire sees it. Slot each part, not the whole target, where one part already
-  is a step of its own (a nested `slot run` takes no slot, name or step host of its own). Where the check slots its
+  is a step of its own (a nested `slot run` takes no slot, name or step host of its own). The static checks (format, lint, types) are the exception: `make check-static-steps` runs them on a step host or in a mini slot of its own (`scripts/static-steps.sh`), so no lead wraps them by hand. Where the check slots its
   parts itself, say **`ownSlots: true`**: a lead's `factory slot run -- <that check>` then takes no outer slot, so each part is
   still queued and placed on its own (read from the worktree's `project.yaml`; a check chained with ` && ` matches only
   as the whole string). **`full`** (default `make check`): the complete gate.
