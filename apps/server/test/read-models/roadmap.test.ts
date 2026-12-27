@@ -131,6 +131,7 @@ const plans: RoadmapPlan[] = [
 const PARTIAL_DAY = '2026-11-29'
 function splitOf(ships: Record<string, { planned: number; upkeep: number }>): ShipSplitModel {
   return {
+    went: [],
     from: '2026-11-29T12:00:00.000Z',
     to: NOW.toISOString(),
     days: [PARTIAL_DAY, ...DAYS],

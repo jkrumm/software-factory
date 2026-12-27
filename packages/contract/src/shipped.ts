@@ -29,6 +29,8 @@ export const ShippedQuery = z.object({
   cursor: z.string().min(1).optional(),
   /** a chat: the shipped changes of its plans and of the Issues it filed that show a picture or an address, newest first */
   thread: ThreadNumber.optional(),
+  /** `picture`: within a group, the changes a picture is kept of come first */
+  first: z.enum(['picture']).optional(),
 })
 export type ShippedQuery = z.infer<typeof ShippedQuery>
 

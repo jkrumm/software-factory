@@ -65,6 +65,16 @@ export type ShipSplitWeek = z.infer<typeof ShipSplitWeek>
 export const emptySeen = (): SeenCounts =>
   Object.fromEntries([...SEEN_BY, 'notSaid'].map((word) => [word, 0])) as SeenCounts
 
+/** Where shipped changes went: one product's undertaking (a plan; null: none), one count per day of `days`. */
+export const ShipWent = z.strictObject({
+  product: z.string(),
+  /** the product's first project: where its row leads */
+  project: z.string(),
+  plan: z.string().nullable(),
+  counts: z.array(z.number().int().min(0)),
+})
+export type ShipWent = z.infer<typeof ShipWent>
+
 /** One project's window: the sums over `days`, so `planned` plus the sum of `upkeep` is the project's shipped count. */
 export const ShipSplitProject = z.strictObject({
   project: z.string(),
@@ -83,6 +93,8 @@ export const ShipSplitModel = z
     /** the UTC days the window touches, oldest first; each project carries one entry per day */
     days: z.array(z.string()),
     projects: z.array(ShipSplitProject),
+    /** the same changes by product and undertaking, the largest first */
+    went: z.array(ShipWent),
   })
   .meta({ id: 'ShipSplitModel' })
 export type ShipSplitModel = z.infer<typeof ShipSplitModel>

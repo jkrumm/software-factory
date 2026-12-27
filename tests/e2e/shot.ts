@@ -17,6 +17,7 @@ import { flowAnswer } from './flow-map-fixture.ts'
 import { bottleneckFixture, cureFixture, limitReply } from './limit-fixture.ts'
 import globalSetup from './global-setup.ts'
 import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
+import { impactAnswerOf, impactShipped } from './impact-fixture.ts'
 import { machinesFixture, machineUseFixture } from './machines-fixture.ts'
 import { placesFixture } from './places-fixture.ts'
 import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
@@ -65,9 +66,13 @@ try {
       const flow = routes.some((route) => route.startsWith('/flow')) ? flowAnswer(url.pathname, { jam: true }) : null
       if (flow) return Response.json(flow)
       if (url.pathname === '/v1/way') return Response.json(wayFixture(url.searchParams))
-      // a chat's results are the seeded world's own
-      if (url.pathname === '/v1/shipped' && !url.searchParams.has('thread'))
-        return Response.json(shippedFixture(url.searchParams))
+      if (url.pathname === '/v1/shipped' && !url.searchParams.has('thread')) {
+        // Impact reads the list with its own counts; the Shipped list keeps its fixture, a chat's results the seeded world's
+        const impact = url.searchParams.get('first') === 'picture'
+        return Response.json(impact ? impactShipped(url.searchParams) : shippedFixture(url.searchParams))
+      }
+      const impact = request.method === 'GET' ? impactAnswerOf(url.pathname) : null
+      if (impact) return Response.json(impact)
       // the seeded world stores no minutes: an Issue's way is the three-ring case
       const spans = /^\/v1\/issues\/(\d+)\/spans$/.exec(url.pathname)
       if (spans) return Response.json(WAY.three(`issue_${spans[1]}`))

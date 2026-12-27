@@ -8,6 +8,7 @@ import {
   type ShipSplitDay,
   type ShipSplitModel,
   type ShipSplitWeek,
+  type ShipWent,
   type UpkeepClass,
 } from '@software-factory/contract'
 import { servedFolderRows } from '@software-factory/contract/plan-folder'
@@ -18,6 +19,7 @@ import { issueId, type IssueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
+import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 
 /**
  * What shipped, planned or upkeep, per project and UTC day. The Issues are the digest's shipped ones (`shippedSince`, so a project's
@@ -90,6 +92,39 @@ export async function shipClassOf(sql: SQL, ids: readonly IssueId[]): Promise<(i
     return { planned: false, upkeep: upkeepClass({ origin: origins.get(id) ?? null, loop: finders.get(id) }) }
   }
 }
+
+/** The product a project counts to, with that product's first project. */
+export type ProductOfProject = (project: string) => { name: string; project: string }
+
+const PlanOf = z.object({ issue_id: z.string(), plan: z.string().nullable() })
+
+/** The plan of each Issue that has one, without its project, by the one rule of an Issue's plan. */
+async function plansOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows: unknown[] = await sql`SELECT issue_plan.issue_id, issue_plan.plan FROM ${issuePlanRows(sql)}
+    WHERE issue_plan.issue_id IN ${sql([...ids])}`
+  return new Map(
+    rows.flatMap((raw) => {
+      const row = PlanOf.parse(raw)
+      return row.plan === null ? [] : [[row.issue_id, row.plan.slice(row.plan.indexOf('/') + 1)] as const]
+    }),
+  )
+}
+
+/** Adds one shipped change to its product and undertaking. */
+function countWent(
+  went: Map<string, ShipWent>,
+  change: { product: ReturnType<ProductOfProject>; plan: string | null; days: readonly string[]; day: string },
+): void {
+  const { product, plan, days, day } = change
+  const key = `${product.name}\u0000${plan ?? ''}`
+  const row = went.get(key) ?? { product: product.name, project: product.project, plan, counts: days.map(() => 0) }
+  went.set(key, row)
+  const at = days.indexOf(day)
+  row.counts[at] = (row.counts[at] ?? 0) + 1
+}
+
+const total = (row: ShipWent): number => row.counts.reduce((sum, n) => sum + n, 0)
 
 const ShippedRow = z.object({ id: z.string(), repo: z.string(), at: z.date() })
 interface Shipped {
@@ -189,15 +224,21 @@ function daysBetween(from: Date, to: Date): string[] {
 /** For every project of `projects` and every UTC day the last `days` times 24 hours touch: the shipped Issues, planned or upkeep by class. */
 export async function readShipSplit(
   sql: SQL,
-  input: { now: Date; days: number; projects: readonly DigestProject[] },
+  /** without `productOf` the split alone is read and `went` is empty */
+  input: { now: Date; days: number; projects: readonly DigestProject[]; productOf?: ProductOfProject | undefined },
 ): Promise<ShipSplitModel> {
-  const { now, days, projects } = input
+  const { now, days, projects, productOf } = input
   const from = new Date(now.getTime() - days * DAY_MS)
   const window = daysBetween(from, now)
   const closed = await shippedSince(sql, from)
   const ids: IssueId[] = closed.map((issue) => issue.id)
 
-  const [classOf, seen] = await Promise.all([shipClassOf(sql, ids), seenOf(sql, ids)])
+  const [classOf, seen, plans] = await Promise.all([
+    shipClassOf(sql, ids),
+    seenOf(sql, ids),
+    productOf ? plansOf(sql, ids) : new Map<string, string>(),
+  ])
+  const went = new Map<string, ShipWent>()
   const weeksOf = [...new Set(window.map(monday))]
   const perProjectWeek = new Map(
     projects.map((p) => [
@@ -225,6 +266,13 @@ export async function readShipSplit(
       week.seen[said?.word ?? 'notSaid']++
       if (said?.byCode) week.seenByCode++
     }
+    if (productOf)
+      countWent(went, {
+        product: productOf(owner.name),
+        plan: plans.get(issue.id) ?? null,
+        days: window,
+        day: cell.day,
+      })
     const shippedClass = classOf(issue.id)
     if (shippedClass.planned) cell.planned++
     else cell.upkeep[shippedClass.upkeep]++
@@ -234,6 +282,10 @@ export async function readShipSplit(
     from: from.toISOString(),
     to: now.toISOString(),
     days: window,
+    went: [...went.values()].toSorted(
+      (a, b) =>
+        total(b) - total(a) || a.product.localeCompare(b.product, 'en') || (a.plan ?? '').localeCompare(b.plan ?? ''),
+    ),
     projects: projects.map((p) => {
       const cells = [...(perProject.get(p.name)?.values() ?? [])]
       const upkeep = emptyUpkeep()

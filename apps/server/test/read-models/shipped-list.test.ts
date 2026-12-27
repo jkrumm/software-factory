@@ -165,6 +165,21 @@ test('the second page takes up where the first ended', async () => {
   expect(new Set([...first.lines, ...second.lines].map((line) => line.issue)).size).toBe(SHIPPED_PAGE + 5)
 })
 
+test('first=picture puts the pictured changes of a group before newer ones, across its pages', async () => {
+  const old = await closed({
+    repo: 'kit',
+    ago: 3 * DAY + 2 * DAY,
+    ships: [{ seenBy: 'library', picture: 'kept.png' }],
+  })
+  const query = { from: since(7 * DAY), seenBy: 'library' }
+  const plain = await shipped(query)
+  expect(plain.lines.map((line) => line.issue)).not.toContain(old)
+  const first = await shipped({ ...query, first: 'picture' })
+  expect(first.lines[0]).toMatchObject({ issue: old, picture: true })
+  const second = await shipped({ ...query, first: 'picture', cursor: first.next ?? '' })
+  expect(new Set([...first.lines, ...second.lines].map((line) => line.issue)).size).toBe(SHIPPED_PAGE + 6)
+})
+
 test('a bad window or cursor is refused, and the read token gets nothing', async () => {
   expect((await get('shipped?from=2026-01-01T00:00:00Z')).status).toBe(422)
   expect((await get('shipped?cursor=nonsense')).status).toBe(422)

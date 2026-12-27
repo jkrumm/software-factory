@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
 import { TALK_TABS } from './talk.ts'
+import { IMPACT_WINDOW_LABELS, IMPACT_WINDOWS, WENT_BY, WENT_BY_LABELS } from './impact.ts'
 import { listStateOf } from './flow.ts'
 import { READING_TABS } from './reading-list.ts'
 import { PERIOD_LABELS, SPEND_PERIODS } from './week-spend.ts'
@@ -203,6 +204,20 @@ export const subscriptionFilters = defineControls({
   fields: {
     account: field.string(''),
     weeks: field.enum(SPEND_PERIODS, 'week').labels(PERIOD_LABELS),
+  },
+})
+
+/** The Impact page: its window, the part of the bar that is open, how the work is stacked and the product whose pairs are open. */
+export const impactFilters = defineControls({
+  id: 'impact',
+  scope: 'page',
+  // a link of the page writes its own field and keeps the others
+  retain: ['window', 'by', 'product'],
+  fields: {
+    window: field.enum(IMPACT_WINDOWS, '7d').labels(IMPACT_WINDOW_LABELS),
+    part: field.string('', { history: 'push' }),
+    by: field.enum(WENT_BY, 'product').labels(WENT_BY_LABELS),
+    product: field.string('', { history: 'push' }),
   },
 })
 

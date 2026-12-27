@@ -1559,6 +1559,23 @@ export const AlertFix = z
   .meta({ id: 'AlertFix' })
 export type AlertFix = z.infer<typeof AlertFix>
 
+/** One shipped change another change's fix followed within 72 hours, with the fix that did it first. */
+export const FixPair = z
+  .strictObject({
+    issue: z.string(),
+    title: z.string(),
+    product: z.string(),
+    /** the Issue whose fix followed; null: no Issue holds the commit */
+    fix: z.string().nullable(),
+    fixTitle: z.string().nullable(),
+    landedAt: at,
+  })
+  .meta({ id: 'FixPair' })
+export type FixPair = z.infer<typeof FixPair>
+
+/** The most pairs `GET /v1/fix-follow` lists, newest ship first; `products` counts them all. */
+export const FIX_PAIRS_MAX = 100
+
 export const FixFollowModel = z
   .strictObject({
     at,
@@ -1570,6 +1587,10 @@ export const FixFollowModel = z
     alerts: z.array(AlertFix),
     /** per repo, most ships first */
     repos: z.array(FixFollowGroup),
+    /** per product, most ships first */
+    products: z.array(FixFollowGroup),
+    /** the changes followed within 72 hours, at most `FIX_PAIRS_MAX` */
+    pairs: z.array(FixPair),
     /** by the tier of the Issue's first lead */
     bySeat: z.array(FixFollowGroup),
     /** by the files the Issue's ships touched: 1-2, 3-9, 10+ */

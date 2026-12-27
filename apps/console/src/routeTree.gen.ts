@@ -20,6 +20,7 @@ import { Route as DeliveryRouteImport } from './routes/delivery'
 import { Route as FactoryRouteImport } from './routes/factory'
 import { Route as FindRouteImport } from './routes/find'
 import { Route as FlowRouteImport } from './routes/flow'
+import { Route as ImpactRouteImport } from './routes/impact'
 import { Route as ImproveRouteImport } from './routes/improve'
 import { Route as KitRouteImport } from './routes/kit'
 import { Route as LibraryRouteImport } from './routes/library'
@@ -108,6 +109,11 @@ const FindRoute = FindRouteImport.update({
 const FlowRoute = FlowRouteImport.update({
   id: '/flow',
   path: '/flow',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImpactRoute = ImpactRouteImport.update({
+  id: '/impact',
+  path: '/impact',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImproveRoute = ImproveRouteImport.update({
@@ -298,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/flow': typeof FlowRoute
+  '/impact': typeof ImpactRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/library': typeof LibraryRoute
@@ -345,6 +352,7 @@ export interface FileRoutesByTo {
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/flow': typeof FlowRoute
+  '/impact': typeof ImpactRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/library': typeof LibraryRoute
@@ -393,6 +401,7 @@ export interface FileRoutesById {
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/flow': typeof FlowRoute
+  '/impact': typeof ImpactRoute
   '/improve': typeof ImproveRoute
   '/kit': typeof KitRoute
   '/library': typeof LibraryRoute
@@ -442,6 +451,7 @@ export interface FileRouteTypes {
     | '/factory'
     | '/find'
     | '/flow'
+    | '/impact'
     | '/improve'
     | '/kit'
     | '/library'
@@ -489,6 +499,7 @@ export interface FileRouteTypes {
     | '/factory'
     | '/find'
     | '/flow'
+    | '/impact'
     | '/improve'
     | '/kit'
     | '/library'
@@ -536,6 +547,7 @@ export interface FileRouteTypes {
     | '/factory'
     | '/find'
     | '/flow'
+    | '/impact'
     | '/improve'
     | '/kit'
     | '/library'
@@ -585,6 +597,7 @@ export interface RootRouteChildren {
   FactoryRoute: typeof FactoryRoute
   FindRoute: typeof FindRoute
   FlowRoute: typeof FlowRoute
+  ImpactRoute: typeof ImpactRoute
   ImproveRoute: typeof ImproveRoute
   KitRoute: typeof KitRoute
   LibraryRoute: typeof LibraryRoute
@@ -688,6 +701,13 @@ declare module '@tanstack/react-router' {
       path: '/flow'
       fullPath: '/flow'
       preLoaderRoute: typeof FlowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/impact': {
+      id: '/impact'
+      path: '/impact'
+      fullPath: '/impact'
+      preLoaderRoute: typeof ImpactRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/improve': {
@@ -991,6 +1011,7 @@ const rootRouteChildren: RootRouteChildren = {
   FactoryRoute: FactoryRoute,
   FindRoute: FindRoute,
   FlowRoute: FlowRoute,
+  ImpactRoute: ImpactRoute,
   ImproveRoute: ImproveRoute,
   KitRoute: KitRoute,
   LibraryRoute: LibraryRoute,

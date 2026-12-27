@@ -213,6 +213,7 @@ export async function readDecisionResults(
     })
   }
   return DecisionResultsModel.parse({
+    at: input.now.toISOString(),
     days: input.days,
     plans: out.toSorted((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || a.plan.localeCompare(b.plan)),
     noFigureNamed: { count: unnamed.length, plans: unnamed },

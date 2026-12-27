@@ -45,6 +45,7 @@ import {
   limitsPlain,
   seatsPlain,
   fixFollowPlain,
+  insightsPlain,
   shipNotice,
   staleWaitsPlain,
   teamPlain,
@@ -425,6 +426,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: throughputPlain,
   },
   'read.seats': { plain: seatsPlain },
+  'read.insights': { plain: insightsPlain },
   'read.fix-follow': {
     help: 'alerts: each shipped Issue an alert filed, at day 3 and day 7 after it closed, from the stored signals of its subjects. quiet: no down. same: a down filed an Issue that names the same operation. other: it names another. unclear: an operation is missing, or the down was held or joined. not due: the day has not come, or the Issue is open.',
     plain: fixFollowPlain,

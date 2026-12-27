@@ -138,6 +138,7 @@ const PATHS = [
   '/queue',
   '/flow',
   '/delivery',
+  '/impact',
   '/look',
   '/needs-you',
   '/yours',

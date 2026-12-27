@@ -1,4 +1,4 @@
-// scans: apps/console/src/components/overview/ apps/console/src/components/capacity/ apps/console/src/lib/rooms.ts apps/console/src/routes/
+// scans: apps/console/src/components/overview/ apps/console/src/components/capacity/ apps/console/src/components/impact/ apps/console/src/lib/rooms.ts apps/console/src/routes/
 import { describe, expect, test } from 'bun:test'
 import { ROOMS } from '../src/lib/rooms.ts'
 
@@ -46,9 +46,12 @@ describe('the rooms', () => {
   })
 
   test('a component a room draws from elsewhere takes no raw read either', async () => {
-    const drawn = ['subscriptions.tsx', 'pool-chart.tsx', 'account-detail.tsx']
+    const drawn = ['subscriptions.tsx', 'pool-chart.tsx', 'account-detail.tsx'].map((file) => `capacity/${file}`)
+    drawn.push(
+      ...Array.from(new Bun.Glob('impact/*.tsx').scanSync(new URL('../src/components/', import.meta.url).pathname)),
+    )
     for (const file of drawn) {
-      const source = await Bun.file(new URL(`../src/components/capacity/${file}`, import.meta.url)).text()
+      const source = await Bun.file(new URL(`../src/components/${file}`, import.meta.url)).text()
       expect({ file, raw: RAW_READ.test(source) }).toEqual({ file, raw: false })
     }
   })
