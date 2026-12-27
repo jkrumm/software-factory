@@ -176,6 +176,22 @@ describe('GET /v1/plan-words', () => {
     expect((await read('app/bare')).decided[0]?.issue).toBeNull()
   })
 
+  test('a ship line that opens with "Decided: " shows its choice without the word, under the id of its stored text', async () => {
+    await planOf('app', 'stamp', 'Stamp', null)
+    const stored = 'Decided: the stamp waits out its clock tick. Revert: run it at once'
+    await issue('issue_50', 'app', 'app/stamp', [stored])
+    const [line] = (await read('app/stamp')).decided
+    expect(line).toMatchObject({
+      choice: 'the stamp waits out its clock tick',
+      revert: 'run it at once',
+      issue: 'issue_50',
+    })
+    expect(line?.undo.text).toBe(
+      'Undo this in Stamp: the stamp waits out its clock tick (Issue 50). Its lead wrote: run it at once',
+    )
+    expect(line?.undo.id).toBe(`undo:issue_50:${new Bun.CryptoHasher('sha256').update(stored).digest('hex')}`)
+  })
+
   test('a sent undo is asked, and taken back once the Issue filed for it has shipped', async () => {
     const undo = (await read('app/mail')).decided[0]?.undo
     if (!undo) throw new Error('no decision')
