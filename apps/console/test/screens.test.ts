@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parentOf, stepChoice, stepIndex } from '../src/lib/shortcuts.ts'
-import { NAV as RAIL } from '../src/lib/nav.ts'
+import { RAIL_HIDDEN, NAV as RAIL } from '../src/lib/nav.ts'
 import { SCREENS as NAV } from '../src/lib/screens.ts'
 
 describe('shortcuts', () => {
@@ -8,12 +8,28 @@ describe('shortcuts', () => {
     expect(new Set(NAV.map((item) => item.key)).size).toBe(NAV.length)
   })
 
-  test('the rail has the six places, the two that go at its end', () => {
-    const places = ['Factory', 'Documents', 'Yours', 'Work', 'Pulse', 'Figures']
-    const railLabels: string[] = []
-    for (const section of RAIL.sections) for (const item of section.items) railLabels.push(item.label)
-    expect(railLabels).toEqual(places)
-    expect(NAV.filter((item) => item.nav).map((item): string => item.label)).toEqual(places)
+  const drawn = (hidden: readonly string[]) =>
+    RAIL.sections.flatMap((section) =>
+      section.items.filter((item) => !hidden.includes(item.id)).map((item) => item.label),
+    )
+
+  test('the rail has three places and, folded under "Before", the three pages that go', () => {
+    expect(drawn(RAIL_HIDDEN)).toEqual(['Factory', 'Yours', 'Documents', 'Work', 'Pulse', 'Figures'])
+    const before = RAIL.sections.find((section) => section.id === 'before')
+    expect(before?.items.map((item): string => item.label)).toEqual(['Work', 'Pulse', 'Figures'])
+    expect(before).toMatchObject({ collapsible: true, defaultCollapsed: true })
+  })
+
+  test("the phone's bar has Factory, Yours, Chats and Find around its middle act", () => {
+    const slots = RAIL.sections.flatMap((section) =>
+      section.items.flatMap((item): string[] => ('mobile' in item && item.mobile === 'slot' ? [item.label] : [])),
+    )
+    expect(slots).toEqual(['Factory', 'Yours', 'Chats', 'Find'])
+  })
+
+  test('every screen of the nav is named by it', () => {
+    const named = NAV.filter((item) => item.nav).map((item): string => item.label)
+    expect([...drawn([])].sort()).toEqual([...named, 'Find'].sort())
   })
 
   test('j and k step through rows and hold at the ends', () => {

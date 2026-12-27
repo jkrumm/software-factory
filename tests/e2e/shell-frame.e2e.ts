@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api, yoursCount } from './seed.ts'
-import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
+import { badge, expectLive, nav, pickFilter, unfoldBefore } from './shell-support.ts'
 
 /**
  * The frame at the four sizes the Console is judged at: the rail or the section bar with its places, the header's needs
@@ -9,8 +9,9 @@ import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
  * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Factory', 'Documents', 'Yours', 'Work', 'Pulse', 'Figures']
-const BAR = ['Factory', 'Documents', 'Yours', 'Work']
+const PLACES = ['Factory', 'Yours', 'Documents', 'Work', 'Pulse', 'Figures']
+// the bar's middle one is an act, a button and no place
+const BAR = ['Factory', 'Yours', 'Chats', 'Find']
 const SIZES = [
   { width: 1800, height: 1200 },
   { width: 1280, height: 800 },
@@ -20,10 +21,12 @@ const SIZES = [
 
 const sideways = (page: Page) =>
   page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth')
-// the Factory card stands above the places and is a link too: it is no place
+// the Factory card above the places and the chats under them link too: neither is a place
 const placeNames = (page: Page) =>
   nav(page)
-    .locator('a:not([data-slot="shell-rail-block-link"])')
+    .locator('a:not([data-slot="shell-rail-block-link"]):not([data-slot="shell-rail-block"] a)')
+    // a folded section's links are not on screen
+    .filter({ visible: true })
     // a badge's count or a dot's words follow the name
     .evaluateAll((els) =>
       els.map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/(,.*|,? ?\d+)$/, '')),
@@ -60,8 +63,8 @@ for (const size of SIZES) {
 
     test(
       phone
-        ? 'the section bar holds four places and More holds Pulse and Figures'
-        : 'the rail lists the six places and nothing else',
+        ? 'the section bar holds five places and no More'
+        : 'the rail lists three places and, under Before, three more',
       async ({ page }) => {
         await page.goto('/needs-you')
         await expect(nav(page)).toBeVisible()
@@ -69,11 +72,13 @@ for (const size of SIZES) {
           const bar = await nav(page).boundingBox()
           expect(bar?.y ?? 0).toBeGreaterThan(size.height / 2)
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(BAR)
-          await page.getByRole('button', { name: /^More/ }).click()
-          await expect(page.getByRole('link', { name: 'Pulse', exact: true })).toBeVisible()
-          await page.getByRole('link', { name: 'Figures', exact: true }).click()
-          await expect(page).toHaveURL(/\/factory$/)
+          await expect(nav(page).getByRole('button', { name: 'New chat' })).toBeVisible()
+          await expect(page.getByRole('button', { name: /^More/ })).toHaveCount(0)
         } else {
+          // open, the rail folds "Before"; the rail of icons draws all six
+          if (size.width >= 1200)
+            expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES.slice(0, 3))
+          await unfoldBefore(page)
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES)
           const box = await nav(page).boundingBox()
           expect(box?.x ?? 999).toBeLessThan(40)

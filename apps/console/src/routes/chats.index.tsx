@@ -1,26 +1,30 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { persisted, useControl } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
-import { DividedItem, DividedList, PageBar, Section } from 'basalt-ui/page'
+import { PageBar, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
+import { ChatList } from '@/components/talk/chat-rail'
 import { ForPicker } from '@/components/talk/for-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
 import { productOfRepo, usedLast } from '@/lib/for-picker'
-import { format } from '@/lib/format'
+import { useRailOpen } from '@/lib/rail'
 import { useCameFromRepo } from '@/queries/came-from'
 import { nowQuery } from '@/queries/now'
 import { CHATS_OFF, draftStore } from '@/lib/talk'
 import { threadKey, useThreads } from '@/queries/threads'
 
-/** The chats by product and the box that begins one; `?for=` is the product he came from. */
+/**
+ * The box that begins a chat and, where the rail is not open beside it, the chats by product as the rail has them.
+ * `?for=` is the product he came from; `?new=` came to write, so the box takes the focus.
+ */
 export const Route = createFileRoute('/chats/')({
-  validateSearch: z.object({ for: z.string().optional() }),
+  validateSearch: z.object({ for: z.string().optional(), new: z.boolean().optional() }),
   component: Chats,
 })
 
@@ -43,13 +47,18 @@ function ChatsOff() {
 }
 
 function Chats() {
-  const { for: from } = Route.useSearch()
+  const { for: from, new: writing } = Route.useSearch()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (writing) box.current?.querySelector('textarea')?.focus()
+  }, [writing])
   const navigate = useNavigate()
   const client = useQueryClient()
   const threads = useThreads()
   const [last] = useControl(lastFor)
   const on = threads.data?.on ?? []
-  const nameOf = (slug: string) => on.find((one) => one.product === slug)?.name ?? slug
+  // the open rail beside this page holds the chats: they are listed once
+  const listed = !useRailOpen()
   const draft = draftStore('new')
   const [kept] = useState(() => draft.get())
   // a choice with nothing written is not kept: the page he comes from next says it better
@@ -81,7 +90,7 @@ function Chats() {
       <PageBar title="Chats" />
       <div className="mx-auto flex w-full max-w-prose flex-col gap-8">
         <Section title="New chat">
-          <div className="flex flex-col gap-2">
+          <div ref={box} className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">For</span>
               <ForPicker
@@ -135,29 +144,9 @@ function Chats() {
           <Skeleton height={160} width="100%" />
         ) : threads.data.threads.length === 0 ? (
           <EmptyState title="No chat yet" cause="What you write above starts one." />
-        ) : (
-          <div data-testid="chat-list">
-            <DividedList label="Chats">
-              {threads.data.threads.map((chat) => (
-                <DividedItem key={chat.thread}>
-                  <Link
-                    to="/chats/$id"
-                    params={{ id: String(chat.thread) }}
-                    className="flex min-w-0 items-baseline justify-between gap-3"
-                  >
-                    <span className="min-w-0 wrap-anywhere">{chat.title}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {[
-                        chat.product ? nameOf(chat.product) : 'Several products',
-                        format.date(Date.parse(chat.madeAt), 'day'),
-                      ].join(' · ')}
-                    </span>
-                  </Link>
-                </DividedItem>
-              ))}
-            </DividedList>
-          </div>
-        )}
+        ) : listed ? (
+          <ChatList large />
+        ) : null}
       </div>
     </Page>
   )

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { SCREENS as NAV } from '../../apps/console/src/lib/screens.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
+import { unfoldBefore } from './shell-support.ts'
 
 /**
  * The Console by keyboard (Issue 1805): the Overview at home, the navigation in the owner's order, the purpose of each
@@ -10,10 +11,11 @@ import { api } from './seed.ts'
  */
 
 const main = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
-// the Factory card stands above the places and is a link too: it is no place
-const places = (page: Page) => main(page).locator('a:not([data-slot="shell-rail-block-link"])')
-/** The screens the rail draws. */
-const RAIL = NAV.filter((item) => item.nav)
+// the Factory card above the places and the chats under them link too: neither is a place
+const places = (page: Page) =>
+  main(page).locator('a:not([data-slot="shell-rail-block-link"]):not([data-slot="shell-rail-block"] a)')
+/** The screens the rail draws: the chats stand there themselves, so Chats has no row. */
+const RAIL = NAV.filter((item) => item.nav && item.to !== '/chats')
 const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' })
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
 const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
@@ -54,6 +56,7 @@ test('the Pulse: Activity over Building, left of what needs him', async ({ page 
 test('the rail lists the six places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('overview-counts')).toBeVisible()
+  await unfoldBefore(page)
   const hrefs = await places(page).evaluateAll((els) => els.map((el) => el.getAttribute('href')))
   expect(hrefs).toEqual(RAIL.map((item) => item.to))
   for (const item of RAIL) {
@@ -97,11 +100,13 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   // G then a letter: each screen of the navigation
   await page.goto('/needs-you')
   await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
+  await unfoldBefore(page)
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
     // a screen with no rail row is named by its page alone
-    if (!item.nav) await expect(page.getByRole('heading', { level: 1, name: item.label })).toBeVisible()
+    if (!item.nav || item.to === '/chats')
+      await expect(page.getByRole('heading', { level: 1, name: item.label })).toBeVisible()
     else
       await expect(main(page).getByRole('link', { name: new RegExp(`^${item.label}`) })).toHaveAttribute(
         'aria-current',

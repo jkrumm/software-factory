@@ -253,10 +253,11 @@ test('a half-written text stays with its chat while he opens another', async ({ 
     .first()
     .click()
     .catch(() => page.goto('/chats'))
-  await page
-    .getByTestId('chat-list')
-    .getByRole('link', { name: /Draft two/ })
-    .click()
+  // a chat nobody wrote in stands behind its product's number
+  const list = page.getByTestId('chat-list')
+  await expect(page).toHaveURL(/\/chats$/)
+  await list.getByRole('button', { name: /quiet$/ }).click()
+  await list.getByRole('link', { name: /Draft two/ }).click()
   await expect(box(page)).toHaveValue('')
   await page.goto(`/chats/${one}`)
   await expect(box(page)).toHaveValue('Half a thought')
@@ -312,8 +313,9 @@ test('older messages load on scrolling up and the line he reads stays', async ({
   })
   await page.goto(`/chats/${thread}`)
   const scroller = page.getByRole('region', { name: 'Conversation' })
-  await expect(page.getByText('Line number 500', { exact: true })).toBeVisible()
-  const top = page.getByText('Line number 451', { exact: true })
+  // the rail says the newest line too: the talk is read in the conversation alone
+  await expect(scroller.getByText('Line number 500', { exact: true })).toBeVisible()
+  const top = scroller.getByText('Line number 451', { exact: true })
   // up to the top of what is held: the page before it is asked for, and held back here
   await expect
     .poll(async () => {
@@ -322,10 +324,10 @@ test('older messages load on scrolling up and the line he reads stays', async ({
     })
     .toBe(true)
   await expect(top).toBeInViewport()
-  const first = page.getByText('Line number 452', { exact: true })
+  const first = scroller.getByText('Line number 452', { exact: true })
   const before = (await first.boundingBox())?.y
   release()
-  await expect(page.getByText('Line number 450', { exact: true })).toBeAttached()
+  await expect(scroller.getByText('Line number 450', { exact: true })).toBeAttached()
   await expect.poll(async () => (await first.boundingBox())?.y).toBeCloseTo(before ?? 0, 0)
 })
 
@@ -553,13 +555,14 @@ test('the agent’s sentences stand under his message while it works, and fold a
   await answer({ n: asked, thread, author: 'owner' }, 'Two checks run at once.')
   const worked = page.getByTestId('talk-worked')
   await expect(worked.getByRole('button', { name: /^Worked for / })).toBeAttached()
-  await expect(page.getByText('Two checks run at once.')).toHaveCount(1)
-  await expect(page.getByText('Looking at the queue.')).toHaveCount(0)
+  // the rail shows a chat's sentence too: count in the conversation
+  await expect(scroller.getByText('Two checks run at once.')).toHaveCount(1)
+  await expect(scroller.getByText('Looking at the queue.')).toHaveCount(0)
   const trigger = worked.getByRole('button', { name: /^Worked for / })
   await trigger.click()
   await expect(worked.getByText('Looking at the queue.')).toBeVisible()
   await expect(trigger).toBeInViewport()
-  await expect(page.getByText('Two checks run at once.')).toHaveCount(1)
+  await expect(scroller.getByText('Two checks run at once.')).toHaveCount(1)
 })
 
 test('a hidden tab of a chat at work asks nothing for five seconds', async ({ page }) => {

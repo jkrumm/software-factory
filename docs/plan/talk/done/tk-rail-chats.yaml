@@ -6,6 +6,8 @@ needs:
   - tk-chat-list
   - tk-talk-page
   - ov-bui-shell
+issue: 12038
+outcome: done
 facts:
   why: |-
     He switches 22 times a day, seven of eight times to another product, between 29 tabs. The rail has to replace that row: what came back, what works, one readable sentence each. Today it lists five screens of the factory and no chat.

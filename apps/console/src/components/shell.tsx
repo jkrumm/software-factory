@@ -1,9 +1,18 @@
-import { HandIcon, PulseIcon, QuestionIcon, WarningIcon } from '@phosphor-icons/react'
-import { linkOptions, Outlet, useLocation } from '@tanstack/react-router'
+import {
+  ChatsIcon,
+  HandIcon,
+  MicrophoneIcon,
+  PlusIcon,
+  PulseIcon,
+  QuestionIcon,
+  WarningIcon,
+} from '@phosphor-icons/react'
+import { linkOptions, Outlet, useLocation, useRouter } from '@tanstack/react-router'
+import { useControl } from 'basalt-ui'
 import { useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
-import { AppShell, type GlobalAction, type RailBlock } from 'basalt-ui/shell'
-import { useEffect, useRef, useState } from 'react'
+import { AppShell, type GlobalAction, type MobileBar, type RailBlock } from 'basalt-ui/shell'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { endsTheHead, leftTheHead } from '@/lib/away'
 import { useVisitMark } from '@/queries/needs'
 import { createPortal } from 'react-dom'
@@ -15,9 +24,12 @@ import { FactoryCard } from '@/components/overview/card'
 import { ConsolePalette } from '@/components/palette'
 import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
+import { ChatRail } from '@/components/talk/chat-rail'
 import { YoursDrawer } from '@/components/yours/drawer'
-import { NAV } from '@/lib/nav'
+import { chatOfPath, handToIris, holdKeyboard, irisRecords, isIPhone } from '@/lib/iris'
+import { NAV, RAIL_HIDDEN } from '@/lib/nav'
 import type { CardSignal } from '@/lib/now'
+import { RAIL_KEY } from '@/lib/rail'
 import { useCardReadings } from '@/queries/now'
 import { prefetchPalette } from '@/queries/palette'
 import { useOutbox } from '@/queries/outbox'
@@ -103,6 +115,54 @@ const cardBlock = (signal: CardSignal, current: boolean): RailBlock => {
 const cardBadge = ({ tone, words }: CardSignal) =>
   tone === 'calm' || tone === 'loading' ? null : ({ dot: true, label: words } as const)
 
+const chatsBlock = (onFind: () => void): RailBlock => ({
+  kind: 'custom',
+  id: 'chats',
+  placement: 'nav',
+  collapsed: { label: 'Chats', icon: ChatsIcon },
+  render: () => <ChatRail onFind={onFind} />,
+})
+
+/** A plain click on the bar's Find opens the palette over the page he is on; its address stays for a cold link. */
+function useFindSlot(open: () => void): void {
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return
+      if (!(event.target instanceof Element) || !event.target.closest('a[href="/find"]')) return
+      event.preventDefault()
+      open()
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [open])
+}
+
+/**
+ * The phone's bar: five places, no More. Its middle one hands voice to Iris where Iris records, and elsewhere begins a
+ * chat with the field focused, so the keyboard's dictation serves.
+ */
+function useMobileBar(path: string): MobileBar {
+  const router = useRouter()
+  const [records] = useControl(irisRecords)
+  if (records && isIPhone(navigator.userAgent))
+    return {
+      more: false,
+      action: { label: 'Speak, in Iris', icon: MicrophoneIcon, onPress: () => handToIris(chatOfPath(path)) },
+    }
+  return {
+    more: false,
+    action: {
+      label: 'New chat',
+      icon: PlusIcon,
+      onPress: () => {
+        holdKeyboard()
+        // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
+        void router.navigate({ to: '/chats', search: { new: true } })
+      },
+    },
+  }
+}
+
 /** The header: the page's name (the shell's breadcrumb), what waits on the owner when anything does, and the connection when it is not live. */
 const HEADER_ACTIONS: readonly GlobalAction[] = [
   { id: 'yours', label: 'Yours', kind: 'custom', mobile: 'hidden', render: () => <YoursCount /> },
@@ -113,6 +173,8 @@ const BRAND = { name: 'Factory', logo: Logo }
 
 export function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const openPalette = useCallback(() => setPaletteOpen(true), [])
+  const router = useRouter()
   const count = useYours().data?.head.count ?? 0
   const [card, setCard] = useState<CardSignal>({ tone: 'loading', words: 'reading' })
   // the shell's own line between rail and section bar: under 840 px
@@ -123,6 +185,7 @@ export function Shell() {
   useListKeys()
   useVisitMark()
   useOutbox()
+  useFindSlot(openPalette)
   // the away head is over once he opens a place other than the first screen or its "Look at"
   const path = useLocation({ select: (location) => location.pathname })
   const last = useRef(path)
@@ -130,19 +193,22 @@ export function Shell() {
     if (endsTheHead(last.current, path)) leftTheHead()
     last.current = path
   }, [path])
+  const mobileBar = useMobileBar(path)
 
   return (
     <AppShell
       nav={NAV}
+      hidden={bar ? [] : RAIL_HIDDEN}
+      mobileBar={mobileBar}
       brand={BRAND}
-      storageKey="console-rail"
+      storageKey={RAIL_KEY}
       badges={{
         ...(count > 0 ? { yours: { count } } : {}),
         ...(dot ? { overview: dot } : {}),
       }}
-      blocks={[cardBlock(card, path === '/')]}
+      // a phone has no rail to draw them in
+      blocks={bar ? [] : [cardBlock(card, path === '/'), chatsBlock(openPalette)]}
       globalActions={HEADER_ACTIONS}
-      search={{ onOpen: () => setPaletteOpen(true) }}
       titleCount={count > 0 ? count : undefined}
     >
       <CardWatch onChange={setCard} />
@@ -150,7 +216,14 @@ export function Shell() {
       <Outlet />
       <PeekSurface />
       <YoursDrawer />
-      <ConsolePalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <ConsolePalette
+        open={paletteOpen || path === '/find'}
+        onOpenChange={(open) => {
+          setPaletteOpen(open)
+          // closed with nothing picked on the page that is only Find
+          if (!open && router.state.location.pathname === '/find') void router.navigate({ to: '/', replace: true })
+        }}
+      />
     </AppShell>
   )
 }
