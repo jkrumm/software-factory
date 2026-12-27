@@ -111,6 +111,16 @@ test('an empty query shows the five most recently active open Issues, no project
   expect(found.artifacts).toEqual([])
 })
 
+test('a word found only inside an id lists no artifact or collection; the whole id still finds it', () => {
+  expect(searchPalette('col', source([])).collections).toEqual([])
+  expect(searchPalette('_1', source([])).collections).toEqual([])
+  expect(searchPalette('art', source([])).artifacts).toEqual([])
+  expect(searchPalette('_1', source([])).artifacts).toEqual([])
+  expect(searchPalette('col_1', source([])).collections.map((c) => c.id)).toEqual(['col_1'])
+  expect(searchPalette('#COL_2', source([])).collections.map((c) => c.id)).toEqual(['col_2'])
+  expect(searchPalette('ART_1', source([])).artifacts.map((a) => a.id)).toEqual(['art_1'])
+})
+
 test('collections rank by textScore like artifacts and are found by id', () => {
   expect(searchPalette('export', source([])).collections.map((c) => c.id)).toEqual(['col_1', 'col_2'])
   expect(searchPalette('col_2', source([])).collections.map((c) => c.id)).toEqual(['col_2'])

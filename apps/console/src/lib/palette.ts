@@ -114,6 +114,11 @@ function rank<T>(items: readonly T[], score: (item: T) => number): T[] {
     .map((entry) => entry.item)
 }
 
+/** An artifact's or collection's score: its whole id finds it, else its title by the words; a part of its id finds nothing. */
+function documentScore(id: string, title: string, query: string): number {
+  return id.toLowerCase() === queryWords(query).join(' ') ? 300 : textScore(title, query)
+}
+
 const byRecent = (a: IssueEntry, b: IssueEntry): number => b.updatedAt.localeCompare(a.updatedAt)
 
 function resolveRecent(recent: readonly RecentEntry[], source: PaletteSource): RecentRow[] {
@@ -178,8 +183,11 @@ export function searchPalette(
   return {
     issues: issues.slice(0, MAX_ISSUES),
     projects,
-    artifacts: rank(source.artifacts, (artifact) => textScore(artifact.title, query, artifact.id)).slice(0, MAX_OTHERS),
-    collections: rank(source.collections, (collection) => textScore(collection.title, query, collection.id)).slice(
+    artifacts: rank(source.artifacts, (artifact) => documentScore(artifact.id, artifact.title, query)).slice(
+      0,
+      MAX_OTHERS,
+    ),
+    collections: rank(source.collections, (collection) => documentScore(collection.id, collection.title, query)).slice(
       0,
       MAX_OTHERS,
     ),
