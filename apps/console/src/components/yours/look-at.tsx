@@ -343,7 +343,9 @@ export function LookCards({
               {link(
                 entry,
                 () => keep(entry),
-                <span className="line-clamp-2 text-sm font-semibold">{entry.title}</span>,
+                <span className={cn('text-sm font-semibold', entry.line === entry.title ? 'line-clamp-5' : 'line-clamp-2')}>
+                  {entry.title}
+                </span>,
                 cn(ROW_LINK, 'hover:underline'),
               )}
             </span>

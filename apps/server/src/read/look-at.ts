@@ -314,7 +314,15 @@ function documentCandidate(
     // an old answer is no news, and the document it answered is not a new one either
     const quiet = to.getTime() - row.answered_at.getTime() > LOOK_AT_ANSWER_DAYS * DAY_MS
     if (at >= from)
-      return { ...base, kind: 'answer', rank: RANK.answer, line: versionLine(revision, row.answered), at, order: 0, quiet }
+      return {
+        ...base,
+        kind: 'answer',
+        rank: RANK.answer,
+        line: versionLine(revision, row.answered),
+        at,
+        order: 0,
+        quiet,
+      }
   }
   if (row.plan === null || row.created_at < from) return null
   if (row.issue_id !== null && !row.collected && measured.has(row.issue_id) && !row.asked && !row.owner_commented)

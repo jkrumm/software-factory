@@ -62,7 +62,7 @@ export const lookAtRoutes = (deps: LookAtDeps | undefined) =>
         detail: {
           operationId: 'read.look-at',
           summary:
-            'what to check out, at most five and `more`, one a plan, in this order: results to try (a picture and a running page), newest first; finished plans with a figure or picture, never sweep or upkeep; answers to his marks, or to his comments of the last three days; new documents of plans and other results; none he has opened, none older than seven days; `all=true` lists all of them newest first, `seen=true` what he looked at in the last seven days, `at` the list as it stood then',
+            'what to check out: at most five and `more`, one a plan, results to try, then finished plans with a figure or picture, then answers to him, new documents, other results; `all=true` lists all newest first, `seen=true` what he opened in seven days, `at` the list as it stood then',
         },
       },
     )
