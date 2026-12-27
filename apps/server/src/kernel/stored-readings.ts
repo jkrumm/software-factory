@@ -16,8 +16,6 @@ export interface ReadingStore {
 
 /** An answer older than this is not served: the caller waits for a new one, as before there was a store. */
 const SERVE_AT_MOST_MS = 3_600_000
-/** How often the loop looks for an answer that is due. */
-const TICK_MS = 5_000
 
 export interface ReadingSpec<T> {
   /** the name in the store */
@@ -126,21 +124,9 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
 
   return {
     reading,
-    /** Renews what is due, one after another so it never loads the host side by side; returns the stop. */
-    start(): () => void {
-      let busy = false
-      const tick = async () => {
-        if (busy) return
-        busy = true
-        try {
-          for (const renewal of renewals) await renewal()
-        } finally {
-          busy = false
-        }
-      }
-      void tick()
-      const timer = setInterval(() => void tick(), TICK_MS)
-      return () => clearInterval(timer)
+    /** Renews what is due, one after another so it never loads the host side by side. The server's pass calls it. */
+    async renewDue(): Promise<void> {
+      for (const renewal of renewals) await renewal()
     },
   }
 }

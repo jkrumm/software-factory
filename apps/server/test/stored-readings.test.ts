@@ -62,14 +62,11 @@ test('an answer older than an hour is not served', async () => {
 test('the loop reads what is kept before anyone asks, and again once it is due', async () => {
   const { readings, spec, source, clock } = world()
   const read = readings.reading(spec())
-  const stop = readings.start()
-  await settled()
-  stop()
+  await readings.renewDue()
   expect(source.runs).toBe(1)
   source.value = 2
   clock.at = 2 * MINUTE
-  readings.start()()
-  await settled()
+  await readings.renewDue()
   expect(await read('all')).toBe(2)
   expect(source.runs).toBe(2)
 })

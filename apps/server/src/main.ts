@@ -178,6 +178,8 @@ const IDLE_TIMEOUT_S = 255
 
 /** How long a stop waits for the passes in flight (the loops, the intake pollers, the uptime push) before it goes on. */
 const PASS_GRACE_MS = 10_000
+/** How often the server looks for a stored reading that is due (`kernel/stored-readings.ts`). */
+const READINGS_TICK_MS = 5_000
 
 /** How long the stop waits for the hook socket to close. */
 const HOOK_SOCKET_STOP_MS = 2_000
@@ -1156,10 +1158,9 @@ async function serve(booted: Booted): Promise<void> {
   let consoleServer: ReturnType<typeof Bun.serve> | null = null
   let marksServer: ReturnType<typeof Bun.serve> | null = null
   let stopUptime: ((graceMs: number) => Promise<unknown>) | null = null
-  let stopReadings: (() => void) | null = null
+  let stopReadings: ((graceMs: number) => Promise<unknown>) | null = null
   onDrainSteps(lifecycle, [
     { name: 'draining', run: () => draining.abort() },
-    { name: 'readings.stop', run: () => stopReadings?.() },
     {
       name: 'server.stop',
       run: () =>
@@ -1184,7 +1185,7 @@ async function serve(booted: Booted): Promise<void> {
       name: 'passes.stop',
       run: async () => {
         const grace = lockLost() ? 0 : PASS_GRACE_MS
-        await Promise.all([runner.stop(grace), intake.stop(grace), stopUptime?.(grace)])
+        await Promise.all([runner.stop(grace), intake.stop(grace), stopUptime?.(grace), stopReadings?.(grace)])
         const cut = runner
           .view()
           .filter((loop) => loop.running)
@@ -1236,7 +1237,10 @@ async function serve(booted: Booted): Promise<void> {
   })
   console.log(`marks listening on http://${HOSTNAME}:${marksServer.port}`)
   await lifecycle.boot('schedules', async () => {
-    stopReadings = readings.start()
+    stopReadings = selfPaced('readings', READINGS_TICK_MS, () => readings.renewDue(), {
+      firstMs: 0,
+      draining: draining.signal,
+    })
     intake.start(draining.signal)
     if (uptime.enabled)
       stopUptime = selfPaced('uptime', uptimeEnv.everyMs, () => uptime.pass(), {
