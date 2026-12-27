@@ -1,71 +1,10 @@
 import { cleanText } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
-import { projectOf } from '../../kernel/project-of.ts'
 
 export const REPLAN_TRIGGERS = ['owner', 'stalled', 'held'] as const
 export type ReplanTrigger = (typeof REPLAN_TRIGGERS)[number]
 
-/** A plan row held behind `after` rows that closed without shipping (`after_needs: shipped`), for a `held` Replan. */
-export interface HeldRow {
-  /** `project:key` */
-  row: string
-  /** the `after` rows that closed without shipping: `project:key`, Issue, outcome */
-  by: readonly { row: string; issue: string; outcome: string }[]
-}
-
-/** What an owner wait is: an open Decision, a Spec or Concept under his review (an owner gate's), or an Errand. */
-export type OwnerWaitKind = 'decision' | 'review' | 'errand'
-
-/**
- * The chain head a stalled Replan was filed for: a timed wait with Issues behind it, or a wait on the owner (a Decision, a
- * Spec under review, an Errand) with Issues or plan rows behind it.
- */
-export interface StalledHead {
-  issue: string
-  title: string
-  since: string
-  /** a timed wait: when the clock wakes the head; null for an owner wait */
-  until: string | null
-  /** an owner wait: what the owner is asked, by kind, id and title */
-  owner?: { kind: OwnerWaitKind; id: string; title: string } | undefined
-  /** the open Issues that wait behind it, directly or through other Issues */
-  held: number
-  /** each of them with what it waits on directly: the real blockers, which are not always the head */
-  heldIssues: readonly { issue: string; after: readonly string[] }[]
-  /** the plan rows not yet filed that wait behind it (`project:key`), each with what it waits on directly */
-  heldRows?: readonly { row: string; after: readonly string[] }[] | undefined
-}
-
-/**
- * The projects the plan steward is asked about a head that waits on the owner. A plan row waiting behind the head is freed only by an
- * edit of its own project's plan, so each project whose plan holds one gets the event; the head's own project gets it when Issues wait
- * behind the head (its repo's to free). A head with neither has no event there.
- */
-export function stalledReplanProjects<P extends { name: string; repo: string }>(
-  head: { repo: string; heldIssues: readonly unknown[]; heldRows?: readonly { row: string }[] | undefined },
-  projects: readonly P[],
-): P[] {
-  const names = new Set((head.heldRows ?? []).map((held) => held.row.slice(0, held.row.indexOf(':'))))
-  const own = projectOf(projects, head.repo)
-  if (own && head.heldIssues.length > 0) names.add(own.name)
-  return projects.filter((project) => names.has(project.name))
-}
-
-export interface ReplanInput {
-  project: string
-  trigger: ReplanTrigger
-  ask?: string | undefined
-  stalled?: StalledHead | undefined
-  /** the rows a `held` Replan was filed for */
-  held?: readonly HeldRow[] | undefined
-}
-
 const ASK_MAX = 2000
-/** A head's title can come from an alert's text: quoted and clipped, it stays one line of data. */
-const TITLE_MAX = 200
-/** The held Issues a brief lists; a long chain is read with `factory issue show`. */
-const HELD_LISTED = 20
-
 export const replanTitle = (project: string): string => `Replan: ${project}`
 
 const PLAYBOOK = `Playbook:
@@ -114,53 +53,9 @@ export function outsideProject(input: {
 }
 
 /** What the Replan's lead reads first: the facts as `name: value` lines, then the playbook. */
-export function replanNote(input: ReplanInput): string {
+export function replanNote(input: { project: string; ask?: string | undefined }): string {
   const ask = input.ask ? cleanText(input.ask).slice(0, ASK_MAX) : ''
-  const lines = [`Replan of project ${input.project}.`, `trigger: ${input.trigger}`]
+  const lines = [`Replan of project ${input.project}.`, 'trigger: owner']
   if (ask) lines.push(`ask: ${ask}`)
-  if (input.stalled) {
-    const head = input.stalled
-    const rows = head.heldRows ?? []
-    lines.push(
-      `stalled head: ${head.issue}`,
-      `title: ${JSON.stringify(cleanText(head.title).slice(0, TITLE_MAX))}`,
-      `wait since: ${head.since}`,
-      head.owner
-        ? `waits on the owner: ${OWNER_WAIT_WORDS[head.owner.kind]} ${head.owner.id}, ${JSON.stringify(cleanText(head.owner.title).slice(0, TITLE_MAX))}`
-        : `wait until: ${head.until ?? 'not stated'}`,
-      `waiting behind it: ${head.held} (directly or through other Issues)`,
-    )
-    if (rows.length > 0) lines.push(`plan rows waiting behind it: ${rows.length} (not yet filed)`)
-    for (const held of head.heldIssues.slice(0, HELD_LISTED))
-      lines.push(`waiting issue: ${held.issue}, waits directly on ${held.after.join(', ') || 'nothing stored'}`)
-    if (head.heldIssues.length > HELD_LISTED) lines.push(`(${head.heldIssues.length - HELD_LISTED} more not listed)`)
-    for (const held of rows.slice(0, HELD_LISTED)) {
-      const foreign = !held.row.startsWith(`${input.project}:`)
-      const note = foreign ? " (another project's plan: not this Replan's to edit)" : ''
-      lines.push(`waiting row: ${held.row}, after ${held.after.join(', ') || 'nothing stored'}${note}`)
-    }
-    if (rows.length > HELD_LISTED) lines.push(`(${rows.length - HELD_LISTED} more rows not listed)`)
-  }
-  for (const held of input.held ?? [])
-    lines.push(
-      `held row: ${held.row} (after_needs shipped), held by ${held.by.map((b) => `${b.row} (${b.issue} closed ${b.outcome})`).join(', ')}`,
-    )
-  if (input.held?.length)
-    lines.push(
-      'held rows shipped nothing to build on: decide per row to re-file the dropped row, point the row at a replacement, remove the edge or set after_needs closed, or drop the row.',
-    )
-  return [lines.join('\n'), ...(input.stalled?.owner ? [OWNER_PLAYBOOK] : []), PLAYBOOK].join('\n\n')
+  return [lines.join('\n'), PLAYBOOK].join('\n\n')
 }
-
-const OWNER_WAIT_WORDS: Record<OwnerWaitKind, string> = {
-  decision: 'the Decision',
-  review: 'his review of',
-  errand: 'the Errand',
-}
-
-/** Read before the playbook when the head waits on the owner: a gate holds what needs its answer, and only that. */
-const OWNER_PLAYBOOK = `The head waits on the owner. A gate holds what needs its answer; free the rest.
-- For each direct dependent (an Issue or row whose after names the head), write one line in the Spec: whether it needs the owner's answer or the head's output, and why.
-- A dependent is freed when its work stands under every answer the owner can give and a revert undoes it. Everything else stays held: when in doubt, it waits.
-- Free an Issue with an edge removal (\`edges.remove\`); free a plan row by taking the head out of its \`after\` and naming the row in \`free\`. Such a proposal names no gate row under \`plan\`, so it is settled by rule and applied at once; the plan edit ships through the project's ship path.
-- Never change the head, its question or a dependent's content in this Replan: that is the owner's answer to give.`

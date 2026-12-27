@@ -95,8 +95,7 @@ export const NeedItem = z
     wait: z.strictObject({ reason: z.literal('timer'), until: at, held: z.number().int().min(1) }).nullable(),
     /**
      * What the item's Issue holds: the open Issues and the plan rows not yet filed that wait behind it, directly or through
-     * others (the chain's open edges); empty for an item with no Issue. `wentAhead` is what was behind it when a Replan was
-     * filed for this wait and no longer waits on it: freed, not answered.
+     * others (the chain's open edges); empty for an item with no Issue. `wentAhead` is always empty: kept for its readers.
      */
     holds: z.strictObject({
       issues: z.array(IssueRef),

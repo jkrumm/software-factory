@@ -202,8 +202,6 @@ export interface PlanningStore {
     trigger: ReplanTrigger
     ask: string | null
     at: Date
-    /** a stalled Replan: the head it was filed for and what waited behind it then */
-    head?: { issue: string; issues: readonly string[]; rows: readonly string[] } | undefined
   }): Promise<void>
   /** the project an Issue is the Replan of, or null when it is not a Replan */
   replanOf(issue: IssueId): Promise<{ project: string } | null>

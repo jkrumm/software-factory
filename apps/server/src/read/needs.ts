@@ -8,14 +8,13 @@ import {
   GateOption,
   INTAKE_KINDS,
   NEED_KINDS,
-  PLAN_SHIPPED_OUTCOMES,
   YOURS_KINDS,
 } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { missingOf } from '../kernel/errand-card.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
-import { holdsOf, nodeName } from './holds.ts'
+import { holdsOf } from './holds.ts'
 import { nextOf, type Planning, type PlanningAsk, planningOf, windowsOf } from './needs-next.ts'
 import { readOwnerLoad } from './kpis.ts'
 import {
@@ -33,7 +32,6 @@ import { repoNameOf } from '../kernel/repo-name.ts'
 import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { type QueueReasons } from './flow.ts'
-import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readRoadmap } from './roadmap.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import type { TimedSetting } from '../kernel/until.ts'
@@ -755,14 +753,7 @@ export async function readNeeds(
       return row.answered_at && row.answer !== null ? [[row.id, row.answer] as const] : []
     }),
   )
-  const holding = await readHoldings(
-    sql,
-    // a comment ask holds nothing: nothing waits on it, whatever waits behind its Issue
-    unseated.flatMap((item) =>
-      item.issue && item.kind !== 'comment' && !goesOn.has(item.id) ? [{ issue: item.issue, since: item.since }] : [],
-    ),
-    chain,
-  )
+  const holds = holdsOf(chain)
   const defaultAnswers = new Map(
     decisions.map((raw) => {
       const row = DecisionRow.parse(raw)
@@ -798,9 +789,7 @@ export async function readNeeds(
       unrouted: item.unrouted,
       wait: item.wait,
     }),
-    holds:
-      (item.kind !== 'comment' && !goesOn.has(item.id) && item.issue && holding.get(`${item.issue}@${item.since}`)) ||
-      NOTHING_HELD,
+    holds: item.kind !== 'comment' && !goesOn.has(item.id) && item.issue ? holdingOf(holds, item.issue) : NOTHING_HELD,
     seat: (item.issue && seats.get(item.issue)) || null,
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
@@ -857,78 +846,12 @@ async function readPlanningAsks(sql: SQL): Promise<PlanningAsk[]> {
 type Holds = ScopedNeed['holds']
 const NOTHING_HELD: Holds = { issues: [], rows: 0, wentAhead: { issues: [], rows: 0 } }
 
-const SnapshotRow = z.object({
-  head_issue: z.string(),
-  created_at: z.date(),
-  held: z.object({ issues: z.array(z.string()), rows: z.array(z.string()) }),
-})
-const OutcomeRow = z.object({ id: z.string(), state: z.string(), outcome: z.string().nullable() })
-const FiledRowKey = z.object({ row: z.string() })
-/** What counts as shipped for a row that needs it (`after_needs: shipped`). */
-const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
-
-/**
- * What each item's Issue holds now (the chain's open edges), and what went ahead without the answer: what the newest stalled
- * Replan filed for it found behind it, and no longer waits on it. An Issue that went ahead is open
- * or shipped (a cancelled one went nowhere); a row is still a row of a plan or was filed. Keyed by `issue@since`.
- */
-async function readHoldings(
-  sql: SQL,
-  heads: readonly { issue: string; since: string }[],
-  chain: ChainModel,
-): Promise<Map<string, Holds>> {
-  if (heads.length === 0) return new Map()
-  const holds = holdsOf(chain)
-  const ids = [...new Set(heads.map((head) => head.issue))]
-  const replans = (
-    (await sql`
-      SELECT head_issue, created_at, held FROM factory.replans
-      WHERE head_issue IN ${sql(ids)} AND held IS NOT NULL ORDER BY created_at DESC`) as unknown[]
-  ).map((raw) => SnapshotRow.parse(raw))
-  const snapshots = replans
-  const named = [...new Set(snapshots.flatMap((s) => s.held.issues))]
-  const outcomes =
-    named.length === 0
-      ? new Map<string, z.infer<typeof OutcomeRow>>()
-      : new Map(
-          (
-            (await sql`SELECT i.id, i.state, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome FROM factory.issues i WHERE i.id IN ${sql(named)}`) as unknown[]
-          ).map((raw) => {
-            const row = OutcomeRow.parse(raw)
-            return [row.id, row] as const
-          }),
-        )
-  const filed =
-    snapshots.length === 0
-      ? new Set<string>()
-      : new Set(
-          ((await sql`SELECT project || ':' || row_key AS row FROM factory.planning_filed_rows`) as unknown[]).map(
-            (raw) => FiledRowKey.parse(raw).row,
-          ),
-        )
-  const rowsNow = new Set(chain.nodes.filter((node) => node.kind === 'row').map((node) => nodeName(node.id)))
-  const wentOn = (issue: string): boolean => {
-    const row = outcomes.get(issue)
-    return row !== undefined && (row.state !== 'closed' || (row.outcome !== null && SHIPPED.has(row.outcome)))
+/** What the Issue holds now: the chain's open edges. `wentAhead` is always empty, and stays for its readers. */
+function holdingOf(holds: ReturnType<typeof holdsOf>, issue: string): Holds {
+  const now = holds(issue)
+  return {
+    issues: [...new Set(now.issues.map((held) => held.issue))],
+    rows: new Set(now.rows.map((held) => held.row)).size,
+    wentAhead: { issues: [], rows: 0 },
   }
-
-  const out = new Map<string, Holds>()
-  for (const head of heads) {
-    const now = holds(head.issue)
-    const issues = new Set(now.issues.map((held) => held.issue))
-    const rows = new Set(now.rows.map((held) => held.row))
-    const snapshot = snapshots.find(
-      (s) => s.head_issue === head.issue && s.created_at.getTime() >= Date.parse(head.since),
-    )
-    out.set(`${head.issue}@${head.since}`, {
-      issues: [...issues],
-      rows: rows.size,
-      wentAhead: {
-        issues: (snapshot?.held.issues ?? []).filter((issue) => !issues.has(issue) && wentOn(issue)),
-        rows: (snapshot?.held.rows ?? []).filter((row) => !rows.has(row) && (rowsNow.has(row) || filed.has(row)))
-          .length,
-      },
-    })
-  }
-  return out
 }
