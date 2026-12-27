@@ -1,8 +1,8 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
 import { markingVisit } from '@/lib/away'
-import { fetchDecision, fetchErrands, fetchIssueCards, fetchNeeds, markVisit } from '@/lib/api'
+import { fetchDecision, fetchErrand, fetchErrands, fetchIssueCards, fetchNeeds, markVisit } from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
 /** The first screen's list, shared by the hook and by the prefetch at boot. */
@@ -99,6 +99,18 @@ const errandsQuery = liveQuery(
   queryOptions({ queryKey: ['errands'], queryFn: ({ signal }) => fetchErrands(signal) }),
   streamFed,
 )
+
+const errandQuery = (id: string) =>
+  liveQuery(queryOptions({ queryKey: ['errands', id], queryFn: ({ signal }) => fetchErrand(id, signal) }), streamFed)
+
+/** The Errands of one matter that has ended: `undefined` until each was read, a failed read left out. */
+export function useEndedErrands(ids: readonly string[], ended: boolean) {
+  return useQueries({
+    queries: ids.map((id) => ({ ...errandQuery(id), enabled: ended })),
+    combine: (reads) =>
+      ended && reads.every((read) => !read.isPending) ? reads.flatMap((read) => read.data ?? []) : undefined,
+  })
+}
 
 export function useErrands() {
   return useQuery(errandsQuery)

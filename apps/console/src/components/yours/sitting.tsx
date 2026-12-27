@@ -1,4 +1,4 @@
-import { type ErrandList, plainText, type YoursModel } from '@software-factory/contract'
+import { type ErrandView, plainText, type YoursModel } from '@software-factory/contract'
 import { XIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -11,7 +11,7 @@ import { useEffect } from 'react'
 import { checkErrand } from '@/lib/api'
 import { OWNER_ROOTS } from '@/lib/needs'
 import { endWords, goingWords, leftAs, progressWords, sitting, type SittingStep, withMatters } from '@/lib/sitting'
-import { useErrands } from '@/queries/needs'
+import { useEndedErrands } from '@/queries/needs'
 import { MatterView } from './matter.tsx'
 import { useOpenMatter } from './open.ts'
 
@@ -78,36 +78,33 @@ export function Sitting({ yours }: { yours: YoursModel }) {
 }
 
 /** The words that prove a matter ended: the check's or the dialog's, where a person can read them. */
-function proofWords(step: SittingStep, errands: ErrandList['errands']): string {
-  const closed = errands.filter((errand) => step.ids.includes(errand.id))
+function proofWords(closed: readonly ErrandView[]): string {
   if (closed.some((errand) => errand.closedKind === 'turned_back')) return 'The agent tries it itself.'
-  if (endedAs(step, errands) === 'gone') return 'It is no longer on your list.'
+  if (endedAs(closed) === 'gone') return 'It is no longer on your list.'
   const said = closed.flatMap((errand) => plainText(errand.doneNote) ?? [])[0]
   return said ? `Done. ${said}` : 'Done.'
 }
 
 /** How an ended matter leaves: handed back, turned away or replaced is off the list and yet nothing he did. */
-function endedAs(step: SittingStep, errands: ErrandList['errands']): 'done' | 'gone' {
-  const closed = errands.filter((errand) => step.ids.includes(errand.id))
-  const his = closed.some((errand) => errand.closedKind === 'done' || errand.closedKind === 'not_needed')
-  return his || closed.every((errand) => errand.closedKind === null) ? 'done' : 'gone'
+function endedAs(closed: readonly ErrandView[]): 'done' | 'gone' {
+  return closed.some((errand) => errand.closedKind === 'done' || errand.closedKind === 'not_needed') ? 'done' : 'gone'
 }
 
 function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly SittingStep[] }) {
   const { yours, matter, items } = useOpenMatter(step.id)
-  const { data: errands } = useErrands()
   const client = useQueryClient()
   const later = yours.data?.later.some((one) => one.ids.includes(step.id)) === true
   const ended = yours.data !== undefined && (matter === undefined || later)
 
-  const how = later ? 'later' : endedAs(step, errands?.errands ?? [])
+  const closed = useEndedErrands(step.ids, ended && !later)
+  const how = later ? 'later' : closed && endedAs(closed)
   const leave = (left: NonNullable<SittingStep['left']>) => {
     const kept = sitting.get()
     if (kept) sitting.set(leftAs(kept, step.id, left, Date.now()))
   }
 
   useEffect(() => {
-    if (!ended) return undefined
+    if (!ended || how === undefined) return undefined
     const timer = setTimeout(() => {
       const kept = sitting.get()
       if (kept) sitting.set(leftAs(kept, step.id, how, Date.now()))
@@ -144,7 +141,7 @@ function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly Sit
         <output className="grid gap-1" data-testid="sitting-proof">
           <span className="text-2xl font-semibold tracking-tight text-balance">{step.act}</span>
           <span className="wrap-anywhere text-muted-foreground">
-            {later ? 'It comes back later.' : proofWords(step, errands?.errands ?? [])}
+            {later ? 'It comes back later.' : closed && proofWords(closed)}
           </span>
         </output>
       ) : matter ? (

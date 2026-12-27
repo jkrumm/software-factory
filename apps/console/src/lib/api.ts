@@ -23,6 +23,7 @@ import {
   ErrandCheckReply,
   ErrandPushReply,
   ErrandReply,
+  ErrandView,
   GateAnswer,
   MatterLaterReply,
   PermissionReply,
@@ -609,6 +610,9 @@ export const pinThread = (thread: number, pinned: boolean) =>
 export const markThreadRead = (thread: number, n: number) =>
   postJson(`/v1/threads/${thread}/read`, { n }, ThreadMarkView)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)
+/** One Errand by id: the list holds only the newest ones. */
+export const fetchErrand = (id: string, signal?: AbortSignal) =>
+  getJson(`/v1/errands/${encodeURIComponent(id)}`, ErrandView, signal)
 
 /** `fromNowOn`: the answer stands as a word for the next question of this project and class. */
 export const answerDecision = (id: string, answer: string, note = '', fromNowOn = false) =>
