@@ -1,3 +1,4 @@
+import type { Effort, Tier } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { teamUses } from '../../src/app/team.ts'
 import { SHIFT_CLOSE, shiftLine, teamShifts, wakePacket, type TeamShiftDeps } from '../../src/app/team-shifts.ts'
@@ -15,25 +16,33 @@ import { memoryTeamStore } from '../support/team-memory-store.ts'
 
 const MEMBER = 'queue-manager'
 
-function world(options: { account?: string | null; log?: boolean } = {}) {
+function world(options: { account?: string | null; log?: boolean; context?: number } = {}) {
   const store = memoryTeamStore()
   const clock = fixedClock(new Date(2026, 11, 7, 9))
   const uow: UnitOfWork<{ team: TeamStore }> = {
     run: async (work) => work({ team: store }),
     inTransaction: () => false,
   }
-  const uses = teamUses({ uow, clock, ids: sequentialIds(), wakesPerDay: 12 })
+  const uses = teamUses({
+    uow,
+    clock,
+    ids: sequentialIds(),
+    wakesPerDay: 12,
+    ...(options.context === undefined ? {} : { contextTokens: async () => options.context ?? null }),
+  })
   const wakes = teamWakes({ uow, clock, wakesPerDay: 12 })
   const terminals = fakeTerminals()
+  const seat: { tier: Tier; effort: Effort } = { tier: 'opus', effort: 'high' }
+  const open: { account: string | null } = { account: options.account === undefined ? 'max-1' : options.account }
   const deps: TeamShiftDeps = {
     clock,
     wakes,
     log: uses.log,
     terminals,
-    role: async () => ok({ tier: 'opus', effort: 'high' }),
+    role: async () => ok({ ...seat }),
     home: async () => ok('/factory'),
     folder: async (member) => ok(`/members/${member}`),
-    account: async () => ok(options.account === undefined ? 'max-1' : options.account),
+    account: async (except) => ok(open.account === except ? null : open.account),
     token: (member) => `token-of-${member}`,
     idleMs: 20 * 60_000,
     uow,
@@ -47,7 +56,7 @@ function world(options: { account?: string | null; log?: boolean } = {}) {
   }
   const wake = (key: string, reason: string) => wakes.enqueue({ member: MEMBER, wake: key, reason })
   const logShift = () => uses.log({ member: MEMBER, shift: undefined, endState: 'acted', line: 'done', issues: [] })
-  return { store, clock, terminals, pass, wake, logShift }
+  return { store, clock, terminals, pass, wake, logShift, seat, open }
 }
 
 describe('the shift runner', () => {
@@ -175,6 +184,137 @@ describe('the shift runner', () => {
       w.clock.advance(60 * 60_000)
       expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
     }
+  })
+})
+
+describe("a standing session that began before today's owner day", () => {
+  test("is closed at the next wake, and that wake starts the role table's seat", async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.logShift()
+    w.seat.effort = 'medium'
+    w.clock.set(new Date(2026, 11, 8, 9))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.closed).toEqual(['team-queue-manager'])
+    expect(w.terminals.started.map((start) => start.effort)).toEqual(['high', 'medium'])
+    expect(w.store.rows.filter((row) => row.kind === 'tab_started').at(-1)?.payload).toMatchObject({ why: 'stale' })
+  })
+
+  test('from the same owner day is kept, past midnight and before the day begins at 07:00', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.logShift()
+    w.clock.set(new Date(2026, 11, 8, 6, 30))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.closed).toEqual([])
+    expect(w.terminals.started).toHaveLength(1)
+  })
+
+  test('in a running shift is not closed, however late the day', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    const terminal = w.terminals.live.get('team-queue-manager') as TerminalInfo
+    terminal.status = 'working'
+    w.clock.set(new Date(2026, 11, 8, 9))
+    expect(await w.pass()).toEqual({ did: 'running', shift: '1' })
+    expect(w.terminals.closed).toEqual([])
+    expect(w.terminals.started).toHaveLength(1)
+  })
+
+  test('at a wall on the only open account is kept until that account is free, then started', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.logShift()
+    w.clock.set(new Date(2026, 11, 8, 8, 50))
+    await w.store.append({
+      key: key('wall', MEMBER, '1'),
+      member: MEMBER,
+      at: w.clock.now(),
+      kind: 'hooked',
+      payload: { hook: 'limit_stop' },
+    })
+    w.clock.set(new Date(2026, 11, 8, 9))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'waiting', shift: null })
+    expect(w.terminals.closed).toEqual([])
+    w.clock.set(new Date(2026, 11, 8, 9, 16))
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.closed).toEqual(['team-queue-manager'])
+    expect(w.terminals.started).toHaveLength(2)
+  })
+
+  test('with no account open is kept, so the wake is not left with no tab', async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.logShift()
+    w.open.account = null
+    w.clock.set(new Date(2026, 11, 8, 9))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.closed).toEqual([])
+    expect(w.terminals.started).toHaveLength(1)
+  })
+
+  test('over the context bound is replaced without a /clear typed into it first', async () => {
+    const w = world({ context: 200_000 })
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.store.append({
+      key: key('hook', MEMBER, 'transcript', '1'),
+      member: MEMBER,
+      at: w.clock.now(),
+      kind: 'hooked',
+      payload: { hook: 'turn_ended', transcriptPath: '/transcripts/queue-manager.jsonl' },
+    })
+    await w.logShift()
+    expect(w.store.rows.find((row) => row.kind === 'shift_logged')?.payload).toMatchObject({ contextTokens: 200_000 })
+    w.clock.set(new Date(2026, 11, 8, 9))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.typed.filter((text) => text === '/clear')).toEqual([])
+    expect(w.terminals.started).toHaveLength(2)
+  })
+
+  test('with no account open is kept and cleared, and the wake goes to it once cleared', async () => {
+    const w = world({ context: 200_000 })
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.store.append({
+      key: key('hook', MEMBER, 'transcript', '1'),
+      member: MEMBER,
+      at: w.clock.now(),
+      kind: 'hooked',
+      payload: { hook: 'turn_ended', transcriptPath: '/transcripts/queue-manager.jsonl' },
+    })
+    await w.logShift()
+    w.open.account = null
+    w.clock.set(new Date(2026, 11, 8, 9))
+    await w.wake('referral:2', 'another referral')
+    expect(await w.pass()).toMatchObject({ did: 'cleared' })
+    expect(w.terminals.typed.filter((text) => text === '/clear')).toHaveLength(1)
+    expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
+    expect(w.terminals.closed).toEqual([])
+    expect(w.terminals.started).toHaveLength(1)
+  })
+
+  test("with the owner's draft in its box is kept", async () => {
+    const w = world()
+    await w.wake('referral:1', 'a referral')
+    await w.pass()
+    await w.logShift()
+    w.terminals.draft = true
+    w.clock.set(new Date(2026, 11, 8, 9))
+    await w.wake('referral:2', 'another referral')
+    await w.pass()
+    expect(w.terminals.closed).toEqual([])
+    expect(w.terminals.started).toHaveLength(1)
   })
 })
 

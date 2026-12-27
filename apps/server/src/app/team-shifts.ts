@@ -1,10 +1,10 @@
 import type { Effort, Tier } from '@software-factory/contract'
 import type { TerminalInfo, Terminals } from '../domains/leads/ports.ts'
-import { clearDue, lastHookAt, memberAccount, memberWall, restartsOf } from '../domains/team/keep.ts'
+import { clearDue, lastHookAt, lastStartAt, memberAccount, memberWall, restartsOf } from '../domains/team/keep.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type Pause, pausedBy, pauseState, type TeamEvent } from '../domains/team/record.ts'
 import { type RunningShift, shiftWakes, type Wake } from '../domains/team/wakes.ts'
-import type { Clock } from '../kernel/clock.ts'
+import { type Clock, ownerDayStart } from '../kernel/clock.ts'
 import { memberKey, memberRole, type MemberName } from '../kernel/events.ts'
 import { key as eventKey } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -24,7 +24,9 @@ import type { UnitOfWork } from './unit-of-work.ts'
  * session that is gone, or refused by its account's wall, starts again (the wall on another account) and is sent the
  * running shift's line. After a shift that left more context than the bound, `/clear` is typed before the next one, never
  * during one. A pause interrupts the running shift and starts nothing, so whoever runs the pass runs it at least every
- * 30 seconds. A session is never resumed and never compacted: the record is its memory. No model is called here.
+ * 30 seconds. Between shifts a session that began before today's owner day is closed by the next wake, so the wake starts
+ * a fresh one on the role table's seat, charter and installed Claude Code; a session still working or holding the owner's
+ * draft is kept. A session is never resumed and never compacted: the record is its memory. No model is called here.
  */
 
 /** Each member's display name: its tab in the factory's space and its packet's heading. */
@@ -169,29 +171,36 @@ export function teamShifts(deps: TeamShiftDeps) {
     return found.ok ? ok(found.value.find((terminal) => terminal.live && terminal.agent)) : found
   }
 
+  /** The account a fresh session starts on: a wall's account is left out for `WALL_EXCLUDE_MS` after the wall. */
+  const freshAccount = (wall: { account: string | null; at: Date } | null) =>
+    deps.account(wall && deps.clock.now().getTime() - wall.at.getTime() < WALL_EXCLUDE_MS ? wall.account : null)
+
   /**
    * The member's live session, else a fresh one: never a resume. A session at its account's wall is closed and started on
-   * another account; with none open it is left as it is. `shift`: the running shift it is started again for.
+   * another account; with none open it is left as it is. `shift`: the running shift it is started again for; `stale`: the
+   * session it replaces began before today's owner day (`staleSession`), closed here once its own checks pass.
    */
   async function session(
     member: MemberName,
-    { shift, hung }: { shift?: string; hung?: boolean } = {},
+    { shift, hung, stale }: { shift?: string; hung?: boolean; stale?: boolean } = {},
   ): Promise<Result<TerminalInfo>> {
     const key = memberKey(member)
     const [live, events] = await Promise.all([liveTab(member), record()])
     if (!live.ok) return live
     if (!events.ok) return events
     const wall = memberWall(events.value, member)
-    if (live.value && !wall) return ok(live.value)
-    const [home, role, account] = await Promise.all([
-      deps.home(),
-      deps.role(memberRole(member)),
-      deps.account(wall && deps.clock.now().getTime() - wall.at.getTime() < WALL_EXCLUDE_MS ? wall.account : null),
-    ])
+    if (live.value && !wall && !stale) return ok(live.value)
+    const [home, role, account] = await Promise.all([deps.home(), deps.role(memberRole(member)), freshAccount(wall)])
     if (!home.ok) return home
     if (!role.ok) return role
     if (!account.ok) return account
     if (account.value === null) return err(portError('refused', 'no account is open for a fresh session'))
+    if (live.value && stale) {
+      // the preflight above awaited: a stale session is closed only while it is still empty and idle
+      const still = await emptyAndIdle(member)
+      if (!still.ok) return still
+      if (!still.value) return ok(live.value)
+    }
     if (live.value) {
       const closed = await deps.terminals.close(key)
       if (!closed.ok) return closed
@@ -231,13 +240,42 @@ export function teamShifts(deps: TeamShiftDeps) {
           ? 'hung'
           : wall
             ? 'wall'
-            : memberAccount(events.value, member) === null || (SHIFT_MEMBERS.has(member) && !shift)
-              ? 'wake'
-              : 'gone',
+            : stale
+              ? 'stale'
+              : memberAccount(events.value, member) === null || (SHIFT_MEMBERS.has(member) && !shift)
+                ? 'wake'
+                : 'gone',
         ...(shift ? { shift } : {}),
       },
     })
     return recorded.ok ? started : recorded
+  }
+
+  /** Between turns with no owner draft in its box: a session the server may close. */
+  async function emptyAndIdle(member: MemberName): Promise<Result<boolean>> {
+    const live = await liveTab(member)
+    if (!live.ok) return live
+    if (!live.value || !turnEnded(live.value.status)) return ok(false)
+    const draft = await deps.terminals.holdsDraft(memberKey(member), { owner: true })
+    if (!draft.ok) return draft
+    return ok(!draft.value)
+  }
+
+  /**
+   * Between shifts, whether a standing session began before today's owner day, is empty and idle, and a fresh session can
+   * start on an open account: the wake that follows replaces it (`session`, `stale`). A turn still working, the owner's
+   * draft, or no open account keeps it.
+   */
+  async function staleSession(member: MemberName): Promise<Result<boolean>> {
+    const events = await record()
+    if (!events.ok) return events
+    const started = lastStartAt(events.value, member)
+    if (!started || started.getTime() >= ownerDayStart(deps.clock.now()).getTime()) return ok(false)
+    const idle = await emptyAndIdle(member)
+    if (!idle.ok || !idle.value) return idle
+    const account = await freshAccount(memberWall(events.value, member))
+    if (!account.ok) return account
+    return ok(account.value !== null)
   }
 
   /** Puts the packet beside the tab and types the line; a busy agent or a missing session leaves it for the next pass. */
@@ -461,13 +499,20 @@ export function teamShifts(deps: TeamShiftDeps) {
       if (!due.ok) return due
       // a tab that is about to be closed needs no clear
       if (!due.value && SHIFT_MEMBERS.has(member)) return dismiss(member)
+      if (!due.value) {
+        const cleared = await clear(member)
+        if (!cleared.ok) return cleared
+        return ok(cleared.value ?? { did: 'idle' })
+      }
+      // The session first: a shift is opened only once there is a tab to send it to. A session replaced here has no context
+      // due (its tab_started resets it), so the clear after it is for a session that was kept.
+      const stale = await staleSession(member)
+      if (!stale.ok) return stale
+      const terminal = await session(member, { stale: stale.value })
+      if (!terminal.ok) return ok({ did: 'waiting', shift: null, why: terminal.error.detail })
       const cleared = await clear(member)
       if (!cleared.ok) return cleared
       if (cleared.value) return ok(cleared.value)
-      if (!due.value) return ok({ did: 'idle' })
-      // The session first: a shift is opened only once there is a tab to send it to.
-      const terminal = await session(member)
-      if (!terminal.ok) return ok({ did: 'waiting', shift: null, why: terminal.error.detail })
       const opened = await deps.wakes.open(member)
       if (!opened.ok) return opened
       if (!opened.value) return ok({ did: 'idle' })

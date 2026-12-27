@@ -10,6 +10,10 @@ export const OWNER_DAY_HOUR = 7
 export const localDay = (at: Date): string =>
   `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`
 
+/** The host-local instant the owner's day that holds `at` began: OWNER_DAY_HOUR of that day, or of the day before before it. */
+export const ownerDayStart = (at: Date): Date =>
+  new Date(at.getFullYear(), at.getMonth(), at.getDate() - (at.getHours() < OWNER_DAY_HOUR ? 1 : 0), OWNER_DAY_HOUR)
+
 /** Midnight host time of the day of `at`. */
 export const dayStart = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate())
 
