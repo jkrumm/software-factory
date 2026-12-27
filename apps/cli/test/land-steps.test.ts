@@ -37,6 +37,28 @@ async function queued(steps = 'exit 0'): Promise<void> {
   await set('off-mini', steps)
 }
 
+/** Job `n` of the run, green, red or waiting for a runner. */
+const job = (n: number, is: 'pass' | 'fail' | 'QUEUED') => ({
+  name: `job ${n}`,
+  bucket: is === 'QUEUED' ? 'pending' : is,
+  state: is,
+  link: `${RUN}/job/${n}`,
+})
+
+/** A shell line that makes gh report these checks from now on. */
+const says = (rows: ReturnType<typeof job>[]) => `printf '%s' '${JSON.stringify(rows)}' > "$LAND_STATE/checks"`
+
+/** A gate with one step per job (`make test-unit N=<n>`), the run in progress with the checks `rows`. */
+async function perJob(jobs: number[], rows: ReturnType<typeof job>[], steps = 'exit 0'): Promise<void> {
+  await queued(steps)
+  const entries = jobs.map((n) => `    - { step: unit N=${n}, jobs: [job ${n}] }`).join('\n')
+  await onMaster(
+    `name: app\nship:\n  - { via: pr }\nsteps:\n  unit: { make: test-unit, remote: true, vars: [N] }\nchecks:\n  fast: make check\n  offMini:\n${entries}\n`,
+  )
+  await set('checks', JSON.stringify(rows))
+  await set('head-runs', runOf('in_progress', null))
+}
+
 /** CI finishing green, as a step or a later read finds it. */
 const ciGoesGreen = () =>
   `printf '%s' '${runOf('completed', 'success')}' > "$LAND_STATE/head-runs"; printf '%s' '${GREEN_CI}' > "$LAND_STATE/checks"`
@@ -116,12 +138,12 @@ describe('factory land on the step hosts', () => {
     expect(await offMini()).toEqual([])
   })
 
-  test('a red step refuses while CI still queues', async () => {
+  test('a red step of an entry with no job refuses nothing: its lines are printed and CI is waited for', async () => {
     await queued('echo "(fail) a broken test"; exit 2')
-    const result = await land([], soon).done
-    expect(result.code).toBe(1)
-    expect(result.err).toContain('on the step hosts (exit 2)')
+    const result = await land([], { ...soon, FACTORY_LAND_QUEUE_MINUTES: '0.02' }).done
+    expect(result.err).toContain('on the step hosts (exit 2), left to CI')
     expect(result.err).toContain('(fail) a broken test')
+    expect(result.err).toContain('still waits for a runner')
     expect(await calls()).not.toContain('gh pr merge')
     expect(await proofTrees()).toEqual([])
   })
@@ -160,9 +182,67 @@ describe('factory land on the step hosts', () => {
     expect(await offMini()).toEqual([])
   })
 
+  test('six jobs green and three queued: only the three queued start, and green ones land the head', async () => {
+    const jobs = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    await perJob(
+      jobs,
+      jobs.map((n) => job(n, n <= 6 ? 'pass' : 'QUEUED')),
+    )
+    const reports = ledger()
+    const result = await land([], { ...soon, ...reports.env }).done
+    expect(result.code).toBe(0)
+    expect((await offMini()).sort()).toEqual(
+      [7, 8, 9].map((n) => `factory slot run --off-mini --name app unit -- make test-unit N=${n}`),
+    )
+    expect(reports.bodies[0]).toMatchObject({ exitCode: 0, ci: 'step-hosts' })
+  })
+
+  test('a CI job that turns green stops its step', async () => {
+    await perJob(
+      [1, 2],
+      [job(1, 'QUEUED'), job(2, 'QUEUED')],
+      `case "$*" in *N=1) ${says([job(1, 'pass'), job(2, 'QUEUED')])}; exec sleep 60 ;; esac`,
+    )
+    const result = await land([], soon).done
+    expect(result.err).toContain('step unit N=1 is green in CI: its run on the step hosts is stopped')
+    expect(result.err).toContain('land: ci: step-hosts:')
+    expect(result.code).toBe(0)
+    expect(await proofTrees()).toEqual([])
+  })
+
+  test('a red step is left to its CI job, and the head lands once that is green', async () => {
+    const later = says([job(1, 'pass'), job(2, 'QUEUED')])
+    await perJob(
+      [1, 2],
+      [job(1, 'QUEUED'), job(2, 'QUEUED')],
+      `case "$*" in *N=1) echo "(fail) a broken test"; (sleep 1; ${later}) >/dev/null 2>&1 & exit 2 ;; esac`,
+    )
+    const result = await land([], soon).done
+    expect(result.err).toContain('step unit N=1 is red on')
+    expect(result.err).toContain('left to CI (job 1):\n(fail) a broken test')
+    expect(result.err).toContain('land: ci: step-hosts:')
+    expect(result.code).toBe(0)
+  })
+
+  test('a red CI job refuses although its step was green', async () => {
+    const red = says([job(1, 'fail'), job(2, 'QUEUED')])
+    await perJob(
+      [1, 2],
+      [job(1, 'QUEUED'), job(2, 'QUEUED')],
+      `case "$*" in *N=2) sleep 1; ${red}; exec sleep 60 ;; esac`,
+    )
+    const result = await land([], soon).done
+    expect(result.err).toContain('job 1 fail')
+    expect(result.code).toBe(1)
+    expect(await calls()).not.toContain('gh pr merge')
+  })
+
   test('a gate with a step that is not declared remote is no gate', () => {
     const steps = { unit: { remote: true }, mac: { remote: false } }
-    expect(gateOf({ steps, checks: { offMini: ['unit'] } })).toEqual([{ step: 'unit', make: 'unit', vars: [] }])
+    expect(gateOf({ steps, checks: { offMini: ['unit', { step: 'unit', jobs: ['unit (2/2)'] }] } })).toEqual([
+      { step: 'unit', make: 'unit', vars: [], jobs: [] },
+      { step: 'unit', make: 'unit', vars: [], jobs: ['unit (2/2)'] },
+    ])
     expect(gateOf({ steps, checks: { offMini: ['unit', 'mac'] } })).toBeUndefined()
     expect(gateOf({ steps, checks: {} })).toBeUndefined()
   })

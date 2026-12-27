@@ -619,14 +619,46 @@
               "type": "boolean"
             },
             "offMini": {
-              "description": "the steps that together are the full gate off the mini: where a CI job of a pull request head waits for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI",
+              "description": "the steps that together are the full gate off the mini. Each entry names a step of `steps` with `remote: true`, or is `{ step, jobs }` with the names of the CI jobs that hold the same tests. Where those jobs wait for a hosted runner, `factory land` runs the step on the step hosts; a step is proven by green jobs or a green run there, and the head lands once all are. An entry with no job starts when any job waits. Unset: the land waits for CI",
               "consumer": "`factory land`",
               "minItems": 1,
               "maxItems": 32,
               "type": "array",
               "items": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$"
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "step": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$",
+                        "description": "the step name, its variables after it, as in the short form",
+                        "consumer": "`factory land`"
+                      },
+                      "jobs": {
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "description": "the names of the CI jobs that hold the same tests as the step",
+                        "consumer": "`factory land`"
+                      }
+                    },
+                    "required": [
+                      "step",
+                      "jobs"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             }
           },
