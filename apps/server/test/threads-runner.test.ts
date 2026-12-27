@@ -401,9 +401,12 @@ describe('a start', () => {
     await db.sql`
       INSERT INTO factory.thread_sessions (thread, key, account, started_at)
       VALUES (${thread}, ${`thread-${thread}`}, 'max-1', ${now})`
+    // a start writes the line's mark before it starts the program, which got the line as its first prompt
+    await db.sql`UPDATE factory.thread_messages SET typed_at = ${now} WHERE n = ${n}`
     const { address } = core.run(`thread-${thread}`)
     pass(5_000)
-    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: false }])
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    expect(core.typed).toEqual([])
     expect(core.started).toEqual([])
     expect(await sessions(thread)).toMatchObject([{ address, account: 'max-1', end_why: null }])
     await answers(thread)
