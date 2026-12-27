@@ -8,6 +8,7 @@ import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
 import { OWNER_WAITS } from '../kernel/edge-need.ts'
 import { WAITER_TTL_MS } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { readLostRepairs } from './lost-repairs.ts'
 import { MINI_PLACEMENT_SQL } from './machine-use.ts'
 
 const TIMEOUT_MS = 5_000
@@ -76,7 +77,6 @@ const WindowRow = z.object({
 })
 const BudgetRow = z.object({ at: date, reset_at: date })
 const SampleRow = z.object({ at: date })
-const RepairRow = z.object({ key: z.string(), issue_id: z.string(), state: z.string(), live_at: nullDate })
 const WayRow = z.object({ seconds: z.partialRecord(z.enum(SPAN_KINDS), num) })
 /** How far back the closed changes of a product set its usual time. */
 const USUAL_DAYS = 7
@@ -160,14 +160,7 @@ async function readRows(tx: SQL, issue: string, now: Date) {
             WHERE at >= ${since} AND answered AND offering AND coalesce(offered, 1) > 0`,
         )
       : [],
-    repairs: parse(
-      RepairRow,
-      await tx`SELECT DISTINCT ON (f.key) f.key, f.issue_id, i.state,
-          (SELECT min(s.live_seen_at) FROM factory.quality_ships s WHERE s.issue_id = f.issue_id
-            AND s.result = 'accepted') AS live_at
-        FROM factory.loop_findings f JOIN factory.issues i ON i.id = f.issue_id
-        WHERE f.loop = 'throughput' AND f.class = 'lost_minutes' ORDER BY f.key, f.filed_at DESC`,
-    ),
+    repairs: await readLostRepairs(tx),
     way: parse(
       WayRow,
       await tx`SELECT seconds FROM factory.way_time WHERE project = ${IssueRow.parse(issues[0]).repo}
@@ -255,7 +248,7 @@ function waitSpans(events: Rows['events'], place: Placing): Placed[] {
   const spans: Placed[] = []
   for (const [i, event] of events.entries()) {
     const reason = event.state === 'waiting' ? event.reason : null
-    const kind = reason && OWNER_WAITS.has(reason) ? 'owner' : reason === 'external' ? 'review' : null
+    const kind = reason && OWNER_WAITS.has(reason) ? 'owner' : reason === 'external' ? 'external' : null
     if (!kind) continue
     const to = events[i + 1]?.at ?? null
     const last = spans.at(-1)
@@ -441,8 +434,8 @@ export function stationOf(
   if (lined) return at('merge_line', lined.from, 'the live merge line: its call waits in it')
   const step = running('check') ?? running('slot_wait')
   if (step) return at(step.kind, step.from, `the test slot of ${step.name}`)
-  const review = state === 'waiting' ? running('review') : undefined
-  if (review) return at('review', review.from, 'the Issue waits for a review by someone else')
+  const review = state === 'waiting' ? running('external') : undefined
+  if (review) return at('external', review.from, 'the Issue waits for a review by someone else')
   const turn = spans.findLast((s) => s.kind === 'agent' && s.to === null && s.attempt === latest)
   if (turn && state === 'working') return at('agent', turn.from, 'an open turn of the lead')
   if (state === 'watching') return at('watch', running('watch')?.from, 'the Issue is in the watch')
@@ -557,18 +550,12 @@ export interface IssueTimes {
 
 function repairsOf(rows: Rows): Repairs {
   return new Map(
-    rows.repairs.flatMap((row) =>
-      row.state !== 'closed' || row.live_at
-        ? [
-            [
-              row.key,
-              row.state === 'closed'
-                ? { issue: row.issue_id, state: 'live' as const, since: row.live_at?.toISOString() ?? null }
-                : { issue: row.issue_id, state: 'open' as const, since: null },
-            ] as const,
-          ]
-        : [],
-    ),
+    [...rows.repairs].map(([key, { issue, state, liveAt }]) => [
+      key,
+      state === 'closed'
+        ? { issue, state: 'live' as const, since: liveAt?.toISOString() ?? null }
+        : { issue, state: 'open' as const, since: null },
+    ]),
   )
 }
 

@@ -276,6 +276,8 @@ export interface WayTimeRecord {
   project: string
   closedAt: Date
   seconds: Readonly<Record<string, number>>
+  /** the same up to when it was first seen live; null or left out where it never was */
+  secondsToLive?: Readonly<Record<string, number>> | null
   lost: Readonly<Record<string, number>>
 }
 

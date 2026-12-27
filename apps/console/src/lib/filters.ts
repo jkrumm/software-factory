@@ -1,4 +1,4 @@
-import { CHANGE_WORDS, NEED_KINDS, NOW_WINDOWS, SHIPPED_GROUPS } from '@software-factory/contract'
+import { CHANGE_WORDS, NEED_KINDS, NOW_WINDOWS, SHIPPED_GROUPS, WAY_WINDOWS } from '@software-factory/contract'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
@@ -173,6 +173,16 @@ export const flowFilters = defineControls({
   fields: {
     list: field.string('', { history: 'push' }),
     agent: field.string('', { history: 'push' }),
+  },
+})
+
+/** Delivery: its window, and the product whose ships are open (empty: none). */
+export const deliveryFilters = defineControls({
+  id: 'delivery',
+  scope: 'page',
+  fields: {
+    window: field.enum(WAY_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days' }),
+    product: field.string('', { history: 'push' }),
   },
 })
 

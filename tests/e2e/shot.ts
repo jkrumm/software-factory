@@ -20,6 +20,7 @@ import { placesFixture } from './places-fixture.ts'
 import { faultFixture, githubFixture, limitFixture, nowFixture } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
+import { wayFixture } from './delivery-fixture.ts'
 import { WAY } from './way-fixture.ts'
 import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 
@@ -60,6 +61,7 @@ try {
       // the Flow room's reads, on that room alone: the others keep the seeded agents
       const flow = routes.some((route) => route.startsWith('/flow')) ? flowAnswer(url.pathname, { jam: true }) : null
       if (flow) return Response.json(flow)
+      if (url.pathname === '/v1/way') return Response.json(wayFixture(url.searchParams))
       if (url.pathname === '/v1/shipped') return Response.json(shippedFixture(url.searchParams))
       // the seeded world stores no minutes: an Issue's way is the three-ring case
       const spans = /^\/v1\/issues\/(\d+)\/spans$/.exec(url.pathname)

@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-ship-lost
   - ov-page-top
+issue: 11977
+outcome: done
 facts:
   why: |-
     "to see how and where we run CI and like all of this really needs to be really improved". The section Machines shows CPU hours, which he cannot feel, and offers nothing to do.

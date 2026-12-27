@@ -117,11 +117,23 @@ const kindsOf = (model: IssueSpans, kind: SpanKind) =>
   model.attempts.flatMap((a) => a.spans).filter((s) => s.kind === kind)
 
 describe('a closed change', () => {
+  test("a wait on someone else's review is its own kind and station, not a review job's", async () => {
+    await issue(90, 'waiting', [
+      ['08:00', 'working'],
+      ['08:10', 'waiting', 'external'],
+    ])
+    const model = await read(90)
+    expect(kindsOf(model, 'external')).toMatchObject([{ from: iso('08:10'), why: 'external' }])
+    expect(kindsOf(model, 'review')).toEqual([])
+    expect(model.station).toMatchObject({ kind: 'external' })
+  })
+
   test('has a span of every kind, with its ends and no station', async () => {
     const model = await read(1)
     const spans = model.attempts.flatMap((a) => a.spans)
     expect(model.attempts).toHaveLength(1)
-    expect([...new Set(spans.map((s) => s.kind))].sort()).toEqual([...SPAN_KINDS].sort())
+    // every kind bar the wait on someone else's review, which this change never had
+    expect([...new Set(spans.map((s) => s.kind))].sort()).toEqual(SPAN_KINDS.filter((k) => k !== 'external').sort())
     expect(spans.filter((s) => s.to === null)).toEqual([])
     expect(model.station).toBeNull()
     expect(model.unknown).toEqual([])
@@ -225,6 +237,9 @@ describe('where the time of a closed change went', () => {
     const [row] = await sql`SELECT issue_id, project, closed_at, seconds, lost FROM factory.way_time`
     expect(row).toMatchObject({ issue_id: 'issue_1', project: 'app', closed_at: t('09:20') })
     expect(row?.seconds).toMatchObject({ wait_start: 600, owner: 600 })
+    // up to first live: the watch after it is no part of it, and it takes no seconds anyway
+    const [{ seconds_to_live: before }] = await sql`SELECT seconds_to_live FROM factory.way_time`
+    expect(before).toMatchObject({ wait_start: 600, owner: 600, live: 300 })
     const spans = IssueSpans.parse(await readIssueSpans(sql, 'issue_1', { now: NOW }))
     expect(Object.keys(row?.lost ?? {})).toEqual([...new Set(spans.lost.map((l) => l.cause))])
     expect(await write()).toEqual({ ok: true, value: 0 })

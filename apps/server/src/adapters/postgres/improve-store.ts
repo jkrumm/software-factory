@@ -144,10 +144,11 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
 
     async recordWayTime(row) {
       await tx`
-        INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost)
-        VALUES (${row.issue}, ${row.project}, ${row.closedAt}, ${JSON.stringify(row.seconds)}::text::jsonb, ${JSON.stringify(row.lost)}::text::jsonb)
+        INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, seconds_to_live, lost)
+        VALUES (${row.issue}, ${row.project}, ${row.closedAt}, ${JSON.stringify(row.seconds)}::text::jsonb,
+          ${row.secondsToLive ? JSON.stringify(row.secondsToLive) : null}::text::jsonb, ${JSON.stringify(row.lost)}::text::jsonb)
         ON CONFLICT (issue_id) DO UPDATE SET project = EXCLUDED.project, closed_at = EXCLUDED.closed_at,
-          seconds = EXCLUDED.seconds, lost = EXCLUDED.lost`
+          seconds = EXCLUDED.seconds, seconds_to_live = EXCLUDED.seconds_to_live, lost = EXCLUDED.lost`
     },
 
     async pruneGithubBudget(before) {

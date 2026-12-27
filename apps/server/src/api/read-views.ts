@@ -157,7 +157,7 @@ export const viewRoutes = (
         detail: {
           operationId: 'read.artifact-view',
           summary:
-            "a view (an artifact of the format view) with its figures filled in: its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer. Each block answers its bindings with a status (ok, no_such_path, read_failed); a block with one that is not ok degrades to a plain table of what resolved, never to an invented number. The same artifact, revision and caller are served from one reading for 60 seconds. 404 for an artifact the caller may not see, 422 when it is no view",
+            "a view's figures filled in: an artifact of the format view, its latest revision's every binding is read now, in-process, as the caller's own token reads it (the read token's redaction stays), and the path taken from the answer. Each block answers its bindings with a status (ok, no_such_path, read_failed); a block with one that is not ok degrades to a plain table of what resolved, never to an invented number. The same artifact, revision and caller are served from one reading for 60 seconds. 404 for an artifact the caller may not see, 422 when it is no view",
         },
       },
     )

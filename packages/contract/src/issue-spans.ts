@@ -4,6 +4,8 @@ import * as z from 'zod'
 export const SPAN_KINDS = [
   'wait_start',
   'owner',
+  /** someone else's review of the pull request: nothing is done */
+  'external',
   'agent',
   'review',
   'check',
@@ -35,6 +37,13 @@ export type Span = z.infer<typeof Span>
 /** Why minutes of a change were for nothing; the order is which takes a stretch two claim. */
 export const LOST_CAUSES = ['same_red', 'known_red', 'no_answer', 'beside_free'] as const
 export type LostCause = (typeof LOST_CAUSES)[number]
+
+export const CAUSE_WORDS: Readonly<Record<LostCause, string>> = {
+  same_red: 'the same red ran again',
+  known_red: 'a known red waited for its agent',
+  no_answer: 'a green CI went unread, the hourly GitHub reads ran out',
+  beside_free: 'a check queued on the mini while a step host had room',
+}
 
 const Lost = z.object({
   from: z.string(),

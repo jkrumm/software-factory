@@ -49,6 +49,7 @@ const LABELS: Record<string, string> = {
   'look-at': 'Look at',
   settled: 'Settled without you',
   shipped: 'Shipped',
+  way: 'Delivery',
   'at-work': 'At work',
   // the open cards Needs you titles its items with; the palette's full list shares the root and never polls
   'issue-cards': 'Needs you',

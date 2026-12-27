@@ -24,6 +24,7 @@ const LANE_OF: Record<SpanKind, Lane> = {
   owner: 'With you',
   agent: 'Agent',
   review: 'Review',
+  external: 'Review',
   check: 'Checks',
   slot_wait: 'Checks',
   merge_line: 'Merge line',
@@ -102,6 +103,7 @@ const UNKNOWN_WORDS: Record<SpanKind, string> = {
   owner: 'when it waited for you',
   agent: 'every turn of the agent',
   review: 'when the reviews ran',
+  external: "when it waited for someone else's review",
   check: 'when the checks ran',
   slot_wait: 'when it waited for a test slot',
   ci: 'every run of the checks at GitHub',
@@ -113,10 +115,10 @@ const UNKNOWN_WORDS: Record<SpanKind, string> = {
 
 const RED_CI: readonly string[] = ['failure', 'timed_out', 'startup_failure']
 
-function fillOf(kind: SpanKind, why: string | null, source: string): Fill {
-  if (kind === 'wait_start' || kind === 'owner' || kind === 'slot_wait' || kind === 'merge_line') return 'wait'
-  // a review by someone else is a wait; the recorded round of the lead's own is work
-  if (kind === 'review') return source === 'issue_events' ? 'wait' : 'work'
+const WAIT_KINDS: readonly SpanKind[] = ['wait_start', 'owner', 'external', 'slot_wait', 'merge_line']
+
+function fillOf(kind: SpanKind, why: string | null): Fill {
+  if (WAIT_KINDS.includes(kind)) return 'wait'
   if (kind === 'check') return why?.startsWith('failed') ? 'failed' : 'work'
   if (kind === 'ci') return why !== null && RED_CI.includes(why) ? 'failed' : 'work'
   if (kind === 'merge_window') return why?.includes('(exit ') ? 'failed' : 'work'
@@ -216,7 +218,7 @@ export function wayOf(spans: IssueSpans): Way | null {
       lane: LANE_OF[span.kind],
       from: new Date(span.from),
       to: new Date(span.to ?? now),
-      fill: fillOf(span.kind, span.why, span.source),
+      fill: fillOf(span.kind, span.why),
       mark: null,
       kind: span.kind,
       why: span.why,

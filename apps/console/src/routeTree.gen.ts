@@ -15,6 +15,7 @@ import { Route as AccountsRouteImport } from './routes/accounts'
 import { Route as AtWorkRouteImport } from './routes/at-work'
 import { Route as CapacityRouteImport } from './routes/capacity'
 import { Route as ChainRouteImport } from './routes/chain'
+import { Route as DeliveryRouteImport } from './routes/delivery'
 import { Route as FactoryRouteImport } from './routes/factory'
 import { Route as FindRouteImport } from './routes/find'
 import { Route as FlowRouteImport } from './routes/flow'
@@ -81,6 +82,11 @@ const CapacityRoute = CapacityRouteImport.update({
 const ChainRoute = ChainRouteImport.update({
   id: '/chain',
   path: '/chain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeliveryRoute = DeliveryRouteImport.update({
+  id: '/delivery',
+  path: '/delivery',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FactoryRoute = FactoryRouteImport.update({
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/at-work': typeof AtWorkRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
+  '/delivery': typeof DeliveryRoute
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/flow': typeof FlowRoute
@@ -326,6 +333,7 @@ export interface FileRoutesByTo {
   '/at-work': typeof AtWorkRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
+  '/delivery': typeof DeliveryRoute
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/flow': typeof FlowRoute
@@ -372,6 +380,7 @@ export interface FileRoutesById {
   '/at-work': typeof AtWorkRoute
   '/capacity': typeof CapacityRoute
   '/chain': typeof ChainRoute
+  '/delivery': typeof DeliveryRoute
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/flow': typeof FlowRoute
@@ -419,6 +428,7 @@ export interface FileRouteTypes {
     | '/at-work'
     | '/capacity'
     | '/chain'
+    | '/delivery'
     | '/factory'
     | '/find'
     | '/flow'
@@ -464,6 +474,7 @@ export interface FileRouteTypes {
     | '/at-work'
     | '/capacity'
     | '/chain'
+    | '/delivery'
     | '/factory'
     | '/find'
     | '/flow'
@@ -509,6 +520,7 @@ export interface FileRouteTypes {
     | '/at-work'
     | '/capacity'
     | '/chain'
+    | '/delivery'
     | '/factory'
     | '/find'
     | '/flow'
@@ -556,6 +568,7 @@ export interface RootRouteChildren {
   AtWorkRoute: typeof AtWorkRoute
   CapacityRoute: typeof CapacityRoute
   ChainRoute: typeof ChainRoute
+  DeliveryRoute: typeof DeliveryRoute
   FactoryRoute: typeof FactoryRoute
   FindRoute: typeof FindRoute
   FlowRoute: typeof FlowRoute
@@ -627,6 +640,13 @@ declare module '@tanstack/react-router' {
       path: '/chain'
       fullPath: '/chain'
       preLoaderRoute: typeof ChainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delivery': {
+      id: '/delivery'
+      path: '/delivery'
+      fullPath: '/delivery'
+      preLoaderRoute: typeof DeliveryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/factory': {
@@ -946,6 +966,7 @@ const rootRouteChildren: RootRouteChildren = {
   AtWorkRoute: AtWorkRoute,
   CapacityRoute: CapacityRoute,
   ChainRoute: ChainRoute,
+  DeliveryRoute: DeliveryRoute,
   FactoryRoute: FactoryRoute,
   FindRoute: FindRoute,
   FlowRoute: FlowRoute,

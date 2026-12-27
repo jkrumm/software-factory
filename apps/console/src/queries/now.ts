@@ -1,4 +1,4 @@
-import { type FlowListKey, NOW_WEEK_AWAY_MS, type NowWindow } from '@software-factory/contract'
+import { type FlowListKey, NOW_WEEK_AWAY_MS, type NowWindow, type WayWindow } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
@@ -14,6 +14,7 @@ import {
   fetchPlaces,
   fetchQueue,
   fetchStanding,
+  fetchWay,
   putQueueNext,
   sendUndo,
 } from '@/lib/api'
@@ -308,6 +309,12 @@ export function useLoadReadings() {
   }))
 }
 
+/** Delivery's one line about where work runs: the Machines room's head, which names the full places. */
+export function useWhereReading() {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useQuery(placesQuery)), now, (model) => ({ at: model.at, value: model.head.title }))
+}
+
 export function usePlacesReading() {
   const now = useNow(CLOCK_MS)
   const { query, note } = useMain(shotState(useQuery(placesQuery)))
@@ -398,6 +405,29 @@ export function useQueueReading() {
 export function useLastsReading() {
   const now = useNow(CLOCK_MS)
   return readingOf(shotState(useRunway()), now, (model) => ({ at: model.at, value: lastsWords(model) }))
+}
+
+/** The server keeps an answer for two minutes, so this figure turns old later than a polled one. */
+const WAY_OLD_MS = 5 * 60_000
+
+/** Delivery's one read, once a minute; another window keeps the figures on screen until its own arrive. */
+export function useWayReading(window: WayWindow) {
+  const now = useNow(CLOCK_MS)
+  const { query, note } = useMain(
+    shotState(
+      useQuery(
+        liveQuery(
+          queryOptions({
+            queryKey: ['way', window],
+            queryFn: ({ signal }) => fetchWay(window, signal),
+            placeholderData: keepPreviousData,
+          }),
+          everyMinute,
+        ),
+      ),
+    ),
+  )
+  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model }), WAY_OLD_MS), note }
 }
 
 const WHY = 'Build it next, from the Console'

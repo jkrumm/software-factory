@@ -5,6 +5,7 @@ import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { nowReader, readProductRows } from '../read/now.ts'
 import { errorResponses } from './errors.ts'
+import { wayRoutes } from './read-way.ts'
 import { readFaults } from '../read/faults.ts'
 import { faultSources, polled, pollMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
@@ -63,7 +64,7 @@ export const readNowRoutes = (
       },
     },
   )
-  return app.get(
+  return app.use(wayRoutes(deps)).get(
     '/now',
     async ({ query, request }) => {
       const model = await run(`${query.window ?? '24h'}|${query.since ?? ''}|${pollMode(request)}`)
