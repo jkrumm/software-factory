@@ -771,6 +771,12 @@ test('an Errand group is one line of the retro text with its episodes and ids an
   expect(retroTextOf(w)).not.toContain('need:vps')
 })
 
+test('a request revised under its own key is one raise: a revision two hours later makes no second episode', async () => {
+  const first = errand(2, { requestKey: 'files-run', replaced: true })
+  const revision = errand(2 - 2 * HOUR_AGO, { requestKey: 'files-run' })
+  expect(await errandLines([first, revision])).toEqual([])
+})
+
 test('two Errands of one match key in 14 days are one group; one Errand, an old one and another key are not', () => {
   const groups = errandGroups(
     [errand(1), errand(3), errand(2, { matchKey: 'need:vps:other', summary: 'Other' }), errand(15), errand(20)],

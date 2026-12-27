@@ -1,5 +1,6 @@
 import { REDONE_DAYS } from '@software-factory/contract'
 import { errandGroups, newestSummary } from '../../domains/improve/errand-repeats.ts'
+import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { FinderIssue } from '../../domains/improve/finders.ts'
 import type { InsightStore } from '../../domains/improve/insight-store.ts'
 import { CAUSE_DAYS, FINDER_DAYS, findings, planInsights, type WorthFacts } from '../../domains/improve/worth.ts'
@@ -26,7 +27,7 @@ interface WorthPass {
 
 /** The needs of each product, one group of errands per need, counted over `CAUSE_DAYS` days. */
 function causesOf({ errands, productOf }: WorthReading, now: Date): WorthFacts['causes'] {
-  return errandGroups(errands, now, groupKeyOf, { days: CAUSE_DAYS, min: 1 }).flatMap((group) => {
+  return errandGroups(oneRaisePerRequest(errands), now, groupKeyOf, { days: CAUSE_DAYS, min: 1 }).flatMap((group) => {
     const product = productOf(group.errands.at(-1)?.repo ?? null)
     return product === null ? [] : [{ product, summary: newestSummary(group), episodes: group.episodes }]
   })
