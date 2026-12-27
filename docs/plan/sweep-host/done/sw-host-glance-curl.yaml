@@ -3,6 +3,8 @@ kind: chore
 prio: 20
 needs:
   - brain:rm-sweep
+issue: 12178
+outcome: done
 facts:
   why: |-
     Every 15 s the status bar starts secrets-run, a shell and five factory CLI processes, and a sixth every 60 s. Two samples of 90 s (23 and 24 December) show about 42 process starts and 0.7 to 0.8 CPU seconds a poll, up to 8 mini CPU hours a week. The Console listener on loopback answers the same GETs and adds the token itself.
