@@ -22,6 +22,8 @@ const ICONS: Record<string, Icon> = {
   'planning-poker': CardsIcon,
 }
 
+export const productIcon = (slug: string): Icon => ICONS[slug] ?? PackageIcon
+
 /** The icon of a product by its slug. */
 export const ProductIcon = ({ slug, className }: { slug: string; className?: string }) =>
-  createElement(ICONS[slug] ?? PackageIcon, { 'aria-hidden': true, ...(className && { className }) })
+  createElement(productIcon(slug), { 'aria-hidden': true, ...(className && { className }) })

@@ -30,6 +30,9 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 | Series | Key | Why it earned a hue |
 | ------ | --- | ------------------- |
 | Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: the named kinds of a total in a hand-drawn mark; `s1` is also the first series of a time chart (Peak on the Overview trend, CPU busy and swap on Capacity). Every chart that uses slots 2 to 5 carries a legend with totals and a table, since their light pairs sit under 3:1 on the page |
+| Reference rule | `console.rule` | A chart's own reference line (now, a reset): ink, not a series |
+| Limits | `limit.mini`, `limit.memory`, `limit.accounts`, `limit.places`, `limit.merge`, `limit.ci`, `limit.pace`, `limit.rest` | What held an hour back, in the band under the clock and the limit's room only: the kind that holds the factory now |
+| Limits, quiet | `limitQuiet.mini`, `limitQuiet.memory`, `limitQuiet.accounts`, `limitQuiet.places`, `limitQuiet.merge`, `limitQuiet.ci`, `limitQuiet.pace`, `limitQuiet.rest` | The same limits where they do not hold the factory now |
 
 ## Deviations
 
