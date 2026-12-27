@@ -1015,6 +1015,15 @@ test('a new name in "For" begins a chat that stands in the rail under it', async
   await expect(row(page, 'Garden')).toContainText('no repo yet')
 })
 
+/** The box's words reach the store 200 ms after he types: a choice made before then reads the store as it was. */
+const draftStored = (page: Page, draft: string) =>
+  expect
+    .poll(async () => {
+      const all = await page.evaluate(() => Object.entries(localStorage))
+      return all.some(([key, value]) => key.endsWith('talk:draft:new') && value.includes(draft))
+    })
+    .toBe(true)
+
 /** The composer reports what is typed a little later: waits until the device holds it, and what is kept with it. */
 const stored = (page: Page, draft: string, kept: boolean) =>
   expect
@@ -1029,6 +1038,7 @@ test('keys alone find a product by a repo of it, and the draft stays', async ({ 
   await withForty(page)
   await page.goto('/chats?for=own-2')
   await newBox(page).fill('Half a wish')
+  await draftStored(page, 'Half a wish')
   await expect(forButton(page)).toHaveAccessibleName('For: own-2')
   await forButton(page).focus()
   await page.keyboard.press('Enter')
