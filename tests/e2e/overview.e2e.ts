@@ -38,8 +38,8 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   await expect(page.getByTestId('overview-clock').getByRole('heading', { name: 'Clock' })).toBeVisible()
   await expect(hour(page)).toHaveText(/ so far: \d+ shipped, on average .* at work and .* queued$/)
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
-  // an empty slot is not drawn: what to look at, his list and what was settled without him
-  await expect(page.locator('[data-slot-id]')).toHaveCount(3)
+  // an empty slot is not drawn: what to look at, his list, what was settled without him and the writing box
+  await expect(page.locator('[data-slot-id]')).toHaveCount(4)
   // the page is named on the rooms' edge with its sentence
   const rooms = page.getByRole('navigation', { name: 'Rooms' })
   await expect(rooms.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
@@ -135,7 +135,7 @@ test('the week also opens from 7 days on the clock; a day asks for none', async 
 test('a quiet day says zero', async ({ page }) => {
   await serveNow(page, { quiet: true })
   await page.goto('/')
-  await expect(sentence(page)).toHaveText('Nothing holds it back. It has no work.')
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Nothing holds it back. It has no work.')
   for (const name of ['queued', 'at work', 'shipped']) await expect(part(page, name)).toHaveText('0')
 })
 
@@ -147,7 +147,7 @@ test('a limit is the largest words with one line of proof; an unknown one says i
   await expect(sentence(page)).toContainText('7 changes stand in line to merge, the oldest for 41 minutes.')
   limit = unknownLimitFixture()
   await page.reload()
-  await expect(sentence(page)).toHaveText('Not known since 23:33')
+  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Not known since 23:33')
 })
 
 test('a part that is old is grey with its time and takes no other part along', async ({ page }) => {

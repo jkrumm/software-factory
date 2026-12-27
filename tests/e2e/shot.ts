@@ -6,10 +6,11 @@
  * `SHOT_LIMIT=1` gives the Overview a limit to name, `SHOT_PRODUCTS` says how many products stand under its clock (34). Playwright resolves from the workspace: no symlink, no install in the app.
  */
 import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SQL } from 'bun'
 import { seedResults } from './seed-results.ts'
-import { seedPlanShots } from './seed-thread.ts'
+import { seedPlanShots, shotChips } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
 import globalSetup from './global-setup.ts'
 import { matches, type ShotRequest, shotAnswers } from './shot-answers.ts'
@@ -30,6 +31,8 @@ try {
   const base = process.env.E2E_CONSOLE_URL
   if (!base) throw new Error('the seeded world names no E2E_CONSOLE_URL')
   await rm(join(APP, OUT), { recursive: true, force: true })
+  const chipsFile = join(tmpdir(), `factory-shot-chips-${process.pid}.json`)
+  await Bun.write(chipsFile, JSON.stringify({ v: 1, value: shotChips(new Date()) }))
   const upstream = new URL(base)
   const answers = await shotAnswers()
   const proxy = Bun.serve({
@@ -62,6 +65,9 @@ try {
       'app',
       '--base',
       proxy.url.origin,
+      // the drawing's chat has three chips in its box
+      '--local-storage',
+      `basalt:talk:about:${chats.plan}=@file:${chipsFile}`,
       '--out',
       OUT,
     ],

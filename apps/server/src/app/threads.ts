@@ -5,6 +5,7 @@ import {
   THREAD_TEXT_MAX,
   THREAD_TITLE_CUT,
   THREAD_NOTE_VERSIONS,
+  type ThreadAbout,
   type ThreadAuthor,
   type ThreadLandedBody,
   type ThreadOption,
@@ -54,6 +55,7 @@ import {
   takeCount,
   textRefusal,
   optionsRefusal,
+  aboutRefusal,
   type DueThread,
   type Thread,
   type ThreadMarks,
@@ -1386,13 +1388,17 @@ export function threads(deps: ThreadsDeps) {
       newProduct?: string
       author: ThreadAuthor
       files?: string[]
+      about?: ThreadAbout[]
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
       const missing = await filesRefusal(input.files ?? [])
       if (missing) return err(missing)
       const made = await run<ThreadPage>(
         async (store, offOf, stores, _reposOf, _rightsRepo, _listedSlugs, nameTaken) => {
-          const refusal = (input.author === 'probe' ? null : idRefusal(input.id)) ?? textRefusal(input.text)
+          const refusal =
+            (input.author === 'probe' ? null : idRefusal(input.id)) ??
+            textRefusal(input.text) ??
+            aboutRefusal(input.about ?? [])
           if (refusal !== null) return err({ kind: 'text', detail: refusal })
           const products = touched(input.product, input.products)
           const off = offOf({ product: input.product, products })
@@ -1421,6 +1427,7 @@ export function threads(deps: ThreadsDeps) {
             to: null,
             text: input.text,
             ...(input.files ? { files: input.files } : {}),
+            ...(input.about ? { about: input.about } : {}),
             at,
           })
           // read after the message: the title is its start
@@ -1746,14 +1753,23 @@ export function threads(deps: ThreadsDeps) {
     /** stores a message; the same id again answers the stored one */
     send: async (
       number: number,
-      input: { id: string; text: string; plan?: string; answers?: number; files?: string[]; author: ThreadAuthor },
+      input: {
+        id: string
+        text: string
+        plan?: string
+        answers?: number
+        files?: string[]
+        about?: ThreadAbout[]
+        author: ThreadAuthor
+      },
     ) => {
       const missing = await filesRefusal(input.files ?? [])
       if (missing) return err(missing)
       const sent = await inThread<ThreadMessage>(number, async (store) => {
         const probe = input.author === 'probe'
         if (probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
-        const refusal = (probe ? null : idRefusal(input.id)) ?? textRefusal(input.text)
+        const refusal =
+          (probe ? null : idRefusal(input.id)) ?? textRefusal(input.text) ?? aboutRefusal(input.about ?? [])
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
         // the same id again is the stored message, also once its question has closed
@@ -1771,6 +1787,7 @@ export function threads(deps: ThreadsDeps) {
           text: input.text,
           ...(input.answers === undefined ? {} : { answers: input.answers }),
           ...(input.files ? { files: input.files } : {}),
+          ...(input.about ? { about: input.about } : {}),
           at: clock.now(),
         })
         // a message opens an ended chat again; the same one sent again does not

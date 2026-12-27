@@ -45,6 +45,7 @@ import { issueNumber } from '@/lib/policy'
 import { markArtifactRead } from '@/lib/api'
 import { queryClient } from '@/queries/client'
 import { rereadLookAt } from '@/queries/look-at'
+import { AskAbout } from '@/components/talk/ask-about'
 import { useArtifact, useArtifactChanges, useArtifactPlans, useArtifactView, useIssue } from '@/queries/detail'
 import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
@@ -588,6 +589,13 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
             {artifact.title}
           </h1>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <AskAbout
+              label={artifact.title}
+              value={`revision ${detail.revision}`}
+              read="library"
+              at={primary.dataUpdatedAt ? new Date(primary.dataUpdatedAt).toISOString() : null}
+              address={`/artifacts/${id}`}
+            />
             <nav aria-label="Revisions" className="flex items-center gap-2 text-sm whitespace-nowrap">
               <span className="text-muted-foreground">Revision</span>
               {revisions.map((n) =>

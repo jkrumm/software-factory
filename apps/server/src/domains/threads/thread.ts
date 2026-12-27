@@ -5,8 +5,10 @@ import {
   type ThreadAuthor,
   type ThreadKind,
   type ThreadNoteAuthor,
+  type ThreadAbout,
   type ThreadOption,
   type ThreadState,
+  THREAD_ABOUT_MAX,
   THREAD_OPTIONS_MAX,
   THREAD_OPTIONS_MIN,
   THREAD_TEXT_MAX,
@@ -85,6 +87,8 @@ export interface ThreadMessage {
   answers: number | null
   /** the sha256 of each picture */
   files: string[]
+  /** what it is about */
+  about: ThreadAbout[]
   sourceSha: string | null
   heldWhy: string | null
   storedAt: Date
@@ -151,6 +155,13 @@ export function textRefusal(text: string): string | null {
   const length = Array.from(text).length
   return length > THREAD_TEXT_MAX
     ? `the text is ${length} characters: a message takes at most ${THREAD_TEXT_MAX}`
+    : null
+}
+
+/** Why the chips of a message are not stored; null when they are. */
+export function aboutRefusal(about: readonly ThreadAbout[]): string | null {
+  return about.length > THREAD_ABOUT_MAX
+    ? `the message has ${about.length} chips: a message carries at most ${THREAD_ABOUT_MAX}`
     : null
 }
 
@@ -422,6 +433,7 @@ export interface NewThreadMessage {
   answers?: number
   files?: string[]
   trace?: Trace | null
+  about?: ThreadAbout[]
   at: Date
 }
 

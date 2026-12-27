@@ -1,7 +1,11 @@
+import type { ThreadAbout } from '@software-factory/contract'
 import { ImageIcon } from '@phosphor-icons/react'
+import { useControl } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
 import { useRef, type ClipboardEvent, type ComponentProps, type DragEvent } from 'react'
+import { aboutStore } from '@/lib/about'
 import type { Box } from '@/lib/talk'
+import { AboutChips } from './ask-about.tsx'
 import { PictureStrip } from './picture-strip.tsx'
 import { usePictures } from './pictures.ts'
 
@@ -18,8 +22,8 @@ export function WritingBox({
   ...composer
 }: {
   box: Box
-  /** `plan`: the one the message is about, where a chip named it */
-  onSend: (text: string, files: string[], plan?: string) => void
+  /** `plan`: the one the message is about, where the Composer's chip named it */
+  onSend: (text: string, files: string[], about: ThreadAbout[], plan?: string) => void
   about?: ComponentProps<typeof Composer>['about']
   'aria-label': string
   placeholder: string
@@ -28,6 +32,7 @@ export function WritingBox({
   onDraftChange: (text: string) => void
 }) {
   const { pictures, preparing, notice, say, add, remove, again, check, clear } = usePictures(box)
+  const [about] = useControl(aboutStore(box))
   const picker = useRef<HTMLInputElement>(null)
   const onPaste = (event: ClipboardEvent) => {
     const { files } = event.clipboardData
@@ -47,6 +52,10 @@ export function WritingBox({
         void add(Array.from(event.dataTransfer.files))
       }}
     >
+      <AboutChips
+        about={about}
+        onRemove={(index) => aboutStore(box).set((now) => now.filter((_, at) => at !== index))}
+      />
       <PictureStrip pictures={pictures} onRemove={remove} onAgain={again} onImageError={check} />
       {notice ? <output className="block text-sm text-muted-foreground">{notice}</output> : null}
       <input
@@ -78,8 +87,9 @@ export function WritingBox({
             // the composer gives the words back
             throw new Error('the pictures are not all there')
           }
-          onSend(message.text, files, message.about[0]?.id)
+          onSend(message.text, files, aboutStore(box).get(), message.about[0]?.id)
           clear()
+          aboutStore(box).set([])
         }}
       />
     </div>

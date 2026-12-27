@@ -150,6 +150,16 @@ said with "about"; the belt and the meters, known only of now, are not drawn; th
 on the machine, in place of what is of now. The clock stays the window's. Esc, a click beside the
 stretch, "Back to now" and Back end it, and a room opened from here keeps it.
 
+## Ask about it, and the writing box
+
+- Question: how does he ask about what he sees, without describing it in words?
+- `AskAbout` stands beside the sentence, a product's row, a plan's steps, a result and a document's title: a quiet button
+  and a menu of other chats. It puts one chip (words, figure, time of the reading) over the box of the chat of the moment
+  and sends nothing. At most five chips; a chip leads back to its place.
+- The writing box stands last in the right column (slot Ask; last on a tablet and a phone): "For", several lines, a
+  picture, a link. It is the new chat's box, so one draft; sending opens the chat.
+
 ## Shot rounds
 
 - 2026-12-27 seeded: detect 10 (P0 0, P1 9); reviewer findings (P1 0)
+- 2026-12-27 seeded: detect on the seeded world P0 10, P1 11, none on a part of this change once the chip's radius was fixed; basalt-design-reviewer, three rounds, stop: yes, no P1 open (kept: a product row's button lies over the first bars while pointed at)

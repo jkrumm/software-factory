@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
 import { isStorable } from './storable.ts'
 
@@ -86,6 +87,8 @@ export const ThreadSendBody = z
     answers: z.number().int().min(1).optional(),
     /** the pictures of the message, each uploaded before */
     files: ThreadFiles.optional(),
+    /** what it is about, at most ${THREAD_ABOUT_MAX} chips */
+    about: z.array(ThreadAbout).max(50).optional(),
   })
   .meta({ id: 'ThreadSendBody' })
 
@@ -170,6 +173,8 @@ export const ThreadNewBody = z
     newProduct: Name.optional(),
     /** the pictures of the first message, each uploaded before */
     files: ThreadFiles.optional(),
+    /** what the first message is about, at most ${THREAD_ABOUT_MAX} chips */
+    about: z.array(ThreadAbout).max(50).optional(),
   })
   .meta({ id: 'ThreadNewBody' })
 
@@ -330,6 +335,8 @@ export const ThreadMessageView = z
     answers: z.number().int().nullable(),
     /** the pictures of the message, by their sha256 */
     files: z.array(z.string()).default([]),
+    /** what the message is about: what was on the screen when he asked */
+    about: z.array(ThreadAbout).default([]),
     sourceSha: z.string().nullable(),
     heldWhy: z.string().nullable(),
     /** null for what the agent or the factory said */
@@ -710,7 +717,15 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
     ].join(' · ')
     // the tag stands in these lines too, so a text cannot write one of its own
     const gone = m.files.length - m.paths.length
+    const about = m.about.flatMap((chip) => {
+      const command = aboutCommand(chip)
+      return [
+        `[${tag}] about: ${chip.label}: ${chip.value} (read ${chip.at.slice(0, 16).replace('T', ' ')} UTC) at ${chip.address}`,
+        ...(command ? [`[${tag}] read it now, and say when it differs: ${command}`] : []),
+      ]
+    })
     const pictures = [
+      ...about,
       ...m.paths.map((path) => `[${tag}] picture, open it with the Read tool: ${path}`),
       ...(gone > 0 ? [`[${tag}] ${gone} picture(s) of this message are no longer kept`] : []),
     ].map((line) => `${line}\n`)

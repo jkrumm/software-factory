@@ -6,6 +6,7 @@ import { DividedItem, DividedList } from 'basalt-ui/page'
 import { useState } from 'react'
 import { InfoHint } from '@/components/kit/info-hint'
 import { OldStamp, Part } from '@/components/overview/part'
+import { AskAbout } from '@/components/talk/ask-about'
 import { bucketName, type ClockPoint } from '@/lib/now'
 import type { PlanLine, ProductRow, ProductsTable } from '@/lib/now-products'
 import type { Reading } from '@/lib/sealed'
@@ -33,6 +34,8 @@ const BUCKET_WORDS = { hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day
 
 interface ListProps {
   table: ProductsTable
+  /** when the table was read, and the read that gave it */
+  asked: { at: string | null; readArgs: string[] }
   scope: FocusScope<ClockPoint>
   phone: boolean
   plans: Reading<Record<string, PlanLine[]>>
@@ -124,12 +127,16 @@ function Figures({
   )
 }
 
-function Row({ row, table, scope, phone, plans }: { row: ProductRow } & ListProps) {
+function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & ListProps) {
   const { project } = row
   return (
     <DividedItem>
-      <div data-testid="product-row" data-product={row.name} className={cn(ROW, project && 'hover:bg-accent')}>
-        <div className={cn(NAME, nameWidth(phone))}>
+      <div
+        data-testid="product-row"
+        data-product={row.name}
+        className={cn(ROW, 'group/row', project && 'hover:bg-accent')}
+      >
+        <div className={cn(NAME, 'pointer-coarse:pr-12', nameWidth(phone))}>
           {project ? (
             // the link is stretched over its row
             <Link to="/projects/$name" params={{ name: project }} className="after:absolute after:inset-0">
@@ -142,6 +149,22 @@ function Row({ row, table, scope, phone, plans }: { row: ProductRow } & ListProp
             <span className="block truncate text-xs text-muted-foreground @wide:hidden">{row.own}</span>
           ) : null}
         </div>
+        {/* beside the name, never on it; above the row's link, with a mouse only under the pointer and by keyboard */}
+        {project ? (
+          <span className="relative w-0 shrink-0 self-stretch">
+            <span className="absolute inset-y-0 right-0 z-1 flex items-center bg-background opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-fine:right-auto pointer-fine:left-0 pointer-coarse:bg-transparent pointer-coarse:opacity-100">
+              <AskAbout
+                quiet
+                row
+                label={row.name}
+                value={`${row.day} shipped ${table.hours ? 'in the stretch' : 'in 24 hours'}, ${row.atWork} at work, ${row.queued} queued`}
+                read="now"
+                args={asked.readArgs}
+                at={asked.at}
+              />
+            </span>
+          </span>
+        ) : null}
         {phone ? null : (
           <>
             <Bars row={row} table={table} scope={scope} />
@@ -262,11 +285,15 @@ function ProductList(props: ListProps) {
 }
 
 /** Every product on the clock's hours, under it. */
-export function Products({ reading, ...props }: { reading: Reading<ProductsTable> } & Omit<ListProps, 'table'>) {
+export function Products({
+  reading,
+  readArgs,
+  ...props
+}: { reading: Reading<ProductsTable>; readArgs: string[] } & Omit<ListProps, 'table' | 'asked'>) {
   return (
     <div data-testid="overview-products" data-shot="overview-products" className="min-w-0">
       <Part name="products" reading={reading} height={360}>
-        {(table) => <ProductList table={table} {...props} />}
+        {(table) => <ProductList table={table} asked={{ at: reading.readAt, readArgs }} {...props} />}
       </Part>
     </div>
   )

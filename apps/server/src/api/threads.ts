@@ -391,6 +391,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           products: body.products ?? [],
           ...(body.newProduct === undefined ? {} : { newProduct: body.newProduct }),
           ...(body.files === undefined ? {} : { files: body.files }),
+          ...(body.about === undefined ? {} : { about: body.about }),
           author: messageAuthor(request),
         })
         return done.ok ? pageWithCards(done.value) : refused(done.error)
@@ -542,6 +543,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           ...(body.plan === undefined ? {} : { plan: body.plan }),
           ...(body.answers === undefined ? {} : { answers: body.answers }),
           ...(body.files === undefined ? {} : { files: body.files }),
+          ...(body.about === undefined ? {} : { about: body.about }),
           author: messageAuthor(request),
         })
         return done.ok ? Response.json(ThreadMessageView.parse(view(done.value))) : refused(done.error)

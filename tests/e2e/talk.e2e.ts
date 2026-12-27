@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test'
 import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { seedResults } from './seed-results.ts'
-import { addMessage, makeChat, type SeededChat } from './seed-thread.ts'
+import { addMessage, dropPlans, holdPlan, MAIL_PLAN, makeChat, type SeededChat } from './seed-thread.ts'
 import { api } from './seed.ts'
 import { atWork, hearChat, helper, reads, says } from './talk-work.ts'
 import { TABLETS, TOUCH } from './touch.ts'
@@ -1349,4 +1349,75 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   await expect(reader.getByRole('heading', { level: 1, name: title })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}`))
+})
+
+test.describe('asking about what is on the screen', () => {
+  const PLAN = { ...MAIL_PLAN, folder: 'phone-ask' }
+  let thread = 0
+
+  test.beforeAll(async () => {
+    thread = await chatOf('Ask about the plan')
+    await withSql((sql) => holdPlan(sql, thread, PLAN))
+  })
+  test.afterAll(async () => {
+    await withSql((sql) => dropPlans(sql, [PLAN.folder]))
+  })
+
+  test('a chip from a plan step lands in the box, the text stays, and it leads back', async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 1200 })
+    await page.goto(`/chats/${thread}?tab=plan`)
+    await box(page).fill('Why does this wait?')
+    const ask = async () => {
+      await page.getByRole('button', { name: 'Ask about a step' }).click()
+      await page.getByRole('menuitem', { name: 'Speak an answer' }).click()
+    }
+    await ask()
+    const chip = page.getByTestId('talk-chip').filter({ hasText: 'Speak an answer' })
+    await expect(chip).toContainText('waits for')
+    await expect(box(page)).toHaveValue('Why does this wait?')
+    // removed by keyboard
+    await page.getByRole('button', { name: 'Remove Speak an answer' }).press('Enter')
+    await expect(chip).toHaveCount(0)
+    await ask()
+    await box(page).press('Enter')
+    await expect(said(page, 'Why does this wait?').getByTestId('talk-chip')).toContainText('Speak an answer')
+    const [row] = await withSql(
+      async (sql) => sql`SELECT about FROM factory.thread_messages WHERE text = 'Why does this wait?'`,
+    )
+    expect(row.about).toMatchObject([{ read: 'plan-graph', args: ['--plan', `argo/${PLAN.folder}`] }])
+    await page.goto(`/chats/${thread}`)
+    await said(page, 'Why does this wait?')
+      .getByRole('link', { name: /Speak an answer/ })
+      .click()
+    await expect(page).toHaveURL(new RegExp(`/chats/${thread}\\?tab=plan`))
+  })
+
+  test('a wish from the Overview takes a chip and a picture, and its draft stays after a visit elsewhere', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1800, height: 1200 })
+    await page.goto('/')
+    await newBox(page).fill('A wish from the first screen')
+    await page.getByTestId('talk-picker').setInputFiles({ name: 'wish.png', mimeType: 'image/png', buffer: PNG })
+    await expect(strip(page)).toHaveCount(1)
+    await page
+      .getByTestId('overview-sentence')
+      .getByRole('button', { name: /in another chat$/ })
+      .click()
+    await page.getByRole('menuitem', { name: 'New chat' }).click()
+    await expect(page.getByTestId('talk-chip')).toHaveCount(1)
+    // the composer stores a draft at most every 200 ms, and a reload asks it nothing
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('basalt:talk:draft:new')))
+      .toContain('A wish from the first screen')
+    await page.goto('/yours')
+    await page.goto('/')
+    await expect(newBox(page)).toHaveValue('A wish from the first screen')
+    await expect(strip(page)).toHaveCount(1)
+    await expect(page.getByTestId('talk-chip')).toHaveCount(1)
+    await newBox(page).press('Enter')
+    await expect(page).toHaveURL(/\/chats\/\d+$/)
+    await expect(said(page, 'A wish from the first screen').getByTestId('talk-chip')).toHaveCount(1)
+    expect(await filesOf('A wish from the first screen')).toEqual([1])
+  })
 })
