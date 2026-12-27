@@ -135,10 +135,12 @@ describe('the crop adapter on a fake CLI', () => {
 /**
  * The measurement on the real CLIs, on a host that has them (the mini; CI has none): a page scrolled 800 pixels down,
  * where the clip of the toolbar's document box must show what the element's own screenshot shows.
+ * The fixture is flat colours: Chrome dithers a gradient either of two ways from one load to the next (one step in 255),
+ * and the shots are compared byte for byte.
  */
 describe.skipIf(!Bun.which('shared-chrome') || !Bun.which('playwright-cli'))('the crop adapter on this Chrome', () => {
   const page = `<!doctype html><body style="margin:0"><div style="height:1200px"></div>
-<div id="hit" style="width:200px;height:80px;background:linear-gradient(90deg,#f00,#00f)">element</div>
+<div id="hit" style="width:200px;height:80px;box-sizing:border-box;border-left:100px solid #00c;background:#c00">element</div>
 <div style="height:2000px"></div><div id="pin" style="position:fixed;left:40px;top:30px;width:90px;height:40px;background:#0a0">fixed</div>
 <script>window.scrollTo(0, 800)</script></body>`
 
