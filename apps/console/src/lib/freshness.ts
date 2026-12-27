@@ -48,6 +48,7 @@ const LABELS: Record<string, string> = {
   'issue-cards': 'Needs you',
   done: 'Done',
   flow: 'Pulse',
+  faults: 'What is broken',
   pulse: 'Pulse',
   'flow-trend': 'Issues over time',
   chain: 'Work',

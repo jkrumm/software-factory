@@ -1,4 +1,5 @@
 import {
+  type FaultsModel,
   isQueueKind,
   limitName,
   NOW_BUCKETS,
@@ -48,6 +49,8 @@ export interface NowSources extends NowFactSources {
   seatTable?: SeatTable | undefined
   /** the products file (`config/products.json`) */
   productsFile: string
+  /** what is broken now (`read/faults.ts`, which reads this module's product rows: it is handed in); absent, none is read */
+  faults?: ((now: Date) => Promise<FaultsModel>) | undefined
 }
 
 /** A number per row (a product or `OTHER`); the headline is their sum, so the two cannot disagree. */
@@ -250,6 +253,23 @@ async function readNowLimit(
   }
 }
 
+/** The open faults as the rail counts them. */
+function openFaults(broken: FaultsModel['faults'] | null): NowModel['faults'] {
+  const open = broken?.filter((fault) => fault.endedAt === null)
+  return open ? { count: open.length, names: open.map((fault) => fault.name) } : null
+}
+
+/** What is and was broken; null where it cannot be read, which is said in the log. */
+async function readNowFaults({ faults }: Pick<NowSources, 'faults'>, now: Date): Promise<FaultsModel['faults'] | null> {
+  if (!faults) return null
+  try {
+    return (await faults(now)).faults
+  } catch (error) {
+    reportLine('warn', `the now read has no faults: ${String(error)}`, 'read.now_part_failed', { part: 'faults' })
+    return null
+  }
+}
+
 /** A read of the factory now; it holds the last good figures of each part, for the time a newer try fails. */
 export function nowReader(
   sources: NowSources,
@@ -330,7 +350,7 @@ export function nowReader(
     ]
       .filter((name) => name !== OTHER)
       .sort((a, b) => a.localeCompare(b))
-    const limit = await readNowLimit(sources, rowsRead, now)
+    const [limit, broken] = await Promise.all([readNowLimit(sources, rowsRead, now), readNowFaults(sources, now)])
     const rows = await rowsRead.catch(() => null)
     const headAndDates = await readHeadAndDates(sources, {
       now,
@@ -339,6 +359,7 @@ export function nowReader(
       since,
       limit,
       rowOf: rows?.rowOf ?? null,
+      broken,
       dated: lasts.value?.dated ?? [],
     })
     const stateOf = ({ state, readAt }: NowPart): NowPart => ({ state, readAt })
@@ -350,6 +371,7 @@ export function nowReader(
       parts: { work: stateOf(work), queue: stateOf(queue), clock: stateOf(clock), lasts: stateOf(lasts) },
       limit,
       ...headAndDates,
+      faults: openFaults(broken),
       counts: { ...figures(sumOf), lastsHours: lasts.value?.all ?? null },
       cannotYetReasons: queue.value?.reasons ?? [],
       buckets: clock.value?.buckets ?? [],

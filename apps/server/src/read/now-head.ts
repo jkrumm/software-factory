@@ -8,8 +8,8 @@ import { NOW_AWAY_MS, type LimitCure, type NowDate, type NowHead, type NowLimit 
 export interface AwayFacts {
   since: Date
   shipped: number
-  /** open incidents and regressions that began while he was away, the newest first; null: a work repo's, not named */
-  open: readonly (string | null)[]
+  /** what somebody cannot use now (`read faults`) however long ago it began, in the list's order; a null name: a work repo's. null: not read */
+  open: readonly (string | null)[] | null
   /** those that began while he was away and are closed again */
   repaired: number
 }
@@ -51,15 +51,20 @@ function whenWords(at: Date, now: Date, zone: string): string {
 const SMALL = ['no', 'one', 'two'] as const
 const small = (n: number): string => SMALL[n] ?? String(n)
 
-function brokenWords({ open, repaired }: Pick<AwayFacts, 'open' | 'repaired'>): string {
+/** Two are both named; more are the first and a count. */
+function brokenWords({ open, repaired }: { open: readonly (string | null)[]; repaired: number }): string {
   if (open.length === 0) {
-    if (repaired === 0) return 'nothing broke'
+    // about now: what came and went unmended by a closed Issue is not counted here
+    if (repaired === 0) return 'nothing is broken'
     return repaired === 1 ? 'one broke and is repaired' : `${small(repaired)} broke and are repaired`
   }
-  const name = open.find((one) => one !== null)
+  const [name, second] = new Set(open.filter((one) => one !== null))
   const lead = open.length === 1 ? 'one is broken' : `${small(open.length)} are broken`
   if (!name) return lead
-  return open.length === 1 ? `${lead}: ${name}` : `${lead}: ${name} and ${open.length - 1} more`
+  const rest = open.filter((one) => one !== name).length
+  if (rest === 0) return `${lead}: ${name}`
+  if (open.length === 2 && second) return `${lead}: ${name} and ${second}`
+  return `${lead}: ${name} and ${rest} more`
 }
 
 const proofOf = (limit: NowLimit, words: string): number | null =>
@@ -163,7 +168,9 @@ export function headOf(facts: HeadFacts): NowHead {
   const limit = limitHead(facts)
   return {
     kind: 'away',
-    title: `${away.shipped} shipped, ${brokenWords(away)}`,
+    title: away.open
+      ? `${away.shipped} shipped, ${brokenWords({ open: away.open, repaired: away.repaired })}`
+      : `${away.shipped} shipped`,
     line: `since ${sinceWords(away.since, now, zone)}`,
     under: clock ? clockUnder(clock, now) : { words: limit.title, needsHim: false, action: null },
   }

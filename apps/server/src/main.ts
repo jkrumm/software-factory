@@ -1027,6 +1027,7 @@ async function serve(booted: Booted): Promise<void> {
       boxProjects: planningEnv.stepBoxProjects,
       stepHostOffers: () => planning.stepHostOffers(),
       stepHostReadings: () => planning.stepHostReadings(),
+      loops: () => runner.view(),
       queueReasons,
       lastLook: () => planning.lastLook(),
       teamCap: wakesPerDay,

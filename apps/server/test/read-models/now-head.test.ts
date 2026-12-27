@@ -49,7 +49,7 @@ const reset: NowDate = {
 test('after a night: what came out, since when, and the clock that needs him', () => {
   expect(headOf(facts({ away: night(), dates: [reset] }))).toEqual({
     kind: 'away',
-    title: '216 shipped, nothing broke',
+    title: '216 shipped, nothing is broken',
     line: 'since 23:10',
     under: {
       words: 'Your free reset ends in 29 minutes.',
@@ -70,6 +70,11 @@ test('what broke is named, and what broke and was repaired in the night is said'
   expect(title({ open: ['Argo'] })).toBe('216 shipped, one is broken: Argo')
   expect(title({ open: [null] })).toBe('216 shipped, one is broken')
   expect(title({ open: [null, 'Argo', 'Iris'] })).toBe('216 shipped, 3 are broken: Argo and 2 more')
+  expect(title({ open: ['Tailscale', 'Argo'] })).toBe('216 shipped, two are broken: Tailscale and Argo')
+  expect(title({ open: ['Argo', 'Argo'] })).toBe('216 shipped, two are broken: Argo')
+  expect(title({ open: [null, 'Argo'] })).toBe('216 shipped, two are broken: Argo and 1 more')
+  // the faults were not read: nothing is said about what is broken
+  expect(title({ open: null })).toBe('216 shipped')
   expect(title({ repaired: 1 })).toBe('216 shipped, one broke and is repaired')
   expect(title({ repaired: 2 })).toBe('216 shipped, two broke and are repaired')
 })

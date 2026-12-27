@@ -201,6 +201,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/issues/:id/spans', SHARED),
   // the now read: the Console, the owner's agents and the leads; the read token has the pulse
   rule('GET', '/v1/now', SHARED),
+  // what is broken, with the act of his where one helps: the read token has the pulse
+  rule('GET', '/v1/faults', SHARED),
   rule('GET', '/v1/limit', SHARED),
   // the list behind "shipped": titles and addresses, as the now read; a work repo is one count
   rule('GET', '/v1/shipped', SHARED),

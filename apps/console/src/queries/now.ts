@@ -2,9 +2,10 @@ import type { NowWindow } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
-import { dropQueueNext, fetchAtWork, fetchHost, fetchNow, fetchQueue, putQueueNext } from '@/lib/api'
+import { dropQueueNext, fetchAtWork, fetchFaults, fetchHost, fetchNow, fetchQueue, putQueueNext } from '@/lib/api'
 import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
+import { faultCards, wrongLines } from '@/lib/faults'
 import { cardSignal, faultsOf, githubLoad, machineLoads, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { plansByProduct } from '@/lib/now-products'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -49,6 +50,11 @@ const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
 const hostQuery = liveQuery(
   queryOptions({ queryKey: ['host'], queryFn: ({ signal }) => fetchHost(signal) }),
   everyMinute,
+)
+
+const faultsQuery = liveQuery(
+  queryOptions({ queryKey: ['faults'], queryFn: ({ signal }) => fetchFaults(signal) }),
+  streamFed,
 )
 
 /** Ages move between two reads: a figure turns old without one. */
@@ -108,6 +114,26 @@ export function useAtWorkReading() {
   const now = useNow(CLOCK_MS)
   const { query, note } = useMain(shotState(useQuery(atWorkQuery)))
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
+}
+
+/** What is broken; `any`: something lasts or ended in the last day, which is when "Went wrong" has a place. */
+export function useFaultReadings() {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(useQuery(faultsQuery))
+  return {
+    cards: readingOf(query, now, (model) => ({ at: model.at, value: faultCards(model, now) })),
+    wrong: readingOf(query, now, (model) => ({ at: model.at, value: wrongLines(model, now) })),
+    any: (query.data?.faults.length ?? 0) > 0,
+  }
+}
+
+/** The cards of the faults that hit one project. */
+export function useProjectFaults(project: string) {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useQuery(faultsQuery)), now, (model) => ({
+    at: model.at,
+    value: faultCards(model, now).filter((card) => card.projects.includes(project)),
+  }))
 }
 
 export function useLoadReadings() {

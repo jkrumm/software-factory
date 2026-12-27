@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import type {
   AtWork,
   AtWorkStation,
+  FaultsModel,
   HostHistoryModel,
   NowHead,
   NowLimit,
@@ -133,7 +134,7 @@ const idleHead: NowHead = { kind: 'idle', title: 'Nothing holds it back. It has 
 /** The head of the morning: what came out in the night, over the clock that needs him. */
 const awayHead = (shipped: number): NowHead => ({
   kind: 'away',
-  title: `${shipped} shipped, nothing broke`,
+  title: `${shipped} shipped, nothing is broken`,
   line: 'since 23:10',
   under: {
     words: 'Your free reset ends in 29 minutes.',
@@ -256,6 +257,7 @@ export function nowFixture({
       buckets.slice(-10).reduce((sum, b) => sum + b.shipped, 0),
     ),
     dates: quiet ? [] : datesFixture(at),
+    faults: { count: 0, names: [] },
     counts: { ...figures, lastsHours: quiet ? null : 61 },
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,
@@ -267,6 +269,43 @@ export function nowFixture({
 export const githubFixture = (now = Date.now()): HostHistoryModel['github'] => [
   { resetAt: iso(now + 22 * 60_000), used: 1840, limit: 5000, calls: [] },
 ]
+
+type Fault = FaultsModel['faults'][number]
+
+/** One open product fault that began half an hour ago; `over` what differs. */
+export function faultFixture(over: Partial<Fault> & { name?: string } = {}, now = Date.now()): Fault {
+  const since = iso(now - 30 * 60_000)
+  const name = over.name ?? 'argo'
+  return {
+    id: `issue:${name}`,
+    kind: 'product',
+    name,
+    what: `${name} does not answer`,
+    hits: 'others',
+    products: [name],
+    projects: [name],
+    since,
+    endedAt: null,
+    change: { at: iso(now - 40 * 60_000), issue: 101, title: 'A change to argo' },
+    onIt: { issue: 102, station: 'working' },
+    lookAgainAt: iso(now + 20 * 60_000),
+    matter: null,
+    steps: {
+      change: iso(now - 40 * 60_000),
+      down: since,
+      seen: since,
+      repair: iso(now - 25 * 60_000),
+      wayBack: null,
+      up: null,
+    },
+    ...over,
+  }
+}
+
+/** Answers `/v1/faults`; read at `at`, so an old reading can be served. */
+export async function serveFaults(page: Page, faults: readonly Fault[], at = () => Date.now()): Promise<void> {
+  await page.route('**/v1/faults', (route) => route.fulfill({ json: { at: iso(at()), faults } }))
+}
 
 /** How many agents stand at each station; the default 32 add up to the now fixture's at work. */
 export type Stations = Partial<Record<AtWorkStation, number>>
@@ -343,7 +382,7 @@ export async function serveAtWork(page: Page, fixture: AtWorkFixture | (() => At
   )
 }
 
-/** Answers the Overview's reads with the fixtures; every call gets one of its own time. */
+/** Answers the Overview's reads with the fixtures; every call gets one of its own time. Nothing is broken unless a test says so. */
 export async function serveNow(
   page: Page,
   fixture: NowFixture | (() => NowModel) = {},
@@ -352,6 +391,7 @@ export async function serveNow(
     : {},
 ): Promise<void> {
   await serveAtWork(page, work)
+  await serveFaults(page, [])
   await page.route('**/v1/now*', (route) => {
     if (typeof fixture === 'function') return route.fulfill({ json: fixture() })
     const window = (new URL(route.request().url()).searchParams.get('window') ?? '24h') as NowWindow

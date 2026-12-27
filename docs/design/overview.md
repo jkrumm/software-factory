@@ -6,7 +6,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 - Surface: `/`, called "Factory" in the rail (key O). Two columns from 1200 px up; one below.
 - Question: is the factory moving, and what holds it back?
 - Answer at rest: the largest words, built in code (`read/now-head.ts`, the same in `factory read now`), the first that
-  fits: after an absence of two hours or more "216 shipped, nothing broke" (or what is broken) with "since 23:10" and under it
+  fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and under it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Held back by the
   merge line" with one sentence saying what that means and what the factory does about it; "Nothing holds it back. It has no
   work."; "Not known since 23:33". The away words stay 20 minutes or until he opens another place, and never change under a pointer.
@@ -31,7 +31,23 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 | Clock: shipped per bucket as grey bars, agents at work, what is queued, each on its own scale; low below a wide column, so it stands whole on the first screen of a small desk | left | 5 | 5 |
 | Products: one row each on the clock's columns | under the clock | 6 | 6, without bars and "Lasts" |
 
-An empty slot is not drawn. Today Yours is filled: `docs/design/yours.md` "On the Overview".
+An empty slot is not drawn. Today Yours is filled: `docs/design/yours.md` "On the Overview". Went wrong is, while
+something is open or was in the last day.
+
+**Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
+use now (the owner's rule, and the heading's too): a monitor that cannot reach a product, a machine away, GitHub
+refusing, a sign-out, the factory standing still. A job's report (drift, a backup), a threshold (a filling disk) and a
+regression are not in the list. Above the sentence, on every width, up to
+three cards, one per event, never one per alert: what in one sentence, since when, who is on it (a link), when it is looked
+at again, then "Nothing for you to do" or the act of his (a link to Yours). More than three: "2 more" opens the rest. No
+fault, no place taken. Red is the dot and the word, and the strip's lines from down until the way back, never a surface; a
+limit is never a card. "Times" opens a strip under it:
+change before, down, seen, repair at work, way back, up, each with its time; hatched where nobody knows, fading to the
+right while it lasts. An ended one stays an hour, grey, "up again since 14:41", and a day in "Went wrong" on the right.
+The same cards stand on a project's page for what hits it.
+
+Fixed content, from the row: the cards give clock times, not ages; "Went wrong" lists the cards' events again, as the
+record of the day.
 
 **Products.** A list of links with fixed column widths, not a `DataTable`: the name column is the clock's axis gutter and
 the figure columns are the room the clock leaves at its right, so a row's bars stand in the clock's own columns. All bars share
@@ -96,3 +112,7 @@ under 840 px the card is behind More and the first place carries a dot with a la
 
 Pass criteria: at 1800 by 1200 and 1280 by 800 the sentence, the counts and Yours read without a scroll; at 390 the
 sentence, Yours and the counts come before the clock; no element ends past the viewport; `tests/e2e/old.e2e.ts` passes.
+
+## Shot rounds
+
+- 2026-12-26 seeded: detect 30 (P0 0, P1 7); reviewer findings (P1 0)

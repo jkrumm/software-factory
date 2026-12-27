@@ -3,6 +3,8 @@ prio: 48
 seat: { role: lead, moveUp: true }
 needs:
   - ov-page-top
+issue: 11968
+outcome: done
 facts:
   why: |-
     When something breaks he asks three things: what, is somebody on it, is it mine. Argo was down, GitHub refused every read for four hours, and the figures stood still: three faults, on three pages or on none.

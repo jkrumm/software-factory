@@ -15,6 +15,7 @@ import {
   QueueListQuery,
   FindersModel,
   JudgmentsModel,
+  type LoopView,
   FixFollowModel,
   DECIDED_DEFAULT_DAYS,
   DecidedModel,
@@ -29,6 +30,7 @@ import {
   FrictionModel,
   type HostProcess,
   HostHistoryModel,
+  FaultsModel,
   HoursQuery,
   ISSUE_ID_META,
   KpiModel,
@@ -102,6 +104,7 @@ import { registerVisit, type VisitStore } from '../app/visit.ts'
 import { postgresLetterStore } from '../adapters/postgres/letter-store.ts'
 import type { CiTimes, MergeStanding, MergeStandings } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
+import { type FaultSources, readFaults } from '../read/faults.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
 import { readChain } from '../read/chain.ts'
 import { readPlanGraph } from '../read/plan-graph.ts'
@@ -255,6 +258,8 @@ export interface ReadModelDeps {
   /** what the step hosts that say so offer now, by name (the MacBook's runner mode); absent, none does */
   stepHostOffers?: () => ReadonlyMap<string, RemoteOffer>
   now?: () => Date
+  /** the loop runner's loops, for the hung ones in `GET /v1/faults`; absent, none */
+  loops?: () => readonly LoopView[]
   /** how long a timed wait with Issues behind it must last to reach Needs you; absent, the default (`FACTORY_LONG_WAIT_MS`) */
   longWaitMs?: number
   /** the settings written with an end, which Needs you lists while they hold */
@@ -355,6 +360,17 @@ const READY_SUMMARY =
 
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30
+
+/** What `GET /v1/faults` and the count in `GET /v1/now` read from. */
+export const faultSources = (
+  deps: Pick<ReadModelDeps, 'sql' | 'loops' | 'productsFile' | 'stepHostReadings'>,
+): FaultSources => ({
+  sql: deps.sql,
+  loops: deps.loops ?? (() => []),
+  productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+  serverHosts: async () =>
+    ((await deps.stepHostReadings?.()) ?? []).filter((host) => host.kind === 'server').map((host) => host.name),
+})
 
 /** The callers that hear a work repo's names: the owner, his delegates and the Console listener. */
 const seesWorkNames = (who: Caller): boolean =>
@@ -515,6 +531,10 @@ export const readModelRoutes = (
     },
     { keepMs: THROUGHPUT_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
+  const faultsRun = sharedRun(async (_key: string) => {
+    if (!deps) return null
+    return FaultsModel.parse(await readFaults(faultSources(deps), now()))
+  }, polled)
   const machineUse = machineUseReader()
   const projectsRun = sharedRun(async (_key: string) => {
     if (!deps) return null
@@ -586,6 +606,21 @@ export const readModelRoutes = (
           operationId: 'read.yours',
           summary:
             'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number',
+        },
+      },
+    )
+    .get(
+      '/faults',
+      async ({ request }) => {
+        const model = await faultsRun(`faults|${pollMode(request)}`)
+        return model ? Response.json(model) : unavailable
+      },
+      {
+        response: { 200: FaultsModel, ...errorResponses(503) },
+        detail: {
+          operationId: 'read.faults',
+          summary:
+            'what is broken now and what was in the last 24 hours, one entry per event: a product a monitor cannot reach (incidents that wait on one another are one; a backup or drift report, a threshold and a finding are not broken), a machine away with its alerts, GitHub refusing or its reads used up, an account signed out, the factory’s loops or readings standing still. Each says whom it hits (others, him, agents), since when, the change before it, the Issue on it, when it is looked at again, the act of his if one helps, and the times of its steps. A work repo is counted and never named. A limit is no fault',
         },
       },
     )

@@ -5,7 +5,8 @@ import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { nowReader, readProductRows } from '../read/now.ts'
 import { errorResponses } from './errors.ts'
-import { polled, pollMode, type ReadModelDeps } from './read-models.ts'
+import { readFaults } from '../read/faults.ts'
+import { faultSources, polled, pollMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
 /** How long a poll is served a finished answer; never an older one, as the pulse's polls may be: its parts would say `ok` over figures minutes old. */
@@ -18,7 +19,12 @@ const unavailable = Response.json(
 
 /** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds; `GET /v1/limit`: its limit alone. */
 export const readNowRoutes = (
-  deps: Pick<ReadModelDeps, 'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile' | 'accounts'> | undefined,
+  deps:
+    | Pick<
+        ReadModelDeps,
+        'sql' | 'now' | 'queueReasons' | 'seatTable' | 'productsFile' | 'accounts' | 'loops' | 'stepHostReadings'
+      >
+    | undefined,
 ) => {
   const read =
     deps &&
@@ -26,6 +32,7 @@ export const readNowRoutes = (
       ...deps,
       productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
       cure: async (now, named) => (await limitCure(deps.sql, now, named)).cure,
+      faults: (now) => readFaults(faultSources(deps), now),
     })
   const run = sharedRun(
     async (key: `${NowWindow}|${string}|${'poll' | 'fresh'}`) => {
