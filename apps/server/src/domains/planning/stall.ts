@@ -55,6 +55,8 @@ export interface StewardRules {
   verdictGraceMs: number
   /** after a `changes` verdict the Issue waits on the lead's revision: an idle lead is told so once after this long */
   reviseAfterMs: number
+  /** a lead idle this long whose `maxWakes` or more idle notes brought no turn hears nothing: it is stalled, not running */
+  deafLeadMs: number
   /** a lead_gone stall with no note this old is requeued by rule: the asks had their say before it */
   leadGoneMs: number
   /** a lost lead is started again at most this many times in all (the machine's restarts and the steward's requeues): then the steward stops requeuing */
@@ -68,6 +70,7 @@ export const DEFAULT_STEWARD_RULES: StewardRules = {
   idleBackgroundMs: 90 * 60_000,
   verdictGraceMs: 30 * 60_000,
   reviseAfterMs: 60 * 60_000,
+  deafLeadMs: 60 * 60_000,
   leadGoneMs: 60 * 60_000,
   restartCap: 3,
 }
@@ -83,6 +86,9 @@ export type StallAction =
   | { kind: 'ask' }
   /** a lost lead past the restart cap: no requeue and no ask; the steward notes the Issue and files one signal for the cause */
   | { kind: 'stop'; detail: string }
+
+/** What the rules say of a quiet lead on a working Issue: `stall` when it hears nothing. */
+export type IdleAction = StallAction | { kind: 'stall'; detail: string }
 
 const LOSS_PREFIX = /^the lead was gone \d+ times: /
 
@@ -275,6 +281,8 @@ export interface IdleFacts {
   pendingRevision: PendingRevision | null
   /** idle wakes this attempt */
   wakes: number
+  /** the idle wakes no turn followed */
+  unheard: number
   /** the Issue's latest event that is no idle wake, one line */
   lastEvent: string
   /** its last turn ended with background work in flight: it waits for that, and is nudged only after `idleBackgroundMs` */
@@ -294,8 +302,15 @@ export interface IdleFacts {
  * revision the generic wake is held back: after `reviseAfterMs` of quiet the lead gets one specific note, once, naming
  * `factory artifact revise`. A lead in the merge line gets neither, however long the line takes.
  */
-export function decideIdle(facts: IdleFacts, now: Date, rules: StewardRules): StallAction {
+export function decideIdle(facts: IdleFacts, now: Date, rules: StewardRules): IdleAction {
   if (facts.inMergeLine) return { kind: 'wait', why: 'the lead waits for the merge window or holds it' }
+  const idle = now.getTime() - facts.idleSince.getTime()
+  if (!facts.background && facts.unheard >= rules.maxWakes && idle >= rules.deafLeadMs) {
+    return {
+      kind: 'stall',
+      detail: `${STEWARD_DETAIL}the lead began no turn after ${facts.unheard} notes and ${Math.floor(idle / 60_000)} idle minute(s): its session is started again`,
+    }
+  }
   const pending = facts.pendingRevision
   if (pending && !pending.noted) {
     const quiet = now.getTime() - facts.quietSince.getTime()

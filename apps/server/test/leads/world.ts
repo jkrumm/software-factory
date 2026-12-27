@@ -163,6 +163,9 @@ export class FakeTerminals implements Terminals {
     const text = (this.screens.get(terminal?.address ?? '') ?? '').replace(/^❯ /, '')
     return ok((options.owner === true || this.readsBox.has(k)) && this.drafts.has(k) && !options.ours?.test(text))
   }
+  async answerStart(_key: string) {
+    return ok(false)
+  }
   planErrored: string[] = []
   async planErrors() {
     return ok(this.planErrored)

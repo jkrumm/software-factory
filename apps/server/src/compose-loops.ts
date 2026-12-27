@@ -395,6 +395,8 @@ export function composeLoops(ctx: LoopContext) {
       mergeLine,
       holdsDraft: (lead) => leads.holdsDraft(lead),
       backgroundEnded: (lead) => leads.backgroundEnded(lead),
+      answerStart: (lead) => leads.answerStart(lead),
+      endSession: (lead) => leads.endSession(lead),
       rules: {
         ...DEFAULT_STEWARD_RULES,
         minStallMs: loopSettings.minStallMs,

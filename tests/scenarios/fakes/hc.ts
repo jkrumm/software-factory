@@ -75,6 +75,8 @@ async function handle(request: Request): Promise<unknown> {
           const [screen = '', ...rest] = state.runDialogs
           Object.assign(made, { status: { state: 'blocked' }, screen, dialogs: rest })
           state.runDialogs = undefined
+          if (state.runLate) made.late = state.runLate
+          state.runLate = undefined
         }
         if (state.runEnds) {
           state.runEnds = false
@@ -85,6 +87,14 @@ async function handle(request: Request): Promise<unknown> {
       }
       case 'terminal.get':
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
+        if (terminal.late && !terminal.dialogs && terminal.keys?.length && --terminal.late.afterGets <= 0) {
+          Object.assign(terminal, {
+            status: { state: 'blocked' },
+            screen: terminal.late.screen,
+            dialogs: [],
+            late: undefined,
+          })
+        }
         return terminal
       case 'terminal.read':
         if (!terminal) throw new Refusal('not_found', `no terminal ${address}`)
@@ -118,7 +128,11 @@ async function handle(request: Request): Promise<unknown> {
         if (terminal.dialogs) {
           const next = terminal.dialogs.shift()
           if (next === undefined)
-            Object.assign(terminal, { status: { state: 'working' }, screen: '', dialogs: undefined })
+            Object.assign(terminal, {
+              status: terminal.late ? null : { state: 'working' },
+              screen: '',
+              dialogs: undefined,
+            })
           else terminal.screen = next
         }
         return {}

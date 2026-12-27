@@ -106,6 +106,10 @@ export interface LeadsComposition {
   stopKey: Pick<LeadDeps['terminals'], 'find' | 'interrupt'>
   /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
   holdsDraft(lead: string): Promise<Result<boolean, PortError>>
+  /** answers a lead's start question when its screen shows one (the steward, before its idle rule) */
+  answerStart(lead: string): Promise<Result<boolean, PortError>>
+  /** ends a lead's session, dormant until its next wake (the steward, for a lead that hears nothing) */
+  endSession(lead: string): Promise<Result<void, PortError>>
   /** whether the background work a lead's last turn listed is gone without waking it (the steward's idle rule) */
   backgroundEnded(lead: string): Promise<Result<boolean, PortError>>
   /** one pass over the transcript archive (retention, compression, finished projects); null: one was already running */
@@ -304,6 +308,8 @@ export function composeLeads(input: {
       interrupt: (terminal: string) => deps.terminals.interrupt(terminal),
     },
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
+    answerStart: (lead) => deps.terminals.answerStart(lead),
+    endSession: (lead) => deps.terminals.quiesce(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: the tick starts the later ones. */
     tidyArchive: () => deps.transcripts.tidy(),

@@ -523,3 +523,62 @@ describe('the step before a start that hangs', () => {
     expect(alive(child)).toBe(false)
   })
 })
+
+describe('the account questions of a resumed session', () => {
+  const RULE = '▔'.repeat(20)
+  const first = [
+    RULE,
+    '  This session belongs to another account',
+    '  ❯ Exit Claude Code',
+    '    Change login',
+    '    Copy to <account> and continue',
+    '  Enter to confirm · Esc to exit',
+  ].join('\n')
+  const second = [
+    RULE,
+    '  Copy this session to <account>?',
+    '    Continue',
+    '  ❯ Go Back',
+    '  Enter to confirm · Esc to cancel',
+  ].join('\n')
+  const questioned = () =>
+    new HcTerminals({
+      bin: join(dir, 'hc'),
+      programs: [claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir })],
+      deliverWaitMs: 100,
+      pollMs: 10,
+    })
+
+  test('a second question drawn after the first was answered is answered by the start', async () => {
+    await withState(statePath, (state) => {
+      state.runDialogs = [first]
+      state.runLate = { afterGets: 3, screen: second }
+    })
+    expect(await questioned().revive({ ...input('lead-91-1'), session: 's-91' })).toMatchObject({ ok: true })
+    expect(only('lead-91-1').keys).toEqual([
+      ['down', 'down', 'enter'],
+      ['up', 'enter'],
+    ])
+  })
+
+  test('one drawn after the start is answered at the next look, and a screen that is no question gets no key', async () => {
+    await withState(statePath, (state) => {
+      state.runDialogs = [first]
+    })
+    const terminals = questioned()
+    await terminals.revive({ ...input('lead-92-1'), session: 's-92' })
+    const show = (screen: string) =>
+      withState(statePath, (state) => {
+        for (const terminal of Object.values(state.terminals))
+          if (terminal.labels['factory.key'] === 'lead-92-1') terminal.screen = screen
+      })
+    await show('⏺ The dialog says: Copy this session to <account>?')
+    expect(await terminals.answerStart('lead-92-1')).toEqual(ok(false))
+    await show(second)
+    expect(await terminals.answerStart('lead-92-1')).toEqual(ok(true))
+    expect(only('lead-92-1').keys).toEqual([
+      ['down', 'down', 'enter'],
+      ['up', 'enter'],
+    ])
+  })
+})

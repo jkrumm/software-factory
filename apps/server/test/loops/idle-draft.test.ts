@@ -17,6 +17,7 @@ const quiet = (minutes: number, over: Partial<Idle['idle']> = {}): Idle => {
       attempt: 1,
       pendingRevision: null,
       wakes: 0,
+      unheard: 0,
       lastEvent: 'wait ended',
       background: true,
       inMergeLine: false,

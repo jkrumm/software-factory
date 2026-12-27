@@ -31,7 +31,10 @@ account's `CLAUDE_CONFIG_DIR`. A woken lead takes its admitted account, which ne
 A resting lead (dormant, a shell, or its turn ended) whose account is `spentOf` is moved the same way before a note
 reaches it or its session is restarted (`moveSpent`). Claude Code asks first when `--resume` names a session another account began ("This
 session belongs to another account", then "Copy this session to ...?"); the start's proof (`prove`) answers both from the screen
-(`accountDialogKeys`), since an unanswered question holds the lead silent for as long as nobody presses a key.
+(`accountDialogKeys`), since an unanswered question holds the lead silent for as long as nobody presses a key. After the first answer it
+looks on until the agent runs, for the second question is drawn late; the steward reads every working lead's screen first
+(`answerStart`) and notes on the Issue that it answered. A lead idle for an hour that began no turn after two or more idle notes is
+stalled (`unreported`), not running: its session is ended, and the stall's wake starts it again with the note (`decideIdle`).
 
 **API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
 a timeout, a 403 `authentication_failed`, a malformed OpenCode stream event) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
