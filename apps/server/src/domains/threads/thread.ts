@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { FILING_ACTS } from '../../kernel/filing-acts.ts'
 import {
   type ThreadAuthor,
   type ThreadKind,
@@ -279,7 +280,6 @@ export type ReadThreadAct = ThreadAct & { title: string | null; state: string | 
 export const LANDED_ACT = 'plan.landed'
 /** The act of a write that brought a product into the chat: its target is the product's slug. */
 export const JOIN_ACT = 'thread.product'
-export const FILING_ACTS: ReadonlySet<string> = new Set(['issue.new', 'issue.refile', 'mark.file'])
 
 /** Why a chat ended, as its row keeps it and the list says it. */
 export const ENDED_BY_AGENT = 'Closed by its agent'

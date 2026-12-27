@@ -19,6 +19,16 @@ async function readThread(client: QueryClient, thread: number, signal: AbortSign
   return held ? mergeThread(held, page) : page
 }
 
+/** Reads the pages before what is held until message `n` is in it, and gives what is held then. */
+export async function holdFrom(client: QueryClient, thread: number, n: number): Promise<ThreadView | undefined> {
+  let held = client.getQueryData<ThreadView>(threadKey(thread))
+  while (held?.more && (held.messages[0]?.n ?? 0) > n) {
+    const page = await fetchThreadPage(thread, held.messages[0]?.n)
+    held = client.setQueryData<ThreadView>(threadKey(thread), (now) => (now ? mergeThread(now, page, true) : page))
+  }
+  return held
+}
+
 export function useThread(thread: number) {
   const client = useQueryClient()
   return useQuery(

@@ -37,7 +37,7 @@ import {
 import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
-import { threadKey, useOlder, useThread, useThreadNotes, useThreads } from '@/queries/threads'
+import { holdFrom, threadKey, useOlder, useThread, useThreadNotes, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 /** One chat: the talk, and beside it what it is about. */
@@ -103,11 +103,19 @@ function Chat({ thread }: { thread: number }) {
     await sendThreadMessage(thread, {
       id: one.id,
       text: one.text,
+      ...(one.plan === undefined ? {} : { plan: one.plan }),
       ...(one.answers === undefined ? {} : { answers: one.answers }),
       ...(one.files === undefined ? {} : { files: one.files }),
     })
-    await client.invalidateQueries({ queryKey: threadKey(thread) })
+    await Promise.all([
+      client.invalidateQueries({ queryKey: threadKey(thread) }),
+      client.invalidateQueries({ queryKey: ['plan-words'] }),
+    ])
   })
+  // the plan he said he wants to change, a chip on the box until the message goes
+  const [changing, setChanging] = useState<{ plan: string; name: string } | null>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const wantsBox = useRef(false)
   const [notRetried, setNotRetried] = useState<string | null>(null)
   // read each second only while its agent is at work; a hidden tab is skipped by the ticker
   const atWork = data?.agent != null && data.agent.state !== 'resting'
@@ -157,8 +165,8 @@ function Chat({ thread }: { thread: number }) {
   useHotkey('2', (event) => press(1, event), keys)
   useHotkey('3', (event) => press(2, event), keys)
   useHotkey('4', (event) => press(3, event), keys)
-  const goTo = (n: number) => {
-    const item = items.find(
+  const goTo = (n: number, among = items) => {
+    const item = among.find(
       (one) => one.kind === 'message' && (one.message.n === n || one.replies.some((reply) => reply.n === n)),
     )
     // unset first, so the same place is gone to again
@@ -172,6 +180,17 @@ function Chat({ thread }: { thread: number }) {
   }
   const under = useMemo(() => underOf(data?.messages ?? [], data?.own ?? []), [data])
   const plans = useMemo(() => (data ? plansInOrder(data) : []), [data])
+  // after whichever render draws the box: the tab or the fold that brings it back commits later than the click
+  useEffect(() => {
+    const box = wantsBox.current ? boxRef.current?.querySelector('textarea') : null
+    if (!box) return
+    wantsBox.current = false
+    box.focus()
+  })
+  const showTalk = () => {
+    if (!wide) setTab('talk')
+    else if (folded) toggleFold()
+  }
   const newest = data?.messages.at(-1)?.n
   useEffect(() => {
     // his read mark; on the mini itself it is refused, which changes nothing here
@@ -307,17 +326,21 @@ function Chat({ thread }: { thread: number }) {
               </span>
             </Pressable>
           ) : null}
-          <WritingBox
-            box={thread}
-            aria-label="Message"
-            placeholder={data.standing ? 'Say anything' : `Write to ${data.title}`}
-            defaultValue={kept}
-            onDraftChange={(text) => draft.set(text)}
-            onSend={(text, files) => {
-              put({ text, ...(files.length > 0 ? { files } : {}) })
-              draft.set('')
-            }}
-          />
+          <div ref={boxRef}>
+            <WritingBox
+              box={thread}
+              aria-label="Message"
+              placeholder={data.standing ? 'Say anything' : `Write to ${data.title}`}
+              defaultValue={kept}
+              onDraftChange={(text) => draft.set(text)}
+              about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
+              onSend={(text, files, plan) => {
+                put({ text, ...(plan === undefined ? {} : { plan }), ...(files.length > 0 ? { files } : {}) })
+                setChanging(null)
+                draft.set('')
+              }}
+            />
+          </div>
         </div>
       )}
     </TalkPane>
@@ -340,6 +363,24 @@ function Chat({ thread }: { thread: number }) {
         plans={plans}
         asked={askedPlan}
         onPick={setAskedPlan}
+        acts={{
+          thread,
+          sending: new Set(pending.filter((one) => !refused.has(one.id)).map((one) => one.id)),
+          onUndo: (plan, undo) => put({ id: undo.id, text: undo.text, plan }),
+          onGoTo: (n) => {
+            showTalk()
+            // an older message than what is held is paged to first
+            holdFrom(client, thread, n).then(
+              (held) => goTo(n, talkItems(held?.messages ?? [], held?.own ?? [], pending)),
+              () => setNotRetried('That message could not be read. Once more?'),
+            )
+          },
+        }}
+        onChange={(plan) => {
+          setChanging({ plan: plan.plan, name: plan.name })
+          showTalk()
+          wantsBox.current = true
+        }}
         idle={
           <AgentLine
             agent={data.agent}

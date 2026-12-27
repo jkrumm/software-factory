@@ -34,6 +34,7 @@ import {
   JudgmentsModel,
   FrictionModel,
   PlanRoadmapModel,
+  PlanWordsModel,
   PlanGraphModel,
   RunwayModel,
   ProjectHygieneModel,
@@ -284,6 +285,9 @@ export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-road
 /** One plan's steps and what waits on what. */
 export const fetchPlanGraph = (plan: string, signal?: AbortSignal) =>
   getJson(`/v1/plan-graph?${new URLSearchParams({ plan })}`, PlanGraphModel, signal)
+/** What was said and decided in one plan. */
+export const fetchPlanWords = (plan: string, signal?: AbortSignal) =>
+  getJson(`/v1/plan-words?${new URLSearchParams({ plan })}`, PlanWordsModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) =>
   getJson('/v1/projects', ProjectIndexModel, signal, POLL_HEADERS)
@@ -446,7 +450,7 @@ export const threadFileGone = async (sha: string): Promise<boolean> =>
   (await fetch(`/v1/threads/files/${sha}`, { cache: 'no-store' })).status === 404
 export const sendThreadMessage = (
   thread: number,
-  body: { id: string; text: string; answers?: number; files?: string[] },
+  body: { id: string; text: string; plan?: string; answers?: number; files?: string[] },
 ) => sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
 export const startThread = (body: {
   id: string

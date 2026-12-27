@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-side-plan
   - tk-plan-card
+issue: 12122
+outcome: done
 facts:
   why: |-
     More autonomy means more is decided without him. On one day the leads of this repo alone stated 134 decisions. He needs those of one plan beside its goal, apart from his own words, and one button to take one back.

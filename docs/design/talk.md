@@ -20,6 +20,11 @@ outcome as title; then the roadmap's one sentence and the steps as `ChainView`, 
 than six plans are rows with a bar each, and the picker at the end of the tab row opens one. No plan: "No plan yet" and
 the agent's line.
 
+Under the steps, what was settled: **You said** (plan.md's `decided`, a click goes to the message) and **Decided for you**
+(ships and rows), five lines each and "n more", side by side from the `wide` container class. Undo sends one message and
+the line reads "Asked to undo", then "Taken back in Issue n". "Change" in the plan's head puts the plan's name as a chip
+on the box.
+
 The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail is built
 (`docs/design/chat-rail.md`); the side panel's other tabs and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
 

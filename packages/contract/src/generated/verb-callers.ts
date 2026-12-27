@@ -162,6 +162,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read places': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read plan-graph': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read plan-roadmap': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'read plan-words': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'plan context': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'plan ready': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'plan list': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],

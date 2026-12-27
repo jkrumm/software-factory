@@ -49,8 +49,17 @@ export function useOutbox(box: Box, send: (pending: Pending) => Promise<unknown>
     }
   }, [id, attempt, store])
 
-  const put = (one: Omit<Pending, 'id' | 'at'>) =>
-    store.set((now) => [...now, { ...one, id: crypto.randomUUID(), at: Date.now() }])
+  /** `id`: for a message that is the same one however often it is asked for; one already waiting is not added again */
+  const put = ({ id, ...one }: Omit<Pending, 'id' | 'at'> & { id?: string }) => {
+    const made = id ?? crypto.randomUUID()
+    // a refused one is given up and asked for afresh
+    setRefused((now) => new Map([...now].filter(([key]) => key !== made)))
+    store.set((now) =>
+      now.some((pending) => pending.id === made && !refused.has(made))
+        ? now
+        : [...now.filter((pending) => pending.id !== made), { ...one, id: made, at: Date.now() }],
+    )
+  }
   /** a refused message is dropped from the device */
   const drop = (dropped: string) => store.set((now) => now.filter((one) => one.id !== dropped))
   return { pending, refused, unreachable, put, drop }

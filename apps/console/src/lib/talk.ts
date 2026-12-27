@@ -24,6 +24,8 @@ const Pending = z.object({
   answers: z.number().optional(),
   /** the pictures of the message, uploaded already */
   files: z.array(z.string()).optional(),
+  /** the plan the message is about */
+  plan: z.string().optional(),
   /** of a new chat: what it is for */
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),

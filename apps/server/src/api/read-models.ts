@@ -57,6 +57,8 @@ import {
   DecisionResultsQuery,
   DECISION_RESULTS_DAYS,
   PlanGraphQuery,
+  PlanWordsModel,
+  PlanWordsQuery,
   ReadyModel,
   ReadyQuery,
   HorizonModel,
@@ -113,6 +115,7 @@ import { type FaultSources, readFaults } from '../read/faults.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
 import { readChain } from '../read/chain.ts'
 import { readPlanGraph } from '../read/plan-graph.ts'
+import { readPlanWords } from '../read/plan-words.ts'
 import { readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
@@ -1182,6 +1185,30 @@ export const readModelRoutes = (
           operationId: 'read.plan-graph',
           summary:
             "one plan folder on the live chain (--plan <project>/<plan>): its rows and Issues with state, seat, open gates and the root class of what waits; the edges (after, needs, follows, supersedes) with days and whether one broke; the longest remaining chain by the median working minutes of each seat's tier",
+        },
+      },
+    )
+    .get(
+      '/plan-words',
+      async ({ request, query }) => {
+        if (!deps) return unavailable
+        const words = await readPlanWords(deps.sql, {
+          id: query.plan,
+          now: now(),
+          redact: caller(request) === 'read',
+        })
+        if (!words) {
+          return Response.json(ErrorBody.parse({ error: `no plan ${query.plan}`, code: 'not_found' }), { status: 404 })
+        }
+        return Response.json(PlanWordsModel.parse(words))
+      },
+      {
+        query: PlanWordsQuery,
+        response: { 200: PlanWordsModel, ...errorResponses(404, 422, 503) },
+        detail: {
+          operationId: 'read.plan-words',
+          summary:
+            "choices: --plan <project>/<plan> gives `said`, plan.md's `decided` word for word with its date and the owner's message that has the words; `decided`, the choices the plan's Issues stated on their ships, then the sentences of the rows' `decided` that name nobody, each with the message that asks to undo it; at most 100 of each with the number left out",
         },
       },
     )
