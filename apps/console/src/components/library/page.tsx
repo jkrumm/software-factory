@@ -53,7 +53,7 @@ function Products({ products, chosen }: { products: readonly string[]; chosen: s
   return (
     // one line that scrolls: wrapped, a phone's products would push the page's own answer out of view
     <ScrollArea orientation="horizontal" fit="wrap">
-      <nav aria-label="Products" className="flex gap-1 @regular:flex-wrap">
+      <nav aria-label="Products" className="flex gap-1">
         {['', ...products].map((product) => (
           <Link
             key={product}
