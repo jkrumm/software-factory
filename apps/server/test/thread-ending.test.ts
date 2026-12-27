@@ -182,6 +182,23 @@ describe('a chat that ends by itself', () => {
     expect(await asks(thread)).toHaveLength(1)
   })
 
+  test('one nobody has written in is neither told of its plan nor asked to close', async () => {
+    const page = value(
+      await chats().open({ id: 'carry', product: 'argo', title: 'Queue speed', notes: 'what stands', plans: [] }),
+    )
+    await hold(page.thread.thread, 'talk', 'other')
+    looks = [look('talk', { state: 'over', holds: false })]
+    expect(await woken()).toEqual([])
+    expect(await woken(5 * DAY)).toEqual([])
+    expect(await rows(page.thread.thread)).toEqual([])
+    expect(await chatRow(page.thread.thread)).toMatchObject({ ended_at: null })
+    // End stores the factory's closing lines, which are nobody's word: a plan that stops still starts no agent
+    value(await chats().end(page.thread.thread, { agent: false }))
+    looks = [look('talk', { state: 'stopped' })]
+    expect(await woken()).toEqual([])
+    expect((await rows(page.thread.thread)).map((row) => row.kind)).toEqual(['news'])
+  })
+
   test('with a plan it is asked once the plan is over and its news answered', async () => {
     const thread = await answered()
     await hold(thread, 'talk', 'other')

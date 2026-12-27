@@ -27,6 +27,7 @@ import {
   ThreadNotesBody,
   ThreadNotesView,
   ThreadNumber,
+  ThreadOpenBody,
   ThreadQuery,
   ThreadReadBody,
   ThreadRetryView,
@@ -350,6 +351,22 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.new',
           summary: 'begin a chat with its first message; the same --id again answers the same chat',
+        },
+      },
+    )
+    .post(
+      '/threads/open',
+      async ({ body }) => {
+        if (!threads) return unwired()
+        const done = await threads.open({ ...body, plans: body.plans ?? [] })
+        return done.ok ? pageWithCards(done.value) : refused(done.error)
+      },
+      {
+        body: ThreadOpenBody,
+        response: { 200: ThreadView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.open',
+          summary: 'open a chat with a title, notes and plans and no message; its first message starts the agent',
         },
       },
     )

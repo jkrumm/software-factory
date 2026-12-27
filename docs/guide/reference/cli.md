@@ -422,6 +422,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread name <thread>` | give a chat its title, at most 60 characters |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
 | `factory thread notes <thread>` | a chat's page of notes; --write takes the whole page on stdin |
+| `factory thread open` | open a chat with a title, notes and plans and no message; its first message starts the agent |
 | `factory thread pass <thread>` | hand a message to another chat (--to) or to a new one (--new) |
 | `factory thread pin <thread>` | keep a chat in the rail |
 | `factory thread probe` | say one fixed text of a probe in a probe chat: what 'thread doctor' sends |

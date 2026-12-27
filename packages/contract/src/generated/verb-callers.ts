@@ -207,6 +207,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read test-failures': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'thread list': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'thread new': ['owner', 'orchestrator', 'console'],
+  'thread open': ['owner', 'orchestrator', 'agent'],
   'thread probe': ['owner', 'orchestrator', 'agent'],
   'thread show': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'thread end': ['owner', 'orchestrator', 'thread', 'console'],

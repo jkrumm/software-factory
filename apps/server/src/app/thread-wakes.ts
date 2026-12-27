@@ -71,6 +71,8 @@ export function threadWakes(deps: ThreadWakesDeps) {
       await threads.sawPlan(held.id, look.state)
       // what was already so when the news began is seen, not told
       if (held.seen === 'adopt' || look.state === 'other') return ok(false)
+      // nor is a chat nobody has written in: its first message starts its agent, never a plan
+      if (!(await threads.spoken(chat.thread))) return ok(false)
       // an ended chat is opened again by a plan that stops, never by one that is over
       if (chat.endedAt !== null && look.state === 'over') return ok(false)
       const at = deps.clock.now()

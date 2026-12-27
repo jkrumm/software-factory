@@ -326,6 +326,8 @@ export const POLICY: readonly Rule[] = [
   // Stop beside "Working for …": it ends a turn and starts nothing; Go on is the retry above
   rule('POST', '/v1/threads/:thread/stop', byConsole(OWNER_AND_DELEGATE)),
   // a probe chat says fixed texts of the server's only, and these three rows reach no other chat
+  // no message, so no agent starts and no words are anybody's: a lead may (`app/threads.ts` refuses a work repo)
+  rule('POST', '/v1/threads/open', LEAD),
   rule('POST', '/v1/threads/probe', LEAD),
   rule('POST', '/v1/threads/:thread/probe-end', LEAD),
   rule('POST', '/v1/threads/:thread/probe-stop', LEAD),
