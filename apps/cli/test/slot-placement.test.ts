@@ -154,6 +154,12 @@ describe('where factory slot run runs a command', () => {
     expect(asked.map((body) => body.landing)).toEqual(['window', undefined, undefined])
   })
 
+  test('--mac keeps a run on the mini with a reason that names macOS', async () => {
+    expect((await slotRun(['true'], undefined, {}, ['--mac'])).exitCode).toBe(0)
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('it needs macOS (--mac), which only the mini has')
+  })
+
   test("a lead's wrapped make target that takes its own slot prints the fix", async () => {
     writeFileSync(join(repo, 'Makefile'), `slotted:\n\t@bun ${CLI} slot run -- true\nplain:\n\t@true\n`)
     const lead = { FACTORY_SESSION: 'lead-5744-1', FACTORY_SLOT_REMOTE: '0' }

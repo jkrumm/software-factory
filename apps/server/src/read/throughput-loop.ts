@@ -26,8 +26,9 @@ import {
   WAIT_SUBJECTS,
   waitSubjectOf,
 } from '../kernel/throughput-limits.ts'
-import { MINI } from '../kernel/step-hosts.ts'
+import { MINI, stayReason, stepRuleOf } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { readDeclaredSteps } from './declared-steps.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { queuedHours } from './queue-time.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
@@ -231,21 +232,48 @@ const KeptRow = z.object({
   why: z.string(),
   runs: num,
   wait_ms: num,
+  last_at: z.coerce.date(),
 })
 
-/** The mini runs of `[from, to)` with a removable reason, per repo, step and stored reason, and what they queued. */
+/** Whether a stored or computed reason says the step needs the mini: no repo and no factory change moves it. */
+const needsMini = (why: string): boolean => miniCause('stays', why) === 'needs_mini'
+
+/**
+ * The mini runs of `[from, to)` with a removable reason, per repo, step and stored reason, and what they queued. A stored
+ * reason is as old as its run: a step that needs the mini by today's rule, or by the newest run that was never weighed for
+ * a host (`stays`), is left out whole, its older rows too.
+ */
 async function readKeptHome(tx: SQL, from: Date, to: Date): Promise<KeptHomeFact[]> {
   const rows: unknown[] = await tx`
     SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, ${tx.unsafe(COUNTED_NAME)} AS name, p.reason, p.why,
-      count(*) AS runs, coalesce(sum(c.wait_ms), 0) AS wait_ms
+      count(*) AS runs, coalesce(sum(c.wait_ms), 0) AS wait_ms, max(c.at) AS last_at
     FROM (SELECT * FROM factory.step_costs WHERE repo IS NOT NULL AND at >= ${from} AND at < ${to}) c
     ${tx.unsafe(MINI_PLACEMENT_SQL)}
     WHERE coalesce(c.host, '${tx.unsafe(MINI)}') = '${tx.unsafe(MINI)}' AND p.why IS NOT NULL
     GROUP BY 1, 2, 3, 4`
-  return rows
-    .map((raw) => KeptRow.parse(raw))
+  const parsed = rows.map((raw) => KeptRow.parse(raw))
+  const { stepsOf, defaultsOf } = await readDeclaredSteps(tx)
+  const homeToday = ({ repo, name }: z.infer<typeof KeptRow>): boolean => {
+    const step = stepRuleOf(repo, stepsOf(repo), name, false, defaultsOf.get(repo))
+    if (!step) return false
+    const why = stayReason({ key: name, kind: targetOf(name), step, pinnedHere: false })
+    return why !== null && needsMini(why)
+  }
+  const keyOf = (row: z.infer<typeof KeptRow>): string => `${row.repo} ${row.name}`
+  // oldest first, so the newest `stays` row of a step is the one the map keeps
+  const newest = new Map(
+    parsed
+      .filter((row) => row.reason === 'stays')
+      .toSorted((a, b) => a.last_at.getTime() - b.last_at.getTime())
+      .map((row) => [keyOf(row), row.why]),
+  )
+  return parsed
     .filter(
-      (row) => REMOVABLE.includes(miniCause(row.reason, row.why)) && !isMutedStep({ repo: row.repo, name: row.name }),
+      (row) =>
+        REMOVABLE.includes(miniCause(row.reason, row.why)) &&
+        !isMutedStep({ repo: row.repo, name: row.name }) &&
+        !needsMini(newest.get(keyOf(row)) ?? '') &&
+        !homeToday(row),
     )
     .map((row) => ({ project: row.repo, step: row.name, why: row.why, runs: row.runs, minutes: row.wait_ms / 60_000 }))
 }

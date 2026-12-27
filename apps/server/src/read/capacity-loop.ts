@@ -1,10 +1,10 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
-import { StepDefaults } from '@software-factory/contract/project'
 import { BENCH_LOOKBACK_MS, type LedgerEvent, ledgerFor, standingOf } from '../kernel/remote-bench.ts'
 import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, stepRuleOf, unnamedStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { type DeclaredStepRow, readDeclaredSteps } from './declared-steps.ts'
 import { queuedHours } from './queue-time.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
 import { EDGE_NEED_DAYS, notNeededShare, stopsEdges } from '../kernel/edge-need.ts'
@@ -42,18 +42,6 @@ async function edgesOf(tx: SQL, window: { from: Date; to: Date }): Promise<Capac
   }
 }
 
-const DeclaredDefaults = z.object({ project: z.string(), defaults: StepDefaults })
-const DeclaredStep = z.object({
-  project: z.string(),
-  kind: z.string(),
-  step: z.object({
-    needs: z.array(z.string()).default([]),
-    remote: z.boolean().optional(),
-    dockerfile: z.string().optional(),
-    make: z.string().optional(),
-    carry: z.array(z.string()).default([]),
-  }),
-})
 const RanRow = z.object({ name: z.string(), project: z.string().nullable() })
 const NewestPlacement = z.object({ name: z.string(), reason: z.string(), why: z.string().nullable() })
 const LedgerRow = z.object({
@@ -78,13 +66,9 @@ async function standingsOf(
   input: { now: Date; from: Date; projects: readonly string[]; box: readonly string[] },
 ): Promise<NonNullable<CapacityLoopModel['stepStandings']> | null> {
   if (input.projects.length === 0) return null
-  const declared = (
-    await tx`
-      SELECT p.name AS project, s.key AS kind, s.value AS step
-      FROM factory.planning_projects p, jsonb_each(coalesce(p.project -> 'steps', '{}'::jsonb)) AS s`
-  )
-    .map((raw: unknown) => DeclaredStep.parse(raw))
-    .filter((row: z.infer<typeof DeclaredStep>) => input.projects.includes(row.project))
+  const all = await readDeclaredSteps(tx)
+  const { stepsOf, defaultsOf } = all
+  const declared = all.declared.filter((row: DeclaredStepRow) => input.projects.includes(row.project))
   const ledger = (
     await tx`
       SELECT name, at, coalesce(disagreed, false) AS disagreed,
@@ -115,29 +99,9 @@ async function standingsOf(
       return [row.name, row] as const
     }),
   )
-  // the `steps.defaults` each file states: a step it does not name takes them
-  const defaultsOf = new Map<string, z.infer<typeof StepDefaults>>(
-    (
-      await tx`
-      SELECT p.name AS project, p.project -> 'stepDefaults' AS defaults
-      FROM factory.planning_projects p
-      WHERE p.project -> 'stepDefaults' IS NOT NULL`
-    )
-      .map((raw: unknown) => DeclaredDefaults.parse(raw))
-      .map((row: z.infer<typeof DeclaredDefaults>): [string, z.infer<typeof StepDefaults>] => [
-        row.project,
-        row.defaults,
-      ]),
-  )
-  const stepsOf = (project: string) =>
-    Object.fromEntries(
-      declared
-        .filter((row: z.infer<typeof DeclaredStep>) => row.project === project)
-        .map((row: z.infer<typeof DeclaredStep>) => [row.kind, row.step]),
-    )
   // by name: the declared steps, then the names that ran or have a ledger of their own
-  const steps = new Map<string, { project: string; kind: string; step: z.infer<typeof DeclaredStep>['step'] }>(
-    declared.map((row: z.infer<typeof DeclaredStep>) => [`${row.project} ${row.kind}`, row]),
+  const steps = new Map<string, { project: string; kind: string; step: DeclaredStepRow['step'] }>(
+    declared.map((row: DeclaredStepRow) => [`${row.project} ${row.kind}`, row]),
   )
   for (const { name, project: owner } of [
     ...ran,
