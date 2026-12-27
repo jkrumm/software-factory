@@ -475,6 +475,32 @@ test('github CI: where the token may not read check runs, the commit’s Actions
   expect(logged).toEqual(['github ci: o/app a full page of checks, more may be unseen'])
 })
 
+test('github CI: a check run with a conclusion and a completed_at is finished, whatever its status still says', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const run = (status: string, completed_at: string | null) => ({
+    name: 'warm',
+    head_sha: 'c1',
+    status,
+    conclusion: 'success',
+    completed_at,
+  })
+  const routes: Record<string, unknown> = { '/repos/o/app/commits/c1/status': { sha: 'c1', statuses: [] } }
+  const ofCommit = (check: unknown) =>
+    githubCi({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      fetch: github({ ...routes, '/repos/o/app/commits/c1/check-runs': { check_runs: [check] } }),
+    }).ofCommit({ repo: repo.path, sha: 'c1' })
+  expect(await ofCommit(run('in_progress', '2026-01-01T12:00:00Z'))).toEqual({
+    ok: true,
+    value: { status: 'green', url: null, reason: null },
+  })
+  expect(await ofCommit(run('in_progress', null))).toEqual({
+    ok: true,
+    value: { status: 'running', url: null, reason: 'warm is still running' },
+  })
+})
+
 test('github CI: a commit status counts beside the check runs; a head with a pending status is running', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const fetch = github({

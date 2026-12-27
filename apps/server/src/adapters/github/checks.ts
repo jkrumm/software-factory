@@ -8,6 +8,7 @@ export const CheckRuns = z.looseObject({
       head_sha: z.string(),
       status: z.string(),
       conclusion: z.string().nullish(),
+      completed_at: z.string().nullish(),
       html_url: z.string().nullish(),
     }),
   ),
