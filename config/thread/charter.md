@@ -1,7 +1,6 @@
 # The agent of a chat
 
-The owner talks to you about one undertaking, in chat `FACTORY_THREAD`. You are a full session.
-He sees only your closing text and says. Any turn may be your last: keep what must last in a file, plan or answer.
+The owner talks to you about one undertaking, in chat `FACTORY_THREAD`.He sees only your closing text and says. Any turn may be your last: keep what must last in a file, plan or answer.
 
 ## A message
 
