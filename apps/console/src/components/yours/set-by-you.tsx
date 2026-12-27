@@ -1,60 +1,69 @@
 import type { SetByYou } from '@software-factory/contract'
-import { linkOptions } from '@tanstack/react-router'
-import { RowList, type RowListProps } from 'basalt-ui/cards'
-import { navTarget } from 'basalt-ui/router'
 import { CopyIcon } from '@phosphor-icons/react'
-import { infoOf } from '@/components/kit'
+import { Link } from '@tanstack/react-router'
+import { DividedItem, DividedList } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
+import { InfoHint } from '@/components/kit'
 import { issueNumber, setWords } from '@/lib/needs'
 
 /** The paused Issue or the switched project opens its page; the whole queue's switch has none. */
-function targetOf(setting: SetByYou) {
+function Title({ setting }: { setting: SetByYou }) {
+  const className = 'font-medium wrap-anywhere'
+  const link = `${className} inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11`
   if (setting.issue)
-    return { href: navTarget(linkOptions({ to: '/issues/$id', params: { id: issueNumber(setting.issue) } })) }
-  if (setting.repo) return { href: navTarget(linkOptions({ to: '/projects/$name', params: { name: setting.repo } })) }
-  return {}
+    return (
+      <Link to="/issues/$id" params={{ id: issueNumber(setting.issue) }} className={link}>
+        {setting.title}
+      </Link>
+    )
+  if (setting.repo)
+    return (
+      <Link to="/projects/$name" params={{ name: setting.repo }} className={link}>
+        {setting.title}
+      </Link>
+    )
+  return <p className={className}>{setting.title}</p>
 }
 
-/** The command that lifts the setting a row stands for; the server wrote it. */
-const liftOf = (settings: readonly SetByYou[], key: string | undefined): string | null =>
-  settings.find((setting) => setting.id === key)?.doThis.command ?? null
+const copy = (command: string) =>
+  navigator.clipboard.writeText(command).catch((error: unknown) => console.warn('Copy failed', error))
 
-/** What the owner set himself: one row each, with since when. Nothing here asks anything of him, so no card opens. */
+/**
+ * What the owner set himself, in the form of the standing words above it: the whole title and reason at every width, since
+ * when, and the command that lifts it. Nothing here asks anything of him.
+ */
 export function SetByYouList({ settings, now }: { settings: readonly SetByYou[]; now: number }) {
   if (settings.length === 0) return null
   return (
-    <section aria-label="Set by you" className="min-w-0">
-      <RowList
-        title="Set by you"
-        subtitle={String(settings.length)}
-        info={infoOf('set by you')}
-        headingLevel={3}
-        lines={2}
-        separator="hairline"
-        bodyRows={settings.length}
-        items={settings.map((setting): RowListProps['items'][number] => ({
-          key: setting.id,
-          label: setting.title,
-          value: setWords(setting, now),
-          // a switch says who, why and what it does: it wraps, as the whole queue's has no page to read it on
-          ...(setting.summary ? { detail: setting.summary } : {}),
-          ...(setting.summary && setting.kind !== 'pause' ? { detailLines: 'all' as const } : {}),
-          ...targetOf(setting),
-        }))}
-        actions={[
-          {
-            id: 'copy-lift',
-            label: 'Copy the lifting command',
-            icon: CopyIcon,
-            enabled: (row) => liftOf(settings, row.key) !== null,
-            run: (row) => {
-              const command = liftOf(settings, row.key)
-              if (command)
-                navigator.clipboard.writeText(command).catch((error: unknown) => console.warn('Copy failed', error))
-            },
-          },
-        ]}
-        inlineActions={1}
-      />
+    <section aria-label="Set by you" className="grid min-w-0 gap-1">
+      <div className="flex items-center gap-1 text-sm text-muted-foreground">
+        <p>Set by you</p>
+        <InfoHint word="set by you" />
+      </div>
+      <DividedList padding="none">
+        {settings.map((setting) => {
+          const command = setting.doThis.command
+          return (
+            <DividedItem key={setting.id}>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 py-3">
+                <div className="grid min-w-0 flex-1 basis-60 justify-items-start gap-1">
+                  <Title setting={setting} />
+                  {setting.summary ? (
+                    <p className="text-sm wrap-anywhere text-muted-foreground">{setting.summary}</p>
+                  ) : null}
+                  <p className="text-sm text-muted-foreground">{setWords(setting, now)}</p>
+                </div>
+                {command === null || command === undefined ? null : (
+                  <Button variant="ghost" size="sm" onClick={() => void copy(command)}>
+                    <CopyIcon />
+                    Copy the command
+                  </Button>
+                )}
+              </div>
+            </DividedItem>
+          )
+        })}
+      </DividedList>
     </section>
   )
 }

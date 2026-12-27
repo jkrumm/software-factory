@@ -186,9 +186,10 @@ click, and keeps the working screen where it was.
 - Colour carries state only through the tone map; text is never in a series colour. Load the `dataviz` skill before any
   chart; every chart has a hover tooltip and a table or numbers beside it. Raw colours fail
   `apps/console/test/no-raw-colour.test.ts`.
-- Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it.
+- Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it. A row of Set by you
+  links by its title alone, as its command is a button of its own.
 - Times are relative with the absolute time on hover (none on a time inside a signal's own words, as an EventList body is a
-  string, nor on a Set by you row, whose RowList value is one). An origin is a word plus its source.
+  string, nor on a Set by you row, whose line of since when is one). An origin is a word plus its source.
 - Every domain word a stranger would not know (Errand, Decision, Judge, quarantined signal, Not started, Checking) carries an
   InfoHint.
 - The page never goes stale: an event invalidates the queries, a reconnect refetches, a persisted snapshot never hides
