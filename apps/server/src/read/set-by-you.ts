@@ -53,7 +53,8 @@ const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, who
     until: row.until?.toISOString() ?? null,
     lapsed: row.lapsed,
   })
-  const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 240)
+  // over the reason's own bound (`QUEUE_REASON_MAX`) with the words before it: the row shows it whole
+  const who = plain(`${words.charAt(0).toUpperCase()}${words.slice(1)}`, 600)
   return `${who}${who.endsWith('…') ? '' : '.'} ${switchWords(row, wholeDrained)}`
 }
 
@@ -143,8 +144,9 @@ export async function readSetByYou(
         repo: row.repo,
         issue: row.id,
         state: null,
-        title: plain(row.title ?? 'A paused Issue', 120),
-        summary: plain(row.detail ?? '', 200),
+        title: plain(row.title ?? 'A paused Issue', 512),
+        // why he paused it, whole: the row on Yours is where it is read
+        summary: plain(row.detail ?? '', 4000),
         since: row.began.toISOString(),
         until,
         doThis: liftOf({ kind: 'pause', repo: row.repo, issue: row.id, until }, false),
