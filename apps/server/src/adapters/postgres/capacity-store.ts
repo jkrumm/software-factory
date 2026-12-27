@@ -1081,7 +1081,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const lowered = row.lowered_at === null ? {} : { loweredAt: row.lowered_at }
       const blip = row.blip_from === null ? {} : { blip: { from: row.blip_from, back: row.blip_back === true } }
       const calm = row.calm_since === null ? {} : { calmSince: row.calm_since }
-      return { target: row.target, quietSince: row.quiet_since, ...calm, ...from, ...lowered, ...blip } satisfies AimState
+      return {
+        target: row.target,
+        quietSince: row.quiet_since,
+        ...calm,
+        ...from,
+        ...lowered,
+        ...blip,
+      } satisfies AimState
     },
 
     async saveSlotAim(state, at) {

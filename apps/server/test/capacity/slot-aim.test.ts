@@ -47,7 +47,11 @@ describe('the aim moves by AIMD on the host pressure', () => {
   })
 
   test('the first quiet minute starts the clock', () => {
-    expect(aimStep({ target: 2, quietSince: null }, signals()).state).toEqual({ target: 2, quietSince: AT, calmSince: AT })
+    expect(aimStep({ target: 2, quietSince: null }, signals()).state).toEqual({
+      target: 2,
+      quietSince: AT,
+      calmSince: AT,
+    })
     expect(AIM_QUIET_MS).toBe(300_000)
   })
 
