@@ -90,6 +90,10 @@ test('the second Issue’s fix of three lines of the first is one follow; a fix 
   const insights = await lw.cli(['read', 'insights', '--format', 'json'])
   expect(insights.code).toBe(0)
   expect(InsightsModel.parse(JSON.parse(insights.out)).insights).toMatchObject([{ pairs: [{ title: 'first' }] }])
+  // listed as of the pass that counted: a change that became due later is not among them
+  await sql`UPDATE factory.insights SET last_true_at = now() - interval '40 days'`
+  const earlier = await lw.cli(['read', 'insights', '--format', 'json'])
+  expect(InsightsModel.parse(JSON.parse(earlier.out)).insights).toMatchObject([{ pairs: [] }])
 
   const kpis = await lw.cli(['read', 'kpis', '--format', 'json'])
   expect(kpis.code).toBe(0)

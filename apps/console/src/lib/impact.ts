@@ -142,7 +142,8 @@ export const insightCard = (one: Insight): InsightCard => ({
   figure:
     one.figure.unit === 'share'
       ? `${percentOf(one.figure.value)} done twice`
-      : `${count(one.figure.value)} ${one.figure.unit}`,
+      : // the server names its units in the plural
+        `${count(one.figure.value)} ${one.figure.value === 1 ? one.figure.unit.replace(/^(\w+)s\b/, '$1') : one.figure.unit}`,
   // "28 days" alone does not say whether something waited that long or was counted over it
   window: /^\d+ days$/.test(one.window) ? `counted over ${one.window}` : one.window,
   act: one.done === null ? one.act : null,

@@ -78,4 +78,6 @@ test('a share figure is a percentage, and a done-twice card keeps the changes of
   expect(insightCard(one).figure).toBe('20 % done twice')
   expect(insightCard(one).pairs?.length).toBe(1)
   expect(insightCard({ ...one, pairs: [] }).pairs).toBeUndefined()
+  expect(insightCard({ ...one, figure: { value: 1, unit: 'figures' } }).figure).toBe('1 figure')
+  expect(insightCard({ ...one, figure: { value: 2, unit: 'figures' } }).figure).toBe('2 figures')
 })
