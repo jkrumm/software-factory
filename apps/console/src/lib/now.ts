@@ -14,7 +14,6 @@ import {
   type NowModel,
   type NowPart,
   type NowWindow,
-  type PulseModel,
 } from '@software-factory/contract'
 import { AROUND } from './changes.ts'
 import { format } from './format.ts'
@@ -326,6 +325,8 @@ export interface NowReadings {
   shippedIn: Reading<string>
   clock: Reading<Clock>
   products: Reading<ProductsTable>
+  /** what nobody can use now: the `faults` of `/v1/now`; a null answer (not read) is a failed reading */
+  faults: Reading<Faults>
 }
 
 const every = (reading: Reading<never>): NowReadings => ({
@@ -342,6 +343,7 @@ const every = (reading: Reading<never>): NowReadings => ({
   shippedIn: reading,
   clock: reading,
   products: reading,
+  faults: reading,
 })
 
 /** The mean of the buckets, each by its length; null: no time was read. */
@@ -417,12 +419,13 @@ export function nowReadings(
     shippedIn: of(parts.clock, WINDOW_WORDS[model.window]),
     clock: of(parts.clock, clock),
     products: productsReading(model, clock, now),
+    faults: seal(model.faults === null ? null : faultsOf(model.faults), { at: model.at, old: isOld(model.at, now) }),
   }
 }
 
 // -- the card in the rail ---------------------------------------------------------------------------------------------------
 
-/** The open incidents of the Pulse's exceptions, in words; empty: nothing is down. */
+/** What nobody can use now (`faults` of `GET /v1/now`), in words: up to two products by name, more as a count. */
 export interface Faults {
   count: number
   words: string
@@ -431,9 +434,13 @@ export interface Faults {
 export const downProjects = ({ exceptions }: Pick<PulseModel, 'exceptions'>): string[] =>
   exceptions.flatMap((e) => (e.kind !== 'stalled' && e.project !== null ? [e.project] : []))
 
-export function faultsOf(pulse: Pick<PulseModel, 'exceptions'>): Faults {
-  const down = downProjects(pulse)
-  return { count: down.length, words: down.length === 0 ? '' : `${count(down.length)} broken: ${down.join(', ')}` }
+
+export function faultsOf({ count: broken, names }: NonNullable<NowModel['faults']>): Faults {
+  if (broken === 0) return { count: 0, words: '' }
+  return {
+    count: broken,
+    words: broken <= 2 ? `${count(broken)} broken: ${names.join(', ')}` : `${count(broken)} broken`,
+  }
 }
 
 /** What the card says of the subscriptions, only while the forecast is worth his eye (`pool.speaks`). */

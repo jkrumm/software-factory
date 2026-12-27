@@ -182,6 +182,8 @@ export interface NowFixture {
   /** no agent, nothing queued, nothing shipped */
   quiet?: boolean
   limit?: NowLimit | null
+  /** what nobody can use now (`faults` of `/v1/now`); unset: none */
+  faults?: NowModel['faults']
   /** the whole answer is this much older than now */
   ageMs?: number
   now?: number
@@ -193,6 +195,7 @@ export function nowFixture({
   noShip = false,
   productCount,
   limit = null,
+  faults = { count: 0, names: [] },
   ageMs = 0,
   now,
 }: NowFixture = {}): NowModel {
@@ -257,7 +260,7 @@ export function nowFixture({
       buckets.slice(-10).reduce((sum, b) => sum + b.shipped, 0),
     ),
     dates: quiet ? [] : datesFixture(at),
-    faults: { count: 0, names: [] },
+    faults,
     counts: { ...figures, lastsHours: quiet ? null : 61 },
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,

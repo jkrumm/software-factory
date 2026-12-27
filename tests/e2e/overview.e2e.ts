@@ -340,6 +340,8 @@ test('with the stream cut the page polls and says when it was read', async ({ pa
 })
 
 const card = (page: Page) => page.getByTestId('factory-card')
+/** What nobody can use now, as `GET /v1/now` says it: the card and the heading read these faults and nothing else. */
+const faultsNow = (names: readonly string[] = ['argo', 'basalt-ui']) => ({ count: names.length, names: [...names] })
 const cardLink = (page: Page) => page.locator('[data-slot="shell-rail-block-link"]')
 
 /** The open incidents as `GET /v1/pulse` says them: two products by default (the seeded world has one of its own). */
@@ -361,7 +363,6 @@ test('the card in the rail shows the figures of the Overview, is the way there a
   page,
 }) => {
   await serveNow(page, { limit: limitFixture() })
-  await serveFaults(page, [])
   await page.goto('/')
   await expect(part(page, 'card-shipped')).toHaveText('216')
   for (const [mine, theirs] of [
@@ -387,14 +388,12 @@ test('the card in the rail shows the figures of the Overview, is the way there a
 
 test('a limit that is his own rule turns the card amber', async ({ page }) => {
   await serveNow(page, { limit: { ...limitFixture(), kind: 'places', words: 'your rule: 2 places for argo' } })
-  await serveFaults(page, [])
   await page.goto('/work')
   await expect(card(page)).toHaveAttribute('data-tone', 'act')
 })
 
 test('two faults turn the card red and stand beside the limit', async ({ page }) => {
-  await serveNow(page, { limit: limitFixture() })
-  await serveFaults(page)
+  await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
   await page.goto('/work')
   await expect(card(page)).toHaveAttribute('data-tone', 'down')
   await expect(part(page, 'card-faults')).toHaveText('2 broken: argo, basalt-ui')
@@ -409,8 +408,7 @@ test('an old reading greys the card and says when it was read', async ({ page })
 })
 
 test('the collapsed rail keeps an icon with the dot, and the card opens from it', async ({ page }) => {
-  await serveNow(page, { limit: limitFixture() })
-  await serveFaults(page)
+  await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
   await page.goto('/work')
   await expect(card(page)).toBeVisible()
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
@@ -421,11 +419,17 @@ test('the collapsed rail keeps an icon with the dot, and the card opens from it'
   await expect(page.getByRole('dialog').getByTestId('factory-card')).toContainText('the merge line')
 })
 
+test('open incidents of the Pulse alone leave the card calm: it reads the faults of /v1/now', async ({ page }) => {
+  await serveNow(page, { limit: limitFixture() })
+  await serveFaults(page)
+  await page.goto('/work')
+  await expect(card(page)).toHaveAttribute('data-tone', 'calm')
+})
+
 for (const width of [390, 800])
   test(`at ${width} px there is no card in the bar: the first place says what is down`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1200 })
-    await serveNow(page, { limit: limitFixture() })
-    await serveFaults(page)
+    await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
     await page.goto('/work')
     const first = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Factory/ })
     await expect(first).toHaveAccessibleName(/2 broken: argo, basalt-ui/)
