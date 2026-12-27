@@ -160,6 +160,17 @@ function isKeptOf(kept: string, whole: string): boolean {
   return cut || at === whole.length || kept.endsWith('[redacted]')
 }
 
+/** Whether what was kept of one part of a closing text stands somewhere in `whole`. */
+function isPartOf(kept: string, whole: string): boolean {
+  let at = 0
+  for (const piece of kept.replace(/…$/, '').split('[redacted]')) {
+    const found = whole.indexOf(piece, at)
+    if (found < 0) return false
+    at = found + piece.length
+  }
+  return true
+}
+
 /** Whether a sentence is nothing but what already stands as the agent's answer or word under a message. */
 function isSaid(sentence: string, said: readonly string[]): boolean {
   const words = sentence
@@ -171,8 +182,8 @@ function isSaid(sentence: string, said: readonly string[]): boolean {
     .filter((part) => part !== '')
   if (words.length === 0) return false
   if (said.some((whole) => isKeptOf(words.join(' '), whole))) return true
-  // one closing text with a block for each of several messages
-  return words.length > 1 && words.every((part) => said.some((whole) => isKeptOf(part, whole)))
+  // one closing text with a block for each of several messages: what stands before the first is stored with its block
+  return words.length > 1 && words.every((part) => said.some((whole) => isPartOf(part, whole)))
 }
 
 const lastThree = (lines: WorkLine[]): WorkLine[] => {

@@ -221,6 +221,21 @@ describe('the work under his messages', () => {
     expect(texts(work.get(4)?.lines)).toEqual(['Also looking.'])
   })
 
+  test('a closing text with a line before its first block is not doubled', () => {
+    const work = turnsWork(
+      [
+        asked(1, '10:00'),
+        asked(2, '10:01'),
+        answered(3, 1, '10:05', 'Both are read.\n\nEight steps wait.'),
+        answered(4, 2, '10:05', 'None is paused.'),
+      ],
+      [said('10:02', 'Looking.'), said('10:05', 'Both are read.\n\n[#1]\nEight steps wait.\n\n[#2]\nNone is paused.')],
+      [],
+      at('10:06'),
+    )
+    expect(texts(work.get(2)?.lines)).toEqual(['Looking.'])
+  })
+
   test('a helper of an earlier message is still at work, and words said before are not the answer', () => {
     const work = turnsWork(
       [asked(1, '10:00'), answered(2, 1, '10:01', 'Done.'), asked(3, '10:05', 'reading')],
