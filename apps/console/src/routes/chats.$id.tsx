@@ -16,7 +16,6 @@ import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { Talk } from '@/components/talk/conversation'
-import { DocsTab } from '@/components/talk/docs-tab'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab } from '@/components/talk/result-tab'
@@ -46,7 +45,10 @@ import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
 import { holdFrom, threadKey, useOlder, useResults, useThread, useThreadDocuments, useThreads } from '@/queries/threads'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+
+// the document reader and its Markdown are a chunk of their own, loaded when the tab is opened
+const DocsTab = lazy(async () => ({ default: (await import('@/components/talk/docs-tab')).DocsTab }))
 
 /** One chat: the talk, and beside it what it is about. */
 export const Route = createFileRoute('/chats/$id')({
@@ -508,15 +510,17 @@ function Chat({ thread }: { thread: number }) {
   )
   const docsPane = () => (
     <div className="flex min-h-0 flex-1 flex-col" data-documents-here={openDoc ? undefined : true}>
-      <DocsTab
-        documents={docs}
-        failed={documents.error && !docs ? documents.error.message : null}
-        onRetry={() => void documents.refetch()}
-        open={openDoc}
-        revision={Number(askedRev) || undefined}
-        onRevision={(rev) => showDocument(openDoc, rev)}
-        onClose={() => showDocument('')}
-      />
+      <Suspense fallback={<Skeleton height={160} width="100%" />}>
+        <DocsTab
+          documents={docs}
+          failed={documents.error && !docs ? documents.error.message : null}
+          onRetry={() => void documents.refetch()}
+          open={openDoc}
+          revision={Number(askedRev) || undefined}
+          onRevision={(rev) => showDocument(openDoc, rev)}
+          onClose={() => showDocument('')}
+        />
+      </Suspense>
     </div>
   )
   const resultPane = () => (
