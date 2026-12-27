@@ -183,6 +183,7 @@ const page = (
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
       plans: plans.map((plan) => ({ ...plan, since: plan.since.toISOString() })),
+      pinned: ending.pinned,
       rhythm: rhythmView(rhythm),
       agent: agent && { ...agent, since: agent.since.toISOString() },
     }),

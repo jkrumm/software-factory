@@ -7,6 +7,8 @@ needs:
   - tk-chat-ends
 after:
   - dk-left-card
+issue: 12108
+outcome: done
 facts:
   why: |-
     The server can end, join and split a chat; he needs it where he sees that a talk is in the wrong place. An address of an ended chat must open on what came out, not on nothing.

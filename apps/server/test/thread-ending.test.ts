@@ -212,7 +212,7 @@ describe('a chat that ends by itself', () => {
     expect(await asks(thread)).toHaveLength(1)
   })
 
-  test('its agent ends it with three lines, which raise no dot, and a message opens it again', async () => {
+  test('its agent ends it with three lines, which he has read here, and a message opens it again', async () => {
     const thread = await answered()
     await woken(2 * DAY + MIN)
     const lines = { out: 'the queue reads in 40 ms', waits: 'nothing', yours: 'nothing' }
@@ -272,7 +272,7 @@ describe('a chat that ends by itself', () => {
     await hold(thread, 'talk', 'other')
     looks = [look('talk')]
     const done = value(await chats().end(thread, { agent: false }))
-    expect(done.lines).toContain('Waits: plan talk goes on')
+    expect(done.lines).toContain('Waits: the plan “talk” goes on')
     expect(await chatRow(thread)).toMatchObject({ end_why: 'Closed by you' })
   })
 

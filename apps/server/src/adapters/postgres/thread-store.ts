@@ -197,6 +197,7 @@ const EndingRow = z.object({
 const AskRow = z.object({ n: z.coerce.number().int(), stored_at: z.date(), held_why: z.string().nullable() })
 const EndingPlanRow = z.object({ ref: z.string(), since: z.date(), seen: z.string().nullable() })
 const EndedRow = z.object({
+  pinned: z.boolean(),
   end_why: z.string().nullable(),
   end_words: z.string().nullable(),
   reopened_at: z.date().nullable(),
@@ -426,11 +427,12 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async ending(thread) {
       const rows: unknown[] = await tx`
-        SELECT end_why, end_words, reopened_at, joined_into, joined_at, joined_moved
+        SELECT pinned_at IS NOT NULL AS pinned, end_why, end_words, reopened_at, joined_into, joined_at, joined_moved
         FROM factory.threads WHERE thread = ${thread}`
       const row = EndedRow.parse(rows[0])
       const moved = typeof row.joined_moved === 'string' ? JSON.parse(row.joined_moved) : row.joined_moved
       return {
+        pinned: row.pinned,
         endWhy: row.end_why,
         endWords: row.end_words,
         reopenedAt: row.reopened_at,

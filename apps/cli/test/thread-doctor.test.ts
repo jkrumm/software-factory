@@ -105,6 +105,7 @@ function factory(fault: Fault = {}) {
       madeAt: iso(T0),
       endedAt: null,
       standing: false,
+      pinned: false,
       messages: messages.map((m) => ({ ...m, acts: [] })),
       own:
         sent > 0

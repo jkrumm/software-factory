@@ -15,7 +15,7 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { END_IDS } from '../kernel/end-ids.ts'
+import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
@@ -52,6 +52,8 @@ interface Said {
 export interface ChatFacts {
   chat: Thread
   endWhy: string | null
+  /** the three lines of its ending; null: none were written */
+  endWords: string | null
   pinned: boolean
   /** the newest question with no message of the owner after it */
   question: Said | null
@@ -135,8 +137,10 @@ function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
 function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; since: Date }, now: Date): string {
   if (state === 'asks' && facts.question) return short(openingOf(facts.question.text))
   if (state === 'stuck' && facts.held) return short(heldWords(facts.held.why))
+  // an ended chat says what came out, read or not; a joined one has no lines and says where it went on
+  const ended = state === 'ended' ? (/^Out: (.*)$/m.exec(facts.endWords ?? '')?.[1] ?? facts.endWhy) : null
+  if (ended) return short(ended)
   if (facts.unread) return short(openingOf(facts.unread.text))
-  if (state === 'ended' && facts.endWhy) return short(facts.endWhy)
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
   if (facts.stopped) return 'You stopped this'
   const plan = planOf(facts.plans)?.now?.sentence
@@ -237,6 +241,7 @@ const At = z.date().nullable()
 const FactRow = z.object({
   thread: z.number().int(),
   end_why: z.string().nullable(),
+  end_words: z.string().nullable(),
   pinned: z.boolean(),
   question: z.string().nullable(),
   question_at: At,
@@ -354,7 +359,7 @@ export async function readChatFacts(
     AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
   const [factRows, planRows] = (await Promise.all([
     sql`
-      SELECT t.thread, t.end_why, t.pinned_at IS NOT NULL AS pinned,
+      SELECT t.thread, t.end_why, t.end_words, t.pinned_at IS NOT NULL AS pinned,
         q.text AS question, q.stored_at AS question_at,
         h.held_why, h.stored_at AS held_at,
         (SELECT min(COALESCE(m.taken_at, m.stored_at)) FROM factory.thread_messages m
@@ -366,7 +371,11 @@ export async function readChatFacts(
         s.id IS NOT NULL AS live, s.background, COALESCE(s.last_hook_at, s.started_at) AS session_since,
         u.text AS unread, u.stored_at AS unread_at,
         EXISTS (SELECT 1 FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news') AND ${shown}) AS is_new,
+          WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news') AND ${shown})
+          -- a chat that ended by itself and he has not opened since: its ending is news, the lines of an open chat are not
+          OR (t.ended_at IS NOT NULL AND t.end_why IS DISTINCT FROM ${ENDED_BY_HIM}::text AND EXISTS (
+            SELECT 1 FROM factory.thread_messages m WHERE m.thread = t.thread AND m.n > t.read_n
+              AND starts_with(m.id, ${END_IDS}::text || t.thread || ':lines:') AND m.stored_at >= t.ended_at)) AS is_new,
         a.text AS answer, a.stored_at AS answer_at,
         (SELECT m.stored_at FROM factory.thread_messages m
           WHERE m.thread = t.thread AND m.kind <> 'note' ORDER BY m.n DESC LIMIT 1) AS last_at,
@@ -416,6 +425,7 @@ export async function readChatFacts(
       {
         chat,
         endWhy: row.end_why,
+        endWords: row.end_words,
         pinned: row.pinned,
         question: said(row.question, row.question_at),
         held: row.held_why !== null && row.held_at ? { why: row.held_why, at: row.held_at } : null,

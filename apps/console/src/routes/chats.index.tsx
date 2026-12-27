@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
 import { ChatList } from '@/components/talk/chat-rail'
 import { WritingBox } from '@/components/talk/box'
+import { EndedChats } from '@/components/talk/ended-chats'
 import { ForPicker } from '@/components/talk/for-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
@@ -156,6 +157,7 @@ function Chats() {
         ) : listed ? (
           <ChatList large />
         ) : null}
+        <EndedChats />
       </div>
     </Page>
   )

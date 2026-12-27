@@ -491,6 +491,15 @@ describe('the writes the listener takes', () => {
       ['POST', '/signals/signal_1/promote'],
       ['PUT', '/v1/threads/1/notes'],
       ['POST', '/v1/threads/1/rhythm'],
+      // a chat's menu
+      ['POST', '/v1/threads/4/end'],
+      ['POST', '/v1/threads/4/split'],
+      ['POST', '/v1/threads/4/join'],
+      ['POST', '/v1/threads/4/undo'],
+      ['POST', '/v1/threads/4/move'],
+      ['POST', '/v1/threads/4/pass'],
+      ['POST', '/v1/threads/4/pin'],
+      ['POST', '/v1/threads/4/unpin'],
     ] as const) {
       expect([path, (await sent(method, path, headers)).status]).toEqual([path, 200])
       expect([path, (await sent(method, `${path}/more`, headers)).status]).toEqual([path, 405])

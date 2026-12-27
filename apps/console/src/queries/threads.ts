@@ -3,6 +3,7 @@ import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryCli
 import { liveQuery } from 'basalt-ui/data'
 import { useCallback, useState } from 'react'
 import {
+  fetchEndedThreads,
   fetchMarks,
   fetchNoteVersions,
   fetchShipped,
@@ -211,5 +212,16 @@ export function useThreadDocuments(thread: number) {
       }),
       streamFed,
     ),
+  )
+}
+
+/** For the list of ended chats: the same read, further back. A `thread` change reads it too. */
+export function useEndedThreads() {
+  return useQuery(
+    liveQuery(queryOptions({ queryKey: ['threads', 'ended'], queryFn: ({ signal }) => fetchEndedThreads(signal) }), {
+      class: 'pushed',
+      fallback: THREAD_POLL_MS,
+      safety: THREAD_POLL_MS,
+    }),
   )
 }

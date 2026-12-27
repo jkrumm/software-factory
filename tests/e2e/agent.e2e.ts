@@ -148,6 +148,7 @@ test('the agent of a resting chat is asleep, whatever it last did', async ({ pag
         rhythm: null,
         agent: { session: 'thread-1', state: 'resting', since: at, background: false },
         more: false,
+        pinned: false,
       },
     }),
   )
