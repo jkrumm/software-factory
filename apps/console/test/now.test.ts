@@ -65,7 +65,8 @@ describe('the dates ahead', () => {
       [`${hhmm(NOW + 29 * 60_000)} your free reset ends, 1 more`, true],
       [`${hhmm(NOW + 5 * HOUR)} Finances stays archived`, false],
     ])
-    expect(clock.next).toHaveLength(2)
+    // the archived Finances is another wait's end: a rule, no name
+    expect(clock.next.map((date) => date.words)).toEqual([`${hhmm(NOW + 29 * 60_000)} your free reset ends, 1 more`])
   })
 
   test('a date that has passed goes', () => {

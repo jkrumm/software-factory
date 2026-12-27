@@ -128,7 +128,7 @@ export const LimitsQuery = z.object({ hours: z.coerce.number().int().min(1).max(
 
 /** The last `hours` hours that have ended, newest first. */
 export const LimitsView = z
-  .object({ hours: z.number().int(), limits: z.array(LimitHourView) })
+  .object({ hours: z.number().int(), readAt: z.string(), limits: z.array(LimitHourView) })
   .meta({ id: 'LimitsView' })
 export type LimitsView = z.infer<typeof LimitsView>
 

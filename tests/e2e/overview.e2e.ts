@@ -60,10 +60,13 @@ test('after a night at 08:30: what came out, the clock that needs him and what t
     'href',
     'https://claude.ai/settings/usage',
   )
-  // two dates within half an hour share one rule
-  await expect(page.getByTestId('overview-clock')).toContainText('08:59 your free reset ends, 1 more')
+  // the names stand under the chart, never on it; two dates within half an hour are one; another wait's end has no name
+  const dates = page.getByTestId('overview-next')
+  await expect(dates.getByRole('listitem')).toHaveText([/08:59 your free reset ends, 1 more/])
+  await expect(page.getByTestId('overview-clock').locator('svg', { hasText: 'free reset' })).toHaveCount(0)
+  await expect(dates).not.toContainText('Finances')
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.getByTestId('overview-next').getByRole('listitem')).toHaveCount(2)
+  await expect(dates.getByRole('listitem')).toHaveCount(1)
 })
 
 test('a quiet day says zero', async ({ page }) => {

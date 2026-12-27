@@ -12,8 +12,9 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/look`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
   offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock runs on
-  past now for a third of its window with a dashed rule and words per date, those within half an hour sharing one; amber only
-  where he is needed. A phone says the next two as text under the clock.
+  past now for a third of its window with a dashed rule per date, those within half an hour sharing one; amber only where he
+  is needed. No name stands on the chart, so none lies over a bar: the line under it names the next two dates he would plan
+  around (subscriptions, offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption).
 - Rooms on the top edge: Overview, Subscriptions and Queued (`docs/design/queue.md`); each later one joins with its row (`lib/rooms.ts`).
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
@@ -71,7 +72,7 @@ with "read 14:10"; one that was never read is a dash with "not read". The clock 
 hatched, "not known". Each part grows old on its own, save the agents at work: the head's figure and
 the belt count from two reads and turn grey together where either is old. Nothing here turns a missing figure into zero.
 
-**Color.** Grey is normal. No series has a color, and no legend stands where the axis names the series. Amber is kept for a
+**Color.** Grey is normal. No series has a color but the band's kinds, and no legend stands where the axis names the series. Amber is kept for a
 limit beside an act that helps: the belt outlines a stuck square where a matter of his is about that change or holds it back.
 
 ## The belt
@@ -97,7 +98,7 @@ first; a stuck one says "42 min, usually 6 min". Station and product filters sta
 and time on the second.
 
 **The card in the rail** (`components/overview/card.tsx`) stands above the places on every page and is one link to `/`. It says
-"Factory", what holds it back, the last 24 hours by the hour over a band (grey until the hours carry their limit), then shipped,
+"Factory", what holds it back, the last 24 hours by the hour over a band in the colors of the clock's (grey until an hour has a verdict), then shipped,
 at work and queued, from the same reads as the page's head (`GET /v1/now`, and `GET /v1/at-work` for at work). It always counts the last day, whatever window the page shows,
 and says so ("shipped, 24 h"). It is grey while the factory handles it; amber when an act of his
 helps (the limit is his own rule, or an account lost its login); red with "2 broken: argo, vps" beside the limit while a product
@@ -108,7 +109,25 @@ phone a labelled dot: what was not read is never shown as calm. It speaks of the
 question mark);
 under 840 px the card is behind More and the first place carries a dot with a label while amber, red or unread.
 
-**Later rows.** A product's own page, the limit band and the marks on it, and what fills the slots.
+**The band.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): neighbouring hours of one kind are
+one stretch with its word, a corrected hour takes the correction, a longer bucket takes the kind of most of its hours and says
+the share. An hour with no verdict is hatched: "not judged yet", "unknown" or "no record". The kind that holds it now is
+strong, the others quiet; these hues live here and in the limit's room only. A click opens the stored proof beside the clock.
+A repo's places read "places", never "your rule": the stored hour does not say who set them.
+The band is absent until one hour has a verdict.
+Right of the panes, above the products' figures, "What held it back" lists the five longest causes of the window with their
+hours, in the band's colors; an hour with nothing to do held nothing. A phone has no room there and reads the band's words.
+
+**The changes.** Above the bars, each change to the machine as a numbered point (`GET /v1/changes`): green worked, red worse,
+grey no effect and taken back, an outline waiting for proof, a hatched one never measured (ring and fill differ too: thick ring, thick ring filled, fill alone, dashed ring, hatched); an order is a small point with no
+number on its own line under them. Where the plot is narrower than 400 px the orders stand between
+the numbers on one line. Points that would overlap, or neighbours of more than nine, become one square with their count, in the tone of the worst
+verdict among them. A number opens the panel beside the clock; its page is
+`/changes/<id>` (`act-<n>`, `loop-<n>`) and `/changes` lists them all. An order that stands has its Undo on its panel and page, not on the list; for a lent place it reads "Stop lending", since the agent on it finishes. On a phone the
+numbers are the list "Changed on the machine".
+
+**Later rows.** A product's own page, a product's own page, the marks on the band, the limit's room, "Take it back" through
+a chat, and what fills the slots.
 
 Pass criteria: at 1800 by 1200 and 1280 by 800 the sentence, the counts and Yours read without a scroll; at 390 the
 sentence, Yours and the counts come before the clock; no element ends past the viewport; `tests/e2e/old.e2e.ts` passes.
