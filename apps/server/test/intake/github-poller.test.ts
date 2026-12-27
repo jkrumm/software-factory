@@ -744,6 +744,22 @@ describe('the GitHub red checks source', () => {
       ])
     })
 
+    test('a skipped run GitHub still calls in_progress, with a completed_at, is not running on the head', async () => {
+      const d = dispatched(release('success'))
+      d.world.runs = [{ ...release('skipped', SHA2), status: 'in_progress', completed_at: '2026-11-06T10:00:00Z' }]
+      const gh = setup({
+        projects: [WITH_CHECKS],
+        answer: d.answer,
+        subjects: [{ ...open('o/r:Semantic Release'), downSha: SHA2 }],
+      })
+      await gh.poller.pass()
+      // a running name would ask GitHub whether the green is at or after the red, and send nothing without an answer
+      expect(gh.calls.some((c) => c.url.includes('/compare/'))).toBe(false)
+      expect(gh.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.event)).toEqual([
+        `up@${SHA1}:Semantic Release`,
+      ])
+    })
+
     test('a subject with no open episode, or whose name is on the head, reads no run history', async () => {
       const { world, answer } = dispatched(release('success'))
       const settled = setup({ projects: [WITH_CHECKS], answer, subjects: closed })
@@ -1046,6 +1062,24 @@ describe('the GitHub red checks source', () => {
     world.runs = [run('e2e (7/8)', 'success'), run('e2e (1/8)', null, 'in_progress')]
     expect(await sent()).toEqual([])
     world.runs = [run('e2e (7/8)', 'success'), run('e2e (1/8)', 'success')]
+    expect(await sent()).toEqual([['o/r:e2e (7/8)', 'up']])
+  })
+
+  test('an in_progress run with a conclusion and a completed_at has finished, as the Watch reads it', async () => {
+    const { world, answer, run } = checksWorld()
+    const lagging = (name: string, conclusion: string) => ({
+      ...run(name, conclusion, 'in_progress'),
+      completed_at: '2026-11-06T10:00:00Z',
+    })
+    const gh = setup({ projects: [WITH_CHECKS], subjects: [open('o/r:e2e (7/8)')], answer })
+    const sent = async () => {
+      gh.received.length = 0
+      await gh.poller.pass()
+      return gh.received.map((r) => [r.alert?.subject, r.alert?.status])
+    }
+    world.runs = [run('e2e (7/8)', 'success'), lagging('e2e (1/8)', 'failure')]
+    expect(await sent()).toEqual([['o/r:e2e (1/8)', 'down']])
+    world.runs = [lagging('e2e (7/8)', 'success'), lagging('e2e (1/8)', 'success')]
     expect(await sent()).toEqual([['o/r:e2e (7/8)', 'up']])
   })
 

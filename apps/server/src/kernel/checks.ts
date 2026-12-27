@@ -14,6 +14,13 @@ export type CheckVerdict = 'red' | 'green'
 export const isRedConclusion = (conclusion: string | null | undefined): boolean =>
   !!conclusion && RED_CONCLUSIONS.has(conclusion)
 
+/** A check run with a conclusion and a completed_at has finished, whatever its status still says: GitHub lags on it. */
+export const isFinishedRun = (run: {
+  status: string
+  conclusion?: string | null | undefined
+  completed_at?: string | null | undefined
+}): boolean => run.status === 'completed' || (!!run.conclusion && !!run.completed_at)
+
 /** A finished check run's verdict; undefined when it says nothing of the code. */
 export function conclusionVerdict(conclusion: string | null | undefined): CheckVerdict | undefined {
   if (conclusion === 'success') return 'green'
