@@ -1,7 +1,7 @@
 title: "The docs agents act on match the code (pages other rows change first)"
 kind: docs
 prio: 0
-after: ["sw-sf-sweeps", "sw-sf-log-noise", "sw-host-static-off", "sw-host-start-figure", "sw-sf-throughput-read"]
+after: [ "sw-sf-sweeps", "sw-sf-log-noise", "sw-host-static-off", "sw-host-start-figure", "sw-sf-throughput-read" ]
 paths:
   - "docs/capacity-and-leads.md"
   - "docs/architecture.md"
@@ -9,6 +9,8 @@ paths:
   - "docs/loops.md"
   - "docs/operations.md"
   - "docs/project.md"
+issue: 12199
+outcome: done
 facts:
   why: |-
     Agents take these pages for the truth. 49 passages are wrong, repeated or needless; 2 of them make an agent act wrongly. docs/project.md:252-254 contradicts its own line 96 on when to state leads; docs/architecture.md:332-355 lists six of eight callers and ten of seventeen writes; docs/operations.md:591 promises a dry run that make verify does not have.
