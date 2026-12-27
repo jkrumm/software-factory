@@ -1,28 +1,36 @@
 import { createFileRoute, linkOptions, useRouterState } from '@tanstack/react-router'
 import { QuestionIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNow } from 'basalt-ui'
+import { useControl, useNow } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
 import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
 import { navTarget } from 'basalt-ui/router'
-import { Page as BasaltPage, PageBar } from 'basalt-ui/page'
+import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
 import { AgentLine } from '@/components/talk/agent-line'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
+import { PlanTab } from '@/components/talk/plan-tab'
+import { SideScroll, TabRow } from '@/components/talk/side'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopThread } from '@/lib/api'
+import { talkControls } from '@/lib/filters'
 import {
   askedOf,
   CHATS_OFF,
   draftStore,
   openMessage,
+  openPlan,
   placeStore,
   plainLine,
+  plansInOrder,
   refusalOf,
+  sideTabOf,
+  TALK_TABS,
   talkItems,
+  type TalkTab,
   underOf,
 } from '@/lib/talk'
 import { turnsWork } from '@/lib/work-lines'
@@ -31,8 +39,12 @@ import { useStory } from '@/queries/story'
 import { threadKey, useOlder, useThread, useThreads } from '@/queries/threads'
 import { useEffect, useMemo, useState } from 'react'
 
-/** One chat: the talk in one column, the box at its foot. */
-export const Route = createFileRoute('/chats/$id')({ component: ChatPage })
+/** One chat: the talk, and beside it what it is about. */
+export const Route = createFileRoute('/chats/$id')({
+  validateSearch: talkControls.validateSearch,
+  search: { middlewares: talkControls.middlewares },
+  component: ChatPage,
+})
 
 function ChatPage() {
   const { id } = Route.useParams()
@@ -79,10 +91,6 @@ function Chat({ thread }: { thread: number }) {
     })
     await client.invalidateQueries({ queryKey: threadKey(thread) })
   })
-  const draft = draftStore(thread)
-  const place = placeStore(thread)
-  const [kept] = useState(() => draft.get())
-  const [at] = useState(() => place.get())
   const [notRetried, setNotRetried] = useState<string | null>(null)
   // read each second only while its agent is at work; a hidden tab is skipped by the ticker
   const atWork = data?.agent != null && data.agent.state !== 'resting'
@@ -106,6 +114,13 @@ function Chat({ thread }: { thread: number }) {
   const options = data?.messages.find((m) => m.n === last?.n)?.options
   const [inSight, setInSight] = useState<number | null>(null)
   const [linked, setLinked] = useState<string>()
+  const wide = useSizeClass() === 'expanded'
+  const [tab, setTab] = useControl(talkControls.field.tab)
+  const [askedPlan, setAskedPlan] = useControl(talkControls.field.plan)
+  const [folds, setFolds] = useControl(talkControls.field.fold)
+  const side = sideTabOf(tab)
+  const folded = folds.includes(side)
+  const toggleFold = () => setFolds(folded ? folds.filter((one) => one !== side) : [...folds, side])
   const pick = (to: number, answer: string) => {
     // a second tap sends nothing
     if (asked.get(to)?.open) put({ text: answer, answers: to })
@@ -117,7 +132,7 @@ function Chat({ thread }: { thread: number }) {
   }
   // none fires inside a text field; under the Yours drawer the numbers are its own
   const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
-  const keys = { enabled: !drawn }
+  const keys = { enabled: !drawn && (wide ? !folded : tab === 'talk') }
   useHotkey('1', (event) => press(0, event), keys)
   useHotkey('2', (event) => press(1, event), keys)
   useHotkey('3', (event) => press(2, event), keys)
@@ -136,6 +151,7 @@ function Chat({ thread }: { thread: number }) {
     })
   }
   const under = useMemo(() => underOf(data?.messages ?? [], data?.own ?? []), [data])
+  const plans = useMemo(() => (data ? plansInOrder(data) : []), [data])
   const newest = data?.messages.at(-1)?.n
   useEffect(() => {
     // his read mark; on the mini itself it is refused, which changes nothing here
@@ -145,6 +161,8 @@ function Chat({ thread }: { thread: number }) {
         () => undefined,
       )
   }, [client, thread, newest])
+
+  useHotkey('Mod+.', toggleFold, { enabled: wide, meta: { name: 'Fold the talk away' } })
 
   // the last read stays held when the chats go off: the list's empty answer is what says so
   if (names?.length === 0) return <NoChat />
@@ -172,70 +190,164 @@ function Chat({ thread }: { thread: number }) {
         setNotRetried(refusalOf(error)?.replace(/^Not sent:/, `${failed}:`) ?? `${failed}. Once more?`),
     )
   }
+
+  // read as the pane is drawn, not once a visit: a change of tab or a fold draws it again
+  const talk = () => (
+    <TalkPane thread={thread}>
+      {({ kept, at, draft, place }) => (
+        <div className="mx-auto flex h-full min-h-0 w-full max-w-prose flex-1 flex-col gap-2 px-3 pb-2">
+          <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
+          <Talk
+            items={items}
+            acted={{ thread, under }}
+            work={work}
+            refused={refused}
+            onDrop={drop}
+            linked={linked}
+            asking={{
+              asked,
+              newest: question,
+              onPick: pick,
+              onInSight: (n, seen) => setInSight((now) => (seen ? n : now === n ? null : now)),
+            }}
+            place={at}
+            more={data.more}
+            onPlace={(where) => {
+              place.set(where)
+              const index = where === null ? -1 : items.findIndex((item) => item.id === where.id)
+              if (index >= 0 && index < NEAR_TOP) older()
+            }}
+            onRetry={() => void act(retryThread(thread), 'Not tried again')}
+          />
+          {data.endedAt ? (
+            <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p>
+          ) : null}
+          {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
+          {story.isError && atWork ? (
+            <p className="text-sm text-muted-foreground">What it is doing could not be read.</p>
+          ) : null}
+          <AgentLine
+            agent={data.agent}
+            open={open}
+            heardAt={story.data?.heardAt ?? null}
+            unreachable={unreachable}
+            stopping={stopping}
+            onStop={() => {
+              setStopping(true)
+              void act(stopThread(thread), 'Not stopped').finally(() => setStopping(false))
+            }}
+          />
+          {question !== null && inSight !== question ? (
+            <Pressable
+              size="row"
+              className="w-full rounded-ctrl"
+              onClick={() => goTo(question)}
+              data-testid="talk-asked"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <QuestionIcon />
+                <Status tone="warn" truncate className="min-w-0">
+                  {plainLine(data.messages.find((m) => m.n === question)?.text ?? '')}
+                </Status>
+              </span>
+            </Pressable>
+          ) : null}
+          <Composer
+            aria-label="Message"
+            placeholder={`Write to ${data.title}`}
+            defaultValue={kept}
+            onDraftChange={(text) => draft.set(text)}
+            onSend={(message) => {
+              put({ text: message.text })
+              draft.set('')
+            }}
+          />
+        </div>
+      )}
+    </TalkPane>
+  )
+
+  const tabRow = (tabs: readonly TalkTab[], shown: TalkTab) => (
+    <TabRow
+      tabs={tabs}
+      tab={shown}
+      onTab={setTab}
+      plans={shown === 'plan' ? plans : []}
+      plan={openPlan(plans, askedPlan)?.plan ?? null}
+      onPlan={setAskedPlan}
+      fold={wide ? { folded, toggle: toggleFold } : undefined}
+    />
+  )
+  const planPane = () => (
+    <SideScroll>
+      <PlanTab
+        plans={plans}
+        asked={askedPlan}
+        onPick={setAskedPlan}
+        idle={
+          <AgentLine
+            agent={data.agent}
+            open={open}
+            heardAt={story.data?.heardAt ?? null}
+            unreachable={unreachable}
+            idle="Say what you want built, and the plan appears here."
+            beside
+          />
+        }
+      />
+    </SideScroll>
+  )
+  const sidePane = () => (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="border-b px-3 py-1">
+        {tabRow(
+          TALK_TABS.filter((one) => one !== 'talk'),
+          side,
+        )}
+      </div>
+      {planPane()}
+    </div>
+  )
+
   return (
     <BasaltPage fill>
       <PageBar title={data.title} parent={CHATS} />
-      <div className="mx-auto flex h-full min-h-0 w-full max-w-prose flex-col gap-2 px-3 pb-2">
-        <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
-        <Talk
-          items={items}
-          acted={{ thread, under }}
-          work={work}
-          refused={refused}
-          onDrop={drop}
-          linked={linked}
-          asking={{
-            asked,
-            newest: question,
-            onPick: pick,
-            onInSight: (n, seen) => setInSight((now) => (seen ? n : now === n ? null : now)),
-          }}
-          place={at}
-          more={data.more}
-          onPlace={(where) => {
-            place.set(where)
-            const index = where === null ? -1 : items.findIndex((item) => item.id === where.id)
-            if (index >= 0 && index < NEAR_TOP) older()
-          }}
-          onRetry={() => void act(retryThread(thread), 'Not tried again')}
+      {!wide ? (
+        <div className="flex h-full min-h-0 flex-col">
+          <div className="border-b px-3 py-1">{tabRow(TALK_TABS, tab)}</div>
+          {tab === 'talk' ? talk() : planPane()}
+        </div>
+      ) : folded ? (
+        sidePane()
+      ) : (
+        <SplitPage
+          selected={false}
+          scroll="panes"
+          resize={{ id: 'talk', initial: 560, min: 400, max: 760 }}
+          list={talk}
+          detail={sidePane}
         />
-        {data.endedAt ? <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p> : null}
-        {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
-        {story.isError && atWork ? (
-          <p className="text-sm text-muted-foreground">What it is doing could not be read.</p>
-        ) : null}
-        <AgentLine
-          agent={data.agent}
-          open={open}
-          heardAt={story.data?.heardAt ?? null}
-          unreachable={unreachable}
-          stopping={stopping}
-          onStop={() => {
-            setStopping(true)
-            void act(stopThread(thread), 'Not stopped').finally(() => setStopping(false))
-          }}
-        />
-        {question !== null && inSight !== question ? (
-          <Pressable size="row" className="w-full rounded-ctrl" onClick={() => goTo(question)} data-testid="talk-asked">
-            <span className="flex min-w-0 items-center gap-2">
-              <QuestionIcon />
-              <Status tone="warn" truncate className="min-w-0">
-                {plainLine(data.messages.find((m) => m.n === question)?.text ?? '')}
-              </Status>
-            </span>
-          </Pressable>
-        ) : null}
-        <Composer
-          aria-label="Message"
-          placeholder={`Write to ${data.title}`}
-          defaultValue={kept}
-          onDraftChange={(text) => draft.set(text)}
-          onSend={(message) => {
-            put({ text: message.text })
-            draft.set('')
-          }}
-        />
-      </div>
+      )}
     </BasaltPage>
   )
+}
+
+/** What of a chat stays on the device while its pane is not drawn: the text typed and the place read. */
+function TalkPane({
+  thread,
+  children,
+}: {
+  thread: number
+  children: (held: {
+    kept: string
+    at: { id: string; offset: number } | null
+    draft: ReturnType<typeof draftStore>
+    place: ReturnType<typeof placeStore>
+  }) => React.ReactNode
+}) {
+  const draft = draftStore(thread)
+  const place = placeStore(thread)
+  const [kept] = useState(() => draft.get())
+  const [at] = useState(() => place.get())
+  return <>{children({ kept, at, draft, place })}</>
 }

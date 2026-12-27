@@ -75,6 +75,112 @@ export async function addMessage(
   return Number(row.n)
 }
 
+export interface SeededPlan {
+  /** the plan row's key */
+  key: string
+  title: string
+  needs?: string[]
+  /** an Issue the row was filed as, `issue_<n>` */
+  issue?: string | undefined
+}
+
+/** A plan of the chats' product that the chat holds, its rows written as a sync of their files would. */
+export async function holdPlan(
+  sql: SQL,
+  thread: number,
+  plan: { folder: string; name: string; outcome: string; steps: readonly SeededPlan[] },
+): Promise<string> {
+  const ref = `${THREAD_PRODUCT}/${plan.folder}`
+  const at = new Date()
+  await sql`
+    INSERT INTO factory.plans (id, project, plan, name, outcome, blob, commit, synced_at)
+    VALUES (${ref}, ${THREAD_PRODUCT}, ${plan.folder}, ${plan.name}, ${plan.outcome}, 'b', 'c', ${at})`
+  for (const step of plan.steps) {
+    const key = `${plan.folder}-${step.key}`
+    const needs = step.needs?.map((one) => `${plan.folder}-${one}`)
+    await sql`
+      INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+      VALUES (${THREAD_PRODUCT}, ${key}, ${plan.folder}, ${`docs/plan/${plan.folder}/${key}.yaml`}, true, 'b', 'c',
+        ${JSON.stringify({ title: step.title, ...(needs ? { needs } : {}) })}::text::jsonb, '{}'::jsonb, ${at})`
+    if (step.issue)
+      await sql`
+        INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan)
+        VALUES (${THREAD_PRODUCT}, ${key}, ${step.issue}, ${at}, ${ref})`
+  }
+  await sql`
+    INSERT INTO factory.thread_plans (thread, project, plan, since)
+    VALUES (${thread}, ${THREAD_PRODUCT}, ${plan.folder}, ${at})`
+  return ref
+}
+
+/** Takes the plans of the folders given out again, so the other suites of this world see the plans they seeded. */
+export async function dropPlans(sql: SQL, folders: readonly string[]): Promise<void> {
+  const list = sql([...folders])
+  await sql`DELETE FROM factory.thread_plans WHERE project = ${THREAD_PRODUCT} AND plan IN ${list}`
+  await sql`DELETE FROM factory.planning_filed_rows WHERE project = ${THREAD_PRODUCT} AND split_part(plan, '/', 2) IN ${sql([...folders])}`
+  await sql`DELETE FROM factory.plan_rows WHERE project = ${THREAD_PRODUCT} AND plan IN ${sql([...folders])}`
+  await sql`DELETE FROM factory.plans WHERE project = ${THREAD_PRODUCT} AND plan IN ${sql([...folders])}`
+}
+
+/** The plan of the drawing: a first step, two behind it, one waiting on both and one his to try. */
+export const MAIL_PLAN = {
+  folder: 'phone-mail',
+  name: 'Answer mail on the phone',
+  outcome: 'I answer a mail from the sofa with one thumb',
+  steps: [
+    { key: 'bar', title: 'Answer bar' },
+    { key: 'speak', title: 'Speak an answer', needs: ['bar'] },
+    { key: 'undo', title: 'Undo for 10 seconds', needs: ['bar'] },
+    { key: 'send', title: 'Send and next mail', needs: ['undo'] },
+    { key: 'try', title: 'Try it on your phone', needs: ['speak', 'send'] },
+  ],
+} satisfies Parameters<typeof holdPlan>[2]
+
+/** A closed Issue that shipped, for a built step of a plan. */
+async function builtIssue(sql: SQL, number: number, title: string, at: Date): Promise<string> {
+  const id = `issue_${number}`
+  await sql`
+    INSERT INTO factory.issues (id, repo, state, version, outcome) VALUES (${id}, ${THREAD_PRODUCT}, 'closed', 2, 'done')`
+  for (const [version, kind, state] of [
+    [1, 'filed', 'queued'],
+    [2, 'closed', 'closed'],
+  ] as const)
+    await sql`
+      INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`ev_shot_${number}_${version}`}, ${id}, ${`k_shot_${number}_${version}`}, ${kind},
+        ${JSON.stringify({ repo: THREAD_PRODUCT, title, kind: 'feature', origin: 'you' })}::text::jsonb, 'owner', ${at},
+        'applied', ${version}, ${state})`
+  return id
+}
+
+/** The chats the shot round draws the Plan tab with: the drawing's plan, a chat with none and one with 56. */
+export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan: number; none: number; many: number }> {
+  const plan = await makeChat(sql, 'Answer mail on the phone', now)
+  await addMessage(sql, plan, {
+    id: 'shot-mail',
+    kind: 'message',
+    author: 'owner',
+    text: 'I want to answer mails from the phone. On the sofa, one thumb.',
+    at: now,
+    answeredAt: now,
+  })
+  const built = await builtIssue(sql, 7001, 'Answer bar', now)
+  await holdPlan(sql, plan, {
+    ...MAIL_PLAN,
+    steps: MAIL_PLAN.steps.map((step) => (step.key === 'bar' ? { ...step, issue: built } : step)),
+  })
+  const none = await makeChat(sql, 'Why is the sync slow', now)
+  const many = await makeChat(sql, 'The phone, all of it', now)
+  for (let i = 1; i <= 56; i++)
+    await holdPlan(sql, many, {
+      folder: `all-${i}`,
+      name: `Phone view ${i}: settings and the list behind it`,
+      outcome: `Every screen of the phone view ${i} fits one thumb`,
+      steps: MAIL_PLAN.steps.slice(0, 1 + (i % 4)),
+    })
+  return { plan, none, many }
+}
+
 /** Writes the day, oldest first, the last message an hour ago, and an ended chat beside it. */
 export async function seedThread(sql: SQL, now = new Date()): Promise<SeededChat> {
   let at = now.getTime() - 20 * 60 * MINUTE_MS

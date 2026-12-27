@@ -30,6 +30,7 @@ import {
   FrictionModel,
   HostHistoryModel,
   PlanRoadmapModel,
+  PlanGraphModel,
   RunwayModel,
   ProjectHygieneModel,
   ProjectIndexModel,
@@ -249,6 +250,9 @@ export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', Runwa
 export const fetchLeft = (of: LeftOf, signal?: AbortSignal) =>
   getJson(`/v1/left?${new URLSearchParams(of)}`, LeftModel, signal)
 export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
+/** One plan's steps and what waits on what. */
+export const fetchPlanGraph = (plan: string, signal?: AbortSignal) =>
+  getJson(`/v1/plan-graph?${new URLSearchParams({ plan })}`, PlanGraphModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) =>
   getJson('/v1/projects', ProjectIndexModel, signal, POLL_HEADERS)

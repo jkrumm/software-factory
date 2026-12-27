@@ -30,6 +30,7 @@ const node = (key: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode => 
   state: 'row',
   closed: false,
   outcome: null,
+  closedAt: null,
   seat: null,
   root: null,
   gates: [],

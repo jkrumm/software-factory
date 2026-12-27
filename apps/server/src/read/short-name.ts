@@ -13,3 +13,7 @@ export function shortNameOf(title: string, folder: string): string {
   const words = folder.replaceAll(/[-_]+/g, ' ').trim()
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** What a stored plan is called where the roadmap has no entry of it: its `name:`, else a short one. */
+export const storedPlanName = (id: string, row?: { name: string | null; title: string | null }): string =>
+  row?.name ?? shortNameOf(row?.title ?? id, id.slice(id.indexOf('/') + 1))

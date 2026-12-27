@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-page
   - tk-thread-plans
+issue: 12039
+outcome: done
 facts:
   why: |-
     "Generelly looks good I gotta say not sure though how we switch between plans" (the owner, 2026-12-25). In a tab he asks where a plan stands and gets text that scrolls away. Beside the talk it stands still, and it is what he and the agent talk about.

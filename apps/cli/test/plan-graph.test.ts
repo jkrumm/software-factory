@@ -146,6 +146,7 @@ const live = (key: string, extra: Partial<PlanGraphModel['nodes'][number]> = {})
   state: 'row',
   closed: false,
   outcome: null,
+  closedAt: null,
   seat: null,
   root: null,
   gates: [],

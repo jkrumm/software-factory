@@ -110,6 +110,7 @@ const BY_ROOT: Record<string, RootRule> = {
   faults: listsAffected,
   left: listsAffected,
   'plan-roadmap': debouncedRoot,
+  'plan-graph': debouncedRoot,
   runway: debouncedRoot,
   queue: listsAffected,
   'project-index': listsAffected,

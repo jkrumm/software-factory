@@ -1,16 +1,24 @@
 import { describe, expect, test } from 'bun:test'
-import type { ThreadView } from '@software-factory/contract'
+import type { PlanGraphModel, PlanGraphNode, PlanRoadmapModel, ThreadView } from '@software-factory/contract'
 import {
   actKey,
   agentWords,
+  blockersInOrder,
+  drawnSteps,
   heldWords,
   issueWords,
   landedWords,
   mergeThread,
+  openPlan,
+  planEnd,
+  planFigures,
+  plansInOrder,
   planStand,
   planWords,
+  stepLine,
   underOf,
 } from '../src/lib/talk.ts'
+import { format } from '../src/lib/format.ts'
 
 describe('why a message waits', () => {
   test("the server's time is shown as written, today's and another day's", () => {
@@ -114,5 +122,162 @@ describe('the cards under a turn', () => {
       }) as unknown as ThreadView
     const merged = mergeThread(view(1, 1), view(2, 5))
     expect(merged.messages.flatMap((m) => m.acts.map((one) => one.plan?.built))).toEqual([5, 5])
+  })
+})
+
+const chatPlan = (ref: string, since = '2026-12-01T00:00:00Z') => ({ plan: ref, name: ref, outcome: null, since })
+const message = (plan: string | null, at: string) => ({ plan, storedAt: at, acts: [] })
+const chat = (plans: ReturnType<typeof chatPlan>[], messages: unknown[] = [], own: unknown[] = []) =>
+  ({ plans, messages, own }) as unknown as ThreadView
+
+describe('the plan the Plan tab opens', () => {
+  const refs = (view: ThreadView) => plansInOrder(view).map((plan) => plan.plan)
+  const two = [chatPlan('app/old', '2026-12-01T00:00:00Z'), chatPlan('app/new', '2026-12-02T00:00:00Z')]
+
+  test('is the one held last while the talk names none', () => {
+    expect(refs(chat(two))).toEqual(['app/new', 'app/old'])
+    expect(openPlan(plansInOrder(chat(two)), '')?.plan).toBe('app/new')
+  })
+
+  test('is the one named last: by a message, or by what the agent did', () => {
+    const said = chat(two, [message('app/new', '2026-12-03T00:00:00Z'), message('app/old', '2026-12-04T00:00:00Z')])
+    expect(refs(said)).toEqual(['app/old', 'app/new'])
+    const landed = {
+      act: 'plan.landed',
+      target: 'app/new@abc',
+      detail: { plan: 'app/new' },
+      at: '2026-12-05T00:00:00Z',
+    }
+    expect(refs(chat(two, said.messages, [landed]))).toEqual(['app/new', 'app/old'])
+    const paused = { act: 'plan.pause', target: 'app/old', detail: {}, at: '2026-12-06T00:00:00Z' }
+    expect(refs(chat(two, said.messages, [landed, paused]))).toEqual(['app/old', 'app/new'])
+  })
+
+  test('is the one the address names, and none of a plan the chat does not hold', () => {
+    const ordered = plansInOrder(chat(two))
+    expect(openPlan(ordered, 'app/old')?.plan).toBe('app/old')
+    expect(openPlan(ordered, 'app/gone')?.plan).toBe('app/new')
+    expect(openPlan([], '')).toBeNull()
+  })
+
+  test('is none for 56 plans, which stand as rows until one is picked', () => {
+    const many = Array.from({ length: 56 }, (_, i) => chatPlan(`app/p${i}`))
+    const ordered = plansInOrder(chat(many))
+    expect(ordered).toHaveLength(56)
+    expect(openPlan(ordered, '')).toBeNull()
+    expect(openPlan(ordered, 'app/p40')?.plan).toBe('app/p40')
+    expect(openPlan(ordered.slice(0, 6), '')).not.toBeNull()
+  })
+})
+
+const NOW = Date.parse('2026-12-27T12:00:00Z')
+const soon = {
+  state: 'building',
+  holder: null,
+  since: null,
+  until: null,
+  sentence: 'One step is being built.',
+} as const
+
+describe('how far a plan is and when it ends', () => {
+  const figures = { built: 14, total: 18, now: soon, estimateDays: 12 }
+  const day = (iso: string) => format.date(new Date(iso), 'long', { year: undefined })
+
+  test('the date it waits for goes before the count of days', () => {
+    expect(planEnd({ ...figures, now: { ...soon, until: '2027-01-04T00:00:00Z' } }, NOW)).toBe(
+      day('2027-01-04T00:00:00Z'),
+    )
+    expect(planEnd(figures, NOW)).toBe(`about ${day('2027-01-08T12:00:00Z')}`)
+    expect(planEnd({ ...figures, estimateDays: null }, NOW)).toBeNull()
+    expect(planEnd({ ...figures, now: { ...soon, state: 'over' } }, NOW)).toBeNull()
+  })
+
+  test('comes from the roadmap: open, finished lately, later, else unknown', () => {
+    const roadmap = {
+      entries: [{ plan: 'app/open', built: 14, buildTotal: 18, now: soon, estimateDays: 2 }],
+      recent: [{ plan: 'app/done', shipped: 5, now: soon }],
+      later: [{ plan: 'app/later', rows: 3, now: soon }],
+    } as unknown as PlanRoadmapModel
+    expect(planFigures(roadmap, 'app/open')).toMatchObject({ built: 14, total: 18, estimateDays: 2 })
+    expect(planFigures(roadmap, 'app/done')).toMatchObject({ built: 5, total: 5 })
+    expect(planFigures(roadmap, 'app/later')).toMatchObject({ built: 0, total: 3 })
+    expect(planFigures(roadmap, 'app/old')).toEqual({ built: null, total: null, now: null, estimateDays: null })
+  })
+})
+
+const node = (id: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode => ({
+  id,
+  key: id,
+  repo: 'app',
+  title: `Step ${id}`,
+  issue: 1,
+  state: 'queued',
+  closed: false,
+  outcome: null,
+  closedAt: null,
+  seat: null,
+  root: null,
+  gates: [],
+  minutes: 1,
+  ...over,
+})
+const root = (cls: 'work' | 'gate' | 'owner' | 'held', over: object = {}) =>
+  ({ class: cls, why: 'its file is invalid', ref: 'x', since: null, gate: null, ...over }) as PlanGraphNode['root']
+const graph = (nodes: PlanGraphNode[], waits: [string, string][] = []): PlanGraphModel => ({
+  at: '2026-12-27T12:00:00Z',
+  plan: 'app/demo',
+  nodes,
+  edges: waits.map(([from, to]) => ({ from, to, kind: 'after', days: null, held: false, satisfied: false })),
+  chunks: {},
+  critical: [],
+})
+
+describe('the line under a step', () => {
+  const line = (one: PlanGraphNode, waits: [string, string][] = []) =>
+    stepLine(one, graph([node('before', { title: 'undo' }), one], waits), NOW)
+
+  test('built with its time: the clock today, the day before that', () => {
+    const at = '2026-12-27T08:00:00Z'
+    const closed = { closed: true, state: 'closed', outcome: 'done' }
+    expect(line(node('a', { ...closed, closedAt: at }))).toBe(
+      `built, ${format.time(new Date(at), { hour: '2-digit', minute: '2-digit' })}`,
+    )
+    expect(line(node('a', { ...closed, closedAt: '2026-12-20T08:00:00Z' }))).toStartWith('built, ')
+    expect(line(node('a', { closed: true, issue: null }))).toBe('built')
+    expect(line(node('a', { ...closed, outcome: 'dropped' }))).toBe('dropped')
+  })
+
+  test('at work, you, waits for a step, waits until a day, else what stops it or next', () => {
+    expect(line(node('a', { state: 'working' }))).toBe('at work')
+    expect(line(node('a', { root: root('owner') }))).toBe('you')
+    expect(line(node('a', { gates: ['owner'] }))).toBe('you')
+    expect(line(node('a', { root: root('work') }), [['before', 'a']])).toBe('waits for undo')
+    const gate = { kind: 'date', ref: null, nextCheck: '2027-01-04T00:00:00Z' }
+    expect(line(node('a', { root: root('gate', { gate }) }))).toBe(
+      `waits until ${format.date(new Date(gate.nextCheck), 'long', { year: undefined })}`,
+    )
+    expect(line(node('a', { root: root('held') }))).toBe('its file is invalid')
+    expect(line(node('a', { root: root('work') }))).toBe('next')
+  })
+
+  test('its blockers stand with the furthest down the chain first, so the narrow list nests it there', () => {
+    const view = graph(
+      ['a', 'b', 'c', 'd'].map((id) => node(id)),
+      [
+        ['a', 'b'],
+        ['b', 'c'],
+        ['a', 'd'],
+        ['c', 'd'],
+      ],
+    )
+    expect(blockersInOrder(view).get('d')).toEqual(['c', 'a'])
+  })
+
+  test('over 40 open steps the built ones are counted and not drawn', () => {
+    const built = [node('done', { closed: true })]
+    const open = (n: number) => Array.from({ length: n }, (_, i) => node(`o${i}`))
+    expect(drawnSteps(graph([...built, ...open(40)]))).toMatchObject({ counted: 0 })
+    const big = drawnSteps(graph([...built, ...open(41)]))
+    expect([big.steps.length, big.counted]).toEqual([41, 1])
   })
 })

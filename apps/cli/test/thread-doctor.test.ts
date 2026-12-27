@@ -118,6 +118,7 @@ function factory(fault: Fault = {}) {
               },
             ]
           : [],
+      plans: [],
       renewals: [],
       rhythm: null,
       agent: null,

@@ -2,12 +2,24 @@ import { CHANGE_WORDS, NEED_KINDS, NOW_WINDOWS, SHIPPED_GROUPS } from '@software
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
+import { TALK_TABS } from './talk.ts'
 import { listStateOf } from './flow.ts'
 import { READING_TABS } from './reading-list.ts'
 import { PERIOD_LABELS, SPEND_PERIODS } from './week-spend.ts'
 import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
 import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
+
+/** What stands beside the talk of a chat: the tab, the plan of the Plan tab (empty: the default) and the tabs whose talk is folded. */
+export const talkControls = defineControls({
+  id: 'talk',
+  scope: 'page',
+  fields: {
+    tab: field.enum(TALK_TABS, 'talk', { history: 'push' }),
+    plan: field.string('', { history: 'push' }),
+    fold: field.openMulti([], { history: 'push' }),
+  },
+})
 
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is

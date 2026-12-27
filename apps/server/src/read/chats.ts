@@ -23,6 +23,7 @@ import { readPlanRoadmap } from './plan-roadmap.ts'
 import { readPlanRows } from './plan-rows.ts'
 import { cut, firstSentence } from './plain.ts'
 import { loadProjects } from './project-page.ts'
+import { storedPlanName } from './short-name.ts'
 
 /** How many of the chats the owner wrote in last belong in the rail for that alone. */
 const RECENT_HIS = 3
@@ -289,7 +290,7 @@ export async function readChatPlanCards(
       const entry = entries.get(ref)
       const plan = named.get(ref)
       const card: ThreadPlanCard = {
-        name: entry?.name ?? plan?.name ?? plan?.title ?? plan?.plan ?? ref,
+        name: entry?.name ?? storedPlanName(ref, plan),
         outcome: entry ? entry.outcome : (plan?.outcome ?? null),
         now: figures.now?.sentence ?? null,
         built: figures.built,

@@ -89,6 +89,7 @@ import {
   renderPacket,
   type ThreadFacts,
 } from '../read/thread-state.ts'
+import { storedPlanName } from '../read/short-name.ts'
 import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -257,6 +258,8 @@ export interface ThreadPage {
   /** the changes of agent in that time: when the one before was ended, why, and on which account it ran */
   renewals: { at: Date; why: string; account: string | null }[]
   more: boolean
+  /** the plans it holds now, the longest held first */
+  plans: { plan: string; name: string; outcome: string | null; since: Date }[]
   /** the chat's clock; null: it has none */
   rhythm: ReadRhythm | null
   /** what its agent is at; null: it has none */
@@ -368,6 +371,20 @@ async function withPlanStates(stores: Stores, acts: ReadThreadAct[]): Promise<Re
   })
 }
 
+/** The plans a chat holds with what a screen names them by; a plan of a work project is in none. */
+async function plansHeld(stores: Stores, thread: number): Promise<ThreadPage['plans']> {
+  const held = await stores.threads.heldPlans(thread)
+  if (held.length === 0) return []
+  const open = openProjectsOf(await stores.planning.projects())
+  const stored = new Map((await stores.planning.plans()).map((plan) => [plan.id, plan]))
+  return held.flatMap(({ ref, since }) => {
+    const [project = ''] = ref.split('/')
+    if (isWorkRepo(project, open)) return []
+    const plan = stored.get(ref)
+    return [{ plan: ref, name: storedPlanName(ref, plan), outcome: plan?.outcome ?? null, since }]
+  })
+}
+
 async function pageOf(
   stores: Stores,
   thread: Thread,
@@ -402,6 +419,7 @@ async function pageOf(
     own: acts.filter((act) => act.message === null),
     renewals: (await store.renewals(thread.thread)).filter(inPage),
     more,
+    plans: await plansHeld(stores, thread.thread),
     rhythm: await rhythmRead(store, thread.thread, now),
   }
 }
