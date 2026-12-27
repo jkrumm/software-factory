@@ -990,7 +990,7 @@ export function threads(deps: ThreadsDeps) {
           author: 'factory',
           kind: 'news',
           to: null,
-          text: `${input.agents} chat agents run at once. Load of this host: ${input.load}. Nothing is limited.`,
+          text: `${input.agents} chat agents are running at once. Nothing is stopped or limited. This host's load is ${input.load}.`,
           at,
         })
         return ok(true)

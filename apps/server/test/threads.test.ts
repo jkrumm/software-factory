@@ -549,7 +549,9 @@ describe('FACTORY_THREADS=all', () => {
     await said()
     await said()
     const news = await db.sql`SELECT text FROM factory.thread_messages WHERE kind = 'news'`
-    expect([...news]).toEqual([{ text: '9 chat agents run at once. Load of this host: 1.0. Nothing is limited.' }])
+    expect([...news]).toEqual([
+      { text: "9 chat agents are running at once. Nothing is stopped or limited. This host's load is 1.0." },
+    ])
   })
 })
 
