@@ -1,6 +1,8 @@
 import {
+  type ArtifactList,
   PLAN_SHIPPED_OUTCOMES,
   pulseStateOf,
+  REPLY_NOTE_IDS,
   type PlanGraphModel,
   type PlanGraphNode,
   type PlanNow,
@@ -106,13 +108,15 @@ const ACT_WORDS: Record<string, string> = {
   'plan.landed': 'Landed the plan',
   'plan.pause': 'Paused the plan',
   'plan.resume': 'Resumed the plan',
+  'artifact.new': 'Wrote',
+  'artifact.revise': 'Revised',
 }
 
 export interface ActLine {
   words: string
   name: string
   /** where the line leads: an Issue, a project's plans, or nowhere */
-  link: { to: 'issue'; number: string } | { to: 'plan'; project: string } | null
+  link: { to: 'issue'; number: string } | { to: 'plan'; project: string } | { to: 'document'; id: string } | null
   state: string | null
 }
 
@@ -121,6 +125,8 @@ export function actLine({ act, target, title, state }: ThreadActView): ActLine {
   const issue = /^(?:issue_)?(\d+)$/.exec(target)?.[1]
   if (act.startsWith('issue.') && issue !== undefined)
     return { words, name: title ?? `#${issue}`, link: { to: 'issue', number: issue }, state }
+  if ((act === 'artifact.new' || act === 'artifact.revise') && target.startsWith('artifact_'))
+    return { words, name: title ?? target, link: { to: 'document', id: target }, state }
   const project = act.startsWith('plan.') ? target.split('/')[0] : undefined
   return { words, name: title ?? target, link: project ? { to: 'plan', project } : null, state }
 }
@@ -278,6 +284,11 @@ export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } & 
   | { kind: 'act'; act: ThreadActView }
   | { kind: 'pending'; pending: Pending }
   | ThinLine
+  /**
+   * His comments on one document, sent one after the other: one line. None has anything of its own under it; the
+   * notes folded away with them are kept, so a jump to any of these messages finds the line.
+   */
+  | { kind: 'comments'; document: CommentedDocument; messages: Message[]; notes: Message[] }
 )
 
 type Renewal = ThreadView['renewals'][number]
@@ -352,6 +363,79 @@ function folded(items: readonly TalkItem[]): TalkItem[] {
   return out
 }
 
+export interface CommentedDocument {
+  id: string
+  title: string
+  /** the newest revision his comments are on */
+  revision: number
+}
+
+/** What the factory wrote under a comment of his (`commentText`); null for any other message. */
+function commentedOn(message: Message): CommentedDocument | null {
+  // a verdict with a note is its own message: what the agent says to it has no other place
+  if (message.kind !== 'comment' || message.id.startsWith('verdict:')) return null
+  // the factory's block comes after his words, so the last of each line is its own
+  const last = (pattern: RegExp): RegExpExecArray | undefined => [...message.text.matchAll(pattern)].at(-1)
+  const on = last(/^artifact: (artifact_[0-9A-Za-z-]+), revision (\d+)$/gm)
+  const title = last(/^document: (.+)$/gm)?.[1]
+  return on?.[1] === undefined || title === undefined ? null : { id: on[1], title, revision: Number(on[2]) }
+}
+
+/** A comment that went on elsewhere, or that the agent answered in the chat, is a message like any other. */
+function foldable(item: TalkItem): CommentedDocument | null {
+  if (item.kind !== 'message' || item.message.passed) return null
+  // the note on a comment stands on the document; anything else said under it is only here
+  return item.replies.every((reply) => reply.id.startsWith(REPLY_NOTE_IDS)) ? commentedOn(item.message) : null
+}
+
+/** Comments that follow one another on one document become one line. */
+function foldComments(items: readonly TalkItem[]): TalkItem[] {
+  const folded: TalkItem[] = []
+  for (const item of items) {
+    const document = foldable(item)
+    if (item.kind !== 'message' || !document) {
+      folded.push(item)
+      continue
+    }
+    const before = folded.at(-1)
+    if (before?.kind === 'comments' && before.document.id === document.id) {
+      folded[folded.length - 1] = {
+        ...before,
+        document: { ...document, revision: Math.max(document.revision, before.document.revision) },
+        messages: [...before.messages, item.message],
+        notes: [...before.notes, ...item.replies],
+      }
+    } else
+      folded.push({
+        id: item.id,
+        from: item.from,
+        at: item.at,
+        kind: 'comments',
+        document,
+        messages: [item.message],
+        notes: item.replies,
+      })
+  }
+  return folded
+}
+
+/**
+ * The line of the comments on one document: what he sent, or what became of it. `latest` is the document's newest
+ * revision; null while it is not read.
+ */
+export function commentsWords(
+  { document, messages }: { document: CommentedDocument; messages: readonly Message[] },
+  latest: number | null,
+): string {
+  const total = messages.length
+  const answered = messages.filter((m) => m.state === 'answered').length
+  const counted = total === 1 ? '1 comment' : `${total} comments`
+  const revised = latest !== null && latest > document.revision ? `, revision ${latest}` : ''
+  if (answered === total) return `${counted} answered${revised}`
+  const on = `${counted} on ${document.title}`
+  return answered === 0 ? on : `${on}, ${answered} answered${revised}`
+}
+
 /** How long after the closing lines the answer of the same turn may still come. */
 const TURN_MS = 2 * 60_000
 
@@ -415,7 +499,7 @@ export function talkItems(
     ...tidied.map((at): TalkItem => ({ id: `tidied:${at}`, from: 'assistant', at, kind: 'tidied' })),
   ]
   return [
-    ...folded([...said, ...acts, ...lines].toSorted((a, b) => a.at - b.at)),
+    ...foldComments(folded([...said, ...acts, ...lines].toSorted((a, b) => a.at - b.at))),
     ...pending
       .filter((one) => !stored.has(one.id))
       .map((one): TalkItem => ({ id: one.id, from: 'user', at: one.at, kind: 'pending', pending: one })),
@@ -505,7 +589,7 @@ export function agentWords(input: {
 // -- what stands beside the talk ------------------------------------------------------------------------------------------
 
 /** The tabs of a chat, in the order drawn; the first is the talk itself, which stands beside the others on a wide screen. */
-export const TALK_TABS = ['talk', 'plan', 'agents', 'result', 'notes'] as const
+export const TALK_TABS = ['talk', 'plan', 'agents', 'result', 'docs', 'notes'] as const
 export type TalkTab = (typeof TALK_TABS)[number]
 export type SideTab = Exclude<TalkTab, 'talk'>
 export const TAB_WORDS: Record<TalkTab, string> = {
@@ -513,8 +597,23 @@ export const TAB_WORDS: Record<TalkTab, string> = {
   plan: 'Plan',
   agents: 'Agents',
   result: 'Result',
+  docs: 'Documents',
   notes: 'Notes',
 }
+
+/** How many documents of a chat stand in its list; the rest are behind "All documents". */
+export const DOCS_SHOWN = 30
+
+type ChatDocument = ArtifactList['artifacts'][number]
+
+/** Why a document waits for him: he has not opened it, or it changed since he looked; null otherwise. */
+export function unseenWords(document: Pick<ChatDocument, 'openedAt' | 'changedSinceSeen'>): 'New' | 'Changed' | null {
+  if (document.openedAt === null) return 'New'
+  return (document.changedSinceSeen?.changes.length ?? 0) > 0 ? 'Changed' : null
+}
+
+export const unseenCount = (documents: readonly ChatDocument[]): number =>
+  documents.filter((one) => unseenWords(one) !== null).length
 
 /** The side tab a two-pane screen shows for the address's tab. */
 export const sideTabOf = (tab: TalkTab): SideTab => (tab === 'talk' ? 'plan' : tab)

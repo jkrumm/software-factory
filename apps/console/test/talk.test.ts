@@ -4,6 +4,7 @@ import {
   actKey,
   agentWords,
   blockersInOrder,
+  commentsWords,
   drawnSteps,
   heldWords,
   issueWords,
@@ -16,6 +17,7 @@ import {
   planStand,
   planWords,
   stepLine,
+  talkItems,
   underOf,
 } from '../src/lib/talk.ts'
 import { format } from '../src/lib/format.ts'
@@ -285,5 +287,64 @@ describe('the line under a step', () => {
     expect(drawnSteps(graph([...built, ...open(40)]))).toMatchObject({ counted: 0 })
     const big = drawnSteps(graph([...built, ...open(41)]))
     expect([big.steps.length, big.counted]).toEqual([41, 1])
+  })
+})
+
+describe('his comments on a document in the talk', () => {
+  const comment = (n: number, over: Record<string, unknown> = {}) =>
+    ({
+      n,
+      id: `annotation:${n}`,
+      kind: 'comment',
+      to: null,
+      state: 'received',
+      acts: [],
+      storedAt: `2026-12-27T10:0${n}:00.000Z`,
+      text: `Too long.\n\n--- page ---\ndocument: The plan\nartifact: artifact_01a2, revision 1\nquoted: x`,
+      ...over,
+    }) as unknown as ThreadView['messages'][number]
+
+  test('those that follow one another on one document are one line, another document is its own', () => {
+    const answer = comment(3, { id: 'thread:reply:1', kind: 'answer', to: 1, state: null, text: 'Done.' })
+    const other = comment(4, { text: 'No.\n\n--- page ---\ndocument: Other\nartifact: artifact_02b3, revision 2' })
+    const items = talkItems([comment(1), comment(2), answer, other], [], [])
+    expect(
+      items.map((item) =>
+        item.kind === 'comments'
+          ? [item.document.id, item.messages.length, item.notes.map((note) => note.n)]
+          : item.kind,
+      ),
+    ).toEqual([
+      ['artifact_01a2', 2, [3]],
+      ['artifact_02b3', 1, []],
+    ])
+  })
+
+  test('one answered in the chat, passed on or carrying a verdict is its own message', () => {
+    const said = comment(2, { id: 'thread:answer:1', kind: 'answer', to: 1, state: null, text: 'Why?' })
+    const verdict = comment(3, { id: 'verdict:artifact_01a2:1' })
+    const passed = comment(4, { passed: { thread: 9, title: 'Elsewhere' } })
+    const items = talkItems([comment(1), said, verdict, passed], [], [])
+    expect(items.map((item) => item.kind)).toEqual(['message', 'message', 'message'])
+  })
+
+  test('the line says what became of them', () => {
+    const line = (states: string[], latest: number | null) =>
+      commentsWords(
+        {
+          document: { id: 'artifact_01a2', title: 'The plan', revision: 1 },
+          messages: states.map((state, n) => comment(n, { state })),
+        },
+        latest,
+      )
+    expect(line(['received', 'reading'], 1)).toBe('2 comments on The plan')
+    expect(line(['answered', 'reading'], 2)).toBe('2 comments on The plan, 1 answered, revision 2')
+    expect(
+      line(
+        Array.from({ length: 5 }, () => 'answered'),
+        2,
+      ),
+    ).toBe('5 comments answered, revision 2')
+    expect(line(['answered'], null)).toBe('1 comment answered')
   })
 })

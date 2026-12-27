@@ -26,6 +26,8 @@ export function resultView(of: {
   tab: TalkTab
   full: boolean
   wide: boolean
+  /** the chat has documents, or they could not be read: a tab nobody fills is not drawn */
+  docs?: boolean
 }) {
   const lines = of.standing ? [] : (of.lines ?? [])
   const has = !of.standing && (lines.length > 0 || (of.lines === undefined && of.tab === 'result'))
@@ -33,7 +35,9 @@ export function resultView(of: {
   const shownTab: TalkTab = of.tab === 'result' && !has ? 'plan' : of.tab
   const side = sideTabOf(shownTab)
   const covers = of.full && line?.picture === true && (of.wide ? side : shownTab) === 'result'
-  return { lines, line, shownTab, side, covers, tabs: TALK_TABS.filter((one) => one !== 'result' || has) }
+  const filled = (one: TalkTab) =>
+    (one !== 'result' || has) && (one !== 'docs' || of.docs === true || of.tab === 'docs')
+  return { lines, line, shownTab, side, covers, tabs: TALK_TABS.filter(filled) }
 }
 
 /** The picker's groups: each plan with its results, the plan of the newest one first. */

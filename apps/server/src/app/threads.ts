@@ -48,6 +48,7 @@ import {
   TALK_TITLE,
   paceWords,
   type ReadThreadAct,
+  replyNoteId,
   productSlug,
   sayId,
   takeCount,
@@ -1089,6 +1090,16 @@ export function threads(deps: ThreadsDeps) {
   return {
     documents,
 
+    /** The chat a document belongs to (`chatOfDocument`), for the way back from its page; null: none that is on. */
+    chatOf: (document: DocumentRef) =>
+      run<{ thread: number; title: string } | null>(async (store, offOf, _stores, _reposOf, rightsRepo) => {
+        if (document.repo === null) return ok(null)
+        const home = rightsRepo(document.repo)
+        if (home.work || home.productHasWork) return ok(null)
+        const chat = await chatOfDocument(store, document)
+        return ok(chat && !offOf(chat) ? { thread: chat.thread, title: chat.title } : null)
+      }),
+
     /**
      * His sentence from a page, into the chat it belongs to (`findChat`), else a new chat of the product. The same id
      * again answers the stored message, so a double click is one.
@@ -1780,6 +1791,8 @@ export function threads(deps: ThreadsDeps) {
         await store.lock(number)
         const asked = await store.get(input.to)
         if (asked?.thread !== number) return err({ kind: 'unknown_message', n: input.to })
+        // the note on a comment is its answer too
+        if (await store.byId(replyNoteId(asked.n))) return ok({ stored: false })
         return ok({ stored: await storeAnswer(store, asked, { text: input.text, at: clock.now() }) })
       }),
 

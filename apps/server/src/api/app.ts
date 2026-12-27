@@ -10,7 +10,7 @@ import type { ArtifactPlans } from '../read/artifact-plans.ts'
 import { auth, Refusal, resolveCaller } from './auth.ts'
 import { type CapacityApi, capacityRoutes } from './capacity.ts'
 import type { Caller } from './policy.ts'
-import { checkpointRoutes, documentOnlyUses, type OpenProjects } from './checkpoints.ts'
+import { type ChatOfDocument, checkpointRoutes, documentOnlyUses, type OpenProjects } from './checkpoints.ts'
 import { type HealthSource, healthRoutes } from './health.ts'
 import { type QualityWrites, qualityRoutes, unwiredQuality } from './quality.ts'
 import { type IntakeApi, intakeRoutes, unwiredIntake } from './intake.ts'
@@ -78,6 +78,8 @@ export interface ApiDeps {
   sessionFacts?: (sessions: readonly string[]) => Promise<SessionFacts>
   /** how a document's plans stand, for `artifact show`; absent, it names none */
   artifactPlans?: (artifactId: string) => Promise<ArtifactPlans>
+  /** the chat a document belongs to; unset: no chat is named on a document's page */
+  chatOfDocument?: ChatOfDocument
   /** the quality use cases (ship, reopen, what was recorded); absent, they answer unavailable */
   quality?: QualityWrites
   /** the lead's verbs and its session read (package 4); absent, the routes answer 503 */
@@ -285,7 +287,13 @@ export function createApp(deps: ApiDeps) {
     .use(qualityRoutes(deps.quality ?? unwiredQuality))
     .use(shipPictureRoutes(deps.quality ?? unwiredQuality, deps.openProjects))
     .use(
-      checkpointRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, deps.sessionFacts, deps.artifactPlans),
+      checkpointRoutes(
+        deps.checkpoints ?? documentOnlyUses,
+        deps.openProjects,
+        deps.sessionFacts,
+        deps.artifactPlans,
+        deps.chatOfDocument,
+      ),
     )
     // one step for both, as above: the chain is at TypeScript's instantiation depth
     .use(leadRoutes(deps.leads, deps.openProjects).use(sessionEventRoutes(deps.story)))

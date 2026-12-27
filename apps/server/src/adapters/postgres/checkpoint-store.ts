@@ -634,6 +634,34 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
             FROM factory.artifacts a LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
             WHERE a.id = ${filter.before ?? null})`
         : tx`(created_at, id) < (SELECT a.created_at, a.id FROM factory.artifacts a WHERE a.id = ${filter.before ?? null})`
+      const chat = filter.chat
+      // a work repo's document is in no chat: the repo (its Issue's for one an Issue owns) must be an open project's
+      const inChat = chat
+        ? tx`AND kind <> 'decision'
+            AND EXISTS (SELECT 1
+              FROM (SELECT COALESCE(artifacts.repo, (SELECT i.repo FROM factory.issues i WHERE i.id = artifacts.issue_id)) AS repo) filed,
+                unnest(${tx.array(
+                  chat.open.map((p) => p.name),
+                  'TEXT',
+                )}, ${tx.array(
+                  chat.open.map((p) => p.repo),
+                  'TEXT',
+                )}) AS open(name, repo)
+              WHERE filed.repo = open.name OR filed.repo = open.repo OR starts_with(filed.repo, open.repo || '/'))
+            AND (
+              EXISTS (SELECT 1 FROM factory.thread_acts a
+                WHERE a.thread = ${chat.thread} AND a.target = artifacts.id AND a.act IN ('artifact.new', 'artifact.revise'))
+              -- a plan it holds, or held last: one another chat took over is that chat's
+              OR EXISTS (SELECT 1 FROM factory.artifact_plans p
+                JOIN factory.thread_plans held ON held.project || '/' || held.plan = p.plan
+                WHERE p.artifact_id = artifacts.id AND held.thread = ${chat.thread}
+                  AND (held.until IS NULL OR NOT EXISTS (SELECT 1 FROM factory.thread_plans other
+                    WHERE other.project = held.project AND other.plan = held.plan AND other.until IS NULL)))
+              OR artifacts.id IN (SELECT named[1] FROM factory.thread_messages m,
+                regexp_matches(m.text, '(artifact_[0-9A-Za-z-]+)', 'g') AS named
+                WHERE m.thread = ${chat.thread})
+            )`
+        : tx``
       const rows: unknown[] = await tx`
         SELECT artifacts.*,
           (SELECT i.state = 'closed' FROM factory.issues i WHERE i.id = artifacts.issue_id) AS issue_closed,
@@ -652,6 +680,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           AND (${filter.retired ?? false}::boolean OR retired_at IS NULL)
           AND (${filter.plan ?? null}::text IS NULL OR (kind <> 'decision' AND EXISTS (SELECT 1 FROM factory.artifact_plans p
             WHERE p.artifact_id = artifacts.id AND p.plan = ${filter.plan ?? null})))
+          ${inChat}
           AND (${filter.before ?? null}::text IS NULL OR ${after})
         ORDER BY ${order} LIMIT ${filter.limit}`
       return rows.map(artifactOf)

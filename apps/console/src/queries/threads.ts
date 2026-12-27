@@ -6,12 +6,14 @@ import {
   fetchMarks,
   fetchNoteVersions,
   fetchShipped,
+  fetchThreadDocuments,
   fetchThreadFind,
   fetchThreadNotes,
   fetchThreadPage,
   fetchThreads,
   fetchTold,
 } from '@/lib/api'
+import { streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
@@ -195,6 +197,19 @@ export function useTalkMarks(of: { message: number } | { repo: string } | null) 
         class: 'ticker',
         every: (query) => (stillArriving(query.state.data?.marks ?? []) ? THREAD_POLL_MS : RESULTS_POLL_MS),
       },
+    ),
+  )
+}
+
+/** The documents of a chat. Its root is the artifact lists', so a change of the stream and his read mark read it again. */
+export function useThreadDocuments(thread: number) {
+  return useQuery(
+    liveQuery(
+      queryOptions({
+        queryKey: ['artifact-list', 'thread', thread],
+        queryFn: ({ signal }) => fetchThreadDocuments(thread, signal),
+      }),
+      streamFed,
     ),
   )
 }
