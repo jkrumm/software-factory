@@ -43,7 +43,7 @@ export function PlacePage({
             {phone ? (
               <>
                 <Work view={view} />
-                <Folded title="Last 24 hours">
+                <Folded title="Load, last 24 hours">
                   <Chart view={view} at={at} onAt={onAt} />
                 </Folded>
               </>
