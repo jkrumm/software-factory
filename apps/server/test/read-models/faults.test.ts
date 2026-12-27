@@ -367,3 +367,21 @@ test('one GitHub window stored under two reset times a second apart is one fault
   const found = await faults()
   expect(found.map((f) => [f.kind, f.since])).toEqual([['github', ago(30 * MIN).toISOString()]])
 })
+
+test('two GitHub windows refused over the same time are one fault', async () => {
+  for (const [at, reset, used] of [
+    [30 * MIN, -20 * MIN, 5000],
+    [30 * MIN, -23 * MIN, 100],
+  ] as const)
+    await db.sql`INSERT INTO factory.github_budget (at, reset_at, used, limit_total, calls) VALUES (${ago(at)}, ${ago(reset)}, ${used}, 5000, ${{ lead: { counted: 0, free: 0, refused: 1 } }})`
+  const found = await faults()
+  expect(found.map((f) => [f.kind, f.what, f.since, f.lookAgainAt, f.endedAt])).toEqual([
+    [
+      'github',
+      "GitHub's reads for this hour are used up",
+      ago(30 * MIN).toISOString(),
+      ago(-20 * MIN).toISOString(),
+      null,
+    ],
+  ])
+})
