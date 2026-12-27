@@ -783,6 +783,9 @@ describe('artifacts', () => {
     expect(noRevision.status).toBe(404)
     expect((await call(app, decision.id, TOKENS.read)).status).toBe(404)
     expect((await call(appOf(), shown.id, TOKENS.read)).status).toBe(404)
+    // a Decision's document has its changes too, under its own id, by the same rule of who sees it
+    expect((await call(app, `${decision.id}/changes`, TOKENS.owner)).status).toBe(200)
+    expect((await call(app, `${decision.id}/changes`, TOKENS.read)).status).toBe(404)
   })
 
   test('the list finds one view by format and title however many newer artifacts there are, and leaves a retired one out', async () => {

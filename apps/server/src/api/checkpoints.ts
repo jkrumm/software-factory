@@ -709,8 +709,9 @@ export const checkpointRoutes = (
     .get(
       '/artifacts/:id/changes',
       async ({ params, query, request }) => {
-        const id = idOf('artifact', params.id)
-        if (!id) return unknownId('artifact', params.id)
+        const found = idOf('artifact', params.id) ?? idOf('decision', params.id)
+        if (!found) return unknownId('artifact', params.id)
+        const id = found as string as ArtifactId
         const redact = callerOf(request) === 'read'
         // the read token sees what the document route shows it, and nothing of when the owner opened it
         if (redact) {
