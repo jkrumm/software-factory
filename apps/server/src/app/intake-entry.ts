@@ -38,6 +38,12 @@ function isGroupAlert(input: AlertRequest): boolean {
 }
 
 /** An Issue id read from a request. */
+/** What the source says the alert's monitor does, which Uptime Kuma does; else null. */
+function monitorTypeOf(facts: unknown): string | null {
+  const type = (facts as { monitor?: { type?: unknown } } | null)?.monitor?.type
+  return typeof type === 'string' ? type : null
+}
+
 const issueIdOf = (text: string): IssueId | null => idOf('issue', text)
 
 /** The doors a signal comes in by: a person's or agent's request, the door's alert and feedback, the door's reports. */
@@ -147,6 +153,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
           status: input.status,
           group: isGroupAlert(input),
           subjectGroup: input.group ?? null,
+          monitorType: monitorTypeOf(input.facts),
           now: clock.now(),
         })
       }

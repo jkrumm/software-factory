@@ -335,6 +335,51 @@ test('a monitor filed after its grace, or on no known host, is as down as any', 
   expect((await faults()).map((f) => f.what)).toEqual(['Argo does not answer', 'Kit does not answer'])
 })
 
+/** One more down or up of an incident's first alert. */
+async function beat(id: string, status: 'down' | 'up', at: number) {
+  await db.sql`INSERT INTO factory.intake_signals
+    (id, source, kind, origin, trust, repo, fingerprint, title, text, alert, received_at, state, issue_id)
+    VALUES (${`sig_${id}_${status}_${at}`}, 'kuma', 'alert', 'infrastructure', 'machine', 'app', ${id}, 't', 't',
+      ${JSON.stringify({ subject: `${id}-0`, status })}::text::jsonb, ${ago(at)}, 'amended', ${id})`
+}
+
+async function headTitle(): Promise<string> {
+  const app = createApp({
+    health: { version: 'test', database: () => null, tickAt: () => null, queueMovedAt: () => null },
+    tokens: TOKENS,
+    readModels: { sql: db.sql, productsFile, now: () => NOW },
+  } as never)
+  const response = await app.handle(
+    new Request('http://localhost/v1/now', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+  )
+  return ((await response.json()) as { head: { title: string } }).head.title
+}
+
+test('a monitor down, up and down again under one Issue is dated from its last down', async () => {
+  const id = await incident({ repo: 'app', title: 'Argo does not answer', opened: 5 * HOUR })
+  await beat(id, 'up', 4 * HOUR)
+  await beat(id, 'down', HOUR)
+  // a repeat while down does not move the date
+  await beat(id, 'down', HOUR / 2)
+  const [fault] = await faults()
+  expect(fault).toMatchObject({ since: ago(HOUR).toISOString(), endedAt: null })
+})
+
+test('the heading counts an outage that came and went under an Issue still open', async () => {
+  await db.sql`INSERT INTO factory.console_visit (seen_at, since_at) VALUES (${ago(3 * HOUR)}, ${ago(3 * HOUR)})`
+  const id = await incident({ repo: 'app', title: 'Argo does not answer', opened: 10 * HOUR })
+  await beat(id, 'up', 9 * HOUR)
+  await beat(id, 'down', 2 * HOUR)
+  expect(await headTitle()).toEndWith('one is broken: Argo')
+  await beat(id, 'up', HOUR)
+  await db.sql`UPDATE factory.intake_subjects SET up_at = ${ago(HOUR)} WHERE issue_id = ${id}`
+  expect(await headTitle()).toEndWith('one broke and is repaired')
+  expect((await faults())[0]).toMatchObject({
+    since: ago(2 * HOUR).toISOString(),
+    endedAt: ago(HOUR).toISOString(),
+  })
+})
+
 test('a signed-out account carries the act of his that signs it in', async () => {
   await db.sql`INSERT INTO factory.errands (id, key, request_key, source, summary, raised_at, need)
     VALUES ('errand_9', 'derived', 'account-login:a', 'machine', 'Log in account a', ${ago(HOUR)}, 'hands')`
