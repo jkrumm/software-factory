@@ -115,7 +115,8 @@ export function Overview() {
   const broken = <FaultCards reading={faults.cards} />
   // a stretch takes the column of now: what is his, and what went wrong lately, are not of those hours
   const stretch = now.stretch && <StretchColumn stretch={now.stretch} />
-  const slots: SlotNodes = stretch
+  // they leave as the address changes, with the belt: one move of the page, which the clock answers
+  const slots: SlotNodes = hours
     ? {}
     : {
         look: <LookAtBlock reading={look} />,

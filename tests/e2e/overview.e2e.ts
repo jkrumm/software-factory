@@ -796,6 +796,8 @@ test.describe('on a phone by touch', () => {
     expect(Date.parse(searchParams.get('to') ?? '') - Date.parse(searchParams.get('from') ?? '')).toBe(3_600_000)
     // the column of the stretch stays inside the phone
     await expect(page.getByTestId('overview-stretch')).toContainText('Shipped here')
+    // the clock the finger was on is still on the screen
+    await expect(pane).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
 })
