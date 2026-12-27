@@ -396,3 +396,30 @@ describe('the lines of an ending', () => {
     ])
   })
 })
+
+describe('an answer to a follow-up message', () => {
+  const said = (n: number, over: Record<string, unknown> = {}) =>
+    ({
+      n,
+      id: `msg:${n}`,
+      kind: 'message',
+      to: null,
+      state: 'answered',
+      author: 'owner',
+      acts: [],
+      storedAt: `2026-12-27T10:0${n}:00.000Z`,
+      text: `text ${n}`,
+      ...over,
+    }) as unknown as ThreadView['messages'][number]
+
+  test('an answer to an edited comment is shown under the message the chain starts from', () => {
+    const first = said(1)
+    const edit = said(2, { id: 'annotation:1:1', to: 1, text: 'edited' })
+    const answerToFirst = said(3, { id: 'thread:reply:1', kind: 'answer', to: 1, state: null, text: 'First answer' })
+    const answerToEdit = said(4, { id: 'thread:reply:2', kind: 'answer', to: 2, state: null, text: 'Edit answer' })
+    const items = talkItems([first, edit, answerToFirst, answerToEdit], [], [])
+    expect(
+      items.map((item) => (item.kind === 'message' ? item.replies.map((reply) => reply.text) : item.kind)),
+    ).toEqual([['edited', 'First answer', 'Edit answer']])
+  })
+})

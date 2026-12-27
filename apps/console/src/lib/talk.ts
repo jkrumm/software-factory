@@ -561,9 +561,17 @@ export function talkItems(
   )
   const shown = new Set(kept.map((m) => m.n))
   const under = (m: Message): boolean => m.to !== null && shown.has(m.to)
+  const byN = new Map(kept.map((m) => [m.n, m]))
+  // a reply to a reply (an answer to an edited comment) stands under the message its chain of `to` starts from
+  const topOf = (m: Message, seen = new Set<number>()): number => {
+    const parent = m.to === null ? undefined : byN.get(m.to)
+    if (parent === undefined || seen.has(m.n)) return m.n
+    seen.add(m.n)
+    return topOf(parent, seen)
+  }
   const replies = Map.groupBy(
     kept.filter(under).toSorted((a, b) => Number(a.kind === 'answer') - Number(b.kind === 'answer') || a.n - b.n),
-    (m) => m.to,
+    (m) => topOf(m),
   )
   const orderOf = (m: Message): number => {
     if (!isLines(m)) return Date.parse(m.storedAt)
