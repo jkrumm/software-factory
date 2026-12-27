@@ -8,6 +8,7 @@ import {
   expectedMiniWaitMs,
   grantedCores,
   memoryCeilingMib,
+  heldMibOf,
   type RemoteReading,
   slowerThanMini,
   tooSmallWhy,
@@ -139,6 +140,67 @@ describe('the VPS has room for a step', () => {
   })
 })
 
+describe('what the running steps still take', () => {
+  // room for a step: 18 000 MiB available less a headroom of 2048 is 15 952
+  const room = (holders: { peakMib: number; cores: number; heldMib?: number }[], peakMib: number): boolean =>
+    decideRemote({
+      reading: reading(),
+      now: AT,
+      holders,
+      step: { peakMib, cores: 1 },
+      copyExists: true,
+      pressure: AT_REST,
+    }).grant
+
+  test('a holder at its peak takes nothing more, one just started or unread its whole peak', () => {
+    const peak = { peakMib: 8000, cores: 1 }
+    expect(room([{ ...peak, heldMib: 8000 }], 15_952)).toBe(true)
+    expect(room([{ ...peak, heldMib: 9000 }], 15_952)).toBe(true)
+    expect(room([{ ...peak, heldMib: 0 }], 7952)).toBe(true)
+    expect(room([{ ...peak, heldMib: 0 }], 7953)).toBe(false)
+    expect(room([peak], 7952)).toBe(true)
+    expect(room([peak], 7953)).toBe(false)
+  })
+
+  const holder = (id: string, cwd: string, grantedAt = new Date(AT.getTime() - 60_000)) => ({ id, cwd, grantedAt })
+
+  test("a holder holds what its own container does, else its worktree's box, each box once", () => {
+    const probed = {
+      reading: { at: AT },
+      steps: [{ id: 'own', heldMib: 700 }, { id: 'unread' }],
+      boxes: [
+        { worktree: '/w/a', heldMib: 100 },
+        { worktree: '/w/a', heldMib: 900 },
+        { worktree: '/w/ab', heldMib: 5 },
+      ],
+    }
+    const holders = [
+      holder('own', '/w/a'),
+      holder('unread', '/w/a'),
+      holder('boxed', '/w/a/apps/server'),
+      holder('second', '/w/a'),
+      holder('third', '/w/a'),
+    ]
+    expect([...heldMibOf(holders, probed)]).toEqual([
+      ['own', 700],
+      ['boxed', 900],
+      ['second', 100],
+    ])
+  })
+
+  test("the main checkout's box serves no worktree nested in it", () => {
+    const probed = { reading: { at: AT }, steps: [], boxes: [{ worktree: '/r', heldMib: 6000 }] }
+    expect(heldMibOf([holder('nested', '/r/.claude/worktrees/x')], probed).size).toBe(0)
+    expect(heldMibOf([holder('main', '/r/apps')], probed).get('main')).toBe(6000)
+  })
+
+  test("a reading older than the step's start, or none, counts the whole peak", () => {
+    const probed = { reading: { at: AT }, steps: [{ id: 'new', heldMib: 500 }], boxes: [] }
+    expect(heldMibOf([holder('new', '/w', new Date(AT.getTime() + 1000))], probed).size).toBe(0)
+    expect(heldMibOf([holder('new', '/w')], null).size).toBe(0)
+  })
+})
+
 describe('whether a step is worth the VPS', () => {
   test('a learned VPS run against the wait plus the mini run', () => {
     expect(worthTheVps({ miniRunMs: 412_000, vpsRunMs: 701_000, expectedWaitMs: 200_000, miniShort: false })).toBe(
@@ -187,9 +249,14 @@ describe('whether a step is worth the VPS', () => {
 })
 
 describe('what a step is granted', () => {
-  test('a memory ceiling of 1.5 times its peak, at least 1 GiB', () => {
+  test('a memory ceiling of 1.5 times its peak, at least 2 GiB', () => {
     expect(memoryCeilingMib(2048)).toBe(3072)
     expect(memoryCeilingMib(100)).toBe(2048)
+  })
+
+  test('the ceiling is never below the largest peak the step has shown', () => {
+    expect(memoryCeilingMib(3370, 4931)).toBe(5055)
+    expect(memoryCeilingMib(2000, 4931)).toBe(4931)
   })
 
   test('the idle cores, at least one', () => {
@@ -236,6 +303,25 @@ describe('the probe', () => {
     expect(parsed?.copies).toEqual(['factory-steps/basalt-ui/1', 'factory-steps/basalt-ui/1.run'])
     // an id that is not the CLI's own form never reaches a shell line
     expect(parsed?.steps).toEqual([{ id: '123-abc', startedMs: 1_763_380_000_000 }])
+  })
+
+  test('what each step container and box holds, its file cache aside; an unread one has none', () => {
+    const [step, box, unread] = ['a', 'b', 'c'].map((c) => c.repeat(64)) as [string, string, string]
+    const MIB = 1024 ** 2
+    const parsed = parseProbe(
+      [
+        out,
+        `cid ${step} 123-abc`,
+        `box ${box} /w/a`,
+        `box ${unread} /w/b`,
+        `mem docker-${step}.scope ${900 * MIB} inactive_file ${300 * MIB} active_file ${100 * MIB} `,
+        `mem ${box} ${200 * MIB} active_file 0 inactive_file 0 `,
+        `mem ${unread}  `,
+      ].join('\n'),
+      AT,
+    )
+    expect(parsed?.steps).toEqual([{ id: '123-abc', startedMs: 1_763_380_000_000, heldMib: 500 }])
+    expect(parsed?.boxes).toEqual([{ worktree: '/w/a', heldMib: 200 }])
   })
 
   test('a missing figure is no reading', () => {

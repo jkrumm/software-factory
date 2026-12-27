@@ -398,8 +398,10 @@ export interface RemoteProbeAnswer {
   reading: RemoteReading
   /** `factory-steps/<project>/<slot>` directories on the host */
   copies: readonly string[]
-  /** step containers: their slot id and start (epoch ms; 0 when unlabelled) */
-  steps: readonly { id: string; startedMs: number }[]
+  /** step containers: their slot id, start (epoch ms; 0 when unlabelled) and memory held (absent: not read) */
+  steps: readonly { id: string; startedMs: number; heldMib?: number }[]
+  /** warm boxes whose memory was read: the mini's worktree each was made for and what it holds; absent: none read */
+  boxes?: readonly { worktree: string; heldMib: number }[]
   /** a host that is not always there (the MacBook's runner mode) says whether it serves and how many steps it takes; absent: always there */
   offer?: RemoteOffer
   /** the docker endpoint the host named itself (the steps VM's socket); wins over the entry's `docker` */

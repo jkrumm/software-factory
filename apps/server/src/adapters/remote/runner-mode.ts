@@ -3,10 +3,26 @@
  * "Status contract") says whether it serves and how many steps it takes at once; the steps run in its colima `steps` VM. The
  * probe reads that word first, and the VM's own figures only while the host serves.
  */
+import { BOX_DIR_LABEL, BOX_LABEL } from '@software-factory/contract'
 import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 
 /** The two readings of the kernel's CPU counters a second apart that a probe's `cpuBusyPct` is made of. */
 export const CPU_COMMAND = 'head -1 /proc/stat; sleep 1; head -1 /proc/stat'
+
+/**
+ * The lines that say what each step container and warm box holds: `cid <container> <slot id>` and `box <container>
+ * <worktree>` from docker (run where the docker CLI and the home of the boxes are).
+ */
+export const holdsLines = (stepLabel: string): readonly string[] => [
+  `docker ps --no-trunc --filter label=${stepLabel} --format 'cid {{.ID}} {{.Label "${stepLabel}"}}'`,
+  `docker ps --no-trunc --filter label=${BOX_LABEL} --format '{{.ID}} {{.Label "${BOX_DIR_LABEL}"}}' | while read -r cid dir; do echo "box $cid $(cat "$HOME/$dir.run/worktree")"; done`,
+]
+
+/**
+ * The line that reads each step cgroup's memory and file cache, run where the cgroups are (the steps VM on a MacBook).
+ * No single quote: the MacBook's copy runs inside `sh -c '...'`.
+ */
+export const CGROUP_COMMAND = `for d in /sys/fs/cgroup/factory-steps.slice/* /sys/fs/cgroup/*/factory-steps.slice/*; do [ ! -f "$d/memory.current" ] || echo "mem \${d##*/} $(cat "$d/memory.current") $(grep -E "^(in)?active_file " "$d/memory.stat" | tr "\\n" " ")"; done`
 
 /** What the MacBook runs for the factory's probe: `--probe` records `factoryLastSeen`. */
 export const STATUS_COMMAND = '~/.local/bin/runner-mode status --json --probe'
@@ -88,13 +104,14 @@ export function runnerScript(input: { docker: string; root: string; stepLabel: s
   return [
     'cd "$HOME" || exit 1',
     `export DOCKER_HOST='${input.docker}'`,
-    `colima ssh -p steps -- sh -c 'nproc; cat /proc/loadavg; grep -E "^(MemTotal|MemAvailable|SwapTotal|SwapFree):" /proc/meminfo; ${CPU_COMMAND}' 2>/dev/null || exit 1`,
+    `colima ssh -p steps -- sh -c 'nproc; cat /proc/loadavg; grep -E "^(MemTotal|MemAvailable|SwapTotal|SwapFree):" /proc/meminfo; ${CPU_COMMAND}; ${CGROUP_COMMAND}' 2>/dev/null || exit 1`,
     // docker's own disk inside the VM: images, module volumes and build cache fill it, never the Mac's volume
     `colima ssh -p steps -- df -Pk /var/lib/docker 2>/dev/null | awk 'NR==2 { printf "%d %d\\n", $2 * 1024, ($2 - $4) * 1024 }'`,
     'if [ "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" = 4 ]; then p=100.00; else p=0.00; fi',
     'echo "psi-memory some avg10=$p"',
     'echo "psi-io some avg10=0.00"',
     `echo "copies $(ls -d ${input.root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
-    `docker ps --filter label=${input.stepLabel} --format 'step {{.Label "${input.stepLabel}"}} {{.Label "${input.startedLabel}"}}'`,
+    `docker ps --filter label=${input.stepLabel} --format 'step {{.Label "${input.stepLabel}"}} {{.Label "${input.startedLabel}"}}' || exit 1`,
+    ...holdsLines(input.stepLabel),
   ].join('\n')
 }

@@ -16,7 +16,15 @@ import {
   stepRootOf,
 } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
-import { CPU_COMMAND, offerOf, parseRunnerStatus, runnerScript, STATUS_COMMAND } from './runner-mode.ts'
+import {
+  CGROUP_COMMAND,
+  CPU_COMMAND,
+  holdsLines,
+  offerOf,
+  parseRunnerStatus,
+  runnerScript,
+  STATUS_COMMAND,
+} from './runner-mode.ts'
 import { parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
 
 /** How often a host is asked at most. */
@@ -41,6 +49,20 @@ const ORDINARY_LINE = /^(trim: (removed |a step is running)|exp-sweep: )/
 const STEP_LABEL = 'factory.step'
 const STARTED_LABEL = 'factory.started'
 
+/** What a container holds in MiB, the reclaimable file cache aside, by container id. */
+function heldByContainer(lines: readonly string[]): Map<string, number> {
+  return new Map(
+    lines.flatMap((line): [string, number][] => {
+      const match = /^mem (?:docker-)?([0-9a-f]{64})(?:\.scope)? (\d+) (.*)$/.exec(line)
+      if (match === null) return []
+      const [, id = '', current, stat = ''] = match
+      const cache = (key: string): number => Number(new RegExp(`(?:^| )${key} (\\d+)`).exec(stat)?.[1])
+      const bytes = Number(current) - cache('inactive_file') - cache('active_file')
+      return Number.isFinite(bytes) ? [[id, Math.max(0, Math.round(bytes / 1024 ** 2))]] : []
+    }),
+  )
+}
+
 const probeScript = (root: string): string =>
   [
     'nproc',
@@ -51,7 +73,9 @@ const probeScript = (root: string): string =>
     'echo "psi-memory $(head -1 /sys/fs/cgroup/system.slice/memory.pressure 2>/dev/null)"',
     'echo "psi-io $(head -1 /sys/fs/cgroup/system.slice/io.pressure 2>/dev/null)"',
     `echo "copies $(cd "$HOME" && ls -d ${root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
-    `docker ps --filter label=${STEP_LABEL} --format 'step {{.Label "${STEP_LABEL}"}} {{.Label "${STARTED_LABEL}"}}'`,
+    `docker ps --filter label=${STEP_LABEL} --format 'step {{.Label "${STEP_LABEL}"}} {{.Label "${STARTED_LABEL}"}}' || exit 1`,
+    ...holdsLines(STEP_LABEL),
+    CGROUP_COMMAND,
   ].join('; ')
 
 /** The busy share between the first and the last `cpu` line of /proc/stat; idle and iowait are the free columns. */
@@ -89,12 +113,27 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
   )
     .split(/\s+/)
     .filter((dir) => dir !== '')
+  const holds = heldByContainer(lines)
+  const heldBySlot = new Map(
+    lines.flatMap((l): [string, number][] => {
+      const [word, cid = '', id = ''] = l.split(/\s+/)
+      const mib = holds.get(cid)
+      return word === 'cid' && mib !== undefined ? [[id, mib]] : []
+    }),
+  )
+  const boxes = lines.flatMap((l) => {
+    const match = /^box ([0-9a-f]{64}) (\/.+)$/.exec(l)
+    const heldMib = holds.get(match?.[1] ?? '')
+    return match?.[2] !== undefined && heldMib !== undefined ? [{ worktree: match[2], heldMib }] : []
+  })
   const steps = lines
     .filter((l) => l.startsWith('step '))
     .flatMap((l) => {
       const [, id, started] = l.split(/\s+/)
       // the id becomes a container name in a shell line: only the CLI's own form (pid, dash, uuid) is taken
-      return id && /^[A-Za-z0-9-]{1,100}$/.test(id) ? [{ id, startedMs: Number(started) * 1000 || 0 }] : []
+      if (!id || !/^[A-Za-z0-9-]{1,100}$/.test(id)) return []
+      const heldMib = heldBySlot.get(id)
+      return [{ id, startedMs: Number(started) * 1000 || 0, ...(heldMib === undefined ? {} : { heldMib }) }]
     })
   const busy = cpuBusyPct(lines)
   const swapUsedMib = Math.round((kib('SwapTotal') - kib('SwapFree')) / 1024)
@@ -120,6 +159,7 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
     },
     copies,
     steps,
+    ...(boxes.length === 0 ? {} : { boxes }),
   }
 }
 
