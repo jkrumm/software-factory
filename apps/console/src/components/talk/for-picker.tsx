@@ -54,7 +54,7 @@ function Row({
       aria-selected={selected}
       tabIndex={-1}
       className={cn(
-        'flex w-full cursor-default items-center gap-3 rounded-chip px-3 text-sm select-none',
+        'scroll-mb-8 flex w-full cursor-default items-center gap-3 rounded-chip px-3 text-sm select-none',
         sheet ? 'min-h-12 text-base' : 'min-h-ctl pointer-coarse:min-h-12',
         active && 'bg-accent',
       )}
@@ -199,8 +199,14 @@ function ForList({
   )
 
   const listbox = (
-    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a grouped list with icons under a search field: a select holds neither
-    <div id={list} role="listbox" aria-label="Products" aria-multiselectable={several}>
+    <div
+      id={list}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a list with icons under a search field: no select
+      role="listbox"
+      aria-label="Products"
+      aria-multiselectable={several}
+      className={sheet ? undefined : 'pb-6'}
+    >
       {groupsList}
     </div>
   )
@@ -232,10 +238,18 @@ function ForList({
       {sheet ? (
         listbox
       ) : (
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- the list takes what the window leaves under the button, above the row that stays; no step fits both 800 and 1200, upstream:12070
-        <ScrollArea fit="wrap" className="max-h-[calc(100dvh-20rem)]">
-          {listbox}
-        </ScrollArea>
+        <div className="relative">
+          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- what the window leaves under the button, upstream:12070 */}
+          <ScrollArea fit="wrap" className="max-h-[calc(100dvh-20rem)]">
+            {listbox}
+          </ScrollArea>
+          {/* the cut may fall under a group's name, which then reads as an empty group */}
+          <div
+            aria-hidden="true"
+            // oxlint-disable-next-line basalt/tw-off-law -- a fade into the popover's surface, upstream:12070
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-popover to-transparent"
+          />
+        </div>
       )}
     </div>,
     severalRow,
