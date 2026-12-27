@@ -410,6 +410,16 @@ describe('a start', () => {
     await allAnswered(thread, [n])
   })
 
+  test('a start whose agent came up and was not read types the line no second time', async () => {
+    const { thread } = await begun()
+    core.startError = portError('gone', 'state is unreadable')
+    await beat()
+    core.startError = null
+    await beat()
+    expect(core.typed).toHaveLength(1)
+    await answers(thread)
+  })
+
   test('a start that fails is said, and is not tried again on the next pass', async () => {
     const { thread } = await begun()
     core.startError = portError('gone', 'ended before the agent reported')

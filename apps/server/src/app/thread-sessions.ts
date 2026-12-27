@@ -257,6 +257,15 @@ export function threadSessions(deps: ThreadSessionDeps) {
     if (!stopped.ok) return stopped
     const [oldest] = stopped.value.length === 0 ? (first?.ns ?? []) : []
     const sent = oldest === undefined ? [] : (first?.ns ?? [])
+    // written before the start: whoever finds the live agent after a restart or a start that could not be read does not
+    // type the line again. A start that never ran leaves a later `started_at`, so its messages are fresh once more
+    const { id, startedAt } = session.value
+    const marked = await deps.uow.run(async ({ threads }) => {
+      await threads.typed(sent, startedAt)
+      if (sent.length > 0) await threads.pointed(id, false)
+      return ok(null)
+    })
+    if (!marked.ok) return marked
     const started = await deps.terminals.start({
       ...seat,
       prompt: oldest === undefined ? '' : pointerLine(oldest),
@@ -495,18 +504,8 @@ export function threadSessions(deps: ThreadSessionDeps) {
     return deps.uow.run(async ({ threads }) => ok(await threads.ended(session.id, { why, at })))
   }
 
-  /** Writes the line a session was started with as typed; a stop that came while it started ends the turn it began. */
-  async function sentAtStart(
-    thread: number,
-    session: ThreadSession['id'],
-    ns: readonly number[],
-  ): Promise<Result<Step>> {
-    const noted = await deps.uow.run(async ({ threads }) => {
-      await threads.typed(ns, deps.clock.now())
-      await threads.pointed(session, false)
-      return ok(null)
-    })
-    if (!noted.ok) return noted
+  /** A session started with its line: a stop that came while it started ends the turn the line began. */
+  async function sentAtStart(thread: number, ns: readonly number[]): Promise<Result<Step>> {
     const stopped = await stoppedSince(thread, ns)
     if (!stopped.ok) return stopped
     const pressed = stopped.value.length > 0 ? await press(thread, { typed: true }) : ok(null)
@@ -522,8 +521,8 @@ export function threadSessions(deps: ThreadSessionDeps) {
       return said.ok ? started : said
     }
     if (typeof started.value === 'string') return ok({ did: 'held', why: started.value })
-    const { sent, session } = started.value
-    if (sent.length > 0) return sentAtStart(chat.thread, session.id, sent)
+    const { sent } = started.value
+    if (sent.length > 0) return sentAtStart(chat.thread, sent)
     const pointed = await point(chat, started.value, true)
     if (!pointed.ok) return pointed
     // a session just started has no typed line to give up on

@@ -42,7 +42,7 @@ A take hands out his comments; document and passage are page words.
 - The take has it? Answer now.
 - Say how it stands only from what you read in this turn (done, in work, not started, waiting, waiting for
   him): ordered is not done. If the record is silent, say so.
-- Over two minutes: say at once what you do.
+- Over two minutes of work: say at once what you do.
 - `factory thread say --kind news` (rare): what he did not ask for and must know.
 
 ## Waking
