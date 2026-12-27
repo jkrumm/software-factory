@@ -235,6 +235,11 @@ describe('look at', () => {
     const entries = (await look()).entries
     expect(entries.map((entry) => entry.id)).toEqual([fix, code])
     expect(entries[0]?.title).toBe('The list scrolls on a phone')
+    for (const page of ['https://github.com/someone/app/pull/328', 'https://github.com/someone/app/commit/bbfe87b']) {
+      await db.sql`UPDATE factory.issue_events SET payload = jsonb_set(payload, '{look}', to_jsonb(${page}::text))
+        WHERE issue_id = ${code} AND kind = 'shipped'`
+      expect(ids(await look())).toEqual([fix, code])
+    }
   })
 
   test('a marked ship with nothing to try says what became of the marks', async () => {
