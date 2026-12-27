@@ -5,7 +5,7 @@ import { impactFilters } from '@/lib/filters'
 import { type Head, type SeenPart, shareWords } from '@/lib/impact'
 
 /** Who sees it: what a person can see in color, the rest quiet, what was not said outlined. */
-const LOOKS: Readonly<Record<SeenPart, Pick<MeterPart, 'tone' | 'quiet' | 'outline'>>> = {
+const LOOKS: Readonly<Record<SeenPart, Pick<Extract<MeterPart, { series?: never }>, 'tone' | 'quiet' | 'outline'>>> = {
   others: { tone: 'good' },
   him: { tone: 'accent' },
   library: { tone: 'warn' },

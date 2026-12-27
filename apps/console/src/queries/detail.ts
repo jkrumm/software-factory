@@ -72,8 +72,8 @@ const issueQuery = (id: string) =>
     streamFedUnlessMissing,
   )
 
-export function useIssue(id: string) {
-  return useQuery(issueQuery(id))
+export function useIssue(id: string, enabled = true) {
+  return useQuery({ ...issueQuery(id), enabled })
 }
 
 /** Warms what opening a Decision, an artifact or an Issue reads, on a hover or a focus: the page then opens on data. */

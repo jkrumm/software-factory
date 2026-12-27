@@ -56,7 +56,7 @@ test('after a night at 08:30: what came out, the clock that needs him and what t
   await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing is broken$/)
   await expect(sentence(page)).toContainText('since 23:10')
   await expect(sentence(page)).toContainText('Your free reset ends in 29 minutes.')
-  await expect(sentence(page).getByRole('button', { name: 'Open claude.ai' })).toHaveAttribute(
+  await expect(sentence(page).getByRole('link', { name: 'Open claude.ai' })).toHaveAttribute(
     'href',
     'https://claude.ai/settings/usage',
   )

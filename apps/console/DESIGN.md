@@ -98,7 +98,9 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   click). On an empty query it lists the documents he had open (Open again, so Enter brings the last one back), then what
   was visited last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows
   it, open it in Work, answer it when it waits on the owner, pin a collection), then the recently active Issues and
-  the commands. It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
+  the commands. Every row marks the typed words and
+  starts its line shortly before them. From 1200 px wide a preview stands beside the list: the highlighted row's title,
+  product, plan, age and the lines around the word (a document's own, else what was filed for an Issue). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
   command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
   (`o y l t c p f`); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
