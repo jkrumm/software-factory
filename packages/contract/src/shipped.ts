@@ -81,6 +81,8 @@ export const ShippedModel = z
     products: z.array(z.string()),
     /** in the order of `SHIPPED_ORDER`, in each the newest first */
     lines: z.array(ShippedLine).max(SHIPPED_PAGE),
+    /** when the newest change of the window and product shipped, listed or not; null: none; absent from an older server */
+    newestAt: at.nullable().optional(),
     /** pass it as `cursor` for the lines after these; null: none */
     next: z.string().nullable(),
   })

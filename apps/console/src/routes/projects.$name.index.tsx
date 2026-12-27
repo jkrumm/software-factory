@@ -1,14 +1,36 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { Overview } from '@/components/project/overview'
-import { prefetchProjectOverview } from '@/queries/projects'
+import { createFileRoute, Navigate } from '@tanstack/react-router'
+import { EmptyState } from '@/components/page'
+import { ProjectTabSkeleton } from '@/components/skeletons'
+import { failureNote } from '@/lib/api'
+import { productOfRepo } from '@/lib/product'
+import { warm } from '@/queries/client'
+import { productsLiveQuery, useProductsLive } from '@/queries/products'
+import { useProjectPage } from '@/queries/projects'
 
-/** The first screen of a project: health, what moves now, what is next, what shipped. */
+/** A repo's own address leads to its product's page; a repo with none (a work repo) shows its Checks. */
 export const Route = createFileRoute('/projects/$name/')({
-  loader: ({ params }) => prefetchProjectOverview(params.name),
-  component: ProjectOverview,
+  loader: () => warm(productsLiveQuery),
+  component: ToProduct,
 })
 
-function ProjectOverview() {
+function ToProduct() {
   const { name } = Route.useParams()
-  return <Overview name={name} />
+  const page = useProjectPage(name)
+  const live = useProductsLive()
+  if (live.data && page.data) {
+    const product = productOfRepo(live.data, page.data.name)
+    return product === null ? (
+      <Navigate to="/projects/$name/health" params={{ name: page.data.name }} replace />
+    ) : (
+      <Navigate to="/products/$name" params={{ name: product }} replace />
+    )
+  }
+  if (!live.isError) return <ProjectTabSkeleton />
+  return (
+    <EmptyState
+      title="The products did not load"
+      cause={failureNote(live.error)}
+      action={{ label: 'Try again', onClick: () => void live.refetch() }}
+    />
+  )
 }

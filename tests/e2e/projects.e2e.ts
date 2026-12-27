@@ -7,9 +7,8 @@ import { PROJECT, RED_PROJECT } from './seed-projects.ts'
 import { CHAIN_REPOS } from './seed-chain.ts'
 
 /**
- * The project screens against the seeded server: the list, and `argo`'s page: the first screen of lamps and lists,
- * and one tab each for the plan, the health and the setup, each figure read back from the API the
- * page itself reads.
+ * The project screens against the seeded server: the list, and `argo`'s tabs (plan, checks, marks, setup), each figure read
+ * back from the API the page itself reads. A product's page is `products.e2e.ts`.
  */
 interface Index {
   at: string
@@ -58,15 +57,14 @@ interface Page_ {
 /** The seeded project that has a plan; `argo` has none. */
 const PLANNED = CHAIN_REPOS[0] ?? 'quartz'
 const OPEN = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
-const TABS = ['Plan', 'Health', 'Marks', 'Setup'] as const
+const TABS = ['Plan', 'Checks', 'Marks', 'Setup'] as const
+/** The address of each tab; Checks keeps the one it had. */
+const TAB_PATH = { Plan: 'plan', Checks: 'health', Marks: 'marks', Setup: 'setup' } as const
 
 const settle = async (page: Page) => {
   await shellReady(page)
   await networkQuiet(page)
 }
-
-/** How far the page's own scroll area runs past the viewport. */
-const scrollOver = (page: Page) => page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)
 
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Project sections' })
 
@@ -103,7 +101,7 @@ test('the Figures page lists the projects that need a look, the worst first, and
   await expect(page.getByRole('region', { name: 'Projects' }).getByRole('link')).toHaveCount(index.projects.length)
 })
 
-test("a line shows the API's Issues left and opens its project's Health tab", async ({ page, apiUrl }) => {
+test("a line shows the API's Issues left and opens its project's Checks", async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')
@@ -160,7 +158,7 @@ test.describe('on a phone', () => {
     const box = await table.boundingBox()
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390)
   })
-  test('a line stacks and opens its Health tab', async ({ page }) => {
+  test('a line stacks and opens its Checks', async ({ page }) => {
     await page.goto('/factory')
     await expect(lines(page).first()).toBeVisible()
     await lines(page)
@@ -171,65 +169,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test('the first screen is three lamps, what moves, what is next and what shipped, inside 1800 by 1200', async ({
-  page,
-  apiUrl,
-}) => {
-  const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
-  const flow = await api<Flow>(apiUrl, '/v1/flow')
-  const count = (states: readonly string[]) =>
-    states.flatMap((state) => flow.states[state]?.issues ?? []).filter((issue) => issue.repo === PROJECT).length
-  await page.setViewportSize({ width: 1800, height: 1200 })
-  await page.goto(`/projects/${PROJECT}`)
-  await expect(page.getByRole('heading', { level: 1, name: PROJECT })).toBeVisible()
-  await settle(page)
-  // three lamps, each a link to the tab with the detail
-  const lamps = page.getByRole('list', { name: 'Health' })
-  await expect(lamps.getByRole('listitem')).toHaveCount(3)
-  const lamp = (name: RegExp) => lamps.getByRole('link', { name })
-  await expect(lamp(/Production/)).toHaveAttribute('href', `/projects/${PROJECT}/health`)
-  await expect(lamp(/findings? needs? a look/)).toHaveAttribute('href', `/projects/${PROJECT}/health`)
-  await expect(lamp(/No plan/)).toHaveAttribute('href', `/projects/${PROJECT}/plan`)
-  // what moves now, what is next and what shipped, with the seeded Issues
-  for (const name of ['Moving now', 'Next', 'Shipped']) {
-    await expect(page.getByRole('heading', { level: 2, name, exact: true })).toHaveCount(1)
-  }
-  const rows = (name: string) => page.getByRole('list', { name }).getByRole('listitem')
-  await expect(page.getByRole('region', { name: 'Moving now' })).toContainText(
-    `${count(['working', 'waiting'])} in work`,
-  )
-  await expect(rows('In work')).toHaveCount(Math.min(5, count(['working', 'waiting'])))
-  await expect(rows('Not started')).toHaveCount(Math.min(5, count(['settling', 'queued'])))
-  await expect(rows('Newest shipped')).toHaveCount(Math.min(3, model.shipped.items.length))
-  await expect(rows('Newest shipped').first()).toContainText(model.shipped.items[0]?.title ?? '')
-  const shipped = page.getByRole('region', { name: 'Shipped' })
-  await expect(shipped).toContainText(`${model.counts.done7d} in 7 days`)
-  await expect(shipped).toContainText('the week before')
-  // what the tabs hold is not told again
-  await expect(page.getByRole('list', { name: 'Next plan rows' })).toHaveCount(0)
-  await expect(page.getByText('project.yaml')).toHaveCount(0)
-  await expect(page.getByText(/^Merges/)).toHaveCount(0)
-  expect(await scrollOver(page)).toBeLessThanOrEqual(0)
-})
-
-for (const viewport of [
-  { width: 1180, height: 820 },
-  { width: 390, height: 844 },
-]) {
-  test(`the first screen holds at ${viewport.width} wide`, async ({ page }) => {
-    await page.setViewportSize(viewport)
-    await page.goto(`/projects/${PROJECT}`)
-    await settle(page)
-    const main = await page.locator('main').boundingBox()
-    // every lamp and card stands inside the width
-    for (const part of await page.locator('main section, main ul[aria-label="Health"] > li').all()) {
-      const box = await part.boundingBox()
-      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual((main?.x ?? 0) + (main?.width ?? 0))
-    }
-  })
-}
-
-test('five tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
+test('four tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')
@@ -237,17 +177,16 @@ test('five tabs, each an address, with the plan and the findings counted', async
   if (!planned) throw new Error('the planned project is missing')
   expect(planned.plan.total).toBeGreaterThan(0)
   expect(argo.hygiene.findings).toBeGreaterThan(0)
-  await page.goto(`/projects/${PROJECT}`)
+  await page.goto(`/projects/${PROJECT}/plan`)
   await settle(page)
   const nav = sections(page)
-  await expect(nav.getByRole('link')).toHaveCount(TABS.length + 1)
-  await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+  await expect(nav.getByRole('link')).toHaveCount(TABS.length)
   // no plan, so no figure beside the tab
   await expect(nav.getByRole('link', { name: 'Plan', exact: true })).toBeVisible()
-  await expect(nav.getByRole('link', { name: /^Health/ })).toContainText(String(argo.hygiene.findings))
+  await expect(nav.getByRole('link', { name: /^Checks/ })).toContainText(String(argo.hygiene.findings))
   for (const tab of TABS) {
     await nav.getByRole('link', { name: new RegExp(`^${tab}`) }).click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/${tab.toLowerCase()}$`))
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/${TAB_PATH[tab]}$`))
     await expect(nav.getByRole('link', { name: new RegExp(`^${tab}`) })).toHaveAttribute('aria-current', 'page')
   }
   // the other screens, filtered to the project
@@ -255,7 +194,7 @@ test('five tabs, each an address, with the plan and the findings counted', async
   await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/pulse')
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
   await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute('href', `/reading?project=${PROJECT}`)
-  await page.goto(`/projects/${PLANNED}`)
+  await page.goto(`/projects/${PLANNED}/setup`)
   await expect(nav.getByRole('link', { name: /^Plan/ })).toContainText(`${planned.plan.done} of ${planned.plan.total}`)
 })
 
@@ -284,7 +223,7 @@ test('each tab reads only its own data, loaded when the tab opens', async ({ pag
   expect(reads).not.toContain('plan')
   expect(reads).not.toContain('hygiene')
   reads.length = 0
-  await sections(page).getByRole('link', { name: 'Health' }).click()
+  await sections(page).getByRole('link', { name: 'Checks' }).click()
   await expect(page.getByRole('region', { name: 'Checks' })).toBeVisible()
   expect(reads).toContain('hygiene')
   expect(reads).not.toContain('setup')
@@ -426,5 +365,5 @@ test('the palette opens the project page too', async ({ page }) => {
   await expect(dialog).toBeVisible()
   await dialog.getByRole('combobox').fill(PROJECT)
   await dialog.getByRole('option').filter({ hasText: 'Project' }).filter({ hasText: PROJECT }).first().click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}$`))
+  await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}$`))
 })

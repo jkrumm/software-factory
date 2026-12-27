@@ -186,7 +186,7 @@ async function readRepairs(tx: SQL): Promise<Map<string, NonNullable<WayLost['re
 function lostOfShips(
   ships: readonly { ship: Ship; product: string | null }[],
   repairs: Map<string, NonNullable<WayLost['repair']>>,
-): WayModel['lost'] {
+): { lost: WayModel['lost']; topOf: (product: string | null) => WayLost | null } {
   const found = new Map<string, { cause: LostCause; product: string | null; ships: number; seconds: number }>()
   for (const { ship, product } of ships)
     for (const cause of LOST_CAUSES) {
@@ -211,7 +211,10 @@ function lostOfShips(
   const lines = all.slice(0, WAY_LOST_LINES)
   const rest = all.slice(WAY_LOST_LINES)
   const total = (list: readonly WayLost[]) => round(list.reduce((sum, line) => sum + line.minutes, 0))
-  return { lines, rest: { lines: rest.length, minutes: total(rest) }, minutes: total(all) }
+  return {
+    lost: { lines, rest: { lines: rest.length, minutes: total(rest) }, minutes: total(all) },
+    topOf: (product) => all.find((line) => line.product === product) ?? null,
+  }
 }
 
 export interface WayOptions {
@@ -248,8 +251,10 @@ export async function readWay(sql: SQL, { now, window, productsFile }: WayOption
     const ships = entries.map((entry) => entry.ship)
     return rowOf(product, ships, product === null ? null : gateOf(ships))
   })
+  const { lost, topOf } = lostOfShips(mine, found.repairs)
   const products = grouped
     .filter((row) => row.product !== null)
+    .map((row) => ({ ...row, topLost: topOf(row.product) }))
     .toSorted(
       (a, b) => (b.sum ?? -1) - (a.sum ?? -1) || b.ships - a.ships || (a.product ?? '').localeCompare(b.product ?? ''),
     )
@@ -260,6 +265,6 @@ export async function readWay(sql: SQL, { now, window, productsFile }: WayOption
     before: headOf(known(found.before).map((entry) => entry.ship)),
     products,
     other: grouped.find((row) => row.product === null) ?? null,
-    lost: lostOfShips(mine, found.repairs),
+    lost,
   }
 }

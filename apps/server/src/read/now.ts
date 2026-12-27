@@ -176,7 +176,20 @@ async function readClock(sql: SQL, rows: Rows, { now, window }: { now: Date; win
     buckets,
     intervals.filter((interval) => UNSTARTED.has(interval.state)),
   )
+  const byRow = Map.groupBy(intervals, (interval) => rows.rowOf(interval.repo) ?? OTHER)
+  const perRow = (held: (state: string) => boolean) =>
+    new Map(
+      [...byRow].map(([row, mine]) => [
+        row,
+        meansOf(
+          buckets,
+          mine.filter((interval) => held(interval.state)),
+        ),
+      ]),
+    )
   return {
+    atWorkPerRow: perRow((state) => state === 'working'),
+    queuedPerRow: perRow((state) => UNSTARTED.has(state)),
     shipped,
     shipped24h: tally(lastDay),
     buckets: buckets.map((bucket, i) => ({
@@ -376,6 +389,8 @@ export function nowReader(
     const rowFigures = (name: string) => ({
       ...figures((rows) => rows.get(name) ?? 0),
       shippedPerBucket: clock.value?.shipped.get(name) ?? (clock.value?.buckets ?? []).map(() => 0),
+      atWorkPerBucket: clock.value?.atWorkPerRow.get(name) ?? (clock.value?.buckets ?? []).map(() => 0),
+      queuedPerBucket: clock.value?.queuedPerRow.get(name) ?? (clock.value?.buckets ?? []).map(() => 0),
     })
     // an old part may still hold a product that has left: it keeps its row, so the rows add up
     const seen = new Set(Object.values(perRow).flatMap((rows) => (rows ? [...rows.keys()] : [])))

@@ -23,7 +23,6 @@ seam frame-region apps/console/src/components/kit/stat-card.tsx
 seam hand-frame apps/console/src/components/library/left-card.tsx
 seam hand-frame apps/console/src/components/needs/desk.tsx
 seam hand-frame apps/console/src/components/project/health.tsx
-seam hand-frame apps/console/src/components/project/overview.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
@@ -47,6 +46,7 @@ waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- 
 waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- the chat route's own fields, written from another page; no basalt-ui gap
+waiver basalt/router-search apps/console/src/components/product/sections.tsx -- `for` and `new` are that route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/shell.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/talk/chat-rail.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap

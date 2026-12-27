@@ -116,6 +116,16 @@ test('what a person can see comes first, nobody folds to a count and a work repo
   expect(model.products).toEqual(['full', 'Suite'])
 })
 
+test('the newest ship counts every group, the ones nobody sees too, whatever the lines are filtered to', async () => {
+  const all = await shipped()
+  const him = await shipped({ seenBy: 'him' })
+  expect(him.newestAt).toBe(all.newestAt)
+  expect(Date.parse(all.newestAt ?? '')).toBeGreaterThanOrEqual(
+    Math.max(...all.lines.map((line) => Date.parse(line.at))),
+  )
+  expect((await shipped({ from: since(12 * HOUR), to: since(11 * HOUR) })).newestAt).toBeNull()
+})
+
 test('a line carries its product, plan, address and whether the picture is still kept', async () => {
   const { lines } = await shipped()
   expect(lines.find((line) => line.issue === ids.him)).toMatchObject({

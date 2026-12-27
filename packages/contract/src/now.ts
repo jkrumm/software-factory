@@ -233,6 +233,9 @@ const row = {
   ...figures,
   /** shipped per bucket, in the order of `buckets` */
   shippedPerBucket: z.array(count),
+  /** the means over each bucket, as the headline's `atWork` and `queued` are; absent from an older server */
+  atWorkPerBucket: z.array(z.number().min(0)).optional(),
+  queuedPerBucket: z.array(z.number().min(0)).optional(),
 }
 
 export const NowModel = z

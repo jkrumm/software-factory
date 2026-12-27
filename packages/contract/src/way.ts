@@ -61,6 +61,19 @@ export const WayShip = z.strictObject({
 })
 export type WayShip = z.infer<typeof WayShip>
 
+export const WayLost = z.strictObject({
+  cause: z.enum(LOST_CAUSES),
+  words: z.string(),
+  product: z.string().nullable(),
+  ships: count,
+  minutes,
+  /** the newest repair filed against the cause, open or live; null: none */
+  repair: z
+    .strictObject({ issue: IssueRef, state: z.enum(['filed', 'building', 'live']), since: at.nullable() })
+    .nullable(),
+})
+export type WayLost = z.infer<typeof WayLost>
+
 export const WayRow = z
   .strictObject({
     /** the product; null: work repos and nothing named */
@@ -77,22 +90,11 @@ export const WayRow = z
     gate: z.enum(['before', 'after']).nullable(),
     /** the slowest ships, at most 20 */
     list: z.array(WayShip).max(WAY_LIST_MAX),
+    /** this product's largest lost line, whether or not `lost.lines` still holds it; absent from an older server */
+    topLost: WayLost.nullable().optional(),
   })
   .meta({ id: 'WayRow' })
 export type WayRow = z.infer<typeof WayRow>
-
-export const WayLost = z.strictObject({
-  cause: z.enum(LOST_CAUSES),
-  words: z.string(),
-  product: z.string().nullable(),
-  ships: count,
-  minutes,
-  /** the newest repair filed against the cause, open or live; null: none */
-  repair: z
-    .strictObject({ issue: IssueRef, state: z.enum(['filed', 'building', 'live']), since: at.nullable() })
-    .nullable(),
-})
-export type WayLost = z.infer<typeof WayLost>
 
 export const WayModel = z
   .strictObject({

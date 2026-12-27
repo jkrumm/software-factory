@@ -107,7 +107,7 @@ function Line({ line }: { line: ProjectLine }) {
 /**
  * The projects that need a look and why: one line each with the Issues left, the hygiene findings and the production
  * sentence, the worst first; a project with none of the three is folded into one line below. A line opens the project's
- * Health tab. The read is `GET /v1/projects` (`docs/design/projects.md`).
+ * Checks tab. The read is `GET /v1/projects` (`docs/design/projects.md`).
  */
 export function ProjectsSection({ now }: { now: number }) {
   const index = shotState(useProjectIndex())

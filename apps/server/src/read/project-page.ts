@@ -279,7 +279,7 @@ const findingCount = (pass: Pass): number => findingKeys(pass).size
 const stands = (pass: Pass): boolean => pass.report.scope === 'full' && pass.ref !== NO_REF
 
 /**
- * A project's checks, the one definition the Projects table, the Overview and the Health tab read: what the newest full
+ * A project's checks, the one definition the Projects table, the product page and the Checks tab read: what the newest full
  * pass found. A probe that could not run, whole (`failed`) or in part (`partlyRun`), is counted apart, never as a finding.
  */
 export function checksOf(pass: Pass | undefined): ProjectChecks {

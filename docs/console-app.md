@@ -7,7 +7,8 @@ Router, Query and Table, a PWA. The server's second loopback listener serves the
 the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the twenty-eight
 verbs and the toolbar's `/marks` (Perimeter) and can never spawn a session. The screens are those of `apps/console/src/lib/screens.ts` plus the
 pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
-lands on its item. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
+lands on its item. A product's page is `/products/<name>`, with the Checks and Setup of each of its repos linked at
+its foot; `/projects/<repo>` leads there, and a work repo has no product page, only its Checks and Setup. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 
 The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, not started, in work (running and the waits),
 waiting (the waits alone), with a lead (running and checking: the Pulse's Running) and checking per bucket, with the peak and the time-weighted average, from the applied events' `to_state` intervals, never

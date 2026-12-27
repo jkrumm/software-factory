@@ -97,7 +97,7 @@ test('the header shows title, kind, state, project, regressions and the facts', 
   const project = page.getByRole('link', { name: issue.repoName, exact: true }).first()
   await expect(project).toHaveAttribute('href', `/projects/${issue.repoName}`)
   await project.click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${issue.repoName}$`))
+  await expect(page).toHaveURL(new RegExp(`/products/${issue.repoName}$`))
   await page.goBack()
 
   const regressions = Math.max(

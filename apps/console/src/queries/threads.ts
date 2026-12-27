@@ -152,14 +152,22 @@ export function useNotesRead(thread: number) {
   }, [client, thread])
 }
 
-export function useThreads() {
-  return useQuery(
-    liveQuery(queryOptions({ queryKey: ['threads'], queryFn: ({ signal }) => fetchThreads(signal) }), {
-      class: 'pushed',
-      fallback: THREAD_POLL_MS,
-      safety: THREAD_POLL_MS,
+const threadsQuery = (ended?: number) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['threads', ...(ended === undefined ? [] : [ended])],
+      queryFn: ({ signal }) => fetchThreads(signal, ended),
     }),
+    { class: 'pushed', fallback: THREAD_POLL_MS, safety: THREAD_POLL_MS },
   )
+
+export function useThreads() {
+  return useQuery(threadsQuery())
+}
+
+/** The chats with those that ended in the last year: a product's page counts them. */
+export function useAllThreads() {
+  return useQuery(threadsQuery(365))
 }
 
 /** A ship reaches no chat stream of its own. */

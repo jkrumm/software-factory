@@ -225,6 +225,7 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     from: from.toISOString(),
     to: (to ?? now).toISOString(),
     total: changes.length + otherWork,
+    newestAt: changes.length === 0 ? null : new Date(Math.max(...changes.map((change) => change.at))).toISOString(),
     counts,
     otherWork,
     dropped: droppedRows.length,

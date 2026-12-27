@@ -4,6 +4,7 @@ import { ArrowClockwiseIcon, ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useNow } from 'basalt-ui'
 import { DividedItem } from 'basalt-ui/page'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
+import { cn } from 'basalt-ui/core/cn'
 import { Status } from 'basalt-ui/ui/status'
 import { useState } from 'react'
 import { Ago } from '@/components/issue/ago'
@@ -43,7 +44,8 @@ function Picture({ number, title }: { number: string; title: string }) {
 }
 
 /** One change: its picture, its title, which opens it in the panel, and the address to look at as a link of its own. */
-export function Line({ line }: { line: ShippedLine }) {
+/** `whole`: the title is never cut, for a list that is read rather than scanned. */
+export function Line({ line, whole = false }: { line: ShippedLine; whole?: boolean }) {
   const now = useNow(60_000)
   const number = line.issue.replace('issue_', '')
   const address = webAddress(line.look)
@@ -57,7 +59,10 @@ export function Line({ line }: { line: ShippedLine }) {
             to="/issues/$id"
             params={{ id: number }}
             data-keynav
-            className="min-h-6 pointer-coarse:min-h-11 truncate rounded-sm font-medium focus-ring hover:underline @regular:whitespace-normal"
+            className={cn(
+              'min-h-6 pointer-coarse:min-h-11 rounded-sm font-medium wrap-anywhere focus-ring hover:underline',
+              !whole && 'truncate @regular:whitespace-normal',
+            )}
           >
             {line.title}
           </Link>

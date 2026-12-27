@@ -126,7 +126,7 @@ test('an Issue node opens its Issue in the peek, and its page from there', async
 test('a plan row has no Issue: its node opens its project', async ({ page }) => {
   await page.goto('/work?as=chain')
   await node(page, 'Draft the export schema').getByRole('button').click()
-  await expect(page).toHaveURL(/\/projects\/quartz$/)
+  await expect(page).toHaveURL(/\/products\/quartz$/)
 })
 
 test('no internal id is on the page (a card shows its number)', async ({ page }) => {
