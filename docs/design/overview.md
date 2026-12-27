@@ -107,7 +107,7 @@ the last refresh of one of the card's reads failed, or a reading is old, and not
 phone a labelled dot: what was not read is never shown as calm. It speaks of the subscriptions only while
 `pool.speaks`, and of a lost login also where no forecast was read. An old reading turns grey with "read 14:10". The collapsed rail keeps an icon with its dot that opens the card, its shape naming the state (a pulse, a hand, a warning, a
 question mark);
-under 840 px the card is behind More and the first place carries a dot with a label while amber, red or unread.
+under 840 px there is no card: the bar's first place carries a dot with a label while amber, red or unread.
 
 **The band.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): neighbouring hours of one kind are
 one stretch with its word, a corrected hour takes the correction, a longer bucket takes the kind of most of its hours and says

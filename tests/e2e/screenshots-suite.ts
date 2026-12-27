@@ -253,7 +253,7 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-needs-artifact-comments')
     })
 
-    test('the header, its connection popover, the filters of a page, More on the phone and the palette with a query', async ({
+    test('the header, its connection popover, the filters of a page and the palette with a query', async ({
       page,
       apiUrl,
     }) => {
@@ -285,14 +285,6 @@ export function screenshotSuite(variantName: VariantName) {
       await expect(page.getByRole('dialog').or(page.getByRole('listbox')).first()).toBeVisible()
       await shot('header-filters')
       await page.keyboard.press('Escape')
-
-      const more = page.getByRole('button', { name: /^More/ })
-      if (variant.viewport.width < 840) {
-        await more.click()
-        await expect(page.getByRole('link', { name: 'Figures' })).toBeVisible()
-        await shot('header-more')
-        await page.keyboard.press('Escape')
-      }
 
       await page.keyboard.press('ControlOrMeta+K')
       // the palette draws a tick after the key: its own field, never a select of the page behind it

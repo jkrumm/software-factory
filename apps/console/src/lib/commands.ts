@@ -1,4 +1,4 @@
-import { ArrowsClockwiseIcon, type Icon, MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
+import { ArrowsClockwiseIcon, ChatCircleIcon, type Icon, MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { AnyRouter } from '@tanstack/react-router'
 import { defineCommands } from 'basalt-ui/shell'
@@ -66,6 +66,11 @@ export function consoleCommands({
         { ...listed(label, icon, () => setThemePreference(preference)), keywords: ['appearance'] },
       ]),
     ),
+    'chat.new': {
+      // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
+      ...listed('New chat', ChatCircleIcon, () => void router.navigate({ to: '/chats', search: { new: true } })),
+      chord: 'n',
+    },
     reload: {
       ...listed('Reload data', ArrowsClockwiseIcon, () => void queryClient.invalidateQueries()),
       keywords: ['refresh'],

@@ -21,6 +21,13 @@ export const badge = (page: Page) => page.getByTestId('header-yours').locator('s
 /** The rail on the desk, or the section bar on the phone. */
 export const nav = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
 
+/** Work, Pulse and Figures stand folded under "Before" until the reader unfolds it. */
+export async function unfoldBefore(page: Page): Promise<void> {
+  const fold = nav(page).getByRole('button', { name: 'Before' })
+  // the rail of icons (under 1200) draws every page and has no fold
+  if ((await fold.count()) > 0 && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+}
+
 const FOLDED = /^Filters?\b/
 
 /** Opens the control named `label` in the page bar: its own pill from the regular width up, else the Filters sheet. */

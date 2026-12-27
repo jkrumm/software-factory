@@ -8,10 +8,10 @@
 
 One column of the reading width: title in the page bar with the way back to the list, the products under it, the talk
 (`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` is the box that begins a chat
-(For, one or several products) over the plain list of chats.
+(For, one or several products) over the chats by product, where no open rail stands beside it (`docs/design/chat-rail.md`).
 
-The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail, the side panel
-and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail is built
+(`docs/design/chat-rail.md`); the side panel and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
 
 ## Cards
 

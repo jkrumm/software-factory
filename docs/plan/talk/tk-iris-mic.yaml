@@ -1,0 +1,20 @@
+title: "On the iPhone the middle of the bar is the microphone, and it records into the open chat"
+kind: chore
+prio: 30
+seat: { role: lead }
+needs:
+  - tk-rail-chats
+  - tk-iris-talk
+facts:
+  why: |-
+    The bar's middle place is New chat until Iris takes a recording for a chat. The handover is built and tested; it is off.
+  what: |-
+    apps/console/src/lib/iris.ts (`IRIS_RECORDS`), tests/e2e/shell-rail.e2e.ts.
+  change: |-
+    - `IRIS_RECORDS` is true, once the Iris on his iPhone answers `iris://record?to=factory&chat=<n>`.
+  acceptance: |-
+    - `make e2e E2E_FILES="shell-rail"` passes: an iPhone shows the microphone without a stored choice, another device New chat.
+  decided: |-
+    Iris carries the voice. This plan's.
+  not: |-
+    Anything in Iris. A recording in the page.

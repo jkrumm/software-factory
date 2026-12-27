@@ -54,7 +54,7 @@ test('a card header and the other pressable controls show a pointer, and the car
   )
   await header.hover()
   await expect(surface).not.toHaveCSS('background-color', String(before))
-  await expect(page.getByRole('button', { name: 'Search' })).toHaveCSS('cursor', 'pointer')
+  await expect(page.getByRole('button', { name: 'Find', exact: true })).toHaveCSS('cursor', 'pointer')
 })
 
 test('the list groups what waits and the open cards show everything the owner decides on, with no id on screen', async ({

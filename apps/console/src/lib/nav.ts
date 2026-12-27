@@ -6,6 +6,7 @@ import {
   GaugeIcon,
   GraphIcon,
   LightningIcon,
+  MagnifyingGlassIcon,
   SquaresFourIcon,
   type Icon,
 } from '@phosphor-icons/react'
@@ -36,11 +37,10 @@ const label = (to: ScreenTarget): string => {
 }
 
 /**
- * The places in two sections with no heading of their own, so the rail sets Work off from the three the owner reads and
- * answers (Factory, Documents, Yours) by the gap between sections; the two pages the Overview replaces stand last under
- * "Before". The phone's section bar takes the four places (`mobile: 'slot'`) with Pulse and Figures under More.
- * A project's page is reached from the Figures page's Projects section, the roadmap and the palette. The ids are the keys
- * of the shell's badges.
+ * The places, then under "Before" (folded) the pages that are replaced or go. Chats and Find are places of the phone's
+ * bar alone (the wide rail lists the chats and has its own Find), so the shell hides them there. What the bar has no
+ * room for, a phone reaches through Find. A project's page is reached from a chat's product,
+ * the Figures page's Projects section, the roadmap and the palette. The ids are the keys of the shell's badges.
  */
 export const NAV = defineNav({
   sections: [
@@ -59,38 +59,44 @@ export const NAV = defineNav({
             pathname === '/at-work' || ROOMS.some((room) => room.to === pathname),
         },
         {
-          id: 'library',
-          label: label('/library'),
-          icon: ICON['/library'],
-          mobile: 'slot',
-          link: linkOptions({ to: '/library' }),
-          // a document, a collection and the list of them all are documents too, at their own addresses
-          activeWhen: ({ pathname }: { pathname: string }) =>
-            pathname.startsWith('/library') || pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
-        },
-        {
           id: 'yours',
           label: label('/yours'),
           icon: ICON['/yours'],
           mobile: 'slot',
           link: linkOptions({ to: '/yours' }),
         },
-      ],
-    },
-    {
-      id: 'machinery',
-      label: '',
-      items: [
-        { id: 'work', label: label('/work'), icon: ICON['/work'], mobile: 'slot', link: linkOptions({ to: '/work' }) },
+        {
+          id: 'library',
+          label: label('/library'),
+          icon: ICON['/library'],
+          link: linkOptions({ to: '/library' }),
+          // a document, a collection and the list of them all are documents too, at their own addresses
+          activeWhen: ({ pathname }: { pathname: string }) =>
+            pathname.startsWith('/library') || pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
+        },
+        {
+          id: 'chats',
+          label: label('/chats'),
+          icon: ICON['/chats'],
+          mobile: 'slot',
+          link: linkOptions({ to: '/chats' }),
+        },
+        { id: 'find', label: 'Find', icon: MagnifyingGlassIcon, mobile: 'slot', link: linkOptions({ to: '/find' }) },
       ],
     },
     {
       id: 'before',
       label: 'Before',
+      collapsible: true,
+      defaultCollapsed: true,
       items: [
+        { id: 'work', label: label('/work'), icon: ICON['/work'], link: linkOptions({ to: '/work' }) },
         { id: 'pulse', label: label('/pulse'), icon: ICON['/pulse'], link: linkOptions({ to: '/pulse' }) },
         { id: 'figures', label: label('/factory'), icon: ICON['/factory'], link: linkOptions({ to: '/factory' }) },
       ],
     },
   ],
 })
+
+/** What the wide rail leaves out of `NAV`. The phone's bar draws the `slot` items, and its palette lists all of them. */
+export const RAIL_HIDDEN = ['chats', 'find'] as const

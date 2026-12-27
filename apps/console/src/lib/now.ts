@@ -428,8 +428,11 @@ export interface Faults {
   words: string
 }
 
-export function faultsOf({ exceptions }: Pick<PulseModel, 'exceptions'>): Faults {
-  const down = exceptions.flatMap((e) => (e.kind !== 'stalled' && e.project !== null ? [e.project] : []))
+export const downProjects = ({ exceptions }: Pick<PulseModel, 'exceptions'>): string[] =>
+  exceptions.flatMap((e) => (e.kind !== 'stalled' && e.project !== null ? [e.project] : []))
+
+export function faultsOf(pulse: Pick<PulseModel, 'exceptions'>): Faults {
+  const down = downProjects(pulse)
   return { count: down.length, words: down.length === 0 ? '' : `${count(down.length)} broken: ${down.join(', ')}` }
 }
 

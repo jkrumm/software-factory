@@ -1,11 +1,11 @@
 import { expect, test } from './fixtures.ts'
-import { badge, chip, expectLive, nav } from './shell-support.ts'
+import { badge, chip, expectLive, nav, unfoldBefore } from './shell-support.ts'
 import { askHands, yoursCount } from './seed.ts'
 
 const PLACES = [
   { label: 'Factory', path: '/', key: 'O' },
-  { label: 'Documents', path: '/library', key: 'L' },
   { label: 'Yours', path: '/yours', key: 'Y' },
+  { label: 'Documents', path: '/library', key: 'L' },
   { label: 'Work', path: '/work', key: 'C' },
   { label: 'Pulse', path: '/pulse', key: 'P' },
   { label: 'Figures', path: '/factory', key: 'F' },
@@ -43,6 +43,7 @@ test('every address a screen had before leads to the place that took it', async 
 
 test('the six places open from the rail, and from G then O, L, Y, C, P and F', async ({ page }) => {
   await page.goto('/needs-you')
+  await unfoldBefore(page)
   for (const { label, path } of PLACES) {
     await nav(page)
       .getByRole('link', { name: new RegExp(`^${label}`) })
@@ -80,7 +81,7 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   page,
 }) => {
   await page.goto('/needs-you')
-  const trigger = page.getByRole('button', { name: 'Search' })
+  const trigger = page.getByRole('button', { name: 'Find', exact: true })
   await trigger.focus()
   const dialog = page.getByRole('dialog')
 

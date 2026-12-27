@@ -138,8 +138,12 @@ function Chat({ thread }: { thread: number }) {
   const newest = data?.messages.at(-1)?.n
   useEffect(() => {
     // his read mark; on the mini itself it is refused, which changes nothing here
-    if (newest !== undefined) markThreadRead(thread, newest).catch(() => undefined)
-  }, [thread, newest])
+    if (newest !== undefined)
+      markThreadRead(thread, newest).then(
+        () => client.invalidateQueries({ queryKey: ['threads'] }),
+        () => undefined,
+      )
+  }, [client, thread, newest])
 
   // the last read stays held when the chats go off: the list's empty answer is what says so
   if (names?.length === 0) return <NoChat />

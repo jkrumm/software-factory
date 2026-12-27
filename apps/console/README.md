@@ -6,9 +6,10 @@ basalt-ui's `AppShell`, the command palette, and the screens (Overview, Document
 and the Issue page; a project's page opens from the Figures page's Projects section). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with the Factory card
-(`components/overview/card.tsx`) above two sections (no headings; the gap is the rule),
-Factory `/` (the Overview), Documents `/library`, Yours `/yours` (with its count), then Work `/work`, and under "Before" Pulse `/pulse` and Figures `/factory`;
-icons only up to 1199 px. Below 840 px the section bar holds Factory, Documents, Yours and Work, and More the rest.
+(`components/overview/card.tsx`), then Factory `/` (the Overview), Yours `/yours` (with its count), Documents `/library`,
+"Before" folded over Work `/work`, Pulse `/pulse` and Figures `/factory`, New chat and Find, and the chats by product
+(`components/talk/chat-rail.tsx`); icons only up to 1199 px. Below 840 px the section bar holds five places and no More:
+Factory, Yours, New chat (on an iPhone whose Iris records for a chat, the microphone), Chats and Find.
 The header holds the page name, "N yours" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
 stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
 `GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page and, while the forecast
@@ -240,9 +241,9 @@ override the palette stores (`src/lib/theme.ts`, `persisted('console-theme')`, r
 
 ## Chats
 
-`/chats` begins a chat (For: one or several products) over the plain list; `/chats/<n>` is one chat: the talk, the line that
+`/chats` begins a chat (For: one or several products) over the chats by product (where the open rail does not already list them); `/chats/<n>` is one chat: the talk, the line that
 says what its agent is at, the box. A message is kept on the device under its own id until it is stored, so a lost answer or
-a restart stores it once. Reached by the search palette ("Chats", or `g t`) until the rail lists chats. Opened on the mini
+a restart stores it once. Also reached by `g t`, New chat (`n`) and the phone's Chats. Opened on the mini
 itself the pages read and a send is refused. Plan: `docs/design/talk.md`.
 
 ## Documents

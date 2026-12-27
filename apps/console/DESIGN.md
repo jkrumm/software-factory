@@ -67,12 +67,20 @@ filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filter
 not live. No figure of the host or the accounts is in the frame but on the Factory card, which names the accounts only while
 the forecast speaks or when one lost its login: the host's are the Figures page's, the accounts' the Subscriptions page's.
 
-- **Rail** (two sections with no heading, so the gap between them is the rule, and the breadcrumb starts at the page, then "Before"; from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
-  "Factory" (on the open rail), the search row (the palette), then Factory (the Overview), Documents, Yours (its count), a rule, Work, and under
-  "Before" the two pages the rooms replace: Pulse and Figures. Above the places stands the Factory card, a link to `/` (`docs/design/overview.md`, "The card in the rail"); nothing stands under them. A project has no place of its own: its page is reached from the Figures page's Projects section, the roadmap and the palette. Subscriptions has no rail row: it is
-  reached from the Figures page, the palette and `g` `s`.
-- **Section bar** (below 840 px): Factory, Documents, Yours (its count), Work and More; More opens the rail with
-  Pulse and Figures.
+- **Rail** (from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and "Factory"
+  (on the open rail), then the Factory card, a link to `/` (`docs/design/overview.md`, "The card in the rail"), outside the
+  scrolling part. Under it: Factory (the Overview), Yours (its count), Documents; "Before", folded until opened, with the
+  pages that are replaced or go (Work, Pulse, Figures); New chat (`n`) and Find (`Mod+K`); then the chats
+  (`components/talk/chat-rail.tsx`, plan `docs/design/chat-rail.md`). The icon rail draws every page as an icon and the
+  chats behind one "Chats" icon that opens them over the page. A project has no place: its page is reached from its name over
+  its chats, the Figures page's Projects section, the roadmap and the palette. Subscriptions has no rail row.
+- **Chats in the rail** (`components/talk/chat-rail.tsx`): what a row shows, which rows stand and how they move is the page
+  plan, `docs/design/chat-rail.md`.
+- **Section bar** (below 840 px): five places and no More: Factory, Yours (its count), the middle act, Chats, Find. The middle
+  is New chat with the field focused; on an iPhone whose Iris records for a chat (`basalt:talk:iris`, `lib/iris.ts`) it is the
+  microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, the same rows, 44 px high at
+  least. Find opens the palette over the page; its address `/find` does the same from cold. Documents, Work, Pulse and Figures
+  are reached through Find.
 - **Header.** The page's name, "N yours" only while N is not zero (not on a phone, where the bar's badge says it) and
   the connection (Polling, Reconnecting, Offline) only while it is not live. Under it, only when true: a stuck update (two
   minutes, one button) and the age of the screen's own data once it is older than its poll interval.
@@ -93,7 +101,7 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   the commands. It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
   command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
-  (`o a y c p f`); Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
+  (`o y l t c p f`); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; `y` opens Yours in a drawer at the right over any page and closes it (on a phone it leads to `/yours`); Escape
   closes the topmost layer only (a popup, the drawer's open matter, the drawer, the peek), then goes back from a page of
   one thing; `j` and `k` move through the
@@ -320,8 +328,8 @@ This section and the next four are the new pages, as the owner's prototype draws
 wins. Where a new page replaces one, these sections replace "The frame" and "The screens" for it. The prototype lives outside
 the repo (the plan rows of talk, overview and desk name it). The frame, the look and the figures hold as drawn (1).
 
-**Rail**, in this order: the Factory card; Yours (count, minutes, a deadline that runs); New chat; Find; Documents; Just talk;
-the chats under their products, and "Several products"; "All chats, N ended". No line on top of the page. The card says what
+**Rail**, in the order of "The frame" above; still to come in it: Yours' minutes and a deadline that runs, "Just talk" and
+"All chats, N ended". No line on top of the page. The card says what
 holds the factory back, a 24-hour strip with the limit band, then shipped, at work, queued; it is the way to the Overview. It
 is grey while the factory handles it, amber only when an act of the owner helps, red when something in use is down, with the
 number and names of the faults. The Overview opens first unless a link or a reload names a place.
@@ -371,10 +379,7 @@ select; on a phone and an upright tablet it is a sheet from below. "For" in New 
 
 ## The chat
 
-**A row in the rail** is a ring, a title, a time and one readable sentence. The ring shows the share of the plan built, dotted
-with no plan; a green dot is an agent at work, a blue dot and arc is new or asking you, a red dot broken. A chat with news is
-bold and its sentence reads on two lines; a quiet one says its first sentence. At most about fifteen rows: new and asking
-first, then at work, pinned, last written in; the rest is a number behind the product. Rows do not move under the pointer.
+**A row in the rail** is built: its page plan is `docs/design/chat-rail.md`.
 
 **Parts.** A header (ring, title, product, fold, menu: Continue in its own chat, Join with, Move, End); the talk in one column
 of at most 76 characters; the writing box at the foot (several lines, a picture, a link). A plan agreed in the talk runs; Stop
