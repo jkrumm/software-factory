@@ -2051,6 +2051,32 @@ describe('his sentence from a page', () => {
     expect(await count()).toBe(1)
   })
 
+  test('a line about the whole factory goes to its Factory chat with a rhythm, before the one he wrote in last', async () => {
+    const factoryChats = threads({
+      uow: composeUow(db.sql),
+      clock: { now: () => now },
+      self: 'poker',
+      listed: ['planning-poker', 'iris', 'mixed'],
+      productsFile: async () => PRODUCTS,
+      log: () => {},
+    })
+    app = appOf(factoryChats)
+    const until = new Date(T0.getTime() + 5 * 86_400_000).toISOString().slice(0, 10)
+    const factory = await begun({ id: 'a', product: 'planning-poker' })
+    expect((await call('owner', `/${factory.thread}/rhythm`, { every: '1h', until, do: 'the queue' })).status).toBe(200)
+    now = new Date(T0.getTime() + 60_000)
+    const last = await begun({ id: 'b', product: 'planning-poker' })
+    await db.sql`UPDATE factory.thread_messages SET author = 'owner' WHERE id = 'b'`
+    expect((await said({ machine: true }, 's1')).thread).toBe(factory.thread)
+    expect(last.thread).not.toBe(factory.thread)
+
+    const line = { id: `trace:cure:next:issue_1:x` as Key, text: 'Its cure goes next: A', trace: null, repo: 'poker' }
+    expect(value(await factoryChats.leave({ machine: [line], faults: [] }))).toBe(1)
+    const notes = (await read(factory.thread)).messages.filter((m) => m.kind === 'note')
+    expect(notes.map((m) => m.text)).toEqual([line.text])
+    expect((await read(last.thread)).messages).toHaveLength(1)
+  })
+
   describe('the lines of the factory', () => {
     const wired = () =>
       threads({
