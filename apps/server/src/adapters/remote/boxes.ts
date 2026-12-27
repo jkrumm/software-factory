@@ -5,11 +5,11 @@
  * disk is back under it, and no further once `BOX_DISK_MISSES` ended in a row did not lower it. A box with a run (or being set up) is never touched, and the removal looks again before it
  * removes. `BUSY_FUNCTION` is the retention's (`trim.ts`), which asks it too.
  */
-import { BOX_DIR_LABEL, BOX_LABEL, FLUSH_ON_EXIT, STEP_COPY_LABEL, stepGitEnv } from '@software-factory/contract'
+import { BOX_DIR_LABEL, BOX_LABEL, FLUSH_ON_EXIT, STEP_COPY_LABEL } from '@software-factory/contract'
 import { BOX_DISK_MISSES, BOX_DISK_PCT, BOX_IDLE_MINUTES, BOX_SETTLE_MINUTES } from '../../domains/capacity/remote.ts'
 import type { StepHostKind } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
-import { BUSY_FUNCTION, shq, viaSh } from './trim.ts'
+import { BUSY_FUNCTION, shq, UNREGISTER_FUNCTION, viaSh } from './trim.ts'
 
 const TIMEOUT_MS = 120_000
 /** How often a host's boxes are looked at. */
@@ -119,6 +119,7 @@ export function endScript(ending: readonly { dir: string; why: BoxOver }[], kind
     FLUSH_ON_EXIT,
     BUSY_FUNCTION,
     QUIET_FUNCTION,
+    UNREGISTER_FUNCTION,
     'end() {',
     `  dir=$1; name=factory-\${dir##*/}; copy=\${dir#*/}`,
     `  state=none; [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != true ] || state=running`,
@@ -129,7 +130,7 @@ export function endScript(ending: readonly { dir: string; why: BoxOver }[], kind
     '  docker rm -f "$name" "$name-install" >/dev/null 2>&1',
     `  for volume in $(docker volume ls -q --filter label=${STEP_COPY_LABEL}="$copy"); do docker volume rm "$volume" >/dev/null 2>&1; done`,
     '  rm -rf "$dir" "$dir.run" "$dir.lock"',
-    `  ${stepGitEnv(`"\${dir%/*}.git"`)} git -C "\${dir%/*}.git" worktree prune 2>/dev/null`,
+    `  unregister "\${dir%/*}.git" "$dir"`,
     '  [ -e "$dir" ] || echo "ended $dir"',
     '}',
     ...ending.map(({ dir, why }) => `end ${shq(dir)} ${why === 'its worktree is gone' ? 'gone' : 'idle'}`),
