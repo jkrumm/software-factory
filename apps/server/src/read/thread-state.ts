@@ -68,8 +68,15 @@ export interface ThreadFacts {
     since: string
     defaultAt: string | null
   }[]
-  /** the other plans of the chat's products */
-  others: { ref: string; name: string; sentence: string }[]
+  /** the other plans of the chat's products; `inWork` and `waiting` only for those being built */
+  others: {
+    ref: string
+    name: string
+    sentence: string
+    inWork?: readonly { key: string; issue: number | null; title: string }[]
+    waiting?: number
+    free?: number
+  }[]
   ships: { ref: string; key: string; issue: number | null; title: string; at: Date }[]
 }
 
@@ -163,6 +170,22 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
 
   const planned = [...roadmap.entries, ...roadmap.recent, ...roadmap.later]
+  const others = [...roadmap.entries, ...roadmap.later].filter(
+    (plan) => !heldRefs.has(plan.plan) && inProducts(plan.product),
+  )
+  // a status question is answered from these: without their rows the agent read every plan and Issue itself
+  const otherRows = new Map(
+    await shared.then((read) =>
+      Promise.all(
+        others
+          .filter((plan) => plan.now.state === 'building' || plan.now.state === 'waiting')
+          .map(async (plan) => {
+            const graph = await readPlanGraph(sql, { ...graphOptions, id: plan.plan, shared: read })
+            return [plan.plan, (graph?.nodes ?? []).filter((node) => shown(node) && !node.closed)] as const
+          }),
+      ),
+    ),
+  )
   const facts: PlanFact[] = []
   const ships: ThreadFacts['ships'] = []
   for (const [index, one] of held.entries()) {
@@ -220,9 +243,19 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
         defaultAt: item.defaultAt,
       }
     }),
-    others: [...roadmap.entries, ...roadmap.later]
-      .filter((plan) => !heldRefs.has(plan.plan) && inProducts(plan.product))
-      .map((plan) => ({ ref: plan.plan, name: plan.name, sentence: plan.now.sentence })),
+    others: others.map((plan) => {
+      const open = (otherRows.get(plan.plan) ?? []).map((node) => ({ node, ...waitsOf(node) }))
+      return {
+        ref: plan.plan,
+        name: plan.name,
+        sentence: plan.now.sentence,
+        inWork: open
+          .filter((row) => row.waits === 'in work')
+          .map(({ node }) => ({ key: nameOfKey(node), issue: node.issue, title: node.title })),
+        waiting: open.filter((row) => row.blocked).length,
+        free: open.filter((row) => row.waits === 'free to start').length,
+      }
+    }),
     ships: ships.toSorted((a, b) => b.at.getTime() - a.at.getTime()).slice(0, SHIPS),
   }
 }
@@ -248,6 +281,8 @@ export interface PacketLine {
   text: string
   /** a shorter form, taken when the page is too long (a blocked row without its title) */
   short?: string
+  /** a row in work under another plan: the first to go when the page is too long */
+  ofOther?: true
 }
 
 const day = (at: Date | string): string => new Date(at).toISOString().slice(0, 10)
@@ -324,11 +359,24 @@ export function packetLines(input: {
     })
   }
   for (const other of facts?.others ?? []) {
+    const counts = [
+      ...(other.waiting ? [`${other.waiting} steps wait`] : []),
+      ...(other.free ? [`${other.free} free to start`] : []),
+    ]
     lines.push({
       key: `other:${other.ref}`,
       section: 'others',
-      text: `- ${other.ref} "${other.name}": ${other.sentence}`,
+      text: `- ${other.ref} "${other.name}": ${other.sentence}${counts.length > 0 ? ` (${counts.join(', ')})` : ''}`,
     })
+    for (const row of other.inWork ?? []) {
+      const issue = row.issue === null || row.key === `#${row.issue}` ? '' : ` #${row.issue}`
+      lines.push({
+        key: `other:${other.ref}:${row.key}`,
+        section: 'others',
+        text: `  - ${row.key}${issue}: in work · ${row.title}`,
+        ofOther: true,
+      })
+    }
   }
   for (const ship of facts?.ships ?? []) {
     lines.push({
@@ -391,7 +439,7 @@ export function renderPacket(input: {
 }): string {
   const { head, notes, gone = [], max = PACKET_MAX } = input
   const lines: (PacketLine | null)[] = [...input.lines]
-  const left = { others: 0, titles: 0, messages: 0, more: 0 }
+  const left = { otherRows: 0, others: 0, titles: 0, messages: 0, more: 0 }
 
   const render = (): string => {
     const out = [...head, ...(notes === null ? [] : ['', notes])]
@@ -408,6 +456,7 @@ export function renderPacket(input: {
     if (gone.length > GONE_MAX) named.push(`- gone: ${gone.length - GONE_MAX} more`)
     if (named.length > 0) out.push('', ...named)
     const cut = [
+      ...(left.otherRows ? [`${left.otherRows} rows in work of other plans (factory plan show <project>)`] : []),
       ...(left.others ? [`${left.others} other plans (factory plan list)`] : []),
       ...(left.titles ? [`the titles of ${left.titles} blocked rows`] : []),
       ...(left.messages ? [`the ${left.messages} oldest messages (factory thread show)`] : []),
@@ -429,7 +478,11 @@ export function renderPacket(input: {
   const at = (pick: (line: PacketLine) => boolean): number[] =>
     lines.flatMap((line, index) => (line && pick(line) ? [index] : []))
 
-  step(at((line) => line.section === 'others').reverse(), (index) => {
+  step(at((line) => line.ofOther === true).reverse(), (index) => {
+    lines[index] = null
+    left.otherRows++
+  })
+  step(at((line) => line.section === 'others' && !line.ofOther).reverse(), (index) => {
     lines[index] = null
     left.others++
   })

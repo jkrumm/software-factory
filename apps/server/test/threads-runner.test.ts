@@ -76,6 +76,8 @@ function fakeCore() {
     start: async (input: StartTerminal): Promise<Result<TerminalInfo>> => {
       core.started.push(input)
       const made = core.run(input.key)
+      // the first prompt reaches the agent as a typed line does
+      if (input.prompt) core.typed.push({ text: input.prompt, force: true })
       await core.gate
       return core.startError ? err(core.startError) : ok(made)
     },
@@ -280,7 +282,7 @@ describe('a start', () => {
     expect(start).toMatchObject({
       key: `thread-${thread}`,
       cwd: '/src/argo',
-      prompt: '',
+      prompt: `Message ${n} waits. Run: factory thread take`,
       tier: 'opus',
       effort: 'medium',
       account: 'max-2',
@@ -352,6 +354,18 @@ describe('a start', () => {
     release()
     expect(await second).toEqual([])
     expect(lines()).toEqual([pointerLine(n)])
+  })
+
+  test('a stop of his while the agent starts ends the turn its first line began', async () => {
+    const { thread } = await begun()
+    let open = () => {}
+    core.gate = new Promise((resolve) => (open = resolve))
+    const first = beat()
+    while (core.started.length === 0) await Bun.sleep(5)
+    value(await chats().stop(thread))
+    open()
+    await first
+    expect(core.interrupted).toHaveLength(1)
   })
 
   test('a chat whose start takes long does not hold another', async () => {
@@ -1056,20 +1070,24 @@ describe('the line', () => {
 
   test('an uncertain send counts as typed, and is typed again only when nothing comes of it', async () => {
     const { thread, n } = await begun()
+    await beat()
+    pass(30_000)
     core.answers.push(err(portError('timeout', 'uncertain: the core did not answer')))
     expect(await beat()).toMatchObject([{ did: 'typed' }])
     pass(2_000)
     await beat()
-    expect(core.typed).toHaveLength(1)
+    expect(core.typed).toHaveLength(2)
     pass(30_000)
     await beat()
-    expect(core.typed).toHaveLength(2)
+    expect(core.typed).toHaveLength(3)
     await answers(thread)
     await allAnswered(thread, [n])
   })
 
   test('a send that was refused is said and typed on the next pass', async () => {
     const { thread, n } = await begun()
+    await beat()
+    pass(30_000)
     core.answers.push(err(portError('refused', 'no')), ok('busy'))
     expect(await beat()).toMatchObject([{ did: 'failed', why: 'no' }])
     expect(await beat()).toMatchObject([{ did: 'held' }])
