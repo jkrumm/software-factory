@@ -5,6 +5,8 @@ seat: { tier: opus, effort: medium, why: "Seat: opus because it rebuilds the lar
 after:
   - sw-sf-throughput-read
   - sw-sf-digests
+issue: 12388
+outcome: done
 facts:
   why: |-
     test_results wrote 125 GB of the 279 GB of write-ahead log that statements caused since 1 December: 21.1 million rows at 5.9 KB each for a row of 278 bytes. The index test_results_case (3.4 GB, migration 1023) starts with repo, suite and name, so the rows of one run land on pages all over it, and each page is logged whole after every checkpoint (17.7 million page images). At 1.2 million rows a day that is about 7 GB a day.
