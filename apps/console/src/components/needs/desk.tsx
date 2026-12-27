@@ -27,7 +27,7 @@ export function Command({ command }: { command: string }) {
 }
 
 /**
- * The manual override of the desk pass: the same pass the owner's return starts, so every MacBook command that waits is pushed
+ * The manual override of the desk pass: it runs now and every MacBook command that waits is pushed
  * as a dialog, oldest first, one at a time. Shown only while one waits.
  */
 export function PushToMacbook({ items, onSent }: { items: readonly NeedItem[]; onSent: (message: string) => void }) {

@@ -1,3 +1,7 @@
+import { laterPlansOf } from '../../app/plan-later.ts'
+import { readIssues } from '../../read/planning.ts'
+import { planStatus } from '../../kernel/plan-status.ts'
+import { postgresPlanningStore } from './planning-store.ts'
 import { replacedNote } from '../../domains/errands/joined.ts'
 import { projectOf } from '../../kernel/project-of.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
@@ -13,6 +17,8 @@ import { NEEDS } from '../../domains/errands/need.ts'
 import { HOSTS, KEYED_SETTLE_MS } from '../../domains/errands/request.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
+
+const PlanOfRow = z.object({ id: z.string(), plan: z.string() })
 
 const ErrandRow = z.object({
   id: z.string(),
@@ -414,16 +420,19 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
+    // the slate's own rule, so "building" has one meaning: active, and not in phase later
     async inBuildingPlan(issues) {
       if (issues.length === 0) return []
       const rows: unknown[] = await tx`
-        SELECT i.id FROM factory.issues i
-        WHERE i.id IN ${tx([...issues])} AND i.plan IS NOT NULL
-          AND COALESCE((
-            SELECT e.kind FROM factory.plan_events e
-            WHERE e.plan_id = i.plan AND e.kind IN ('paused', 'resumed', 'shelved', 'closed')
-            ORDER BY e.id DESC LIMIT 1), 'resumed') = 'resumed'`
-      return rows.map((raw) => IdRow.parse(raw).id as IssueId)
+        SELECT id, plan FROM factory.issues WHERE id IN ${tx([...issues])} AND plan IS NOT NULL`
+      if (rows.length === 0) return []
+      const planning = postgresPlanningStore(tx)
+      const later = await laterPlansOf({ planning, reads: readIssues(tx) })
+      const out: IssueId[] = []
+      for (const { id, plan } of rows.map((raw) => PlanOfRow.parse(raw))) {
+        if (!later.has(plan) && planStatus(await planning.planEvents(plan)) === 'active') out.push(id as IssueId)
+      }
+      return out
     },
 
     async openErrands(limit) {

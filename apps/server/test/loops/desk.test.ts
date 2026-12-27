@@ -673,6 +673,13 @@ describe('the desk pass', () => {
       expect(await pagesOf(id)).toEqual([])
     })
 
+    test('a plan in phase later pages nothing', async () => {
+      await db.sql`INSERT INTO factory.plans (id, project, plan, title, blob, commit, synced_at, later)
+        VALUES ('example/build', 'example', 'build', 'Build', 'b', 'c', ${clock.now()}, ${{ why: 'not yet' }})`
+      const id = await reachedFor(await workingIssue('example', 'feature', 'example/build'), 'Plug in the sensor')
+      expect(await pagesOf(id)).toEqual([])
+    })
+
     test('one that ends tonight pages, without an Issue', async () => {
       const asked = value(
         await requestErrand(deps, {

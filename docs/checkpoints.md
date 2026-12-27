@@ -43,8 +43,8 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. The waits are in `d
   here, whenever you like", with the sitting's address (`/yours/sitting`), at most once in six hours (`planSittingNotice`).
   A dialog opens when he presses Run (`POST /v1/errands/:id/push`, `app/errand-push.ts`: the stored command by id, one
   dialog per Errand, answered `shown`, `not_reached` or `locked`) or the old button (`POST /v1/desk/push`: every pending
-  one). An `approval` never goes to the MacBook. Run is refused for a command that exited 0 already and while an
-  `ask-human` request's own dialog can be open. A push of an incident's command still pending (`PUSH_PENDING`) sets the
+  one). An `approval` never goes to the MacBook. Run is refused for a command that has not passed the screen, one split between
+  the MacBook and the mini, one that exited 0 already and one whose `ask-human` dialog can still be open. A push of an incident's command still pending (`PUSH_PENDING`) sets the
   Errand's `screen_wait` until the screen comes back (`screenBack`); any other he presses again.
 - **Pages of an Errand** (`app/errand-pages.ts`): once per matter, and only when an Issue of a plan that is being built
   waits for it, an incident does, or it expires before the next 07:00. It says the act, the minutes and what stops, never
