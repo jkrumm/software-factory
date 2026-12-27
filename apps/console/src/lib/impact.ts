@@ -132,6 +132,14 @@ export interface InsightCard {
   nextReading: string
 }
 
+const ACT_LABEL_MAX = 52
+
+/** An act as a button says it: a button does not wrap, and the copied command keeps the whole sentence. */
+export const actLabel = (act: string): string => {
+  const words = act.replace(/\.$/, '')
+  return words.length <= ACT_LABEL_MAX ? words : `${words.slice(0, ACT_LABEL_MAX - 1).trimEnd()}…`
+}
+
 export const insightCard = (one: Insight): InsightCard => ({
   ...(one.pairs && one.pairs.length > 0 ? { pairs: one.pairs } : {}),
   id: one.id,
