@@ -102,6 +102,34 @@ test('a value the reading does not keep leaves the kept one, and a stored one of
   expect(await older.readings.reading(older.spec())('all')).toBe(1)
 })
 
+test('a source that is away is asked once per turn, and its answer is served meanwhile', async () => {
+  const { readings, spec, source, clock } = world()
+  const read = readings.reading(spec({ keeps: (value) => value > 0 }))
+  source.value = 0
+  await readings.renewDue()
+  await readings.renewDue()
+  expect(await read('all')).toBe(0)
+  expect(source.runs).toBe(1)
+  clock.at = 2 * MINUTE
+  await readings.renewDue()
+  expect(source.runs).toBe(2)
+})
+
+test('a read that throws is not tried again by the loop before it is due', async () => {
+  const { readings, spec, source } = world()
+  readings.reading(
+    spec({
+      read: () => {
+        source.runs += 1
+        return Promise.reject(new Error('away'))
+      },
+    }),
+  )
+  await readings.renewDue()
+  await readings.renewDue()
+  expect(source.runs).toBe(1)
+})
+
 test('with one answer for the last key asked, another key is served the old one once while its own is read', async () => {
   const { readings, spec } = world()
   const read = readings.reading(spec({ keys: undefined, read: async (key) => key.length }))

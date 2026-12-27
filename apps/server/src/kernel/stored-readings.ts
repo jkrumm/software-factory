@@ -47,6 +47,12 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
     const kept = new Map<string, { value: T; at: number; writes: number }>()
     const running = new Map<string, { run: Promise<T | null>; writes: number }>()
     const writes = () => (spec.freshAfterWrite ? writeGeneration() : 0)
+    /** when each key was last read, whatever came of it: a source that is away is not asked again before it is due */
+    const tried = new Map<string, { at: number; writes: number; value: T | null }>()
+    const recent = (key: string) => {
+      const last = tried.get(key)
+      return last && last.writes === writes() && now() - last.at < spec.everyMs ? last : null
+    }
     const only = spec.keys === undefined
     const holds = (key: string) => only || spec.keys?.includes(key) === true
 
@@ -74,10 +80,14 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
       const written = writes()
       const joined = running.get(key)
       if (joined?.writes === written) return joined.run
+      const attempt = { at: now(), writes: written, value: null as T | null }
+      tried.set(key, attempt)
       const run = spec
         .read(key)
         .then((value) => {
-          if (value !== null && spec.keeps?.(value) !== false) keep(key, value, written)
+          if (value === null) return value
+          if (spec.keeps?.(value) === false) attempt.value = value
+          else keep(key, value, written)
           return value
         })
         .finally(() => {
@@ -104,6 +114,7 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
       for (const key of due) {
         const one = kept.get(key)
         if (one?.writes === writes() && now() - one.at < spec.everyMs) continue
+        if (recent(key)) continue
         await renew(key).catch((error: unknown) => {
           reportLine('warn', `renewing ${spec.name} failed: ${String(error)}`, 'reading.failed')
         })
@@ -115,8 +126,8 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
       await loaded
       // one answer for the last key asked: another key's is served once while its own is read
       const one = kept.get(key) ?? (only ? [...kept.values()][0] : undefined)
-      if (!one || one.writes !== writes() || now() - one.at >= SERVE_AT_MOST_MS) return renew(key)
-      if (!kept.has(key) || now() - one.at >= spec.everyMs) behind(key)
+      if (!one || one.writes !== writes() || now() - one.at >= SERVE_AT_MOST_MS) return recent(key)?.value ?? renew(key)
+      if ((!kept.has(key) || now() - one.at >= spec.everyMs) && !recent(key)) behind(key)
       return one.value
     }
     return get

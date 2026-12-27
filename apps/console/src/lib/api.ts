@@ -510,13 +510,14 @@ export const fetchSpans = (id: string, signal?: AbortSignal) =>
 export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/threads/${thread}`, ThreadView, signal)
 /** `ended`: also the chats that ended in the last so many days; without it only those with something new. */
 export const fetchThreads = (signal?: AbortSignal, ended?: number) =>
-  getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal)
+  getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal, POLL_HEADERS)
 export const fetchThreadFind = (q: string, signal?: AbortSignal) =>
   getJson(`/v1/threads/search?${new URLSearchParams({ q })}`, ThreadFindView, signal)
 export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}/notes`, ThreadNotesView, signal)
 /** The chats with the ones that ended in the last year. */
-export const fetchEndedThreads = (signal?: AbortSignal) => getJson('/v1/threads?ended=365', ThreadsView, signal)
+export const fetchEndedThreads = (signal?: AbortSignal) =>
+  getJson('/v1/threads?ended=365', ThreadsView, signal, POLL_HEADERS)
 export const fetchThreadPage = (thread: number, before?: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */

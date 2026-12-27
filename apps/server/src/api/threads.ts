@@ -76,7 +76,7 @@ import { readOffers } from '../read/thread-traces.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
-import { faultSources, type ReadModelDeps } from './read-models.ts'
+import { faultSources, pollMode, type ReadModelDeps } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -264,13 +264,14 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     return [...(await readChatPlanStates(sql, JSON.parse(key) as string[], options))]
   }
   /** the rail asks on every page: where this process stores readings, the plans' figures are one of them */
-  const planStates =
+  const planStates = sharedRun(readStates, { keepMs: PLANS_FRESH_MS })
+  const storedStates =
     reads?.readings?.reading({
       name: 'chat-plan-states',
       everyMs: PLANS_STORED_MS,
       parse: (value) => PlanStates.parse(value),
       read: readStates,
-    }) ?? sharedRun(readStates, { keepMs: PLANS_FRESH_MS })
+    }) ?? planStates
   const planCards = sharedRun(
     async (key: string) => {
       const { sql, options } = await horizon()
@@ -317,15 +318,16 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   return new Elysia({ prefix: '/v1' })
     .get(
       '/threads',
-      async ({ query }) => {
+      async ({ query, request }) => {
         if (!threads || !reads) return unwired()
+        const states = pollMode(request) === 'poll' ? storedStates : planStates
         const [done, on] = await Promise.all([threads.list(), threads.products()])
         if (!done.ok) return refused(done.error)
         if (!on.ok) return refused(on.error)
         const facts = await readChatFacts(
           reads.sql,
           done.value,
-          async (refs) => new Map(await planStates(JSON.stringify(refs.toSorted()))),
+          async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
         )
         const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
         return Response.json(ThreadsView.parse({ ...chats, ...on.value }))
