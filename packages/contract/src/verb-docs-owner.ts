@@ -527,9 +527,15 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread read 12 --n 40',
     index: ['owner'],
   },
+  'thread stop': {
+    task: 'steer',
+    line: 'Stop: end the turn of a chat’s agent; thread retry goes on',
+    example: 'factory thread stop 12',
+    index: ['owner'],
+  },
   'thread retry': {
     task: 'steer',
-    line: 'Try again: let a stuck chat start its agent anew',
+    line: 'Try again or Go on: a chat’s waiting messages start again',
     example: 'factory thread retry 12',
     index: ['owner'],
   },

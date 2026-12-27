@@ -366,8 +366,9 @@ describe('the policy table', () => {
     }
   })
 
-  test('a lead asks and ends a probe chat, and writes in no chat otherwise', () => {
-    for (const route of ['/v1/threads/probe', '/v1/threads/:thread/probe-end']) {
+  test('a lead asks, stops and ends a probe chat, and writes in no chat otherwise', () => {
+    expect(allowed('POST', '/v1/threads/:thread/stop')).toEqual(['owner', 'orchestrator'])
+    for (const route of ['/v1/threads/probe', '/v1/threads/:thread/probe-end', '/v1/threads/:thread/probe-stop']) {
       expect(allowed('POST', route)).toEqual(['owner', 'orchestrator', 'agent'])
     }
     for (const verb of ['messages', 'end', 'take', 'say']) {
@@ -523,6 +524,7 @@ describe('the Console listener caller', () => {
     'POST /v1/threads/:thread/read',
     'POST /v1/threads/:thread/retry',
     'POST /v1/threads/:thread/split',
+    'POST /v1/threads/:thread/stop',
     'POST /v1/threads/:thread/undo',
     'POST /v1/threads/:thread/unpin',
     'PUT /v1/queue/lend',

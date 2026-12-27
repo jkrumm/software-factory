@@ -427,6 +427,8 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 - **Plans.** Once a minute every plan a chat holds is read off the roadmap (`read/plan-news.ts`). A change to over, or to waiting with the holder `stopped`, makes one message (`plan:<plan>:<state>:<when seen>`; text by `domains/threads/news.ts`: the stopped rows with their why, else the closing card). `thread_plans.seen` holds what was last seen; plans held before the migration are seen, not told. A paused, shelved, later or closed plan makes none. An ended chat is opened by a stopped plan; an over plan leaves it ended.
 - **The clock** (`factory thread rhythm`, `factory.thread_rhythms`, `domains/threads/rhythm.ts`): 10 minutes to 7 days, an end date at most 30 days ahead, optional hours, one a chat; one that would never look (times are counted from when it is set) is refused. A look whose message has no answer yet, or that is more than 5 minutes late, is skipped. After the end date one message says so and the row goes. A chat's read carries `rhythm`. An answer to a look that begins "Nothing new" raises no dot (`read/chats.ts`).
 
+**Stop** (`POST /v1/threads/:thread/stop`, `factory thread stop`). The open messages get `stopped_at` first; then the stop key is pressed once, into a turn that runs. A stopped message is `stopped`: it is pointed at by nothing and starts and ends no agent. Go on (the retry route) or his next message opens it again, and the take says that he stopped it. An interrupted turn says nothing by a hook the factory has, so the server writes the stop on the session itself, with what the terminal's status line counts as still running (helpers, background commands). `probe-stop` is the same in a probe chat, which a lead may call.
+
 A message gets three starts. After the third it waits as `stuck: <reason>` until a new message, an answer or `factory thread retry <n>` (`POST /v1/threads/:thread/retry`). A read of a chat gives `renewals`: each end that another session followed, with its time, reason and account.
 
 ## API, client, CLI
@@ -497,7 +499,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and no session start bar a chat's agent (a new chat or a message on the chat pages, whose author is then `owner`, and Try again). A write that did
+the Console reads what the owner reads, plus the owner's write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and no session start bar a chat's agent (a new chat or a message on the chat pages, whose author is then `owner`, and Try again or Go on). A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
@@ -505,7 +507,7 @@ its own token; the Console proxy never uses the orchestrator's. The Console list
 (Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
 delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session bar a chat's agent: a new chat, a message (both stored as `owner`) and `thread retry`,
-whose waiting messages get new starts. It cancels or reopens no
+whose waiting messages get new starts; Stop ends a turn and starts none. It cancels or reopens no
 Issue; promote files one only from a signal already held, dismiss files nothing. `/marks` is the exception: the
 listener passes it to the marks listener's handler, where a Send may file one Issue per batch or store one chat message. The artifact frame (`/frame.html`,
 `/frame/*`) is served under its own CSP (scripts, no network, sandboxed); the page's `script-src` stays `'self'`.

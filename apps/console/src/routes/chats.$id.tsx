@@ -13,7 +13,7 @@ import { EmptyState, Page } from '@/components/page'
 import { AgentLine } from '@/components/talk/agent-line'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
-import { ApiError, markThreadRead, retryThread, sendThreadMessage } from '@/lib/api'
+import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopThread } from '@/lib/api'
 import {
   askedOf,
   CHATS_OFF,
@@ -89,6 +89,7 @@ function Chat({ thread }: { thread: number }) {
   const story = useStory(`thread-${thread}`, atWork)
   const now = useNow(1_000)
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
+  const [stopping, setStopping] = useState(false)
   const items = useMemo(() => talkItems(data?.messages ?? [], data?.own ?? [], pending), [data, pending])
   // a refused answer answered nothing
   const asked = useMemo(
@@ -160,8 +161,17 @@ function Chat({ thread }: { thread: number }) {
   // a refused message is picked up by nothing
   const waiting = pending.find((one) => !refused.has(one.id))
   const open = waiting
-    ? { storedAt: new Date(waiting.at).toISOString(), takenAt: null, heldWhy: null }
+    ? { storedAt: new Date(waiting.at).toISOString(), takenAt: null, heldWhy: null, state: 'received' as const }
     : openMessage(data.messages)
+  /** A press on the chat: the read follows at once, and a refusal is said under the talk. */
+  const act = (press: Promise<unknown>, failed: string): Promise<unknown> => {
+    setNotRetried(null)
+    return press.then(
+      () => client.invalidateQueries({ queryKey: threadKey(thread) }),
+      (error: unknown) =>
+        setNotRetried(refusalOf(error)?.replace(/^Not sent:/, `${failed}:`) ?? `${failed}. Once more?`),
+    )
+  }
   return (
     <BasaltPage fill>
       <PageBar title={data.title} parent={CHATS} />
@@ -187,23 +197,24 @@ function Chat({ thread }: { thread: number }) {
             const index = where === null ? -1 : items.findIndex((item) => item.id === where.id)
             if (index >= 0 && index < NEAR_TOP) older()
           }}
-          onRetry={() => {
-            setNotRetried(null)
-            retryThread(thread).then(
-              () => client.invalidateQueries({ queryKey: threadKey(thread) }),
-              (error: unknown) =>
-                setNotRetried(
-                  refusalOf(error)?.replace(/^Not sent:/, 'Not tried again:') ?? 'Not tried again. Once more?',
-                ),
-            )
-          }}
+          onRetry={() => void act(retryThread(thread), 'Not tried again')}
         />
         {data.endedAt ? <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p> : null}
         {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
         {story.isError && atWork ? (
           <p className="text-sm text-muted-foreground">What it is doing could not be read.</p>
         ) : null}
-        <AgentLine agent={data.agent} open={open} heardAt={story.data?.heardAt ?? null} unreachable={unreachable} />
+        <AgentLine
+          agent={data.agent}
+          open={open}
+          heardAt={story.data?.heardAt ?? null}
+          unreachable={unreachable}
+          stopping={stopping}
+          onStop={() => {
+            setStopping(true)
+            void act(stopThread(thread), 'Not stopped').finally(() => setStopping(false))
+          }}
+        />
         {question !== null && inSight !== question ? (
           <Pressable size="row" className="w-full rounded-ctrl" onClick={() => goTo(question)} data-testid="talk-asked">
             <span className="flex min-w-0 items-center gap-2">

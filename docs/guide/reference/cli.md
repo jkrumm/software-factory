@@ -425,6 +425,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread pin <thread>` | keep a chat in the rail |
 | `factory thread probe` | say one fixed text of a probe in a probe chat: what 'thread doctor' sends |
 | `factory thread probe-end <thread>` | end a probe chat and its agent; no other chat |
+| `factory thread probe-stop <thread>` | press Stop in a probe chat; no other chat |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
 | `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |
 | `factory thread rhythm <thread>` | set a chat's clock: a look every interval until an end date; off takes it away |
@@ -432,6 +433,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
 | `factory thread show <thread>` | a chat, its messages oldest first, each with its state |
 | `factory thread split <thread>` | a new chat that begins with message n and a copy of the notes |
+| `factory thread stop <thread>` | Stop: end the turn of the chat's agent; its open messages wait until he goes on |
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
 | `factory thread undo <thread>` | put a joined chat back, within the hour |
 | `factory thread unpin <thread>` | take a chat off the pinned ones |

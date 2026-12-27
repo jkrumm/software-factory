@@ -3,6 +3,7 @@ import type { SpoolLine } from '@software-factory/contract/spool'
 import {
   blockNumbers,
   closingSha,
+  isStopped,
   OWN_IDS,
   readClosing,
   SAME_STOP_MS,
@@ -41,6 +42,7 @@ async function close(
     ...input,
     text: closingText,
     open: open.map((message) => message.n),
+    stopped: open.filter(isStopped).map((message) => message.n),
     answered: await store.answeredAmong(thread, blockNumbers(closingText), at),
   })
   let stored = false

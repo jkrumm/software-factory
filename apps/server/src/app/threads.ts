@@ -32,6 +32,7 @@ import {
   ENDED_BY_HIM,
   ENDED_PROBE,
   filedBy,
+  isStopped,
   JOIN_ACT,
   LANDED_ACT,
   MARKS_IDS,
@@ -57,6 +58,7 @@ import {
   type ThreadEnding,
 } from '../domains/threads/thread.ts'
 import { storeAnswer } from './thread-answer.ts'
+import type { Pressed } from './thread-sessions.ts'
 import { finish, keptBy } from './thread-ending.ts'
 import { joinChats, passMessage, splitChat, undoJoin } from './thread-moves.ts'
 import {
@@ -121,6 +123,8 @@ export interface ThreadsDeps {
   planLooks?: ((refs: readonly string[]) => Promise<PlanLook[]>) | undefined
   /** a message to an agent was stored: the runner looks now and not at its next beat */
   kick?: () => void
+  /** presses the stop key of a chat's agent (`app/thread-sessions.ts`); absent: no agent runs here */
+  press?: (thread: number) => Promise<Result<Pressed, PortError>>
   /** what a chat's agent is told before its messages; absent, a take prints none */
   state?: {
     read(input: { inProducts: (product: string) => boolean; held: readonly HeldPlan[] }): Promise<ThreadFacts>
@@ -523,7 +527,8 @@ async function statePage(
 
 /** The chats: what is stored and read, and which of them are on. */
 export function threads(deps: ThreadsDeps) {
-  const { uow, clock, listed, productsFile, projectGroups, locate, log, kick, state, planLooks, hasCheckout } = deps
+  const { uow, clock, listed, productsFile, projectGroups, locate, log, kick, press, state, planLooks, hasCheckout } =
+    deps
   const all = listed.includes(ALL)
   const except = new Set(listed.flatMap((entry) => (entry.startsWith('-') ? [entry.slice(1)] : [])))
   /** the listed slugs, without `all` and its exceptions */
@@ -712,6 +717,22 @@ export function threads(deps: ThreadsDeps) {
     inThread<T>(number, async (store, thread) =>
       thread.endedAt === null ? work(store) : err({ kind: 'no_thread', thread: number }),
     )
+
+  /**
+   * Stop: the open messages are stored as stopped first, so nothing points at them again, then the stop key is pressed
+   * outside every transaction. With nothing open and no turn running it changes nothing.
+   */
+  const stop = async (
+    number: number,
+  ): Promise<Result<Pressed & { thread: number; stopped: number[] }, ThreadError | PortError>> => {
+    const stored = await inThread<number[]>(number, async (store) => {
+      await store.lock(number)
+      return ok(await store.stop(number, clock.now()))
+    })
+    if (!stored.ok) return stored
+    const pressed = press ? await press(number) : ok<Pressed>({ agent: 'none', running: { helpers: 0, commands: 0 } })
+    return pressed.ok ? ok({ thread: number, stopped: stored.value, ...pressed.value }) : pressed
+  }
 
   /** Runs with a second chat that is on, both locked, the lower number first so two moves never wait on each other. */
   const both = async <T>(
@@ -1107,9 +1128,19 @@ export function threads(deps: ThreadsDeps) {
         await inThread<{ thread: number }>(number, async (store) => {
           await store.lock(number)
           await store.retry(number)
+          await store.goOn(number, clock.now())
           return ok({ thread: number })
         }),
       ),
+
+    stop,
+
+    /** Stop for a probe chat only: what a lead measures a stop with. */
+    probeStop: async (number: number) => {
+      const probe = await inThread<boolean>(number, async (store) => ok(await isProbe(store, number)))
+      if (!probe.ok) return probe
+      return probe.value ? stop(number) : err({ kind: 'no_thread' as const, thread: number })
+    },
 
     pin: (number: number, pinned: boolean) =>
       inThread<ThreadMarks>(number, async (store) => ok(await store.pin(number, pinned ? clock.now() : null))),
@@ -1261,8 +1292,10 @@ export function threads(deps: ThreadsDeps) {
           ...(input.answers === undefined ? {} : { answers: input.answers }),
           at: clock.now(),
         })
-        // a message opens an ended chat again; the same one sent again opens nothing
-        if (added) await store.reopen(number, clock.now())
+        // a message opens an ended chat again; the same one sent again does not
+        if (added) {
+          await store.reopen(number, clock.now())
+        }
         const message = added ?? (await store.byId(input.id))
         return message?.thread === number ? ok(message) : err({ kind: 'taken', id: input.id })
       })
@@ -1295,7 +1328,7 @@ export function threads(deps: ThreadsDeps) {
         const chat = await store.thread(number)
         if (chat === null || offOf(chat) || chat.endedAt !== null) return err({ kind: 'no_thread', thread: number })
         await store.lock(number)
-        const open = await store.unanswered(number)
+        const open = (await store.unanswered(number)).filter((m) => !isStopped(m))
         const wrong = await store.tellWrong(number, clock.now())
         const handed = open.slice(0, takeCount(open, THREAD_TAKE_MAX))
         const at = clock.now()

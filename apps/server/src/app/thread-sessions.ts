@@ -15,11 +15,13 @@ import {
   quietFor,
   START_FAILED_WHY,
   stuckWhy,
+  stillRunning,
   TERMINAL_WAITS_WHY,
 } from '../domains/threads/keep.ts'
 import { seatRepos, threadSeat } from '../domains/threads/seat.ts'
 import {
   type DueThread,
+  isStopped,
   pointerLine,
   pointingOf,
   POINTERS_ONLY,
@@ -98,6 +100,14 @@ export type ThreadStep = { thread: number } & (
   /** the session was ended and no message waits */
   | { did: 'ended' }
 )
+
+/** What a stop came to in the chat's agent. */
+export interface Pressed {
+  /** `idle`: no turn ran, so nothing was pressed; `none`: the chat has no agent */
+  agent: 'stopped' | 'still_working' | 'idle' | 'none'
+  /** what runs on beside the turn; null: its screen could not be read */
+  running: { helpers: number; commands: number } | null
+}
 
 const keyOf = (thread: number): string => `thread-${thread}`
 const running = (terminals: readonly TerminalInfo[] | undefined): TerminalInfo | undefined =>
@@ -261,6 +271,77 @@ export function threadSessions(deps: ThreadSessionDeps) {
 
   const draftHeld = (ns: readonly number[]) => heldFor(ns, 'draft', 'a draft is in its input box')
 
+  /** Those of `ns` he has stopped since the pass read the chat. */
+  const stoppedSince = (thread: number, ns: readonly number[]) =>
+    deps.uow.run(async ({ threads }) =>
+      ok((await threads.unanswered(thread)).filter((m) => ns.includes(m.n) && isStopped(m)).map((m) => m.n)),
+    )
+
+  /**
+   * The stop key, after the chat's messages were stored as stopped: pressed once, and only into a turn that runs. An agent
+   * that stopped is written down as at its prompt, with what runs on, since an interrupted turn says nothing by a hook.
+   */
+  async function press(thread: number, { typed = false } = {}): Promise<Result<Pressed, PortError>> {
+    const read = await deps.uow.run(async ({ threads }) => ok(await threads.session(thread)))
+    if (!read.ok) return read
+    const session = read.value
+    const found = await deps.terminals.findMany([keyOf(thread)])
+    if (!found.ok) return found
+    const terminal = running(found.value.get(keyOf(thread)))
+    if (!session || !terminal) return ok({ agent: 'none', running: { helpers: 0, commands: 0 } })
+    // the hooks trail the terminal: one that reads `working`, or one a line was just typed into, has a turn to end though the
+    // last hook still says the one before it ended. With work beside the turn, `working` is that work's and no turn
+    const mid = typed || (terminal.status === 'working' && !session.background) || !atPrompt({ session, terminal })
+    let agent: Pressed['agent'] = 'idle'
+    if (mid) {
+      const interrupted = await deps.terminals.interrupt(terminal.address)
+      // a key that failed leaves the message stopped: nothing points at it, and the answer says the agent goes on
+      agent = interrupted.ok && interrupted.value === 'stopped' ? 'stopped' : 'still_working'
+    }
+    const screen = await deps.terminals.screen(terminal.address, { whole: true })
+    const beside = screen.ok ? stillRunning(screen.value) : null
+    if (agent !== 'stopped') return ok({ agent, running: beside })
+    const written = await deps.uow.run(async ({ threads }) =>
+      ok(
+        await threads.heard(thread, {
+          kind: 'turn_ended',
+          at: deps.clock.now(),
+          transcript: null,
+          background: beside && beside.helpers + beside.commands > 0,
+          walled: false,
+          context: false,
+        }),
+      ),
+    )
+    return written.ok ? ok({ agent, running: beside }) : written
+  }
+
+  /**
+   * The one way a line goes into the agent's box for messages `ns`: never once he has stopped one of them, and a stop that
+   * came while the line was on its way found no turn to end, so this ends the turn the line began. An uncertain send counts
+   * as typed: if it was lost, the agent stays silent and the line is sent again.
+   */
+  async function sendUnlessStopped(
+    thread: number,
+    ns: readonly number[],
+    line: () => Promise<Result<string, PortError>>,
+    record: () => ReturnType<typeof stoppedSince>,
+  ): Promise<Result<'sent' | 'busy' | 'stopped'>> {
+    const before = await stoppedSince(thread, ns)
+    if (!before.ok) return before
+    if (before.value.length > 0) return ok('stopped')
+    const said = await line()
+    if (!said.ok && !said.error.detail.startsWith('uncertain')) return said
+    if (said.ok && said.value === 'busy') return ok('busy')
+    const noted = await record()
+    if (!noted.ok) return noted
+    const after = await stoppedSince(thread, ns)
+    if (!after.ok) return after
+    if (after.value.length === 0) return ok('sent')
+    const pressed = await press(thread, { typed: true })
+    return pressed.ok ? ok('sent') : pressed
+  }
+
   /** Types the line, unless the box holds words of the owner's: his draft would be sent with it. */
   async function point(chat: DueThread, seated: Seated, begun: boolean): Promise<Kept> {
     const { session, terminal } = seated
@@ -271,23 +352,27 @@ export function threadSessions(deps: ThreadSessionDeps) {
     if (!draft.ok) return draft
     if (draft.value) return draftHeld(pointing.ns)
     if (!pointing.queue && session.typings >= MAX_TYPINGS) return ok({ end: 'hang' })
-    const typed = await deps.terminals.type({
-      terminal: terminal.address,
-      text: pointerLine(oldest),
-      force: pointing.queue,
-      idle: session.lastHook === 'turn_ended',
-      holdMs: OWNER_DRAFT_HOLD_MS,
-    })
-    // An uncertain send counts as typed: if it was lost, the agent stays silent and the line is typed again.
-    if (!typed.ok && !typed.error.detail.startsWith('uncertain')) return typed
-    if (typed.ok && typed.value === 'busy')
-      return heldFor(pointing.ns, TERMINAL_WAITS_WHY, 'the agent is not at its prompt')
-    const at = deps.clock.now()
-    const noted = await deps.uow.run(async ({ threads }) => {
-      await threads.typed(pointing.ns, at)
-      return ok(await threads.pointed(session.id, !pointing.queue))
-    })
-    return noted.ok ? ok({ did: 'typed', ns: pointing.ns, started: begun }) : noted
+    const sent = await sendUnlessStopped(
+      chat.thread,
+      pointing.ns,
+      () =>
+        deps.terminals.type({
+          terminal: terminal.address,
+          text: pointerLine(oldest),
+          force: pointing.queue,
+          idle: session.lastHook === 'turn_ended',
+          holdMs: OWNER_DRAFT_HOLD_MS,
+        }),
+      () =>
+        deps.uow.run(async ({ threads }) => {
+          await threads.typed(pointing.ns, deps.clock.now())
+          await threads.pointed(session.id, !pointing.queue)
+          return ok([])
+        }),
+    )
+    if (!sent.ok) return sent
+    if (sent.value === 'busy') return heldFor(pointing.ns, TERMINAL_WAITS_WHY, 'the agent is not at its prompt')
+    return ok(sent.value === 'stopped' ? { did: 'idle' } : { did: 'typed', ns: pointing.ns, started: begun })
   }
 
   /** Stores what the screen shows when it changed: since when it shows the same is a sign of life, kept over a restart. */
@@ -330,15 +415,20 @@ export function threadSessions(deps: ThreadSessionDeps) {
     if (!draft.ok) return draft
     if (draft.value) return draftHeld(ns)
     if (next === 'give_up') return ok({ end: 'crash' })
-    const said = await deps.terminals.resume({ terminal: terminal.address, text: RESUME_TEXT })
-    if (!said.ok && !said.error.detail.startsWith('uncertain')) return said
-    if (said.ok && said.value === 'busy') return heldFor(ns, TERMINAL_WAITS_WHY, 'the agent is not at its prompt')
-    const at = deps.clock.now()
-    const noted = await deps.uow.run(async ({ threads }) => {
-      await threads.held(ns, null)
-      return ok(await threads.resumed(session.id, at))
-    })
-    return noted.ok ? ok({ did: 'resumed' }) : noted
+    const sent = await sendUnlessStopped(
+      chat.thread,
+      ns,
+      () => deps.terminals.resume({ terminal: terminal.address, text: RESUME_TEXT }),
+      () =>
+        deps.uow.run(async ({ threads }) => {
+          await threads.held(ns, null)
+          await threads.resumed(session.id, deps.clock.now())
+          return ok([])
+        }),
+    )
+    if (!sent.ok) return sent
+    if (sent.value === 'busy') return heldFor(ns, TERMINAL_WAITS_WHY, 'the agent is not at its prompt')
+    return ok(sent.value === 'stopped' ? { did: 'idle' } : { did: 'resumed' })
   }
 
   /**
@@ -444,6 +534,7 @@ export function threadSessions(deps: ThreadSessionDeps) {
   }
 
   return {
+    press,
     /** One pass over the chats no other pass works on, side by side; a chat that fails holds no other back. */
     async pass(): Promise<Result<ThreadStep[], PortError>> {
       if (!deps.spoolReplayed()) return ok([])

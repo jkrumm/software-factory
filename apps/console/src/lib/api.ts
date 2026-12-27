@@ -71,6 +71,7 @@ import {
   ThreadMarkView,
   ThreadMessageView,
   ThreadRetryView,
+  ThreadStopView,
   ThreadView,
   PlanSlateAnswer,
   LeadVerbAnswer,
@@ -375,6 +376,8 @@ export const sendThreadMessage = (thread: number, body: { id: string; text: stri
   sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
 export const startThread = (body: { id: string; text: string; product: string | null; products: string[] }) =>
   sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
+/** Stop waits for the agent's terminal to answer: longer than a send. */
+export const stopThread = (thread: number) => postJson(`/v1/threads/${thread}/stop`, {}, ThreadStopView)
 export const retryThread = (thread: number) => postJson(`/v1/threads/${thread}/retry`, {}, ThreadRetryView)
 /** Stop and Go on of the cards in a chat: each a hold recorded as his. */
 export const pausePlan = (plan: string) =>

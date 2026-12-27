@@ -3,6 +3,7 @@ import {
   ErrorBody,
   ThreadMessageView,
   ThreadSaidView,
+  ThreadStopView,
   ThreadsView,
   THREAD_PROBES,
   THREAD_TEXT_MAX,
@@ -19,13 +20,15 @@ import type { SpoolLine } from '@software-factory/contract/spool'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { createApp } from '../src/api/app.ts'
 import { threadHooks } from '../src/app/thread-hooks.ts'
+import { threadSessions } from '../src/app/thread-sessions.ts'
 import { threadActs } from '../src/api/thread-acts.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
-import { ok } from '../src/kernel/result.ts'
+import type { TerminalInfo } from '../src/domains/leads/ports.ts'
+import { err, ok, portError, type Result } from '../src/kernel/result.ts'
 import { probeText } from '../src/domains/threads/probes.ts'
-import { productSlug, sendBackText } from '../src/domains/threads/thread.ts'
+import { pointerLine, productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
@@ -1113,5 +1116,235 @@ describe('what the agent did', () => {
     expect(await notices()).toMatchObject([{ kind: 'news' }])
     expect((await notices())[0]?.text).toStartWith('21 Issues and plan rows')
     expect(await rows()).toHaveLength(22)
+  })
+})
+
+describe('Stop', () => {
+  /** herdr-core for one chat's agent: it records what was pressed and typed, and the key may fail */
+  const terminals = () => {
+    const core = {
+      status: 'working',
+      footer: '  ⏵⏵ bypass permissions on · esc to interrupt',
+      fails: false,
+      /** what happens while a line is on its way to the terminal */
+      whileTyping: async () => {},
+      /** what happens between a pass reading the chat and sending its line */
+      whileReading: async () => {},
+      resumed: 0,
+      pressed: [] as string[],
+      typed: [] as string[],
+      /** the message's state as the database held it when the key was pressed */
+      atPress: [] as (string | null)[],
+    }
+    const made = (): TerminalInfo => ({
+      address: 't1',
+      live: true,
+      agent: true,
+      reported: true,
+      status: core.status,
+      turn: 1,
+      exitCode: null,
+      tab: null,
+      tabName: null,
+      space: null,
+    })
+    const port = {
+      findMany: async (keys: readonly string[]) => ok(new Map(keys.map((key) => [key, [made()]]))),
+      start: async () => ok(made()),
+      type: async ({ text }: { text: string }) => {
+        core.typed.push(text)
+        await core.whileTyping()
+        return ok('typed' as const)
+      },
+      nameTab: async () => {},
+      holdsDraft: async () => {
+        await core.whileReading()
+        return ok(false)
+      },
+      screen: async () => ok(core.footer),
+      interrupt: async (address: string) => {
+        core.pressed.push(address)
+        const rows: { stopped_at: Date | null }[] =
+          await db.sql`SELECT stopped_at FROM factory.thread_messages WHERE kind = 'message' ORDER BY n LIMIT 1`
+        core.atPress.push(rows[0]?.stopped_at?.toISOString() ?? null)
+        if (core.fails) return err(portError('gone', 'the core does not answer'))
+        core.status = 'idle'
+        return ok('stopped' as const)
+      },
+      close: async () => ok(undefined),
+      resume: async () => {
+        core.resumed++
+        return ok('continued' as const)
+      },
+    }
+    return { core, port }
+  }
+
+  /** A chat whose agent took its first message and is at work on it. */
+  async function atWork() {
+    const { core, port } = terminals()
+    const runner = threadSessions({
+      clock: { now: () => now },
+      uow: composeUow(db.sql),
+      desk: chats.desk,
+      terminals: port,
+      role: async () => ok({ tier: 'opus', effort: 'medium' }),
+      locate: async (repo) => ok(`/src/${repo}`),
+      account: async () => ok({ account: 'max-2', opensAt: null }),
+      hit: async () => ok(undefined),
+      contextTokens: async () => ok(1_000),
+      token: () => 'token',
+      folder: async () => ok(undefined),
+      self: 'software-factory',
+      dataDir: '/data',
+      spoolReplayed: () => true,
+    })
+    const wired = threads({
+      uow: composeUow(db.sql),
+      clock: { now: () => now },
+      listed: ['planning-poker'],
+      productsFile: async () => PRODUCTS,
+      log: () => {},
+      press: runner.press,
+    })
+    app = appOf(wired)
+    const { thread, messages } = await begun({ id: 'stop-1', product: 'planning-poker' })
+    const n = messages[0]?.n ?? 0
+    core.status = 'idle'
+    await runner.pass()
+    await runner.pass()
+    core.status = 'working'
+    await wired.take(thread)
+    core.typed.length = 0
+    const later = (ms: number) => {
+      now = new Date(now.getTime() + ms)
+    }
+    // a hook line is newer than the session's start
+    later(1_000)
+    const stop = async () => {
+      const response = await call('owner', `/${thread}/stop`, {})
+      const body: unknown = await response.json()
+      if (response.status !== 200) throw new Error(`${response.status} ${JSON.stringify(body)}`)
+      return ThreadStopView.parse(body)
+    }
+    const states = async () => (await read(thread)).messages.map((m) => m.state)
+    const tenMinutes = async () => {
+      for (let i = 0; i < 20; i++) {
+        later(30_000)
+        value(await runner.pass())
+      }
+    }
+    return { core, runner, wired, thread: thread, n, later, stop, states, tenMinutes }
+  }
+  const value = <T>(result: Result<T, unknown>): T => {
+    if (!result.ok) throw new Error(JSON.stringify(result.error))
+    return result.value
+  }
+
+  test('stores first, presses once, and types nothing for ten minutes', async () => {
+    const { core, wired, thread, n, later, stop, states, tenMinutes } = await atWork()
+    later(1_000)
+    expect(await stop()).toEqual({
+      thread,
+      stopped: [n],
+      agent: 'stopped',
+      running: { helpers: 0, commands: 0 },
+    })
+    expect(core.atPress).toEqual([now.toISOString()])
+    expect(await states()).toEqual(['stopped'])
+    await tenMinutes()
+    expect([core.pressed, core.typed]).toEqual([['t1'], []])
+    expect(value(await wired.take(thread)).messages).toEqual([])
+    // a second Stop finds nothing open and no turn
+    expect(await stop()).toMatchObject({ stopped: [], agent: 'idle' })
+    expect(core.pressed).toHaveLength(1)
+  })
+
+  test('a turn the terminal shows is ended though the last hook says the one before it was', async () => {
+    const { core, thread, stop } = await atWork()
+    await db.sql`UPDATE factory.thread_sessions SET last_hook = 'turn_ended', last_hook_at = ${now} WHERE thread = ${thread}`
+    core.status = 'working'
+    expect(await stop()).toMatchObject({ agent: 'stopped' })
+    expect(core.pressed).toHaveLength(1)
+  })
+
+  test('helpers left working after a turn are no turn to end', async () => {
+    const { core, thread, stop } = await atWork()
+    await db.sql`UPDATE factory.thread_sessions SET last_hook = 'turn_ended', last_hook_at = ${now}, background = true
+      WHERE thread = ${thread}`
+    core.status = 'working'
+    expect(await stop()).toMatchObject({ agent: 'idle' })
+    expect(core.pressed).toEqual([])
+  })
+
+  test('a turn that ended on an API error is not continued once he has stopped it', async () => {
+    const { core, runner, thread, later, stop, states } = await atWork()
+    await db.sql`UPDATE factory.thread_sessions SET last_hook = 'api_error', last_hook_at = ${now} WHERE thread = ${thread}`
+    later(120_000)
+    // the stop lands after the pass has read the message as open
+    core.whileReading = async () => {
+      await stop()
+    }
+    value(await runner.pass())
+    expect([core.resumed, await states()]).toEqual([0, ['stopped']])
+  })
+
+  test('a stop while the line is on its way ends the turn the line begins', async () => {
+    const { core, runner, thread, later, stop, states } = await atWork()
+    await stop()
+    core.pressed.length = 0
+    await call('owner', `/${thread}/retry`, {})
+    later(1_000)
+    core.whileTyping = async () => {
+      await stop()
+    }
+    value(await runner.pass())
+    expect([core.pressed.length, await states()]).toEqual([1, ['stopped']])
+  })
+
+  test('the key fails: the message stays stopped and the answer says the agent goes on', async () => {
+    const { core, stop, states, tenMinutes } = await atWork()
+    core.fails = true
+    expect(await stop()).toMatchObject({ agent: 'still_working' })
+    await tenMinutes()
+    expect([await states(), core.pressed.length, core.typed]).toEqual([['stopped'], 1, []])
+  })
+
+  test('his next message brings both, and the take says he stopped the first', async () => {
+    const { core, runner, thread, n, later, stop, states } = await atWork()
+    core.footer = '  ⏵⏵ bypass permissions on · 1 local agent · 2 shells · esc to interrupt'
+    expect(await stop()).toMatchObject({ running: { helpers: 1, commands: 2 } })
+    expect((await read(thread)).agent).toMatchObject({ state: 'helpers' })
+    later(60_000)
+    // a program on the host does not speak for him: the first stays stopped
+    await stored(thread, { id: 'stop-host', text: 'from a program' })
+    expect(await states()).toEqual(['stopped', 'received'])
+    const next = ThreadMessageView.parse(
+      await (await call('console', `/${thread}/messages`, { id: 'stop-2', text: 'and this' })).json(),
+    )
+    expect(await states()).toEqual(['reading', 'received', 'received'])
+    value(await runner.pass())
+    expect(core.typed).toEqual([pointerLine(n)])
+    const taken = ThreadTakeView.parse(await (await call('owner', `/${thread}/take`, {})).json())
+    expect(taken.messages.map((m) => m.n)).toEqual([n, next.n - 1, next.n])
+    expect(threadTakeText(taken, 'x')).toContain('he stopped your work on it')
+  })
+
+  test('Go on is Try again: the same message is typed at once', async () => {
+    const { core, runner, thread, n, later, stop, states } = await atWork()
+    await stop()
+    later(1_000)
+    await call('owner', `/${thread}/retry`, {})
+    expect(await states()).toEqual(['reading'])
+    value(await runner.pass())
+    expect(core.typed).toEqual([pointerLine(n)])
+  })
+
+  test('a stop with nothing open and no turn changes nothing', async () => {
+    const { core, wired, thread, n, stop, states } = await atWork()
+    value(await wired.answer(thread, { to: n, text: 'done' }))
+    core.status = 'idle'
+    expect(await stop()).toMatchObject({ stopped: [], agent: 'idle' })
+    expect([core.pressed, await states()]).toEqual([[], ['answered', null]])
   })
 })

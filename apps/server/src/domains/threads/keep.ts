@@ -30,6 +30,23 @@ const MAX_ERROR_RESUMES = 3
 export const MAX_TYPINGS = 3
 const MAX_STARTS = 3
 
+/** The lines below the input box, where Claude Code counts what runs beside a turn. */
+const STATUS_LINE = /bypass permissions|to manage|esc to interrupt|to cycle/
+
+/** What goes on in a terminal once its turn has ended, as its status line counts it: a stop ends neither. */
+export function stillRunning(screen: string): { helpers: number; commands: number } {
+  const status = screen
+    .split('\n')
+    .slice(-6)
+    .filter((line) => STATUS_LINE.test(line))
+  const count = (of: RegExp): number =>
+    status.reduce((sum, line) => sum + [...line.matchAll(of)].reduce((all, hit) => all + Number(hit[1]), 0), 0)
+  return {
+    helpers: count(/(\d+) (?:local |background )?agents?\b/g),
+    commands: count(/(\d+) (?:shells?|monitors?|background tasks?)\b/g),
+  }
+}
+
 /** The last sign of life: a hook, a change of the screen, else the start. */
 export const lastSign = (session: Pick<ThreadSession, 'startedAt' | 'lastHookAt' | 'screenAt'>): number =>
   Math.max(session.startedAt.getTime(), session.lastHookAt?.getTime() ?? 0, session.screenAt?.getTime() ?? 0)

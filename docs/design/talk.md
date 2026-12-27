@@ -34,11 +34,17 @@ newest open one, scrolled out of sight, is one line over the box.
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a
   minute without a sign "Working, last heard 14:36".
 - While it works its last three sentences stand under his message; after the answer they fold into "Worked for 4 min".
+- While a turn or a message can be ended, the line is a band with Stop, with a lit dot while a turn runs. A stopped
+  message reads "You stopped this" with Go on; while its helpers still run the line reads "Stopped. Its helpers finish.",
+  else it is empty.
 - The server does not answer: "The factory does not answer. What you write is kept and sent."
 - A message the agent was not handed says why, in words; a stuck chat offers Try again.
 - Sent from the mini itself: refused in words. A missing number: "No chat here".
 - No product has chats on: "Chats are off" on `/chats` (no box) and on `/chats/$id`.
 
 ## Look
+
+Stop: the states working, stopped and stopped with helpers at the four sizes, dark and light, beside the drawing. The
+reviewer's one open P1 (an empty line held its height) is fixed: an empty line has no band.
 
 Round 1: 1800x1200, 1280x800 and 800x1280 by touch, 390, dark and light, over a seeded day.

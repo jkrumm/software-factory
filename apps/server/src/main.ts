@@ -576,6 +576,7 @@ async function serve(booted: Booted): Promise<void> {
     log: (message) => reportLine('error', message, 'threads.off'),
     // the loops are composed further down; no message is stored before the listeners start
     kick: () => void runner.runNow('threads'),
+    press: (thread) => leads.threads.press(thread),
     state: {
       read: async ({ inProducts, held }) =>
         readThreadState(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), {

@@ -426,9 +426,10 @@ export class HcTerminals implements Terminals {
     }
   }
 
-  async screen(terminal: string): Promise<Result<string>> {
+  async screen(terminal: string, options: { whole?: boolean } = {}): Promise<Result<string>> {
     try {
       const { text } = await this.rpc('terminal.read', { terminal }, Screen, this.budget())
+      if (options.whole) return ok(text)
       // told by its shape and not by the terminal's program, which would cost a second call at every look
       return ok(this.programs.get(DEFAULT_PROGRAM)?.withoutStatus?.(text) ?? text)
     } catch (error) {
