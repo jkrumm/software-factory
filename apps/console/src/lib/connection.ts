@@ -1,6 +1,7 @@
 import { useConnection as useStreamConnection } from 'basalt-ui/data'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ageWords } from './age.ts'
+import { isOfflineFailure } from './api.ts'
 import { pollInterval, refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
 import { queryClient } from '@/queries/client'
 import { getFailingSince, restartPhase, RESTART_WINDOW_MS, subscribeFailing } from './restart.ts'
@@ -108,7 +109,9 @@ export function useConnection(): Connection {
   const lastEventAt = lastFrameAt ?? null
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine)
   const restarting = useRestarting()
-  const failed = useSyncExternalStore(subscribeCache, () => cache.getAll().some((q) => q.state.status === 'error'))
+  const failed = useSyncExternalStore(subscribeCache, () =>
+    cache.getAll().some((q) => q.state.status === 'error' && isOfflineFailure(q.state.error)),
+  )
   const newest = useSyncExternalStore(subscribeCache, () =>
     cache.getAll().reduce((latest, q) => Math.max(latest, q.state.dataUpdatedAt), 0),
   )

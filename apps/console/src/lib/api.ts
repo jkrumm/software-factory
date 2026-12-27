@@ -150,6 +150,13 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A failed read that says the server is gone: no answer at all, or a 5xx. A 4xx is the server answering (a missing record is a
+ * 404), and a shape mismatch is an answer too, so neither says Offline.
+ */
+export const isOfflineFailure = (error: unknown): boolean =>
+  isNetworkError(error) || (error instanceof ApiError && error.status >= 500)
+
 /** An answer that does not match the schema this bundle was built with: usually the server was deployed after this page loaded. */
 export class ShapeError extends Error {
   constructor(
