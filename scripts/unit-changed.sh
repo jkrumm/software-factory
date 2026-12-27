@@ -45,6 +45,24 @@ done
 
 ignore=()
 own_rc=0
+# A heavy test names, in a line `// heavy: <list file>`, a file of git pathspecs, one a line. A change outside them leaves the test
+# to CI, which runs every unit test: an edit in the contract package reaches the landing tests through the CLI they start, and they
+# were more than half the test time of a wide run (measured 2026-12-27). One the branch edited is its own and has its turn above.
+heavy=0
+marked=$(git grep --untracked -lE '^// heavy: ' -- 'apps/*.test.ts*' 'packages/*.test.ts*' 'scripts/*.test.ts*' 'integrations/*.test.ts*') || [ $? -eq 1 ]
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  case " ${own[*]-} " in *" $file "*) continue ;; esac
+  list=$(sed -n 's|^// heavy: ||p' "$file")
+  if [ ! -f "$list" ]; then echo "unit-changed.sh: $file names the list '$list', which does not exist" >&2; exit 2; fi
+  specs=("$list")
+  while IFS= read -r spec || [ -n "$spec" ]; do [ -z "$spec" ] || specs+=("$spec"); done <"$list"
+  untracked=$(git ls-files --others --exclude-standard -- "${specs[@]}")
+  if [ -n "$untracked" ] || ! git diff --quiet "$base" -- "${specs[@]}"; then continue; fi
+  ignore+=("--path-ignore-patterns=$file")
+  heavy=$((heavy + 1))
+done <<<"$marked"
+if [ "$heavy" -gt 0 ]; then echo "==> $heavy heavy test files are left to CI: the branch changed nothing their lists name (// heavy:)"; fi
 if [ "${#own[@]}" -gt 0 ]; then
   echo "==> unit tests the branch itself changed ($((${#own[@]} - scanners)) files) and those that scan what it changed ($scanners), before the rest"
   junit unit-changed-own

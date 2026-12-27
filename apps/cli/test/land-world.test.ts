@@ -1,3 +1,4 @@
+// heavy: apps/cli/test/landing.paths
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { dir, git, origin, useLandWorld, work } from './land-support.ts'

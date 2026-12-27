@@ -1,3 +1,4 @@
+// heavy: apps/cli/test/landing.paths
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { chmod, readFile, writeFile } from 'node:fs/promises'
