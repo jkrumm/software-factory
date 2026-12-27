@@ -11,6 +11,8 @@ export function useHours(): [Hours | null, (hours: Hours | null) => void] {
   const set = (next: Hours | null) => {
     void navigate({
       to: '.',
+      // the page is the same one: the router putting the old scroll position back would move it off what was pressed
+      resetScroll: false,
       search: ((prev: Record<string, unknown>) => ({
         ...prev,
         from: next?.from,

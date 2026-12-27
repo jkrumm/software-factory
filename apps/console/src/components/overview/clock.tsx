@@ -18,7 +18,7 @@ import { alpha, BASALT } from 'basalt-ui/tokens'
 import { Section, usePhone } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { Status } from 'basalt-ui/ui/status'
-import { Fragment, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, useMemo, useRef } from 'react'
 import type { ChangeView, LimitHourView } from '@software-factory/contract'
 import { SERIES } from '@/components/kit/series'
 import type { Hours } from '@/lib/hours'
@@ -185,10 +185,6 @@ export function ClockChart({
           setHours(value && { from: value.from.toISOString(), to: value.to.toISOString() })
         },
       }
-  // a tap takes the blocks of now off above the clock, and on a phone's long page that throws it off the screen
-  useLayoutEffect(() => {
-    if (hours && press.current.set) panesRef.current?.scrollIntoView({ block: 'center' })
-  }, [hours])
   // Escape ends it from anywhere on the page, unless a panel over the page takes the key
   // neither prevented nor stopped: the peek and the drawer listen for the same key
   const peeking = useRouterState({ select: (state) => peekOf(state.location.search) !== null })
