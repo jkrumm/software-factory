@@ -8,6 +8,8 @@ needs:
   - tk-plan-ends
 after:
   - tk-side-agents
+issue: 12120
+outcome: done
 facts:
   why: |-
     He asked to "be able to handover to new session or compact or loop etc. and have a great visualization of it" (the owner, 2026-12-25). His question at that moment is: if this agent went away now, what would be lost?
