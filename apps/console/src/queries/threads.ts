@@ -6,6 +6,7 @@ import {
   fetchEndedThreads,
   fetchMarks,
   fetchNoteVersions,
+  fetchShipPicture,
   fetchShipped,
   fetchThreadDocuments,
   fetchThreadFind,
@@ -233,3 +234,15 @@ export function useEndedThreads() {
     }),
   )
 }
+
+/** The picture of an Issue's newest ship, with the sha256 his points on it are kept and sent under. */
+// keyed by the ship's time: a later ship of the Issue is another picture
+export const shipPictureQuery = (issue: number, shippedAt: string) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['ship-picture', issue, shippedAt],
+      queryFn: ({ signal }) => fetchShipPicture(issue, signal),
+      retry: retryUnlessMissing,
+    }),
+    'static',
+  )

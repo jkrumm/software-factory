@@ -7,6 +7,7 @@ import {
   type ThreadNoteAuthor,
   type ThreadAbout,
   type ThreadOption,
+  type ThreadPoints,
   type ThreadState,
   THREAD_ABOUT_MAX,
   THREAD_OPTIONS_MAX,
@@ -89,6 +90,8 @@ export interface ThreadMessage {
   files: string[]
   /** what it is about */
   about: ThreadAbout[]
+  /** the places of a picture it points at */
+  points: ThreadPoints | null
   sourceSha: string | null
   heldWhy: string | null
   storedAt: Date
@@ -432,6 +435,7 @@ export interface NewThreadMessage {
   options?: ThreadOption[]
   answers?: number
   files?: string[]
+  points?: ThreadPoints
   trace?: Trace | null
   about?: ThreadAbout[]
   at: Date

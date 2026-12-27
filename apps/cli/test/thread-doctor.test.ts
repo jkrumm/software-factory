@@ -29,6 +29,7 @@ function factory(fault: Fault = {}) {
   const iso = (ms: number) => new Date(ms).toISOString()
   const said = (over: Partial<ThreadMessageView>): ThreadMessageView => ({
     options: null,
+    points: null,
     answers: null,
     about: [],
     files: [],

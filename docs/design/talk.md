@@ -60,6 +60,12 @@ by plan. An address without a picture is a card; a picture or crop that is gone 
 days, no tab. "Look at it" on a plan or Issue card opens it. In the talk a marks message is the same marks, open first,
 six at most.
 
+**Points.** Question: where on this picture is it wrong? A tap on the picture sets a numbered point, a drag a box; the
+field for the words stands beside the place from 560 px of picture, else below it. On touch an up or
+down swipe scrolls, and a box is a drag that starts sideways. Esc takes the last one back. Send sends all of them as one message, whose text is the numbered list; unsent points stay on the device per picture. While
+a point is set, the marks rest. Under the picture each message with points on it is one row ("3 points sent 11:18"). In
+the talk the message names its result and shows the picture small with its numbers; a press opens it on the Result tab, each point with the part of the answer that names its number (the take asks the agent for one line a point).
+
 ## States
 
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a
@@ -89,4 +95,4 @@ Under an answer: "Make this its own chat", on hover or long press, always under 
 
 ## Shot rounds
 
-- 2026-12-27 seeded: detect 30 (P0 0, P1 7); reviewer findings (P1 0)
+- 2026-12-27 points (tk-result-mark), two rounds: round 2 left one visible P1 (the sent row read as a heading of the marks), fixed after it. The states need input, so `metrics.json` holds no point; their frames were judged by eye.

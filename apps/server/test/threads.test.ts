@@ -980,6 +980,68 @@ describe('what a message is about', () => {
   })
 })
 
+describe('the points of a picture', () => {
+  const png = (fill: number) => {
+    const bytes = new Uint8Array(64).fill(fill)
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    return bytes
+  }
+  const shaOf = async (fill: number) =>
+    ((await (await call('owner', '/files', { data: png(fill).toBase64() })).json()) as { sha: string }).sha
+  const point = (n: number, more: object = {}) => ({ n, x: 0.42, y: 0.18, text: `thing ${n}`, ...more })
+  let chat: number
+  let sha: string
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+    sha = await shaOf(11)
+  })
+  const body = (points: object[], id = 'points') => ({ id, text: '1. thing 1', points: { issue: 7, sha, points } })
+
+  test('points are stored and served with the message', async () => {
+    const points = [point(1), point(2, { w: 0.2, h: 0.1 })]
+    expect((await stored(chat, body(points))).points).toEqual({ issue: 7, sha, points })
+    const page = ThreadView.parse(await (await call('owner', `/${chat}`)).json())
+    expect(page.messages.at(-1)?.points).toEqual({ issue: 7, sha, points })
+  })
+
+  test('a twenty-first point is refused with the number, and a place outside the picture', async () => {
+    const many = await send(chat, body(Array.from({ length: 21 }, (_, i) => point(i + 1))))
+    expect(many.status).toBe(422)
+    expect(await error(many)).toContain('at most 20 points')
+    for (const outside of [{ x: 1.2 }, { y: -0.1 }, { w: 2 }])
+      expect((await send(chat, body([point(1, outside)]))).status).toBe(422)
+    const unknown = await send(chat, {
+      ...body([point(1)]),
+      points: { issue: 7, sha: 'a'.repeat(64), points: [point(1)] },
+    })
+    expect([unknown.status, await error(unknown)]).toEqual([422, expect.stringContaining('upload it first')])
+  })
+
+  test('take prints the Issue, the path of the picture and each place; a picture gone is one line', async () => {
+    await stored(chat, body([point(1), point(2, { w: 0.2, h: 0.1 })]))
+    const take = async () => ThreadTakeView.parse(await (await call('owner', `/${chat}/take`, {})).json())
+    const path = join(dataDir, 'thread-files', `${sha}.png`)
+    const text = threadTakeText(await take(), 't')
+    expect(text).toContain(`[t] points on a picture of Issue 7, open it with the Read tool: ${path}\n`)
+    expect(text).toContain('[t] answer each point on a line beginning with its number')
+    expect(text).toContain('[t] point 1: 42 % from the left, 18 % from the top\n')
+    expect(text).toContain('[t] point 2: 42 % from the left, 18 % from the top, a box 20 % wide and 10 % high\n')
+    await rm(path)
+    const gone = threadTakeText(await take(), 't')
+    expect(gone).toContain('[t] the picture of Issue 7 these points are on is no longer kept\n')
+    expect(gone).not.toContain(path)
+  })
+
+  test('the picture of a message with points is not swept', async () => {
+    await stored(chat, body([point(1)]))
+    await sweepThreadFiles(
+      { uow: composeUow(db.sql), files: threadFileStore(dataDir).files },
+      new Date(Date.now() + 2 * 86_400_000),
+    )
+    expect((await call('owner', `/files/${sha}`)).status).toBe(200)
+  })
+})
+
 describe("the agent's verbs", () => {
   const agent = (token: string, path: string, body?: unknown) =>
     app.handle(
