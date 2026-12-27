@@ -6,6 +6,7 @@ import { err, ok, portError, type PortError, type Result } from '../../kernel/re
 import { scrub } from '../../kernel/scrub.ts'
 import {
   CannotExecute,
+  childEnv,
   EXIT_TIMEOUT,
   GitTimeout,
   gitIn as runGit,
@@ -24,6 +25,11 @@ const WTP_TIMEOUT_MS = 300_000
 const ADD_TIMEOUT_MS = 300_000
 /** A checkout's first install (a fresh clone): the dependencies of a larger JS repo can take minutes. */
 const INSTALL_TIMEOUT_MS = 600_000
+/**
+ * The lock `git worktree add` holds while it makes a tree: one still there with nothing running means the add was killed.
+ * git translates the word, so the adds run under `LC_ALL=C`.
+ */
+const HALF_MADE_LOCK = 'initializing'
 /** In the worktree's git directory, not its files, so it never reads as a change: written last, it says the setup finished. */
 const READY_MARKER = 'factory-ready'
 
@@ -190,12 +196,13 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     cmd: string[],
     timeoutMs: number,
     what: string,
-    { cwd, group }: { cwd?: string; group?: boolean } = {},
+    { cwd, group, cLocale }: { cwd?: string; group?: boolean; cLocale?: boolean } = {},
   ): Promise<string> {
     const done: ProcessResult & { stderr?: string } = await (options.run ?? runProcess)(cmd, timeoutMs, {
       stderr: 'capture',
       ...(cwd ? { cwd } : {}),
       ...(group ? { group } : {}),
+      ...(cLocale ? { env: childEnv({ LC_ALL: 'C' }) } : {}),
     })
     const result = { ...done, stderr: done.stderr ?? '' }
     if (result.exitCode === EXIT_TIMEOUT) {
@@ -299,13 +306,13 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     let path: string
     if (wtp && wantsWtp) {
       const args = mode === 'cut' ? ['add', '-b', branch, base, '--quiet'] : ['add', branch, '--quiet']
-      const out = await run([wtp, ...args], WTP_TIMEOUT_MS, 'wtp add', { cwd: repo, group: true })
+      const out = await run([wtp, ...args], WTP_TIMEOUT_MS, 'wtp add', { cwd: repo, group: true, cLocale: true })
       path = out.split('\n').pop()?.trim() ?? ''
     } else {
       path = `${repo}/.claude/worktrees/${branch.replaceAll('/', '-')}`
       const args = { cut: ['-b', branch, path, base], local: [path, branch], pushed: ['-b', branch, path, base] }[mode]
       const add = [git, '-C', repo, 'worktree', 'add', '-q', ...args]
-      await run(add, ADD_TIMEOUT_MS, 'git worktree add', { group: true })
+      await run(add, ADD_TIMEOUT_MS, 'git worktree add', { group: true, cLocale: true })
     }
     if (!path || !existsSync(path)) throw new Failed(`worktree path '${path}' is missing after the create`)
     // A branch cut from origin/<default> must not track it: a bare `git push` would target the default branch.
@@ -490,15 +497,40 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   const tips = async (input: { path: string; branch: string }): Promise<string | null> =>
     (await gitIn(input.path, 'rev-parse', 'HEAD', `refs/heads/${input.branch}`))?.replaceAll('\n', ' ') ?? null
 
+  /** A listing that fails says so: taking it for "not half made" would hand a lead the half tree. */
+  async function isHalfMade(repo: string, path: string): Promise<boolean> {
+    const listing = await run([git, '-C', repo, 'worktree', 'list', '--porcelain'], GIT_TIMEOUT_MS, 'git worktree list')
+    return listing.split('\n\n').some((block) => {
+      const lines = block.split('\n')
+      const at = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length)
+      return !!at && (at === path || real(at) === real(path)) && lines.includes(`locked ${HALF_MADE_LOCK}`)
+    })
+  }
+
+  /**
+   * Takes away a tree nobody has worked in, its branch kept. It is locked as half made before the first file goes, so one
+   * cut off part way is cleared again; git itself refuses to remove a tree that lost its `.git` file.
+   */
+  async function clearTree(repo: string, path: string): Promise<void> {
+    await gitIn(repo, 'worktree', 'lock', '--reason', HALF_MADE_LOCK, path)
+    await rm(path, { recursive: true, force: true }).catch((cause) => {
+      throw new Failed(`the half-made worktree at ${path} could not be cleared (${String(cause)})`)
+    })
+    await gitIn(repo, 'worktree', 'unlock', path)
+    await gitIn(repo, 'worktree', 'prune')
+  }
+
   /**
    * A dormant lead's worktree, made again at the path it had when something removed it meanwhile: the session resumes by
    * that path. Set up as `create` sets one up (the repo's `wtp` hooks included). Its branch is checked out again (what it
    * committed survives); a branch gone too is cut from the remote's copy of it, else afresh from the base. What was
-   * uncommitted in the old tree is gone, and so is anything installed in it beyond the repo's setup.
+   * uncommitted in the old tree is gone, and so is anything installed in it beyond the repo's setup. A tree a killed add
+   * left half made is no tree: it is made again, and so is one this call could not finish.
    */
-  async function restore(input: { repo: string; branch: string; path: string }): Promise<{ restored: boolean }> {
+  async function remake(input: { repo: string; branch: string; path: string }): Promise<{ restored: boolean }> {
     const { repo, branch, path } = input
-    if (existsSync(path) && (await isTop(path))) return { restored: false }
+    if (await isHalfMade(repo, path)) await clearTree(repo, path)
+    else if (existsSync(path) && (await isTop(path))) return { restored: false }
     await gitIn(repo, 'worktree', 'prune')
     if (existsSync(path)) throw new Failed(`${path} exists and is no worktree: it is left as it is`, 'refused')
     const local = Boolean(await gitIn(repo, 'rev-parse', '-q', '--verify', `refs/heads/${branch}`))
@@ -509,13 +541,39 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     const onRemote = !local && Boolean(await gitIn(repo, 'rev-parse', '-q', '--verify', `refs/remotes/${pushed}`))
     const base = onRemote ? pushed : await originDefault(repo)
     if (!base) throw new Failed(`no origin default branch in ${repo}`, 'refused')
-    const made = await make(repo, branch, base, local ? 'local' : onRemote ? 'pushed' : 'cut')
+    let made: string
+    try {
+      made = await make(repo, branch, base, local ? 'local' : onRemote ? 'pushed' : 'cut')
+    } catch (error) {
+      // nothing was at the path: what is there now is this call's, and must not pass for a whole tree next time
+      const stuck = await clearTree(repo, path).then(
+        () => undefined,
+        (cause: unknown) => (cause instanceof Failed ? cause.message : String(cause)),
+      )
+      if (stuck && error instanceof Failed) throw new Failed(`${error.message}; ${stuck}`, error.kind)
+      throw error
+    }
+    // An add killed after it cut the branch left it tracking the default, where a bare `git push` would go.
+    if (local && (await gitIn(repo, 'rev-parse', '--abbrev-ref', `${branch}@{upstream}`)) === base) {
+      await gitIn(repo, 'branch', '--unset-upstream', branch)
+    }
     // The session resumes by the path it ran in: a tree anywhere else is no use to it.
     if (real(made) !== real(path)) {
       await removeTree(repo, '--force', made)
       throw new Failed(`the worktree came back at ${made}, not at ${path}`)
     }
     return { restored: true }
+  }
+
+  /** One restore of a path at a time: a second caller would take the running add's lock for a killed one's. */
+  const restoring = new Map<string, Promise<{ restored: boolean }>>()
+
+  function restore(input: { repo: string; branch: string; path: string }): Promise<{ restored: boolean }> {
+    const running = restoring.get(input.path)
+    if (running) return running
+    const started = remake(input).finally(() => restoring.delete(input.path))
+    restoring.set(input.path, started)
+    return started
   }
 
   const guarded = async <T>(step: () => Promise<T>): Promise<Result<T>> => {

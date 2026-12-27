@@ -703,6 +703,71 @@ describe('git worktrees', () => {
     expect(await git(made.path, 'rev-parse', '--abbrev-ref', 'factory/9-1@{upstream}')).toBe('origin/factory/9-1')
   })
 
+  /** A lead's tree with a pushed-nowhere commit, then half made again: git's lock, files missing from the checkout. */
+  async function killedInRestore(work: string, branch: string): Promise<{ path: string; tip: string }> {
+    const made = await value(trees.create({ repo: work, branch }))
+    writeFileSync(join(made.path, 'c.txt'), 'c\n')
+    await git(made.path, 'add', '.')
+    await git(made.path, 'commit', '-q', '-m', 'of the lead')
+    const tip = await git(made.path, 'rev-parse', 'HEAD')
+    await git(work, 'worktree', 'lock', '--reason', 'initializing', made.path)
+    rmSync(join(made.path, 'a.txt'))
+    return { path: made.path, tip }
+  }
+
+  test('restore makes a locked, partly checked out tree again, whole and with the commits of the branch', async () => {
+    const work = await repo()
+    for (const [branch, lost] of [
+      ['factory/60-1', []],
+      ['factory/61-1', ['.git']],
+    ] as const) {
+      const { path, tip } = await killedInRestore(work, branch)
+      for (const name of lost) rmSync(join(path, name))
+
+      expect(await value(trees.restore({ repo: work, branch, path }))).toEqual({ restored: true })
+
+      expect(await git(path, 'status', '--porcelain')).toBe('')
+      expect(await git(path, 'rev-parse', 'HEAD')).toBe(tip)
+      expect(existsSync(join(path, 'a.txt'))).toBe(true)
+      expect(await git(work, 'worktree', 'list', '--porcelain')).not.toContain('locked')
+    }
+  })
+
+  test('two restores of one path at once make the tree once', async () => {
+    const work = await repo()
+    const { path } = await killedInRestore(work, 'factory/62-1')
+    let adds = 0
+    const watched = gitWorktrees({
+      run: (cmd, timeoutMs, options) => {
+        if (cmd.includes('add')) adds++
+        return runProcess(cmd, timeoutMs, options)
+      },
+    })
+    const input = { repo: work, branch: 'factory/62-1', path }
+
+    await Promise.all([value(watched.restore(input)), value(watched.restore(input))])
+
+    expect(adds).toBe(1)
+  })
+
+  test('a restore whose add fails leaves no tree, and the next one makes it whole', async () => {
+    const work = await repo()
+    const made = await value(trees.create({ repo: work, branch: 'factory/63-1' }))
+    await git(work, 'worktree', 'remove', made.path)
+    // cut off after the tree is there, as a time limit does it
+    const cut = gitWorktrees({
+      run: async (cmd, timeoutMs, options) => {
+        const done = await runProcess(cmd, timeoutMs, options)
+        return cmd.includes('add') ? { exitCode: EXIT_TIMEOUT, stdout: '' } : done
+      },
+    })
+    const input = { repo: work, branch: 'factory/63-1', path: made.path }
+
+    expect((await cut.restore(input)).ok).toBe(false)
+    expect(existsSync(made.path)).toBe(false)
+    expect(await value(trees.restore(input))).toEqual({ restored: true })
+  })
+
   test('restore never replaces a directory that is no worktree', async () => {
     const work = await repo()
     const path = join(work, '.claude', 'worktrees', 'factory-7-1')
