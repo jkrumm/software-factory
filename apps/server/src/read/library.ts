@@ -319,12 +319,14 @@ async function readSources(sql: SQL, options: { now: Date; productsFile: unknown
   const { plans, measured } = await readPlanSources(sql, wanted, { now, products, open })
 
   /**
-   * The products a document stands under, the one it is named by first: its plan's (else its repo's), then that of
-   * every other plan one of its pages is linked to.
+   * The products a document stands under, the one it is named by first: its plan's, then its stored product (a repo's
+   * folder name is named through the product file), else its repo's, then that of every other plan one of its pages is linked to.
    */
   const standsUnder = ({ page, pages }: Entry): string[] => {
     const linked = pages.flatMap((p) => p.plans ?? []).flatMap(({ plan }) => plans.get(plan)?.product ?? [])
-    const named = linked[0] ?? page.plan_product ?? (page.repo === null ? null : products.productOf(page.repo))
+    // a stored plan product may be a repo's folder name (written before the product file named it): name it through the file too
+    const stored = page.plan_product === null ? null : products.productOf(page.plan_product)
+    const named = linked[0] ?? stored ?? (page.repo === null ? null : products.productOf(page.repo))
     return [...new Set(named === null ? linked : [named, ...linked])]
   }
   return { entries, plans, measured, standsUnder }
