@@ -5,6 +5,9 @@
     { "name": "Iris", "repos": ["iris"] },
     { "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] },
     { "name": "Planning Poker", "repos": ["free-planning-poker"] },
-    { "name": "jkrumm.com", "repos": ["jkrumm.com", "jkrumm"] }
+    { "name": "jkrumm.com", "repos": ["jkrumm.com", "jkrumm"] },
+    { "name": "Native Lab", "repos": ["basalt-native-lab"] },
+    { "name": "Shutterflow", "repos": ["shutterflow"] },
+    { "name": "Home", "repos": ["home"] }
   ]
 }
