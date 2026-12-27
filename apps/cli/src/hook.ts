@@ -114,6 +114,13 @@ export function toEvent(
           closingText: closingText(input, env.FACTORY_SESSION),
         }),
       }
+    // no `Stop` follows an interrupt: it is the turn's end
+    case 'interrupt':
+      // `interrupted`: the input says nothing of what still runs, so the server keeps what it knew
+      return {
+        kind: 'turn_ended',
+        payload: pick({ transcriptPath: text(input.transcript_path, 1024), interrupted: true }),
+      }
     case 'stop-failure':
       // A rate limit is a wall. Any other API error (a Cloudflare 403, overloaded, server_error, a 401, ...) ends the turn
       // with no `Stop`: it is its own fact, and the server reads it from the rendered error text (the `error` field alone

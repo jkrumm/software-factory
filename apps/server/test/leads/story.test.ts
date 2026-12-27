@@ -194,6 +194,14 @@ describe('the fold', () => {
     expect(fold(text).state.running.map((call) => call.id)).toEqual(['r1'])
   })
 
+  test('an interrupt ends what runs: nothing is at work after it', () => {
+    const text = pre('b1', 0, 'Bash', { command: 'make check' }) + lines('Interrupt', 9, { source: 'user' })
+    const { state, entries } = fold(text)
+    expect(state.running).toEqual([])
+    expect(presentStep(state, at(10))).toBeNull()
+    expect(entries.length).toBeLessThanOrEqual(1)
+  })
+
   test('a compaction ends the work; the step before a sentence is still the present one', () => {
     const { state, entries } = fold(
       ran('b1', 0, 3, 'factory land --log .land.log') + said('m1', 0, 'Landing.', true) + lines('Unknown', 5, {}),

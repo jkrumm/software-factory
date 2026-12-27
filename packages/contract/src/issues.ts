@@ -113,6 +113,8 @@ export const PauseBody = z
     reason: z.string().trim().min(1).max(4_000),
     until: z.iso.datetime({ offset: true }).optional(),
     call: Call.optional(),
+    /** press the stop key of the lead's terminal too, after the pause is stored */
+    now: z.boolean().optional(),
   })
   .meta({ id: 'PauseBody' })
 

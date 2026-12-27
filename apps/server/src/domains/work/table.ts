@@ -407,7 +407,7 @@ const ownPause = (wait: Wait & { reason: 'paused' }, actor: Actor): boolean =>
 /** A pause as a wait: until the owner's word, or the time given, which must still be ahead. */
 function pausedWait(ctx: Ctx<'paused'>): WaitSpec | string {
   const { actor } = ctx.event
-  const { reason, until } = ctx.event.payload
+  const { reason, until, stops } = ctx.event.payload
   if (until !== undefined && Date.parse(until) <= ctx.now.getTime()) {
     return `paused needs a time ahead of now: \`factory issue pause ${ctx.issue.id} --reason "..." --until <a time in the future>\``
   }
@@ -416,14 +416,19 @@ function pausedWait(ctx: Ctx<'paused'>): WaitSpec | string {
     detail: reason,
     ...(until === undefined ? {} : { until }),
     ...(isThreadActor(actor) ? { by: actor } : {}),
+    ...(stops ? { stops } : {}),
   }
 }
 
-/** A working lead hears the pause now, once: the wait begins told, so the resume does not repeat it. */
+/**
+ * A working lead hears the pause now, once: the wait begins told, so the resume does not repeat it. A pause that stops
+ * the lead types nothing, which would start the turn again; the resume tells it.
+ */
 const pauseWorking = (ctx: Ctx<'paused'>): Cell => {
   const spec = pausedWait(ctx)
   if (typeof spec === 'string') return refuse(spec)
   const { issue } = ctx
+  if (spec.reason === 'paused' && spec.stops) return { to: 'waiting', wait: spec, effects: [] }
   return {
     to: 'waiting',
     wait: spec,
@@ -465,6 +470,8 @@ const pauseWaiting = (ctx: Ctx<'paused'>): Cell => {
   }
   const spec = pausedWait(ctx)
   if (typeof spec === 'string') return refuse(spec)
+  // a later pause of a stopped lead keeps it stopped: nothing is typed into it until the pause ends
+  if (wait.reason === 'paused' && wait.stops && spec.reason === 'paused') spec.stops = true
   return wait.reason === 'paused'
     ? { to: 'waiting', update: spec, effects: [] }
     : { to: 'waiting', wait: spec, effects: [] }

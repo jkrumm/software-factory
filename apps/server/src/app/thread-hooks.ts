@@ -73,7 +73,13 @@ export function threadHooks(deps: { uow: ThreadUow; clock: Clock }) {
           kind: line.kind,
           at,
           transcript: typeof payload.transcriptPath === 'string' ? payload.transcriptPath : null,
-          background: ended ? payload.backgroundTasks === true : line.kind === 'turn_started' ? false : null,
+          // an interrupt says nothing of what still runs: the row keeps what it knew
+          background:
+            ended && payload.interrupted !== true
+              ? payload.backgroundTasks === true
+              : line.kind === 'turn_started'
+                ? false
+                : null,
           walled: line.kind === 'limit_stop',
           context: line.kind === 'session_started',
         })

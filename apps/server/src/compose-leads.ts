@@ -23,6 +23,8 @@ import { LeadRevivals } from './app/lead-revivals.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
 import { leadSession } from './app/leads-session.ts'
+import { leadChanges } from './app/lead-changes.ts'
+import { gitChanges } from './adapters/git/changes.ts'
 import { leadLive, sessionScreen } from './app/lead-live.ts'
 import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
 import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
@@ -100,6 +102,8 @@ export interface LeadsComposition {
   type: LeadDeps['terminals']['type']
   /** whether an agent in a terminal would hear typed text (a hold on marks asks before it answers held) */
   hears: LeadDeps['terminals']['hears']
+  /** the stop key of a paused lead's terminal (`issue pause --now`) */
+  stopKey: Pick<LeadDeps['terminals'], 'find' | 'interrupt'>
   /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
   holdsDraft(lead: string): Promise<Result<boolean, PortError>>
   /** whether the background work a lead's last turn listed is gone without waking it (the steward's idle rule) */
@@ -289,11 +293,16 @@ export function composeLeads(input: {
       session: (issue) => leadSession(deps, issue),
       live: (session) => leadLive({ uow: deps.uow, live }, session),
       screen: (session) => sessionScreen({ ...deps, threadUow: input.threadUow }, session),
+      changes: (session) => leadChanges({ ...deps, changes: gitChanges() }, session),
     },
     story: (session, after) => stories.story(session, after),
     tick,
     type: (typing) => deps.terminals.type(typing),
     hears: (terminal) => deps.terminals.hears(terminal),
+    stopKey: {
+      find: (key: string) => deps.terminals.find(key),
+      interrupt: (terminal: string) => deps.terminals.interrupt(terminal),
+    },
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: the tick starts the later ones. */

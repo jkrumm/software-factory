@@ -286,7 +286,7 @@ describe('the read token', () => {
           link: 'https://secret',
         },
       ],
-      notes: [{ at: '2026-11-07T10:01:00.000Z', text: 'secret', session: 'lead-12-1', delivered: true }],
+      notes: [{ at: '2026-11-07T10:01:00.000Z', text: 'secret', session: 'lead-12-1', delivered: true, typedAt: null }],
       artifacts: [
         {
           id: 'artifact_1',

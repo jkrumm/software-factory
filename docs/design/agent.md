@@ -12,4 +12,15 @@ terminal one click deeper. Ended: closing sentence, what it left, the time bar b
 **Sources.** `GET /v1/sessions/:id/story` (read each second while at work, not while the tab is hidden), the Issue, its
 spans for the waits, `GET /v1/sessions/:id/screen` on a click. A chat's agent: the chat's read for title and renewals.
 
-**Not here.** Writing to it, Stop, its changes so far (tk-agent-write). The tab in a chat (tk-side-notes).
+**Acting on it.** Beside the title: "Changes" and "Stop" ("Go on" while his word holds the Issue). Under the story: the
+box "Write to this agent", with his latest message and what became of it ("goes in when its turn ends", "typed 14:36").
+A chat's agent has the chat's box. No question before Stop: it holds the Issue and keeps branch and session. "Changes so
+far" opens beside the story, which then gives it half, or in a sheet over it where the window is narrower than a desk: files with lines added and removed, one opens its diff. It is read
+on the click and by "Again", never by a timer (`GET /v1/sessions/:id/changes`).
+
+**Shot round, 2026-12-27** (seeded world, 1800, 1280, 800 touch and 390; dark and light). The reviewer's P1, changes
+pushing the running step off a narrow screen, is fixed by the sheet. Left as basalt-ui draws them: the box's height and
+the diff's own file header.
+
+**Not here.** Cancelling an Issue, the keyboard of its terminal, comments on lines (the pull request has them). The tab in
+a chat (tk-side-notes).

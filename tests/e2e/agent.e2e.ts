@@ -63,6 +63,30 @@ test('a sentence appears without a reload, a stretch opens, and the reader keeps
   await expect.poll(async () => Math.abs(((await old.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThan(2)
 })
 
+test('he writes, stops it and lets it go on without a reload', async ({ page }) => {
+  await page.goto(`/agents/${session()}`)
+  const box = page.getByRole('textbox', { name: 'Write to this agent' })
+  const message = page.getByRole('status', { name: 'Your message' })
+  await box.fill('Mind the export time zone.')
+  await box.press('Enter')
+  await expect(message).toContainText('Mind the export time zone.')
+  await expect(message).toContainText(/goes in when its turn ends|typed \d{1,2}:\d\d/)
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(now(page)).toContainText('On hold until you let it go on')
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Go on' }).click()
+  await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible()
+  await expect(message).toContainText('Go on.')
+})
+
+test('the changes of its tree are read when asked for', async ({ page }) => {
+  await page.goto(`/agents/${session()}`)
+  await page.getByRole('button', { name: 'Changes' }).click()
+  const changes = page.getByRole('region', { name: 'Changes so far' })
+  await expect(changes.getByRole('button', { name: 'Again' })).toBeVisible()
+  await expect(changes.locator('[data-skeleton]')).toHaveCount(0)
+})
+
 test('the terminal is one click deeper, with its time and Again', async ({ page }) => {
   await page.goto(`/agents/${session()}`)
   await page.getByRole('button', { name: 'Show the terminal' }).click()

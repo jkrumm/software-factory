@@ -163,6 +163,24 @@ export interface LeadProgram {
   transcriptDirs(): Promise<string[]>
 }
 
+/** A file of a lead's tree that differs from where its branch left the default branch. */
+export interface ChangedFile {
+  path: string
+  /** lines; null for a binary file and for one git does not track yet */
+  added: number | null
+  removed: number | null
+  untracked: boolean
+  /** its unified diff; null where `withheld` says why, and for an untracked file */
+  text: string | null
+  /** why there is no text: its name says secret, it is binary, or it did not fit */
+  withheld: 'secret' | 'binary' | 'cut' | null
+}
+
+/** What a worktree holds beside its base, read only; `more`: files past the most one answer names. */
+export interface WorktreeChanges {
+  read(worktree: string): Promise<Result<{ kind: 'gone' } | { kind: 'read'; files: ChangedFile[]; more: number }>>
+}
+
 /** herdr-core. Every call has a process timeout; `start` looks before it acts, so a replay never starts a second terminal. */
 export interface Terminals {
   /** every terminal that carries the key, live or finished */

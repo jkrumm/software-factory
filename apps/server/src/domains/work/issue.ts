@@ -76,9 +76,10 @@ export type WaitSpec =
   | { reason: Exclude<PersonReason, 'review' | 'paused'>; holds: Checkpoint }
   /**
    * paused (`issue pause`): it ends with the owner's word, or at `until` when one was given. `by`: the chat's agent that
-   * paused it, which may end its own pause unless `detail` starts `message <n>: ` (the owner ordered it)
+   * paused it, which may end its own pause unless `detail` starts `message <n>: ` (the owner ordered it). `stops`: the
+   * lead's turn was to be cut off, so nothing is typed into it until the pause ends
    */
-  | { reason: 'paused'; detail: string; until?: string; by?: ThreadActor }
+  | { reason: 'paused'; detail: string; until?: string; by?: ThreadActor; stops?: true }
   /** a pull request waits on a review by someone else: `holds.id` names it (a URL or `#<number>`), the poll wakes the wait */
   | { reason: 'external'; holds: Checkpoint }
   /**

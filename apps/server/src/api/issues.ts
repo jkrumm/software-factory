@@ -32,8 +32,15 @@ import type { IssueAnswerError } from '../app/issue-answer.ts'
 import type { AmendInput, AmendRefused } from '../app/issue-amend.ts'
 import type { NewIssueError, NewIssueInput, NewIssued } from '../app/issue-new.ts'
 import type { RefileError, Refiled, RefileInput } from '../app/issue-refile.ts'
-import type { NoteInput, NoteOutcome, Seated, SeatIssueError, SessionNoteError } from '../app/issue-owner.ts'
-import { took } from '../app/issue-owner.ts'
+import {
+  type NoteInput,
+  type NoteOutcome,
+  type Seated,
+  type SeatIssueError,
+  type SessionNoteError,
+  type StopAnswer,
+  took,
+} from '../app/issue-owner.ts'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { Written } from './written.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -130,10 +137,11 @@ export interface IssueApi {
     issueId: IssueId
     reason: string
     until?: string | undefined
+    now?: boolean | undefined
     actor: OwnerActor | ThreadActor
     call?: string | undefined
     his?: HisMessage | null | undefined
-  }): Promise<Written>
+  }): Promise<Result<Recorded & { stop?: StopAnswer }, IssueWriteError | PortError>>
   withdraw(input: {
     issueId: IssueId
     from: string
@@ -608,16 +616,16 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const issueId = issueRef(params.id)
         if (!issueId) return unknownIssue(params.id)
         const thread = threadOf(request)
-        return verbResponse(
-          await api.pause({
-            issueId,
-            reason: body.reason,
-            until: body.until,
-            actor: thread === null ? ownerActorOf(request) : threadActor(thread),
-            his: threadCallOf(request)?.his,
-            call: body.call,
-          }),
-        )
+        const paused = await api.pause({
+          issueId,
+          reason: body.reason,
+          until: body.until,
+          now: body.now,
+          actor: thread === null ? ownerActorOf(request) : threadActor(thread),
+          his: threadCallOf(request)?.his,
+          call: body.call,
+        })
+        return verbResponse(paused, { stop: paused.ok ? paused.value.stop : undefined })
       },
       {
         params: Params,
@@ -626,7 +634,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         detail: {
           operationId: 'issue.pause',
           summary:
-            'the owner pauses a started Issue: it waits until his word (`issue note --wake`) or the time given, and the steward and the lead leave it alone; refused for an Issue no lead has started',
+            'the owner pauses a started Issue: it waits until his word (`issue note --wake`) or the time given, and the steward and the lead leave it alone; with now the stop key of its terminal is pressed too; refused for an Issue no lead has started',
         },
       },
     )

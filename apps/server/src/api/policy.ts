@@ -164,11 +164,11 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/marks/:id/reply', byThread(LEAD)),
   // the agent of a chat files the marks sent to it
   rule('POST', '/v1/marks/file', THREAD),
-  rule('POST', '/v1/sessions/:session/note', byThread(SHARED)),
+  rule('POST', '/v1/sessions/:session/note', byConsole(byThread(SHARED))),
   rule('POST', '/issues/:id/ship', LEAD),
   rule('POST', '/issues/:id/withdraw', LEAD),
   // an agent's note is recorded as the factory's, a member's as its own, both fenced as data, and neither may wake; any Issue, as a session note reaches any lead
-  rule('POST', '/issues/:id/note', byThread(SHARED)),
+  rule('POST', '/issues/:id/note', byConsole(byThread(SHARED))),
   rule('GET', '/issues/:id/quality', SHARED),
   rule('GET', '/v1/issues/:id/lead', SHARED),
   rule('POST', '/signals', byThread(FILE)),
@@ -194,6 +194,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/sessions/:id/screen', OWNER_AND_DELEGATE),
   // its sentences and kinds of work, a work repo's too: the read token never sees them
   rule('GET', '/v1/sessions/:id/story', SHARED),
+  // a lead's tree as it stands, file texts too: the same two as its terminal
+  rule('GET', '/v1/sessions/:id/changes', OWNER_AND_DELEGATE),
   // the standing words hold his own words, as a Decision does
   rule('GET', '/v1/permissions', SHARED),
   rule('GET', '/v1/artifacts', SHARED),
@@ -352,7 +354,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/reopen', OWNER),
   // files an Issue and moves what needed the old one: a member gets filing only through `POST /issues`
   rule('POST', '/issues/:id/refile', byThread(OWNER)),
-  // Stop of an Issue's card in a chat: the Console's, as his act
+  // Stop of an Issue, from its card in a chat or its agent's page: the Console's, as his act
   rule('POST', '/issues/:id/pause', byConsole(byThread(OWNER))),
   rule('POST', '/issues/:id/answer', OWNER),
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own

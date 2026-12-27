@@ -68,6 +68,8 @@ import {
   ThroughputModel,
   IssueSpans,
   SessionScreen,
+  LeadChanges,
+  NoteAnswer,
   SessionStory,
   ThreadMarkView,
   ThreadMessageView,
@@ -182,8 +184,14 @@ async function getJson<T>(
     cache: 'no-store',
     headers: { accept: 'application/json', ...headers },
   })
-  if (!response.ok) throw new ApiError(response.status, path)
+  if (!response.ok) throw await refusedBy(response, path)
   return parseShape(path, schema, await response.json(), () => newerServer?.())
+}
+
+/** A refusal with what the API said about it. */
+async function refusedBy(response: Response, path: string): Promise<ApiError> {
+  const refusal = ErrorBody.safeParse(await response.json().catch(() => null))
+  return new ApiError(response.status, path, refusal.success ? refusal.data.error : null)
 }
 
 /** A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one. */
@@ -329,8 +337,7 @@ async function sendJson<T>(
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   if (!response.ok) {
-    const refusal = ErrorBody.safeParse(await response.json().catch(() => null))
-    throw new ApiError(response.status, path, refusal.success ? refusal.data.error : null)
+    throw await refusedBy(response, path)
   }
   return schema.parse(await response.json())
 }
@@ -365,6 +372,22 @@ export const fetchStory = (session: string, after: number | null, signal?: Abort
     SessionStory,
     signal,
   )
+/** What a lead's tree has changed so far, asked for on a click; a tree that is gone is an `ApiError` 404. */
+export const fetchLeadChanges = (session: string, signal?: AbortSignal) =>
+  getJson(`/v1/sessions/${encodeURIComponent(session)}/changes`, LeadChanges, signal)
+/** His message to a lead, typed when its turn ends; `id` makes a repeat the same note. */
+export const sendSessionNote = (session: string, body: { id: string; text: string }) =>
+  postJson(`/v1/sessions/${encodeURIComponent(session)}/note`, body, NoteAnswer)
+/** Stop: the Issue waits on his word, and the stop key is pressed in its terminal. */
+export const stopLead = (issue: string, call: string) =>
+  postJson(
+    `/issues/${encodeURIComponent(issue)}/pause`,
+    { reason: 'stopped on the page', now: true, call },
+    LeadVerbAnswer,
+  )
+/** Go on: his words (or "Go on.") as a note on the Issue that ends the wait. */
+export const goOn = (issue: string, body: { text: string; call: string }) =>
+  postJson(`/issues/${encodeURIComponent(issue)}/note`, { ...body, wake: true }, NoteAnswer)
 /** What an agent's terminal shows now; a session that ended is an `ApiError` 404. */
 export const fetchScreen = (session: string, signal?: AbortSignal) =>
   getJson(`/v1/sessions/${encodeURIComponent(session)}/screen`, SessionScreen, signal)

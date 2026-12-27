@@ -6,6 +6,8 @@ needs:
   - tk-side-agents
 after:
   - tk-lib-diff
+issue: 11998
+outcome: done
 facts:
   why: |-
     Seeing an agent go wrong without a way to say so sends him back to the terminal. Writing, stopping and asking for the diff are what he uses a lead's tab for.

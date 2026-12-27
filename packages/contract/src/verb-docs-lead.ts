@@ -474,6 +474,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'what a lead said and did last',
     example: 'factory lead live lead-5128-1 --format plain',
   },
+  'lead changes': {
+    task: 'read',
+    line: 'what a lead has changed in its worktree, with each diff',
+    example: 'factory lead changes lead-5128-1',
+  },
   'lead screen': {
     task: 'read',
     line: "what an agent's terminal shows now",

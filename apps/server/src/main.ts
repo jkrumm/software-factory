@@ -981,6 +981,7 @@ async function serve(booted: Booted): Promise<void> {
     insights: insightVerbs({ uow: writes.uow, clock: writes.clock }),
     team,
     issues: composeIssues({
+      terminals: leads.stopKey,
       writes,
       filing,
       checkpoints,

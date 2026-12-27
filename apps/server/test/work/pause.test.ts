@@ -83,6 +83,24 @@ test('a pause with a time resumes at the time by the factory and not before', ()
   expect(wake(new Date(T0.getTime() + 24 * 60 * MIN)).result).toBe('applied')
 })
 
+test('a pause that stops the lead types nothing, and the resume tells it', () => {
+  const paused = apply(running(), e('paused', { reason: 'hold', stops: true }, 'owner'), { now: T0 })
+  if (paused.result !== 'applied') throw new Error('not applied')
+  expect(paused.effects).toEqual([])
+  const resumed = apply(paused.issue, e('woken', { since: paused.issue.wait?.since ?? 0, detail: 'go' }, 'owner'), {
+    now: T0,
+  })
+  if (resumed.result !== 'applied') throw new Error('not applied')
+  const note = resumed.effects.find((effect) => effect.kind === 'note_lead')
+  expect(note?.kind === 'note_lead' && note.payload.from).toBeLessThanOrEqual(paused.issue.version)
+})
+
+test('a later pause of a stopped lead keeps it stopped', () => {
+  const stopped = step(running(), e('paused', { reason: 'hold', stops: true }, 'owner'), T0)
+  const again = step(stopped, e('paused', { reason: 'longer' }, 'owner'), T0)
+  expect(again.wait).toMatchObject({ reason: 'paused', detail: 'longer', stops: true })
+})
+
 test('the lead hears the pause once: the resume does not repeat it', () => {
   const paused = apply(running(), e('paused', { reason: 'hold' }, 'owner'), { now: T0 })
   if (paused.result !== 'applied') throw new Error('not applied')

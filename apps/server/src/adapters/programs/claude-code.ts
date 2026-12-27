@@ -64,6 +64,7 @@ const LIVE_EVENTS = [
   'PostCompact',
   'SubagentStart',
   'SubagentStop',
+  'Interrupt',
 ] as const
 
 const shellQuoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
