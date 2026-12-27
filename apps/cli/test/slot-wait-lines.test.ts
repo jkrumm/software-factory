@@ -3,19 +3,23 @@ import type { Slot } from '@software-factory/contract'
 import { type Io } from '../src/operation.ts'
 import { acquire } from '../src/slot.ts'
 
+/** A reason as an older server sends it, or one with the server's kind. */
+type Answer = string | { kind: string; why: string }
+
 /** Each poll gets the next answer: the server's reason for the wait, or `granted`. The last answer repeats. */
-function server(answers: string[]) {
+function server(answers: Answer[]) {
   let poll = 0
   return async () => {
     const answer = answers[Math.min(poll, answers.length - 1)] ?? 'granted'
     poll += 1
     if (answer === 'granted')
       return { kind: 'slot' as const, slot: { granted: true, why: null, ahead: 0, slot: 1 } as Slot }
-    return { kind: 'slot' as const, slot: { granted: false, why: answer, ahead: 1, slot: null } as Slot }
+    const wait = typeof answer === 'string' ? { why: answer } : answer
+    return { kind: 'slot' as const, slot: { granted: false, ...wait, ahead: 1, slot: null } as Slot }
   }
 }
 
-async function waitFor(answers: string[]) {
+async function waitFor(answers: Answer[]) {
   const lines: string[] = []
   const io: Io = {
     env: {},
@@ -75,3 +79,29 @@ test('a reason that turns from load to memory and back prints two lines', async 
   expect(said[1]).toContain('still queued')
   expect(said[1]).toContain('memory 10 GiB free')
 })
+
+// the server's words on both sides of a figure crossing zero (`decide`, domains/capacity/slots.ts)
+const crossings = [
+  {
+    kind: 'memory',
+    before: 'waiting for memory: needs 4 GiB, 2 GiB free, headroom 3 GiB',
+    after: 'waiting for memory: needs 4 GiB, 2 GiB free, no headroom for a base slot',
+  },
+  {
+    kind: 'load',
+    before: 'the load now plus 3 for each of the 2 steps started in the last minute is over 20 for a slot beyond',
+    after: 'the load now is over 20 for a slot beyond',
+  },
+  {
+    kind: 'cores',
+    before: 'waiting for cores: needs 4, the running steps take 8 of the 8 cores (2 wait on a lock and count as one)',
+    after: 'waiting for cores: needs 4, the running steps take 8 of the 8 cores',
+  },
+]
+
+for (const { kind, before, after } of crossings) {
+  test(`a ${kind} reason whose words change at zero is one kind: one line`, async () => {
+    const { lines } = await waitFor([{ kind, why: before }, { kind, why: after }, { kind, why: before }, 'granted'])
+    expect(queuedLines(lines)).toHaveLength(1)
+  })
+}

@@ -274,7 +274,8 @@ export async function acquire(input: {
   const deadline = started + waitMs
   const seconds = Math.round(waitMs / 1000)
   let queued = false
-  // The reasons said so far, their figures taken out: a load or memory figure that moves is still the same reason.
+  // The kinds of wait said so far: the server's `kind`, else (an older server) the reason. Either with its figures taken
+  // out: a load or memory figure that moves is still the same reason.
   const said = new Set<string>()
   let awaySince: number | undefined
   let waitingForServer = false
@@ -325,7 +326,7 @@ export async function acquire(input: {
     const why = answer.slot.why
     // The all-busy case keeps its wording; any other reason is said as the server gave it, once per kind of reason.
     const reason = why === null || why.startsWith('all ') ? 'all busy' : why
-    const kind = reason.replace(/\d+(\.\d+)?/g, '')
+    const kind = (answer.slot.kind ?? reason).replace(/\d+(\.\d+)?/g, '')
     if (!queued) {
       queued = true
       said.add(kind)

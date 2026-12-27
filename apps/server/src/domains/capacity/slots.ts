@@ -258,6 +258,8 @@ export interface SlotView {
   runMs: number
   /** why the caller waits, when it does */
   why: string | null
+  /** what kind of wait `why` words (`Slot.kind`) */
+  kind?: string
   /** where the granted step runs */
   host: StepHost
   /** an `offMini` call no step host would take */
@@ -626,7 +628,7 @@ export function touchSlots(
   })
   const wait = (why: string, kind: WaitKind): { rows: SlotRow[]; view: SlotView } => ({
     rows: [...others, { ...mine, why, whyKind: kind }],
-    view: view(mine, ahead, why),
+    view: { ...view(mine, ahead, why), kind },
   })
   if (!verdict.grant) return wait(verdict.why + passedNote(mine), verdict.kind)
   // The slot goes to the first waiter in line that fits: a waiter ahead that does not fit is passed, unless it has been

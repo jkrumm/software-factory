@@ -1070,7 +1070,9 @@ export async function touchSlot(
       if (touched) {
         const waitWhy = `${touched.view.why ?? 'waiting'}; ${why}`
         await capacity.saveSlots([...touched.rows, ...keep], now)
-        return ok({ ...touched.view, why: waitWhy, remote: null })
+        // the hosts' reasons are part of the kind: one that changes is said again
+        const waitKind = touched.view.kind && `${touched.view.kind}; ${why}`
+        return ok({ ...touched.view, why: waitWhy, ...(waitKind ? { kind: waitKind } : {}), remote: null })
       }
       // pinned to a host: it waits there alone, its own reason given
       const prior = all.find((row) => row.id === input.id)

@@ -1274,6 +1274,7 @@ describe('test slots', () => {
       rows = call(rows, 'h2', now, 2, { ...open, max: 6 }).rows
       const busy = touchSlots(rows, { id: 'a', name: 'a', slots: 2, runMs: 1, fit: { ...mem(300), max: 2 } }, at(1000))
       expect(busy.rows.find((r) => r.id === 'a')?.whyKind).toBe('slots')
+      expect(busy.view.kind).toBe('slots')
       const unsized = touchSlots(
         rows,
         { id: 'b', name: 'b', slots: 2, runMs: 1, fit: { ...mem(300), peakMib: null } },
