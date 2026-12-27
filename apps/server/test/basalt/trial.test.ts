@@ -9,13 +9,13 @@ const DAY = 86_400_000
 const config = await loadPageTrialConfig()
 
 /** The drift pass over one library, with the trial's filing path keeping its keys, as `fileNewIssue` does. */
-function lab(at: string) {
+function lab(at: string, paused = false) {
   const filed = new Map<string, TrialSheet>()
   const closed: ClosedTrial[] = []
   const clock = fixedClock(new Date(`${at}T08:00:00`))
   const deps = {
     clock,
-    projects: async () => [{ name: 'basalt-ui', repo: 'basalt-ui', work: false }],
+    projects: async () => [{ name: 'basalt-ui', repo: 'basalt-ui', work: false, paused }],
     issues: async () => [],
     rows: async () => [],
     handoffs: async () => [],
@@ -49,6 +49,12 @@ function lab(at: string) {
 describe('the weekly page trial', () => {
   test('nothing before `from`', async () => {
     const l = lab('2027-01-04')
+    expect((await l.pass()).trial).toBeNull()
+    expect(l.filed.size).toBe(0)
+  })
+
+  test('a paused basalt-ui gets none', async () => {
+    const l = lab('2027-01-05', true)
     expect((await l.pass()).trial).toBeNull()
     expect(l.filed.size).toBe(0)
   })
