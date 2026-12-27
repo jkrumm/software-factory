@@ -30,6 +30,7 @@ import { sessionEventRoutes } from './session-events.ts'
 import { type LoopsApi, loopRoutes } from './loops.ts'
 import { type PlanningApi, planningRoutes } from './planning.ts'
 import { readRoutes } from './read.ts'
+import { queryAsSent } from './query-text.ts'
 import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
@@ -199,6 +200,8 @@ export function createApp(deps: ApiDeps) {
     .use(deps.routes?.plugin ?? new Elysia())
     .use(deps.refusals ? refusalCounter({ tokens: deps.tokens, sink: deps.refusals, operations }) : new Elysia())
     .use(requestTelemetry())
+    // before any route: every query schema reads the text the caller sent
+    .onTransform({ as: 'global' }, queryAsSent)
     .onRequest(({ request }) => {
       // a write of a person's side begins: no answer computed from now on is kept from before it
       if (personWrite(request)) noteWrite()
