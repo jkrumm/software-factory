@@ -31,7 +31,7 @@ export const productsRoutes = (deps: ProductsDeps | undefined) =>
       detail: {
         operationId: 'read.products',
         summary:
-          "which change each product's users have and how many wait behind it, per repo, as the product-live loop found them in the last hour: the ref of deploy.public, or the newest ship seen live. A repo that cannot answer is not known (known false) with the reason, never all waiting; library bumps are counted apart. Work repos are never on it",
+          "each product's live change: how many wait behind it, per repo, as the product-live loop found them in the last hour: the ref of deploy.public, or the newest ship seen live. A repo that cannot answer is not known (known false) with the reason, never all waiting; library bumps are counted apart. Work repos are never on it",
       },
     },
   )

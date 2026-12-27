@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchLookAt } from '@/lib/api'
 import { queryClient, streamFed } from './client.ts'
@@ -9,6 +9,8 @@ const lookAtQuery = (params: Record<string, string>) =>
     queryOptions({
       queryKey: ['look-at', params],
       queryFn: ({ signal }) => fetchLookAt(new URLSearchParams(params).toString(), signal),
+      // the absence window moving is a new key: what is on screen, and what is open over it, stays until it is read
+      placeholderData: keepPreviousData,
     }),
     streamFed,
   )

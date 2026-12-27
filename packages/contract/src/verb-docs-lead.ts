@@ -265,7 +265,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read limit': {
     task: 'read',
-    line: 'what holds the factory back this minute, with its proof',
+    line: 'what holds the factory back now, with proof',
     example: 'factory read limit',
     index: ['hermes'],
   },
@@ -590,7 +590,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read products': {
     task: 'read',
-    line: "which change each product's users have, and how many wait",
+    line: "each product's live change, and how many wait",
     example: 'factory read products --format plain',
     index: ['read', 'hermes'],
   },
@@ -602,13 +602,13 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read shipped': {
     task: 'read',
-    line: 'the changes that shipped, what a person can see first',
+    line: 'shipped changes, the visible ones first',
     example: 'factory read shipped --seenBy him --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
   'read look-at': {
     task: 'read',
-    line: 'what there is for the owner to check out, at most five',
+    line: 'what he can check out now, at most five',
     example: 'factory read look-at --format plain',
     index: ['owner', 'orchestrator', 'hermes', 'read'],
   },

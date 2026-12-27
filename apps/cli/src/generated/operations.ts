@@ -3542,7 +3542,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/limit',
     summary:
-      'what holds the factory back this minute, with the figures that prove it, what would hold it back next, since when and when it was looked at; and the Issue that cures it (cure: none when no repair is written yet)',
+      'what holds the factory back now: the figures that prove it, what would hold it back next, since when and when it was looked at; and the Issue that cures it (cure: none when no repair is written yet)',
     pathParams: [],
     queryParams: [],
     body: false,
@@ -3602,7 +3602,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/look-at',
     summary:
-      'what there is for the owner to check out: at most five of what answers his marks and comments, finished plans, new documents of plans and results with a picture, one a plan, none he has opened, none older than seven days, and `more`; `all=true` lists all of them newest first, `seen=true` what he looked at in the last seven days, `at` the list as it stood then',
+      'what to check out: at most five of what answers his marks and comments, finished plans, new documents of plans and results with a picture, one a plan, none he has opened, none older than seven days, and `more`; `all=true` lists all of them newest first, `seen=true` what he looked at in the last seven days, `at` the list as it stood then',
     pathParams: [],
     queryParams: ['since', 'all', 'seen', 'at'],
     body: false,
@@ -4262,7 +4262,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/products/live',
     summary:
-      "which change each product's users have and how many wait behind it, per repo, as the product-live loop found them in the last hour: the ref of deploy.public, or the newest ship seen live. A repo that cannot answer is not known (known false) with the reason, never all waiting; library bumps are counted apart. Work repos are never on it",
+      "each product's live change: how many wait behind it, per repo, as the product-live loop found them in the last hour: the ref of deploy.public, or the newest ship seen live. A repo that cannot answer is not known (known false) with the reason, never all waiting; library bumps are counted apart. Work repos are never on it",
     pathParams: [],
     queryParams: [],
     body: false,
