@@ -551,10 +551,35 @@ describe('a quiet agent', () => {
     expect(core.closed).toEqual([])
   })
 
-  test('a change of the screen starts the hour anew', async () => {
+  /** the foot of an idle Claude Code 2.1.358, once its remote flags brought the banner */
+  const BANNER = [
+    '⏺ Nine plans are open.',
+    "  You've got mail · a letter from the Claude Code team",
+    '─'.repeat(40),
+    '❯\u00a0',
+    '─'.repeat(40),
+    '  ⏵⏵ bypass permissions on (shift+tab to cycle)',
+  ].join('\n')
+  const shows = (thread: number, screen: string) =>
+    core.screens.set(core.terminals.get(`thread-${thread}`)?.address ?? '', aboveStatusLine(screen))
+
+  test('a banner that appears on a rested agent does not start the hour anew', async () => {
     const { thread } = await settled()
     pass(40 * MIN)
-    core.screens.set(core.terminals.get(`thread-${thread}`)?.address ?? '', 'something new')
+    shows(thread, BANNER)
+    await beat()
+    pass(19 * MIN)
+    expect(await beat()).toEqual([{ thread, did: 'idle' }])
+    pass(MIN)
+    expect(await beat()).toEqual([{ thread, did: 'ended' }])
+    expect(await endWhys(thread)).toEqual(['quiet'])
+  })
+
+  test('while the core says working, a change of the screen starts the hour anew', async () => {
+    const { thread } = await settled()
+    status(thread, 'working')
+    pass(40 * MIN)
+    shows(thread, BANNER)
     await beat()
     pass(40 * MIN)
     expect(await beat()).toEqual([{ thread, did: 'idle' }])

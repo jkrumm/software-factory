@@ -403,9 +403,10 @@ export function threadSessions(deps: ThreadSessionDeps) {
   async function rest(thread: number, seated: Seated): Promise<Kept> {
     const { session, terminal } = seated
     const idle = ok<Step>({ did: 'idle' })
-    const running = terminal.status === 'working' && session.lastHook !== 'turn_ended'
+    const working = terminal.status === 'working'
+    const running = working && session.lastHook !== 'turn_ended'
     if (session.background || (running && session.lastHook !== 'api_error')) return idle
-    const { long, large } = quietFor(session, deps.clock.now())
+    const { long, large } = quietFor(session, working, deps.clock.now())
     if (!large) return idle
     const draft = await ownerDraft(thread)
     if (!draft.ok) return draft

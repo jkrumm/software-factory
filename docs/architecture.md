@@ -432,7 +432,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 
 **Ending an agent** (`domains/threads/keep.ts`). Every row keeps why it ended (`end_why`), and what the decision needs lies on it too, so a restart starts no count anew.
 
-- `quiet`: nothing open, no background work, no running turn, no hook and no change of the screen (kept as a hash) for 60 minutes; 15 when the last model call read over 200,000 tokens. Text in the input box keeps it.
+- `quiet`: nothing open, no background work, no running turn and no sign of life for 60 minutes; 15 when the last model call read over 200,000 tokens. Text in the input box keeps it. A sign is a hook, and a change of the screen (kept as a hash) only while the hooks have not said the turn ended or the core says `working`: Claude Code redraws an idle screen by itself.
 - `account`: a `limit_stop` marks the account (`windows.hit`), and a fresh agent starts on another one. With none open the messages wait as `no account until <time>` and go in by themselves then.
 - `hang`: a message open, the agent not at its prompt and no sign for 20 minutes (interrupt, close); or three lines typed without an answer.
 - `crash`: the terminal is gone, or an API error that three `continue`, each after 60 seconds, did not heal.
