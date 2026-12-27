@@ -45,6 +45,8 @@ import {
   MACHINE_USE_DEFAULT_HOURS,
   MachineUseModel,
   MachineUseQuery,
+  PlacesModel,
+  PlacesQuery,
   PulseModel,
   WEEK_SPEND_DEFAULT_WEEKS,
   WeekSpendModel,
@@ -139,6 +141,8 @@ import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
 import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
+import { readPlaces } from '../read/places.ts'
+import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import { issueCosts } from '../read/issue-costs.ts'
 import { type QuotaAtResetReader, readKpis } from '../read/kpis.ts'
 import { redactKpis } from '../read/kpis-redact.ts'
@@ -301,6 +305,20 @@ const unavailable = Response.json(
   ErrorBody.parse({ error: 'the read models are not wired in this process', code: 'unavailable' }),
   { status: 503 },
 )
+
+/** Each machine as `read machines` says it, names whole: the callers redact what they show. */
+async function machinesOf(deps: ReadModelDeps, now: Date) {
+  const [machine, hosts] = await Promise.all([deps.machine?.().catch(() => null), deps.stepHostReadings?.() ?? []])
+  return readMachines(deps.sql, {
+    now,
+    mini: {
+      load: machine?.load ?? null,
+      loadCeiling: machine?.loadCeiling ?? null,
+      slots: deps.capacityConstants?.slots ?? null,
+    },
+    hosts,
+  })
+}
 
 const noProject = (name: string) =>
   Response.json(ErrorBody.parse({ error: `no project ${name}`, code: 'not_found' }), { status: 404 })
@@ -954,19 +972,7 @@ export const readModelRoutes = (
       '/machines',
       async ({ request }) => {
         if (!deps) return unavailable
-        const [machine, hosts] = await Promise.all([
-          deps.machine?.().catch(() => null),
-          deps.stepHostReadings?.() ?? [],
-        ])
-        const model = await readMachines(deps.sql, {
-          now: now(),
-          mini: {
-            load: machine?.load ?? null,
-            loadCeiling: machine?.loadCeiling ?? null,
-            slots: deps.capacityConstants?.slots ?? null,
-          },
-          hosts,
-        })
+        const model = await machinesOf(deps, now())
         const who = caller(request)
         if (seesWorkNames(who)) return Response.json(MachinesModel.parse(model))
         return Response.json(MachinesModel.parse(redactMachines(model, await loadOpenProjects(deps.sql))))
@@ -977,6 +983,31 @@ export const readModelRoutes = (
           operationId: 'read.machines',
           summary:
             'every machine that runs work, the mini first: state with its reason, CPU and memory with its pressure, load against its ceiling, swap, the test steps running and waiting, and the last contact',
+        },
+      },
+    )
+    .get(
+      '/places',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const at = now()
+        const [machines, open] = await Promise.all([machinesOf(deps, at), loadOpenProjects(deps.sql)])
+        const model = await readPlaces(deps.sql, {
+          now: at,
+          window: query.window ?? '24h',
+          machines,
+          ciCapJobs: deps.ciCapJobs ?? DEFAULT_CI_CAP_JOBS,
+          open,
+        })
+        return Response.json(PlacesModel.parse(model))
+      },
+      {
+        query: PlacesQuery,
+        response: { 200: PlacesModel, ...errorResponses(400, 503) },
+        detail: {
+          operationId: 'read.places',
+          summary:
+            'how full each place is: what it uses of its limit now, its share per hour of the last 24 hours or 7 days, what runs there and who waits, for the mini, the step hosts, GitHub’s hosted jobs, its Mac jobs and its API reads, under one sentence about the machines. A work repo’s steps are a count',
         },
       },
     )

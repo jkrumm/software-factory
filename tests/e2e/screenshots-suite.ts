@@ -23,6 +23,7 @@ const SCREENS = [
   { name: 'chain', path: '/work?as=chain' },
   { name: 'factory', path: '/factory' },
   { name: 'subscriptions', path: '/subscriptions' },
+  { name: 'machines', path: '/machines' },
   { name: 'factory-30', path: '/factory?days=30' },
   { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const

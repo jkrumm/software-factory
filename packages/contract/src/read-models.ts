@@ -1837,6 +1837,65 @@ export type MachineEntry = z.infer<typeof MachineEntry>
 export const MachinesModel = z.strictObject({ at, machines: z.array(MachineEntry) }).meta({ id: 'MachinesModel' })
 export type MachinesModel = z.infer<typeof MachinesModel>
 
+// -- places --------------------------------------------------------------------------------------------------------------
+
+export const PLACES_WINDOWS = ['24h', '7d'] as const
+export type PlacesWindow = (typeof PLACES_WINDOWS)[number]
+export const PlacesQuery = z.object({ window: z.enum(PLACES_WINDOWS).optional() })
+export type PlacesQuery = z.infer<typeof PlacesQuery>
+
+/** A step on a place or waiting for it; a work repo's steps are counted, never listed. */
+export const PlaceRun = z
+  .strictObject({ step: z.string(), product: z.string(), since: at.nullable() })
+  .meta({ id: 'PlaceRun' })
+export type PlaceRun = z.infer<typeof PlaceRun>
+
+/** One place where work runs: a machine, GitHub's hosted jobs or GitHub's API reads. */
+export const Place = z
+  .strictObject({
+    /** `mini`, a step host's name, `github-jobs`, `github-mac` or `github-reads` */
+    key: z.string(),
+    kind: z.enum(['machine', 'github']),
+    /** what the screen calls it */
+    name: z.string(),
+    /** `full`: at its limit or work stands in line; `off`: no work goes there; `unread`: no figure says how loaded it is */
+    state: z.enum(['full', 'room', 'off', 'unread']),
+    reason: z.string().nullable(),
+    /** it does not answer */
+    silent: z.boolean(),
+    /** since when it has not answered; null while it answers, or with no contact on record */
+    since: at.nullable(),
+    used: z.number().nullable(),
+    limit: z.number().nullable(),
+    unit: z.enum(['load', 'jobs', 'reads']),
+    memoryUsedPct: z.number().nullable(),
+    memoryPressure: z.enum(['normal', 'warning', 'critical']).nullable(),
+    running: z.array(PlaceRun),
+    waiting: z.array(PlaceRun),
+    /** steps of work repos, on it and in line */
+    workRunning: z.number().int(),
+    workWaiting: z.number().int(),
+    /** why the waiting work stands there, from the record; null with none */
+    waitingWhy: z.string().nullable(),
+    /** share of the limit in use per hour of the window, 1 at the limit, oldest first; null: not read */
+    hours: z.array(z.strictObject({ at, share: z.number().nullable() })),
+    /** minutes of the window at or over the limit; null: not read */
+    minutesAtLimit: z.number().int().nullable(),
+  })
+  .meta({ id: 'Place' })
+export type Place = z.infer<typeof Place>
+
+export const PlacesModel = z
+  .strictObject({
+    at,
+    window: z.enum(PLACES_WINDOWS),
+    /** the one sentence about the machines, and why the waiting work cannot go elsewhere where the record says it */
+    head: z.strictObject({ title: z.string(), line: z.string().nullable() }),
+    places: z.array(Place),
+  })
+  .meta({ id: 'PlacesModel' })
+export type PlacesModel = z.infer<typeof PlacesModel>
+
 /** One minute-sample of the host; a figure the host could not read at that minute is null. */
 export const HostSample = z
   .strictObject({

@@ -15,7 +15,7 @@ facts:
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
   change: |-
-    1. Route `/machines/<place>`: mini, macbook, vps, github-linux, github-mac, github-reads. Head: used against its limit now and "full for 5 hours of the last 24".
+    1. Route `/machines/<place>`: mini, macbook, vps, github-jobs, github-mac, github-reads. Head: used against its limit now and "full for 5 hours of the last 24".
     2. 24 hours of use against the limit as one chart; what runs, what stands in line and for which product.
     3. The mini: why work stayed there, the five largest checks with the reason; each reason with its repair if one is filed.
     4. GitHub's reads: who used them, by caller; the next hour's start.

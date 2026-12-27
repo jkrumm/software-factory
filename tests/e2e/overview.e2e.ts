@@ -11,6 +11,7 @@ import {
   serveNow,
   unknownLimitFixture,
 } from './now-fixture.ts'
+import { servePlaces } from './places-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { ship } from './ship.ts'
@@ -135,7 +136,7 @@ test('a bucket opened on the clock stands in the address, and Back takes it and 
   const top = await scroller.evaluate((el) => el.scrollTop)
   expect(top).toBeGreaterThan(0)
   await page.getByRole('link', { name: 'Load of the machines and GitHub' }).click()
-  await expect(page).toHaveURL(/\/factory#machines$/)
+  await expect(page).toHaveURL(/\/machines$/)
   await page.goBack()
   await expect(page).toHaveURL(/[?&]at=/)
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(top)
@@ -145,11 +146,10 @@ test('a bucket opened on the clock stands in the address, and Back takes it and 
 })
 
 test('the meters say the load against its limit, and since when a machine is away', async ({ page }) => {
-  const { machinesFixture } = await import('./machines-fixture.ts')
-  await page.route('**/v1/machines*', (route) => route.fulfill({ json: machinesFixture() }))
+  await servePlaces(page)
   await page.goto('/')
   const line = page.getByTestId('overview-loads')
-  await expect(line).toContainText(/mini.*25 %/)
+  await expect(line).toContainText(/mini.*92 %/)
   await expect(line).toContainText(/away since .*\d{1,2}:\d\d/)
   await expect(line).toContainText('GitHub')
 })

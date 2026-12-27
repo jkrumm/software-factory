@@ -32,7 +32,6 @@ import {
   FindersModel,
   JudgmentsModel,
   FrictionModel,
-  HostHistoryModel,
   PlanRoadmapModel,
   PlanGraphModel,
   RunwayModel,
@@ -51,6 +50,7 @@ import {
   SeatsModel,
   MachineModel,
   MachinesModel,
+  PlacesModel,
   MachineUseModel,
   MarkList,
   type MarkListState,
@@ -319,9 +319,8 @@ export const fetchJudgments = (days: number, signal?: AbortSignal) =>
 export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', AccountsView, signal)
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)
 /** Every machine that runs work, the mini first (`GET /v1/machines`). */
+export const fetchPlaces = (signal?: AbortSignal) => getJson('/v1/places', PlacesModel, signal)
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
-/** The host's last 24 hours, with GitHub's budget by the hour. */
-export const fetchHost = (signal?: AbortSignal) => getJson('/v1/host', HostHistoryModel, signal)
 export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/machine-use?hours=${hours}`, MachineUseModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */

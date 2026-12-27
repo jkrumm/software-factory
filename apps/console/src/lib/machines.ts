@@ -1,5 +1,12 @@
-import { MACBOOK, OWNER_WORDS } from './machine-names.ts'
-import type { MachineEntry, MachinesModel, MachineUse, MachineUseModel, MiniCause } from '@software-factory/contract'
+import {
+  MACBOOK,
+  type MachineEntry,
+  type MachinesModel,
+  type MachineUse,
+  type MachineUseModel,
+  type MiniCause,
+  OWNER_WORDS,
+} from '@software-factory/contract'
 import tokens from '../basalt.tokens.ts'
 import { STATE_TONES, STATE_WORDS } from './capacity.ts'
 import { hoursWords, windowName } from './throughput.ts'

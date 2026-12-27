@@ -2,10 +2,7 @@ import {
   type AccountsView,
   type AtWork,
   HIS_RULE_WORDS,
-  type HostHistoryModel,
   LIMIT_NOW_STALE_MS,
-  type MachineEntry,
-  type MachinesModel,
   type YoursModel,
   NOW_WINDOWS,
   type NowDate,
@@ -17,13 +14,12 @@ import {
 } from '@software-factory/contract'
 import { AROUND } from './changes.ts'
 import { format } from './format.ts'
-import { machineWords } from './machines.ts'
 import { endsSoon, matterLine } from './yours.ts'
 import { productsReading, type ProductsTable } from './now-products.ts'
 import { FAILED, hhmm, isOld, LOADING, open, type Reading, seal, timeWords } from './sealed.ts'
 import { answer } from './subscriptions.ts'
 
-// The Overview's words and figures as pure functions over its reads (`GET /v1/now`, `/v1/machines`, `/v1/host`,
+// The Overview's words and figures as pure functions over its reads (`GET /v1/now`, `/v1/places`,
 // `/v1/yours`). Every figure leaves here as a sealed `Reading`; nothing here fetches or draws.
 
 const count = (n: number): string => format.number(n)
@@ -503,40 +499,6 @@ export interface Load {
   /** the share of the limit in use, 1 at the limit; null: no bar */
   share: number | null
   words: string
-}
-
-const percent = (share: number): string => `${count(Math.round(share * 100))} %`
-/** A machine that answered this recently and takes no work is away by its own word, not silent. */
-const ANSWERED_MS = 2 * 60_000
-
-function loadOf(machine: MachineEntry, name: string, now: number): Load {
-  const base = { key: machine.name, name }
-  if (machine.state === 'off') {
-    const seen = machine.lastContactAt
-    const word = machine.presence === 'off' ? 'off' : 'away'
-    if (seen === null) return { ...base, share: null, words: 'never heard' }
-    const silent = now - Date.parse(seen) > ANSWERED_MS
-    return { ...base, share: null, words: silent ? `${word} since ${timeWords(seen, now)}` : word }
-  }
-  const { load, loadCeiling } = machine
-  if (load === null || loadCeiling === null || loadCeiling <= 0) return { ...base, share: null, words: 'load not read' }
-  const share = load / loadCeiling
-  return { ...base, share, words: share > 1 ? `${percent(share)}, over` : percent(share) }
-}
-
-/** The mini, the MacBook, then the others in the read's order: load now against its ceiling. */
-export function machineLoads({ machines }: MachinesModel, now: number): Load[] {
-  const word = machineWords(machines)
-  const place = (m: MachineEntry) => (m.role === 'factory' ? 0 : m.presence !== null ? 1 : 2)
-  return machines.toSorted((a, b) => place(a) - place(b)).map((m) => loadOf(m, word(m.name), now))
-}
-
-/** What GitHub still answers in the hour of `now`, the time of the reading: the account's reads against the limit. */
-export function githubLoad({ github }: Pick<HostHistoryModel, 'github'>, now: number): Load {
-  const hour = github.findLast((h) => Date.parse(h.resetAt) > now)
-  const base = { key: 'github', name: 'GitHub' }
-  if (!hour || hour.limit <= 0) return { ...base, share: null, words: 'not read this hour' }
-  return { ...base, share: hour.used / hour.limit, words: percent(hour.used / hour.limit) }
 }
 
 // -- yours ----------------------------------------------------------------------------------------------------------------------

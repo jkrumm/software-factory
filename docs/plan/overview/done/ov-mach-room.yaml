@@ -3,6 +3,8 @@ prio: 44
 seat: { role: lead, moveUp: true }
 needs:
   - ov-page-top
+issue: 11971
+outcome: done
 facts:
   why: |-
     "I'm not sure if we can just easily see the loads of the machines." (the owner, 2026-12-26). In the drawing the loads stood in two rooms, half in each. He looks at them when the factory is slow and when he wonders whether the VPS and the MacBook help.

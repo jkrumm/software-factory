@@ -460,6 +460,10 @@ export function composePlanning(input: {
             offering: !full && answered && (offer === undefined || (offer.serving && offer.offered > 0)),
             answered,
             offered: offer?.offered,
+            // a host that says it does not serve gives a placeholder reading of its load
+            ...(answered && (offer === undefined || offer.serving)
+              ? { load: answer.reading.load1, cores: answer.reading.cores }
+              : {}),
             reasons: [...(offer?.reasons ?? []), ...(full ? [DISK_FULL_REASON] : [])],
           }
         }),

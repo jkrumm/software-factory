@@ -1,8 +1,6 @@
-// The owner's words for the machines: the one place a machine gets its name on screen. A file of its own, so that both the
-// machines' figures and the accounts' words take them without importing each other.
+import { MACBOOK, OWNER_WORDS } from '@software-factory/contract'
 
-export const OWNER_WORDS: Partial<Record<string, string>> = { mini: 'mini', vps: 'VPS' }
-export const MACBOOK = 'MacBook'
+// A file of its own, so that both the machines' figures and the accounts' words take it without importing each other.
 
 /** A machine named by its key alone, as the subject of a sentence: the accounts' readings carry no presence. */
 export const theMachine = (key: string): string => {

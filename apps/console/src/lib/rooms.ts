@@ -20,6 +20,12 @@ export const ROOMS = [
     sentence: 'How work comes in and moves through the factory, and which standing agent acts where',
     to: '/flow',
   },
+  {
+    id: 'machines',
+    name: 'Machines',
+    sentence: 'How loaded each machine is, what runs there, who waits',
+    to: '/machines',
+  },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]

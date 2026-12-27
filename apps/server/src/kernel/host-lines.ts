@@ -24,6 +24,9 @@ export interface StepHostSample {
   answered: boolean
   /** how many steps it takes at once; absent: no fixed count, or it did not answer */
   offered?: number | undefined
+  /** its 1-minute load and core count at this answer; absent when it did not answer */
+  load?: number | undefined
+  cores?: number | undefined
   reasons: readonly string[]
 }
 
