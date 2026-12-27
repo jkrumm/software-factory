@@ -488,19 +488,20 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
     })
   }
   found.push(...keptHomeCandidates(facts))
-  if (tenants) found.push(...tenantCandidates(facts, tenants), ...lostCandidates(facts, tenants))
+  if (tenants) found.push(...tenantCandidates(facts, tenants))
+  found.push(...lostCandidates(facts))
   // value and target are stored at the precision the text prints, so this is the printed comparison: a figure that
   // prints as its target is no finding, since no change could show as an improvement at that precision
   return found.filter((c) => c.value > c.target).toSorted(byCost)
 }
 
-/** The minutes a ship lost are the factory's to repair, whichever product lost them: one candidate per cause, on its own project. */
-function lostCandidates(facts: WindowFacts, policy: TenantPolicy): Candidate[] {
+/** The minutes a ship lost are the factory's to repair, whichever product lost them: one candidate per cause, filed on the factory. */
+function lostCandidates(facts: WindowFacts): Candidate[] {
   const days = Math.max(1, facts.days)
   return (facts.lost ?? [])
     .filter((l) => l.ships >= MIN_LOST_SHIPS || l.minutes >= MIN_COST_MINUTES)
     .map((l) => ({
-      project: policy.project,
+      project: QUEUE_PROJECT,
       kpi: 'lost_minutes' as const,
       subject: l.cause,
       label: `${round(l.minutes)} minutes were lost by ${l.ships} ship${l.ships === 1 ? '' : 's'} because ${CAUSE_WORDS[l.cause]}; products hit: ${l.products.map((p) => `${p.project} (${p.ships}, ${round(p.minutes)} min)`).join(', ')}`,
