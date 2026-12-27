@@ -1,0 +1,50 @@
+{
+  "from": "2027-01-05",
+  "everyDays": 7,
+  "seat": {
+    "tier": "sonnet",
+    "effort": "high"
+  },
+  "jobs": [
+    {
+      "id": "overview",
+      "job": "An overview with one lead region, a period switch and a ranked list",
+      "reference": "https://efferd.com/blocks/dashboard"
+    },
+    {
+      "id": "chart-answers",
+      "job": "A chart that answers questions beside its table",
+      "reference": "https://bklit.com"
+    },
+    {
+      "id": "team-week",
+      "job": "A team's week",
+      "reference": "https://paneloui.com"
+    },
+    {
+      "id": "keyboard-queue",
+      "job": "A queue worked by keyboard, with Undo",
+      "reference": "https://accordee.app"
+    },
+    {
+      "id": "record-history",
+      "job": "A record with its history",
+      "reference": "https://paneloui.com"
+    },
+    {
+      "id": "services-today",
+      "job": "Twelve services and what broke today",
+      "reference": "https://efferd.com/blocks/dashboard"
+    },
+    {
+      "id": "batch-approval",
+      "job": "Approving a batch",
+      "reference": "https://accordee.app"
+    },
+    {
+      "id": "ledger",
+      "job": "A ledger with filters and totals",
+      "reference": "https://paneloui.com"
+    }
+  ]
+}

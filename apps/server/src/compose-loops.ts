@@ -44,6 +44,7 @@ import type { CheckpointLoopDeps } from './app/checkpoints-loop.ts'
 import type { checkpointUses } from './app/checkpoints-uses.ts'
 import { resumeRulesOf } from './app/leads-api-errors.ts'
 import { createBasaltSources } from './adapters/basalt/sources.ts'
+import { loadPageTrialConfig } from './adapters/basalt/trial-config.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { gitPublicRefs } from './adapters/git/product-ref.ts'
@@ -482,6 +483,7 @@ export function composeLoops(ctx: LoopContext) {
       wakesPerDay: ctx.team.wakesPerDay,
       sources: createBasaltSources({ repos }),
       filing: { ...writes, locate, roles: ctx.roles, blobs: fileBlobStore(ctx.checkpointSettings.blobDir) },
+      trialConfig: () => loadPageTrialConfig(),
     }),
     productLiveLoop(wiring(PRODUCT_LIVE_LOOP), {
       uow,

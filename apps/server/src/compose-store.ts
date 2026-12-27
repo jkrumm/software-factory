@@ -24,7 +24,7 @@ import { postgresWorkStore } from './adapters/postgres/work-store.ts'
 import { postgresIntakeStore } from './adapters/intake/store.ts'
 import { postgresLeadStore } from './adapters/leads/store.ts'
 import { postgresQualityStore } from './adapters/quality/store.ts'
-import { basaltIssuesReader, basaltRowsReader, basaltUiBumpsReader } from './read/basalt-issues.ts'
+import { basaltIssuesReader, basaltRowsReader, basaltTrialsReader, basaltUiBumpsReader } from './read/basalt-issues.ts'
 import { loopReads } from './read/loops.ts'
 import { readIssues } from './read/planning.ts'
 
@@ -55,6 +55,7 @@ export const composeUow = (sql: SQL) =>
     basaltIssues: basaltIssuesReader(tx),
     basaltRows: basaltRowsReader(tx),
     basaltUiBumps: basaltUiBumpsReader(tx),
+    basaltTrials: basaltTrialsReader(tx),
     marks: postgresMarkStore(tx),
     threads: postgresThreadStore(tx),
     stories: postgresStoryStore(tx),

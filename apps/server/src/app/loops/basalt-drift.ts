@@ -17,6 +17,17 @@ import {
 import { BUMP_FINDER, BUMP_SEAT, libraryProject } from '../../domains/basalt/bumps.ts'
 import type { BumpSources, DriftSources, DriftStore } from '../../domains/basalt/ports.ts'
 import { releaseDue, type ReleaseSheet } from '../../domains/basalt/release-due.ts'
+import {
+  EMPTY_RUN,
+  newGapsOf,
+  type PageTrialConfig,
+  TRIAL_REPO,
+  type TrialSheet,
+  trialSheet,
+  trialsOver,
+  trialWeek,
+  type ClosedTrial,
+} from '../../domains/basalt/trial.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
 import { openReferrals } from '../../domains/team/record.ts'
@@ -57,6 +68,18 @@ export interface BasaltDriftDeps {
   bumps: BumpDeps
   /** files the release Issue an asked change waits for; `filed` false: its key was filed before */
   fileRelease(input: ReleaseSheet & { repo: string }): Promise<Result<{ issue: string; filed: boolean }, PortError>>
+  pageTrial: PageTrialDeps
+}
+
+export interface PageTrialDeps {
+  config(): Promise<PageTrialConfig>
+  /** the newest closed trials with what each Report found */
+  closed(): Promise<Result<ClosedTrial[], PortError>>
+  /** `filed` false: the week's key was filed before */
+  file(
+    input: TrialSheet & { repo: string },
+    seat: PageTrialConfig['seat'],
+  ): Promise<Result<{ issue: string; filed: boolean }, PortError>>
 }
 
 /** The loop's stores: the project list, the Issues, the team record and its own table, each read in a transaction of its own. */
@@ -67,6 +90,7 @@ export interface BasaltDriftWiring {
     basaltIssues: (projects: readonly string[]) => Promise<OpenBasaltIssue[]>
     basaltRows: (projects: readonly string[]) => Promise<{ project: string; text: string }[]>
     basaltUiBumps: () => Promise<Record<string, Date>>
+    basaltTrials: (limit: number) => Promise<{ week: number; blob: string | null }[]>
     team: TeamStore
     loops: LoopStore
     loopReads: LoopReads
@@ -77,6 +101,8 @@ export interface BasaltDriftWiring {
   sources: DriftSources & BumpSources
   /** the filing path of a bump Issue and of its amend: the same one the owner's verbs take */
   filing: NewIssueDeps
+  /** `config/page-trial.json`, read by each pass that may file a page trial */
+  trialConfig(): Promise<PageTrialConfig>
 }
 
 /** One filing of the job, on the path the owner's own verbs take. */
@@ -104,7 +130,12 @@ async function fileOwn(
 const RELEASE_SEAT = { tier: 'sonnet', effort: 'high' } as const
 
 /** The bump pass's deps: the finder's ledger, and the filing and amend paths the owner's own verbs take. */
-export const bumpDepsOf = ({ uow, clock, sources, filing }: Omit<BasaltDriftWiring, 'wakesPerDay'>): BumpDeps => ({
+export const bumpDepsOf = ({
+  uow,
+  clock,
+  sources,
+  filing,
+}: Omit<BasaltDriftWiring, 'wakesPerDay' | 'trialConfig'>): BumpDeps => ({
   clock,
   sources,
   filed: () => uow.run(async ({ loopReads }) => ok((await loopReads.classIssues('basalt'))[BUMP_FINDER] ?? [])),
@@ -141,6 +172,31 @@ const read = async <T>(what: string, result: Promise<Result<T, PortError>>): Pro
   return out.value
 }
 
+/** The page trial's deps: the tracked config, the closed trials and their Reports, the owner's filing path. */
+const pageTrialDepsOf = ({
+  uow,
+  filing,
+  trialConfig,
+}: Pick<BasaltDriftWiring, 'uow' | 'filing' | 'trialConfig'>): PageTrialDeps => ({
+  config: () => trialConfig(),
+  closed: async () => {
+    const trials = await uow.run(async ({ basaltTrials }) => ok(await basaltTrials(EMPTY_RUN)))
+    if (!trials.ok) return trials
+    const closed: ClosedTrial[] = []
+    for (const { week, blob } of trials.value) {
+      if (blob === null) {
+        closed.push({ week, newGaps: null })
+        continue
+      }
+      const content = await filing.blobs.get(blob)
+      if (!content.ok) return content
+      closed.push({ week, newGaps: newGapsOf(content.value) })
+    }
+    return ok(closed)
+  },
+  file: (input, seat) => fileOwn(filing, { ...seat }, input),
+})
+
 /** The passes' deps over the unit of work (exported for the scenario that replays a release through them). A work repo (no `project.yaml` of its own, or `work: true`) is marked so the pass never reads it. */
 export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
   const { uow, clock, sources, wakesPerDay } = wiring
@@ -148,6 +204,7 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
     clock,
     sources,
     bumps: bumpDepsOf(wiring),
+    pageTrial: pageTrialDepsOf(wiring),
     fileRelease: (input) => fileOwn(wiring.filing, { ...RELEASE_SEAT }, input),
     // a paused product stays in the read (a paused library still publishes to the others) and gets no bump of its own
     projects: async () => {
@@ -213,6 +270,8 @@ export interface DriftPass {
   /** a source that could not be read: its last stored value stood in */
   problems: string[]
   bumps: BumpPass
+  /** the page trial this pass filed */
+  trial: string | null
 }
 
 /** At most this many repos are read at once. */
@@ -227,6 +286,31 @@ async function inBatches<T, R>(items: readonly T[], each: (item: T) => Promise<R
 }
 
 const reason = (what: string, error: PortError): string => `${what}: ${error.kind}: ${error.detail}`.slice(0, 300)
+
+/**
+ * Files this week's page trial into basalt-ui, under `page-trial:<week>`, so a replay files nothing. Nothing before
+ * `from`, and nothing once the newest closed trials found no new gap (`trialsOver`).
+ */
+async function pageTrialPass(
+  deps: PageTrialDeps,
+  projects: readonly DriftProject[],
+  now: Date,
+): Promise<{ filed: string | null; problems: string[] }> {
+  const nothing = { filed: null, problems: [] }
+  const library = projects.find((p) => p.name === TRIAL_REPO && !p.paused)
+  if (!library) return nothing
+  const config = await deps.config()
+  const week = trialWeek(config, now)
+  if (week === null) return nothing
+  const sheet = trialSheet(config, week)
+  if (!sheet) return nothing
+  const closed = await deps.closed()
+  if (!closed.ok) return { filed: null, problems: [reason('closed page trials', closed.error)] }
+  if (trialsOver(closed.value)) return nothing
+  const filed = await deps.file({ ...sheet, repo: library.repo }, config.seat)
+  if (!filed.ok) return { filed: null, problems: [reason(sheet.title, filed.error)] }
+  return { filed: filed.value.filed ? filed.value.issue : null, problems: [] }
+}
 
 /**
  * One read of the whole picture and its comparison with the newest stored run (`diffOf`). An unchanged hash writes nothing;
@@ -298,8 +382,10 @@ export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<Dri
   const rows = await deps.rows([...consumers])
   const bumps = await basaltBumpPass(deps.bumps, { projects, parts, open, rows })
   problems.push(...bumps.problems)
+  const trial = await pageTrialPass(deps.pageTrial, projects, now)
+  problems.push(...trial.problems)
   if (stored.value?.hash === hash) {
-    return ok({ changed: false, first: false, changes: 0, reasons: 0, problems, bumps })
+    return ok({ changed: false, first: false, changes: 0, reasons: 0, problems, bumps, trial: trial.filed })
   }
   const diff = diffOf(prev, parts)
   const recorded = await deps.record({ at: now, hash, parts, diff })
@@ -311,6 +397,7 @@ export async function basaltDriftPass(deps: BasaltDriftDeps): Promise<Result<Dri
     reasons: diff.reasons.length,
     problems,
     bumps,
+    trial: trial.filed,
   })
 }
 
@@ -382,7 +469,8 @@ export const basaltDriftLoop = (wiring: LoopWiring, stores: BasaltDriftWiring): 
     },
     active: ({ drift, release }) =>
       release.filed !== null ||
-      (drift !== null && (drift.changed || drift.bumps.filed.length + drift.bumps.amended.length > 0)),
+      (drift !== null &&
+        (drift.changed || drift.trial !== null || drift.bumps.filed.length + drift.bumps.amended.length > 0)),
     problems: ({ drift, release }) => {
       const problems = [...release.problems, ...(drift?.problems ?? [])]
       return drift || problems.length > 0 ? problems : null
@@ -390,6 +478,7 @@ export const basaltDriftLoop = (wiring: LoopWiring, stores: BasaltDriftWiring): 
     summary: ({ drift, release }) =>
       [
         drift ? driftSummary(drift) : 'not due: from 07:00 host time, once a day',
+        ...(drift?.trial ? [`page trial filed: ${drift.trial}`] : []),
         ...(release.filed ? [`release Issue filed: ${release.filed}`] : []),
       ].join('; '),
   })
