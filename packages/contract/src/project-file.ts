@@ -602,6 +602,13 @@ const EnvValue = z
   // oxlint-disable-next-line no-control-regex -- a value with a line break or NUL is not one environment entry
   .regex(/^[^\0\r\n]*$/, 'one line, no NUL')
 
+const OffMiniCall = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$/,
+    'a step name, its variables after it (`e2e E2E_SHARD=1/3`)',
+  )
+
 const Checks = z.strictObject({
   fast: CheckCommand.meta(
     about('what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`)', BRIEF),
@@ -629,19 +636,26 @@ const Checks = z.strictObject({
     ),
   offMini: z
     .array(
-      z
-        .string()
-        .regex(
-          /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?: [A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./-]+)*$/,
-          'a step name, its variables after it (`e2e E2E_SHARD=1/3`)',
-        ),
+      z.union([
+        OffMiniCall,
+        z.strictObject({
+          step: OffMiniCall.meta(
+            about('the step name, its variables after it, as in the short form', '`factory land`'),
+          ),
+          jobs: z
+            .array(z.string().min(1).max(100))
+            .min(1)
+            .max(8)
+            .meta(about('the names of the CI jobs that hold the same tests as the step', '`factory land`')),
+        }),
+      ]),
     )
     .min(1)
     .max(32)
     .optional()
     .meta(
       about(
-        'the steps that together are the full gate off the mini: where a CI job of a pull request head waits for a hosted runner, `factory land` runs them on the step hosts and merges on whichever proof is green first. Each names an entry of `steps` with `remote: true`; unset: the land waits for CI',
+        'the steps that together are the full gate off the mini. Each entry names a step of `steps` with `remote: true`, or is `{ step, jobs }` with the names of the CI jobs that hold the same tests. Where those jobs wait for a hosted runner, `factory land` runs the step on the step hosts; a step is proven by green jobs or a green run there, and the head lands once all are. An entry with no job starts when any job waits. Unset: the land waits for CI',
         '`factory land`',
       ),
     ),
@@ -1396,7 +1410,7 @@ const projectObject = () =>
     .superRefine((project, ctx) => {
       project.checks?.offMini?.forEach((entry, i) => {
         const refuse = (message: string) => ctx.addIssue({ code: 'custom', path: ['checks', 'offMini', i], message })
-        const { step: name, vars } = offMiniStep(entry)
+        const { step: name, vars } = offMiniStep(typeof entry === 'string' ? entry : entry.step)
         const step = project.steps.steps[name]
         if (step?.remote !== true) return refuse(`"${name}" names no step of \`steps\` with \`remote: true\``)
         const unknown = vars.map((word) => word.split('=')[0]).filter((word) => !step.vars?.includes(word ?? ''))

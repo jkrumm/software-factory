@@ -26,7 +26,7 @@ import {
 } from './land-regenerate.ts'
 import { BLOCKS_DRIVER } from './merge-blocks.ts'
 import { isRowMove, moveLandedRow } from './land-row.ts'
-import { type GateStep, gateOf, OffMiniProof } from './land-steps.ts'
+import { type GateStep, gateOf, OffMiniProof, type ProofHost } from './land-steps.ts'
 import {
   ACCEPTED_DRIFT_SUFFIX,
   BRANCH_NAME,
@@ -1018,13 +1018,10 @@ async function checksOf(
   }
 }
 
-/** Whether a check of the head waits for a runner, whatever runs beside it: what the proof on the step hosts starts on. */
-const someQueued = (checks: readonly Check[]): boolean =>
-  checks.some((check) => check.bucket === 'pending' && check.state === 'QUEUED')
-
 /** Whether what is left to do only waits for a runner: a check is queued and none is running. */
 const onlyQueued = (checks: readonly Check[]): boolean =>
-  someQueued(checks) && !checks.some((check) => check.bucket === 'pending' && check.state === 'IN_PROGRESS')
+  checks.some((check) => check.bucket === 'pending' && check.state === 'QUEUED') &&
+  !checks.some((check) => check.bucket === 'pending' && check.state === 'IN_PROGRESS')
 
 /**
  * The checks of a CI run that completed green are finished: GitHub can leave one of its jobs `in_progress` after the run succeeded,
@@ -2811,7 +2808,7 @@ class Lander {
    * head was read green before the window, so one more green read settles it.
    */
   private async ci(pr: PullRequest, head: string, confirm = false): Promise<number | null> {
-    const proof = new OffMiniProof()
+    const proof = new OffMiniProof(this.repo.offMini ?? [])
     try {
       const stopped = await this.ciWait(pr, head, confirm, proof)
       if (stopped === null) await this.judged(head, { green: true })
@@ -2852,10 +2849,8 @@ class Lander {
     return ran.code === 0 ? logTail(ran.out) : `(its log cannot be read: ${lastLines(ran.err || ran.out, 1)})`
   }
 
-  /** Waits for CI on the head; where a job of it queues, `checks.offMini` runs beside it and the first green proof ends the wait. */
+  /** Waits for CI on the head; `checks.offMini` stands in step by step for the jobs that queue, and ends the wait once all are proven. */
   private async ciWait(pr: PullRequest, head: string, confirm: boolean, proof: OffMiniProof): Promise<number | null> {
-    let provable = true
-    let unproven = false
     const owed = await this.ciOwed(head)
     if (!owed) this.out(`ci: none owed on ${short(head)}: ship: via push, and the head holds no workflow file`)
     const started = Date.now()
@@ -2868,9 +2863,6 @@ class Lander {
     /** what the wait spent with the checks only queued for a runner; the gap before a poll counts as the poll before it read */
     let queuedMs = 0
     let queued = false
-    /** the same for a wait with any check queued, one that runs beside it included: the clock of the proof on the step hosts */
-    let runnerlessMs = 0
-    let runnerless = false
     let polledAt = started
     for (;;) {
       const stopped = this.stopped()
@@ -2894,7 +2886,8 @@ class Lander {
       let workflowRan = false
       // a failed read says nothing about the queue: it stays as last read
       let queuedNow: boolean = queued
-      let runnerlessNow: boolean = runnerless
+      let jobs: Check[] | undefined
+      let runOpen = true
       if (view?.headRefOid !== head) {
         greens = 0
         state = `the pull request does not show ${short(head)} yet`
@@ -2930,6 +2923,8 @@ class Lander {
         // a check of a CI run that completed green is finished, though gh can still read its job as pending
         const finished = settledBy(checks, run)
         const finishedReading = readChecks(finished)
+        if ('checks' in read) jobs = finished
+        runOpen = run?.status !== 'completed'
         // a failed read says nothing about the run, so it keeps the clock as it is
         if (!blip) {
           if (owed && reading.state === 'green' && !run) unrunSince ??= Date.now()
@@ -2950,7 +2945,6 @@ class Lander {
         anyCheck = reading.state !== 'none'
         if (!blip) {
           queuedNow = run?.status !== 'completed' && onlyQueued(finished)
-          runnerlessNow = run?.status !== 'completed' && someQueued(finished)
         }
         // green is CI's word alone: the newest run of the repo's CI workflow on the head, as make merge-guard reads it. Another service's status
         // (a Vercel one) or another workflow's run (PR Commenter) can pass before CI registers or finishes
@@ -2989,32 +2983,21 @@ class Lander {
       if (!blip) unread = ''
       const now = Date.now()
       if (queued) queuedMs += now - polledAt
-      if (runnerless) runnerlessMs += now - polledAt
       polledAt = now
       queued = queuedNow
-      runnerless = runnerlessNow
       const waited = now - started
-      // a head moved in the window after a step-host proof: its merge line waits, so the steps start at the first queued read
-      const after = this.entered && this.stepProven !== null ? 0 : this.proveAfterMs
-      if (provable && runnerless && runnerlessMs >= after) {
-        provable = false
-        await this.startProof(proof, pr, head)
-      }
-      const { verdict } = proof
-      if (verdict?.kind === 'red')
-        throw new Refused(
-          'ci',
-          `step ${verdict.step} is red on ${short(head)} on the step hosts (exit ${verdict.code}):\n${verdict.tail}`,
-          'fix it and commit, then factory land again (a red of the step host alone: FACTORY_LAND_OFF_MINI=0 factory land waits for CI)',
-        )
-      if (verdict?.kind === 'green') {
+      const proven = await proof.advance({
+        checks: jobs,
+        open: runOpen,
+        // a head moved in the window after a step-host proof: its merge line waits, so the steps start at the first queued read
+        after: this.entered && this.stepProven !== null ? 0 : this.proveAfterMs,
+        host: () => this.proofHost(pr, head),
+        say: (line) => this.out(line),
+      })
+      if (proven) {
         this.stepProven = await this.treeOf(head)
         this.out(`ci: step-hosts: ${short(head)} is green on the step hosts while jobs of its CI run still queue`)
         return null
-      }
-      if (verdict?.kind === 'none' && !unproven) {
-        unproven = true
-        this.out(`ci: no proof on the step hosts, waiting for CI: ${verdict.why}`)
       }
       // the other workflows of the head have finished and the named one never registered: it is not this base's CI
       if (!blip && unrunSince !== null && Date.now() - unrunSince >= this.noRunMs)
@@ -3053,32 +3036,28 @@ class Lander {
   }
 
   /**
-   * Starts `checks.offMini` on the head, where it may stand for CI: the factory's own lead's branch of this repo (never a
+   * Where `checks.offMini` runs on the head, where it may stand for CI: the factory's own lead's branch of this repo (never a
    * fork's), no `--allow-red`, a repo the factory merges without an admin override, and a base that requires no status
    * check on the merged head (`takesTreeProof`).
    */
-  private async startProof(proof: OffMiniProof, pr: PullRequest, head: string): Promise<void> {
-    const { offMini, issue, merger, root, project } = this.repo
-    if (!offMini || !issue || merger !== 'factory' || this.adminMerges || this.options.allowRed) return
-    if (this.sh.io.env.FACTORY_LAND_OFF_MINI === '0') return
+  private async proofHost(pr: PullRequest, head: string): Promise<ProofHost | null> {
+    const { issue, merger, root, project } = this.repo
+    if (!issue || merger !== 'factory' || this.adminMerges || this.options.allowRed) return null
+    if (this.sh.io.env.FACTORY_LAND_OFF_MINI === '0') return null
     const view = await this.sh.gh(['gh', 'pr', 'view', String(pr.number), '--json', 'isCrossRepository'])
-    if (view.code !== 0 || json<{ isCrossRepository?: boolean }>(view.out)?.isCrossRepository !== false) return
-    if (!(await this.takesTreeProof())) return
+    if (view.code !== 0 || json<{ isCrossRepository?: boolean }>(view.out)?.isCrossRepository !== false) return null
+    if (!(await this.takesTreeProof())) return null
     const main = await mainCheckoutOf(this.sh)
-    if (main === null) return
-    this.out(
-      `ci: a job of the run on ${short(head)} still waits for a runner: ${offMini.length} steps of checks.offMini start on the step hosts beside it`,
-    )
-    await proof.start({
+    if (main === null) return null
+    return {
       root,
       main,
       name: `land-proof-${issue}-${short(head)}`,
       head,
       project,
-      gate: offMini,
       env: { ...this.sh.io.env, [LANDING]: this.entered ? 'window' : 'line' },
       settled: () => this.wake?.(),
-    })
+    }
   }
 
   /** Whether the step hosts proved the tree of `head`. */

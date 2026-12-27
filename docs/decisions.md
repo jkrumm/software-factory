@@ -824,6 +824,13 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   host's image is not the hosted runner's, so a red there alone refuses a landing (`FACTORY_LAND_OFF_MINI=0` waits for CI).
   Revert: remove `checks.offMini` from `project.yaml`. Count over the first 20 landings: how many merged on `step-hosts`, and
   the minutes from push to merge.
+  Changed on 27 December (Issue 12344): the proof is counted per step, and it had never ended a wait: about 690
+  software-factory merges from 21 to 27 December, none on `step-hosts`, while its steps cost 15 to 26 CPU hours a day. It was
+  all or nothing (nine steps started on one queued job, the slowest decided) and one red step refused: of 12 red scenario
+  steps at least 7 were on a head whose hosted scenario jobs were all green. Now an entry names its CI jobs, only the steps
+  whose jobs queue start, and a step is proven by either side. Decided: a red on a step host alone never refuses a landing,
+  because more than half were wrong; a red CI job refuses as before. The job names stand in `project.yaml`. Revert: the
+  Issue's commit. Count after a day: merges with `step-hosts` in `factory.merge_windows.ci`, and steps stopped before a result.
 - **NL89 Several waiting lands are tested with one run (Issue 9922, 2026-12-23).** It amends NL83, which stacked two lands on the
   one ahead and gave each a run of its own. In the 4 days to 09:05Z on 23 December, 301 runs (8,686 hosted job minutes, 21 % of
   the pull request CI of software-factory, basalt-ui and free-planning-poker) were started inside a window for a change already
