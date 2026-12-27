@@ -105,7 +105,7 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
       for (const key of kept.keys()) due.add(key)
       for (const key of due) {
         const one = kept.get(key)
-        if (one && one.writes === writes() && now() - one.at < spec.everyMs) continue
+        if (one?.writes === writes() && now() - one.at < spec.everyMs) continue
         await renew(key).catch((error: unknown) => {
           reportLine('warn', `renewing ${spec.name} failed: ${String(error)}`, 'reading.failed')
         })
