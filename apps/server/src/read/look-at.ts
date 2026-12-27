@@ -327,7 +327,14 @@ function documentCandidate(
   }
   const order = shelf.isDocument(artifact) ? DOCUMENT_ORDER[shelf.kindOf(artifact)] : undefined
   if (order === undefined) return null
-  return { ...base, kind: 'document', rank: RANK.document, line: plain(row.sentence ?? row.title, 160), at: row.created_at, order }
+  return {
+    ...base,
+    kind: 'document',
+    rank: RANK.document,
+    line: plain(row.sentence ?? row.title, 160),
+    at: row.created_at,
+    order,
+  }
 }
 
 const LookedRow = z.object({ subject: z.string(), at: z.date() })
