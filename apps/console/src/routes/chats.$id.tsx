@@ -249,6 +249,7 @@ function Chat({ thread }: { thread: number }) {
     batchWrites(() => {
       setTab('result')
       setAskedIssue(String(issue))
+      if (room) setBehind('yes')
       setPointsOf(String(n))
     })
   }
