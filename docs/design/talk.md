@@ -10,8 +10,20 @@ One column of the reading width: title in the page bar with the way back to the 
 (`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` is the box that begins a chat
 (For, one or several products) over the plain list of chats.
 
-The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail, the side panel,
-pictures and plan cards are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail, the side panel
+and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+
+## Cards
+
+- Question: what did this turn set going, is it running, and how do I stop it? Answer: the plan's steps built of all, and
+  Stop.
+- A landed plan is a card under the answer of its turn (scene 4 of the second drawing, "It runs already"): name and state,
+  outcome, what runs now, steps and dollars as landed, a progress bar with "n of m built", Stop or Go on. A click opens
+  the project's Plan tab. A later landing of the same plan is one line under the card.
+- An Issue the chat filed is the same card in one line: title, state, Stop. Stop of an Issue pauses it; he goes on by saying
+  so in the chat.
+- Every other act stays a line under the message it follows; the agent's own acts stand under "Its own idea" at their time.
+- No Start and no Approve: the plan runs. The card shows what the record says after a click; the click answers in a toast.
 
 A question with answers is a card in the talk (the drawing's `ask` card): the question, the answers as rows with their
 number and what each means, a ring while it waits, the tapped answer ringed and the others dimmed once it is closed. The

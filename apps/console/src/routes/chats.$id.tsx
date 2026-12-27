@@ -14,7 +14,17 @@ import { AgentLine } from '@/components/talk/agent-line'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage } from '@/lib/api'
-import { askedOf, CHATS_OFF, draftStore, openMessage, placeStore, plainLine, refusalOf, talkItems } from '@/lib/talk'
+import {
+  askedOf,
+  CHATS_OFF,
+  draftStore,
+  openMessage,
+  placeStore,
+  plainLine,
+  refusalOf,
+  talkItems,
+  underOf,
+} from '@/lib/talk'
 import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
@@ -124,6 +134,7 @@ function Chat({ thread }: { thread: number }) {
       )
     })
   }
+  const under = useMemo(() => underOf(data?.messages ?? [], data?.own ?? []), [data])
   const newest = data?.messages.at(-1)?.n
   useEffect(() => {
     // his read mark; on the mini itself it is refused, which changes nothing here
@@ -154,6 +165,7 @@ function Chat({ thread }: { thread: number }) {
         <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
         <Talk
           items={items}
+          acted={{ thread, under }}
           work={work}
           refused={refused}
           onDrop={drop}

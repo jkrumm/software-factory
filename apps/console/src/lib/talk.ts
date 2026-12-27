@@ -94,7 +94,127 @@ export function actLine({ act, target, title, state }: ThreadActView): ActLine {
   return { words, name: title ?? target, link: project ? { to: 'plan', project } : null, state }
 }
 
-const actKey = (act: ThreadActView): string => `${act.act}:${act.target}:${act.at}`
+export const actKey = (act: ThreadActView): string => `${act.act}:${act.target}:${act.at}`
+
+export const LANDED = 'plan.landed'
+const planOf = (act: ThreadActView): string | null =>
+  act.act === LANDED && typeof act.detail.plan === 'string' ? act.detail.plan : null
+
+const countOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
+
+const stepsWords = (n: number): string => (n === 1 ? '1 step' : `${n} steps`)
+
+/** A later landing of a plan in one line: "2 steps added, 1 dropped". */
+export function landedWords(detail: ThreadActView['detail']): string {
+  const parts = (['added', 'changed', 'dropped'] as const).flatMap((key) => {
+    const n = countOf(detail[key])
+    return n > 0 ? [{ n, key }] : []
+  })
+  if (parts.length === 0) return 'Landed again'
+  return parts.map(({ n, key }, index) => `${index === 0 ? stepsWords(n) : n} ${key}`).join(', ')
+}
+
+/** The steps and the dollars as they were landed: "12 steps, about 8 dollars". */
+export function asLandedWords(detail: ThreadActView['detail']): string {
+  const steps = stepsWords(countOf(detail.added) + countOf(detail.changed))
+  return typeof detail.dollars === 'number' ? `${steps}, about ${Math.round(detail.dollars)} dollars` : steps
+}
+
+/** Whether a plan is done, held by him, or neither. */
+export type PlanStand = 'finished' | 'stopped' | 'closed' | 'later' | 'running'
+
+export function planStand(plan: { built: number; total: number }, state: string | null): PlanStand {
+  if (plan.total > 0 && plan.built >= plan.total) return 'finished'
+  if (state === 'paused' || state === 'shelved') return 'stopped'
+  return state === 'closed' || state === 'later' ? state : 'running'
+}
+
+const STAND_WORDS: Record<PlanStand, string> = {
+  finished: 'Finished',
+  stopped: 'Stopped',
+  closed: 'Closed',
+  later: 'Later',
+  running: 'Started',
+}
+
+/** A card's state word and the sentence under its outcome: what runs, what is left to run out, or why nothing does. */
+export function planWords(
+  { atWork, total, now }: { atWork: number; total: number; now: string | null },
+  stand: PlanStand,
+): { state: string; stands: string } {
+  const state = STAND_WORDS[stand]
+  if (stand === 'finished') return { state, stands: `All ${stepsWords(total)} built` }
+  if (stand === 'stopped') {
+    const stands = atWork > 0 ? `Agents at work finish what they have: ${stepsWords(atWork)}` : 'No step is at work'
+    return { state, stands }
+  }
+  if (stand !== 'running') return { state, stands: now ?? 'Nothing of it starts now' }
+  const runs = atWork > 0 ? `It runs already: ${atWork} of ${stepsWords(total)} at work` : null
+  return { state, stands: runs ?? now ?? 'It runs already' }
+}
+
+/** Where an Issue stands, in his words; a wait that is `paused` is his Stop. */
+export function issueWords(state: string, wait: string | null): string {
+  if (state === 'settling' || state === 'queued') return 'Not started'
+  if (state === 'working') return 'Running'
+  if (state === 'watching') return 'Live, being checked'
+  if (state === 'closed') return 'Closed'
+  return wait === 'paused' ? 'Stopped' : 'Waiting'
+}
+
+/** A lead has it, so there is something to stop. */
+export const stoppable = (state: string, wait: string | null): boolean =>
+  state === 'working' || state === 'watching' || (state === 'waiting' && wait !== 'paused')
+
+/** What stands under a turn: an act as a line, a plan as its card (once, at its first landing) or a filed Issue as its card. */
+export type Under =
+  | { kind: 'line'; act: ThreadActView }
+  | { kind: 'plan'; act: ThreadActView; plan: string; later: string[] }
+  | { kind: 'issue'; act: ThreadActView; number: string }
+
+/**
+ * How each act is drawn, by its key. A plan's card stands where it first landed; a later landing is one line under that
+ * card and nothing where it happened (`null`). A landing nothing reads stays a line.
+ */
+export function underOf(
+  messages: readonly Message[],
+  own: readonly ThreadActView[],
+): ReadonlyMap<string, Under | null> {
+  const acts = [...messages.flatMap((m) => m.acts), ...own].toSorted((a, b) => a.at.localeCompare(b.at))
+  const cards = new Map<string, Extract<Under, { kind: 'plan' }>>()
+  const under = new Map<string, Under | null>()
+  for (const act of acts) {
+    const plan = planOf(act)
+    const issue = act.act === 'issue.new' ? /^(?:issue_)?(\d+)$/.exec(act.target)?.[1] : undefined
+    const card = plan === null ? undefined : cards.get(plan)
+    if (card) {
+      card.later.push(landedWords(act.detail))
+      under.set(actKey(act), null)
+    } else if (plan !== null && act.plan) {
+      const made: Extract<Under, { kind: 'plan' }> = { kind: 'plan', act, plan, later: [] }
+      cards.set(plan, made)
+      under.set(actKey(act), made)
+    } else if (issue !== undefined && act.state !== null) {
+      under.set(actKey(act), { kind: 'issue', act, number: issue })
+    } else under.set(actKey(act), { kind: 'line', act })
+  }
+  return under
+}
+
+/** Every card of a plan says where the plan stands now, on an older page too: the newest read of each counts. */
+function withNewestCards(messages: Message[], newest: ThreadView): Message[] {
+  const cards = new Map(
+    [...newest.messages.flatMap((m) => m.acts), ...newest.own].flatMap((act) => {
+      const plan = planOf(act)
+      return plan !== null && act.plan ? [[plan, { plan: act.plan, state: act.state }] as const] : []
+    }),
+  )
+  if (cards.size === 0) return messages
+  return messages.map((message) => ({
+    ...message,
+    acts: message.acts.map((act) => ({ ...act, ...cards.get(planOf(act) ?? '') })),
+  }))
+}
 
 /**
  * A newer page put into the one held: its messages replace theirs, the older ones stay. `older` is the page before the
@@ -109,7 +229,10 @@ export function mergeThread(held: ThreadView, page: ThreadView, older = false): 
   const newest = older ? held : page
   return {
     ...newest,
-    messages: [...messages.values()].toSorted((a, b) => a.n - b.n),
+    messages: withNewestCards(
+      [...messages.values()].toSorted((a, b) => a.n - b.n),
+      older ? held : page,
+    ),
     own: [...own.values()].toSorted((a, b) => a.at.localeCompare(b.at)),
     more: older ? page.more : held.more,
   }

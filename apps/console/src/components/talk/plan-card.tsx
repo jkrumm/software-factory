@@ -1,0 +1,126 @@
+import type { ThreadActView } from '@software-factory/contract'
+import { PlayIcon, SquareIcon } from '@phosphor-icons/react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { notify } from 'basalt-ui'
+import { navTarget } from 'basalt-ui/router'
+import { Button } from 'basalt-ui/ui/button'
+import { Card, CardLink } from 'basalt-ui/ui/card'
+import { Progress } from 'basalt-ui/ui/progress'
+import { pauseIssue, pausePlan, resumePlan } from '@/lib/api'
+import { asLandedWords, issueWords, planStand, planWords, stoppable } from '@/lib/talk'
+import { threadKey } from '@/queries/threads'
+
+/**
+ * The cards a chat's turn leaves: a plan that was landed and runs already, and an Issue that was filed. Stop is a hold
+ * recorded as his; a card shows the state the record then says, never what was clicked.
+ */
+
+/** One write of a card: a toast for the answer, and the chat read again for the state. */
+function useHold(thread: number, write: () => Promise<unknown>, words: { done: string; failed: string }) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: write,
+    onSuccess: async () => {
+      notify('success', { message: words.done })
+      await client.invalidateQueries({ queryKey: threadKey(thread) })
+    },
+    onError: (error) => notify('error', { title: words.failed, message: error.message }),
+  })
+}
+
+export function PlanCard({
+  thread,
+  act,
+  planRef,
+  later,
+}: {
+  thread: number
+  act: ThreadActView
+  planRef: string
+  /** one line for each later landing of the plan */
+  later: readonly string[]
+}) {
+  const stop = useHold(thread, () => pausePlan(planRef), { done: 'Stopped. No new step starts', failed: 'Not stopped' })
+  const goOn = useHold(thread, () => resumePlan(planRef), { done: 'Its steps may start again', failed: 'Not resumed' })
+  const plan = act.plan
+  if (!plan) return null
+  const stand = planStand(plan, act.state)
+  const words = planWords(plan, stand)
+  const project = planRef.split('/')[0] ?? planRef
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-testid="talk-plan" data-plan={planRef}>
+      <Card>
+        <CardLink
+          href={navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: project } }))}
+          label={`${plan.name}: open its plan`}
+        />
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <span className="min-w-0 text-md font-semibold tracking-tight wrap-anywhere">{plan.name}</span>
+            <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-plan-state">
+              {words.state}
+            </span>
+          </div>
+          {plan.outcome ? <p className="min-w-0 text-sm wrap-anywhere">{plan.outcome}</p> : null}
+          <p className="text-sm text-muted-foreground" data-testid="talk-plan-stands">
+            {words.stands}
+          </p>
+          <p className="text-sm text-muted-foreground tabular-nums">{asLandedWords(act.detail)}</p>
+          {plan.total > 0 ? (
+            <div className="flex items-center gap-3">
+              <Progress aria-label="Steps built" value={plan.built} max={plan.total} className="flex-1" />
+              <span className="shrink-0 text-sm tabular-nums" data-testid="talk-plan-built">
+                {plan.built} of {plan.total} built
+              </span>
+            </div>
+          ) : null}
+          {stand === 'running' ? (
+            <div className="relative z-1 flex">
+              <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
+                <SquareIcon />
+                Stop
+              </Button>
+            </div>
+          ) : null}
+          {stand === 'stopped' ? (
+            <div className="relative z-1 flex">
+              <Button variant="secondary" size="sm" disabled={goOn.isPending} onClick={() => goOn.mutate()}>
+                <PlayIcon />
+                Go on
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+      {later.map((line, index) => (
+        <p key={`${index}:${line}`} className="text-sm text-muted-foreground" data-testid="talk-plan-later">
+          {line}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+export function IssueCard({ thread, act, number }: { thread: number; act: ThreadActView; number: string }) {
+  const stop = useHold(thread, () => pauseIssue(number), { done: `Stopped #${number}`, failed: 'Not stopped' })
+  const state = act.state ?? 'closed'
+  return (
+    <Card>
+      <div className="flex min-w-0 items-center gap-3" data-testid="talk-issue" data-issue={number}>
+        <Link to="/issues/$id" params={{ id: number }} className="min-w-0 flex-1 truncate text-sm">
+          {act.title ?? `#${number}`}
+        </Link>
+        <span className="shrink-0 text-sm text-muted-foreground" data-testid="talk-issue-state">
+          {issueWords(state, act.wait)}
+        </span>
+        {stoppable(state, act.wait) ? (
+          <Button variant="secondary" size="sm" disabled={stop.isPending} onClick={() => stop.mutate()}>
+            <SquareIcon />
+            Stop
+          </Button>
+        ) : null}
+      </div>
+    </Card>
+  )
+}

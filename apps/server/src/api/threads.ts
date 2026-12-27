@@ -38,16 +38,17 @@ import {
   threadTakeText,
   ThreadTakeView,
   ThreadView,
+  type ThreadPlanCard,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
-import { stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
+import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { chatsOf, readChatFacts, readChatPlanStates } from '../read/chats.ts'
+import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates } from '../read/chats.ts'
 import { readProductsFile } from '../read/roadmap.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
@@ -130,9 +131,18 @@ const chat = (thread: Thread) => ({
 })
 const rhythmView = (rhythm: ThreadPage['rhythm']) =>
   rhythm && { ...rhythm, next: rhythm.next?.toISOString() ?? null, last: rhythm.last?.toISOString() ?? null }
-const actView = (act: ThreadPage['own'][number]) => ({ ...act, at: act.at.toISOString() })
-const page = ({ thread, messages, own, renewals, more, rhythm, ending, agent }: ThreadPage): Response =>
-  Response.json(
+const landedPlan = (act: ThreadPage['own'][number]): string | null =>
+  act.act === LANDED_ACT && typeof act.detail.plan === 'string' ? act.detail.plan : null
+
+const page = (
+  { thread, messages, own, renewals, more, rhythm, ending, agent }: ThreadPage,
+  cards: ReadonlyMap<string, ThreadPlanCard>,
+): Response => {
+  const actView = (act: ThreadPage['own'][number]) => {
+    const plan = cards.get(landedPlan(act) ?? '')
+    return { ...act, at: act.at.toISOString(), ...(plan ? { plan } : {}) }
+  }
+  return Response.json(
     ThreadView.parse({
       ...chat(thread),
       messages: messages.map((m) => ({
@@ -151,6 +161,7 @@ const page = ({ thread, messages, own, renewals, more, rhythm, ending, agent }: 
       agent: agent && { ...agent, since: agent.since.toISOString() },
     }),
   )
+}
 
 /**
  * Whose words a message is: the owner's when his screen brought it (`console`, which the Console listener holds only for a
@@ -162,6 +173,8 @@ const ByNumber = z.object({ thread: ThreadNumber })
 
 /** The plans chats hold are read off the whole roadmap, which a poll must not pay every few seconds. */
 const PLANS_FRESH_MS = 30_000
+/** A card's progress moves while he looks at it, and only a chat with a landed plan pays for it. */
+const CARDS_FRESH_MS = 8_000
 
 /** About how many characters of English one token is. */
 const CHARS_PER_TOKEN = 4
@@ -191,23 +204,35 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   /** what the agents of probe chats were handed since the server started: a figure of the doctor's, read by nothing else */
   const probeTakes = new Map<number, { messages: number[]; tokens: number }[]>()
   const now = () => (reads?.now ?? (() => new Date()))()
+  const horizon = async () => {
+    if (!reads) throw new Error('the read models are not wired in this process')
+    const [queue, productsFile] = await Promise.all([
+      reads.queueReasons?.().catch(() => null),
+      readProductsFile(reads.productsFile ?? DEFAULT_PRODUCTS_FILE),
+    ])
+    return { sql: reads.sql, options: { now: now(), queue, productsFile, seatTable: reads.seatTable, slate: slateOf } }
+  }
   const planStates = sharedRun(
     async (key: string) => {
-      if (!reads) throw new Error('the read models are not wired in this process')
-      const [queue, productsFile] = await Promise.all([
-        reads.queueReasons?.().catch(() => null),
-        readProductsFile(reads.productsFile ?? DEFAULT_PRODUCTS_FILE),
-      ])
-      return readChatPlanStates(reads.sql, JSON.parse(key) as string[], {
-        now: now(),
-        queue,
-        productsFile,
-        seatTable: reads.seatTable,
-        slate: slateOf,
-      })
+      const { sql, options } = await horizon()
+      return readChatPlanStates(sql, JSON.parse(key) as string[], options)
     },
     { keepMs: PLANS_FRESH_MS },
   )
+  const planCards = sharedRun(
+    async (key: string) => {
+      const { sql, options } = await horizon()
+      return readChatPlanCards(sql, JSON.parse(key) as string[], options)
+    },
+    { keepMs: CARDS_FRESH_MS },
+  )
+  /** A chat's page, its landed plans as they stand now; with no read models their lines stay lines. */
+  const pageWithCards = async (done: ThreadPage): Promise<Response> => {
+    const acts = [...done.own, ...done.messages.flatMap((m) => m.acts)]
+    const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))].toSorted()
+    const cards = reads && refs.length > 0 ? await planCards(JSON.stringify(refs)) : new Map<string, ThreadPlanCard>()
+    return page(done, cards)
+  }
   return new Elysia({ prefix: '/v1' })
     .get(
       '/threads',
@@ -285,7 +310,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           products: body.products ?? [],
           author: messageAuthor(request),
         })
-        return done.ok ? page(done.value) : refused(done.error)
+        return done.ok ? pageWithCards(done.value) : refused(done.error)
       },
       {
         body: ThreadNewBody,
@@ -332,7 +357,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       async ({ params, query }) => {
         if (!threads) return unwired()
         const done = await threads.read(params.thread, query)
-        return done.ok ? page(done.value) : refused(done.error)
+        return done.ok ? pageWithCards(done.value) : refused(done.error)
       },
       {
         params: ByNumber,

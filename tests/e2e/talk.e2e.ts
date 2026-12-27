@@ -345,6 +345,141 @@ test('with no product on, the list and a chat say that chats are off', async ({ 
   await expect(box(page)).toHaveCount(0)
 })
 
+/** A plan of `project` with its rows, as a sync stores them; `built` of them are over. */
+const storePlan = (sql: SQL, project: string, plan: string, name: string, rows: number) =>
+  sql.begin(async (tx) => {
+    const id = `${project}/${plan}`
+    await tx`
+      INSERT INTO factory.plans (id, project, plan, blob, commit, synced_at, name, title, outcome)
+      VALUES (${id}, ${project}, ${plan}, 'seed', 'seed', now(), ${name}, ${name}, 'I answer a mail with one thumb')`
+    for (let n = 1; n <= rows; n++)
+      await tx`
+        INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+        VALUES (${project}, ${`${plan}-${n}`}, ${plan}, ${`docs/plan/${plan}/${n}.yaml`}, true, 'seed', 'seed',
+          ${{ title: `Step ${n}` }}::jsonb, ${{ why: 'it is needed' }}::jsonb, now())`
+  })
+
+/** Issues filed from rows of a plan: in work, or closed as done. */
+const storeStepIssues = (sql: SQL, project: string, keys: readonly string[], state: 'working' | 'closed') =>
+  sql.begin(async (tx) => {
+    for (const key of keys) {
+      const id = `issue_99${key.replace(/\D/g, '').padStart(3, '0')}`
+      await tx`
+        INSERT INTO factory.issues (id, repo, state, version, title, outcome)
+        VALUES (${id}, ${project}, ${state}, 1, ${`Step ${key}`}, ${state === 'closed' ? 'done' : null})`
+      await tx`
+        INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at)
+        VALUES (${project}, ${key}, ${id}, now())`
+    }
+  })
+
+/** The landing of a plan by the chat's agent, as its act is stored. */
+const storeLanding = (
+  sql: SQL,
+  thread: number,
+  message: number,
+  detail: { plan: string; commit: string; added: number; changed: number; dropped: number; dollars: number },
+) =>
+  sql`
+    INSERT INTO factory.thread_acts (thread, act, target, message, detail, at)
+    VALUES (${thread}, 'plan.landed', ${`${detail.plan}@${detail.commit}`}, ${message}, ${detail}::jsonb, now())`
+
+const statusEvents = (plan: string): Promise<{ kind: string; actor: string }[]> =>
+  withSql(async (sql) => [
+    ...(await sql`SELECT kind, actor FROM factory.plan_events WHERE plan_id = ${plan} ORDER BY id`),
+  ])
+
+test('a landed plan is a card that moves, stops and goes on, and a later landing adds a line', async ({ page }) => {
+  const thread = await chatOf('Answer mail on the phone')
+  const plan = 'argo/phone'
+  const said = await withSql(async (sql) => {
+    await storePlan(sql, 'argo', 'phone', 'Answer mail on the phone', 12)
+    await storeStepIssues(sql, 'argo', ['phone-1', 'phone-2'], 'working')
+    const at = new Date()
+    const n = await addMessage(sql, thread, {
+      id: 'card-ask',
+      kind: 'message',
+      author: 'owner',
+      text: 'I want to answer mails from the phone.',
+      at,
+      answeredAt: at,
+    })
+    await addMessage(sql, thread, {
+      id: `thread:answer:${n}`,
+      kind: 'answer',
+      author: 'thread',
+      text: 'Out. This is the plan, it runs already.',
+      at,
+      to: n,
+    })
+    await storeLanding(sql, thread, n, { plan, commit: 'a'.repeat(40), added: 12, changed: 0, dropped: 0, dollars: 8 })
+    return n
+  })
+  await page.goto(`/chats/${thread}`)
+  const card = page.getByTestId('talk-plan')
+  await expect(card).toContainText('Answer mail on the phone')
+  await expect(card).toContainText('12 steps, about 8 dollars')
+  await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 built')
+  await expect(page.getByTestId('talk-plan-state')).toHaveText('Started')
+
+  await expect(page.getByTestId('talk-plan-stands')).toHaveText('It runs already: 2 of 12 steps at work')
+  await withSql((sql) => storeStepIssues(sql, 'argo', ['phone-3', 'phone-4', 'phone-5'], 'closed'))
+  await expect(page.getByTestId('talk-plan-built')).toHaveText('3 of 12 built', { timeout: 30_000 })
+
+  await card.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByTestId('talk-plan-state')).toHaveText('Stopped')
+  await expect(page.getByTestId('talk-plan-stands')).toHaveText('Agents at work finish what they have: 2 steps')
+  expect(await statusEvents(plan)).toEqual([{ kind: 'paused', actor: 'owner' }])
+  await card.getByRole('button', { name: 'Go on' }).click()
+  await expect(page.getByTestId('talk-plan-state')).toHaveText('Started')
+  expect((await statusEvents(plan)).map((event) => event.kind)).toEqual(['paused', 'resumed'])
+
+  await withSql((sql) =>
+    storeLanding(sql, thread, said, { plan, commit: 'b'.repeat(40), added: 2, changed: 0, dropped: 1, dollars: 2 }),
+  )
+  await expect(page.getByTestId('talk-plan-later')).toHaveText('2 steps added, 1 dropped')
+  await expect(card).toHaveCount(1)
+})
+
+test('an Issue the chat filed is a card of one line, with Stop only while a lead has it', async ({ page }) => {
+  const thread = await chatOf('One step')
+  await withSql(async (sql) => {
+    await storeStepIssues(sql, 'argo', ['card-901'], 'working')
+    await sql`
+      INSERT INTO factory.issues (id, repo, state, version, title)
+      VALUES ('issue_99902', 'argo', 'queued', 1, 'Show the sender')`
+    const at = new Date()
+    for (const target of ['issue_99901', 'issue_99902'])
+      await sql`
+        INSERT INTO factory.thread_acts (thread, act, target, detail, at)
+        VALUES (${thread}, 'issue.new', ${target}, '{}'::jsonb, ${at})`
+  })
+  const asked: string[] = []
+  await page.route('**/issues/issue_99901/pause', async (route) => {
+    asked.push(route.request().postData() ?? '')
+    await route.abort('connectionrefused')
+  })
+  await page.route('**/issues/99901/pause', async (route) => {
+    asked.push(route.request().postData() ?? '')
+    await route.abort('connectionrefused')
+  })
+  await page.goto(`/chats/${thread}`)
+  const running = page.getByTestId('talk-issue').filter({ hasText: 'Step card-901' })
+  const queued = page.getByTestId('talk-issue').filter({ hasText: 'Show the sender' })
+  await expect(running).toContainText('Running')
+  await expect(queued).toContainText('Not started')
+  await expect(queued.getByRole('button')).toHaveCount(0)
+  await running.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByRole('heading', { name: 'Not stopped' })).toBeVisible()
+  expect(asked).toEqual([JSON.stringify({ reason: 'stopped in the chat' })])
+  // the listener forwards it: the API answers in its own words, never "read only"
+  const answered = await page.request.post('/issues/99902/pause', {
+    headers: { 'content-type': 'application/json' },
+    data: { reason: 'stopped in the chat' },
+  })
+  expect([403, 405]).not.toContain(answered.status())
+})
+
 test.describe('on the mini itself', () => {
   test.use({ extraHTTPHeaders: {} })
 

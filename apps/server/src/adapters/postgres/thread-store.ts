@@ -95,6 +95,7 @@ const ActRow = z.object({
   at: z.date(),
   title: z.string().nullable(),
   state: z.string().nullable(),
+  wait: z.string().nullable(),
 })
 
 const actOf = (raw: unknown): ReadThreadAct => ActRow.parse(raw)
@@ -301,7 +302,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
   const readActs = (acts: unknown) => tx`
     SELECT a.act, a.target, a.message, a.detail, a.at,
       COALESCE(i.title, p.title, r.title, c.title) AS title,
-      i.state
+      i.state, i.wait_reason AS wait
     FROM (${acts}) a
     LEFT JOIN factory.issues i ON i.id = a.target
     LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)

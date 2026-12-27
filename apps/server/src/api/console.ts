@@ -144,6 +144,10 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * move, pass) move his own stored words between chats or close one: a message opens a closed chat again, a join has its
  * undo, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
  * `owner`, and they start its session, from any tailnet device (`docs/operations.md` "The Console listener").
+ *
+ * The cards of a chat add three holds, each recorded as his: `plans/pause` (Stop: the plan's queued Issues are not
+ * admitted, running leads go on), `plans/resume` (Go on: those steps, landed already, may start again) and
+ * `issues/:id/pause` (Stop of one started Issue, which only a note of his ends). None files, cancels or reopens.
  */
 const WRITES = POLICY.filter(
   ({ method, callers }) => method !== 'GET' && callers !== 'public' && callers.includes('console'),
