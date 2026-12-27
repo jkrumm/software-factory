@@ -1,24 +1,17 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
-import { Meter } from 'basalt-ui/ui/meter'
+import { LoadMeter } from '@/components/overview/load-meter'
 import { OldStamp, Part } from '@/components/overview/part'
 import type { Load } from '@/lib/now'
-import { METER_END } from '@/lib/places'
 import type { Reading } from '@/lib/sealed'
 
-function LoadMeter({ load }: { load: Load }) {
+function LoadLine({ load }: { load: Load }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 @regular:gap-x-2">
       <span className="text-muted-foreground">{load.name}</span>
       {load.share === null ? null : (
         <span className="w-10 shrink-0 @regular:w-12">
-          <Meter
-            bare
-            sentence={`${load.name}: ${load.words} of its limit`}
-            value={Math.min(load.share, METER_END)}
-            max={METER_END}
-            target={1}
-          />
+          <LoadMeter name={load.name} load={load} />
         </span>
       )}
       <span className={cn(load.share === null && 'text-muted-foreground')}>{load.words}</span>
@@ -40,7 +33,7 @@ export function Loads({ loads }: { loads: Reading<Load[]> }) {
         <OldStamp reading={loads} />
       </span>
       <Part name="machines" reading={loads} height={24} stamp={false} className="contents">
-        {(list) => list.map((load) => <LoadMeter key={load.key} load={load} />)}
+        {(list) => list.map((load) => <LoadLine key={load.key} load={load} />)}
       </Part>
     </Link>
   )
