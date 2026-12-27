@@ -24,6 +24,9 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
 // The e2e project has no DOM types: what runs in the frame is a string.
 const css = (frame: Frame, selector: string, property: string) =>
   frame.evaluate<string>(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${property}`)
+// lightbox.js marks each picture as its last step, after it has registered its click and key listeners: the mark is the signal that
+// the script listens, so a click before it cannot land unheard (a wait for the picture's width proves only the layout).
+const listening = (frame: Frame) => expect(frame.locator('#shot[data-factory-zoomable]')).toBeAttached()
 const left = (frame: Frame, selector: string) =>
   frame.evaluate<number>(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().left`)
 const width = (frame: Frame, selector: string) =>
@@ -91,6 +94,7 @@ test.describe('an HTML artifact in a wide frame', () => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
     const frame = await artifactFrame(page)
     await expect.poll(() => width(frame, '#shot')).toBeGreaterThan(900)
+    await listening(frame)
     const box = frame.locator('#shot')
     await box.scrollIntoViewIfNeeded()
     await box.click()
@@ -120,6 +124,7 @@ test.describe('an HTML artifact in a wide frame', () => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
     const frame = await artifactFrame(page)
     await expect.poll(() => width(frame, '#shot')).toBeGreaterThan(900)
+    await listening(frame)
     // a click that arrives while text is selected is the end of a selection, not a request for the picture
     await frame.evaluate(
       `(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('#first-p')); getSelection().removeAllRanges(); getSelection().addRange(r) })()`,
