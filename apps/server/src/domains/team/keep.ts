@@ -34,6 +34,13 @@ export function memberAccount(events: readonly TeamEvent[], member: string): str
   return account
 }
 
+/** When the member's last session was started; null before the first start. */
+export function lastStartAt(events: readonly TeamEvent[], member: string): Date | null {
+  let at: Date | null = null
+  for (const event of events) if (event.member === member && event.kind === 'tab_started') at = event.at
+  return at
+}
+
 /** The wall the member's session sits at: a `limit_stop` since its last start, and when it came. Null: none. */
 export function memberWall(events: readonly TeamEvent[], member: string): { account: string | null; at: Date } | null {
   let account: string | null = null

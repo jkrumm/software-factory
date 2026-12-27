@@ -49,7 +49,11 @@ const PAYLOADS = {
   /** one hook event of a member's session (`keep.ts`): how a wall, a hung shift and the transcript are known */
   hooked: z.object({ hook: text, transcriptPath: text.optional() }),
   /** the server started a member's session on `account`; `shift`: for a shift that was running */
-  tab_started: z.object({ account: text, why: z.enum(['wake', 'wall', 'gone', 'hung']), shift: text.optional() }),
+  tab_started: z.object({
+    account: text,
+    why: z.enum(['wake', 'wall', 'gone', 'hung', 'stale']),
+    shift: text.optional(),
+  }),
   /** the server cleared the session's context after shift `shift` */
   cleared: z.object({ shift: text, contextTokens: z.number().int().nonnegative() }),
   /** the writer asks `to` for one thing about a subject, by a date; the event's key names the referral */

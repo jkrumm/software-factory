@@ -23,6 +23,7 @@ export function fakeTerminals() {
     typeAnswers: [] as Result<'typed' | 'busy'>[],
     startError: null as PortError | null,
     shows: '',
+    draft: false,
     interrupted: [] as string[],
     interruptAnswer: 'stopped' as 'stopped' | 'still_working',
     closed: [] as string[],
@@ -42,7 +43,7 @@ export function fakeTerminals() {
     hears: async () => ok(undefined),
     put: async (input: { name: string }) => ok(`/beside/${input.name}`),
     nameTab: async () => {},
-    holdsDraft: async () => ok(false),
+    holdsDraft: async () => ok(fake.draft),
     screen: async () => ok(fake.shows),
     interrupt: async (terminal: string) => {
       fake.interrupted.push(terminal)
