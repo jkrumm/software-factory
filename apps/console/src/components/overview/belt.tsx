@@ -65,7 +65,8 @@ export function Squares({
             // above the station's own link; by touch the whole station is the target and leads to the list
             className={cn(
               'relative z-1 flex focus-ring pointer-coarse:pointer-events-none',
-              large ? 'size-3.5' : 'size-2.5',
+              // a 10 px dot whose target is 26 px, the 24 px floor; the dot is what is drawn
+              large ? 'size-3.5' : 'size-2.5 after:absolute after:-inset-2',
             )}
           >
             {/* the focus ring rounds its own box: the square is drawn inside it */}
@@ -109,7 +110,7 @@ function Cell({ station, agents, old, roving }: { station: Station; agents: numb
       <div className="flex w-32 shrink-0 flex-wrap items-baseline justify-between gap-x-1 @regular:w-auto @regular:flex-col @regular:items-start">
         <Link
           {...stationLink(id)}
-          className="min-w-0 rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring"
+          className="inline-flex min-h-6 min-w-0 items-center rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring"
         >
           {station.name}
         </Link>
