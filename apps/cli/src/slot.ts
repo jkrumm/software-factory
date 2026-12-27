@@ -43,7 +43,7 @@ import {
 } from './remote-step.ts'
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
-import { ownSlotsCheck } from './own-slots.ts'
+import { declaredRemote, ownSlotsCheck } from './own-slots.ts'
 import { answeredByGreen, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
@@ -532,6 +532,22 @@ async function runHeld(program: string, args: string[], io: Io): Promise<number>
   }
 }
 
+/**
+ * One line when a step declared `remote: true` runs inside a held slot, so it is not placed: nothing else would say why
+ * it did not leave. Silent where the caller kept it here itself, in CI, and on a step host (`FACTORY_STEP_CORES`).
+ */
+async function sayHeld(name: string, command: readonly string[], io: Io): Promise<void> {
+  const { CI, FACTORY_STEP_CORES, FACTORY_SLOT_HOST, FACTORY_SLOT_REMOTE } = io.env
+  if (CI || FACTORY_STEP_CORES || FACTORY_SLOT_HOST === 'mini' || FACTORY_SLOT_REMOTE === '0') return
+  const cwd = callerCwd()
+  if (cwd === undefined) return
+  const root = (await git(cwd, ['rev-parse', '--show-toplevel'])) ?? cwd
+  if (!declaredRemote(name, makeCallOf(portableCommand(command)), root)) return
+  io.err(
+    `factory: "${name}" is declared remote: true but stays on this host: its caller already holds a slot. If an outer \`factory slot run\` wraps the whole check, run the check bare (project.yaml checks.ownSlots: true, so a lead's own wrap takes no slot)\n`,
+  )
+}
+
 /** A `make` option whose value is the next word, short ones possibly bundled (`-sC dir`). */
 const MAKE_VALUE_OPTION = /^(-[A-Za-z]*[CfIoW]|--(directory|file|makefile))$/
 /** A `make` option that takes the next word only when that is a number (`-j 4`). */
@@ -644,7 +660,10 @@ async function slotRun(
   }
   if (offMini && io.env.FACTORY_SLOT_ACTIVE === '1') return notOffMini('this process already holds a slot on the mini')
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
-  if (io.env.FACTORY_SLOT_ACTIVE === '1') return runHeld(program, args, io)
+  if (io.env.FACTORY_SLOT_ACTIVE === '1') {
+    if (!input.quick) await sayHeld(input.name ?? unnamedStep(program, args), input.command, io)
+    return runHeld(program, args, io)
+  }
   // A lead's check that takes slots inside holds none around them, or every step of it would stay with this one on the
   // mini. Leads only: the hygiene passes read the outer slot's exit 75 ("no slot"), which `make` turns into 2.
   if (!offMini && !input.quick && io.env.FACTORY_SESSION?.startsWith('lead-')) {
