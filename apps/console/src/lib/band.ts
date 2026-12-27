@@ -1,4 +1,5 @@
 import { LIMIT_KINDS, type LimitHourView, type LimitKind, limitName, limitNowWords } from '@software-factory/contract'
+import type tokens from '../basalt.tokens.ts'
 import { format } from './format.ts'
 
 // What held each bucket of the clock back, from the hours of `GET /v1/limits`, as pure functions.
@@ -33,6 +34,20 @@ export const BAND_LABELS: Record<Exclude<BandState, 'none'>, { label: string; sh
   processor: { label: 'mini', short: 'mini' },
   ramp: { label: 'start pace', short: 'pace' },
   other: { label: 'several', short: 'mix' },
+}
+
+/** Each state's hue in `series.limit`: the band under the clock and the limit's room draw the same. */
+export const LIMIT_HUES: Record<Exclude<BandState, 'none'>, keyof typeof tokens.series.limit> = {
+  quiet: 'rest',
+  idle: 'rest',
+  memory: 'memory',
+  accounts: 'accounts',
+  places: 'places',
+  merge: 'merge',
+  ci: 'ci',
+  processor: 'mini',
+  ramp: 'pace',
+  other: 'rest',
 }
 
 /** Why an hour has no verdict. */

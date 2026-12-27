@@ -15,7 +15,7 @@ import { endsWords, firstRows, nextWords, otherWords, type QueueGroup, queueView
 import { ROOMS } from '@/lib/rooms'
 import { useLastsReading, useQueueReading } from '@/queries/now'
 
-const [, , ROOM] = ROOMS
+const [, , , ROOM] = ROOMS
 
 /** The groups that wait for a place in a repo or a lane: the room of that limit says why. */
 const PLACE_KINDS: ReadonlySet<string> = new Set(['claim', 'lane'])

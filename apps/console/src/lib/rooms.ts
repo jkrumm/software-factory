@@ -8,6 +8,12 @@ import { linkOptions } from '@tanstack/react-router'
 export const ROOMS = [
   { id: 'overview', name: 'Overview', sentence: 'What came out, what is at work, what is next', to: '/' },
   {
+    id: 'bottleneck',
+    name: 'Bottleneck',
+    sentence: 'What holds the factory back right now, and its cure',
+    to: '/bottleneck',
+  },
+  {
     id: 'subscriptions',
     name: 'Subscriptions',
     sentence: 'Whether the accounts last, and what would expire',

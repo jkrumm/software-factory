@@ -22,7 +22,7 @@ export const Route = createFileRoute('/subscriptions')({
   component: Subscriptions,
 })
 
-const [, ROOM] = ROOMS
+const [, , ROOM] = ROOMS
 
 /**
  * Whether the accounts last and what would expire: the answer for now, what is left in all as one chart, one row

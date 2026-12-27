@@ -28,6 +28,7 @@ test('neighbouring hours are one stretch with its word, and a stretch opens its 
   await expect(page.getByTestId('overview-held').getByRole('listitem').first()).toContainText(/ h$/)
   await page.goto(`/?stretch=${bucketKey(6)}`)
   const proof = page.getByTestId('stretch-proof')
+  await expect(proof.getByRole('button', { name: 'Open this hour' })).toHaveAttribute('href', /\/bottleneck\?at=/)
   // the hour that was corrected: the correction shows, and what the rule had said
   await expect(proof).toContainText('merge line')
   await expect(proof).toContainText('the merge window was held by one stuck land')

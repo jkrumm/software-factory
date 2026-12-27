@@ -141,7 +141,7 @@ const TOP_KEYS = 20
 const TOP_PROCESSES = 15
 const TOP_FLAKY = 20
 const TOP_FINDINGS = 50
-const CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other', 'unseen'] as const
+export const CLASSES = ['lead', 'step', 'tenant', 'factory', 'system', 'owner', 'other', 'unseen'] as const
 
 const num = z.coerce.number()
 const nullNum = z.coerce.number().nullable()

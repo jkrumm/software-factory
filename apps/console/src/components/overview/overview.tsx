@@ -5,6 +5,7 @@ import { usePhone, useSizeClass } from 'basalt-ui/page'
 import { Belt } from '@/components/overview/belt'
 import { Clock } from '@/components/overview/clock'
 import { Counts } from '@/components/overview/counts'
+import { CureLine } from '@/components/overview/cure-line'
 import { FaultCards, WentWrong } from '@/components/overview/faults'
 import { Loads } from '@/components/overview/loads'
 import { PageStamp } from '@/components/overview/part'
@@ -23,6 +24,7 @@ import { ROOMS } from '@/lib/rooms'
 import {
   bandHoursOf,
   useChangesReading,
+  useCureReading,
   useFaultReadings,
   useLimitsReading,
   useLoadReadings,
@@ -57,6 +59,7 @@ export function Overview() {
   const plans = usePlansReading()
   const faults = useFaultReadings()
   const week = useWeekReading(window)
+  const cure = useCureReading()
   const { label } = useConnection()
   const size = useSizeClass()
   const phone = usePhone()
@@ -78,7 +81,12 @@ export function Overview() {
       <PageStamp reading={now.page} way={label} />
     </div>
   )
-  const sentence = <Sentence reading={now.headline} />
+  const sentence = (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Sentence reading={now.headline} />
+      <CureLine reading={cure} />
+    </div>
+  )
   const counts = <Counts now={now} window={window} />
   const stations = <Belt reading={belt} />
   const meters = <Loads loads={loads} />

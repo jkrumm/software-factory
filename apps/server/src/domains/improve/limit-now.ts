@@ -91,7 +91,7 @@ function mergeFit(lines: readonly ProjectLine[], now: Date): Judged | null {
  * The project whose places hold the most waiting Issues over the sets; `byClaim`: its places count is what holds them,
  * not a full lane, so the count may be said.
  */
-function placesProject(sets: readonly SampleSet[]): { project: string; byClaim: boolean } | null {
+export function placesProject(sets: readonly SampleSet[]): { project: string; held: number; byClaim: boolean } | null {
   const rows = sets.flatMap((set) => set.rows).filter((row) => row.kind === 'claim' || row.kind === 'lane')
   const [top] = [...new Set(rows.map((row) => row.project))]
     .map((project) => ({ project, held: sets.reduce((sum, set) => sum + placesOfProject(set, project), 0) }))
@@ -99,7 +99,7 @@ function placesProject(sets: readonly SampleSet[]): { project: string; byClaim: 
   if (!top) return null
   const any = (kind: string): number =>
     rows.reduce((sum, row) => (row.project === top.project && row.kind === kind ? sum + row.any : sum), 0)
-  return { project: top.project, byClaim: any('claim') >= any('lane') }
+  return { project: top.project, held: top.held, byClaim: any('claim') >= any('lane') }
 }
 
 export function limitNow({ now, sets, lastSample, lines, places }: NowInput): Look {

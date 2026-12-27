@@ -124,7 +124,7 @@ function productsOfDay(
 const limitHead: NowHead = {
   kind: 'limit',
   title: 'Held back by the merge line',
-  line: '7 changes stand in line to merge, the oldest for 41 minutes. Its cure is being built.',
+  line: '7 changes stand in line to merge, the oldest for 41 minutes.',
   under: null,
 }
 

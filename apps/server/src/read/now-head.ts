@@ -1,8 +1,8 @@
-import { NOW_AWAY_MS, type LimitCure, type NowDate, type NowHead, type NowLimit } from '@software-factory/contract'
+import { NOW_AWAY_MS, type NowDate, type NowHead, type NowLimit } from '@software-factory/contract'
 
 /**
  * The largest words of `GET /v1/now` (`NowModel.head`), pure over its figures and in the owner's zone. The first that fits:
- * what came out while he was away, the limit with its proof and its cure, nothing to do, no reading.
+ * what came out while he was away, the limit with its proof, nothing to do, no reading.
  */
 
 export interface AwayFacts {
@@ -22,8 +22,6 @@ export interface HeadFacts {
   /** null: no visit stored, or the figures were not read */
   away: AwayFacts | null
   limit: NowLimit | null
-  /** `'none'`: no repair is written; null: the limit has none to look for */
-  cure: LimitCure | 'none' | 'unread' | null
   dates: readonly NowDate[]
 }
 
@@ -40,14 +38,6 @@ const dayName = (at: Date, zone: string): string =>
 function sinceWords(since: Date, now: Date, zone: string): string {
   if (now.getTime() - since.getTime() < 24 * HOUR_MS) return hhmm(since, zone)
   return `${dayName(since, zone)}, ${hhmm(since, zone)}`
-}
-
-/** "today at 19:08", "yesterday at 19:08", "on 23 Dec at 19:08". */
-function whenWords(at: Date, now: Date, zone: string): string {
-  const day = dayKey(at, zone)
-  if (day === dayKey(now, zone)) return `today at ${hhmm(at, zone)}`
-  if (day === dayKey(new Date(now.getTime() - 24 * HOUR_MS), zone)) return `yesterday at ${hhmm(at, zone)}`
-  return `on ${dayName(at, zone)} at ${hhmm(at, zone)}`
 }
 
 const SMALL = ['no', 'one', 'two'] as const
@@ -108,37 +98,19 @@ function meaningOf(limit: NowLimit): string | null {
   }
 }
 
-/** What the factory does about it; a quiet window is his own and needs no repair. */
-function cureWords(limit: NowLimit, cure: HeadFacts['cure'], now: Date, zone: string): string | null {
-  if (limit.kind === 'quiet' || cure === 'unread') return null
-  if (cure === null || cure === 'none') return 'No cure for it is known yet.'
-  const since = cure.since === null ? null : new Date(cure.since)
-  switch (cure.state) {
-    case 'next':
-      return 'Its cure is built next.'
-    case 'building':
-      return 'Its cure is being built.'
-    case 'live':
-      return since ? `Its cure went live ${whenWords(since, now, zone)}.` : 'Its cure is live.'
-    case 'waiting':
-      return 'Its cure waits in the queue.'
-  }
-}
-
 /** The limit's title; the kinds "Held back by" does not fit have their own. */
 function limitTitle(limit: NowLimit): string {
   if (limit.kind === 'other') return 'No single limit holds it back'
   return `Held back by ${limit.words}`
 }
 
-function limitHead({ limit, cure, now, zone }: HeadFacts): NowHead {
+function limitHead({ limit, now, zone }: HeadFacts): NowHead {
   const none = { line: null, under: null }
   if (limit === null) return { kind: 'unknown', title: 'Not known', ...none }
   if (limit.kind === 'unknown')
     return { kind: 'unknown', title: `Not known since ${sinceWords(new Date(limit.since), now, zone)}`, ...none }
   if (limit.kind === 'idle') return { kind: 'idle', title: 'Nothing holds it back. It has no work.', ...none }
-  const line = [meaningOf(limit), cureWords(limit, cure, now, zone)].filter(Boolean).join(' ')
-  return { kind: 'limit', title: limitTitle(limit), line: line || null, under: null }
+  return { kind: 'limit', title: limitTitle(limit), line: meaningOf(limit), under: null }
 }
 
 /** "in 29 minutes", "in 3 hours". */

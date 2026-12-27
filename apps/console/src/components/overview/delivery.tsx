@@ -32,7 +32,7 @@ import {
 } from '@/lib/delivery'
 import { useWayReading, useWhereReading } from '@/queries/now'
 
-const [, , , , , ROOM] = ROOMS
+const [, , , , , , ROOM] = ROOMS
 
 /** Solid is work, a grey for the agent, our machines and GitHub; hatched is waiting. */
 const FILL: Record<WayPart | 'waits', string> = {

@@ -43,6 +43,8 @@ const LABELS: Record<string, string> = {
   'flow-list': 'Flow',
   'standing-agent': 'Standing agent',
   limits: 'What held it back',
+  limit: 'The limit',
+  bottleneck: 'Bottleneck',
   changes: 'Changes',
   needs: 'Needs you',
   yours: 'Yours',

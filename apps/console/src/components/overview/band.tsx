@@ -1,7 +1,10 @@
 import type { LimitHourView } from '@software-factory/contract'
+import { ArrowRightIcon } from '@phosphor-icons/react'
+import { Link } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { BandStrip, type BandStripSeries } from 'basalt-ui/charts'
 import { cn, vars } from 'basalt-ui/core/cn'
+import { Button } from 'basalt-ui/ui/button'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { useMemo } from 'react'
 import tokens from '@/basalt.tokens'
@@ -17,35 +20,24 @@ import {
   correctionWords,
   effectiveKind,
   heldBack,
+  type HourCell,
+  LIMIT_HUES,
   presentStates,
   proofLines,
   stateWords,
   stretchAt,
 } from '@/lib/band'
-import { overviewFilters } from '@/lib/filters'
+import { bottleneckFilters, overviewFilters } from '@/lib/filters'
 import { bucketName, type Clock as ClockModel, hourName } from '@/lib/now'
 import { type Reading, tickWords } from '@/lib/sealed'
 
 const HEIGHT = 32
 
-const HUES: Record<Exclude<BandState, 'none'>, keyof typeof tokens.series.limit> = {
-  quiet: 'rest',
-  idle: 'rest',
-  memory: 'memory',
-  accounts: 'accounts',
-  places: 'places',
-  merge: 'merge',
-  ci: 'ci',
-  processor: 'mini',
-  ramp: 'pace',
-  other: 'rest',
-}
-
 /** The kind that holds it now is strong, the others quiet; with none named all are strong. */
 function shadeOf(present: string | null, state: Exclude<BandState, 'none'>) {
   const strong = presentStates(present)
   const group = strong.length === 0 || strong.includes(state) ? 'limit' : 'limitQuiet'
-  return { group, hue: HUES[state] } as const
+  return { group, hue: LIMIT_HUES[state] } as const
 }
 
 function statesOf(present: string | null, absentLabel: string): (BandStripSeries<BandBucket> & { key: BandState })[] {
@@ -223,6 +215,23 @@ function Proof({ bucket }: { bucket: BandBucket }) {
   )
 }
 
+/** The way into the limit's room, to the stretch's first judged hour. */
+function RoomLink({ cell }: { cell: HourCell | undefined }) {
+  if (!cell) return null
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      className="w-fit"
+      nativeButton={false}
+      render={<Link to="/bottleneck" {...bottleneckFilters.field.at.link(cell.hour)} />}
+    >
+      <ArrowRightIcon />
+      Open this hour
+    </Button>
+  )
+}
+
 /** The stored proof of one stretch of the band, beside the clock. */
 export function StretchPanel({ clock, limits }: { clock: ClockModel; limits: Reading<LimitHourView[]> }) {
   const [stretch] = useControl(overviewFilters.field.stretch)
@@ -240,6 +249,7 @@ export function StretchPanel({ clock, limits }: { clock: ClockModel; limits: Rea
                   {buckets.map((bucket) => (
                     <Proof key={bucket.key} bucket={bucket} />
                   ))}
+                  <RoomLink cell={buckets.flatMap((bucket) => bucket.hours).find((cell) => cell.state !== 'none')} />
                 </div>
               )
             }}
