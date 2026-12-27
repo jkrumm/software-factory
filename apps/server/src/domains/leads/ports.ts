@@ -212,8 +212,11 @@ export interface Terminals {
    * `whole` keeps the status line, which counts what runs in the background.
    */
   screen(terminal: string, options?: { whole?: boolean }): Promise<Result<string>>
-  /** presses the terminal's stop key (`hc interrupt`); `still_working`: the program went on */
-  interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>>
+  /**
+   * Presses the terminal's stop key (`hc interrupt`); `still_working`: the program went on, as far as it saw in `watchMs`
+   * (10 s unless given).
+   */
+  interrupt(terminal: string, options?: { watchMs?: number }): Promise<Result<'stopped' | 'still_working'>>
   /** sends a file beside the terminal (`hc put`): the path it landed at, as the terminal's machine sees it */
   put(input: { terminal: string; name: string; text: string }): Promise<Result<string>>
   /**

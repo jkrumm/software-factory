@@ -35,6 +35,12 @@ const STATUS_LINE = /bypass permissions|esc to interrupt|to cycle/
 /** A helper's own row under that line: a mark, what it does, its time and its tokens. The row of `main` has neither. */
 const HELPER_ROW = /^\s*\S\s+\S.*·\s*[↑↓]\s*[\d.]+[km]? tokens\s*$/
 
+/** Whether the status line says a turn has ended: it stands there without its offer to interrupt. No status line says nothing. */
+export function turnEnded(screen: string): boolean {
+  const status = screen.split('\n').findLast((line) => STATUS_LINE.test(line))
+  return status !== undefined && !status.includes('esc to interrupt')
+}
+
 /** What goes on in a terminal once its turn has ended, as the foot of its screen shows it: a stop ends neither. */
 export function stillRunning(screen: string): { helpers: number; commands: number } {
   const lines = screen.trimEnd().split('\n')

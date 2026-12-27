@@ -16,6 +16,7 @@ import {
   START_FAILED_WHY,
   stuckWhy,
   stillRunning,
+  turnEnded,
   TERMINAL_WAITS_WHY,
 } from '../domains/threads/keep.ts'
 import { seatRepos, threadSeat } from '../domains/threads/seat.ts'
@@ -125,6 +126,9 @@ function clockWords(at: Date, now: Date): string {
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(at)
   return dateIn(at, zone) === dateIn(now, zone) ? time : `${dateIn(at, zone)} ${time}`
 }
+
+/** How long a Stop watches the terminal: a turn ends at once, and the answer must come before the caller asks again. */
+const STOP_WATCH_MS = 3_000
 
 export function threadSessions(deps: ThreadSessionDeps) {
   /** the chats a pass works on now, so none is worked on twice at once. No decision reads it */
@@ -294,11 +298,13 @@ export function threadSessions(deps: ThreadSessionDeps) {
     const mid = typed || (terminal.status === 'working' && !session.background) || !atPrompt({ session, terminal })
     let agent: Pressed['agent'] = 'idle'
     if (mid) {
-      const interrupted = await deps.terminals.interrupt(terminal.address)
+      const interrupted = await deps.terminals.interrupt(terminal.address, { watchMs: STOP_WATCH_MS })
       // a key that failed leaves the message stopped: nothing points at it, and the answer says the agent goes on
       agent = interrupted.ok && interrupted.value === 'stopped' ? 'stopped' : 'still_working'
     }
     const screen = await deps.terminals.screen(terminal.address, { whole: true })
+    // helpers keep the terminal at `working` after the turn has ended: its status line says which of the two it is
+    if (agent === 'still_working' && screen.ok && turnEnded(screen.value)) agent = 'stopped'
     const beside = screen.ok ? stillRunning(screen.value) : null
     if (agent !== 'stopped') return ok({ agent, running: beside })
     const written = await deps.uow.run(async ({ threads }) =>

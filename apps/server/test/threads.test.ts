@@ -1188,6 +1188,7 @@ describe('Stop', () => {
       /** what happens between a pass reading the chat and sending its line */
       whileReading: async () => {},
       resumed: 0,
+      busyBeside: false,
       pressed: [] as string[],
       typed: [] as string[],
       /** the message's state as the database held it when the key was pressed */
@@ -1225,6 +1226,8 @@ describe('Stop', () => {
           await db.sql`SELECT stopped_at FROM factory.thread_messages WHERE kind = 'message' ORDER BY n LIMIT 1`
         core.atPress.push(rows[0]?.stopped_at?.toISOString() ?? null)
         if (core.fails) return err(portError('gone', 'the core does not answer'))
+        // helpers keep the terminal at `working`: the core's watch then sees no stop
+        if (core.busyBeside) return ok('still_working' as const)
         core.status = 'idle'
         return ok('stopped' as const)
       },
@@ -1323,6 +1326,26 @@ describe('Stop', () => {
     core.status = 'working'
     expect(await stop()).toMatchObject({ agent: 'stopped' })
     expect(core.pressed).toHaveLength(1)
+  })
+
+  test('a turn that ended is stopped though its helpers keep the terminal working', async () => {
+    const { core, thread, stop } = await atWork()
+    core.busyBeside = true
+    core.footer = [
+      '  ⏵⏵ bypass permissions on · /tasks to see subagents · ↓ to manage',
+      '  ⏺ main',
+      '  ◯ general-purpose  Count the lines of AGENTS.md                    9s · ↓ 39.2k tokens',
+    ].join('\n')
+    expect(await stop()).toMatchObject({ agent: 'stopped', running: { helpers: 1 } })
+    const [session] = await db.sql`SELECT last_hook, background FROM factory.thread_sessions WHERE thread = ${thread}`
+    expect(session).toMatchObject({ last_hook: 'turn_ended', background: true })
+  })
+
+  test('a turn the status line still offers to interrupt goes on', async () => {
+    const { core, stop } = await atWork()
+    core.busyBeside = true
+    core.footer = '  ⏵⏵ bypass permissions on · esc to interrupt'
+    expect(await stop()).toMatchObject({ agent: 'still_working' })
   })
 
   test('helpers left working after a turn are no turn to end', async () => {
