@@ -22,7 +22,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
   a repo's are filed on its project, those only the factory's code can remove, of every project, on the factory.
 
 - `lost_minutes`: minutes closed changes lost, per cause (`factory.way_time`, `domains/improve/lost.ts`; subject = the cause): three ships or 30 minutes
-  in 7 days, filed on `DEFAULT_TENANT_PROJECT` with the products hit. Each cause holds only itself: it neither waits for that project's open
+  in 7 days, filed on the factory (`QUEUE_PROJECT`, whose code repairs them) with the products hit. Each cause holds only itself: it neither waits for that project's open
   improvement nor blocks one, and the 3-day rule below does not apply.
 
 `failed_run_minutes`, `step_peak_mib` and `kept_home_minutes` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a

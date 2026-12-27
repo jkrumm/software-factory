@@ -1805,10 +1805,10 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
 
 describe('the minutes ships lost', () => {
   const T2 = new Date('2027-03-10T03:00:00Z')
-  const filed: { title: string; text: string; repo: string }[] = []
-  const file = async (body: { title: string; text: string; repo?: string }) => {
+  const filed: { title: string; text: string; repo: string; from: string }[] = []
+  const file = async (body: { title: string; text: string; repo?: string; from: string }) => {
     const issue = `issue_${1900 + filed.length}`
-    filed.push({ title: body.title, text: body.text, repo: body.repo ?? '' })
+    filed.push({ title: body.title, text: body.text, repo: body.repo ?? '', from: body.from })
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${body.repo ?? ''}, 'queued', 1)`
     return ok({
       outcome: 'filed' as const,
@@ -1821,8 +1821,9 @@ describe('the minutes ships lost', () => {
   const deps = () => ({
     uow,
     clock: { now: () => T2 },
-    tenants: { project: 'software-factory', budgetMib: 6144 },
-    projects: async () => [{ project: 'software-factory', repo: 'software-factory', peakMib: null }],
+    tenants: { project: 'dotfiles', budgetMib: 6144 },
+    projects: async () =>
+      ['dotfiles', 'software-factory'].map((project) => ({ project, repo: project, peakMib: null })),
     facts: (
       window: { from: Date; to: Date },
       options: { baseline: boolean; peakBudgetMib: ReadonlyMap<string, number> },
@@ -1855,6 +1856,7 @@ describe('the minutes ships lost', () => {
     expect(await lostFiled()).toEqual([])
     await ship(3, 'alpha')
     expect((await lostFiled()).map((f) => [f.project, f.subject])).toEqual([['software-factory', 'known_red']])
+    expect(filed.at(-1)).toMatchObject({ repo: 'software-factory', from: 'agent:software-factory' })
     expect(filed.at(-1)?.title).toContain('a known red waited for its agent')
     expect(filed.at(-1)?.text).toContain('alpha (2, 4 min), beta (1, 2 min)')
     await ship(4, 'alpha')
