@@ -122,10 +122,13 @@ describe('a red on one branch', () => {
     expect(standingOf({ declared: false, events, now: AT, branch: null }).state).toBe('proven')
   })
 
-  test('a second branch within a week holds the step, on whichever host it was red', () => {
-    const events = [red(-2 * DAY, 'factory/a', 'mac'), red(-1000, 'factory/b')]
+  test('a second branch within a day holds the step, on whichever host it was red', () => {
+    const events = [red(-DAY / 2, 'factory/a', 'mac'), red(-1000, 'factory/b')]
     expect(heldFor(events, 'factory/c')).toBe(true)
-    expect(heldFor([red(-8 * DAY, 'factory/a'), red(-1000, 'factory/b')], 'factory/c')).toBe(false)
+    // days apart it is a test that fails now and then: the second red holds its own branch
+    const apart = [red(-2 * DAY, 'factory/a'), red(-1000, 'factory/b')]
+    expect(heldFor(apart, 'factory/c')).toBe(false)
+    expect(heldFor(apart, 'factory/b')).toBe(true)
   })
 
   test('a second branch red of other tests gives two holds of one branch each', () => {
@@ -139,11 +142,11 @@ describe('a red on one branch', () => {
   })
 
   test('the same test red on two branches holds every branch; a red that names no test is judged as before', () => {
-    const first = { ...red(-2 * DAY, 'factory/a'), tests: ['one', 'two'] }
+    const first = { ...red(-DAY / 2, 'factory/a'), tests: ['one', 'two'] }
     expect(heldFor([first, { ...red(-1000, 'factory/b'), tests: ['two'] }], 'factory/c')).toBe(true)
     expect(heldFor([first, red(-1000, 'factory/b')], 'factory/c')).toBe(true)
     // an earlier red with no names says nothing about this red's named test
-    expect(heldFor([red(-2 * DAY, 'factory/a'), { ...red(-1000, 'factory/b'), tests: ['two'] }], 'factory/c')).toBe(
+    expect(heldFor([red(-DAY / 2, 'factory/a'), { ...red(-1000, 'factory/b'), tests: ['two'] }], 'factory/c')).toBe(
       false,
     )
   })
