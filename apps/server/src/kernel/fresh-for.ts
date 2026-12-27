@@ -9,6 +9,8 @@ export function noteWrite(): void {
   writes.generation += 1
 }
 
+export const writeGeneration = (): number => writes.generation
+
 /**
  * One run per key at a time: a caller that asks while a run for its key is in flight waits for that run and gets its
  * answer. For the Console's computed screens, which several tabs and the CLI poll: while the host is loaded each answer

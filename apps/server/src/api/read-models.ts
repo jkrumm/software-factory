@@ -1,4 +1,5 @@
 import { sharedRun } from '../kernel/fresh-for.ts'
+import type { ReadingSpec, StoredReadings } from '../kernel/stored-readings.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
 import type { RemoteOffer } from '../kernel/step-hosts.ts'
@@ -207,6 +208,8 @@ export interface ReadModelDeps {
   quotaAtReset?: QuotaAtResetReader
   /** the accounts' weekly resets, for `read week-spend`; absent, its past weeks have no used or unused figure */
   resetLedger?: () => readonly LedgerReset[]
+  /** the answers of the slow sums kept and renewed; absent, every route reads as it is asked */
+  readings?: StoredReadings
   /** the provider's offers, for the weeks `read week-spend` says had one; absent, no week says so */
   weekOffers?: () => readonly { kind: string; from: number; to: number; words?: string }[]
   /** when the open seat takes work and whether the Claude accounts are short now (`claudeShort`, null: unread); absent, the seats read says `always` */
@@ -361,6 +364,18 @@ const KPIS_FRESH_MS = 120_000
 /** `GET /v1/week-spend` reads five weeks of usage in about ten seconds: a finished answer is reused this long. */
 const WEEK_FRESH_MS = 120_000
 
+/**
+ * How old a stored reading grows before the loop renews it (`kernel/stored-readings.ts`): under the age at which the
+ * Console calls its figure old (`queries/now.ts`). The week's sums and the finders cost seconds; the others under one.
+ */
+const WEEK_STORED_MS = 300_000
+const FINDERS_STORED_MS = 300_000
+const READING_STORED_MS = 105_000
+
+/** What the Console asks for, which is what is stored; other keys are read as they are asked. */
+const WEEK_KEY = JSON.stringify({ weeks: 4, redact: false })
+const FOLLOW_KEYS = ['7', '28']
+
 /** `GET /v1/capacity-loop` scans days of host samples (2 to 5 s at a load of 20) and the Console asks every minute or so. */
 const CAPACITY_FRESH_MS = 60_000
 
@@ -463,12 +478,23 @@ export const readModelRoutes = (
     const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
     return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: key.startsWith('redact') }))
   }, polled)
-  const findersRun = sharedRun(
-    async (_key: string) => {
-      if (!deps) return null
-      return FindersModel.parse(await finders(loopReads(deps.sql), now(), { cost: issueCosts(deps.sql).ofIssues }))
+  /** a poll's way to a reading: stored where this process keeps them, else `run`. Every other caller reads as it did. */
+  const stored = <T>(spec: ReadingSpec<T>, run = spec.read): ((key: string) => Promise<T | null>) =>
+    deps?.readings?.reading({ ...spec, other: run }) ?? run
+  const readFinders = async (_key: string) => {
+    if (!deps) return null
+    return FindersModel.parse(await finders(loopReads(deps.sql), now(), { cost: issueCosts(deps.sql).ofIssues }))
+  }
+  const findersShared = sharedRun(readFinders, { keepMs: FINDERS_FRESH_MS, staleMs: STALE_SERVE_MS })
+  const findersPolled = stored(
+    {
+      name: 'finders',
+      everyMs: FINDERS_STORED_MS,
+      keys: ['all'],
+      parse: (value) => FindersModel.parse(value),
+      read: readFinders,
     },
-    { keepMs: FINDERS_FRESH_MS, staleMs: STALE_SERVE_MS },
+    findersShared,
   )
   const seatsRun = sharedRun(
     async (key: string) => {
@@ -484,20 +510,71 @@ export const readModelRoutes = (
     },
     { keepMs: SEATS_FRESH_MS, staleMs: STALE_SERVE_MS },
   )
-  const weekRun = sharedRun(
-    async (key: string) => {
-      if (!deps) return null
-      const { weeks, redact } = JSON.parse(key) as { weeks: number; redact: boolean }
-      const resets = deps.resetLedger?.() ?? []
-      const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-      const offers = deps.weekOffers?.() ?? []
-      const input = { now: now(), weeks, redact, resets, offers, productsFile, lastReadAt: weekSpendReadAt }
-      const model = WeekSpendModel.parse(await readWeekSpend(deps.sql, input))
-      if (model.unavailable === null) weekSpendReadAt = input.now
-      return model
+  const readWeek = async (key: string) => {
+    if (!deps) return null
+    const { weeks, redact } = JSON.parse(key) as { weeks: number; redact: boolean }
+    const resets = deps.resetLedger?.() ?? []
+    const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+    const offers = deps.weekOffers?.() ?? []
+    const input = { now: now(), weeks, redact, resets, offers, productsFile, lastReadAt: weekSpendReadAt }
+    const model = WeekSpendModel.parse(await readWeekSpend(deps.sql, input))
+    if (model.unavailable === null) weekSpendReadAt = input.now
+    return model
+  }
+  const weekShared = sharedRun(readWeek, { keepMs: WEEK_FRESH_MS, staleMs: STALE_SERVE_MS })
+  const weekPolled = stored(
+    {
+      name: 'week-spend',
+      everyMs: WEEK_STORED_MS,
+      keys: [WEEK_KEY],
+      parse: (value) => WeekSpendModel.parse(value),
+      keeps: (model) => model.unavailable === null,
+      read: readWeek,
     },
-    { keepMs: WEEK_FRESH_MS, staleMs: STALE_SERVE_MS },
+    weekShared,
   )
+  const readInsightsModel = async (_key: string) => {
+    if (!deps) return null
+    const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+    return InsightsModel.parse(await readInsights(deps.sql, now(), (repo) => rows.rowOf(repo) || repo))
+  }
+  const insightsRun = stored({
+    name: 'insights',
+    everyMs: READING_STORED_MS,
+    keys: ['all'],
+    parse: (value) => InsightsModel.parse(value),
+    // "Not useful" takes a card off: the next read says so
+    freshAfterWrite: true,
+    read: readInsightsModel,
+  })
+  const readDecisions = async (days: string) => {
+    if (!deps) return null
+    const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+    return DecisionResultsModel.parse(
+      await readDecisionResults(deps.sql, { now: now(), days: Number(days), productsFile }),
+    )
+  }
+  const decisionsRun = stored({
+    name: 'decision-results',
+    everyMs: READING_STORED_MS,
+    keys: [String(DECISION_RESULTS_DAYS)],
+    parse: (value) => DecisionResultsModel.parse(value),
+    freshAfterWrite: true,
+    read: readDecisions,
+  })
+  const readFollow = async (days: string) => {
+    if (!deps) return null
+    const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
+    const productOf = (repo: string): string => rows.rowOf(repo) || repo
+    return FixFollowModel.parse(await readFixFollow(deps.sql, { now: now(), days: Number(days), productOf }))
+  }
+  const followRun = stored({
+    name: 'fix-follow',
+    everyMs: READING_STORED_MS,
+    keys: FOLLOW_KEYS,
+    parse: (value) => FixFollowModel.parse(value),
+    read: readFollow,
+  })
   const kpisRun = sharedRun(
     async (key: string) => {
       if (!deps) return null
@@ -1556,11 +1633,9 @@ export const readModelRoutes = (
     )
     .get(
       '/insights',
-      async () => {
-        if (!deps) return unavailable
-        const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-        const productOf = (repo: string): string => rows.rowOf(repo) || repo
-        return Response.json(InsightsModel.parse(await readInsights(deps.sql, now(), productOf)))
+      async ({ request }) => {
+        const model = await (pollMode(request) === 'poll' ? insightsRun : readInsightsModel)('all')
+        return model ? Response.json(model) : unavailable
       },
       {
         response: { 200: InsightsModel, ...errorResponses(503) },
@@ -1573,11 +1648,10 @@ export const readModelRoutes = (
     )
     .get(
       '/decision-results',
-      async ({ query }) => {
-        if (!deps) return unavailable
-        const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-        const days = Number(query.days ?? DECISION_RESULTS_DAYS)
-        return Response.json(await readDecisionResults(deps.sql, { now: now(), days, productsFile }))
+      async ({ query, request }) => {
+        const read = pollMode(request) === 'poll' ? decisionsRun : readDecisions
+        const model = await read(String(Number(query.days ?? DECISION_RESULTS_DAYS)))
+        return model ? Response.json(model) : unavailable
       },
       {
         query: DecisionResultsQuery,
@@ -1591,8 +1665,8 @@ export const readModelRoutes = (
     )
     .get(
       '/finders',
-      async () => {
-        const model = await findersRun('all')
+      async ({ request }) => {
+        const model = await (pollMode(request) === 'poll' ? findersPolled : findersShared)('all')
         return model ? Response.json(model) : unavailable
       },
       {
@@ -1622,14 +1696,10 @@ export const readModelRoutes = (
     )
     .get(
       '/fix-follow',
-      async ({ query }) => {
-        if (!deps) return unavailable
-        const window = query.days === undefined ? FIX_FOLLOW_DAYS : Number(query.days)
-        const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-        const productOf = (repo: string): string => rows.rowOf(repo) || repo
-        return Response.json(
-          FixFollowModel.parse(await readFixFollow(deps.sql, { now: now(), days: window, productOf })),
-        )
+      async ({ query, request }) => {
+        const read = pollMode(request) === 'poll' ? followRun : readFollow
+        const model = await read(String(query.days === undefined ? FIX_FOLLOW_DAYS : Number(query.days)))
+        return model ? Response.json(model) : unavailable
       },
       {
         query: DaysQuery,
@@ -1674,7 +1744,8 @@ export const readModelRoutes = (
         // a work repo's name is the owner's, his orchestrator's and the Console's, not even his Hermes' here
         const who = caller(request)
         const redact = who !== 'owner' && who !== 'orchestrator' && who !== 'console'
-        return Response.json(await weekRun(JSON.stringify({ weeks, redact })))
+        const run = pollMode(request) === 'poll' ? weekPolled : weekShared
+        return Response.json(await run(JSON.stringify({ weeks, redact })))
       },
       {
         query: WeekSpendQuery,

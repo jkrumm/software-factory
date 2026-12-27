@@ -136,6 +136,8 @@ import { filePictures } from './adapters/blobs/pictures.ts'
 import { threadFileStore } from './adapters/blobs/thread-files.ts'
 import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
+import { storedReadings } from './kernel/stored-readings.ts'
+import { readingFiles } from './adapters/files/reading-files.ts'
 import { storedChecks } from './app/leads-checks.ts'
 import { composeLeads, lightReaders, openReaders, SELF_REPO } from './compose-leads.ts'
 import { heldSlotCwds } from './app/leads-quiesce.ts'
@@ -1001,6 +1003,7 @@ async function serve(booted: Booted): Promise<void> {
   })
   // The Console listener's own token (caller `console`): made at each start, held by this process alone, never logged.
   const consoleToken = randomBytes(32).toString('hex')
+  const readings = storedReadings({ store: readingFiles(dataDir) })
   const app = createApp({
     tokens: { ...settings.tokens, console: consoleToken },
     draining: draining.signal,
@@ -1092,6 +1095,7 @@ async function serve(booted: Booted): Promise<void> {
     products: { sql },
     readModels: {
       sql,
+      readings,
       keptPicture: (name) => pictures.has(name),
       repoWeb: gitRepoWeb(),
       blobs: fileBlobStore(checkpointSettings.blobDir),
@@ -1152,8 +1156,10 @@ async function serve(booted: Booted): Promise<void> {
   let consoleServer: ReturnType<typeof Bun.serve> | null = null
   let marksServer: ReturnType<typeof Bun.serve> | null = null
   let stopUptime: ((graceMs: number) => Promise<unknown>) | null = null
+  let stopReadings: (() => void) | null = null
   onDrainSteps(lifecycle, [
     { name: 'draining', run: () => draining.abort() },
+    { name: 'readings.stop', run: () => stopReadings?.() },
     {
       name: 'server.stop',
       run: () =>
@@ -1230,6 +1236,7 @@ async function serve(booted: Booted): Promise<void> {
   })
   console.log(`marks listening on http://${HOSTNAME}:${marksServer.port}`)
   await lifecycle.boot('schedules', async () => {
+    stopReadings = readings.start()
     intake.start(draining.signal)
     if (uptime.enabled)
       stopUptime = selfPaced('uptime', uptimeEnv.everyMs, () => uptime.pass(), {

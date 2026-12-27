@@ -307,7 +307,7 @@ export const fetchShipped = (search: string, signal?: AbortSignal) =>
 export const fetchProductsLive = (signal?: AbortSignal) => getJson('/v1/products/live', ProductsLiveModel, signal)
 /** How long a change takes until it is live, and where the time goes. */
 export const fetchWay = (window: WayWindow, signal?: AbortSignal) =>
-  getJson(`/v1/way?window=${window}`, WayModel, signal)
+  getJson(`/v1/way?window=${window}`, WayModel, signal, POLL_HEADERS)
 /** What is broken now and was in the last day. */
 export const fetchFaults = (signal?: AbortSignal) =>
   getJson('/v1/faults', FaultsModel, signal, { 'x-factory-poll': '1' })
@@ -376,12 +376,12 @@ export const fetchFriction = (days: number, signal?: AbortSignal) =>
 /** What each loop and team member filed over the last `days` days and what became of it. */
 export const fetchAgents = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/agents?days=${days}`, AgentsModel, signal)
-export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal)
-export const fetchInsights = (signal?: AbortSignal) => getJson('/v1/insights', InsightsModel, signal)
+export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal, POLL_HEADERS)
+export const fetchInsights = (signal?: AbortSignal) => getJson('/v1/insights', InsightsModel, signal, POLL_HEADERS)
 export const fetchDecisionResults = (signal?: AbortSignal) =>
-  getJson('/v1/decision-results', DecisionResultsModel, signal)
+  getJson('/v1/decision-results', DecisionResultsModel, signal, POLL_HEADERS)
 export const fetchFixFollow = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/fix-follow?days=${days}`, FixFollowModel, signal)
+  getJson(`/v1/fix-follow?days=${days}`, FixFollowModel, signal, POLL_HEADERS)
 export const fetchShipSplit = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/ship-split?days=${days}`, ShipSplitModel, signal)
 /** What became of each judge's answers over the last `days` days. */
@@ -661,7 +661,7 @@ export const pinCollection = (id: string, pinned: boolean) =>
   postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, {}, CollectionReply)
 /** The owner's mode on an account (Fill first, Hold for a model, Pause) and its clear (Back to normal); the answer is the mode now in force. */
 export const fetchWeekSpend = (weeks: number, signal?: AbortSignal) =>
-  getJson(`/v1/week-spend?weeks=${weeks}`, WeekSpendModel, signal)
+  getJson(`/v1/week-spend?weeks=${weeks}`, WeekSpendModel, signal, POLL_HEADERS)
 export const setShortOrder = (body: ShortOrderBody) => postJson('/v1/accounts/short-order', body, ShortOrderView)
 export const setAccountMode = (id: string, body: AccountModeBody) =>
   postJson(`/v1/accounts/${encodeURIComponent(id)}/mode`, body, AccountModeAnswer)
