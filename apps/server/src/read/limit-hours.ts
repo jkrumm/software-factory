@@ -179,6 +179,11 @@ export async function readHourInput(sql: SQL, hour: Date, ciCap: number): Promis
     const lanes: unknown[] = await tx`
       SELECT DISTINCT message FROM factory.queue_intervals
       WHERE kind = 'lane' AND from_at < ${to} AND (to_at IS NULL OR to_at > ${hour})`
+    // the owner's cap, from its change: the sweep drops the override once it ends, the change ends at the same time
+    const caps: unknown[] = await tx`
+      SELECT DISTINCT project FROM factory.machine_changes
+      WHERE source = 'queue places' AND kind = 'order' AND by IN ('owner', 'owner:hermes')
+        AND at < ${to} AND coalesce(ended_at, 'infinity'::timestamptz) > ${hour}`
     const beforeHour = new Date(hour.getTime() - HOUR_MS)
     const before = (await rowsFrom(tx, beforeHour, hour)).get(beforeHour.getTime())
 
@@ -203,6 +208,10 @@ export async function readHourInput(sql: SQL, hour: Date, ciCap: number): Promis
         .array(z.object({ message: z.string() }))
         .parse(lanes)
         .flatMap(({ message }) => LANE.exec(message)?.[1] ?? []),
+      ownCaps: z
+        .array(z.object({ project: z.string() }))
+        .parse(caps)
+        .map((row) => row.project),
       before: before && before.rule_version !== null ? { kind: before.kind, since: before.since } : null,
     }
   })

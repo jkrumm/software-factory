@@ -13,6 +13,7 @@ export const BAND_STATES = [
   'memory',
   'accounts',
   'places',
+  'ruled',
   'merge',
   'ci',
   'processor',
@@ -29,6 +30,7 @@ export const BAND_LABELS: Record<Exclude<BandState, 'none'>, { label: string; sh
   memory: { label: 'mini memory', short: 'memory' },
   accounts: { label: 'accounts', short: 'accts' },
   places: { label: 'places', short: 'places' },
+  ruled: { label: 'your rule', short: 'your rule' },
   merge: { label: 'merge line', short: 'merge' },
   ci: { label: 'CI runners', short: 'CI' },
   processor: { label: 'mini', short: 'mini' },
@@ -43,6 +45,7 @@ export const LIMIT_HUES: Record<Exclude<BandState, 'none'>, keyof typeof tokens.
   memory: 'memory',
   accounts: 'accounts',
   places: 'places',
+  ruled: 'places',
   merge: 'merge',
   ci: 'ci',
   processor: 'mini',
@@ -60,7 +63,6 @@ export interface HourCell {
   view: LimitHourView | null
 }
 
-// the hour's proof does not say who set a repo's places, so the band never calls them his rule
 const stateOfKind = (kind: LimitKind): BandState => (kind === 'unknown' ? 'none' : kind)
 
 /** The verdict that counts: a correction over the rule's. */
@@ -75,13 +77,17 @@ function bandHours(limits: readonly LimitHourView[]): { hours: Map<number, Limit
   return { hours: new Map(limits.map((view) => [Date.parse(view.hour), view])), first: Math.min(...judged) }
 }
 
+/** The owner's cap, set by him or his delegate, held the places of the hour: the rule's own verdict says which project. */
+const ruledPlaces = (view: LimitHourView, kind: LimitKind): boolean =>
+  kind === 'places' && view.kind === 'places' && view.parts?.places?.ruled === true
+
 function hourCell(at: number, record: NonNullable<ReturnType<typeof bandHours>>): HourCell {
   const view = record.hours.get(at) ?? null
   const hour = new Date(at).toISOString()
   const kind = view ? effectiveKind(view) : null
   if (!view || kind === null)
     return { hour, view, state: 'none', absent: at < record.first ? 'no record' : 'not judged yet' }
-  const state = stateOfKind(kind)
+  const state = ruledPlaces(view, kind) ? 'ruled' : stateOfKind(kind)
   return { hour, view, state, absent: state === 'none' ? 'unknown' : null }
 }
 

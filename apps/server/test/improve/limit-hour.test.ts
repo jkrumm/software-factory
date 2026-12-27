@@ -33,6 +33,7 @@ const input = (over: Partial<HourInput> = {}): HourInput => ({
   windows: [],
   ci: { minutesAtCap: 0, capJobs: 40, unreadRuns: 0 },
   lanes: [],
+  ownCaps: [],
   before: null,
   ...over,
 })
@@ -65,6 +66,16 @@ describe('the rule of an hour', () => {
     ]
     expect(cases.map(([, over]) => judgeHour(input(over)).kind)).toEqual(cases.map(([kind]) => kind))
     expect(cases.map(([kind]) => kind)).toEqual([...LIMIT_KINDS])
+  })
+
+  test("the places verdict names its project, and says whether the owner's cap set it", () => {
+    const places = sets({ claim: { first: 4, any: 7 } })
+    expect(judgeHour(input({ sets: places, ownCaps: ['software-factory'] })).parts.places).toEqual({
+      project: 'software-factory',
+      ruled: true,
+    })
+    expect(judgeHour(input({ sets: places })).parts.places).toEqual({ project: 'software-factory', ruled: false })
+    expect(judgeHour(input({ sets: sets({ window: 6 }), ownCaps: ['software-factory'] })).parts.places).toBeNull()
   })
 
   test('two kinds that fit: the first wins and the next is the second', () => {
@@ -166,6 +177,15 @@ async function sample() {
   }
 }
 
+/** Twelve sets of the hour: four of ten Issues held by the places of software-factory, seven of them waiting for its places. */
+async function claimSets() {
+  for (let i = 0; i < 12; i++) {
+    await db.sql`
+      INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
+      VALUES (${at(i * 5)}, 'claim', 'software-factory', 4, 7), (${at(i * 5)}, 'total', '', 10, 10)`
+  }
+}
+
 describe('the stored hours', () => {
   test('an hour is judged 90 minutes after its end, once, from a run that ends after it too', async () => {
     await sample()
@@ -226,6 +246,31 @@ describe('the stored hours', () => {
     expect(await correct('2026-12-25T10', 'processor')).toEqual(judged as never)
     const again = await correct('2026-12-25T10:00:00Z', 'merge')
     expect([again.kind, again.corrected?.kind]).toEqual(['accounts', 'merge'])
+  })
+
+  test("an owner's cap that ended inside the hour is still his rule when the hour is judged", async () => {
+    await claimSets()
+    // the sweep drops the override once it ends; its change ends at the same time and keeps the cap's span
+    await db.sql`
+      INSERT INTO factory.machine_changes (key, at, what, project, by, figure, source, kind, ended_at)
+      VALUES ('queue places: software-factory 3', ${at(-10)}, 'queue places: software-factory 3', 'software-factory',
+        'owner', '', 'queue places', 'order', ${at(20)})`
+    now = at(150)
+    expect(await limits.judgeDue()).toEqual({ ok: true, value: 1 })
+    expect(await first()).toMatchObject({
+      kind: 'places',
+      parts: { places: { project: 'software-factory', ruled: true } },
+    })
+  })
+
+  test('an automatic count of places is not his rule', async () => {
+    await claimSets()
+    now = at(150)
+    expect(await limits.judgeDue()).toEqual({ ok: true, value: 1 })
+    expect(await first()).toMatchObject({
+      kind: 'places',
+      parts: { places: { project: 'software-factory', ruled: false } },
+    })
   })
 
   test('a correction of an hour with no row makes one', async () => {

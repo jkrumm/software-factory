@@ -43,6 +43,8 @@ export interface HourInput {
   windows: readonly MergeSpan[]
   ci: { minutesAtCap: number; capJobs: number; unreadRuns: number }
   lanes: readonly string[]
+  /** the projects whose places the owner's cap set in the hour: their `factory.machine_changes` rows (source queue places, by him or his delegate) */
+  ownCaps: readonly string[]
   /** the verdict of the hour before, whose `since` an unchanged kind keeps */
   before: { kind: LimitKind; since: Date | null } | null
 }
@@ -85,6 +87,15 @@ export function placesOfProject(set: SampleSet, project: string): number {
   const own = { ...set, rows: set.rows.filter((row) => row.project === project) }
   const first = count(own, 'claim', 'first') + count(own, 'lane', 'first')
   return Math.max(count(own, 'claim', 'any'), count(own, 'lane', 'any'), first)
+}
+
+/** The project whose places hold the most waiting Issues over the sets, with their count; null: no set names one. */
+export function placesTop(sets: readonly SampleSet[]): { project: string; held: number } | null {
+  const rows = sets.flatMap((set) => set.rows).filter((row) => row.kind === 'claim' || row.kind === 'lane')
+  const [top] = [...new Set(rows.map((row) => row.project))]
+    .map((project) => ({ project, held: sets.reduce((sum, set) => sum + placesOfProject(set, project), 0) }))
+    .toSorted((a, b) => b.held - a.held || a.project.localeCompare(b.project))
+  return top ?? null
 }
 
 /** "Most": more than half of the set's waiting Issues. */
@@ -238,11 +249,12 @@ export function judgeHour(input: HourInput): HourVerdict {
     (enough
       ? { kind: 'other', figure: n, unit: 'sets', threshold: null, share: 1, since: input.hour }
       : { kind: 'unknown', figure: n, unit: 'sets', threshold: MIN_SETS, share: 0, since: null })
+  const top = fit.kind === 'places' ? placesTop(input.sets) : null
   return {
     ...fit,
     since: input.before?.kind === fit.kind && input.before.since ? input.before.since : fit.since,
     second: second?.kind ?? null,
-    parts,
+    parts: { ...parts, places: top && { project: top.project, ruled: input.ownCaps.includes(top.project) } },
     ruleVersion: RULE_VERSION,
   }
 }
