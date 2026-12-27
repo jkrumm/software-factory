@@ -2,14 +2,15 @@ import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { isMap, isScalar, isSeq, LineCounter, parse, parseDocument, type Node } from 'yaml'
 import { gitOut, type Tools } from '../git.ts'
-import { type Outcome, clean, finding, found, skipped } from './finding.ts'
+import { type Outcome, clean, failed, finding, found, skipped } from './finding.ts'
 import type { ProbeFinding } from '../../../domains/hygiene/hygiene-model.ts'
 
 /**
  * The owner's rules for what runs on the Mac mini (dotfiles `rules/run-on-mini.md`), read from a repo before its change reaches the
  * host. The host's own check (`make mini-ps`) judges containers and loaded jobs once they exist; this reads the files. Which
  * services the repo runs on the mini is the `mini-services.yaml` at its root: a compose service is judged only when an entry
- * of that file names it, so a compose file of a repo that deploys to the VPS or the HomeLab is never touched.
+ * of that file names it, so a compose file of a repo that deploys to the VPS or the HomeLab is never touched. A plist is
+ * registered by an entry of that file or of the host's registry (dotfiles `config/mini/services.yaml`), matched by label.
  */
 
 const SERVICES_FILE = 'mini-services.yaml'
@@ -248,21 +249,24 @@ const labelOf = (plist: Plist, file: string): string[] => [
  * The breaches of one plist or template: no entry names it (only judged when the repo has a services file), or it keeps a
  * shell polling loop alive instead of a server or a `jobrun` schedule.
  */
-function plistBreaches(text: string, file: string, entries: Entry[] | undefined): Breach[] {
+function plistBreaches(text: string, file: string, entries: Entry[] | undefined, hostEntries: Entry[]): Breach[] {
   const plist = parsePlist(text)
   if (!plist) return []
   const out: Breach[] = []
   const names = labelOf(plist, file)
-  const entry = entries?.find((e) => e.label !== undefined && names.includes(e.label))
+  const named = (list: Entry[]) => list.find((e) => e.label !== undefined && names.includes(e.label))
+  // the repo's own entry alone excuses a rule; a host entry registers the job and nothing more
+  const entry = named(entries ?? [])
+  const registered = entry ?? named(hostEntries)
   const subject = plist.label ?? names[1] ?? file
   const firstLine = plist.program[0]?.line ?? 1
-  if (entries && !entry) {
+  if (entries && !registered) {
     out.push({
       rule: 'unregistered-job',
       file,
       line: firstLine,
       subject,
-      detail: `no entry of ${SERVICES_FILE} names this job`,
+      detail: `no entry of ${SERVICES_FILE} or of the host registry names this job`,
     })
   }
   const loop = plist.keepAlive ? plist.program.find((p) => SHELL_LOOP.test(p.text)) : undefined
@@ -304,12 +308,30 @@ const read = (path: string, file: string): string | undefined => {
   }
 }
 
-/** The run rules for the mini over a checkout. Skipped for a project that runs nothing on the mini. */
-export async function runrulesProbe(tools: Tools, path: string): Promise<Outcome> {
+/** The host's registry, read where it is: unreadable or malformed is `undefined`, which the probe reports as failed, never as an empty registry. */
+const readHostEntries = (file: string): Entry[] | undefined => {
+  let text: string
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch {
+    return undefined
+  }
+  const doc = parseDocument(text)
+  if (doc.errors.length || !isSeq(doc.get('services', true))) return undefined
+  return parseEntries(text)
+}
+
+/**
+ * The run rules for the mini over a checkout. Skipped for a project that runs nothing on the mini. `hostServices` is the host's
+ * registry: its entries register a job of any repo, so a plist one names is not unregistered.
+ */
+export async function runrulesProbe(tools: Tools, path: string, hostServices?: string): Promise<Outcome> {
   const servicesText = read(path, SERVICES_FILE)
   if (!runsOnMini(read(path, 'project.yaml'), servicesText !== undefined))
     return skipped('the project runs nothing on the mini')
   const entries = servicesText === undefined ? undefined : parseEntries(servicesText)
+  const hostEntries = entries === undefined || hostServices === undefined ? [] : readHostEntries(hostServices)
+  if (hostEntries === undefined) return failed('cannot read the host registry of the mini')
   const tracked = (await gitOut(tools, path, ['ls-files', '-z'])).split('\0').filter(Boolean)
   const files = tracked.filter((file) => !file.split('/').includes('node_modules'))
   const composeFiles = entries ? files.filter((file) => COMPOSE_FILE.test(file)) : []
@@ -317,7 +339,7 @@ export async function runrulesProbe(tools: Tools, path: string): Promise<Outcome
   const breaches: Breach[] = [
     ...(entries ? budgetBreaches(entries, SERVICES_FILE) : []),
     ...composeFiles.flatMap((file) => composeBreaches(read(path, file) ?? '', file, entries ?? [])),
-    ...plistFiles.flatMap((file) => plistBreaches(read(path, file) ?? '', file, entries)),
+    ...plistFiles.flatMap((file) => plistBreaches(read(path, file) ?? '', file, entries, hostEntries)),
   ]
   const detail = `${entries ? `${SERVICES_FILE}, ` : 'no services file, '}${composeFiles.length} compose files, ${plistFiles.length} plists`
   return breaches.length ? found(detail, toFindings(breaches)) : clean(detail)

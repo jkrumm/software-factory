@@ -236,6 +236,7 @@ export function composeLoops(ctx: LoopContext) {
     workDir: ctx.dataDir,
     workGhConfigDir: loopSettings.ghConfigDirWork,
     repoRoots: leadSettings.repoRoots,
+    hostServices: join(leadSettings.home, 'SourceRoot', 'dotfiles', 'config', 'mini', 'services.yaml'),
   })
   const throughputDeps: ThroughputDeps = {
     ...writes,

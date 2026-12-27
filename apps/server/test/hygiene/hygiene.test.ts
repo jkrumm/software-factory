@@ -104,7 +104,16 @@ function fakeBun(table: string, installExit = 0, audit = '{}'): string {
   return script
 }
 
-const checker = (options: { make?: string; bun?: string; released?: Released; slot?: string[]; gh?: string } = {}) =>
+const checker = (
+  options: {
+    make?: string
+    bun?: string
+    released?: Released
+    slot?: string[]
+    gh?: string
+    hostServices?: string
+  } = {},
+) =>
   createHygieneChecker({
     // the probe runs the gate in a test slot: `env` stands for the host's `factory slot run` and runs what follows
     slot: ['env'],
@@ -129,10 +138,11 @@ async function sweep(
     deps?: { runtimeStaleDays: number; behindRows: number }
     idleAfterDays?: number
     pages?: HygienePage[]
+    hostServices?: string
   } = {},
 ): Promise<SweepReport> {
-  const { skipCheck, probes, skip, scope, deps, idleAfterDays, pages, ...tools } = options
-  const c = checker(tools)
+  const { skipCheck, probes, skip, scope, deps, idleAfterDays, pages, hostServices, ...tools } = options
+  const c = checker({ ...tools, hostServices })
   const result = await c.withCheckout(name, null, (checkout) =>
     c.sweep(checkout, { skipCheck, probes, skip, scope, deps, idleAfterDays, pages }),
   )
@@ -1372,6 +1382,33 @@ describe('runrules probe', () => {
       makeRepo({ 'project.yaml': PROJECT_MINI, 'deploy/com.jkrumm.x-job.plist.template': plist }).name,
     )
     expect(rules(host)).toEqual([])
+  })
+
+  test('a job the host registry names is registered for any repo; one neither file names is still a finding', async () => {
+    const hostFile = join(base, 'host-services.yaml')
+    writeFileSync(hostFile, JOB('com.jkrumm.hermes-backup'))
+    const body = '  <key>ProgramArguments</key>\n  <array>\n    <string>/usr/local/bin/jobrun</string>\n  </array>\n'
+    const hermes = {
+      'mini-services.yaml': entry(),
+      'deploy/com.jkrumm.hermes-backup.plist.template': PLIST('com.jkrumm.hermes-backup', body),
+    }
+    expect(rules(await sweep(makeRepo(hermes).name, { hostServices: hostFile }))).toEqual([])
+    expect(rules(await sweep(makeRepo(hermes).name))).toEqual([
+      'runrules:unregistered-job:deploy/com.jkrumm.hermes-backup.plist.template',
+    ])
+    const stray = {
+      'mini-services.yaml': entry(),
+      'deploy/com.jkrumm.stray.plist.template': PLIST('com.jkrumm.stray', body),
+    }
+    expect(rules(await sweep(makeRepo(stray).name, { hostServices: hostFile }))).toEqual([
+      'runrules:unregistered-job:deploy/com.jkrumm.stray.plist.template',
+    ])
+    // a host registry that cannot be read, or does not parse, is a failed probe, not an empty registry that finds every job unregistered
+    const unread = await sweep(makeRepo(hermes).name, { hostServices: join(base, 'no-such-services.yaml') })
+    expect(run(unread, 'runrules')?.outcome).toBe('failed')
+    writeFileSync(join(base, 'broken-services.yaml'), 'services:\n  - { name: x, label: \n')
+    const broken = await sweep(makeRepo(hermes).name, { hostServices: join(base, 'broken-services.yaml') })
+    expect(run(broken, 'runrules')?.outcome).toBe('failed')
   })
 
   test('a KeepAlive job whose program is a shell loop is a finding; a server or a schedule is not', async () => {
