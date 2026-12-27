@@ -200,7 +200,7 @@ cannot find is a warning, since the row's plan may not be merged yet. It expects
 
 The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
 has no row order, so folder rows file by plan, then key, after the file's own rows, each after the rows of the same pass it
-waits for. A row is not filed, and `plan show` says why on it, while its file does not parse or while its plan is later, shelved,
+waits for. A row is not filed, and `plan show` says why on it, while its file does not parse or while its plan is later,
 closed or paused on the owner's word. Its Issue is filed into its plan, from its file: `after`, `needs` (`{row, days, closed: true}` is an `after` edge
 with its days), `follows` and `supersedes` become the Issue's edges (source `file:<commit>`), and `gates` its gates (a
 `date` gate, an `owner` gate with its `default` and `by`, a `release` or a `pr` gate). A wait whose target has no Issue yet
@@ -225,7 +225,7 @@ While a plan is later the server files none of its rows (`plan show` says `plan 
 
 A block with `after` is also released by its plans: once each is stored, not later itself, and closed or without an open build (an open row file that parses, is no read row and whose Issue has not closed). Plans that wait for each other stay later. A window releases nothing, and a closed plan stays closed.
 
-While a plan is later, a pause or shelving of it, set before the block or after, ends at the next pass with a `resumed` event of the factory, so the promoted plan runs. To hold a promoted plan, pause it after its promotion.
+While a plan is later, a pause of it, set before the block or after, ends at the next pass with a `resumed` event of the factory, so the promoted plan runs. To hold a promoted plan, pause it after its promotion.
 
 ### Filing at merge
 

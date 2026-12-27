@@ -179,7 +179,7 @@ export async function refileIssue(
     if (!replayed) {
       const refused = await refusal(stores, old)
       if (refused) return err(refused)
-      // a shelved or closed plan takes no new Issue; a plan whose folder is gone does not hold a refile back
+      // a closed plan takes no new Issue; a plan whose folder is gone does not hold a refile back
       const plan = old.plan ? await planRefusal(stores.planning, old.plan) : null
       if (plan?.kind === 'plan_not_open') return err(plan)
     }

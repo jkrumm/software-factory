@@ -388,7 +388,6 @@ function entryOf(
     unknownAbout: [...facts.unknownAbout],
     outcome: facts.outcome,
     ...progressOf(facts, counted, marks),
-    shelved: facts.status === 'shelved',
     state,
     rows: {
       done: classes.done,
@@ -405,7 +404,7 @@ function entryOf(
   }
 }
 
-/** The rows not filed yet of the active plans, by the project each builds; a paused, shelved or drained plan adds none. */
+/** The rows not filed yet of the active plans, by the project each builds; a paused or drained plan adds none. */
 export function plannedOf(plans: readonly PlanRoadmapFacts[]): PlanRoadmapModel['planned'] {
   const rows = new Map<string, number>()
   for (const facts of plans) {
@@ -710,9 +709,7 @@ export async function readPlanRoadmap(
   })
 
   const open = new Set(projects.filter((project) => !project.work).map((project) => project.name))
-  const paused = new Set(
-    slated.flatMap((entry) => (entry.status === 'paused' || entry.status === 'shelved' ? [entry.plan] : [])),
-  )
+  const paused = new Set(slated.flatMap((entry) => (entry.status === 'paused' ? [entry.plan] : [])))
   const outside = new Map(
     [...planOf.values()].map((row): [string, OutsidePlan] => [
       row.id,

@@ -125,7 +125,7 @@ export const RunwayProject = RunwayFigure.extend({ project: z.string() })
 export type RunwayProject = z.infer<typeof RunwayProject>
 
 /** An Issue or plan row that waits for a date, for the owner or for his switch (his own pause): in no runway. */
-export const RunwayLater = z.strictObject({
+export const RunwayDated = z.strictObject({
   project: z.string(),
   /** an Issue's id, or `row:<project>:<key>` */
   ref: z.string(),
@@ -137,7 +137,7 @@ export const RunwayLater = z.strictObject({
   date: z.string().nullable(),
   why: z.string(),
 })
-export type RunwayLater = z.infer<typeof RunwayLater>
+export type RunwayDated = z.infer<typeof RunwayDated>
 
 export const RunwayModel = z
   .strictObject({
@@ -147,11 +147,11 @@ export const RunwayModel = z
     /** the Issues shipped in the 24 hours before `at`, counted as the headline counts them */
     shipped24h: count,
     all: RunwayFigure,
-    /** the `owner` entries of `later` and the distinct roots that hold them: what stands behind his items */
+    /** the `owner` entries of `dated` and the distinct roots that hold them: what stands behind his items */
     behindYou: z.strictObject({ issues: count, items: count }),
     projects: z.array(RunwayProject),
     /** by date, the undated last */
-    later: z.array(RunwayLater),
+    dated: z.array(RunwayDated),
   })
   .meta({ id: 'RunwayModel' })
 export type RunwayModel = z.infer<typeof RunwayModel>

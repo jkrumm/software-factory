@@ -59,7 +59,7 @@ export const NewIssueBody = z
     alone: z.boolean().optional(),
     /** dated work, as a plan row's `not_before` (an ISO date or datetime, UTC without an offset): queued and no lead until then */
     notBefore: NotBefore.optional(),
-    /** the running plan the work belongs to, as `<project>/<plan>` (404 `unknown_plan`; shelved or closed: 409 `plan_not_open`) */
+    /** the running plan the work belongs to, as `<project>/<plan>` (404 `unknown_plan`; closed: 409 `plan_not_open`) */
     plan: z.string().trim().min(1).max(512).optional(),
     /** the limit the Issue cures, as `<limit>[:<project>]`: it goes first by itself while that limit holds */
     cures: CureText.optional(),

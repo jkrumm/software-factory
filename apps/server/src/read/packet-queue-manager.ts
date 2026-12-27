@@ -48,7 +48,7 @@ const CAPS = [
   ['Team', 800],
   ['Your acts, 24 hours (stood: its Issue closed; pending: still open)', 500],
   ['Owner notes since your last shift', 300],
-  ['Queued: superseded, duplicate, shelved, old', 900],
+  ['Queued: superseded, duplicate, old', 900],
 ] as const
 
 const REPEAT_MS = 48 * 3_600_000

@@ -3,14 +3,12 @@ import * as z from 'zod'
 import { LOOP_ACTORS } from '../kernel/events.ts'
 import { bumpOf, compareVersions, WORD_EVENTS } from '../kernel/bump-title.ts'
 import type { IssueId } from '../kernel/ids.ts'
-import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { readFiledTexts } from './filed-text.ts'
 import type { Repos } from './packet-team.ts'
 
 /**
- * The Queue Manager's section about the Issues nobody has started: what a newer one replaces, what looks filed twice, what a
- * shelved plan holds and what is old. A work repo contributes ids and counts and none of its words. A `later:` block is stored
- * (`plans.later`) but not read here (plan row rm-phase). Read-only SQL.
+ * The Queue Manager's section about the Issues nobody has started: what a newer one replaces, what looks filed twice and what is old.
+ * A work repo contributes ids and counts and none of its words. Read-only SQL.
  */
 
 const OLD_DAYS = 10
@@ -27,8 +25,6 @@ export interface QueuedIssue {
   title: string
   /** the facts the Issue was filed with */
   notes: readonly string[]
-  /** `<project>/<plan>` when its plan is shelved; null otherwise */
-  shelved: string | null
   filedAt: Date
   /** someone noted or amended it under an actor of their own */
   worded?: boolean
@@ -54,7 +50,6 @@ const CITED = /(?<![\w/.-])(?:[\w.-]+\/)+[\w.-]+\.(?:tsx?|mjs|json|ya?ml|sh|md|s
 export function queuedSection(queued: readonly QueuedIssue[], repos: Repos, now: Date): string[] {
   const superseded: string[] = []
   const duplicates: string[] = []
-  const shelved: string[] = []
   const old: string[] = []
   const inRepo = Map.groupBy(queued.toSorted(byNumber), (one) => one.repo)
 
@@ -130,41 +125,26 @@ export function queuedSection(queued: readonly QueuedIssue[], repos: Repos, now:
     }
   }
 
-  const held = Map.groupBy(queued.filter((one) => one.shelved !== null).toSorted(byNumber), (one) =>
-    repos.open(one.repo) ? (one.shelved ?? '') : `${repos.name(one.repo)} plan`,
-  )
-  for (const [plan, issues] of held) shelved.push(`- shelved ${plan}: ${listed(issues.map((o) => o.issue))}`)
-
-  return [...superseded, ...duplicates, ...shelved, ...old]
+  return [...superseded, ...duplicates, ...old]
 }
 
 const Row = z.object({
   issue: z.string(),
   repo: z.string(),
   title: z.string().nullable(),
-  plan: z.string().nullable(),
   filed_at: z.date(),
   worded: z.boolean(),
 })
 
-const PlanRow = z.object({ plan_id: z.string(), kind: z.string() })
-
 export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
   const raw: unknown[] = await sql`
-    SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title,
-      COALESCE(i.plan, f.plan, r.project || '/' || r.plan) AS plan, e.at AS filed_at,
+    SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title, e.at AS filed_at,
       EXISTS (SELECT 1 FROM factory.issue_events w
         WHERE w.issue_id = i.id AND w.kind = ANY(${sql.array([...WORD_EVENTS], 'TEXT')}) AND w.actor <> ALL(${sql.array([...LOOP_ACTORS], 'TEXT')})) AS worded
     FROM factory.issues i
     JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.result = 'applied'
-    -- an Issue filed before the row carried its plan finds it through its plan row, as issuePlans does
-    LEFT JOIN factory.planning_filed_rows f ON f.issue_id = i.id
-    LEFT JOIN factory.plan_rows r ON r.project = f.project AND r.key = f.row_key AND r.plan <> ''
     WHERE i.state IN ('settling', 'queued')`
   const rows = raw.map((one) => Row.parse(one))
-  const events = ((await sql`SELECT plan_id, kind FROM factory.plan_events ORDER BY id`) as unknown[]).map((one) =>
-    PlanRow.parse(one),
-  )
   const texts = await readFiledTexts(
     sql,
     rows.map((row) => row.issue as IssueId),
@@ -174,11 +154,6 @@ export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
     repo: row.repo,
     title: row.title ?? '',
     notes: texts.get(row.issue as IssueId)?.notes ?? [],
-    shelved:
-      row.plan !== null &&
-      planStatus(events.filter((one) => one.plan_id === row.plan) as { kind: PlanEventKind }[]) === 'shelved'
-        ? row.plan
-        : null,
     filedAt: row.filed_at,
     worded: row.worded,
   }))

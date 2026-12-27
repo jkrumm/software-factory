@@ -128,15 +128,15 @@ describe('planRoadmapOf: four plans of 9 December', () => {
       ['d-read-b', null],
     ]),
   }
-  const shelved = facts('shelved', {
-    status: 'shelved',
-    nodes: [node('s-one-x', { root: root('stranded', 'a shelved plan') }), closedIssue(9, 's-one-done')],
+  const held = facts('held', {
+    status: 'paused',
+    nodes: [node('s-one-x', { root: root('stranded', 'a paused plan') }), closedIssue(9, 's-one-done')],
   })
 
   const card = { verdict: 'not_measured' as const, figures: [], notReached: [], elsewhere: [], left: [], pictures: [] }
   const model = planRoadmapOf({
     now: NOW,
-    plans: [building, gated, dated, shelved],
+    plans: [building, gated, dated, held],
     recent: [
       {
         plan: 'app/a',
@@ -172,7 +172,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
   })
 
   test('a plan that only waits on a date is an entry too, proving, with its proof date; no plan is folded', () => {
-    expect(model.entries.map((entry) => entry.plan)).toEqual(['app/build', 'app/gated', 'app/dated', 'app/shelved'])
+    expect(model.entries.map((entry) => entry.plan)).toEqual(['app/build', 'app/gated', 'app/dated', 'app/held'])
     expect(by.get('app/dated')).toMatchObject({
       state: 'waiting_for_date',
       phase: 'proving',
@@ -192,7 +192,6 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     const entry = by.get('app/build')
     expect(entry).toMatchObject({
       title: 'The build plan',
-      shelved: false,
       state: 'building',
       rows: { done: 3, inWork: 1, waiting: 1, held: 0, total: 5 },
       chunks: [
@@ -229,9 +228,8 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     })
   })
 
-  test('a shelved plan is flagged and paused; its path is unknown', () => {
-    expect(by.get('app/shelved')).toMatchObject({
-      shelved: true,
+  test('a paused plan reads paused; its path is unknown', () => {
+    expect(by.get('app/held')).toMatchObject({
       state: 'paused',
       rows: { done: 1, inWork: 0, waiting: 0, held: 1, total: 2 },
       estimateDays: null,
@@ -330,7 +328,6 @@ describe('planRoadmapOf: state words', () => {
 
   test('paused: a paused plan, whatever its rows do', () => {
     expect(state(facts('p', { status: 'paused', nodes: [issue(1, 'a-b-c', { state: 'working' })] }))).toBe('paused')
-    expect(only(facts('p', { status: 'paused', nodes: [issue(1, 'a-b-c')] })).entries[0]?.shelved).toBe(false)
   })
 
   test('runs_dry: open rows and nothing moves them', () => {
@@ -470,7 +467,7 @@ describe('planRoadmapOf: state words', () => {
     expect(phase({ nodes: [issue(1, 'a-b-c')] })).toBe('building')
     expect(phase({ nodes, measures })).toBe('proving')
     expect(phase({ nodes, measures, drained: true })).toBe('paused')
-    expect(phase({ nodes, measures, status: 'shelved' })).toBe('paused')
+    expect(phase({ nodes, measures, status: 'paused' })).toBe('paused')
   })
 
   test('a legacy plan counts its Issues and has no chunks', () => {
@@ -710,7 +707,7 @@ describe('GET /v1/plan-roadmap', () => {
   test('recent lists the active plans with no open row whose last Issue closed within 14 days', async () => {
     const { sql } = db
     const days = (n: number): Date => new Date(NOW.getTime() - n * 86_400_000)
-    const done = async (plan: string, issue: string, at: Date, status?: 'shelved') => {
+    const done = async (plan: string, issue: string, at: Date, status?: 'paused') => {
       await sql`INSERT INTO factory.plans (id, project, plan, product, title, chunks, blob, commit, synced_at)
         VALUES (${plan}, 'app', ${plan.slice(4)}, 'app', ${plan}, NULL, 'b', 'c', ${NOW})`
       if (status)
@@ -740,7 +737,7 @@ describe('GET /v1/plan-roadmap', () => {
         initiative: null,
       },
     ])
-    await done('app/parked', 'issue_9003', days(2), 'shelved')
+    await done('app/parked', 'issue_9003', days(2), 'paused')
     expect(await count()).toBe(1)
     await done('app/some-day', 'issue_9005', days(2))
     await sql`UPDATE factory.plans SET later = '{}'::jsonb WHERE id = 'app/some-day'`
@@ -782,7 +779,7 @@ describe('GET /v1/plan-roadmap', () => {
 })
 
 describe('plannedOf: the rows not filed yet, by the project each builds', () => {
-  test('an active plan counts its unfiled rows per repo; filed, closed, shelved and drained ones add none', () => {
+  test('an active plan counts its unfiled rows per repo; filed, closed, paused and drained ones add none', () => {
     const active = facts('active', {
       nodes: [
         node('a-one'),
@@ -792,9 +789,9 @@ describe('plannedOf: the rows not filed yet, by the project each builds', () => 
         closedIssue(8, 'a-done'),
       ],
     })
-    const shelved = facts('shelved', { status: 'shelved', nodes: [node('s-one')] })
+    const held = facts('held', { status: 'paused', nodes: [node('s-one')] })
     const drained = facts('drained', { drained: true, nodes: [node('r-one', { repo: 'lab' })] })
-    expect(plannedOf([active, shelved, drained])).toEqual([
+    expect(plannedOf([active, held, drained])).toEqual([
       { project: 'app', rows: 1 },
       { project: 'lab', rows: 2 },
     ])

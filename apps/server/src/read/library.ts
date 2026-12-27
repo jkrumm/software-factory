@@ -5,6 +5,7 @@ import {
   type LibraryPlan,
   PLAN_SHIPPED_OUTCOMES,
 } from '@software-factory/contract'
+import { PLAN_EVENT_KINDS, STATUS_AFTER } from '../kernel/plan-status.ts'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type * as Shelf from '../domains/checkpoints/shelf.ts'
@@ -168,7 +169,7 @@ const PlanRecord = z.object({
   name: z.string().nullable(),
   about: z.unknown(),
 })
-const EventRow = z.object({ plan_id: z.string(), kind: z.string(), at: z.date() })
+const EventRow = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS), at: z.date() })
 const StepRow = z.object({
   plan: z.string(),
   key: z.string().nullable(),
@@ -270,7 +271,7 @@ export async function readPlanSources(
       closedAt: row.issue?.closed_at ?? null,
     }))
     const closed = event?.kind === 'closed'
-    const parked = !closed && (later.has(plan) || event?.kind === 'paused' || event?.kind === 'shelved')
+    const parked = !closed && (later.has(plan) || (event !== undefined && STATUS_AFTER[event.kind] === 'paused'))
     const state = closed
       ? 'over'
       : planStateOf({ now, parked: parked ? { kind: 'paused' } : null, rows: stateRows }).state

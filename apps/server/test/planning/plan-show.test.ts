@@ -42,8 +42,8 @@ const held = {
     chunks: {},
     written: [],
     rows: [
-      { key: 'shelved', state: 'open', held: { issueState: 'queued', plan: 'shelved' } },
-      { key: 'led', state: 'open', held: { issueState: 'working', plan: 'shelved' } },
+      { key: 'parked', state: 'open', held: { issueState: 'queued', plan: 'paused' } },
+      { key: 'led', state: 'open', held: { issueState: 'working', plan: 'paused' } },
       { key: 'behind', state: 'open', held: { issueState: 'queued', plan: 'active' } },
       { key: 'unfiled', state: 'waiting' },
     ].map((row) => ({ ...row, issue: null, outcome: null, closedAt: null, reason: null, target: null })),
@@ -86,7 +86,7 @@ describe('plan show', () => {
     const answer = await show('held')
     const plan = ProjectPlanModel.parse(answer.body)
     expect(plan.rows.map((row) => [row.key, row.stands])).toEqual([
-      ['shelved', 'later'],
+      ['parked', 'later'],
       ['led', 'work'],
       ['behind', 'waits'],
       ['unfiled', undefined],

@@ -10,6 +10,7 @@ import {
   pulseReasonOf,
   pulseStateOf,
   type ReasonKind,
+  SHELVED_HISTORY_KIND,
 } from '@software-factory/contract'
 import type { ListState } from '@/lib/flow'
 import { listStateOf, numberOf } from '@/lib/flow'
@@ -45,7 +46,6 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   doctor: 'Project check fails',
   drain: 'Your drain',
   plan_paused: 'Plan paused',
-  plan_shelved: 'Plan shelved',
   plan_later: 'Later',
   chain: 'Behind another Issue',
   line: 'Red line',
@@ -62,6 +62,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   gate: 'On a gate',
   spec: 'Behind a Spec',
   cap: 'Account cap',
+  [SHELVED_HISTORY_KIND]: 'Plan set aside',
   timer: 'On a timer',
   decision: 'Your decision',
   review: 'Your review',

@@ -415,7 +415,7 @@ describe('the filing path on Postgres', () => {
   })
   afterAll(() => world.stop())
 
-  test('open plan rows count for the repo they target; done rows and unfiled rows of a shelved plan do not', async () => {
+  test('open plan rows count for the repo they target; done rows and unfiled rows of a closed plan do not', async () => {
     const facts = { why: 'behind basalt-ui 3.13.0', change: 'Bump basalt-ui to 3.13.0' }
     for (const [owner, name, plan, open, repo] of [
       ['lab', 'open-row', 'p', true, null],
@@ -430,8 +430,8 @@ describe('the filing path on Postgres', () => {
           ${{ title: name, ...(repo ? { repo } : {}) }}, ${facts}, ${AT})`
     }
     await world.db.sql`
-      INSERT INTO factory.plan_events (plan_id, at, kind, actor) VALUES ('lab/later', ${AT}, 'shelved', 'owner')`
-    // a row of the shelved plan that was filed before still has its Issue: it counts
+      INSERT INTO factory.plan_events (plan_id, at, kind, actor) VALUES ('lab/later', ${AT}, 'closed', 'owner')`
+    // a row of the closed plan that was filed before still has its Issue: it counts
     await world.db.sql`
       INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
       VALUES ('lab', 'filed-row', 'later', 'docs/plan/later/filed-row.yaml', true, 'b', 'c', ${{ title: 'filed-row' }}, ${facts}, ${AT})`

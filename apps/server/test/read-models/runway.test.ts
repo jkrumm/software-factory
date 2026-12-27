@@ -126,8 +126,8 @@ const project = async (name: string) => {
 test("an Issue weighs its tier's median, and a date or owner wait is no work", async () => {
   // opus 360 min, sonnet 120 min twice
   expect(await project('app')).toMatchObject({ minutes: 600, running: 0, ready: 2, blocked: 1, why: null })
-  const { later } = await runway()
-  const of = (ref: string) => later.find((l) => l.ref === ref)
+  const { dated } = await runway()
+  const of = (ref: string) => dated.find((l) => l.ref === ref)
   expect(of(ids.dated)).toMatchObject({ kind: 'date', date: '2026-12-20T00:00:00.000Z' })
   expect(of(ids.lagged)).toMatchObject({ kind: 'date', date: null })
   expect(of(ids.asked)).toMatchObject({ kind: 'owner' })
@@ -178,8 +178,8 @@ test('what shipped in all counts a work repo, as the headline does; its rows sta
 
 test("the read token gets no work repo's words", async () => {
   const why = async (token?: string) => {
-    const { later } = RunwayModel.parse(await get('runway', token))
-    return later.find((l) => l.ref === ids.behindWork)?.why
+    const { dated } = RunwayModel.parse(await get('runway', token))
+    return dated.find((l) => l.ref === ids.behindWork)?.why
   }
   expect(await why()).toContain('rotate the acme key')
   expect(await why(TOKENS.read)).toStartWith('owner gate')
@@ -206,8 +206,8 @@ test('his own pause is a switch, and what his items hold counts each item once',
   const second = await open('app')
   await behind(second, ids.asked)
 
-  const { later, behindYou } = await runway()
-  const of = (ref: string) => later.find((l) => l.ref === ref)
+  const { dated, behindYou } = await runway()
+  const of = (ref: string) => dated.find((l) => l.ref === ref)
   expect(of(paused)).toMatchObject({ kind: 'switch', by: paused })
   expect(of(held)).toMatchObject({ kind: 'switch', by: paused })
   expect(of(second)).toMatchObject({ kind: 'owner', by: ids.asked })

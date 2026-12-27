@@ -176,7 +176,7 @@ const isLater = (planMd: string): boolean => {
 }
 
 /**
- * The `later` block of `plan.md` is how a plan is shelved, so what a chat writes there may not end a hold. Taking the
+ * The `later` block of `plan.md` is how a plan is made later, so what a chat writes there may not end a hold. Taking the
  * block away follows a message of his; adding it to a paused plan is refused, since the planning pass then ends the pause.
  */
 async function refuseHoldChange(
@@ -193,7 +193,7 @@ async function refuseHoldChange(
     )
   if (was || !isLater(next)) return
   const status = await slateStatusOf(commands, id)
-  if (status === 'paused' || status === 'shelved')
+  if (status === 'paused')
     throw usage(
       `plan ${id} is ${status}: making it later would end that`,
       '',
@@ -258,8 +258,7 @@ async function fileRows(
   if (filed.length === 0 && changes.added.length > 0) {
     const status = await slateStatusOf(commands, `${project}/${plan}`)
     if (status === 'later') none = 'the plan is later: it files nothing until plan promote'
-    else if (status === 'paused' || status === 'shelved')
-      none = `the plan is ${status}: it files nothing until it is resumed`
+    else if (status === 'paused') none = `the plan is ${status}: it files nothing until it is resumed`
     else if (!pass) none = "the server's own pass files the rows"
     else none = rows.find((row) => row.key === changes.added[0])?.reason ?? 'no row is due yet'
   }

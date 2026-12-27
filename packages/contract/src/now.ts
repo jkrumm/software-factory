@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { StoredQueueKind } from './capacity.ts'
+import { SHELVED_HISTORY_KIND, type StoredQueueKind } from './capacity.ts'
 import { IssueRef } from './planning.ts'
 import { FLOW_TREND_WINDOWS } from './read-models.ts'
 
@@ -41,7 +41,7 @@ export const NOW_CAN_START: Record<StoredQueueKind, boolean> = {
   date: false,
   gate: false,
   plan_paused: false,
-  plan_shelved: false,
+  [SHELVED_HISTORY_KIND]: false,
   plan_later: false,
   unknown_project: false,
   drain: false,

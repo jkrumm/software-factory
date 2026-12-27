@@ -29,9 +29,9 @@ const READERS: Record<string, number> = {
   // folds stored `queue_intervals`
   'apps/server/src/read/queue-time.ts': 1,
   // the list itself and what each meant
-  'packages/contract/src/capacity.ts': 3,
+  'packages/contract/src/capacity.ts': 5,
   // the reason table's rows, marked history, and what once ended each (`QUEUE_ENDS`, a `Record` over every stored kind)
-  'packages/contract/src/reasons.ts': 6,
+  'packages/contract/src/reasons.ts': 9,
   // the class of a stored reason
   'packages/contract/src/roadmap.ts': 2,
 }

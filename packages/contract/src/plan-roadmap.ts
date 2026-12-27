@@ -14,7 +14,7 @@ import { PLAN_GATE_KINDS } from './read-models.ts'
 export const PLAN_ROADMAP_DAYS = 14
 
 /**
- * Where a plan stands, the first that fits: `paused` (the owner paused or shelved it), `building` (a row is in work), `next`
+ * Where a plan stands, the first that fits: `paused` (the owner paused it), `building` (a row is in work), `next`
  * (a row is ready, or waits on work that runs), `waits_on_you` (an owner gate stands open with nothing ahead of it, or a row waits on one that does),
  * `waiting_for_date` (what is left waits on a date), `runs_dry` (open rows, and nothing moves them). `done` is a plan with no
  * open row; no entry has it while an entry needs an open row.
@@ -31,7 +31,7 @@ export const PLAN_ROADMAP_STATES = [
 export type PlanRoadmapState = (typeof PLAN_ROADMAP_STATES)[number]
 
 /**
- * What a plan is at, derived and the first that fits: `paused` (the owner paused or shelved it, or every project it builds is
+ * What a plan is at, derived and the first that fits: `paused` (the owner paused it, or every project it builds is
  * drained), `proving` (no build row is open: what is left reads what was built), `building`. `done` is a plan with no open
  * row; no entry has it while an entry needs an open row. `later` (the plan.md says it is not being built yet) is no entry's
  * either: those plans are in `later`.
@@ -41,7 +41,7 @@ export type PlanRoadmapPhase = (typeof PLAN_ROADMAP_PHASES)[number]
 
 /**
  * Where a plan stands in one word, the first that fits (`kernel/plan-state.ts`): `later` (its plan.md says so, or the
- * owner paused or shelved it), `over` (it has rows and each Issue closed), `proving` (every open row is a measurement),
+ * owner paused it), `over` (it has rows and each Issue closed), `proving` (every open row is a measurement),
  * `building` (a row is in work or can start), `waiting`.
  */
 export const PLAN_NOW_STATES = ['later', 'building', 'proving', 'waiting', 'over'] as const
@@ -123,8 +123,6 @@ export const PlanRoadmapEntry = z.strictObject({
   proofDate: z.string().nullable().describe('an ISO timestamp'),
   /** the open read rows */
   measures: z.array(PlanRoadmapMeasure),
-  /** the plan is shelved (its state is `paused`) */
-  shelved: z.boolean(),
   state: z.enum(PLAN_ROADMAP_STATES),
   /** the rows that count: a row whose Issue closed without shipping is in none of them; a legacy plan counts its Issues */
   rows: z.strictObject({
@@ -300,7 +298,7 @@ export const PlanRoadmapModel = z
     recent: z.array(PlanRoadmapDone),
     /**
      * Per project, the rows of the active plans that are not filed yet, by the project each row builds: the work planned
-     * beyond what is filed. A paused, shelved or drained plan's rows are in none of them. Projects by name.
+     * beyond what is filed. A paused or drained plan's rows are in none of them. Projects by name.
      */
     planned: z.array(z.strictObject({ project: z.string(), rows: z.number().int().min(1) })),
     /** the plans with an open row, in the owner's order: the ranked plans first, then the rest by name */

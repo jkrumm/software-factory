@@ -23,10 +23,10 @@ export interface PlanStateRow {
   closedAt: Date | null
 }
 
-/** Why a plan is not being built: its plan.md says later, or the owner paused or shelved it. */
+/** Why a plan is not being built: its plan.md says later, or the owner paused it. */
 export type PlanParked =
   /** `agent`: a chat's agent paused it on its own, which is no word of the owner's */
-  | { kind: 'paused' | 'shelved'; agent?: boolean }
+  | { kind: 'paused'; agent?: boolean }
   /** `after`: the plans its later block waits for; none: the owner takes the block out */
   | { kind: 'later'; after: readonly string[]; when: string | null }
 
@@ -78,8 +78,7 @@ export function planOver(input: { now: Date; at: Date | null; built: number }): 
 
 function parkedOf(parked: PlanParked, built: string): PlanNow {
   if (parked.kind !== 'later' && parked.agent) return answer('later', ["Paused by a chat's agent.", built])
-  if (parked.kind !== 'later')
-    return answer('later', [parked.kind === 'paused' ? 'Paused by you.' : 'Shelved by you.', built], { holder: 'you' })
+  if (parked.kind !== 'later') return answer('later', ['Paused by you.', built], { holder: 'you' })
   if (parked.after.length > 0)
     return answer('later', [`Later. Starts after ${parked.after.join(', ')}.`], { holder: 'plan' })
   return answer('later', [parked.when ? `Later: ${parked.when}` : 'Later, until you take it up.'], { holder: 'you' })

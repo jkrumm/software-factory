@@ -623,7 +623,7 @@ export function leftPlain(data: unknown): string {
 
 /** `read runway --format plain`: all, then one line per project: project, days, dry weekdays, running, ready, blocked, why. */
 export function runwayPlain(data: unknown): string {
-  const { all, projects, later, queueRead } = data as RunwayModel
+  const { all, projects, dated, queueRead } = data as RunwayModel
   const line = (name: string, f: RunwayFigure): string => {
     const range = f.days === null ? '-' : `${f.days.low}-${f.days.high ?? '?'}d`
     const dry = f.paces.map((pace) => pace.weekday ?? '-').join('/')
@@ -641,7 +641,7 @@ export function runwayPlain(data: unknown): string {
     line('all', all),
     ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
     ...projects.map((p) => line(p.project, p)),
-    `later\t${later.filter((l) => l.kind === 'date').length} wait for a date, ${later.filter((l) => l.kind === 'owner').length} on the owner, ${later.filter((l) => l.kind === 'switch').length} on his switch (--format json)`,
+    `dated\t${dated.filter((l) => l.kind === 'date').length} wait for a date, ${dated.filter((l) => l.kind === 'owner').length} on the owner, ${dated.filter((l) => l.kind === 'switch').length} on his switch (--format json)`,
   ].join('\n')
 }
 

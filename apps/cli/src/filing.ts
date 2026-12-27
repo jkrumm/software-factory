@@ -101,7 +101,7 @@ function askNotice(data: unknown): string {
 }
 
 const READY_HELP =
-  'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused or shelved plan), and the critical path.'
+  'The ready Issues in queue order, narrowed by --plan <project>/<plan>, --repo or --product. --explain adds every other open Issue under its root: the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way, classed work (running or ready), gate (its kind and next check), owner (an owner gate, Decision, Spec or Errand), held (a broken edge, a stall, a cycle) or stranded (a drain, a paused plan), and the critical path.'
 
 const text = (value: unknown, placeholder: string): string =>
   typeof value === 'string' && value !== '' ? value : placeholder
@@ -434,7 +434,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: horizonPlain,
   },
   'read.runway': {
-    help: "How long the filed work lasts: the running, ready and work-blocked Issues, each at the median working minutes of its seat tier over 7 days (the project's own, else all projects'), over the working minutes the leads delivered a day in the last 7 and the last 14 days. A date wait or a wait on the owner is no work; --format json lists those under later with their dates, and has the shipped Issues per day. --format plain prints all, then one line per project: project, days (low-high), the weekdays it runs dry, running, ready, blocked, why it reads 0 or no days.",
+    help: "How long the filed work lasts: the running, ready and work-blocked Issues, each at the median working minutes of its seat tier over 7 days (the project's own, else all projects'), over the working minutes the leads delivered a day in the last 7 and the last 14 days. A date wait or a wait on the owner is no work; --format json lists those under dated with their dates, and has the shipped Issues per day. --format plain prints all, then one line per project: project, days (low-high), the weekdays it runs dry, running, ready, blocked, why it reads 0 or no days.",
     plain: runwayPlain,
   },
   'plan.list': {
@@ -455,7 +455,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: leftPlain,
   },
   'read.plan-roadmap': {
-    help: "One entry per plan with an open row, in the owner's order (ranked plans first). --format plain prints one line per plan (plan, title, where it stands with its holder, rows done of the total, in work, waiting, held, the days of the critical path or -, the next mark), then an `over` line per plan finished lately, a folded line for the plans that wait on a date alone, a `later` line per plan not being built yet and an `initiative` line per group that is not later (its state, steps done of all, plans over of all, and verdict once over). A group that has a line stands for its plans: they have none of their own. --format json has `later` and `initiatives`, each plan's chunks (done of total), the rows closed per UTC day of the last 14 days (oldest first) and its marks: owner gates with their default date, dated reads, release and pull-request gates, each with its date or the days it waits. A shelved plan is flagged and reads paused. Work repos are never on it.",
+    help: "One entry per plan with an open row, in the owner's order (ranked plans first). --format plain prints one line per plan (plan, title, where it stands with its holder, rows done of the total, in work, waiting, held, the days of the critical path or -, the next mark), then an `over` line per plan finished lately, a folded line for the plans that wait on a date alone, a `later` line per plan not being built yet and an `initiative` line per group that is not later (its state, steps done of all, plans over of all, and verdict once over). A group that has a line stands for its plans: they have none of their own. --format json has `later` and `initiatives`, each plan's chunks (done of total), the rows closed per UTC day of the last 14 days (oldest first) and its marks: owner gates with their default date, dated reads, release and pull-request gates, each with its date or the days it waits. A paused plan reads paused. Work repos are never on it.",
     plain: planRoadmapPlain,
   },
   'read.roadmap': {
@@ -481,7 +481,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: staleWaitsPlain,
   },
   'read.packet': {
-    help: "A Markdown text of thirteen sections, each capped (8,300 tokens in all, 4 characters a token): wake, since your last shift, flow now, stale waits, the open matters, repeated Errands, blocked chain, horizon, capacity, team, your acts of 24 hours (reversed, stood: its Issue closed, pending: still open), owner notes, queued Issues that are superseded, duplicate, shelved or old. Sections not built yet say so. --since is an earlier shift's number or an ISO instant. A work repo contributes counts and ids, no words. --format plain prints the text; --all prints it past 8 KB.",
+    help: "A Markdown text of thirteen sections, each capped (8,300 tokens in all, 4 characters a token): wake, since your last shift, flow now, stale waits, the open matters, repeated Errands, blocked chain, horizon, capacity, team, your acts of 24 hours (reversed, stood: its Issue closed, pending: still open), owner notes, queued Issues that are superseded, duplicate or old. Sections not built yet say so. --since is an earlier shift's number or an ISO instant. A work repo contributes counts and ids, no words. --format plain prints the text; --all prints it past 8 KB.",
     plain: (data) => (data as { text: string }).text.trimEnd(),
   },
   'read.letter': {

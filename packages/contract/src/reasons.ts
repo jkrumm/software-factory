@@ -116,7 +116,6 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   doctor: row('notStarted', 'cannot run here', 'machine'),
   drain: row('notStarted', 'your switch', 'you'),
   plan_paused: row('notStarted', 'your switch', 'you'),
-  plan_shelved: row('notStarted', 'your switch', 'you'),
   plan_later: row('notStarted', 'Later', 'you'),
   chain: row('notStarted', 'on another Issue', 'machine'),
   line: row('notStarted', 'red line', 'machine'),
@@ -135,6 +134,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   // history: stored intervals and older reads still carry these
   spec: { ...row('notStarted', 'on you', 'you'), history: true },
   cap: { ...row('notStarted', 'the accounts', 'machine'), history: true },
+  plan_shelved: { ...row('notStarted', 'your switch', 'you'), history: true },
   // In work
   working: row('inWork', 'running', 'machine'),
   timer: row('inWork', 'on a timer', 'clock'),

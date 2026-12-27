@@ -33,7 +33,7 @@ describe('planStateOf', () => {
 
   test('parked comes before over', () => {
     const rows = [closed('2026-12-20T10:00:00Z')]
-    expect(planStateOf({ now, parked: { kind: 'shelved' }, rows })).toMatchObject({ state: 'later', holder: 'you' })
+    expect(planStateOf({ now, parked: { kind: 'paused' }, rows })).toMatchObject({ state: 'later', holder: 'you' })
     const later = { kind: 'later' as const, after: [], when: 'the gate passes' }
     expect(planStateOf({ now, parked: later, rows }).sentence).toBe('Later: the gate passes')
   })

@@ -283,13 +283,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
     const issuesBehind = new Set(downstream.flatMap((d) => d.issues.map((i) => i.issue)).filter((i) => !members.has(i)))
     const rowsBehind = new Set(downstream.flatMap((d) => d.rows.map((r) => r.row)))
     const heldPlan =
-      first.kind === 'plan_paused'
-        ? 'a paused plan'
-        : first.kind === 'plan_shelved'
-          ? 'a shelved plan'
-          : first.kind === 'plan_later'
-            ? 'a later plan'
-            : null
+      first.kind === 'plan_paused' ? 'a paused plan' : first.kind === 'plan_later' ? 'a later plan' : null
     const subject =
       heldPlan ??
       (first.kind === 'drain'
@@ -363,7 +357,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const lanes = Object.fromEntries(Object.entries(stored.lanes).map(([lane, { leads }]) => [lane, leads]))
   const slotMs = (stored.slots.run === undefined ? undefined : durationMs(stored.slots.run)) ?? DEFAULT_SLOT_RUN_MS
   const merges = facts.window?.merges ?? 0
-  // a queued or working Issue that waits on a date, on the owner, or on a later, paused or shelved plan is not ahead of the repo's landings
+  // a queued or working Issue that waits on a date, on the owner, or on a later or paused plan is not ahead of the repo's landings
   const waitsOnDateOrOwner = (node: ChainNode): boolean => {
     if (node.notBefore !== null && Date.parse(node.notBefore) > facts.now.getTime()) return true
     const hold = holdOf.get(node.id)
@@ -371,7 +365,6 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
       hold !== undefined &&
       (hold.kind === 'date' ||
         hold.kind === 'plan_paused' ||
-        hold.kind === 'plan_shelved' ||
         hold.kind === 'plan_later' ||
         hold.setBy === 'owner' ||
         hold.setBy === 'owner:hermes' ||

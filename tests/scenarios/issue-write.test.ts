@@ -368,7 +368,7 @@ test('an unknown edge kind is a 422 that names the four', async () => {
   expect(refused.err).toContain('unknown_kind')
 })
 
-test('--plan files an Issue into a plan; a shelved or unknown plan files nothing', async () => {
+test('--plan files an Issue into a plan; a closed or unknown plan files nothing', async () => {
   const sql = w.world.db.sql
   await sql`
     INSERT INTO factory.plans (id, project, plan, blob, commit, synced_at)
@@ -392,15 +392,15 @@ test('--plan files an Issue into a plan; a shelved or unknown plan files nothing
   expect(unknown.code).not.toBe(0)
   expect(unknown.err).toContain('unknown_plan')
   await sql`
-    INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('elsewhere/upkeep', 'shelved', 'owner', now())`
-  const shelved = await run(w, ['issue', 'new', '--repo', 'example', '--title', 'x', '--plan', 'elsewhere/upkeep'])
-  expect(shelved.code).not.toBe(0)
-  expect(shelved.err).toContain('is shelved')
+    INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('elsewhere/upkeep', 'closed', 'owner', now())`
+  const closed = await run(w, ['issue', 'new', '--repo', 'example', '--title', 'x', '--plan', 'elsewhere/upkeep'])
+  expect(closed.code).not.toBe(0)
+  expect(closed.err).toContain('is closed')
   expect(await count()).toBe(before)
   await must(w, ['issue', 'cancel', issue, '--reason', 'not now'])
   const refiled = await run(w, ['issue', 'refile', issue])
   expect(refiled.code).not.toBe(0)
-  expect(refiled.err).toContain('is shelved')
+  expect(refiled.err).toContain('is closed')
   expect(await count()).toBe(before)
   // a key filed while the plan was open still answers with its Issue
   expect((await must(w, [...args, '--plan', 'elsewhere/upkeep'])).json).toMatchObject({ issue, filed: false })

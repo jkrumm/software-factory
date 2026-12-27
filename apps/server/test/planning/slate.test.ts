@@ -10,6 +10,7 @@ import { planningPass } from '../../src/app/planning-pass.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { placements, rankOrder, type RankTarget, slateOf } from '../../src/domains/planning/slate.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { PLAN_EVENT_KINDS } from '../../src/kernel/plan-status.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from './support.ts'
@@ -165,14 +166,20 @@ describe('a held plan', () => {
     expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([issue])
   })
 
-  test('shelve counts its Issues out, keeps them held and takes the plan out of the order', async () => {
+  test('a plan the old status held folds as paused', async () => {
     const issue = await planned('sample/a')
-    await rank('sample/a', { kind: 'top' })
-    await rank('sample/b', { kind: 'below', other: 'sample/a' })
-    expect(value(await set('shelve', 'sample/a'))).toMatchObject({ status: 'shelved', rank: null, cancelled: [] })
-    expect((await slate())[0]).toEqual({ plan: 'sample/b', status: 'active', rank: 1 })
-    expect((await entryOf(issue))?.reason).toMatchObject({ kind: 'plan_shelved', message: 'plan sample/a is shelved' })
-    expect(value(await capacityFacts(world.deps)).queued).toBe(0)
+    // the last event kind: stored by the slate before a plan was made later
+    const [, , , legacy] = PLAN_EVENT_KINDS
+    await store().appendPlanEvent({
+      plan: 'sample/a',
+      kind: legacy,
+      above: null,
+      actor: 'owner',
+      reason: 'old',
+      at: world.clock.now(),
+    })
+    expect((await slate()).find((e) => e.plan === 'sample/a')).toMatchObject({ status: 'paused' })
+    expect((await entryOf(issue))?.reason).toMatchObject({ kind: 'plan_paused', message: 'plan sample/a is paused' })
     expect(value(await admissionPass(world.deps)).admitted).toEqual([])
     expect(await stateOf(issue)).toBe('queued')
   })

@@ -116,7 +116,7 @@ const slateStatusOf = (id: string, events: readonly PlanEvent[], later: LaterSin
   later.has(id) ? 'later' : planStatus(events.filter((event) => event.plan === id))
 
 /**
- * The folder rows nothing is filed for, with why: a broken row file, a plan later, shelved or closed on the slate, or one
+ * The folder rows nothing is filed for, with why: a broken row file, a plan later or closed on the slate, or one
  * paused on the owner's word (`hisHold`). A pause of an agent's own holds the filed Issues back and files them.
  */
 function blockedRows(
@@ -134,7 +134,7 @@ function blockedRows(
         const why =
           error !== null
             ? `broken row file: ${error}`
-            : status === 'later' || status === 'shelved' || status === 'closed' || stopped
+            : status === 'later' || status === 'closed' || stopped
               ? `plan ${id} is ${status}: its rows are not filed`
               : null
         return why === null ? [] : [[`${project}:${row.key}`, why] as const]

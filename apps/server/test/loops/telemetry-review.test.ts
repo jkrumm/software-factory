@@ -106,7 +106,7 @@ function world(
   options: {
     /** the `plan.md` of each project that has an upkeep plan; default: every project of `projects`, budget 5 */
     plans?: Record<string, string>
-    shelved?: string[]
+    closed?: string[]
     later?: string[]
     /** the open rows of the repo's other plans */
     rows?: { paths: string[]; what: string }[]
@@ -195,7 +195,7 @@ function world(
       planRows: async () => [],
       filedRows: async () => new Map(),
       planEvents: async (plan?: string) =>
-        (options.shelved ?? []).some((name) => `${name}/upkeep` === plan) ? [{ kind: 'shelved' }] : [],
+        (options.closed ?? []).some((name) => `${name}/upkeep` === plan) ? [{ kind: 'closed' }] : [],
       projects: async () => projectNames.map((name) => ({ name, repo: `/src/${name}` })),
     },
     reads: { statesOf: async () => new Map() },
@@ -498,15 +498,15 @@ test('a finder with no closed Issue is on probation: one signal in the pass, wha
   expect(pass.held).toHaveLength(3)
 })
 
-test('a product with no plan.md is not reviewed, nor one whose upkeep plan is shelved', async () => {
+test('a product with no plan.md is not reviewed, nor one whose upkeep plan is closed', async () => {
   const w = world({
     projects: ['argo', 'email-gateway', 'rb'],
     plans: { argo: planMd(), 'email-gateway': planMd() },
-    shelved: ['email-gateway'],
+    closed: ['email-gateway'],
   })
   const pass = await run(w)
   expect(w.checkouts).toEqual(['argo'])
-  expect(pass.notes).toEqual(['email-gateway/upkeep is shelved: not reviewed'])
+  expect(pass.notes).toEqual(['email-gateway/upkeep is closed: not reviewed'])
 })
 
 test('a later upkeep plan is not reviewed', async () => {

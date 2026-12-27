@@ -12,6 +12,7 @@ import {
   reasonOf,
   rootClassOf,
 } from '@software-factory/contract'
+import { PLAN_EVENT_KINDS, STATUS_AFTER } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, switchesOf } from './flow.ts'
 import { nodeName, rootsOf } from './holds.ts'
@@ -56,8 +57,8 @@ export interface ReadyFacts {
   closedWaits: readonly ClosedWait[]
   /** the plan row's key of a filed Issue */
   keys: ReadonlyMap<string, string>
-  /** the plans paused, shelved or later, by `<project>/<plan>` */
-  stoppedPlans: ReadonlyMap<string, 'paused' | 'shelved' | 'later'>
+  /** the plans paused or later, by `<project>/<plan>` */
+  stoppedPlans: ReadonlyMap<string, 'paused' | 'later'>
   /** the plan `<project>/<plan>` of an Issue or a plan row, by chain node id */
   plans: ReadonlyMap<string, string>
   /** a plan whose name the reader may not see */
@@ -159,7 +160,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     return `${named ? `plan ${plan}` : 'its plan'} is ${stopped}`
   }
 
-  /** The stop of a node not started: its plan is paused, shelved or later, or its project drains. */
+  /** The stop of a node not started: its plan is paused or later, or its project drains. */
   const strandedRoot = (node: ChainNode): Found | null => {
     const plan = facts.plans.get(node.id)
     const stopped = plan === undefined ? undefined : facts.stoppedPlans.get(plan)
@@ -169,7 +170,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
 
   const rowRoot = (node: ChainNode): Found => {
     if (node.rowBlock === 'invalid') return found(node, 'held', 'row held: its file is invalid')
-    if (node.rowBlock === 'later' || node.rowBlock === 'shelved' || node.rowBlock === 'closed')
+    if (node.rowBlock === 'later' || node.rowBlock === 'closed')
       return found(node, 'stranded', planWords(node, facts.plans.get(node.id), node.rowBlock))
     const stopped = strandedRoot(node)
     if (stopped) return stopped
@@ -228,7 +229,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     if (byReason === 'owner' || byReason === 'held')
       return found(node, byReason, `${WAIT_WORDS[reason ?? ''] ?? reason}${since}`)
     if (queued === 'drain') return found(node, 'stranded', `project ${node.repo} is drained`)
-    if (queued === 'plan_paused' || queued === 'plan_shelved' || queued === 'plan_later') {
+    if (queued === 'plan_paused' || queued === 'plan_later') {
       const plan = (facts.queue?.get(node.id) as { ref?: string } | undefined)?.ref
       return found(node, 'stranded', planWords(node, plan, queued.slice('plan_'.length)))
     }
@@ -402,7 +403,7 @@ const ClosedWaitRow = z.object({
 const KeyRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 const IssuePlanRow = z.object({ id: z.string(), repo: z.string(), plan: z.string().nullable() })
 const PlanOfRow = z.object({ project: z.string(), key: z.string(), plan: z.string() })
-const PlanEventRow = z.object({ plan_id: z.string(), kind: z.string() })
+const PlanEventRow = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS) })
 const ProjectRow = z.object({ name: z.string(), repo: z.string() })
 
 export interface ReadyOptions {
@@ -511,11 +512,11 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
           .filter((row) => !hidden(row.project) && repoNames.get(row.issue_id) !== REDACTED_REPO)
           .map((row) => [row.issue_id, row.row_key] as const),
       ),
-      stoppedPlans: new Map<string, 'paused' | 'shelved' | 'later'>([
+      stoppedPlans: new Map<string, 'paused' | 'later'>([
         ...parse(PlanEventRow, planEvents).flatMap((row) =>
-          row.kind === 'paused' || row.kind === 'shelved' ? [[row.plan_id, row.kind] as const] : [],
+          STATUS_AFTER[row.kind] === 'paused' ? [[row.plan_id, 'paused'] as const] : [],
         ),
-        // later wins over an older pause or shelving, as on the slate
+        // later wins over an older pause, as on the slate
         ...[...later.keys()].map((plan) => [plan, 'later'] as const),
       ]),
       plans,

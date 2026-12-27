@@ -174,7 +174,6 @@ const REASONS = {
   doctor: ['notStarted', 'cannot run here'],
   drain: ['notStarted', 'your switch'],
   plan_paused: ['notStarted', 'your switch'],
-  plan_shelved: ['notStarted', 'your switch'],
   plan_later: ['notStarted', 'Later'],
   chain: ['notStarted', 'on another Issue'],
   line: ['notStarted', 'red line'],
@@ -192,6 +191,7 @@ const REASONS = {
   gate: ['notStarted', 'on a gate'],
   spec: ['notStarted', 'on you'],
   cap: ['notStarted', 'the accounts'],
+  plan_shelved: ['notStarted', 'your switch'],
   working: ['inWork', 'running'],
   timer: ['inWork', 'on a timer'],
   decision: ['inWork', 'on you'],
@@ -415,16 +415,7 @@ function shippedProjectsOf(closed) {
     .map(([project, count]) => ({ project, count }))
 }
 
-const NOT_A_FIX_LINE = new Set([
-  'chain',
-  'date',
-  'gate',
-  'finalizing',
-  'unknown_project',
-  'plan_paused',
-  'plan_shelved',
-  'plan_later',
-])
+const NOT_A_FIX_LINE = new Set(['chain', 'date', 'gate', 'finalizing', 'unknown_project', 'plan_paused', 'plan_later'])
 const LINE_MESSAGE = /^production of (\S+) is red \(Issue (\d+)\)/
 
 // From the board's columns: the projects whose production is red (`red`: the incident that stops the line). Words of an

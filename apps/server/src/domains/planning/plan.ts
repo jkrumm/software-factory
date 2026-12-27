@@ -33,11 +33,11 @@ export interface HeldBy {
 
 /**
  * What holds an open row's Issue, from the Issue's stored state and the plan's status: a lead has it (`work`), else its
- * plan is later, paused or shelved (`later`), else it waits.
+ * plan is later or paused (`later`), else it waits.
  */
 export function rowStandsOf(issueState: string, plan: PlanStatus): RowStands {
   if (pulseStateOf({ state: issueState, queueKind: null }) === 'running') return 'work'
-  return plan === 'later' || plan === 'paused' || plan === 'shelved' ? 'later' : 'waits'
+  return plan === 'later' || plan === 'paused' ? 'later' : 'waits'
 }
 
 /** One row as the factory sees it now (derived at read, never stored). */
@@ -85,7 +85,7 @@ export interface PlanFacts {
   closedAt: ReadonlyMap<IssueId, Date>
   /** what each closed Issue a filed row names was filed with */
   filedTexts: ReadonlyMap<IssueId, FiledText>
-  /** rows nothing is filed for, by `project:key`, with why: a broken row file, a shelved or closed plan */
+  /** rows nothing is filed for, by `project:key`, with why: a broken row file, a closed plan */
   blocked?: ReadonlyMap<string, string>
   /** the folder rows of a project that files at merge (`plan: {filing: merge}`), by `project:key` */
   merged?: ReadonlySet<string>

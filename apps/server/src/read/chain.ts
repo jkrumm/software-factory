@@ -240,7 +240,7 @@ export async function readChain(
       const id = `${project.name}/${plan}`
       const status = later.has(id) ? 'later' : planStatus(planEvents.filter((event) => event.plan_id === id))
       if (error !== null) blocked.set(ref, 'invalid')
-      else if (status === 'later' || status === 'shelved' || status === 'closed') blocked.set(ref, status)
+      else if (status === 'later' || status === 'closed') blocked.set(ref, status)
       const gates = (file?.gates ?? []).flatMap((gate) => {
         if ('date' in gate) {
           const date = notBeforeMs(gate.date)

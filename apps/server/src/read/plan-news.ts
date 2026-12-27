@@ -7,7 +7,7 @@ import { readPlanRoadmap } from './plan-roadmap.ts'
 
 /**
  * Where the plans chats hold stand, as their news reads it: the roadmap's `now` of each, and of a stopped one the rows that
- * stopped it. A plan the roadmap does not carry (paused plans aside: later, shelved or closed, a work repo's, or finished
+ * stopped it. A plan the roadmap does not carry (paused plans aside: later or closed, a work repo's, or finished
  * long ago) is in no answer. Read-only SQL.
  */
 
