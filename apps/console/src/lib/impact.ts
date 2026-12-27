@@ -132,6 +132,14 @@ export interface InsightCard {
   nextReading: string
 }
 
+const ACT_LABEL_MAX = 52
+
+/** An act as a button says it: a button does not wrap, and the copied command keeps the whole sentence. */
+export const actLabel = (act: string): string => {
+  const words = act.replace(/\.$/, '')
+  return words.length <= ACT_LABEL_MAX ? words : `${words.slice(0, ACT_LABEL_MAX - 1).trimEnd()}…`
+}
+
 export const insightCard = (one: Insight): InsightCard => ({
   ...(one.pairs && one.pairs.length > 0 ? { pairs: one.pairs } : {}),
   id: one.id,
@@ -142,7 +150,8 @@ export const insightCard = (one: Insight): InsightCard => ({
   figure:
     one.figure.unit === 'share'
       ? `${percentOf(one.figure.value)} done twice`
-      : `${count(one.figure.value)} ${one.figure.unit}`,
+      : // the server names its units in the plural
+        `${count(one.figure.value)} ${one.figure.value === 1 ? one.figure.unit.replace(/^(\w+)s\b/, '$1') : one.figure.unit}`,
   // "28 days" alone does not say whether something waited that long or was counted over it
   window: /^\d+ days$/.test(one.window) ? `counted over ${one.window}` : one.window,
   act: one.done === null ? one.act : null,

@@ -35,22 +35,19 @@ export async function readInsights(sql: SQL, now: Date, productOf: (repo: string
     SELECT id, rule, product, figure, body, found_at, last_true_at FROM factory.insights
     WHERE ended_at IS NULL ORDER BY found_at DESC, id DESC`
   const open = rows.map((raw) => Row.parse(raw))
-  const ships = open.some((row) => row.rule === 'redone')
-    ? await readFollowShips(sql, { from: new Date(now.getTime() - REDONE_DAYS * DAY_MS), to: now })
-    : []
-  // as the rule counts: a change whose 72 hours have passed
-  const due = ships.filter((ship) => ship.landed_at && ship.landed_at.getTime() + FOLLOW_MS <= now.getTime())
   const pairs = new Map<number, Awaited<ReturnType<typeof readPairs>>>()
-  for (const row of open)
-    if (row.rule === 'redone')
-      pairs.set(
-        row.id,
-        await readPairs(
-          sql,
-          due.filter((ship) => productOf(ship.repo) === row.product),
-          productOf,
-        ),
-      )
+  for (const row of open) {
+    if (row.rule !== 'redone') continue
+    // as of the pass that last counted them: its figure and the list must be the same changes
+    const at = row.last_true_at
+    const ships = await readFollowShips(sql, { from: new Date(at.getTime() - REDONE_DAYS * DAY_MS), to: at })
+    // as the rule counts: a change whose 72 hours have passed
+    const due = ships.filter(
+      (ship) =>
+        ship.landed_at && ship.landed_at.getTime() + FOLLOW_MS <= at.getTime() && productOf(ship.repo) === row.product,
+    )
+    pairs.set(row.id, await readPairs(sql, due, productOf))
+  }
   return InsightsModel.parse({
     at: now.toISOString(),
     insights: open.map((row) => {

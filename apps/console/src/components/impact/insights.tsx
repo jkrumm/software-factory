@@ -7,11 +7,29 @@ import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { CopyIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { actCommand, type InsightCard, INSIGHTS_SHOWN } from '@/lib/impact'
+import { actCommand, actLabel, type InsightCard, INSIGHTS_SHOWN } from '@/lib/impact'
 import { listOf } from '@/lib/shipped'
 
 /** Whether the changes behind an insight are a list of shipped changes of its product. */
 const hasChanges = (rule: InsightCard['rule']): boolean => rule === 'not-live' || rule === 'paused-changing'
+
+/** How many changes an open "Why" lists before the rest is asked for. */
+const WHY_PAIRS = 5
+
+function CardPairs({ pairs }: { pairs: NonNullable<InsightCard['pairs']> }) {
+  const [all, setAll] = useState(false)
+  const more = all ? 0 : pairs.length - WHY_PAIRS
+  return (
+    <>
+      <Pairs pairs={all ? pairs : pairs.slice(0, WHY_PAIRS)} />
+      {more > 0 ? (
+        <Button size="sm" variant="ghost" className="justify-self-start" onClick={() => setAll(true)}>
+          {more} more changes
+        </Button>
+      ) : null}
+    </>
+  )
+}
 
 function Why({ card }: { card: InsightCard }) {
   return (
@@ -32,7 +50,7 @@ function Why({ card }: { card: InsightCard }) {
           The changes there
         </Link>
       ) : null}
-      {card.pairs ? <Pairs pairs={card.pairs} /> : null}
+      {card.pairs ? <CardPairs pairs={card.pairs} /> : null}
     </div>
   )
 }
@@ -68,7 +86,7 @@ function Card({
             {card.act === null || old ? null : (
               <Button size="sm" data-act="insight" onClick={() => void copy(card.act ?? '')}>
                 <CopyIcon aria-hidden />
-                {card.act.replace(/\.$/, '')}
+                {actLabel(card.act)}
               </Button>
             )}
             <CollapsibleTrigger>Why</CollapsibleTrigger>

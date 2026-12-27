@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { SeenCounts, ShipSplitModel } from '@software-factory/contract'
-import { actCommand, headOf, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
+import { actCommand, headOf, actLabel, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
 
 const counts = (more: Partial<SeenCounts>): SeenCounts => ({
   others: 0,
@@ -78,4 +78,13 @@ test('a share figure is a percentage, and a done-twice card keeps the changes of
   expect(insightCard(one).figure).toBe('20 % done twice')
   expect(insightCard(one).pairs?.length).toBe(1)
   expect(insightCard({ ...one, pairs: [] }).pairs).toBeUndefined()
+  expect(insightCard({ ...one, figure: { value: 1, unit: 'figures' } }).figure).toBe('1 figure')
+  expect(insightCard({ ...one, figure: { value: 2, unit: 'figures' } }).figure).toBe('2 figures')
+})
+
+test('a long act is cut on its button, a short one only loses its full stop', () => {
+  expect(actLabel('Mute hygiene.')).toBe('Mute hygiene')
+  const long = actLabel(`Show me what came of "${'a drawing workspace '.repeat(5)}".`)
+  expect(long.length).toBeLessThanOrEqual(52)
+  expect(long.endsWith('…')).toBe(true)
 })

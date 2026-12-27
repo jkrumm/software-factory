@@ -112,6 +112,23 @@ test('a read that fails: its part says so, and the others stand', async ({ page 
   await expect(page.getByTestId('impact-twice-share')).toHaveCount(0)
 })
 
+test('at 390 a long act stays inside the page, and Why lists five changes before the rest', async ({ page }) => {
+  const long = 'Show me what came of "A file-first drawing workspace in Argo, and the notes reader beside it".'
+  const redone = INSIGHTS[1] as (typeof INSIGHTS)[number]
+  const pairs = Array.from({ length: 8 }, (_, i) => ({
+    ...(redone.pairs?.[0] as NonNullable<typeof redone.pairs>[number]),
+    issue: `issue_${200 + i}`,
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, { insights: [{ ...redone, act: long, pairs }] })
+  const box = await insights(page).locator('[data-act="insight"]').boundingBox()
+  expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(390)
+  await page.getByRole('button', { name: 'Why', exact: true }).click()
+  await expect(page.getByTestId('impact-pairs').locator('li')).toHaveCount(5)
+  await page.getByRole('button', { name: '3 more changes' }).click()
+  await expect(page.getByTestId('impact-pairs').locator('li')).toHaveCount(8)
+})
+
 test('at 390 the head, the insights and done twice stand first, the rest one tap below', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
