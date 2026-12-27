@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { SeenCounts, ShipSplitModel } from '@software-factory/contract'
-import { actCommand, headOf, actLabel, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
+import { actCommand, headOf, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
 
 const counts = (more: Partial<SeenCounts>): SeenCounts => ({
   others: 0,
@@ -65,26 +65,26 @@ test('the last four weeks stack the largest five and fold the rest', () => {
   expect([out.total, out.rows.length, out.more]).toEqual([49, 7, 0])
 })
 
-test('a share figure is a percentage, and a done-twice card keeps the changes of its insight', () => {
+test('a figure the claim says is not said again, and a done-twice card keeps the changes of its insight', () => {
   const one = {
     id: 1,
     rule: 'redone',
     product: 'App',
+    claim: '2 of 10 changes of App had to be done twice, 20% against 5% elsewhere.',
     figure: { value: 0.2, unit: 'share' },
+    window: '30 days',
     nextReading: '2026-03-01',
     done: null,
     pairs: [{ product: 'App' }],
   } as unknown as Parameters<typeof insightCard>[0]
-  expect(insightCard(one).figure).toBe('20 % done twice')
+  expect(insightCard(one).figure).toBeNull()
+  expect(insightCard({ ...one, claim: 'Work on App is done twice.' }).figure).toBe('20 % done twice')
   expect(insightCard(one).pairs?.length).toBe(1)
   expect(insightCard({ ...one, pairs: [] }).pairs).toBeUndefined()
-  expect(insightCard({ ...one, figure: { value: 1, unit: 'figures' } }).figure).toBe('1 figure')
-  expect(insightCard({ ...one, figure: { value: 2, unit: 'figures' } }).figure).toBe('2 figures')
-})
-
-test('a long act is cut on its button, a short one only loses its full stop', () => {
-  expect(actLabel('Mute hygiene.')).toBe('Mute hygiene')
-  const long = actLabel(`Show me what came of "${'a drawing workspace '.repeat(5)}".`)
-  expect(long.length).toBeLessThanOrEqual(52)
-  expect(long.endsWith('…')).toBe(true)
+  const due = { ...one, claim: 'A figure of a decision is due.' }
+  expect(insightCard({ ...due, figure: { value: 1, unit: 'figures' } }).figure).toBe('1 figure')
+  expect(insightCard({ ...due, figure: { value: 2, unit: 'figures' } }).figure).toBe('2 figures')
+  expect(insightCard({ ...due, claim: '12 shipped changes.', figure: { value: 2, unit: 'changes' } }).figure).toBe(
+    '2 changes',
+  )
 })

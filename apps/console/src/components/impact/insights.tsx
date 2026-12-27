@@ -7,7 +7,7 @@ import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { CopyIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { actCommand, actLabel, type InsightCard, INSIGHTS_SHOWN } from '@/lib/impact'
+import { actCommand, type InsightCard, INSIGHTS_SHOWN } from '@/lib/impact'
 import { listOf } from '@/lib/shipped'
 
 /** Whether the changes behind an insight are a list of shipped changes of its product. */
@@ -78,15 +78,17 @@ function Card({
       <div data-testid="insight" className="grid min-w-0 gap-2">
         <p className="font-medium wrap-anywhere">{card.claim}</p>
         <p className="tabular-nums">
-          <span className="font-semibold">{card.figure}</span>{' '}
+          {card.figure === null ? null : <span className="font-semibold">{card.figure} </span>}
           <span className="text-sm text-muted-foreground">{card.window}</span>
         </p>
+        {/* an act naming a plan is longer than a button can hold: the sentence wraps, the button copies it */}
+        {card.act === null || old ? null : <p className="text-sm wrap-anywhere">{card.act}</p>}
         <Collapsible>
           <div className="flex flex-wrap items-center gap-1">
             {card.act === null || old ? null : (
               <Button size="sm" data-act="insight" onClick={() => void copy(card.act ?? '')}>
                 <CopyIcon aria-hidden />
-                {actLabel(card.act)}
+                Copy command
               </Button>
             )}
             <CollapsibleTrigger>Why</CollapsibleTrigger>

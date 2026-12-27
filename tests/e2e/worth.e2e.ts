@@ -21,7 +21,7 @@ test('the sentence on top, then where the work went, decisions, done twice and h
   await expect(page.getByTestId('impact-went')).toBeVisible()
   await expect(page.getByTestId('impact-decisions')).toContainText('A guest joins a room without an account.')
   await expect(page.getByTestId('impact-twice-share')).toContainText('12.9 %')
-  await expect(page.getByTestId('impact-helpers')).toContainText('The helpers filed 69 changes')
+  await expect(page.getByTestId('impact-helpers')).toContainText('The helpers filed 69 changes so far')
 })
 
 test('no insight: the part is absent', async ({ page }) => {
@@ -56,7 +56,8 @@ test('a part of the bar opens its changes, and Close takes them away', async ({ 
 
 test('an act copies the command that says it, and Why opens what could be wrong', async ({ page }) => {
   await open(page, { insights: INSIGHTS.slice(0, 1) })
-  await page.getByRole('button', { name: 'Deploy Planning Poker' }).click()
+  await expect(insights(page)).toContainText('Deploy Planning Poker.')
+  await page.getByRole('button', { name: 'Copy command' }).click()
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toMatch(/^factory thread new .*--id insight-1 --text '.*Deploy Planning Poker\.'$/)
@@ -66,7 +67,8 @@ test('an act copies the command that says it, and Why opens what could be wrong'
 
 test('a done-twice insight says its share, and Why lists the changes it counted', async ({ page }) => {
   await open(page, { insights: INSIGHTS.slice(1, 2) })
-  await expect(insights(page)).toContainText('15 % done twice')
+  await expect(insights(page)).toContainText('15% against 6%')
+  await expect(insights(page)).not.toContainText('15 % done twice')
   await page.getByRole('button', { name: 'Why', exact: true }).click()
   await expect(page.getByTestId('insight-why')).toContainText('A waiting row no longer says the wrong reason')
 })
@@ -112,7 +114,9 @@ test('a read that fails: its part says so, and the others stand', async ({ page 
   await expect(page.getByTestId('impact-twice-share')).toHaveCount(0)
 })
 
-test('at 390 a long act stays inside the page, and Why lists five changes before the rest', async ({ page }) => {
+test('at 390 and 1024 a long act stays inside its column, and Why lists five changes before the rest', async ({
+  page,
+}) => {
   const long = 'Show me what came of "A file-first drawing workspace in Argo, and the notes reader beside it".'
   const redone = INSIGHTS[1] as (typeof INSIGHTS)[number]
   const pairs = Array.from({ length: 8 }, (_, i) => ({
@@ -121,8 +125,15 @@ test('at 390 a long act stays inside the page, and Why lists five changes before
   }))
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, { insights: [{ ...redone, act: long, pairs }] })
-  const box = await insights(page).locator('[data-act="insight"]').boundingBox()
-  expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(390)
+  const act = insights(page).locator('[data-act="insight"]')
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(insights(page)).toContainText('the notes reader beside it')
+    const [button, column] = [await act.boundingBox(), await insights(page).boundingBox()]
+    const right = (box: typeof button) => (box?.x ?? 0) + (box?.width ?? 0)
+    expect(right(button)).toBeLessThanOrEqual(right(column) + 1)
+    expect(await act.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
   await page.getByRole('button', { name: 'Why', exact: true }).click()
   await expect(page.getByTestId('impact-pairs').locator('li')).toHaveCount(5)
   await page.getByRole('button', { name: '3 more changes' }).click()
