@@ -69,7 +69,7 @@ and "Confirm a red on another machine" above are two of them.
 - **Linux stamps file times coarsely.** A second write right after a first kept the same change time 7 of 500 times on the VPS and 311 of 500 on the MacBook's Linux VM, so a test that compares file times passes on the Mac and fails on a step host.
 - **A retry hides a flaky test.** Retry a lost machine, never a red test.
 - **A red run is often not the branch's fault.** Of 85 red software-factory runs in the day to 27 December, 46 failed only on tests that were red on other branches too. Look for the failing test's name on other branches before changing the branch, and fix it once on master: four leads had each repaired the same test alone.
-- **A test that reads the real time fails at its hour.** Browser tests that looked for "06:00" or "today" were 13 of 22 red runs in the night to 27 December: each passes all day and turns every branch red for one hour. Give the test a fixed clock.
+- **A test that reads the real time fails at its hour.** Browser tests that looked for "06:00" or "today" were 13 of 22 red runs in the night to 27 December: each passes all day and turns every branch red for one hour. Give the test a fixed clock. `make e2e-clock` finds the next one, once a night on master (`.github/workflows/e2e-clock.yml`).
 - **A Postgres with JIT can be slow where the mini's is fast.** One search took about 1,300 ms on the hosted runner and 10 ms after `SET LOCAL jit = off` (#2314). Suspect it when only CI misses a time limit.
 - **A cache key without declared inputs gives a wrong green.** Declare what a step reads only together with a check that it read nothing else.
 
