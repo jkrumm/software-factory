@@ -50,7 +50,7 @@ test('a removed entry is named with its account and the render command', () => {
 })
 
 test('a settings file that cannot be read fails', () => {
-  for (const settings of [null, '{ nope']) {
+  for (const settings of [null, '', '{ nope']) {
     const { code, err } = run(settings)
     expect(code).toBe(1)
     expect(err).toContain('account test: cannot read')
