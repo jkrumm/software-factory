@@ -114,6 +114,7 @@ const quietFor30Minutes = (name: string): Idle => {
       attempt: 1,
       pendingRevision: null,
       wakes: 0,
+      unheard: 0,
       lastEvent: 'v3 admitted',
       background: false,
       inMergeLine: false,

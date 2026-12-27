@@ -32,6 +32,8 @@ export interface FakeTerminal {
    * `keysRefused`: the core refuses them as blocked.
    */
   openCodeBox?: { keysIgnored?: boolean; keysRefused?: boolean }
+  /** a question drawn late: once the dialogs are answered the screen is blank with no status, and after `afterGets` calls of `terminal.get` it is drawn */
+  late?: { afterGets: number; screen: string }
 }
 
 /** OpenCode's screen as the lead's terminal shows it: the conversation, the input box with `text` in it, the sidebar beside it. */
@@ -56,6 +58,8 @@ export interface FakeHcState {
   runEnds?: boolean
   /** the next `terminal.run` makes a terminal that is `blocked` at the first of these screens (Claude Code's questions before it takes its prompt) */
   runDialogs?: string[]
+  /** the next `terminal.run` with `runDialogs` also draws this question late */
+  runLate?: { afterGets: number; screen: string }
   /** `terminal.run` never answers while set: a start that is in its port call; unset, the hung fake exits having made nothing */
   hangRun?: boolean
 }

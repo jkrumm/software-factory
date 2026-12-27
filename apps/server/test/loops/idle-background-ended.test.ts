@@ -17,6 +17,7 @@ const quiet = (minutes: number): Idle => {
       attempt: 1,
       pendingRevision: null,
       wakes: 0,
+      unheard: 0,
       lastEvent: 'lead_started',
       background: true,
       inMergeLine: false,

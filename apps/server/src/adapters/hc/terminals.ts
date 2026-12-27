@@ -466,9 +466,7 @@ export class HcTerminals implements Terminals {
     const { owner = false, ours } = options
     const budget = this.budget()
     try {
-      const live = (await this.findAll(key, budget)).find(
-        (terminal) => terminal.state === 'live' && this.isAgent(terminal),
-      )
+      const live = await this.liveAgent(key, budget)
       const program = live ? this.programOf(live) : undefined
       const readsBox = program?.inputText !== undefined || (owner && program?.boxText !== undefined)
       if (!live || !program || !readsBox) return ok(false)
@@ -717,14 +715,37 @@ export class HcTerminals implements Terminals {
    */
   private async answerStartQuestion(program: LeadProgram, address: string, budget: Budget): Promise<boolean> {
     try {
-      const { text } = await this.rpc('terminal.read', { terminal: address }, Screen, budget)
-      const keys = program.startAnswer(text)
-      if (!keys) return false
-      await this.rpc('terminal.keys', { terminal: address, keys }, Empty, budget)
-      return true
+      return await this.pressStartKeys(program, address, budget)
     } catch (error) {
       if (error instanceof HcError) return false
       throw error
+    }
+  }
+
+  private async pressStartKeys(program: LeadProgram, address: string, budget: Budget): Promise<boolean> {
+    const { text } = await this.rpc('terminal.read', { terminal: address }, Screen, budget)
+    const keys = program.startAnswer(text)
+    if (!keys) return false
+    await this.rpc('terminal.keys', { terminal: address, keys }, Empty, budget)
+    return true
+  }
+
+  private async liveAgent(key: string, budget: Budget): Promise<Terminal | undefined> {
+    return (await this.findAll(key, budget)).find((terminal) => terminal.state === 'live' && this.isAgent(terminal))
+  }
+
+  /**
+   * The start question of the live agent under `key`, answered when its screen shows one, however long ago it started: true
+   * when keys were pressed. A screen that is no question gets no key.
+   */
+  async answerStart(key: string): Promise<Result<boolean>> {
+    const budget = this.budget()
+    try {
+      const live = await this.liveAgent(key, budget)
+      const program = live ? this.programOf(live) : undefined
+      return ok(live && program ? await this.pressStartKeys(program, live.address, budget) : false)
+    } catch (error) {
+      return err(asPortError(error))
     }
   }
 
@@ -747,8 +768,9 @@ export class HcTerminals implements Terminals {
         if (terminal.state !== 'live') {
           throw new HcError(`${address} ended before the agent reported (exit ${terminal.exit_code ?? 'unknown'})`)
         }
-        // The core calls that question a blocked program, which counts as a report below: the screen is looked at first.
-        const asking = terminal.turn < 1 && (terminal.status?.state === 'blocked' || !terminal.reported)
+        // The core calls that question a blocked program, which counts as a report below: the screen is looked at first. Once one
+        // question is answered the next may be drawn later, past a report: every poll looks until the agent runs.
+        const asking = terminal.turn < 1 && (answers > 0 || terminal.status?.state === 'blocked' || !terminal.reported)
         const program = this.programOf(terminal)
         if (
           asking &&
@@ -760,7 +782,8 @@ export class HcTerminals implements Terminals {
           if (i < polls - 1) await Bun.sleep(pollMs)
           continue
         }
-        if (terminal.reported || terminal.status !== null || terminal.turn >= 1) return
+        const running = ['working', 'idle', 'done'].includes(terminal.status?.state ?? '') || terminal.turn >= 1
+        if (answers > 0 ? running : terminal.reported || terminal.status !== null || terminal.turn >= 1) return
       }
       if (i < polls - 1) await Bun.sleep(pollMs)
     }

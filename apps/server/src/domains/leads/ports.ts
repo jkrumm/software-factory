@@ -233,6 +233,8 @@ export interface Terminals {
    * all of this (its white space folded, since a long line wraps) is the factory's own line and no draft.
    */
   holdsDraft(key: string, options?: { owner?: boolean; ours?: RegExp }): Promise<Result<boolean>>
+  /** answers the question the program asks before it runs, when the live agent's screen shows one; true when keys were pressed */
+  answerStart(key: string): Promise<Result<boolean>>
   /**
    * The names of the owner's own plan sessions (live terminals named `plan-*`) whose screen shows an API error above the
    * prompt. They are counted in an edge incident's friction row; only a lost line resumes them (`resumePlan`).

@@ -346,6 +346,7 @@ const idle = (over: Partial<IdleFacts> = {}): IdleFacts => ({
   idleSince: new Date(NOW.getTime() - 30 * 60_000),
   quietSince: new Date(NOW.getTime() - 30 * 60_000),
   wakes: 0,
+  unheard: 0,
   lastEvent: 'v7 regressed: the probe failed',
   background: false,
   inMergeLine: false,
@@ -489,4 +490,14 @@ test('a changes verdict with no revision after 60 minutes idle produces the spec
     readIdleHistory([record(7, 'verdict_given', 70, { artifact: 'artifact_1', verdict: 'with_notes' })], 2)
       .pendingRevision,
   ).toBeNull()
+})
+
+test('a lead idle for over an hour whose notes brought no turn is stalled, not asked about again', () => {
+  const deaf = (over: Partial<IdleFacts> = {}) =>
+    idle({ idleSince: new Date(NOW.getTime() - 61 * 60_000), wakes: 3, unheard: 3, ...over })
+  expect(decideIdle(deaf(), NOW, rules)).toMatchObject({ kind: 'stall' })
+  // under an hour, waiting on its own work, or heard: the usual rules hold
+  expect(decideIdle(deaf({ idleSince: new Date(NOW.getTime() - 50 * 60_000) }), NOW, rules).kind).not.toBe('stall')
+  expect(decideIdle(deaf({ background: true }), NOW, rules).kind).not.toBe('stall')
+  expect(decideIdle(deaf({ unheard: 0 }), NOW, rules)).toEqual({ kind: 'ask' })
 })
