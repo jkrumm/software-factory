@@ -24,10 +24,12 @@ export type ThreadUow = UnitOfWork<{ threads: ThreadStore }>
  * A turn that only a background task's end started, after he stopped and with nothing else owed, says nothing to him: his
  * Stop waits for his next word. What the task brought stays in the agent's session.
  */
-function saysNothing(open: readonly ThreadMessage[], wokenSince: string | undefined): boolean {
-  if (wokenSince === undefined || !open.every(isStopped)) return false
+function saysNothing(open: readonly ThreadMessage[], wokenSince: string | undefined, at: Date): boolean {
+  if (wokenSince === undefined) return false
   const since = Date.parse(wokenSince)
-  return open.some((message) => message.stoppedAt !== null && message.stoppedAt.getTime() >= since)
+  // judged as of the turn's end: a replay of the line after Go on must say nothing again
+  const held = open.every((m) => m.stoppedAt !== null && (m.goneOnAt === null || m.goneOnAt > at))
+  return held && open.some((m) => m.stoppedAt !== null && m.stoppedAt.getTime() >= since)
 }
 
 /** Stores what a closing text comes to, under the chat's lock, and says which message the agent is turned back for. */
@@ -49,7 +51,7 @@ async function close(
     if (await store.said(thread, sourceSha, { from, at, to })) return nothing
   }
   const open = await store.openAt(thread, at)
-  if (saysNothing(open, input.wokenSince)) return nothing
+  if (saysNothing(open, input.wokenSince, at)) return nothing
   const closing = readClosing({
     ...input,
     text: closingText,

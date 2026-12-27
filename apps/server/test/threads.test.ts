@@ -1275,9 +1275,12 @@ describe("the hooks of a chat's agent", () => {
     await db.sql`UPDATE factory.thread_messages SET stopped_at = ${now} WHERE n = ${a}`
     now = later(5_000)
     expect((await check(`[#${a} goes on]\nhalf`, { wokenSince: typed })).sendBack).toBe(false)
-    await record(line('turn_ended', { closingText: `[#${a}]\nboth`, wokenSince: typed }, later(200)))
-    expect(await said()).toEqual([])
+    const spooled = line('turn_ended', { closingText: `[#${a}]\nboth`, wokenSince: typed }, later(200))
+    await record(spooled)
     now = later(60_000)
+    await db.sql`UPDATE factory.thread_messages SET gone_on_at = ${now} WHERE n = ${a}`
+    await record(spooled)
+    expect(await said()).toEqual([])
     await check(`[#${a}]\nboth`, { wokenSince: now.toISOString() })
     expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'both' }])
   })
