@@ -132,6 +132,7 @@
         "StaticTable": "div",
         "Status": "div",
         "Swatch": "div",
+        "SwatchButton": "button",
         "SwatchPicker": "div",
         "Switch": "Switch",
         "Table": "table",

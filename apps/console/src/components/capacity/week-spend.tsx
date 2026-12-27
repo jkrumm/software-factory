@@ -12,7 +12,7 @@ import { PERIOD_LABELS, type PartKey, SHARES_FROM, type Spend, spendOf, unknownW
 const QUIET = 'text-xs text-muted-foreground'
 
 /** One look per kind of work, told apart by hue and strength; what expired is outlined. */
-const LOOKS: Readonly<Record<PartKey, Pick<MeterPart, 'tone' | 'quiet' | 'outline'>>> = {
+const LOOKS: Readonly<Record<PartKey, Pick<Extract<MeterPart, { series?: never }>, 'tone' | 'quiet' | 'outline'>>> = {
   built: { tone: 'accent', quiet: false },
   upkeep: { tone: 'accent', quiet: true },
   reviews: { tone: 'good', quiet: true },
