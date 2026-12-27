@@ -105,6 +105,13 @@ describe('the list', () => {
     expect(rows[0]).toMatchObject({ hereWords: '–', usualWords: '–' })
   })
 
+  test('a change that visits Checking five times for a minute reads as five minutes there, not as stuck', () => {
+    const work = atWorkFixture({ now: NOW, stations: { checking: 1 } })
+    const agents = work.agents.map((a) => ({ ...a, hereMinutes: 5, usualMinutes: 6, stuck: false }))
+    const { rows } = atWorkList({ ...work, agents }, NOW)
+    expect(rows[0]).toMatchObject({ hereWords: '5 min', stuck: false })
+  })
+
   test('what waits and what is proving say why and until when', () => {
     const { aside, proving } = atWorkList(atWorkFixture({ now: NOW, aside: 1, proving: 1 }), NOW)
     expect(aside[0]?.words).toStartWith('On a timer, since ')

@@ -50,6 +50,24 @@ async function slot(number: number, granted: boolean, minutes: number) {
       ${granted ? ago(-5) : null}, ${granted ? ago(minutes) : null}, ${`/w/.claude/worktrees/factory-${number}-1`})`
 }
 
+/** A finished change of the product, closed a day ago: its seconds at each span kind, all its visits together. */
+async function finished(number: number, seconds: Record<string, number>) {
+  await sql`INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost)
+    VALUES (${`issue_${number}`}, 'app', ${ago(1440)}, ${JSON.stringify(seconds)}::text::jsonb, '{}'::text::jsonb)`
+}
+
+/** A finished CI run of a change's branch in `repo`, queued `from` minutes ago and finished `to` minutes ago. */
+async function ci(number: number, repo: string, from: number, to: number) {
+  await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, queued_at, started_at, finished_at, conclusion)
+    VALUES (${repo}, ${from}, 'check', 'push', ${`factory/${number}-1`}, 'abc123', ${ago(from)}, ${ago(from)}, ${ago(to)}, 'success')`
+}
+
+/** A one-minute test-slot step of change `number`, ended `minutes` ago. */
+async function step(number: number, minutes: number) {
+  await sql`INSERT INTO factory.step_costs (at, name, duration_ms, wait_ms, exit_code, cwd)
+    VALUES (${ago(minutes)}, ${`factory-${number}-1 check-fast`}, 60000, 0, 0, ${`/w/.claude/worktrees/factory-${number}-1`})`
+}
+
 beforeAll(async () => {
   db = await startMigratedCluster()
   sql = db.sql
@@ -57,11 +75,10 @@ beforeAll(async () => {
     VALUES ('app', '/src/app', '{}'::jsonb, 'file', ${NOW})`
   await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
     VALUES ('secret', '/src/secret', '{"work":true}'::jsonb, 'file', ${NOW})`
-  // ten finished turns of 1..10 minutes, beside the two of 20 the changes below have finished: usual 6.5
-  for (let i = 1; i <= 10; i++) {
-    await hook(900, 'turn_started', 1000 + i * 30, `old-${i}`)
-    await hook(900, 'turn_ended', 1000 + i * 30 - i, `old-${i}`)
-  }
+  // ten finished changes, 1 to 10 minutes at building in all their visits together: usual 5.5 minutes
+  for (let i = 1; i <= 10; i++) await finished(900 + i, { agent: i * 60 })
+  // and ten finished changes of one minute at Checking: its usual is a minute, so the ten-minute floor is what holds
+  for (let i = 1; i <= 10; i++) await finished(950 + i, { check: 60 })
   await change(1, 'working')
   await hook(1, 'turn_started', 60)
   await change(2, 'working')
@@ -89,6 +106,18 @@ beforeAll(async () => {
   await sql`INSERT INTO factory.quality_watches (key, issue_id, attempt, watch, started_at, window_ms)
     VALUES ('w', 'issue_12', 1, 1, ${ago(15)}, ${60 * 60_000})`
   await change(13, 'waiting', { wait: 'decision', since: 25 })
+  // five one-minute checks, and the last slot of Checking still running: five minutes there, not stuck
+  await change(14, 'working')
+  for (const minutes of [50, 40, 30, 20, 10]) await step(14, minutes)
+  await slot(14, true, 0)
+  // a turn that ended 45 minutes ago: the change waits at landing for its CI run, which counts there
+  await change(15, 'working')
+  await hook(15, 'turn_started', 60)
+  await hook(15, 'turn_ended', 45)
+  // a change in merge: its own CI run of ten minutes, and a run of another repo on its branch that is not its
+  await change(16, 'working')
+  await ci(16, 'app', 30, 20)
+  await ci(16, 'secret', 60, 55)
 })
 afterAll(() => db.stop())
 
@@ -120,15 +149,37 @@ describe('at work', () => {
       issue_9: at('unknown', null),
       issue_10: at('unknown', 20),
       issue_11: at('unknown', null),
+      issue_14: at('checking', 0),
+      issue_15: at('landing', 45),
+      issue_16: at('unknown', null),
     })
   })
 
   test('marks one stuck past nine of ten finished ones, and none where under ten finished', async () => {
     const { agents } = await read(jam)
     const of = (id: string) => agents.find((a) => a.issue === id)
-    expect(of('issue_1')).toMatchObject({ usualMinutes: 6.5, stuck: true })
-    expect(of('issue_2')).toMatchObject({ usualMinutes: 6.5, stuck: false })
+    expect(of('issue_1')).toMatchObject({ usualMinutes: 5.5, hereMinutes: 60, stuck: true })
+    expect(of('issue_2')).toMatchObject({ usualMinutes: 5.5, hereMinutes: 4, stuck: false })
     expect(of('issue_6')).toMatchObject({ usualMinutes: null, stuck: false })
+  })
+
+  test('a change that visits Checking five times for a minute reads as five minutes there, not as stuck', async () => {
+    const { agents } = await read(jam)
+    expect(agents.find((a) => a.issue === 'issue_14')).toMatchObject({
+      station: 'checking',
+      hereMinutes: 5,
+      stuck: false,
+    })
+  })
+
+  test('a change waiting on its CI run at landing counts the time since its turn ended there', async () => {
+    const { agents } = await read(jam)
+    expect(agents.find((a) => a.issue === 'issue_15')).toMatchObject({ station: 'landing', hereMinutes: 45 })
+  })
+
+  test('a change in merge counts its own CI run there, and not a run of another repo on its branch', async () => {
+    const { agents } = await read(line({ 16: { askedAt: ago(8) } }))
+    expect(agents.find((a) => a.issue === 'issue_16')).toMatchObject({ station: 'landing', hereMinutes: 18 })
   })
 
   test('keeps watches and waits apart, with their end and reason', async () => {
@@ -158,7 +209,7 @@ describe('at work', () => {
     ]
     for (const mergeLine of silent) {
       const { agents } = await read(mergeLine)
-      expect(agents).toHaveLength(11)
+      expect(agents).toHaveLength(14)
       expect(agents.find((a) => a.issue === 'issue_5')).toMatchObject({ station: 'building' })
       expect(agents.find((a) => a.issue === 'issue_7')?.on).toContain('did not answer')
     }

@@ -21,9 +21,11 @@ const AtWorkAgent = z.object({
   station: z.enum(AT_WORK_STATIONS),
   /** since when it stands there; null where nothing says */
   since: z.string().nullable(),
-  /** the median time finished ones spent at this station in seven days; null under ten of them */
+  /** minutes at this station in all its visits together, counted as a usual is; a station with no usual says the time since it came */
+  hereMinutes: z.number().nullable(),
+  /** the median minutes finished changes spent at this station in all their visits, over seven days; null under ten of them that visited it */
   usualMinutes: z.number().nullable(),
-  /** longer at this station than nine of ten finished ones in seven days; false under ten of them */
+  /** longer here than nine of ten finished changes took there in seven days, and over ten minutes; false under ten of them */
   stuck: z.boolean(),
   /** what the station rests on */
   on: z.string(),

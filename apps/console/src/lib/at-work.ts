@@ -182,7 +182,7 @@ export interface AtWorkRow {
   title: string
   product: string
   station: AtWorkStation
-  /** minutes at this station, and since its lead started; null where nothing says */
+  /** minutes at this station in all its visits; null where nothing says */
   here: number | null
   all: number | null
   usual: number | null
@@ -210,7 +210,7 @@ export interface AtWorkList {
 const DASH = '–'
 
 function rowOf(agent: AtWorkAgent, now: number): AtWorkRow {
-  const here = minutesSince(agent.since, now)
+  const here = agent.hereMinutes
   const all = minutesSince(agent.startedAt, now)
   const hereWords = here === null ? DASH : span(here)
   return {

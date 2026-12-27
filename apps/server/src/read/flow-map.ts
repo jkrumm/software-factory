@@ -402,6 +402,11 @@ interface StationFacts {
 function stationsOf(facts: StationFacts): FlowMapModel['stations'] {
   const age = (since: string | Date) => facts.now.getTime() - new Date(since).getTime()
   const oldest = (ages: readonly number[]) => (ages.length === 0 ? null : minutes(Math.max(...ages)))
+  // an agent is aged by its time at its station in all its visits, the figure its usual is counted in; a proving or queued one by its time since
+  const spentOf = (change: { since: string | null; hereMinutes?: number | null }): number[] => {
+    if (change.hereMinutes !== undefined && change.hereMinutes !== null) return [change.hereMinutes * 60_000]
+    return change.since === null ? [] : [age(change.since)]
+  }
   const at = (station: FlowMapStationKey): FlowMapModel['stations'][number] => {
     if (station === 'live') return { station, count: facts.live, longestMinutes: null, usualMinutes: null }
     if (station === 'can_start' || station === 'cannot_yet') {
@@ -418,7 +423,7 @@ function stationsOf(facts: StationFacts): FlowMapModel['stations'] {
     return {
       station,
       count: mine.length,
-      longestMinutes: oldest(mine.flatMap((change) => (change.since === null ? [] : [age(change.since)]))),
+      longestMinutes: oldest(mine.flatMap((change) => spentOf(change))),
       usualMinutes: facts.usual.get(station) ?? null,
     }
   }
