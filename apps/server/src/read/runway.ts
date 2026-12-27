@@ -11,6 +11,7 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { type FolderRow, isReadRow } from '@software-factory/contract/plan-folder'
 import { projectOf } from '../kernel/project-of.ts'
 import { type HorizonOptions, readStanding } from './horizon.ts'
 import { loadProjects } from './project-page.ts'
@@ -22,6 +23,19 @@ import { readProjectTierMinutes } from './tier-minutes.ts'
 /** The runway (`read runway`): the filed work over the minutes the leads deliver. A work repo is on no row, and counted only in what shipped in all (`all.shipped`, `shipped24h`). Read-only SQL. */
 
 const DeliveredRow = z.object({ repo: z.string(), minutes: z.coerce.number() })
+const MeasuringRow = z.object({ project: z.string(), key: z.string(), head: z.unknown() })
+
+/** The ids (`row:<project>:<key>`) of the plan rows that measure: a date they wait for is a measurement's end. */
+async function readMeasuring(sql: SQL): Promise<ReadonlySet<string>> {
+  const rows: unknown[] = await sql`SELECT project, key, head FROM factory.plan_rows`
+  return new Set(
+    z
+      .array(MeasuringRow)
+      .parse(rows)
+      .filter((row) => isReadRow((row.head ?? undefined) as FolderRow['row'] | undefined))
+      .map((row) => `row:${row.project}:${row.key}`),
+  )
+}
 
 /** The minutes Issues stood in `working` inside the window, by repo. */
 async function deliveredIn(sql: SQL, now: Date, days: number): Promise<z.output<typeof DeliveredRow>[]> {
@@ -111,13 +125,14 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
     return name !== undefined && names.has(name) ? name : null
   }
   const lead = (await options.seatTable?.lead().catch(() => null))?.tier ?? null
-  const [{ chain, dated, standsOf, roots }, minutesOf, split, dayAgo, delivered] = await Promise.all([
+  const [{ chain, dated, standsOf, roots }, minutesOf, split, dayAgo, delivered, measuring] = await Promise.all([
     options.standing ?? readStanding(sql, options),
     readProjectTierMinutes(sql, now, lead, loaded),
     // what shipped is counted over every project, work repos too, as the headline counts it: a count names nothing of theirs
     readShipSplit(sql, { now, days: RUNWAY_SHIPPED_DAYS, projects: loaded }),
     readShipSplit(sql, { now, days: 1, projects: loaded }),
     Promise.all(RUNWAY_PACE_DAYS.map((days) => deliveredIn(sql, now, days))),
+    readMeasuring(sql),
   ])
 
   const nodes = chain.nodes.flatMap((node) => {
@@ -151,7 +166,19 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
       return [{ ...about, kind, date: dateOf(root.gate?.nextCheck), why: root.why }]
     }
     if (root.class === 'gate' && root.gate?.kind === 'date')
-      return [{ ...about, kind: 'date', date: dateOf(root.gate.nextCheck ?? root.gate.ref), why: root.why }]
+      return [
+        {
+          ...about,
+          // a row's own date is its plan's start; a measuring row's is its measurement's end
+          kind: measuring.has(node.id)
+            ? 'measurement_end'
+            : root.ref === node.id && node.id.startsWith('row:')
+              ? 'plan_start'
+              : 'date',
+          date: dateOf(root.gate.nextCheck ?? root.gate.ref),
+          why: root.why,
+        },
+      ]
     // a day wait on a blocker still open: its date is not set until the blocker closes
     return root.class === 'work' && node.kind === 'issue' && dated.has(node.id)
       ? [{ ...about, kind: 'date', date: null, why: 'a day wait that starts when its blocker closes' }]

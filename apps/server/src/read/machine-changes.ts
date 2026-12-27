@@ -50,13 +50,13 @@ const figureOf = (value: number | null, unit: string | null): ChangeValue | null
 export async function readMachineChanges(sql: SQL, options: { now: Date; days: number }): Promise<ChangeView[]> {
   const from = new Date(options.now.getTime() - options.days * 86_400_000)
   const [acts, findings]: [unknown[], unknown[]] = await boundedRead(sql, TIMEOUT_MS, async (tx) => [
-    await tx`SELECT * FROM factory.machine_changes WHERE at >= ${from}`,
+    await tx`SELECT * FROM factory.machine_changes WHERE at >= ${from} AND at <= ${options.now}`,
     await tx`
       SELECT lf.issue_id, lf.key, lf.filed_at, f.payload->>'title' AS title, lf.repo, lf.class, lf.unit, lf.figure,
         lf.measured, lf.measured_at, lf.verdict, lf.signal_id
       FROM factory.loop_findings lf
       LEFT JOIN factory.issue_events f ON f.issue_id = lf.issue_id AND f.kind = 'filed' AND f.version = 1
-      WHERE lf.loop = 'throughput' AND lf.filed_at >= ${from}`,
+      WHERE lf.loop = 'throughput' AND lf.filed_at >= ${from} AND lf.filed_at <= ${options.now}`,
   ])
   const byHand = z
     .array(ActRow)

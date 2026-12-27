@@ -18,10 +18,17 @@ const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
 const unwired = (): Response => failure(503, 'the machine changes are not wired in this process', 'unavailable')
 
-const refused = (error: ChangeError | PortError): Response =>
-  error.kind === 'unknown_change'
-    ? failure(404, `no change ${error.id}: factory read changes lists them`, 'not_found')
-    : failure(503, error.detail, 'unavailable')
+const refused = (error: ChangeError | PortError): Response => {
+  if (error.kind === 'unknown_change')
+    return failure(404, `no change ${error.id}: factory read changes lists them`, 'not_found')
+  if (error.kind === 'ahead_of_read')
+    return failure(
+      422,
+      `a change is not dated after the read: it reads ${error.readAt}, the time given is ${error.at}; give an earlier time or none`,
+      'invalid_request',
+    )
+  return failure(503, error.detail, 'unavailable')
+}
 
 /** The changes to the machine over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
 export const changeRoutes = (changes: MachineChanges | undefined) =>

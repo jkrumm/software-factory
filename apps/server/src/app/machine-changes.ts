@@ -1,4 +1,10 @@
-import { CHANGE_DAYS, type ChangeAddBody, type ChangeJudgeBody, type ChangeView } from '@software-factory/contract'
+import {
+  CHANGE_AHEAD_MS,
+  CHANGE_DAYS,
+  type ChangeAddBody,
+  type ChangeJudgeBody,
+  type ChangeView,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { type ChangeStore, judgmentOf, type MachineChange } from '../domains/improve/changes.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -13,7 +19,7 @@ export interface MachineChangesDeps {
   clock: Clock
 }
 
-export type ChangeError = { kind: 'unknown_change'; id: number }
+export type ChangeError = { kind: 'unknown_change'; id: number } | { kind: 'ahead_of_read'; at: string; readAt: string }
 
 export interface Written {
   change: ChangeView
@@ -33,9 +39,11 @@ const viewOf = ({ at, judgedAt, endedAt, verdict, ...change }: MachineChange, no
 /** The changes to the machine: written and judged by hand, read together with the throughput loop's findings. */
 export function machineChanges({ uow, sql, clock }: MachineChangesDeps) {
   return {
-    async add(body: ChangeAddBody, by: string): Promise<Result<Written, PortError>> {
+    async add(body: ChangeAddBody, by: string): Promise<Result<Written, ChangeError | PortError>> {
+      const now = clock.now()
+      if (body.at !== undefined && Date.parse(body.at) > now.getTime() + CHANGE_AHEAD_MS)
+        return err({ kind: 'ahead_of_read' as const, at: body.at, readAt: now.toISOString() })
       return uow.run(async ({ changes }) => {
-        const now = clock.now()
         const added = await changes.insert({
           key: body.key,
           at: body.at === undefined ? now : new Date(body.at),

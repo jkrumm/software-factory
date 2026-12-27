@@ -80,7 +80,7 @@ const columnsOf = (trackHours: number) =>
 /** The two facts under the table: the projects with nothing filed, and the dated checks (in no figure). */
 function footerOf(model: RunwayModel, dry: number) {
   // dry: no work filed; its planned rows wait in its plan
-  const dated = model.dated.filter((one) => one.kind === 'date').length
+  const dated = model.dated.filter((one) => one.kind !== 'owner' && one.kind !== 'switch').length
   return [
     { label: 'Projects with no work', value: format.number(dry) },
     { label: 'Dated checks', value: format.number(dated) },
