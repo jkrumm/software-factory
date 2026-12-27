@@ -68,6 +68,29 @@ function WeekBar({ row }: { row: SubscriptionRow }) {
   )
 }
 
+/** What the outline and the tick of a week bar are, for a reader with no pointer to ask them; only what some bar draws. */
+function WeekBarKey({ rows }: { rows: readonly SubscriptionRow[] }) {
+  const outline = rows.some((row) => row.ahead !== null)
+  const tick = rows.some((row) => row.even !== null)
+  if (!outline && !tick) return null
+  return (
+    <ul aria-label="Week bar" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {outline ? (
+        <li className="flex items-center gap-2">
+          <span aria-hidden className="h-2 w-4 rounded-full border border-muted-foreground" />
+          Expected at the reset
+        </li>
+      ) : null}
+      {tick ? (
+        <li className="flex items-center gap-2">
+          <span aria-hidden className="h-4 w-0.5 bg-primary" />
+          Even use by now
+        </li>
+      ) : null}
+    </ul>
+  )
+}
+
 function AccountLine({
   view,
   row,
@@ -163,11 +186,14 @@ export function Accounts({ view, now, old, chart }: { view: AccountsView; now: D
             ))}
           </DividedList>
         )}
-        <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
-          <span className="text-muted-foreground">Quota used at reset</span>
-          <Part name="quota" reading={quota} height={20} className="flex items-baseline gap-2">
-            {(words) => <span>{words}</span>}
-          </Part>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+            <span className="text-muted-foreground">Quota used at reset</span>
+            <Part name="quota" reading={quota} height={20} className="flex items-baseline gap-2">
+              {(words) => <span>{words}</span>}
+            </Part>
+          </div>
+          <WeekBarKey rows={rows} />
         </div>
         {off.length === 0 ? null : <p className={QUIET}>Not in service: {off.map((a) => a.id).join(', ')}</p>}
       </div>

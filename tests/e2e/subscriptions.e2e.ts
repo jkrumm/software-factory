@@ -449,6 +449,10 @@ for (const view of [
         await expect(row(page, 'iu')).toBeVisible()
         await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
         await expect(page.getByTestId('week-spend')).toContainText('Not known')
+        // the shade says all of its words wherever they fit, which is everywhere but on the phone
+        const chart = page.locator('[data-part="pool"]')
+        await expect(chart).toContainText(view.width < 600 ? 'In full' : 'Counts in full again')
+        await expect(page.getByRole('list', { name: 'Week bar' })).toHaveText(/Expected at the reset.*Even use by now/)
         await networkQuiet(page)
         await page.screenshot({
           path: join(OUT, `subscriptions-${view.name}-${scheme}.png`),

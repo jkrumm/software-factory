@@ -1,12 +1,17 @@
 import type { AccountsView } from '@software-factory/contract'
 import { CartesianChart, type Series } from 'basalt-ui/charts'
-import { useSizeClass } from 'basalt-ui/page'
 import { alpha, BASALT } from 'basalt-ui/tokens'
+import { useState } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { format } from '@/lib/format'
+import { useWidth } from '@/lib/width'
 import { hhmm } from '@/lib/sealed'
 import { changeWords, type ChartPoint, chartPoints, leftLabel } from '@/lib/subscriptions'
 import tokens from '@/basalt.tokens'
+
+/** The room the y labels take beside the plot, and the least a shade is wide for "Counts in full again" inside it. */
+const Y_LABELS_PX = 40
+const FULL_WORDS_PX = 136
 
 const percent = (value: number) => `${Math.round(value)} %`
 const day = (ms: number) => format.date(new Date(ms), 'day')
@@ -41,14 +46,19 @@ const seriesOf = (accounts: number): readonly Series<ChartPoint>[] => [
  */
 export function PoolChart({ view, now, old }: { view: AccountsView; now: Date; old: boolean }) {
   const { pool } = view
-  // the shade of a phone is narrower than the words, and a caption that does not fit is left out
-  const narrow = useSizeClass() === 'compact'
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  const width = useWidth(box)
   if (!pool) return null
   const points = chartPoints(pool).filter((p) => !old || p.past !== null)
   const end = points.at(-1)?.at ?? now
   const change = old ? undefined : pool.changes.find((c) => new Date(c.at) < end)
+  // a narrow shade says its caption shorter: the full words would not stand inside it
+  const share = change
+    ? (end.getTime() - Date.parse(change.at)) / (end.getTime() - (points[0]?.at ?? now).getTime())
+    : 0
+  const short = (width - Y_LABELS_PX) * share < FULL_WORDS_PX
   return (
-    <div className="grid min-w-0 gap-1">
+    <div ref={setBox} className="grid min-w-0 gap-1">
       {old ? <p className="text-sm text-muted-foreground">Not known after {hhmm(end)}</p> : null}
       <CartesianChart
         label="What is left in all accounts together"
@@ -65,7 +75,7 @@ export function PoolChart({ view, now, old }: { view: AccountsView; now: Date; o
                   from: new Date(change.at),
                   to: end,
                   fill: alpha(BASALT.inkMuted, 0.08),
-                  label: narrow && change.factor === 1 ? 'In full' : changeWords(change),
+                  label: short && change.factor === 1 ? 'In full' : changeWords(change),
                 },
               ]
             : []
