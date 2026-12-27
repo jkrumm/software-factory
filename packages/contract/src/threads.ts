@@ -16,7 +16,8 @@ export const THREAD_KINDS = ['message', 'answer', 'question', 'news', 'marks', '
 export type ThreadKind = (typeof THREAD_KINDS)[number]
 
 /** Where a message to the agent stands, derived from its times. */
-export const THREAD_STATES = ['received', 'reading', 'answered'] as const
+/** `stopped`: he pressed Stop on it and has not gone on */
+export const THREAD_STATES = ['received', 'reading', 'stopped', 'answered'] as const
 export type ThreadState = (typeof THREAD_STATES)[number]
 
 /** A line of an agent's closing text that begins a block: `[#12]` answers message 12, `[#12 goes on]` is a word on it while it stays open. Tested on a trimmed line. */
@@ -191,6 +192,8 @@ export const ThreadMessageView = z
     typedAt: Iso.nullable(),
     takenAt: Iso.nullable(),
     answeredAt: Iso.nullable(),
+    /** when he last stopped the agent on it; kept after he went on */
+    stoppedAt: Iso.nullable(),
   })
   .meta({ id: 'ThreadMessageView' })
 export type ThreadMessageView = z.infer<typeof ThreadMessageView>
@@ -293,6 +296,20 @@ export type ThreadRenewalView = z.infer<typeof ThreadRenewalView>
 /** What `thread retry` answers. */
 export const ThreadRetryView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadRetryView' })
 export type ThreadRetryView = z.infer<typeof ThreadRetryView>
+
+/** What a Stop came to. A second Stop, or one with nothing running, stores and presses nothing. */
+export const ThreadStopView = z
+  .object({
+    thread: z.number().int(),
+    /** the messages this call stopped */
+    stopped: z.array(z.number().int()),
+    /** `idle`: no turn ran; `none`: the chat has no agent; `still_working`: the stop key did not end the turn */
+    agent: z.enum(['stopped', 'still_working', 'idle', 'none']),
+    /** what a stop does not end; null: the agent's screen could not be read */
+    running: z.object({ helpers: z.number().int(), commands: z.number().int() }).nullable(),
+  })
+  .meta({ id: 'ThreadStopView' })
+export type ThreadStopView = z.infer<typeof ThreadStopView>
 
 /** What the agent of a chat is at: `helpers` is a turn that is over with background work running. */
 export const THREAD_AGENT_STATES = ['starting', 'working', 'helpers', 'resting', 'error'] as const
@@ -514,6 +531,8 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
       AUTHOR_WORDS[m.author],
       ...(m.answers === null ? [] : [`answers question ${m.answers}`]),
       ...(m.again ? ['handed out before'] : []),
+      // a stopped message is never handed out, so one that carries the time was opened again
+      ...(m.stoppedAt ? ['he stopped your work on it, then said go on'] : []),
     ].join(' · ')
     return `--- [${tag}] ${head} ---\n${m.text}\n--- [${tag}] end of message ${m.n} ---`
   })

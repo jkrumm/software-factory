@@ -57,6 +57,8 @@ export interface ChatFacts {
   held: { why: string; at: Date } | null
   /** since when the oldest unanswered message waits */
   openSince: Date | null
+  /** a message of his stands stopped: he pressed Stop and has not gone on */
+  stopped?: boolean
   /** the live session, if any */
   session: { background: boolean; since: Date | null } | null
   /** the newest answer or news he has not read */
@@ -134,6 +136,7 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
   if (facts.unread) return short(openingOf(facts.unread.text))
   if (state === 'ended' && facts.endWhy) return short(facts.endWhy)
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
+  if (facts.stopped) return 'You stopped this'
   const plan = planOf(facts.plans)?.now?.sentence
   if (plan) return short(plan)
   if (facts.lastAnswer) return short(openingOf(facts.lastAnswer.text))
@@ -232,6 +235,7 @@ const FactRow = z.object({
   held_why: z.string().nullable(),
   held_at: At,
   open_since: At,
+  stopped: z.boolean(),
   live: z.boolean(),
   background: z.boolean().nullable(),
   session_since: At,
@@ -346,7 +350,11 @@ export async function readChatFacts(
         q.text AS question, q.stored_at AS question_at,
         h.held_why, h.stored_at AS held_at,
         (SELECT min(COALESCE(m.taken_at, m.stored_at)) FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL) AS open_since,
+          WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
+            AND (m.stopped_at IS NULL OR m.gone_on_at IS NOT NULL)) AS open_since,
+        EXISTS (SELECT 1 FROM factory.thread_messages m
+          WHERE m.thread = t.thread AND m.answered_at IS NULL AND m.stopped_at IS NOT NULL
+            AND m.gone_on_at IS NULL) AS stopped,
         s.id IS NOT NULL AS live, s.background, COALESCE(s.last_hook_at, s.started_at) AS session_since,
         u.text AS unread, u.stored_at AS unread_at,
         EXISTS (SELECT 1 FROM factory.thread_messages m
@@ -404,6 +412,7 @@ export async function readChatFacts(
         question: said(row.question, row.question_at),
         held: row.held_why !== null && row.held_at ? { why: row.held_why, at: row.held_at } : null,
         openSince: row.open_since,
+        stopped: row.stopped,
         session: row.live ? { background: row.background ?? false, since: row.session_since } : null,
         unread: said(row.unread, row.unread_at),
         new: row.is_new,

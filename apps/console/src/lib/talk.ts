@@ -46,6 +46,7 @@ const clock = (at: string | number): string => format.time(new Date(at), { hour:
 export function stateWords(message: Message): string | null {
   if (message.state === null) return null
   if (message.state === 'answered') return 'Answered'
+  if (message.state === 'stopped') return 'You stopped this'
   if (message.state === 'reading' && message.takenAt) return `Reading since ${clock(message.takenAt)}`
   return 'Received'
 }
@@ -350,14 +351,25 @@ export const openMessage = (messages: readonly Message[]): Message | null =>
 
 const QUIET_AFTER_MS = 60_000
 
+/** Whether Stop has something to end: a turn that runs, or a stored message that waits for its agent. */
+export const stoppable = (
+  agent: ThreadView['agent'],
+  open: { n?: number; state?: Message['state']; heldWhy: string | null } | null,
+): boolean =>
+  agent?.state === 'working' || (open?.n !== undefined && open.state !== 'stopped' && !isStuck(open.heldWhy))
+
 /** What the agent of a chat is at, for the line over the box, from the chat's own read; null with nothing to say. */
 export function agentWords(input: {
   agent: ThreadView['agent']
-  open: { takenAt: string | null; heldWhy: string | null } | null
+  open: { takenAt: string | null; heldWhy: string | null; state?: Message['state'] } | null
   heardAt: string | null
   now: number
 }): string | null {
   const { agent, open, heardAt, now } = input
+  if (open?.state === 'stopped') {
+    if (agent?.state === 'helpers') return 'Stopped. Its helpers finish.'
+    return agent?.state === 'working' ? 'Still working. It gets nothing new.' : null
+  }
   // why nothing picks the message up stands at the message itself
   if (!agent && open?.heldWhy) return null
   if (!agent || agent.state === 'starting') return open ? 'Starting an agent' : null

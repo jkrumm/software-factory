@@ -88,6 +88,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'thread.read',
   'thread.pin',
   'thread.retry',
+  'thread.stop',
+  'thread.probe-stop',
   'thread.unpin',
   // the same page again is no new version, and the same title changes nothing
   'thread.write-notes',

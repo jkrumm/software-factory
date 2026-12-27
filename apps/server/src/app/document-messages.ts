@@ -68,6 +68,8 @@ export async function changeComment(
   if (untaken(now)) {
     const words = followUp ? `${CHANGED}\n${input.words}` : input.words
     await store.retext(now.n, commentText(words, on), now.author === 'owner' && input.his ? 'owner' : 'host')
+    // no message is added for an untaken one, and his edit is his next word on it
+    if (input.his) await store.goOn(now.thread, input.at)
     return false
   }
   const added = await store.add({

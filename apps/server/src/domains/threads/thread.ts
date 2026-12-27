@@ -67,15 +67,25 @@ export interface ThreadMessage {
   typedAt: Date | null
   takenAt: Date | null
   answeredAt: Date | null
+  /** when he stopped the agent on it, and when he opened it again; both null: never stopped */
+  stoppedAt: Date | null
+  goneOnAt: Date | null
 }
+
+/** Stopped by him and not opened again: it is pointed at by nothing and is no reason to start or end an agent. */
+export const isStopped = (message: Pick<ThreadMessage, 'stoppedAt' | 'goneOnAt'>): boolean =>
+  message.stoppedAt !== null && message.goneOnAt === null
 
 /** The kinds that are said to the agent and wait for its answer. */
 export const ASKED_KINDS: readonly ThreadKind[] = ['message', 'marks', 'comment']
 
 /** The state of what was said to the agent; null for its own words, which wait for nothing. */
-export function stateOf(message: Pick<ThreadMessage, 'kind' | 'takenAt' | 'answeredAt'>): ThreadState | null {
+export function stateOf(
+  message: Pick<ThreadMessage, 'kind' | 'takenAt' | 'answeredAt' | 'stoppedAt' | 'goneOnAt'>,
+): ThreadState | null {
   if (!ASKED_KINDS.includes(message.kind)) return null
   if (message.answeredAt) return 'answered'
+  if (isStopped(message)) return 'stopped'
   return message.takenAt ? 'reading' : 'received'
 }
 
@@ -200,6 +210,8 @@ export interface Closing {
 export function readClosing(input: {
   text: string
   open: readonly number[]
+  /** those of `open` he stopped: an answer to one is stored, the agent is never turned back for one */
+  stopped?: readonly number[]
   answered: readonly number[]
   backgroundTasks: boolean
   stopHookActive: boolean
@@ -208,17 +220,18 @@ export function readClosing(input: {
   const { open, answered, backgroundTasks, stopHookActive, canSendBack } = input
   const text = input.text.trim()
   const said = textBlocks(text, open, answered)
-  const oldest = open[0]
+  const owed = open.filter((n) => !input.stopped?.includes(n))
+  const oldest = owed[0]
   const turnBack = canSendBack && !backgroundTasks && !stopHookActive
   if (said.length === 0) {
     if (text === '') return { said, sendBack: turnBack ? (oldest ?? null) : null }
     const news = (to: number | null): Closing => ({ said: [{ kind: 'news', to, text }], sendBack: null })
     if (oldest === undefined) return news(null)
-    if (backgroundTasks) return news(open.length === 1 ? oldest : null)
+    if (backgroundTasks) return news(owed.length === 1 ? oldest : null)
     if (stopHookActive) return { said: [{ kind: 'answer', to: oldest, text }], sendBack: null }
     return canSendBack ? { said, sendBack: oldest } : news(null)
   }
-  const left = open.find((n) => !said.some((block) => block.to === n))
+  const left = owed.find((n) => !said.some((block) => block.to === n))
   return { said, sendBack: turnBack ? (left ?? null) : null }
 }
 
@@ -291,6 +304,8 @@ export interface OpenMessage {
   takenAt: Date | null
   /** a look of a rhythm that starts from the notes: when it was stored, else null */
   lookAt?: Date | null
+  /** when he opened a stopped message again: it is pointed at at once */
+  goneOnAt?: Date | null
 }
 
 /** The live session of a chat, as its row holds it. */
@@ -356,7 +371,7 @@ export function pointingOf(input: {
 }): Pointing | null {
   const { open, session, atPrompt, now } = input
   const reached = (m: OpenMessage): number => Math.max(m.typedAt?.getTime() ?? 0, m.takenAt?.getTime() ?? 0)
-  const fresh = open.filter((m) => reached(m) < session.startedAt.getTime())
+  const fresh = open.filter((m) => reached(m) < Math.max(session.startedAt.getTime(), m.goneOnAt?.getTime() ?? 0))
   if (fresh.length > 0) return { ns: fresh.map((m) => m.n), queue: true }
   if (open.length === 0 || !atPrompt || session.background) return null
   const heardAt = Math.max(session.lastHookAt?.getTime() ?? 0, ...open.map(reached))
@@ -545,6 +560,10 @@ export interface ThreadStore {
   read(thread: number, n: number): Promise<ThreadMarks>
   /** pins at `at` or unpins (null); a pinned chat keeps the time it was first pinned */
   pin(thread: number, at: Date | null): Promise<ThreadMarks>
+  /** marks every unanswered message as stopped by him; answers their numbers */
+  stop(thread: number, at: Date): Promise<number[]>
+  /** opens the stopped messages of the chat again */
+  goOn(thread: number, at: Date): Promise<void>
   /** what was said to the chat's agent and has no answer yet, oldest first */
   unanswered(thread: number): Promise<ThreadMessage[]>
   /** what was taken and had no answer at `at`, oldest first */

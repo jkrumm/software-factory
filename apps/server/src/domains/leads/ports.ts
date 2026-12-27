@@ -189,8 +189,11 @@ export interface Terminals {
   }): Promise<Result<'typed' | 'busy'>>
   /** whether an agent in the terminal would hear typed text, by the check `type` makes; the error says why not. Types nothing */
   hears(terminal: string): Promise<Result<void>>
-  /** what the terminal's screen shows now, without Claude Code's status line: a change says the agent did something */
-  screen(terminal: string): Promise<Result<string>>
+  /**
+   * What the terminal's screen shows now, without Claude Code's status line: a change says the agent did something.
+   * `whole` keeps the status line, which counts what runs in the background.
+   */
+  screen(terminal: string, options?: { whole?: boolean }): Promise<Result<string>>
   /** presses the terminal's stop key (`hc interrupt`); `still_working`: the program went on */
   interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>>
   /** sends a file beside the terminal (`hc put`): the path it landed at, as the terminal's machine sees it */

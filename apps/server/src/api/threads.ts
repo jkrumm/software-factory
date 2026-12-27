@@ -13,6 +13,7 @@ import {
   ThreadProbeView,
   ThreadSplitBody,
   ThreadSplitView,
+  ThreadStopView,
   ThreadUndoView,
   ThreadLandedBody,
   ThreadLandedView,
@@ -122,6 +123,7 @@ const view = (message: ThreadMessage) => ({
   typedAt: message.typedAt?.toISOString() ?? null,
   takenAt: message.takenAt?.toISOString() ?? null,
   answeredAt: message.answeredAt?.toISOString() ?? null,
+  stoppedAt: message.stoppedAt?.toISOString() ?? null,
 })
 
 const chat = (thread: Thread) => ({
@@ -279,6 +281,35 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           operationId: 'thread.retry',
           summary: "Try again: the chat's waiting messages get new starts",
         },
+      },
+    )
+    .post(
+      '/threads/:thread/stop',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const done = await threads.stop(params.thread)
+        return done.ok ? Response.json(ThreadStopView.parse(done.value)) : refused(done.error)
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadStopView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.stop',
+          summary: "Stop: end the turn of the chat's agent; its open messages wait until he goes on",
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/probe-stop',
+      async ({ params }) => {
+        if (!threads) return unwired()
+        const done = await threads.probeStop(params.thread)
+        return done.ok ? Response.json(ThreadStopView.parse(done.value)) : refused(done.error)
+      },
+      {
+        params: ByNumber,
+        response: { 200: ThreadStopView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.probe-stop', summary: 'press Stop in a probe chat; no other chat' },
       },
     )
     .post(

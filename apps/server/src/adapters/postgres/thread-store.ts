@@ -63,6 +63,8 @@ const Row = z.object({
   typed_at: z.date().nullable(),
   taken_at: z.date().nullable(),
   answered_at: z.date().nullable(),
+  stopped_at: z.date().nullable(),
+  gone_on_at: z.date().nullable(),
 })
 
 function messageOf(raw: unknown): ThreadMessage {
@@ -84,6 +86,8 @@ function messageOf(raw: unknown): ThreadMessage {
     typedAt: row.typed_at,
     takenAt: row.taken_at,
     answeredAt: row.answered_at,
+    stoppedAt: row.stopped_at,
+    goneOnAt: row.gone_on_at,
   }
 }
 
@@ -200,7 +204,13 @@ const DueRow = z.object({
   products: z.array(z.string()),
   id: z.unknown(),
   open: z.array(
-    z.object({ n: z.number().int(), typedAt: Stamp.nullable(), takenAt: Stamp.nullable(), lookAt: Stamp.nullable() }),
+    z.object({
+      n: z.number().int(),
+      typedAt: Stamp.nullable(),
+      takenAt: Stamp.nullable(),
+      goneOnAt: Stamp.nullable(),
+      lookAt: Stamp.nullable(),
+    }),
   ),
 })
 
@@ -440,7 +450,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       await tx`
         UPDATE factory.thread_messages SET thread = ${into},
           from_thread = CASE WHEN from_n IS NULL THEN ${origin}::int ELSE from_thread END,
-          typed_at = NULL, taken_at = NULL, held_why = NULL
+          typed_at = NULL, taken_at = NULL, held_why = NULL, stopped_at = NULL, gone_on_at = NULL
         WHERE n IN ${tx([...ns])}`
       await tx`UPDATE factory.marks SET thread = ${into} WHERE thread_message IN ${tx([...ns])}`
     },
@@ -686,7 +696,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async add(m) {
-      return first(
+      const added = first(
         await tx`
           INSERT INTO factory.thread_messages
             (id, thread, plan, author, kind, to_n, text, options, answers_n, source_sha, stored_at)
@@ -695,6 +705,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
+      // only his word goes on after a stop (a probe chat's fixed text stands for it), whichever way it was said
+      if (added && (m.author === 'owner' || m.author === 'probe')) await this.goOn(m.thread, m.at)
+      return added
     },
 
     async answered(n, at) {
@@ -732,6 +745,20 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           UPDATE factory.threads SET pinned_at = ${value} WHERE thread = ${thread}
           RETURNING thread, read_n, pinned_at IS NOT NULL AS pinned`,
       )
+    },
+
+    async stop(thread, at) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.thread_messages SET stopped_at = ${at}, gone_on_at = NULL, held_why = NULL
+        WHERE thread = ${thread} AND kind IN ('message', 'marks', 'comment') AND answered_at IS NULL
+          AND (stopped_at IS NULL OR gone_on_at IS NOT NULL) RETURNING n`
+      return rows.map((raw) => NumberRow.parse(raw).n).toSorted((a, b) => a - b)
+    },
+
+    async goOn(thread, at) {
+      await tx`
+        UPDATE factory.thread_messages SET gone_on_at = ${at}
+        WHERE thread = ${thread} AND answered_at IS NULL AND stopped_at IS NOT NULL AND gone_on_at IS NULL`
     },
 
     async unanswered(thread) {
@@ -802,11 +829,12 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         FROM factory.threads t
         LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at, 'lookAt',
+          SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at, 'goneOnAt', m.gone_on_at, 'lookAt',
             CASE WHEN starts_with(m.id, 'rhythm:') AND r.every_min >= ${RHYTHM_FRESH_MIN} THEN m.stored_at END) ORDER BY m.n) AS open
           FROM factory.thread_messages m
           LEFT JOIN factory.thread_rhythms r ON r.thread = m.thread
           WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
+            AND (m.stopped_at IS NULL OR m.gone_on_at IS NOT NULL)
         ) o ON true
         WHERE s.id IS NOT NULL OR (t.ended_at IS NULL AND o.open IS NOT NULL)
         ORDER BY t.thread`

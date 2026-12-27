@@ -32,6 +32,7 @@ function factory(fault: Fault = {}) {
     answers: null,
     n: ++last,
     id: `m${last}`,
+    stoppedAt: null,
     thread: 1,
     plan: null,
     author: 'thread',

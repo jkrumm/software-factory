@@ -4,6 +4,8 @@ prio: 52
 seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-page
+issue: 12033
+outcome: done
 facts:
   why: |-
     The drawing has Stop beside "Working for 7 min" in every chat. Today no route stops a chat's agent, and an interrupted turn would be pointed at its message again after 30 seconds, so it would start over.

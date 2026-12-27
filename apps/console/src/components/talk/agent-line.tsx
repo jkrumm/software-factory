@@ -1,28 +1,54 @@
 import type { ThreadView } from '@software-factory/contract'
+import { StopIcon } from '@phosphor-icons/react'
 import { useNow } from 'basalt-ui'
-import { agentWords } from '@/lib/talk'
+import { cn } from 'basalt-ui/core/cn'
+import { Button } from 'basalt-ui/ui/button'
+import { Status } from 'basalt-ui/ui/status'
+import { agentWords, stoppable } from '@/lib/talk'
 
-type Open = { storedAt: string; takenAt: string | null; heldWhy: string | null }
+type Open = Pick<ThreadView['messages'][number], 'takenAt' | 'heldWhy' | 'state'> & { n?: number }
 
-/** The line over the box: after Send there is never an empty place. */
+/** The line over the box: after Send there is never an empty place. Stop stands beside it while there is work to end. */
 export function AgentLine({
   agent,
   open,
   heardAt,
   unreachable,
+  stopping,
+  onStop,
 }: {
   agent: ThreadView['agent']
   open: Open | null
   heardAt: string | null
   unreachable: boolean
+  stopping: boolean
+  onStop: () => void
 }) {
   const now = useNow(1_000)
   const words = unreachable
     ? 'The factory does not answer. What you write is kept and sent.'
     : agentWords({ agent, open, heardAt, now })
+  const stop = !unreachable && stoppable(agent, open)
+  const live = !unreachable && agent?.state === 'working' && open?.state !== 'stopped'
   return (
-    <p className="line-clamp-3 min-h-5 text-sm text-muted-foreground" aria-live="polite" data-testid="talk-line">
-      {words}
-    </p>
+    // a band only while there is a turn or a message to end: the drawing's working line
+    <div
+      className={cn('flex min-h-5 items-center gap-2 rounded-lg', stop && 'min-h-9 bg-muted px-3 py-1')}
+      data-shot={words === null && !stop ? undefined : 'agent-line'}
+    >
+      <p
+        className="line-clamp-3 min-w-0 flex-1 text-sm text-muted-foreground"
+        aria-live="polite"
+        data-testid="talk-line"
+      >
+        {live && words !== null ? <Status tone="good">{words}</Status> : words}
+      </p>
+      {stop ? (
+        <Button variant="ghost" size="sm" className="shrink-0" disabled={stopping} onClick={onStop}>
+          <StopIcon />
+          Stop
+        </Button>
+      ) : null}
+    </div>
   )
 }

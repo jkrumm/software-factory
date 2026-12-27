@@ -1,5 +1,5 @@
 import type { ThreadActView, ThreadView } from '@software-factory/contract'
-import { ArrowClockwiseIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
@@ -114,7 +114,12 @@ function Turn({
   const toAgent = message.state !== null
   const folded = message.kind === 'comment' || message.kind === 'marks'
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-testid="talk-message" data-n={message.n}>
+    <div
+      className="flex min-w-0 flex-col gap-2"
+      data-testid="talk-message"
+      data-n={message.n}
+      data-shot={`talk-message-${message.state}`}
+    >
       <Message from={toAgent ? 'user' : 'assistant'}>
         {message.options ? (
           <AskCard message={message} asking={asking} />
@@ -140,10 +145,16 @@ function Turn({
             {heldWords(message.heldWhy)}
           </p>
         ) : null}
-        {isStuck(message.heldWhy) && message.state !== 'answered' ? (
+        {isStuck(message.heldWhy) && message.state !== 'answered' && message.state !== 'stopped' ? (
           <Button variant="secondary" size="sm" onClick={onRetry}>
             <ArrowClockwiseIcon />
             Try again
+          </Button>
+        ) : null}
+        {message.state === 'stopped' ? (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            <PlayIcon />
+            Go on
           </Button>
         ) : null}
         {message.passed ? (

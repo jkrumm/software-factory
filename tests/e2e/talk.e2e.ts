@@ -713,3 +713,16 @@ test.describe('by touch, on a phone', () => {
     await expect(page.getByRole('dialog', { name: 'For whom?' })).toHaveCount(0)
   })
 })
+
+test('Stop holds the message, Go on lets it go again, without a reload', async ({ page }) => {
+  const thread = await chatOf('Stopped')
+  await page.goto(`/chats/${thread}`)
+  await write(page, 'Count the open Issues.')
+  await expect(said(page, 'Count the open Issues.')).toContainText('Received')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(said(page, 'Count the open Issues.')).toContainText('You stopped this')
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await said(page, 'Count the open Issues.').getByRole('button', { name: 'Go on' }).click()
+  await expect(said(page, 'Count the open Issues.')).toContainText('Received')
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+})
