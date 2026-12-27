@@ -45,12 +45,19 @@ export default defineConfig({
   // The server's CSP is `font-src 'self'`: a font inlined as a data: URL would be blocked.
   build: {
     assetsInlineLimit: 0,
-    // The routes stay in the entry (below), so their libraries are a chunk of their own beside it: loaded with the entry as
+    // The routes stay in the entry except the two split below, and the libraries are chunks of their own beside it: loaded with the entry as
     // before, and no one file passes the service worker's precache limit (2 MiB, the build fails over it).
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
+            // the shared runtime, the icon set and the Markdown stack the entry draws with: chunks of their own, loaded with the entry as before
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'icons', test: /node_modules[\\/]@phosphor-icons[\\/]/ },
+            {
+              name: 'markdown',
+              test: /node_modules[\\/](micromark[^\\/]*|mdast-[^\\/]+|hast-[^\\/]+|unist-[^\\/]+|unified|vfile[^\\/]*|remend|react-markdown|markdown-table|@ungap)[\\/]/,
+            },
             { name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ },
             // the shipped parts every screen draws with: the entry and they together passed the limit
             // its scripts alone: its stylesheet stays where the app imports it, so the order of rules does not move

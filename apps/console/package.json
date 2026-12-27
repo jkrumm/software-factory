@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && bun check --no-script -p tsconfig.json",
-    "typecheck": "vite build && bun check --no-script -p tsconfig.json",
+    "build": "vite build && bun scripts/chunk-budget.ts && bun check --no-script -p tsconfig.json",
+    "typecheck": "vite build && bun scripts/chunk-budget.ts && bun check --no-script -p tsconfig.json",
     "tokens": "cd ../.. && apps/console/node_modules/.bin/basalt-ui sync",
     "tokens:check": "cd ../.. && apps/console/node_modules/.bin/basalt-ui sync --check",
     "templates": "bun scripts/templates.ts",
