@@ -431,7 +431,7 @@ describe('the brief', () => {
       'factory errand raise',
       'factory signal file',
       '--repo software-factory',
-      '/review <merge-base>..HEAD --thread factory-<issue number>',
+      '/review <merge-base>..HEAD --thread factory-<issue number> --min standard',
       'factory land --log .land.log',
       'factory deploy-lock --project <repo> -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy',
       'Run the fast gate once before the first review and on the head you hand to `factory land`; otherwise test only touched files.',
