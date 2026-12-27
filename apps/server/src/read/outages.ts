@@ -12,7 +12,10 @@ import { unreachable } from './production.ts'
 const TIMEOUT_MS = 5_000
 
 export interface Spell {
+  /** the start the faults list dates it by: an Issue's opening when that is earlier */
   from: Date
+  /** the first down alert of the spell, never moved back to the Issue's opening */
+  downAt: Date
   /** null: still down */
   to: Date | null
 }
@@ -51,12 +54,12 @@ function spellsOf(events: readonly (readonly ['down' | 'up', Date])[], closedAt:
   for (const [status, at] of events.toSorted((a, b) => a[1].getTime() - b[1].getTime())) {
     if (status === 'down') from ??= at
     else if (from) {
-      spells.push({ from, to: at })
+      spells.push({ from, downAt: from, to: at })
       from = null
     }
   }
   // never up again: the Issue's closing ends it
-  if (from) spells.push({ from, to: closedAt })
+  if (from) spells.push({ from, downAt: from, to: closedAt })
   return spells
 }
 

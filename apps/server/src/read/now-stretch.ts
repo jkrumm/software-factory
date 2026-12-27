@@ -4,7 +4,7 @@ import { reportLine } from '../kernel/telemetry.ts'
 import { readStateIntervals } from './flow-trend.ts'
 import { readLimitKinds } from './limit-hours.ts'
 import { meansOf } from './now-means.ts'
-import { readIncidents } from './production.ts'
+import { readOutages } from './outages.ts'
 import { issueNumberOf } from './sessions.ts'
 import { shippedSince } from './ship-split.ts'
 import { plain } from './words.ts'
@@ -101,22 +101,24 @@ export async function readStretch(
     }),
     orLog('limit', () => readLimitKinds(sql, from, to)),
     orLog('outages', async () => {
-      const [{ rowOf }, incidents] = await Promise.all([rows, readIncidents(sql, from)])
-      return incidents
-        .filter((one) => one.unreachable && one.at < to && (one.at >= from || one.open))
-        .flatMap((one) => {
-          const row = rowOf(one.repo)
+      const [{ rowOf }, outages] = await Promise.all([rows, readOutages(sql, from)])
+      return outages
+        .flatMap((outage) => {
+          const row = rowOf(outage.repo)
           if (row === null) return []
           const named = row !== ''
-          return [
-            {
-              at: one.at.toISOString(),
-              words: named ? plain(one.title ?? `${row} broke`, 120) : `${FAULT_WORK_NAME} broke`,
-              issue: named ? issueNumberOf(one.issue_id) : null,
-            },
-          ]
+          // a monitor down again under one Issue is a second outage: each down spell is listed at its own start
+          return outage.spells
+            .filter((spell) => spell.downAt < to && (spell.downAt >= from || spell.to === null))
+            .map((spell) => ({
+              from: spell.downAt,
+              words: named ? plain(outage.title ?? `${row} broke`, 120) : `${FAULT_WORK_NAME} broke`,
+              issue: named ? issueNumberOf(outage.issue) : null,
+            }))
         })
+        .toSorted((a, b) => b.from.getTime() - a.from.getTime())
         .slice(0, BROKE_MAX)
+        .map((one) => ({ at: one.from.toISOString(), words: one.words, issue: one.issue }))
     }),
   ])
   return {
