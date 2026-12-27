@@ -247,7 +247,7 @@ test('Just talk stands first, opens by name, names its day and splits off a chat
   await expect(page).toHaveURL(/\/chats\/\d+$/)
   await expect(said(page, 'An evening with a coffee')).toBeVisible()
   await page.goto('/chats/talk')
-  await expect(said(page, 'An evening with a coffee')).toContainText('Goes on in')
+  await expect(said(page, 'An evening with a coffee')).toContainText('Passed to')
   await expect(asked.getByRole('button', { name: 'Make this its own chat' })).toHaveCount(0)
 })
 
@@ -277,6 +277,128 @@ test('a send whose answer is lost and a server gone for 10 seconds store one mes
   await expect(page.getByTestId('talk-pending')).toHaveCount(0, { timeout: 30_000 })
   await expect(said(page, 'Ship the dark mode today.')).toContainText('Received')
   expect(await rowsOf('Ship the dark mode today.')).toHaveLength(1)
+})
+
+const chatMenu = async (page: Page, item: string) => {
+  await page.getByRole('button', { name: 'Chat actions' }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+
+/** A message of his that nothing has answered yet. */
+const asked = (thread: number, id: string, text: string) =>
+  withSql((sql) =>
+    addMessage(sql, thread, { id: `${id}-${thread}`, kind: 'message', author: 'owner', text, at: new Date() }),
+  )
+
+test('End closes a chat whose plan goes on, and writing opens it again', async ({ page }) => {
+  const thread = await chatOf('Ends with a plan')
+  const plan = 'argo/ends'
+  await withSql(async (sql) => {
+    await storePlan(sql, 'argo', 'ends', 'Keep the export in order', 4)
+    await storeStepIssues(sql, 'argo', ['ends-801'], 'working')
+    const at = new Date()
+    const n = await addMessage(sql, thread, {
+      id: 'ends-ask',
+      kind: 'message',
+      author: 'owner',
+      text: 'Keep the order of the export.',
+      at,
+      answeredAt: at,
+    })
+    await storeLanding(sql, thread, n, { plan, commit: 'c'.repeat(40), added: 4, changed: 0, dropped: 0, dollars: 2 })
+    await sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', 'ends', ${at})`
+  })
+  await page.goto(`/chats/${thread}`)
+  await chatMenu(page, 'End')
+  const ending = page.getByTestId('talk-ending')
+  await expect(ending).toContainText('What came out')
+  await expect(ending).toContainText('What waits for a date')
+  await expect(ending).toContainText('goes on')
+  await expect(ending).toContainText('Left for you')
+  await expect(box(page)).toHaveAttribute('placeholder', 'Write, and it opens again')
+  expect(await statusEvents(plan)).toEqual([])
+
+  await write(page, 'One more thing about the order.')
+  await expect(box(page)).toHaveAttribute('placeholder', 'Write to Ends with a plan')
+  const [row] = await withSql(async (sql) => sql`SELECT ended_at FROM factory.threads WHERE thread = ${thread}`)
+  expect(row.ended_at).toBeNull()
+})
+
+test.describe('an ended chat on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('a cold link opens on how it ended, and Back leads to the list', async ({ page }) => {
+    const thread = await chatOf('Cold link')
+    await asked(thread, 'cold-ask', 'Is the old filter gone?')
+    await page.request.post(`/v1/threads/${thread}/end`, { data: {} })
+    await page.goto(`/chats/${thread}`)
+    await expect(page.getByTestId('talk-ending')).toBeInViewport()
+    await page.getByRole('link', { name: 'Chats' }).first().click()
+    await expect(page).toHaveURL(/\/chats$/)
+    await expect(page.getByTestId('ended-chats')).toContainText('Cold link')
+  })
+})
+
+test('a chat joins another, says where it went, and Undo takes it back', async ({ page }) => {
+  const from = await chatOf('Joins away')
+  const title = `Takes it in ${from}`
+  const into = await chatOf(title)
+  const text = `This belongs with the other one, ${from}.`
+  await asked(from, 'join-ask', text)
+  await page.goto(`/chats/${from}`)
+  await chatMenu(page, 'Join with another chat')
+  await page.getByRole('textbox', { name: 'Search' }).fill(title)
+  await page.getByTestId('chat-choices').getByRole('button', { name: title }).click()
+  await expect(page.getByTestId('talk-went-on')).toHaveText(`Went on in ${title}`)
+  await expect(page.getByTestId('chat-choices')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByTestId('talk-went-on')).toHaveCount(0)
+  await expect(said(page, text)).toBeVisible()
+  const rows = await rowsOf(text)
+  expect(rows.map((row) => row.thread)).toEqual([from])
+  expect(into).not.toBe(from)
+})
+
+test('a message begins a chat of its own, and one passed on says where it went', async ({ page }) => {
+  const thread = await chatOf('Two things')
+  const text = 'And the weekly total is wrong.'
+  await asked(thread, 'split-ask', text)
+  await page.goto(`/chats/${thread}`)
+  await said(page, text).getByRole('button', { name: 'Message actions' }).click()
+  await page.getByRole('menuitem', { name: 'Continue in its own chat' }).click()
+  await expect(page).not.toHaveURL(new RegExp(`/chats/${thread}$`))
+  await expect(page.getByTestId('talk-message').first()).toContainText(text)
+
+  const other = await chatOf('Passes on')
+  const n = await asked(other, 'pass-ask', 'Ask this elsewhere.')
+  const passed = await page.request.post(`/v1/threads/${other}/pass`, { data: { n, new: true } })
+  expect(passed.ok()).toBe(true)
+  await page.goto(`/chats/${other}`)
+  await expect(said(page, 'Ask this elsewhere.')).toContainText('Passed to')
+})
+
+test('an ended chat keeps its pin, and Move asks for one product', async ({ page }) => {
+  const thread = await chatOf('Pinned and ended')
+  await page.goto(`/chats/${thread}`)
+  await chatMenu(page, 'Pin to the list')
+  await chatMenu(page, 'End')
+  await expect(page.getByTestId('talk-ending')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Chat actions' }).click()
+  await page.getByRole('menuitem', { name: 'Unpin' }).click()
+  // an ended chat is in no list: it offers no new pin
+  await page.getByRole('button', { name: 'Chat actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Move to another product' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Pin to the list' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Move to another product' }).click()
+  await page.getByRole('option', { name: 'Several products' }).click()
+  await expect(page.getByText('Moved to Several products.')).toBeVisible()
+  const productOf = () =>
+    withSql(
+      async (sql) => (await sql`SELECT product FROM factory.threads WHERE thread = ${thread}`)[0]?.product ?? null,
+    )
+  await expect.poll(productOf).toBe(null)
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
 })
 
 /** A small png the browser can draw, as a file of the given colour. */
@@ -429,7 +551,7 @@ test('9,000 characters arrive whole', async ({ page }) => {
 test('a cold link opens a chat that has ended, and a text held for a reason says so', async ({ page }) => {
   await page.goto(`/chats/${seeded().ended}`)
   await expect(said(page, 'Is the old import screen still there?')).toBeVisible()
-  await expect(page.getByText('This chat ended.')).toBeVisible()
+  await expect(box(page)).toHaveAttribute('placeholder', 'Write, and it opens again')
   const thread = await chatOf('Held')
   await page.goto(`/chats/${thread}`)
   await write(page, 'Are you there?')

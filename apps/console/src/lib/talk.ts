@@ -255,6 +255,9 @@ function withRead(held: ThreadView, page: ThreadView): Pick<ThreadView, 'message
  * oldest held, whose `more` is the one that counts.
  */
 export function mergeThread(held: ThreadView, page: ThreadView, older = false): ThreadView {
+  // at the join its open messages left it: what is held of them would stand there for ever
+  const joined = page.ended?.joinedInto ?? null
+  if (!older && joined !== null && held.ended?.joinedInto !== joined) return page
   // more arrived than a page holds since the last read: what is held no longer joins up, so it is read again by scrolling
   if (!older && page.more && !page.messages.some((m) => held.messages.some((one) => one.n === m.n))) return page
   // the newest page is all there is from its first message on: one it no longer has was taken back
@@ -289,7 +292,16 @@ export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } & 
    * notes folded away with them are kept, so a jump to any of these messages finds the line.
    */
   | { kind: 'comments'; document: CommentedDocument; messages: Message[]; notes: Message[] }
+  | { kind: 'ending'; ended: Ended }
 )
+
+type Ended = NonNullable<ThreadView['ended']>
+
+/** The three lines of an ending under their names; null for a text that is not of that shape. */
+export function endingLines(text: string): { out: string; waits: string; yours: string } | null {
+  const found = /^Out: (.*)\nWaits: (.*)\nYours: (.*)$/.exec(text)
+  return found ? { out: found[1] ?? '', waits: found[2] ?? '', yours: found[3] ?? '' } : null
+}
 
 type Renewal = ThreadView['renewals'][number]
 
@@ -441,19 +453,26 @@ const TURN_MS = 2 * 60_000
 
 /**
  * The conversation in the order it is read: what was said, with news and then the answer under the message they name,
- * the closing lines of an ended chat after the answers of their turn, the acts of the agent's own idea at their time, and
- * what is still being sent at the end.
+ * the closing lines of an earlier ending after the answers of their turn, the acts of the agent's own idea at their time,
+ * then how an ended chat ended, and what is still being sent at the end.
  */
 export function talkItems(
   messages: readonly Message[],
   own: readonly ThreadActView[],
   pending: readonly Pending[],
-  { renewals = [], tidied = [] }: { renewals?: readonly Renewal[]; tidied?: readonly number[] } = {},
+  {
+    renewals = [],
+    tidied = [],
+    ended,
+  }: { renewals?: readonly Renewal[]; tidied?: readonly number[]; ended?: (Ended & { at: string }) | undefined } = {},
 ): TalkItem[] {
   const asks = new Set(messages.filter(isEndAsk).map((m) => m.n))
-  const answers = new Set(messages.filter((m) => m.kind === 'answer').map((m) => m.text))
+  const underAsk = (m: Message): boolean => m.to !== null && asks.has(m.to)
+  // the answer to an ask to close is not shown: only an answer that stands can stand for the same lines
+  const answers = new Set(messages.filter((m) => m.kind === 'answer' && !underAsk(m)).map((m) => m.text))
+  const lines = ended?.lines ?? null
   const kept = messages.filter(
-    (m) => !isEndAsk(m) && (m.to === null || !asks.has(m.to)) && !(isLines(m) && answers.has(m.text)),
+    (m) => !isEndAsk(m) && !underAsk(m) && !(isLines(m) && (answers.has(m.text) || m.text === lines)),
   )
   const shown = new Set(kept.map((m) => m.n))
   const under = (m: Message): boolean => m.to !== null && shown.has(m.to)
@@ -488,7 +507,7 @@ export function talkItems(
     act,
   }))
   const stored = new Set(messages.map((m) => m.id))
-  const lines: TalkItem[] = [
+  const thin: TalkItem[] = [
     ...renewals.map((renewal): TalkItem => ({
       id: `fresh:${renewal.id}`,
       from: 'assistant',
@@ -498,8 +517,14 @@ export function talkItems(
     })),
     ...tidied.map((at): TalkItem => ({ id: `tidied:${at}`, from: 'assistant', at, kind: 'tidied' })),
   ]
+  // the lines stand once, as the ending
+  const told = lines === null ? said : said.filter((item) => item.kind !== 'message' || item.message.text !== lines)
+  const ending: TalkItem[] = ended
+    ? [{ id: 'ending', from: 'assistant', at: Date.parse(ended.at), kind: 'ending', ended }]
+    : []
   return [
-    ...foldComments(folded([...said, ...acts, ...lines].toSorted((a, b) => a.at - b.at))),
+    ...foldComments(folded([...told, ...acts, ...thin].toSorted((a, b) => a.at - b.at))),
+    ...ending,
     ...pending
       .filter((one) => !stored.has(one.id))
       .map((one): TalkItem => ({ id: one.id, from: 'user', at: one.at, kind: 'pending', pending: one })),

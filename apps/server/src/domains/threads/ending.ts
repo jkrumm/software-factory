@@ -100,7 +100,7 @@ export function codeLines(facts: EndingFacts, looks: ReadonlyMap<string, PlanLoo
     const look = looks.get(plan.ref)
     if (!look || look.state === 'over') return []
     if (look.until && !look.holds) return [`the reading of ${name(plan)} on ${look.until.toISOString().slice(0, 10)}`]
-    return [`plan ${name(plan)} goes on`]
+    return [`the plan “${name(plan)}” goes on`]
   })
   if (facts.issues.length > 0) waits.push(`Issues ${facts.issues.join(', ')} go on`)
   if (facts.background) waits.push('background work was stopped')

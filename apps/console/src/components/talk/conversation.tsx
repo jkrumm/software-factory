@@ -1,5 +1,5 @@
 import type { ArtifactList, MarkView, ThreadActView, ThreadView } from '@software-factory/contract'
-import { ArrowClockwiseIcon, PlayIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
@@ -8,12 +8,25 @@ import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { OwnChat } from '@/components/talk/own-chat'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { format } from '@/lib/format'
 import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { MarksMessage } from '@/components/talk/marks-message'
+import { useSplit } from '@/components/talk/chat-menu'
+import { Ending, EndingLines } from '@/components/talk/ending'
 import { IssueCard, PlanCard } from '@/components/talk/plan-card'
 import { TraceLine } from '@/components/talk/trace-line'
-import { actKey, actLine, commentsWords, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
+import {
+  actKey,
+  actLine,
+  commentsWords,
+  endingLines,
+  heldWords,
+  isStuck,
+  stateWords,
+  type TalkItem,
+  type Under,
+} from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
 import { Thin } from './thin-line.tsx'
@@ -114,6 +127,23 @@ function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: A
 
 /** Of the standing chat: its number and its newest answer, so that an answer can become its own chat. */
 type Splits = { thread: number; newest: number | null } | null
+/** His message can begin a chat of its own: the factory's own asks and what went on already cannot. */
+const canSplit = (message: ChatMessage): boolean =>
+  message.state !== null && message.author !== 'factory' && !message.passed
+
+function OwnChatMenu({ thread, n }: { thread: number; n: number }) {
+  const split = useSplit(thread)
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="sm" aria-label="Message actions" data-basalt-hit="" />}>
+        <DotsThreeIcon />
+      </MenuTrigger>
+      <MenuContent align="end">
+        <MenuItem onClick={() => split(n)}>Continue in its own chat</MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
 
 function Turn({
   message,
@@ -165,6 +195,8 @@ function Turn({
           />
         ) : folded ? (
           <Folded message={message} />
+        ) : message.id.startsWith('end:') && endingLines(message.text) ? (
+          <EndingLines text={message.text} />
         ) : (
           <div className="flex min-w-0 flex-col gap-2">
             <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
@@ -173,11 +205,19 @@ function Turn({
         )}
       </Message>
       <div className={`flex flex-col gap-1 ${toAgent ? 'items-end text-right' : 'items-start'}`}>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {[SAID_BY[message.author], clock(Date.parse(message.storedAt)), stateWords(message)]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        <div className="flex items-center gap-1">
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {[SAID_BY[message.author], clock(Date.parse(message.storedAt)), stateWords(message)]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {splits === null && canSplit(message) ? (
+            // room around the button: the column's edge would cut its touch area
+            <span className="flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:pr-3">
+              <OwnChatMenu thread={acted.thread} n={message.n} />
+            </span>
+          ) : null}
+        </div>
         {message.heldWhy && message.state !== 'answered' ? (
           <p className="text-sm text-muted-foreground" data-testid="talk-held">
             {heldWords(message.heldWhy)}
@@ -197,7 +237,7 @@ function Turn({
         ) : null}
         {message.passed ? (
           <p className="text-sm text-muted-foreground">
-            Goes on in{' '}
+            Passed to{' '}
             <Link to="/chats/$id" params={{ id: String(message.passed.thread) }} className={LINK}>
               {message.passed.title}
             </Link>
@@ -342,6 +382,7 @@ function Item({
         splits={splits}
       />
     )
+  if (item.kind === 'ending') return <Ending thread={acted.thread} ended={item.ended} />
   if (item.kind === 'fresh' || item.kind === 'tidied' || item.kind === 'looks')
     return <Thin thread={acted.thread} line={item} />
   if (item.kind === 'act') {

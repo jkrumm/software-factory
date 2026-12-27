@@ -67,6 +67,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `artifact-collections/:id/pin` and `/unpin` (one timestamp)
   - `POST /v1/looked` (he opened a plan's card, a ship or a document from "Look at": one timestamp per subject, forward only; it starts and changes nothing else)
   - `threads/:thread/read`, `/pin` and `/unpin` (how far he has read a chat, forward only, and whether the rail keeps it: one row each, no session started)
+  - `threads/:thread/end`, `/split`, `/join`, `/undo`, `/move` and `/pass` (the chat menu: close a chat, begin one with a message, join one into another and take it back, give it another home, hand a message on; no Issue is changed, and a message into an ended chat opens it again)
   - `POST /v1/threads` and `threads/:thread/messages` (the chat pages: a new chat with its first message, and a message in one). **A message starts a session** of the chat's agent, which runs with `--dangerously-skip-permissions` on the mini, so every device on the tailnet that reaches the Console can start one with its own words. Through the listener the author is `owner`; through the API, any other caller's is `host`
   - `POST /v1/threads/files` (a picture of a message: one file kept on the mini, which starts nothing and is deleted after a day when no message names it)
   - `POST /v1/threads/say` and `/say/undo` (a button on a page says its sentence into the chat that owns the matter, a new chat where none fits, so a session starts as with a message; Undo takes it back while the agent has not taken it)

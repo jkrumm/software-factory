@@ -110,6 +110,10 @@ import {
   ThreadUnsaidView,
   ThreadView,
   ThreadFindView,
+  ThreadEndedView,
+  ThreadJoinedView,
+  ThreadUndoView,
+  ThreadMovedView,
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
@@ -497,6 +501,8 @@ export const fetchThreadFind = (q: string, signal?: AbortSignal) =>
   getJson(`/v1/threads/search?${new URLSearchParams({ q })}`, ThreadFindView, signal)
 export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}/notes`, ThreadNotesView, signal)
+/** The chats with the ones that ended in the last year. */
+export const fetchEndedThreads = (signal?: AbortSignal) => getJson('/v1/threads?ended=365', ThreadsView, signal)
 export const fetchThreadPage = (thread: number, before?: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */
@@ -530,7 +536,7 @@ export const stopThread = (thread: number) => postJson(`/v1/threads/${thread}/st
 /** A new chat that begins with message `n`, for the products chosen. */
 export const splitThread = (
   thread: number,
-  body: { n: number; id: string; product: string | null; products: string[]; newProduct?: string },
+  body: { n: number; id: string; product?: string | null; products?: string[]; newProduct?: string },
 ) => postJson(`/v1/threads/${thread}/split`, body, ThreadSplitView)
 export const fetchNoteVersions = (thread: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}/notes/versions`, ThreadNoteVersionsView, signal)
@@ -549,6 +555,16 @@ export const resumePlan = (plan: string) =>
   postJson('/v1/plans/resume', { plan, reason: 'went on in the chat' }, PlanSlateAnswer)
 export const pauseIssue = (number: string) =>
   postJson(`/issues/${number}/pause`, { reason: 'stopped in the chat' }, LeadVerbAnswer)
+const chatVerb = <T>(thread: number, verb: string, body: unknown, schema: Schema<T>) =>
+  postJson(`/v1/threads/${thread}/${verb}`, body, schema)
+/** End, split, join, its undo, move and pin: the writes of a chat's menu. */
+export const endThread = (thread: number) => chatVerb(thread, 'end', {}, ThreadEndedView)
+export const joinThread = (thread: number, into: number) => chatVerb(thread, 'join', { into }, ThreadJoinedView)
+export const undoThread = (thread: number) => chatVerb(thread, 'undo', {}, ThreadUndoView)
+export const moveThread = (thread: number, product: string | null) =>
+  chatVerb(thread, 'move', { product }, ThreadMovedView)
+export const pinThread = (thread: number, pinned: boolean) =>
+  chatVerb(thread, pinned ? 'pin' : 'unpin', {}, ThreadMarkView)
 export const markThreadRead = (thread: number, n: number) =>
   postJson(`/v1/threads/${thread}/read`, { n }, ThreadMarkView)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)

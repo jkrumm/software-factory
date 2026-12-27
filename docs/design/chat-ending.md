@@ -1,0 +1,14 @@
+# A chat's menu and its ending
+
+His chat page and the rows of the rail; `/chats` for the ended ones. Frame: `docs/design/chat-rail.md`.
+
+- Question: what came of this talk, or, while it runs, what can he do with it.
+- Answer at rest (an ended chat): three named lines as the last entry, "What it left" under them. A joined one: where it went on, as a link.
+- Figures: none of its own; the card's are its own (`components/library/left-card.tsx`).
+- Menu: Join with another chat, Move to another product, Pin, End, from the header's "..." and by right click or long press on a row. "Continue in its own chat" stands on each message of his, since it needs one.
+- No question before an act: a toast says what happened, with Undo where the server takes it back (join within the hour, pin).
+- Join and Move open a searchable list; a sheet on a phone.
+
+## Rounds
+
+- 2026-12-27: basalt-design-reviewer over 40 frames of a seeded Playwright script (no `metrics.json`, so `shot detect` cannot record it): no P1 open; P2 the "waits" line names no date, P3 three small ones.

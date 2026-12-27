@@ -13,7 +13,8 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'rea
 import { ProductIcon } from '@/components/talk/product-icon'
 import { forGroups, forWords, newNameOf, stateOf, type ForProduct } from '@/lib/for-picker'
 
-// The one part that asks for a product: a button with its icon and name, and a searchable list in groups. Under 840 px
+// The one part that asks for a product: a button with its icon and name, and a searchable list in groups (the list alone
+// in a chat's "Move"). Under 840 px
 // the list is a sheet from below. basalt-ui's Combobox has no button with its search in the list, so the list is our own.
 
 export interface ForPickerProps {
@@ -83,7 +84,8 @@ function GroupLabel({ children }: { children: ReactNode }) {
   )
 }
 
-function ForList({
+export function ForList({
+  single = false,
   on,
   used,
   fresh,
@@ -94,6 +96,8 @@ function ForList({
   onDone,
   frame,
 }: ForPickerProps & {
+  /** one product or all of them: a pick ends it, and the last row is the choice of none */
+  single?: boolean
   sheet: boolean
   onDone: () => void
   /** Places the list and the row that stays in view below it. */
@@ -103,8 +107,13 @@ function ForList({
   const [query, setQuery] = useState('')
   // unset until he says so: the choice may still be on its way when the list opens
   const [asked, setSeveral] = useState<boolean | null>(null)
-  const several = asked ?? value.length > 1
-  const groups = forGroups(on, used, query, fresh)
+  const several = !single && (asked ?? value.length > 1)
+  // a move takes a product that exists: no new name is offered there
+  const groups = single
+    ? forGroups(on, used, query)
+        .map((group) => ({ ...group, products: group.products.filter((one) => newNameOf(one.product) === null) }))
+        .filter((group) => group.products.length > 0)
+    : forGroups(on, used, query, fresh)
   // he asked for a new product with no name typed: the field takes it
   const [naming, setNaming] = useState(false)
   const field = useRef<HTMLDivElement>(null)
@@ -123,6 +132,11 @@ function ForList({
   const pick = (index: number) => {
     const row = rows[index]
     if (!row) {
+      if (single) {
+        onValueChange([])
+        onDone()
+        return
+      }
       setSeveral(!several)
       if (several) onValueChange(value.slice(0, 1))
       return
@@ -203,7 +217,7 @@ function ForList({
   const severalRow = (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it stays in view below the list, so it is its own box
     <div id={`${list}-several`} role="listbox" aria-label="Several products" className="w-full">
-      <GroupLabel>Several products</GroupLabel>
+      {single ? null : <GroupLabel>Several products</GroupLabel>}
       <Row
         id={rowId(toggleAt)}
         active={at === toggleAt}
@@ -213,7 +227,9 @@ function ForList({
         onPoint={() => setActive(toggleAt)}
       >
         <StackIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{several ? 'One product only' : 'Choose several'}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {single ? 'Several products' : several ? 'One product only' : 'Choose several'}
+        </span>
       </Row>
     </div>
   )

@@ -15,6 +15,7 @@ import { AgentsTab } from '@/components/talk/agents-tab'
 import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
+import { ChatMoreButton } from '@/components/talk/chat-menu'
 import { Talk } from '@/components/talk/conversation'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
@@ -109,7 +110,8 @@ function Chat({ thread }: { thread: number }) {
   const client = useQueryClient()
   const query = useThread(thread)
   const older = useOlder(thread)
-  const names = useThreads().data?.on
+  const threads = useThreads().data
+  const names = threads?.on
   const data = query.data
   const { pending, refused, unreachable, put, drop } = useOutbox(thread, async (one) => {
     await sendThreadMessage(thread, {
@@ -143,7 +145,11 @@ function Chat({ thread }: { thread: number }) {
     const tidied = (entries ?? []).flatMap((entry) =>
       entry.kind === 'compaction' && Date.parse(entry.from) >= from ? [Date.parse(entry.from)] : [],
     )
-    return talkItems(data?.messages ?? [], data?.own ?? [], pending, { renewals: data?.renewals ?? [], tidied })
+    return talkItems(data?.messages ?? [], data?.own ?? [], pending, {
+      renewals: data?.renewals ?? [],
+      tidied,
+      ended: data?.ended && data.endedAt ? { ...data.ended, at: data.endedAt } : undefined,
+    })
   }, [data, entries, pending])
   // a refused answer answered nothing
   const asked = useMemo(
@@ -366,11 +372,24 @@ function Chat({ thread }: { thread: number }) {
           {...(data.standing ? { 'data-shot': 'talk' } : { 'data-documents-here': true })}
         >
           {data.standing ? null : (
-            <p className="border-b py-2 text-sm text-muted-foreground">
-              {data.newProduct === null
-                ? products.join(', ') || 'Several products'
-                : `${data.newProduct} · no repo yet`}
-            </p>
+            <div className="flex items-center gap-2 border-b py-1 pointer-coarse:min-h-14 pointer-coarse:pr-3">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                {data.newProduct === null
+                  ? products.join(', ') || 'Several products'
+                  : `${data.newProduct} · no repo yet`}
+                {data.endedAt === null ? '' : ' · Ended'}
+              </p>
+              <ChatMoreButton
+                chat={{
+                  thread,
+                  title: data.title,
+                  product: data.product,
+                  newProduct: data.newProduct,
+                  pinned: data.pinned,
+                  ended: data.endedAt !== null,
+                }}
+              />
+            </div>
           )}
           <Talk
             standing={data.standing ? thread : null}
@@ -396,9 +415,6 @@ function Chat({ thread }: { thread: number }) {
             }}
             onRetry={() => void act(retryThread(thread), 'Not tried again')}
           />
-          {data.endedAt ? (
-            <p className="text-sm text-muted-foreground">This chat ended. Write, and it goes on.</p>
-          ) : null}
           {notRetried ? <output className="block text-sm text-muted-foreground">{notRetried}</output> : null}
           {story.isError && atWork ? (
             <p className="text-sm text-muted-foreground">What it is doing could not be read.</p>
@@ -443,7 +459,9 @@ function Chat({ thread }: { thread: number }) {
             <WritingBox
               box={thread}
               aria-label="Message"
-              placeholder={data.standing ? 'Say anything' : `Write to ${data.title}`}
+              placeholder={
+                data.endedAt ? 'Write, and it opens again' : data.standing ? 'Say anything' : `Write to ${data.title}`
+              }
               defaultValue={kept}
               onDraftChange={(text) => draft.set(text)}
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}

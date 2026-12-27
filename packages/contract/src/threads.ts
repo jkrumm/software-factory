@@ -523,6 +523,8 @@ export const ThreadView = z
     /** the chat's agent; null: it has none, also when three starts in a row came to nothing */
     agent: ThreadAgentView.nullable(),
     more: z.boolean(),
+    /** kept in the list; read here since the list drops an ended chat once read */
+    pinned: z.boolean(),
   })
   .meta({ id: 'ThreadView' })
 export type ThreadView = z.infer<typeof ThreadView>

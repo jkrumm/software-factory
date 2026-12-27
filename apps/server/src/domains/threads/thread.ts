@@ -1,3 +1,4 @@
+import { ENDED_BY_HIM } from '../../kernel/end-ids.ts'
 import { createHash } from 'node:crypto'
 import { FILING_ACTS } from '../../kernel/filing-acts.ts'
 import {
@@ -296,7 +297,7 @@ export const JOIN_ACT = 'thread.product'
 
 /** Why a chat ended, as its row keeps it and the list says it. */
 export const ENDED_BY_AGENT = 'Closed by its agent'
-export const ENDED_BY_HIM = 'Closed by you'
+export { ENDED_BY_HIM }
 export const ENDED_PROBE = 'Its probe is over'
 export const ENDED_QUIET = 'Nothing was open'
 export const ENDED_TAKEN_BACK = 'Taken back'
@@ -447,6 +448,7 @@ export interface ToldSession {
 
 /** How a chat ended, and where a join sent it. */
 export interface ThreadEnding {
+  pinned: boolean
   endWhy: string | null
   endWords: string | null
   reopenedAt: Date | null

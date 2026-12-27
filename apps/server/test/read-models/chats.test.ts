@@ -177,6 +177,27 @@ describe('where a chat stands and its sentence', () => {
     expect((await list('?ended=30')).threads[0]).toMatchObject({ state: 'ended', shown: false })
   })
 
+  test('a chat that ended by itself keeps its dot until he has opened it', async () => {
+    const thread = await chat('unopened')
+    const answer = await say(thread, 'answer', 'All built.')
+    await read(thread, answer)
+    const lines = await say(thread, 'news', 'Out: built\nWaits: nothing\nYours: nothing', { minutes: 4 })
+    const end = (why: string) =>
+      db.sql`UPDATE factory.threads SET ended_at = ${ago(10)}, end_why = ${why} WHERE thread = ${thread}`
+    await db.sql`UPDATE factory.thread_messages SET id = ${`end:${thread}:lines:x`} WHERE n = ${lines}`
+    await end('Nothing was open')
+    expect((await list()).threads[0]).toMatchObject({ state: 'ended', new: true, shown: true })
+    await read(thread, lines)
+    expect((await list()).threads).toEqual([])
+  })
+
+  test('an ended chat says what came out, read or not', async () => {
+    const thread = await chat('came-out')
+    await db.sql`UPDATE factory.threads SET ended_at = ${ago(5)}, end_why = 'Closed by you',
+      end_words = ${'Out: the filter is live\nWaits: nothing\nYours: nothing'} WHERE thread = ${thread}`
+    expect((await one(thread)).sentence).toBe('the filter is live')
+  })
+
   test('a plan it holds: waits, its sentence and its rows', async () => {
     const thread = await chat('a')
     await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'poker', 'rooms', ${ago(60)})`

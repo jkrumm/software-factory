@@ -57,6 +57,17 @@ describe('a newer page put into the held chat', () => {
     const merged = mergeThread(view([1, 2], false), view([60, 61], true))
     expect([numbers(merged), merged.more]).toEqual([[60, 61], true])
   })
+
+  test('drops one the newest page no longer lists: it moved away', () => {
+    expect(numbers(mergeThread(view([1, 2, 3, 4], false), view([2, 4], true)))).toEqual([1, 2, 4])
+  })
+
+  test('takes the page alone at the join, and keeps what he scrolled up to afterwards', () => {
+    const joined = (ns: number[]) =>
+      ({ ...view(ns, true), ended: { why: null, lines: null, joinedInto: 7 } }) as ThreadView
+    expect(numbers(mergeThread(view([1, 2, 3], false), joined([3])))).toEqual([3])
+    expect(numbers(mergeThread(joined([1, 3]), joined([3])))).toEqual([1, 3])
+  })
 })
 
 describe('the cards under a turn', () => {
