@@ -2,7 +2,7 @@ import { LOOP_NAMES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { THROUGHPUT_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
-import type { ImproveStore } from '../../domains/improve/ports.ts'
+import type { CiLedgerRun, ImproveStore } from '../../domains/improve/ports.ts'
 import { LOCKS } from './locks.ts'
 
 const AttemptWorktreeRow = z.object({
@@ -66,6 +66,31 @@ const verdictOfStatus = (status: FindingRow['status'] | undefined): string | nul
 
 const RunAttemptRow = z.object({ id: z.string(), run_attempt: z.number() })
 const IdRow = z.object({ id: z.string() })
+const StoredCiRunRow = z.object({
+  id: z.string(),
+  run_attempt: z.number(),
+  workflow: z.string(),
+  workflow_file: z.string().nullable(),
+  event: z.string(),
+  head_branch: z.string().nullable(),
+  head_sha: z.string(),
+  queued_at: z.date(),
+  started_at: z.date(),
+  finished_at: z.date(),
+  conclusion: z.string(),
+})
+
+/** Whether the stored row of a run's attempt already holds every column `recordCiRuns` would write. */
+const holdsRun = (row: z.infer<typeof StoredCiRunRow>, run: CiLedgerRun): boolean =>
+  row.workflow === run.workflow &&
+  row.workflow_file === run.workflowFile &&
+  row.event === run.event &&
+  row.head_branch === run.headBranch &&
+  row.head_sha === run.headSha &&
+  row.queued_at.getTime() === run.queuedAt.getTime() &&
+  row.started_at.getTime() === run.startedAt.getTime() &&
+  row.finished_at.getTime() === run.finishedAt.getTime() &&
+  row.conclusion === run.conclusion
 const LoopPassRow = z.object({ loop: z.enum(LOOP_NAMES), last_pass_at: z.date() })
 const ProjectIssueRow = z.object({ project: z.string(), issue_id: z.string() })
 
@@ -232,7 +257,20 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     },
 
     async recordCiRuns(repo, runs) {
-      for (const r of runs)
+      if (runs.length === 0) return 0
+      // compared here, not by a WHERE on the DO UPDATE: that still locks each row, which writes the same pages
+      const rows: unknown[] = await tx`
+        SELECT run_id::text AS id, run_attempt, workflow, workflow_file, event, head_branch, head_sha, queued_at, started_at,
+          finished_at, conclusion
+        FROM factory.ci_runs WHERE repo = ${repo} AND run_id IN ${tx(runs.map((r) => r.runId))}`
+      const stored = new Map(
+        rows.map((raw) => StoredCiRunRow.parse(raw)).map((row) => [`${row.id}:${row.run_attempt}`, row]),
+      )
+      const changed = runs.filter((r) => {
+        const row = stored.get(`${r.runId}:${r.runAttempt}`)
+        return row === undefined || !holdsRun(row, r)
+      })
+      for (const r of changed)
         await tx`
           INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at,
              finished_at, conclusion, workflow_file)

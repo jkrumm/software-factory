@@ -416,7 +416,7 @@ export async function readThroughput(
     // when any of its results failed, else retried when one is `flaky` (passed after a failed attempt). A (test, commit) pair is flaky
     // when a clean-tree run of that commit retried it, or its runs have both a pass and a fail; a retried run is no pass.
     // So only a pair with a failed or retried row (`hit`, the partial index `test_results_hit`) can be flaky, and only its
-    // rows are read back, by `test_results_case` under each path the project ran from (`raw`).
+    // rows are read back, by `test_results_commit` under each path the project ran from (`raw`).
     const runRows: unknown[] = await tx`
       WITH runs AS (
         SELECT ${tx.unsafe(REPO_OF_STEP)} AS repo, count(*) AS runs, count(*) FILTER (WHERE exit_code IS NOT NULL AND exit_code <> 0) AS failed_runs,
