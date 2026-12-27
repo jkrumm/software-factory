@@ -439,6 +439,7 @@ export function atWorkFixture({
         startedAt: iso(since - 30 * 60_000),
         station: station as AtWorkStation,
         since: unknown ? null : iso(since),
+        hereMinutes: unknown ? null : (count - i) * 7,
         usualMinutes: unknown ? null : 6,
         stuck,
         on: 'a fixture',

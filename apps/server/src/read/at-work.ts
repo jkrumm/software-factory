@@ -1,20 +1,35 @@
 import {
-  AT_WORK_STATIONS,
   type AtWork,
   type AtWorkAgent,
   type AtWorkStation,
+  SPAN_KINDS,
   type SpanKind,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
+import { splitOf } from '../kernel/split.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { leadKeyOf } from './sessions.ts'
 import { boundedRead } from './bounded.ts'
 import { readOpenIssueRows } from './flow.ts'
-import { mergeSpans, placing, type Rows, stationOf, stepSpans, turnSpans } from './issue-spans.ts'
+import {
+  CiRow,
+  ciSpans,
+  mergeSpans,
+  type Placed,
+  placing,
+  ranInWorktree,
+  type Rows,
+  StepRow,
+  stationOf,
+  stepSpans,
+  turnSpans,
+  WindowRow,
+} from './issue-spans.ts'
 import { readProductRows } from './now.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
+import { percentile } from './stats.ts'
 import { REDACTED_TITLE } from './work.ts'
 
 /**
@@ -26,11 +41,13 @@ import { REDACTED_TITLE } from './work.ts'
 const TIMEOUT_MS = 5_000
 const LINE_TIMEOUT_MS = 2_000
 const DAY_MS = 86_400_000
-/** How far back the finished periods of a station are read, and how many it takes to say what is usual. */
+/** How far back the finished changes are read for what a station usually takes, and how many it takes to say so. */
 const SAMPLE_DAYS = 7
 const SAMPLE_MIN = 10
-/** A slot wait under this is a grant at once, not a stay at the station. */
-const WAITED_MS = 1_000
+/** Nothing is stuck at a station under this many seconds, whatever its usual: ten minutes. */
+const STUCK_FLOOR_S = 600
+/** The runs in a change's worktrees: a check, a step or a merge window run in its lead's directory. */
+const WORKTREES = '%/.claude/worktrees/factory-%'
 
 const date = z.coerce.date()
 const nullDate = z.coerce.date().nullable()
@@ -62,52 +79,53 @@ const SlotRow = z.object({
 })
 const PlanRow = z.object({ id: z.string(), plan: z.string().nullable() })
 const WatchRow = z.object({ issue_id: z.string(), started_at: date, window_ms: z.coerce.number() })
-const SampleRow = z.object({
-  station: z.enum(AT_WORK_STATIONS),
-  n: z.coerce.number(),
-  p50: z.coerce.number(),
-  p90: z.coerce.number(),
-})
-
-type Sample = z.infer<typeof SampleRow>
+const WayRow = z.object({ seconds: z.partialRecord(z.enum(SPAN_KINDS), z.coerce.number()) })
+/** One station's usual/** One station's usual, in seconds: how many finished changes visited it, and the median and nine-in-ten of their time there. */
+interface Sample {
+  station: AtWorkStation
+  n: number
+  p50: number
+  p90: number
+}
 type Attempt = z.infer<typeof AttemptRow>
 type OpenRow = Awaited<ReturnType<typeof readOpenIssueRows>>[number]
 
-/** What each station usually takes, in seconds: the finished turns, steps, slot waits, lands and reviews since `from`. */
+/** The span kinds each station counts. A change's time there is the seconds of these kinds in its exclusive split (`splitOf`). */
+const STATION_KINDS: Partial<Record<AtWorkStation, readonly SpanKind[]>> = {
+  building: ['agent'],
+  checking: ['check', 'slot_wait'],
+  reviewing: ['review'],
+  landing: ['ci', 'merge_line', 'merge_window'],
+}
+
+/** The seconds a split gives a station: its kinds, each already exclusive. */
+const secondsAt = (station: AtWorkStation, split: Partial<Record<SpanKind, number>>): number =>
+  (STATION_KINDS[station] ?? []).reduce((sum, kind) => sum + (split[kind] ?? 0), 0)
+
+/** What each station usually takes, in seconds: each finished change of seven days, all its visits to the station together. */
 async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Sample>> {
-  const rows: unknown[] = await tx`
-    WITH samples AS (
-      SELECT 'building' AS station, seconds FROM (
-        SELECT kind, extract(epoch FROM lead(at) OVER (PARTITION BY session ORDER BY at, seq) - at) AS seconds
-        FROM factory.lead_hook_events
-        WHERE at >= ${from} AND (kind IN ('turn_started', 'turn_ended', 'api_error', 'session_ended', 'pane_gone')
-          OR (kind = 'session_started' AND coalesce(payload->>'source', '') <> 'compact'))
-      ) turns WHERE kind = 'turn_started' AND seconds IS NOT NULL
-      UNION ALL
-      SELECT 'checking', s.ms / 1000.0 FROM factory.step_costs c
-        CROSS JOIN LATERAL (VALUES (c.duration_ms, 0), (c.wait_ms, ${WAITED_MS})) s (ms, least)
-        WHERE c.at >= ${from} AND c.cwd LIKE '%/.claude/worktrees/factory-%' AND s.ms >= s.least
-      UNION ALL
-      SELECT 'landing', extract(epoch FROM released_at - requested_at) FROM factory.merge_windows
-        WHERE released_at >= ${from} AND acquired_at IS NOT NULL AND exit_code = 0
-      UNION ALL
-      SELECT 'reviewing', (thread->>'wallMs')::numeric / 1000 FROM (
-        SELECT DISTINCT ON (thread->>'job') thread FROM factory.quality_evidence e
-          CROSS JOIN LATERAL jsonb_array_elements(e.payload->'threads') thread
-          WHERE e.kind = 'review' AND e.at >= ${from} AND jsonb_typeof(e.payload->'threads') = 'array'
-      ) reviews WHERE thread->>'wallMs' IS NOT NULL
-    )
-    SELECT station, count(*) AS n,
-      percentile_cont(0.5) WITHIN GROUP (ORDER BY seconds) AS p50,
-      percentile_cont(0.9) WITHIN GROUP (ORDER BY seconds) AS p90
-    FROM samples GROUP BY station`
-  return new Map(rows.map((row) => SampleRow.parse(row)).map((row) => [row.station, row]))
+  const rows: unknown[] = await tx`SELECT seconds FROM factory.way_time WHERE closed_at >= ${from}`
+  const splits = rows.map((row) => WayRow.parse(row).seconds)
+  const samples = new Map<AtWorkStation, Sample>()
+  for (const station of Object.keys(STATION_KINDS) as AtWorkStation[]) {
+    // a change that never visited a station says nothing of its usual there
+    const taken = splits.map((split) => secondsAt(station, split)).filter((seconds) => seconds > 0)
+    if (taken.length === 0) continue
+    samples.set(station, {
+      station,
+      n: taken.length,
+      p50: percentile(taken, 0.5) ?? 0,
+      p90: percentile(taken, 0.9) ?? 0,
+    })
+  }
+  return samples
 }
 
 async function readRows(tx: SQL) {
   const open = (await readOpenIssueRows(tx)).filter((row) => ['working', 'waiting', 'watching'].includes(row.state))
   const ids = open.map((row) => row.id)
-  if (ids.length === 0) return { open, attempts: [], hooks: [], slots: [], plans: [], watches: [] }
+  if (ids.length === 0)
+    return { open, attempts: [], hooks: [], slots: [], plans: [], watches: [], steps: [], windows: [], ci: [] }
   const attempts: unknown[] = await tx`
     SELECT issue_id, attempt, branch, worktree_path AS worktree, started_at, first_try_at, gone_at
     FROM factory.lead_attempts WHERE issue_id IN ${tx(ids)} ORDER BY issue_id, attempt`
@@ -128,13 +146,36 @@ async function readRows(tx: SQL) {
   const watches: unknown[] = await tx`
     SELECT DISTINCT ON (issue_id) issue_id, started_at, window_ms FROM factory.quality_watches
     WHERE issue_id IN ${tx(ids)} AND answered_at IS NULL ORDER BY issue_id, watch DESC`
+  // the finished steps and merge windows of the working changes since the oldest first try: their visits add up
+  const parsedAttempts = attempts.map((row) => AttemptRow.parse(row))
+  const firsts = parsedAttempts.filter((a) => working.includes(a.issue_id)).map((a) => a.first_try_at.getTime())
+  const since = firsts.length === 0 ? null : new Date(Math.min(...firsts))
+  const steps: unknown[] = since
+    ? await tx`SELECT at, name, duration_ms, wait_ms, exit_code, host, cwd, NULL::text AS head, NULL::text AS placement FROM factory.step_costs r
+        WHERE r.at >= ${since} AND (r.cwd LIKE ${WORKTREES} OR r.name LIKE 'factory-%')`
+    : []
+  const windows: unknown[] = since
+    ? await tx`SELECT project, cwd, requested_at, acquired_at, released_at, exit_code, NULL::text AS head, NULL::text AS step FROM factory.merge_windows r
+        WHERE r.released_at >= ${since} AND r.cwd LIKE ${WORKTREES}`
+    : []
+  // the CI runs of the working changes' branches: a run's time at landing, once it has ended
+  const branches = parsedAttempts
+    .filter((a) => working.includes(a.issue_id))
+    .flatMap((a) => (a.branch === null ? [] : [a.branch]))
+  const ci: unknown[] =
+    since && branches.length > 0
+      ? await tx`SELECT repo, workflow, head_branch, queued_at, finished_at, conclusion, head_sha, self_hosted FROM factory.ci_runs r WHERE r.head_branch IN ${tx(branches)} AND r.finished_at >= ${since}`
+      : []
   return {
     open,
-    attempts: attempts.map((row) => AttemptRow.parse(row)),
+    attempts: parsedAttempts,
     hooks: hooks.map((row) => HookRow.parse(row)),
     slots: slots.map((row) => SlotRow.parse(row)),
     plans: plans.map((row) => PlanRow.parse(row)),
     watches: watches.map((row) => WatchRow.parse(row)),
+    steps: steps.map((row) => StepRow.parse(row)),
+    windows: windows.map((row) => WindowRow.parse(row)),
+    ci: ci.map((row) => CiRow.parse(row)),
   }
 }
 
@@ -175,6 +216,7 @@ interface Found {
   station: AtWorkStation
   since: string | null
   on: string
+  spans: readonly Placed[]
 }
 
 /** Each change's own hook events: by whole sessions, as `issue-spans.ts` reads them. */
@@ -185,53 +227,92 @@ function hooksByIssue(hooks: readonly z.infer<typeof HookRow>[]): (issue: string
     [...new Set(sessions.get(issue)?.map((hook) => hook.session))].flatMap((session) => bySession.get(session) ?? [])
 }
 
-/** The station of one change in work. */
+/** The station of one change in work, and the spans its time there is counted from. */
 function stationAt(
   row: OpenRow,
   attempts: readonly Attempt[],
-  sources: { hooks: z.infer<typeof HookRow>[]; slots: z.infer<typeof SlotRow>[] },
+  sources: {
+    hooks: z.infer<typeof HookRow>[]
+    slots: z.infer<typeof SlotRow>[]
+    steps: z.infer<typeof StepRow>[]
+    windows: z.infer<typeof WindowRow>[]
+    ci: z.infer<typeof CiRow>[]
+  },
   line: Standing | null | undefined,
   now: Date,
 ): Found {
   if (line?.deployingSince && !line.heldSince)
-    return { station: 'going_live', since: line.deployingSince.toISOString(), on: 'its call holds a deploy lock' }
+    return {
+      station: 'going_live',
+      since: line.deployingSince.toISOString(),
+      on: 'its call holds a deploy lock',
+      spans: [],
+    }
+  const number = row.id.slice('issue_'.length)
   const rows: Pick<Rows, 'issue' | 'attempts' | 'events' | 'hooks' | 'slots' | 'steps' | 'windows'> = {
     issue: { repo: row.repo, state: row.state, wait: row.wait_reason },
     attempts: [...attempts],
     events: [],
     hooks: sources.hooks,
-    // its own slots, by the rule of `issue-spans.ts`: named after it, or run in one of its worktrees
+    // its own slots, steps and windows, by the rule of `issue-spans.ts`: named after it, or run in one of its worktrees
     slots: sources.slots.filter(
-      (slot) =>
-        slot.name.startsWith(`factory-${row.id.slice('issue_'.length)}-`) ||
-        attempts.some((a) => a.worktree && (slot.cwd === a.worktree || slot.cwd?.startsWith(`${a.worktree}/`))),
+      (slot) => slot.name.startsWith(`factory-${number}-`) || ranInWorktree(slot.cwd, attempts),
     ),
-    steps: [],
-    windows: [],
+    steps: sources.steps.filter(
+      (step) => step.name.startsWith(`factory-${number}-`) || ranInWorktree(step.cwd, attempts),
+    ),
+    windows: sources.windows.filter((w) => ranInWorktree(w.cwd, attempts)),
   }
   const place = placing(rows.attempts)
-  const spans = [...turnSpans(rows), ...stepSpans(rows, place, now), ...mergeSpans(rows, place, line ?? null)]
+  const spans = [
+    ...turnSpans(rows),
+    ...stepSpans(rows, place, now),
+    ...mergeSpans(rows, place, line ?? null),
+    ...ciSpans({
+      ci: sources.ci.filter((run) => run.repo === row.repo && attempts.some((a) => a.branch === run.head_branch)),
+      attempts: rows.attempts,
+    }),
+  ]
   spans.sort((a, b) => a.from.getTime() - b.from.getTime())
   // no line asked (no worktree) is not one that failed to answer
   const found = stationOf(rows, spans, line !== null)
-  if (!found) return { station: 'unknown', since: null, on: 'the Issue is closed' }
+  if (!found) return { station: 'unknown', since: null, on: 'the Issue is closed', spans }
   const { kind, since, on } = found
-  if (kind !== 'unknown') return { station: STATION_OF[kind] ?? 'unknown', since, on }
+  if (kind !== 'unknown') return { station: STATION_OF[kind] ?? 'unknown', since, on, spans }
   // a turn that ended by itself leaves CI or the merge; one cut by an error or a lost lead says nothing
   const last = spans.findLast((s) => s.kind === 'agent' && s.attempt === attempts.at(-1)?.attempt)
-  if (last?.why === 'turn_ended') return { station: 'landing', since, on }
+  if (last?.why === 'turn_ended')
+    return {
+      station: 'landing',
+      since,
+      on,
+      // the CI run it waits for is stored only once it ends: the time since its turn ended is CI's
+      spans: [...spans, { kind: 'ci', from: last.to ?? now, to: null, attempt: last.attempt, source: 'turn ended' }],
+    }
   return {
     station: 'unknown',
     since,
     on: `no open turn, step or merge line${last?.why ? `, the last turn ended by ${last.why}` : ''}`,
+    spans,
   }
+}
+
+/** Minutes at a station in all the visits of a change: the exclusive split of its spans, counted as a finished change's is. A station with no usual says the time since it came. */
+function hereOf(found: Found, now: Date): number | null {
+  if (STATION_KINDS[found.station] === undefined)
+    return found.since === null ? null : Math.max(0, (now.getTime() - Date.parse(found.since)) / 60_000)
+  const split = splitOf(
+    found.spans.map(({ kind, from, to }) => ({ kind, from, to })),
+    now,
+  )
+  return secondsAt(found.station, split) / 60
 }
 
 /** The session key of the last attempt's lead, the address of its own page. */
 const agentOf = (issue: string, attempt: Attempt | undefined): string | null =>
   attempt ? leadKeyOf(issue, attempt.attempt) : null
 
-/** The samples of the last seven days, none before the counting epoch. */
+/** What the stations usually take: the finished changes of seven days, none counted before the counting epoch. */
 export function readStationSamples(
   sql: SQL,
   { now, epoch }: { now: Date; epoch?: Date | null | undefined },
@@ -292,16 +373,25 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
   const agents = working.map((row): AtWorkAgent => {
     const worktree = worktreeOf(row.id)
     const line = worktree ? (lines ? lines.get(worktree) : null) : undefined
-    const found = stationAt(row, attemptsOf.get(row.id) ?? [], { hooks: hooksOf(row.id), slots: rows.slots }, line, now)
+    const found = stationAt(
+      row,
+      attemptsOf.get(row.id) ?? [],
+      { hooks: hooksOf(row.id), slots: rows.slots, steps: rows.steps, windows: rows.windows, ci: rows.ci },
+      line,
+      now,
+    )
     const sample = samples.get(found.station)
     const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
+    const here = hereOf(found, now)
     const at = change(row)
     return {
       ...at,
       station: found.station,
       since: found.since,
+      hereMinutes: here,
       usualMinutes: usual ? Math.round(usual.p50 / 6) / 10 : null,
-      stuck: usual !== null && found.since !== null && (now.getTime() - Date.parse(found.since)) / 1000 > usual.p90,
+      // longer here than nine of ten finished changes took there, and over the floor
+      stuck: usual !== null && here !== null && here * 60 > Math.max(usual.p90, STUCK_FLOOR_S),
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
       agent: agentOf(row.id, attemptsOf.get(row.id)?.at(-1)),

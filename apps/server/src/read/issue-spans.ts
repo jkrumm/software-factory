@@ -35,7 +35,7 @@ const AttemptRow = z.object({
 })
 const QueueRow = z.object({ kind: z.string(), message: z.string(), from_at: date, to_at: nullDate })
 const HookRow = z.object({ session: z.string(), attempt: num, kind: z.string(), at: date })
-const StepRow = z.object({
+export const StepRow = z.object({
   at: date,
   name: z.string(),
   duration_ms: num,
@@ -56,7 +56,8 @@ const SlotRow = z.object({
   host: text,
   cwd: text,
 })
-const CiRow = z.object({
+export const CiRow = z.object({
+  repo: z.string(),
   workflow: z.string(),
   head_branch: z.string(),
   queued_at: date,
@@ -65,7 +66,7 @@ const CiRow = z.object({
   head_sha: z.string(),
   self_hosted: z.boolean().nullable(),
 })
-const WindowRow = z.object({
+export const WindowRow = z.object({
   project: z.string(),
   cwd: text,
   requested_at: date,
@@ -173,7 +174,7 @@ async function readRows(tx: SQL, issue: string, now: Date) {
     ),
     ci: parse(
       CiRow,
-      await tx`SELECT workflow, head_branch, queued_at, finished_at, conclusion, head_sha, self_hosted FROM factory.ci_runs r
+      await tx`SELECT repo, workflow, head_branch, queued_at, finished_at, conclusion, head_sha, self_hosted FROM factory.ci_runs r
         WHERE repo = ${IssueRow.parse(issues[0]).repo}
           AND head_branch IN (SELECT branch FROM factory.lead_attempts WHERE issue_id = ${issue})`,
     ),
@@ -219,6 +220,13 @@ export interface Placed {
 
 const later = (a: Date, b: Date): Date => (a.getTime() > b.getTime() ? a : b)
 const before = (end: number, duration: number): Date => new Date(end - duration)
+
+/** A run is one of a change's when its directory is one of the worktrees of its attempts or inside one: the EXISTS of `readRows`, in JS. */
+export function ranInWorktree(cwd: string | null, attempts: readonly { worktree: string | null }[]): boolean {
+  return attempts.some(
+    (a) => a.worktree !== null && cwd !== null && (cwd === a.worktree || cwd.startsWith(`${a.worktree}/`)),
+  )
+}
 
 /** Which attempt a time or a row belongs to. */
 export function placing(attempts: readonly Attempt[]) {
@@ -320,7 +328,7 @@ export function stepSpans(rows: Pick<Rows, 'steps' | 'slots'>, place: Placing, n
   return spans
 }
 
-function ciSpans(rows: Rows): Placed[] {
+export function ciSpans(rows: Pick<Rows, 'ci' | 'attempts'>): Placed[] {
   return rows.ci.map((run) => ({
     kind: 'ci',
     from: run.queued_at,

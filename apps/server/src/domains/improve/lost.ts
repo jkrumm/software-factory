@@ -1,5 +1,7 @@
 import { CAUSE_WORDS, LOST_CAUSES, type LostCause, type SpanKind } from '@software-factory/contract'
 import { GITHUB_SAMPLE_EVERY_MS } from '../../kernel/github-cadence.ts'
+import { union, intersect, subtract, rangesOf, SPLIT_ORDER, type Range } from '../../kernel/split.ts'
+export { splitOf } from '../../kernel/split.ts'
 
 /**
  * Which minutes of a change were for nothing (plan row `ov-ship-lost`), and where each minute of it went. Pure: the spans of
@@ -52,39 +54,6 @@ export { CAUSE_WORDS }
 
 /** The placements that say a host had room and the step was not barred from it: nothing else is a step that stood beside one. */
 const COULD_LEAVE: readonly string[] = ['free', 'not_sooner']
-
-type Range = readonly [number, number]
-
-/** The ranges as disjoint ones, in order. */
-function union(ranges: readonly Range[]): Range[] {
-  const out: [number, number][] = []
-  for (const [from, to] of ranges.filter(([a, b]) => b > a).toSorted((a, b) => a[0] - b[0])) {
-    const last = out.at(-1)
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
-    else out.push([from, to])
-  }
-  return out
-}
-
-const intersect = (a: readonly Range[], b: readonly Range[]): Range[] =>
-  a.flatMap(([from, to]) =>
-    b.flatMap(([f, t]): Range[] => (Math.min(to, t) > Math.max(from, f) ? [[Math.max(from, f), Math.min(to, t)]] : [])),
-  )
-
-const subtract = (a: readonly Range[], taken: readonly Range[]): Range[] =>
-  taken.reduce<readonly Range[]>(
-    (left, [f, t]) =>
-      left.flatMap(([from, to]): Range[] => {
-        if (t <= from || f >= to) return [[from, to]]
-        return [...(f > from ? ([[from, f]] as Range[]) : []), ...(t < to ? ([[t, to]] as Range[]) : [])]
-      }),
-    a,
-  ) as Range[]
-
-const endOf = (span: LostSpan, now: Date): number => span.to?.getTime() ?? now.getTime()
-
-const rangesOf = (spans: readonly LostSpan[], kinds: readonly SpanKind[], now: Date): Range[] =>
-  union(spans.filter((s) => kinds.includes(s.kind)).map((s) => [s.from.getTime(), endOf(s, now)]))
 
 /** When a turn of the agent next started after `at`; null where none did. */
 function nextTurn(spans: readonly LostSpan[], at: number): number | null {
@@ -190,35 +159,6 @@ export function lostOf(spans: readonly LostSpan[], facts: LostFacts): Stretch[] 
     taken = union([...taken, ...own])
   }
   return found.toSorted((a, b) => a.from.getTime() - b.from.getTime())
-}
-
-/** Who takes a minute two spans cover, first wins; `watch` takes none: it is after the change. */
-const SPLIT_ORDER = [
-  'wait_start',
-  'owner',
-  'external',
-  'merge_line',
-  'ci',
-  'slot_wait',
-  'check',
-  // the held window keeps only what no run, step or slot wait inside it says
-  'merge_window',
-  'review',
-  'live',
-  'agent',
-] as const satisfies readonly SpanKind[]
-
-/** The seconds of each kind with the spans made exclusive; a kind that took none is left out. */
-export function splitOf(spans: readonly LostSpan[], now: Date): Partial<Record<SpanKind, number>> {
-  const split: Partial<Record<SpanKind, number>> = {}
-  let taken: Range[] = []
-  for (const kind of SPLIT_ORDER) {
-    const own = subtract(rangesOf(spans, [kind], now), taken)
-    const ms = own.reduce((sum, [from, to]) => sum + (to - from), 0)
-    if (ms > 0) split[kind] = Math.round(ms / 1000)
-    taken = union([...taken, ...own])
-  }
-  return split
 }
 
 /** Under this many closed changes there is no usual time: one slow ship would set it. */

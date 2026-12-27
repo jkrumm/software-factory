@@ -111,14 +111,10 @@ beforeAll(async () => {
   await issue(6, { state: 'closed', outcome: 'cancelled', payload: { kind: 'bug' } })
   await issue(7, { state: 'working', since: 600 })
   await issue(8, { repo: 'secret', state: 'working', since: 90 })
-  // ten turns of about two minutes: building is usually done in two, so both changes are past it
+  // ten finished changes of about two minutes in all their visits to building: usual two minutes, so both changes are past it
   for (let i = 1; i <= 10; i++)
-    for (const [kind, at] of [
-      ['turn_started', 2000 + i * 10],
-      ['turn_ended', 2000 + i * 10 - 2],
-    ] as const)
-      await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
-        VALUES (${`h_${kind}_${i}`}, ${`old-${i}`}, 'issue_7', 1, ${kind}, ${ago(at)}, ${ago(at)})`
+    await sql`INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost)
+      VALUES (${`issue_${800 + i}`}, 'app', ${ago(1440)}, ${JSON.stringify({ agent: 120 })}::text::jsonb, '{}'::text::jsonb)`
   await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
     VALUES ('h_open', 'lead-7', 'issue_7', 1, 'turn_started', ${ago(100)}, ${ago(100)})`
   await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
