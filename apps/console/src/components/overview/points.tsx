@@ -137,6 +137,9 @@ function Dot({ point, order, marked }: { point: Point; order: boolean; marked: b
   )
 }
 
+/** A pane's own title starts this far left of its plot. */
+const TITLE_PX = 25
+
 /** Under this plot width the orders stand between the numbers, not on a line of their own. */
 const TWO_LINES_PX = 400
 
@@ -185,7 +188,12 @@ export function ChangePoints({
   return (
     <div ref={setBox} data-testid="overview-changes" className={cn('w-full', oneLine ? 'h-12' : 'h-17')}>
       {/* what the row counts, at its left as each pane under it names its own */}
-      <p className="h-4 text-xs text-muted-foreground">Changes</p>
+      <p
+        className="relative left-(--x) h-4 text-xs text-muted-foreground"
+        style={vars({ '--x': `${Math.max(0, gutter - TITLE_PX)}px` })}
+      >
+        Changes
+      </p>
       {width > 0
         ? points.map(({ point, order, x }) => (
             <Fragment key={point.changes.map(changeId)[0]}>
