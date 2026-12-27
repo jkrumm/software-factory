@@ -913,3 +913,14 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   again even within five minutes, or the returned count would leave that minute unanswered. Growing swap, swapouts and level 4
   drop the stored count, halve from the slots in use and climb as before. Revert: the one commit (the two columns of
   `slot_aim` may stay). Count after a day: mini step wait for slots, and blips followed by swap growth within 5 minutes.
+- **NL99 The slot aim climbs one slot a minute once memory has been quiet for five (Issue 12072, 2026-12-27).** It narrows NL97.
+  On 27 December from 02:18 to 02:46 local the aim stood at 1 to 5 with 4 to 13 steps waiting and a load of 4 to 24 in most
+  minutes; in the 24 hours to 02:46 at least two steps waited for 138 minutes with the load under 27 and every slot held, 15
+  hours of step waiting. In `factory.slot_shadow` of 20 to 27 December (10,029 minutes), of 32 episodes of halving or level 4,
+  counted from the fifth quiet minute, trouble came back within 10 minutes once and within 30 minutes 4 times (12 %); any 30
+  minutes of that week hold such trouble in 11 %, so past five quiet minutes the caution buys nothing (after three, 9 of 37).
+  The first five quiet minutes stay as before. From then on (`calm_since`, which a climb does not restart) each quiet minute
+  adds a slot while a step waits, up to the slots held and waiting plus 4; level 2, swap growth and swapouts start the five
+  again, and the load tripwire holds the climb. One a minute and not one step back to the old count, so each new step shows its
+  memory before the next one starts. The halving, the level 2 cut, the load gate and the lead aim are unchanged. Revert: the one
+  commit (the column may stay). Count after a day: mini step wait for slots, and fast climbs followed by swap growth within 5 minutes.

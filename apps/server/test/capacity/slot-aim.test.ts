@@ -29,10 +29,10 @@ const signals = (over: Partial<AimSignals> = {}): AimSignals => ({
 describe('the aim moves by AIMD on the host pressure', () => {
   const quiet = (target: number, minutes = 5): AimState => ({ target, quietSince: at(-minutes) })
 
-  test('one slot more after five quiet minutes at level 1 with a waiter, and the quiet restarts', () => {
+  test('one slot more after five quiet minutes at level 1 with a waiter, then one each quiet minute', () => {
     const step = aimStep(quiet(2), signals())
-    expect(step.state).toEqual({ target: 3, quietSince: AT })
-    expect(aimStep(step.state, signals({ at: at(1) })).state.target).toBe(3)
+    expect(step.state).toEqual({ target: 3, quietSince: AT, calmSince: at(-5) })
+    expect(aimStep(step.state, signals({ at: at(1) })).state.target).toBe(4)
   })
 
   test('four quiet minutes, no waiter, an unread load or the tripped load tripwire add nothing', () => {
@@ -47,7 +47,7 @@ describe('the aim moves by AIMD on the host pressure', () => {
   })
 
   test('the first quiet minute starts the clock', () => {
-    expect(aimStep({ target: 2, quietSince: null }, signals()).state).toEqual({ target: 2, quietSince: AT })
+    expect(aimStep({ target: 2, quietSince: null }, signals()).state).toEqual({ target: 2, quietSince: AT, calmSince: AT })
     expect(AIM_QUIET_MS).toBe(300_000)
   })
 
@@ -97,7 +97,7 @@ describe('the aim moves by AIMD on the host pressure', () => {
   test('there is no ceiling: a waiter, a quiet host and a clear tripwire take the count past 8', () => {
     let state = quiet(7)
     for (let m = 0; m <= 20; m++) state = aimStep(state, signals({ at: at(m) })).state
-    expect(state.target).toBe(12)
+    expect(state.target).toBe(28)
     // a count that high is still held by the tripwire and halved by pressure
     const loads = [50, 41, 40, 39, 38]
     expect(aimStep(quiet(12), signals({ loadTrip: { tripped: true, loads } })).state.target).toBe(12)
@@ -144,15 +144,15 @@ describe('the count starts at the slots in use and comes back to them (NL97)', (
     expect(aimStep(far, signals({ swapGrowing: true })).state).toMatchObject({ target: 39, depressedFrom: 79 })
   })
 
-  test('quiet minutes bring 1 back to the 7 held within 12 minutes, then five minutes a slot again', () => {
+  test('quiet minutes bring 1 back to the 7 held, two minutes a slot and from the sixth one each minute', () => {
     let state: AimState = { target: 1, quietSince: null, depressedFrom: 7, loweredAt: at(0) }
     const counts: number[] = []
     for (let m = 1; m <= 18; m++) {
       state = aimStep(state, signals({ at: at(m), holders: state.target, waiters: 8 })).state
       counts.push(state.target)
     }
-    expect(counts.slice(0, 13)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7])
-    expect(counts.slice(13)).toEqual([7, 7, 7, 7, 8])
+    expect(counts.slice(0, 9)).toEqual([1, 1, 2, 2, 3, 4, 5, 6, 7])
+    expect(counts.slice(9)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16])
     expect(state).not.toHaveProperty('depressedFrom')
   })
 
@@ -283,6 +283,108 @@ describe('the count comes back within minutes after a level 2 alone (NL98)', () 
   })
 })
 
+describe('from five quiet minutes on the count climbs one slot a minute (NL99)', () => {
+  // factory.slot_shadow, 27 December 01:12 to 01:47Z (02:12 local on), one row a minute: level, slots held, steps waiting
+  const READINGS: [number, number, number][] = [
+    [2, 2, 12], // 01:12
+    [2, 2, 11], // 01:13
+    [2, 2, 10], // 01:14
+    [1, 1, 9], // 01:15
+    [1, 1, 13], // 01:16
+    [1, 1, 12], // 01:17
+    [1, 1, 11], // 01:18
+    [1, 1, 11], // 01:19
+    [1, 1, 11], // 01:20
+    [1, 1, 11], // 01:21
+    [1, 2, 10], // 01:22
+    [1, 2, 9], // 01:23
+    [1, 3, 8], // 01:24
+    [1, 3, 10], // 01:25
+    [1, 3, 10], // 01:26
+    [1, 3, 8], // 01:27
+    [1, 3, 8], // 01:28
+    [1, 4, 7], // 01:29
+    [2, 4, 7], // 01:30
+    [2, 3, 7], // 01:31
+    [1, 3, 7], // 01:32
+    [1, 2, 7], // 01:33
+    [1, 2, 7], // 01:34
+    [1, 3, 8], // 01:35
+    [1, 3, 8], // 01:36
+    [2, 3, 9], // 01:37
+    [1, 3, 8], // 01:38
+    [1, 2, 11], // 01:39
+    [1, 2, 11], // 01:40
+    [1, 4, 9], // 01:41
+    [1, 4, 7], // 01:42
+    [1, 3, 7], // 01:43
+    [1, 4, 4], // 01:44
+    [1, 4, 3], // 01:45
+    [1, 5, 4], // 01:46
+    [1, 5, 4], // 01:47
+  ]
+  // the same rows: swap grew 01:13 to 01:18 (01:14 and 01:16 on the same event), the load tripwire 01:12 to 01:19 and 01:30 to 01:36
+  const SWAP_GREW = [1, 2, 3, 4, 5, 6]
+  const SAME_EVENT = [2, 4, 5, 6]
+  const tripped = (m: number) => m <= 7 || (m >= 18 && m <= 24)
+  /** 01:37, the last minute of trouble */
+  const LAST = 25
+  const run = (over: (minute: number) => Partial<AimSignals> = () => ({})) => {
+    let state: AimState = { target: 16, quietSince: at(-1) }
+    let pressuredAt = Number.NEGATIVE_INFINITY
+    return READINGS.map(([pressureLevel, holders, waiters], minute) => {
+      const step = aimStep(
+        state,
+        signals({
+          at: at(minute),
+          pressureLevel,
+          holders,
+          waiters,
+          base: 3,
+          swapGrowing: SWAP_GREW.includes(minute),
+          sameEvent: SAME_EVENT.includes(minute),
+          loadTrip: tripped(minute) ? { tripped: true, loads: [50, 41, 40, 39, 38] } : { tripped: false },
+          pressuredBefore: minute - pressuredAt <= 5,
+          ...over(minute),
+        }),
+      )
+      if (pressureLevel >= 2) pressuredAt = minute
+      state = step.state
+      return { target: state.target, reason: step.reason, state }
+    })
+  }
+  const targets = (minutes: { target: number }[], from: number, to: number) =>
+    minutes.slice(LAST + from, LAST + to + 1).map((m) => m.target)
+
+  test('the aim is at 8 or more ten minutes after the last trouble, one slot a minute from the fifth', () => {
+    const minutes = run()
+    // quiet from LAST + 1: back from the level 2 at LAST + 3, then from the sixth quiet minute a slot each minute up to
+    // the 4 over what is held and waiting (LAST + 8 is that margin)
+    expect(targets(minutes, 6, 10)).toEqual([10, 11, 11, 12, 13])
+    expect(minutes[LAST + 10]?.target).toBeGreaterThanOrEqual(8)
+  })
+
+  test('swap growing in the fast climb halves the count and starts the five minutes again', () => {
+    const minutes = run((m) => (m === LAST + 8 ? { swapGrowing: true } : {}))
+    expect(targets(minutes, 7, 10)).toEqual([11, 2, 2, 2])
+    expect(minutes[LAST + 8]?.state).not.toHaveProperty('calmSince')
+  })
+
+  test('the load tripwire holds the climb, which goes on once it clears', () => {
+    const trip = { tripped: true, loads: [50, 41, 40, 39, 38] }
+    const minutes = run((m) => (m === LAST + 6 || m === LAST + 7 ? { loadTrip: trip } : {}))
+    expect(targets(minutes, 6, 9)).toEqual([9, 9, 10, 11])
+    expect(minutes[LAST + 6]?.reason).toContain('load over 36')
+  })
+
+  test('the fast climb needs a step waiting and stops at the slots held and waiting plus 4', () => {
+    const calm = (target: number): AimState => ({ target, quietSince: at(-1), calmSince: at(-9) })
+    expect(aimStep(calm(8), signals({ holders: 3, waiters: 2 })).state.target).toBe(9)
+    expect(aimStep(calm(9), signals({ holders: 3, waiters: 2 })).state.target).toBe(9)
+    expect(aimStep(calm(8), signals({ holders: 3, waiters: 0 })).state.target).toBe(8)
+  })
+})
+
 describe('one memory event halves once, and the count it fell from is kept', () => {
   const growing = (over: Partial<AimSignals> = {}) => signals({ swapGrowing: true, ...over })
 
@@ -307,7 +409,7 @@ describe('one memory event halves once, and the count it fell from is kept', () 
     expect(first).toEqual({ target: 5, quietSince: null, depressedFrom: 10, loweredAt: AT })
     expect(aimStep(first, growing()).state).toMatchObject({ target: 2, depressedFrom: 10 })
     const almost = { target: 9, quietSince: at(-5), depressedFrom: 10 }
-    expect(aimStep(almost, signals()).state).toEqual({ target: 10, quietSince: AT })
+    expect(aimStep(almost, signals()).state).toEqual({ target: 10, quietSince: AT, calmSince: at(-5) })
     expect(aimStep({ ...almost, target: 8 }, signals()).state).toMatchObject({ target: 9, depressedFrom: 10 })
   })
 
@@ -318,7 +420,7 @@ describe('one memory event halves once, and the count it fell from is kept', () 
       depressedFrom: 181,
       loweredAt: at(-minutesAgo),
     })
-    expect(aimStep(state(31), signals()).state).toEqual({ target: 112, quietSince: at(-1) })
+    expect(aimStep(state(31), signals()).state).toEqual({ target: 112, quietSince: at(-1), calmSince: at(-1) })
     expect(aimStep(state(30), signals()).state).not.toHaveProperty('depressedFrom')
     expect(aimStep(state(29), signals()).state).toMatchObject({ depressedFrom: 181, loweredAt: at(-29) })
   })
@@ -416,11 +518,11 @@ describe('the aim pass and the grant', () => {
       value(await slotAimPass(aimDeps()))
     }
     const rows = await shadow()
-    expect(rows.map((r) => r.aim_slots)).toEqual([2, 2, 2, 2, 2, 3, 3])
+    expect(rows.map((r) => r.aim_slots)).toEqual([2, 2, 2, 2, 2, 3, 4])
     expect(rows.every((r) => r.live_slots === 2 && r.waiters === 1)).toBe(true)
     expect(rows[5]?.reason).toContain('2 to 3')
     const [aim] = await world.db.sql`SELECT target FROM factory.slot_aim WHERE id = 1`
-    expect(aim?.target).toBe(3)
+    expect(aim?.target).toBe(4)
   })
 
   test('a lowering starts from the steps holding a slot on the mini', async () => {
