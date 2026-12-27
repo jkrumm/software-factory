@@ -4,7 +4,15 @@ import { dirname, join } from 'node:path'
 import type { Worktree, WorktreeRemoval, WorktreeRemovalInput, Worktrees } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { CannotExecute, EXIT_TIMEOUT, GitTimeout, gitIn as runGit, type Run, runProcess } from '../process.ts'
+import {
+  CannotExecute,
+  EXIT_TIMEOUT,
+  GitTimeout,
+  gitIn as runGit,
+  type ProcessResult,
+  type Run,
+  runProcess,
+} from '../process.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
 const GIT_TIMEOUT_MS = 30_000
@@ -12,6 +20,8 @@ const GIT_TIMEOUT_MS = 30_000
 const REMOVE_TIMEOUT_MS = 600_000
 /** The repo's own `wtp` hooks install dependencies and copy env files. */
 const WTP_TIMEOUT_MS = 300_000
+/** `git worktree add` checks out a whole tree, which a large repo on a loaded host does not finish in `GIT_TIMEOUT_MS`. */
+const ADD_TIMEOUT_MS = 300_000
 /** A checkout's first install (a fresh clone): the dependencies of a larger JS repo can take minutes. */
 const INSTALL_TIMEOUT_MS = 600_000
 /** In the worktree's git directory, not its files, so it never reads as a change: written last, it says the setup finished. */
@@ -175,8 +185,19 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     await gitWithin(REMOVE_TIMEOUT_MS, path, ['restore', '--worktree', '--', ':/'])
   }
 
-  async function run(cmd: string[], timeoutMs: number, what: string, cwd?: string): Promise<string> {
-    const result = await runProcess(cmd, timeoutMs, { cwd, stderr: 'capture' })
+  /** `group`: the program leads a process group, so the time limit kills what it started too. */
+  async function run(
+    cmd: string[],
+    timeoutMs: number,
+    what: string,
+    { cwd, group }: { cwd?: string; group?: boolean } = {},
+  ): Promise<string> {
+    const done: ProcessResult & { stderr?: string } = await (options.run ?? runProcess)(cmd, timeoutMs, {
+      stderr: 'capture',
+      ...(cwd ? { cwd } : {}),
+      ...(group ? { group } : {}),
+    })
+    const result = { ...done, stderr: done.stderr ?? '' }
     if (result.exitCode === EXIT_TIMEOUT) {
       throw new Failed(`${what} did not finish in ${Math.round(timeoutMs / 1000)} s`, 'timeout')
     }
@@ -202,12 +223,27 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     return dir ? join(dir, READY_MARKER) : undefined
   }
 
-  /** What a setup that did not finish left: nobody has worked in it. Best effort, and the next try looks again. */
-  async function discard(repo: string, branch: string): Promise<void> {
+  /**
+   * What a setup that did not finish left: nobody has worked in it. A `git worktree add` killed part way leaves its own
+   * lock on the tree, which only a doubled `--force` removes. Answers why the branch is still there, else nothing.
+   */
+  async function discard(repo: string, branch: string): Promise<string | undefined> {
+    let cause: string | undefined
+    const attempt = async (timeoutMs: number, args: string[]): Promise<void> => {
+      try {
+        await run([git, '-C', repo, ...args], timeoutMs, `git ${args[0]}`)
+      } catch (error) {
+        if (!(error instanceof Failed)) throw error
+        cause ??= error.message
+      }
+    }
     const path = await listed(repo, branch).catch(() => undefined)
-    if (path) await removeTree(repo, '--force', path)
+    if (path) await attempt(REMOVE_TIMEOUT_MS, ['worktree', 'remove', '--force', '--force', path])
     await gitIn(repo, 'worktree', 'prune')
-    await gitIn(repo, 'branch', '-D', branch)
+    if ((await gitIn(repo, 'for-each-ref', `refs/heads/${branch}`)) === '') return undefined
+    await attempt(GIT_TIMEOUT_MS, ['branch', '-D', branch])
+    if ((await gitIn(repo, 'for-each-ref', `refs/heads/${branch}`)) === '') return undefined
+    return `the half-made worktree of ${branch} could not be cleared${cause ? ` (${cause})` : ''}`
   }
 
   /**
@@ -239,7 +275,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     if (existsSync(join(repo, 'node_modules'))) return
     const command = installCommandOf(INSTALL_MARKERS.filter((name) => existsSync(join(repo, name))))
     if (!command) return
-    await run(command, INSTALL_TIMEOUT_MS, command.join(' '), repo)
+    await run(command, INSTALL_TIMEOUT_MS, command.join(' '), { cwd: repo })
   }
 
   /**
@@ -263,12 +299,13 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     let path: string
     if (wtp && wantsWtp) {
       const args = mode === 'cut' ? ['add', '-b', branch, base, '--quiet'] : ['add', branch, '--quiet']
-      const out = await run([wtp, ...args], WTP_TIMEOUT_MS, 'wtp add', repo)
+      const out = await run([wtp, ...args], WTP_TIMEOUT_MS, 'wtp add', { cwd: repo, group: true })
       path = out.split('\n').pop()?.trim() ?? ''
     } else {
       path = `${repo}/.claude/worktrees/${branch.replaceAll('/', '-')}`
       const args = { cut: ['-b', branch, path, base], local: [path, branch], pushed: ['-b', branch, path, base] }[mode]
-      await run([git, '-C', repo, 'worktree', 'add', '-q', ...args], GIT_TIMEOUT_MS, 'git worktree add')
+      const add = [git, '-C', repo, 'worktree', 'add', '-q', ...args]
+      await run(add, ADD_TIMEOUT_MS, 'git worktree add', { group: true })
     }
     if (!path || !existsSync(path)) throw new Failed(`worktree path '${path}' is missing after the create`)
     // A branch cut from origin/<default> must not track it: a bare `git push` would target the default branch.
@@ -294,7 +331,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       if ((await gitIn(repo, 'rev-list', '--count', `refs/heads/${branch}`, '--not', base)) !== '0') {
         throw new Failed(`branch ${branch} has commits and no finished setup: it is left as it is`, 'refused')
       }
-      await discard(repo, branch)
+      const stuck = await discard(repo, branch)
+      if (stuck) throw new Failed(stuck)
     }
     try {
       const path = await make(repo, branch, base)
@@ -303,7 +341,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       await Bun.write(file, `${sha}\n`)
       return { path, base, sha }
     } catch (error) {
-      await discard(repo, branch)
+      const stuck = await discard(repo, branch)
+      if (stuck && error instanceof Failed) throw new Failed(`${error.message}; ${stuck}`, error.kind)
       throw error
     }
   }
