@@ -139,6 +139,20 @@ export const ThreadTraceView = z
   .meta({ id: 'ThreadTraceView' })
 export type ThreadTraceView = z.infer<typeof ThreadTraceView>
 
+/** What a new product may be called: short and plain, since a repo gets the name later. */
+export const THREAD_NEW_PRODUCT = /^(?=.*[\p{L}\p{N}])[\p{L}\p{N} ._-]{1,40}$/u
+
+/**
+ * What makes two names one, before either is a product: case and punctuation aside, every letter of every script counts
+ * (a product's slug keeps a-z alone, which would make "Küche" and "Köche" one). The picker and the server both ask it.
+ */
+export const newProductKey = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, '-')
+    .replaceAll(/^-|-$/g, '')
+
 /** A chat to begin, with its first message. Strict, as a message is. */
 export const ThreadNewBody = z
   .strictObject({
@@ -150,6 +164,8 @@ export const ThreadNewBody = z
     product: Name.nullable().optional(),
     /** the slugs of the other products it touches */
     products: z.array(Name).max(50).optional(),
+    /** a name no product has, for a chat about a new one; with it `product` and `products` are empty */
+    newProduct: Name.optional(),
     /** the pictures of the first message, each uploaded before */
     files: ThreadFiles.optional(),
   })
@@ -188,6 +204,8 @@ const chatShape = {
   product: z.string().nullable(),
   /** every product it touches, the home one first */
   products: z.array(z.string()),
+  /** the name of the product it is for that has no repo yet; null: none */
+  newProduct: z.string().nullable(),
   madeAt: Iso,
   endedAt: Iso.nullable(),
   /** the one chat that is only for talking: no product, no plan, never ended, joined, moved or renamed */
@@ -266,6 +284,8 @@ export const ThreadsView = z
     rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })),
     /** the slugs of the products of his newest chats, ended ones too, the newest first; at most four */
     used: z.array(z.string()),
+    /** the names of new products in open chats, each once: no product or repo has them yet */
+    newProducts: z.array(z.string()),
     /** the products a chat may be started for: listed in `FACTORY_THREADS` and with no work repo */
     on: z.array(
       z.object({
@@ -740,6 +760,8 @@ export const ThreadSplitBody = z
     product: Name.nullable().optional(),
     /** the slugs of the other products it touches */
     products: z.array(Name).max(50).optional(),
+    /** a name no product has, as for a new chat; with it `product` and `products` are empty */
+    newProduct: Name.optional(),
   })
   .meta({ id: 'ThreadSplitBody' })
 
@@ -756,6 +778,8 @@ export const ThreadMoveBody = z
   .strictObject({
     /** the new home product's slug; null: a chat over several */
     product: Name.nullable(),
+    /** the product was made for this chat's new name: every chat with that name moves with it */
+    made: z.boolean().optional(),
   })
   .meta({ id: 'ThreadMoveBody' })
 export const ThreadMovedView = z

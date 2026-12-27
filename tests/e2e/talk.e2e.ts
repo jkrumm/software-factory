@@ -481,7 +481,9 @@ test('older messages load on scrolling up and the line he reads stays', async ({
 })
 
 test('with no product on, the list and a chat say that chats are off', async ({ page }) => {
-  await page.route('**/v1/threads', (route) => route.fulfill({ json: { threads: [], rest: [], used: [], on: [] } }))
+  await page.route('**/v1/threads', (route) =>
+    route.fulfill({ json: { threads: [], rest: [], used: [], newProducts: [], on: [] } }),
+  )
   await page.route('**/v1/threads/999999', (route) =>
     route.fulfill({ status: 404, json: { error: 'no chat 999999', code: 'not_found' } }),
   )
@@ -846,7 +848,7 @@ const withForty = (page: Page) =>
   page.route('**/v1/threads', async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
     const answer = await route.fetch()
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), on: forty } })
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), on: forty, newProducts: [] } })
   })
 
 const forButton = (page: Page) => page.getByRole('button', { name: /^For: / })
@@ -860,6 +862,27 @@ test('the work repo is no product to choose', async ({ page }) => {
   await forButton(page).click()
   await expect(row(page, 'argo').first()).toBeVisible()
   await expect(row(page, 'chat')).toHaveCount(0)
+})
+
+test('a new name in "For" begins a chat that stands in the rail under it', async ({ page }) => {
+  await page.goto('/chats?for=argo')
+  await forButton(page).click()
+  await find(page).fill('Garden')
+  await page.keyboard.press('Enter')
+  await expect(forButton(page)).toHaveAccessibleName('For: New: Garden')
+  await newBox(page).fill('A plan for my garden.')
+  await newBox(page).press('Enter')
+  await expect(page).toHaveURL(/\/chats\/\d+$/)
+  const group = page.locator('[data-rail-group="new:garden"]').first()
+  await expect(group).toContainText('Garden')
+  await expect(group).toContainText('no repo yet')
+  await expect(group.locator('[data-chat]')).toContainText('A plan for my garden.')
+
+  // the name stays in the list, once, for the next chat
+  await page.goto('/chats?for=argo')
+  await forButton(page).click()
+  await expect(row(page, 'Garden')).toHaveCount(1)
+  await expect(row(page, 'Garden')).toContainText('no repo yet')
 })
 
 /** The composer reports what is typed a little later: waits until the device holds it, and what is kept with it. */

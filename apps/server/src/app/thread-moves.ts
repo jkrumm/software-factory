@@ -70,6 +70,7 @@ export async function splitChat(
     id: string
     product: string | null
     products: string[]
+    newProduct: string | null
     notes: { text: string; author: 'thread' | 'owner' | 'factory' }
     at: Date
   },
@@ -81,7 +82,8 @@ export async function splitChat(
   const { message, to } = found.value
   const why = moveRefusal(message, to !== null)
   if (why !== null) return refuse(why)
-  const thread = await store.open({ madeId: input.id, product: input.product, products: input.products, at: input.at })
+  const { product, products, newProduct } = input
+  const thread = await store.open({ madeId: input.id, product, products, newProduct, at: input.at })
   if (thread === null) return refuse(`the id ${input.id} is taken`)
   await store.copyMessage({
     of: message,

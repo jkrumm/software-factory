@@ -159,10 +159,13 @@ function ProductChats({
   const rows = [...group.shown, ...(open ? group.quiet : here)].flatMap((n) => chats.get(n) ?? [])
   const heading = 'min-w-0 truncate text-xs font-medium text-muted-foreground'
   return (
-    <div data-rail-group={group.product ?? ''} className="flex flex-col">
+    <div data-rail-group={group.key} className="flex flex-col">
       <div className={cn('flex min-h-6 items-center gap-1.5 px-2', large && 'min-h-11')}>
         {group.product === null ? (
-          <span className={heading}>{group.name}</span>
+          <>
+            <span className={heading}>{group.name}</span>
+            {group.fresh ? <span className="shrink-0 text-xs text-muted-foreground">no repo yet</span> : null}
+          </>
         ) : (
           <Link
             to="/projects/$name"
@@ -296,7 +299,7 @@ export function ChatList({ large = false }: { large?: boolean }) {
         ))}
       {groups.map((group) => (
         <ProductChats
-          key={group.product ?? ''}
+          key={group.key}
           group={group}
           chats={chats}
           current={current}

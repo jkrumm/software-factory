@@ -463,6 +463,7 @@ export const startThread = (body: {
   text: string
   product: string | null
   products: string[]
+  newProduct?: string
   files?: string[]
 }) => sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
 /** Stop waits for the agent's terminal to answer: longer than a send. */
@@ -470,7 +471,7 @@ export const stopThread = (thread: number) => postJson(`/v1/threads/${thread}/st
 /** A new chat that begins with message `n`, for the products chosen. */
 export const splitThread = (
   thread: number,
-  body: { n: number; id: string; product: string | null; products: string[] },
+  body: { n: number; id: string; product: string | null; products: string[]; newProduct?: string },
 ) => postJson(`/v1/threads/${thread}/split`, body, ThreadSplitView)
 export const retryThread = (thread: number) => postJson(`/v1/threads/${thread}/retry`, {}, ThreadRetryView)
 /** Stop and Go on of the cards in a chat: each a hold recorded as his. */

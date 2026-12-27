@@ -101,6 +101,7 @@ function factory(fault: Fault = {}) {
       title: 'probe',
       product: 'argo',
       products: ['argo'],
+      newProduct: null,
       madeAt: iso(T0),
       endedAt: null,
       standing: false,

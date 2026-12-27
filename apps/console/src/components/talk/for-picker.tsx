@@ -1,4 +1,4 @@
-import { CaretDownIcon, CheckIcon, MagnifyingGlassIcon, PackageIcon, StackIcon } from '@phosphor-icons/react'
+import { CaretDownIcon, CheckIcon, MagnifyingGlassIcon, PackageIcon, PlusIcon, StackIcon } from '@phosphor-icons/react'
 import type { NowModel } from '@software-factory/contract'
 import { ControlHome } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
@@ -9,9 +9,9 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Sheet, SheetContent, SheetTrigger } from 'basalt-ui/ui/sheet'
 import { Status } from 'basalt-ui/ui/status'
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ProductIcon } from '@/components/talk/product-icon'
-import { forGroups, forWords, stateOf, type ForProduct } from '@/lib/for-picker'
+import { forGroups, forWords, newNameOf, stateOf, type ForProduct } from '@/lib/for-picker'
 
 // The one part that asks for a product: a button with its icon and name, and a searchable list in groups. Under 840 px
 // the list is a sheet from below. basalt-ui's Combobox has no button with its search in the list, so the list is our own.
@@ -21,9 +21,11 @@ export interface ForPickerProps {
   on: readonly ForProduct[]
   /** at most four, the newest first */
   used: readonly ForProduct[]
+  /** the names of new products in open chats */
+  fresh: readonly string[]
   /** the state of each product; undefined while not read */
   now: NowModel['products'] | undefined
-  /** the slugs chosen; none or several: a chat over several products */
+  /** the slugs chosen; none or several: a chat over several products. A new product stands alone (`newChoice`) */
   value: readonly string[]
   onValueChange: (value: string[]) => void
 }
@@ -84,6 +86,7 @@ function GroupLabel({ children }: { children: ReactNode }) {
 function ForList({
   on,
   used,
+  fresh,
   now,
   value,
   onValueChange,
@@ -101,7 +104,10 @@ function ForList({
   // unset until he says so: the choice may still be on its way when the list opens
   const [asked, setSeveral] = useState<boolean | null>(null)
   const several = asked ?? value.length > 1
-  const groups = forGroups(on, used, query)
+  const groups = forGroups(on, used, query, fresh)
+  // he asked for a new product with no name typed: the field takes it
+  const [naming, setNaming] = useState(false)
+  const field = useRef<HTMLDivElement>(null)
   const rows = groups.flatMap((group) => group.products.map((product) => ({ group: group.label, product })))
   // where each group's first row stands among all of them
   const starts = groups.map((_, g) => groups.slice(0, g).reduce((sum, group) => sum + group.products.length, 0))
@@ -122,10 +128,18 @@ function ForList({
       return
     }
     const slug = row.product.product
-    if (several) {
+    const name = newNameOf(slug)
+    if (name === '') {
+      setNaming(true)
+      field.current?.querySelector('input')?.focus()
+      return
+    }
+    // a new product is one alone, whatever was checked
+    if (several && name === null) {
       // stays several while he unchecks down to one
       setSeveral(true)
-      onValueChange(value.includes(slug) ? value.filter((one) => one !== slug) : [...value, slug])
+      const held = value.filter((one) => newNameOf(one) === null)
+      onValueChange(held.includes(slug) ? held.filter((one) => one !== slug) : [...held, slug])
       return
     }
     onValueChange([slug])
@@ -155,6 +169,8 @@ function ForList({
           {group.products.map((product, p) => {
             const own = (starts[g] ?? 0) + p
             const state = stateOf(product.name, now)
+            // a name he began before has no repo: the row says so, and is no offer to create
+            const begun = fresh.includes(newNameOf(product.product) ?? '')
             const chosen = value.includes(product.product)
             return (
               <Row
@@ -166,10 +182,14 @@ function ForList({
                 onPick={() => pick(own)}
                 onPoint={() => setActive(own)}
               >
-                <ProductIcon slug={product.product} className="size-icon shrink-0 text-muted-foreground" />
+                {newNameOf(product.product) === null ? (
+                  <ProductIcon slug={product.product} className="size-icon shrink-0 text-muted-foreground" />
+                ) : (
+                  <PlusIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
+                )}
                 <span className="min-w-0 flex-1 truncate">{product.name}</span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {state?.atWork ? <Status tone="good">{state.words}</Status> : state?.words}
+                  {begun ? 'no repo yet' : state?.atWork ? <Status tone="good">{state.words}</Status> : state?.words}
                 </span>
                 <CheckIcon aria-hidden="true" className={cn('size-icon shrink-0', chosen ? undefined : 'invisible')} />
               </Row>
@@ -213,7 +233,7 @@ function ForList({
 
   return frame(
     <div className="flex min-h-0 flex-col gap-1" data-testid="for-list">
-      <div className={cn('pb-1', sheet && 'sticky top-0 z-1 bg-popover')}>
+      <div ref={field} className={cn('pb-1', sheet && 'sticky top-0 z-1 bg-popover')}>
         <ControlHome home="picker">
           <Input
             role="combobox"
@@ -221,7 +241,7 @@ function ForList({
             aria-controls={`${list} ${list}-several`}
             aria-activedescendant={rowId(at)}
             aria-label="Find a product"
-            placeholder="Find a product"
+            placeholder={naming ? 'Type its name' : 'Find a product'}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -267,11 +287,20 @@ export function ForPicker(props: ForPickerProps) {
   const sheet = useSizeClass() === 'compact'
   const { on, value } = props
   const one = value.length === 1 ? on.find((product) => product.product === value[0]) : undefined
+  const isNew = value.length === 1 && newNameOf(value[0] ?? '') !== null
   const words = forWords(value, on)
   const button = <Button variant="secondary" aria-label={`For: ${words}`} disabled={on.length === 0} />
   const face = (
     <>
-      {one ? <ProductIcon slug={one.product} /> : value.length === 0 ? <StackIcon /> : <PackageIcon />}
+      {one ? (
+        <ProductIcon slug={one.product} />
+      ) : isNew ? (
+        <PlusIcon />
+      ) : value.length === 0 ? (
+        <StackIcon />
+      ) : (
+        <PackageIcon />
+      )}
       <span className="min-w-0 truncate">{words}</span>
       <CaretDownIcon />
     </>

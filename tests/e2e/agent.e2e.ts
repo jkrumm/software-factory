@@ -137,6 +137,7 @@ test('the agent of a resting chat is asleep, whatever it last did', async ({ pag
         title: 'What did the deploy leave?',
         product: null,
         products: [],
+        newProduct: null,
         madeAt: at,
         endedAt: null,
         standing: false,

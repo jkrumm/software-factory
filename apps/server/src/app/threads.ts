@@ -1,4 +1,5 @@
 import {
+  newProductKey,
   THREAD_PAGE,
   THREAD_TAKE_MAX,
   THREAD_TEXT_MAX,
@@ -35,6 +36,7 @@ import {
   filedBy,
   isStopped,
   JOIN_ACT,
+  newProductRefusal,
   LANDED_ACT,
   MARKS_IDS,
   OWN_IDS,
@@ -565,8 +567,12 @@ async function statePage(
   const read = facts
     ? `read ${facts.at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
     : 'the state of its plans is missing now (take again in a minute)'
+  const fresh =
+    thread.newProduct === null
+      ? ''
+      : ` This chat is for a new product, "${thread.newProduct}": it has no repo yet; follow config/thread/new-product.md.`
   const head = [
-    `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.`,
+    `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.${fresh}`,
   ]
   const page = `${his ? 'he changed the notes\n' : ''}The notes of this chat (version ${notes.version}):\n${notes.text}`
   let text: string
@@ -592,6 +598,23 @@ async function statePage(
   if (session && (facts || !whole))
     await store.tell(session.id, { at, notes: notes.version, marks, whole: whole ? text : null })
   return text
+}
+
+/**
+ * The name a chat is begun with when no product has it: refused when one does, in the spelling of the chat that had it
+ * first. A new product stands alone, so `products` is empty beside it.
+ */
+async function newNameFor(
+  store: ThreadStore,
+  input: { name: string; products: readonly string[]; nameTaken: (name: string) => string | null },
+): Promise<Result<string, ThreadError>> {
+  const fresh = input.name.trim()
+  if (input.products.length > 0) return err({ kind: 'text', detail: 'name a new product or existing ones, not both' })
+  const refusal = newProductRefusal(fresh) ?? input.nameTaken(fresh)
+  if (refusal !== null) return err({ kind: 'text', detail: refusal })
+  // one product, one name
+  const key = newProductKey(fresh)
+  return ok((await store.newProducts()).find((name) => newProductKey(name) === key) ?? fresh)
 }
 
 /** The chats: what is stored and read, and which of them are on. */
@@ -665,6 +688,18 @@ export function threads(deps: ThreadsDeps) {
       return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork }
     }
     const nameOf = (slug: string): string => names.get(slug) ?? slug
+    /** why a name cannot begin a new product: a product or a repo has it; null when nobody has it */
+    const nameTaken = (name: string): string | null => {
+      const key = newProductKey(name)
+      const holder = [...reposBySlug].find(([slug, repos]) =>
+        [slug, nameOf(slug), ...repos].some((word) => newProductKey(word) === key),
+      )?.[0]
+      if (holder === undefined) return null
+      const work = offWhy(holder) !== null || [...(reposBySlug.get(holder) ?? [])].some((repo) => products.isWork(repo))
+      return work
+        ? `${name} is the name of a work repo`
+        : `${nameOf(holder)} has the name ${name} already: begin the chat for it`
+    }
     const checkedOut = (slug: string): boolean => {
       // the repo the chat's agent starts in is the product's first
       const [first] = reposBySlug.get(slug) ?? []
@@ -681,6 +716,7 @@ export function threads(deps: ThreadsDeps) {
       shadowed: shadowed.map((one) => ({ ...one, first: nameOf(one.slug) })),
       reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])],
       nameOf,
+      nameTaken,
       offWhy,
       rightsRepo,
       /** the product's group and its repos by name, as a chat's "For" lists it */
@@ -750,12 +786,16 @@ export function threads(deps: ThreadsDeps) {
       rightsRepo: (repo: string) => RightsRepo,
       /** the products whose chats the setting has on, `all` resolved */
       listedSlugs: () => readonly string[],
+      nameTaken: (name: string) => string | null,
     ) => Promise<Result<T, E>>,
   ): Promise<Result<T, E | PortError>> => {
     const file = await productsFile()
     return uow.run<T, E>(async (stores) => {
       const { planning, threads: store } = stores
-      const { offWhy, reposOf, rightsRepo, isListed, listedSlugs, shadowed } = await productsNow(planning, file)
+      const { offWhy, reposOf, rightsRepo, isListed, listedSlugs, shadowed, nameTaken } = await productsNow(
+        planning,
+        file,
+      )
       for (const product of named) {
         const why = offWhy(product)
         if (why === null) told.delete(product)
@@ -776,7 +816,7 @@ export function threads(deps: ThreadsDeps) {
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
       }
-      return work(store, offOf, stores, reposOf, rightsRepo, listedSlugs)
+      return work(store, offOf, stores, reposOf, rightsRepo, listedSlugs, nameTaken)
     })
   }
 
@@ -795,14 +835,15 @@ export function threads(deps: ThreadsDeps) {
       stores: Stores,
       rightsRepo: (repo: string) => RightsRepo,
       offOf: OffOf,
+      nameTaken: (name: string) => string | null,
     ) => Promise<Result<T, ThreadError>>,
   ): Promise<Result<T, ThreadError | PortError>> => {
     if (listed.length === 0) return err({ kind: 'no_thread', thread: number })
-    return run<T>(async (store, offOf, stores, _reposOf, rightsRepo) => {
+    return run<T>(async (store, offOf, stores, _reposOf, rightsRepo, _listedSlugs, nameTaken) => {
       const thread = await store.thread(number)
       return thread === null || offOf(thread)
         ? err({ kind: 'no_thread', thread: number })
-        : work(store, thread, stores, rightsRepo, offOf)
+        : work(store, thread, stores, rightsRepo, offOf, nameTaken)
     })
   }
 
@@ -1327,41 +1368,52 @@ export function threads(deps: ThreadsDeps) {
       text: string
       product: string | null
       products: readonly string[]
+      /** a name no product has: the chat is for a new one, so `product` and `products` are empty */
+      newProduct?: string
       author: ThreadAuthor
       files?: string[]
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
       const missing = await filesRefusal(input.files ?? [])
       if (missing) return err(missing)
-      const made = await run<ThreadPage>(async (store, offOf, stores) => {
-        const refusal = (input.author === 'probe' ? null : idRefusal(input.id)) ?? textRefusal(input.text)
-        if (refusal !== null) return err({ kind: 'text', detail: refusal })
-        const products = touched(input.product, input.products)
-        const off = offOf({ product: input.product, products })
-        if (off) return err({ kind: 'no_product', product: off.product })
-        const at = clock.now()
-        const number = await store.open({ madeId: input.id, product: input.product, products, at })
-        if (number === null) {
-          const made = await store.madeBy(input.id)
-          return made === null || offOf(made)
-            ? err({ kind: 'taken', id: input.id })
-            : ok(await pageOf(stores, made, { now: clock.now() }))
-        }
-        const first = await store.add({
-          id: input.id,
-          thread: number,
-          plan: null,
-          author: input.author,
-          kind: 'message',
-          to: null,
-          text: input.text,
-          ...(input.files ? { files: input.files } : {}),
-          at,
-        })
-        // read after the message: the title is its start
-        const thread = first && (await store.thread(number))
-        return thread ? ok(await pageOf(stores, thread, { now: clock.now() })) : err({ kind: 'taken', id: input.id })
-      })
+      const made = await run<ThreadPage>(
+        async (store, offOf, stores, _reposOf, _rightsRepo, _listedSlugs, nameTaken) => {
+          const refusal = (input.author === 'probe' ? null : idRefusal(input.id)) ?? textRefusal(input.text)
+          if (refusal !== null) return err({ kind: 'text', detail: refusal })
+          const products = touched(input.product, input.products)
+          const off = offOf({ product: input.product, products })
+          if (off) return err({ kind: 'no_product', product: off.product })
+          // the same id again answers the chat, whatever has become of the name meanwhile
+          let newProduct: string | null = null
+          if (input.newProduct !== undefined && (await store.madeBy(input.id)) === null) {
+            const named = await newNameFor(store, { name: input.newProduct, products, nameTaken })
+            if (!named.ok) return named
+            newProduct = named.value
+          }
+          const at = clock.now()
+          const number = await store.open({ madeId: input.id, product: input.product, products, newProduct, at })
+          if (number === null) {
+            const made = await store.madeBy(input.id)
+            return made === null || offOf(made)
+              ? err({ kind: 'taken', id: input.id })
+              : ok(await pageOf(stores, made, { now: clock.now() }))
+          }
+          const first = await store.add({
+            id: input.id,
+            thread: number,
+            plan: null,
+            author: input.author,
+            kind: 'message',
+            to: null,
+            text: input.text,
+            ...(input.files ? { files: input.files } : {}),
+            at,
+          })
+          // read after the message: the title is its start
+          const thread = first && (await store.thread(number))
+          return thread ? ok(await pageOf(stores, thread, { now: clock.now() })) : err({ kind: 'taken', id: input.id })
+        },
+      )
       return kicked(made)
     },
 
@@ -1442,11 +1494,11 @@ export function threads(deps: ThreadsDeps) {
     },
 
     /** the products a chat may be started for now, in the order `FACTORY_THREADS` names them */
-    products: async (): Promise<Result<Pick<ThreadsView, 'on' | 'used'>, PortError>> => {
-      if (listed.length === 0) return ok({ on: [], used: [] })
+    products: async (): Promise<Result<Pick<ThreadsView, 'on' | 'used' | 'newProducts'>, PortError>> => {
+      if (listed.length === 0) return ok({ on: [], used: [], newProducts: [] })
       const [file, groups] = await Promise.all([productsFile(), projectGroups?.() ?? NO_GROUPS])
       return uow.run(async ({ planning, threads: store }) => {
-        const { offWhy, listing, listedSlugs } = await productsNow(planning, file, groups)
+        const { offWhy, listing, listedSlugs, nameTaken } = await productsNow(planning, file, groups)
         const rank = (group: string) => groups.order.indexOf(group)
         const on = listedSlugs()
           .filter((slug) => offWhy(slug) === null)
@@ -1457,7 +1509,10 @@ export function threads(deps: ThreadsDeps) {
           .flatMap((chat) =>
             chat.product !== null && on.some((one) => one.product === chat.product) ? [chat.product] : [],
           )
-        return ok({ on, used: [...new Set(newest)].slice(0, USED_MAX) })
+        // one entry a name; a name a product has got by now is that product's
+        const fresh = new Map((await store.newProducts()).toReversed().map((name) => [newProductKey(name), name]))
+        const newProducts = [...fresh.values()].filter((name) => nameTaken(name) === null).toSorted()
+        return ok({ on, used: [...new Set(newest)].slice(0, USED_MAX), newProducts })
       })
     },
 
@@ -1557,17 +1612,30 @@ export function threads(deps: ThreadsDeps) {
     /** a new chat that begins with message `n` and a copy of the notes */
     split: async (
       number: number,
-      input: { n: number; id: string; product?: string | null | undefined; products?: readonly string[] | undefined },
+      input: {
+        n: number
+        id: string
+        product?: string | null | undefined
+        products?: readonly string[] | undefined
+        newProduct?: string | undefined
+      },
     ) =>
       kicked(
-        await inThread<{ thread: number }>(number, async (store, chat, _stores, _rights, offOf) => {
+        await inThread<{ thread: number }>(number, async (store, chat, _stores, _rights, offOf, nameTaken) => {
           const refusal = idRefusal(input.id)
           if (refusal !== null) return err({ kind: 'text', detail: refusal })
-          // the products asked for, else the chat's own
-          const product = input.product === undefined ? chat.product : input.product
-          const products = touched(product, input.products ?? (input.product === undefined ? chat.products : []))
+          // the products or the new name asked for, else the chat's own
+          const own = input.product === undefined && input.newProduct === undefined
+          const product = own ? chat.product : (input.product ?? null)
+          const products = touched(product, input.products ?? (own ? chat.products : []))
           const off = offOf({ product, products })
           if (off) return err({ kind: 'no_product', product: off.product })
+          let newProduct = own ? chat.newProduct : null
+          if (input.newProduct !== undefined && (await store.madeBy(input.id)) === null) {
+            const named = await newNameFor(store, { name: input.newProduct, products, nameTaken })
+            if (!named.ok) return named
+            newProduct = named.value
+          }
           await store.lock(number)
           const notes = await notesOf(store, chat)
           return splitChat(store, chat, {
@@ -1575,6 +1643,7 @@ export function threads(deps: ThreadsDeps) {
             id: input.id,
             product,
             products,
+            newProduct,
             notes: { text: notes.text, author: notes.author },
             at: clock.now(),
           })
@@ -1605,15 +1674,29 @@ export function threads(deps: ThreadsDeps) {
         }),
       ),
 
-    move: (number: number, input: { product: string | null }) =>
+    move: (number: number, input: { product: string | null; made?: boolean | undefined }) =>
       run<{ thread: number; product: string | null }>(async (store, offOf) => {
         const chat = await store.thread(number)
         if (chat === null || offOf(chat)) return err({ kind: 'no_thread', thread: number })
         if (chat.standing) return err({ kind: 'move', detail: standingRefusal('moved') })
         const { product } = input
         if (offOf({ product, products: product === null ? [] : [product] })) return err({ kind: 'no_product', product })
-        await store.lock(number)
-        await store.moveHome(number, product)
+        // the product made for a new name: every chat begun with the name is that product's now. A move to any other
+        // product puts this one chat right and leaves the rest. A repo may be spelt other than the name ("Küche",
+        // `kueche`), so whoever made it says so (`made`)
+        const name = chat.newProduct
+        const made =
+          name !== null && product !== null && (input.made === true || newProductKey(product) === newProductKey(name))
+        const moved = made
+          ? (await store.threads({ probes: false }))
+              .filter((one) => one.newProduct !== null && newProductKey(one.newProduct) === newProductKey(name))
+              .map((one) => one.thread)
+          : []
+        // the lower number first, so two moves never wait on each other
+        for (const one of [...new Set([number, ...moved])].toSorted((a, b) => a - b)) {
+          await store.lock(one)
+          await store.moveHome(one, product)
+        }
         return ok({ thread: number, product })
       }),
 
@@ -1630,8 +1713,13 @@ export function threads(deps: ThreadsDeps) {
             const message = await store.get(input.n)
             if (message?.thread !== number) return err({ kind: 'unknown_message', n: input.n })
             into =
-              (await store.open({ madeId, product: chat.product, products: chat.products, at })) ??
-              (await store.madeBy(madeId))?.thread
+              (await store.open({
+                madeId,
+                product: chat.product,
+                products: chat.products,
+                newProduct: chat.newProduct,
+                at,
+              })) ?? (await store.madeBy(madeId))?.thread
             if (into === undefined) return err({ kind: 'move', detail: 'the new chat could not be made' })
           }
           if (into === number) return err({ kind: 'move', detail: 'a message is passed to another chat' })

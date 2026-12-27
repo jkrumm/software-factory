@@ -268,7 +268,11 @@ function Chat({ thread }: { thread: number }) {
           {...(data.standing ? { 'data-shot': 'talk' } : {})}
         >
           {data.standing ? null : (
-            <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
+            <p className="border-b py-2 text-sm text-muted-foreground">
+              {data.newProduct === null
+                ? products.join(', ') || 'Several products'
+                : `${data.newProduct} · no repo yet`}
+            </p>
           )}
           <Talk
             standing={data.standing ? thread : null}

@@ -29,6 +29,7 @@ const Pending = z.object({
   /** of a new chat: what it is for */
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),
+  newProduct: z.string().optional(),
 })
 export type Pending = z.infer<typeof Pending>
 

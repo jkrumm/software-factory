@@ -10,6 +10,7 @@ import {
   THREAD_OPTIONS_MIN,
   THREAD_TEXT_MAX,
   BLOCK_LINE,
+  THREAD_NEW_PRODUCT,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
@@ -26,6 +27,12 @@ import type { Trace } from './traces.ts'
 /** A product's name as it is written everywhere: lower case, every other character a dash. */
 export const productSlug = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
 
+/** Why a name is none for a new product; null when it is one. */
+export const newProductRefusal = (name: string): string | null =>
+  THREAD_NEW_PRODUCT.test(name)
+    ? null
+    : 'a new product has a name of 1 to 40 letters, digits, spaces, dots, dashes or underscores'
+
 /** A chat as stored, bar its messages. */
 export interface Thread {
   thread: number
@@ -35,6 +42,8 @@ export interface Thread {
   product: string | null
   /** the slug of every product it touches, the home one first */
   products: string[]
+  /** the name it was begun with that no product has yet (`product` is then null); a move clears it */
+  newProduct: string | null
   madeAt: Date
   endedAt: Date | null
   /** the one chat that is only for talking: no product, no plan, always there */
@@ -520,7 +529,7 @@ export interface ThreadStore {
   /** closes a message with no answer: it went on in another chat */
   settle(n: number, at: Date): Promise<void>
   travel(ns: readonly number[]): Promise<MessageTravel[]>
-  /** another home, the products it touches kept */
+  /** another home, the products it touches kept; a new product's name is dropped */
   moveHome(thread: number, product: string | null): Promise<void>
   /** every plan a chat holds now; `thread` narrows to one */
   holdings(thread?: number): Promise<PlanHolding[]>
@@ -566,8 +575,11 @@ export interface ThreadStore {
   ownMessages(thread: number, ns: readonly number[]): Promise<number[]>
   heldPlans(thread: number): Promise<HeldPlan[]>
   /** makes a chat and answers its number; null when its `madeId` is taken */
+  /** the names new products have in open chats, the longest used first */
+  newProducts(): Promise<string[]>
   open(input: {
     madeId: string
+    newProduct?: string | null
     product: string | null
     products: string[]
     at: Date

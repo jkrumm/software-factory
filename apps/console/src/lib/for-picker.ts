@@ -1,4 +1,4 @@
-import type { NowModel, ThreadsView } from '@software-factory/contract'
+import { type NowModel, newProductKey, THREAD_NEW_PRODUCT, type ThreadsView } from '@software-factory/contract'
 
 // What the "For" picker lists, as pure functions: the groups, the search over them and the words of state.
 
@@ -10,26 +10,67 @@ export interface ForGroup {
 }
 
 const USED_LAST = 'Used last'
+const NEW_FROM_YOU = 'New from you'
+const NEW_PRODUCT = 'New product'
+
+/** A choice of a product that does not exist yet; no slug holds a colon. */
+const NEW = 'new:'
+
+export const newChoice = (name: string): string => `${NEW}${name}`
+
+/** The name in a choice of a new product (empty in the row that asks for one); null for a product's slug. */
+export const newNameOf = (choice: string): string | null => (choice.startsWith(NEW) ? choice.slice(NEW.length) : null)
+
+const asNew = (name: string, group: string, shown: string = name): ForProduct => ({
+  product: newChoice(name),
+  name: shown,
+  group,
+  repos: [],
+})
 
 /** The products of his newest chats, as the list names them, that may still be chosen. */
 export const usedLast = (used: ThreadsView['used'], on: readonly ForProduct[]): ForProduct[] =>
   used.flatMap((slug) => on.find((one) => one.product === slug) ?? [])
 
-const matches = (one: ForProduct, query: string): boolean =>
-  [one.name, ...one.repos].some((word) => word.toLowerCase().includes(query))
+/** Holds the query as typed, or as the server would compare a name: "planning_poker" finds "Planning Poker". */
+const matches = (one: ForProduct, query: string): boolean => {
+  const key = newProductKey(query)
+  return [one.name, ...one.repos].some(
+    (word) => word.toLowerCase().includes(query) || (key !== '' && newProductKey(word).includes(key)),
+  )
+}
+
+/** The last group: a name no product has begins a new one, and with no name yet the row asks for it. */
+function newGroup(on: readonly ForProduct[], fresh: readonly string[], query: string): ForGroup[] {
+  const name = query.trim()
+  const key = newProductKey(name)
+  const taken = [...on.flatMap((one) => [one.name, one.product, ...one.repos]), ...fresh].some(
+    (word) => newProductKey(word) === key,
+  )
+  if (name !== '' && (taken || !THREAD_NEW_PRODUCT.test(name))) return []
+  const shown = name === '' ? 'A new product…' : `New: ${name}`
+  return [{ label: NEW_PRODUCT, products: [asNew(name, NEW_PRODUCT, shown)] }]
+}
 
 /**
- * The groups as listed: used last, then `on`'s own groups in the order it came. With a query only what its name or a
- * repo of it holds, and no "Used last": each product once.
+ * The groups as listed: used last, the new products of open chats, `on`'s own groups in the order it came, and last
+ * the row for a new one. With a query only what its name or a repo of it holds, and no "Used last": each product once.
  */
-export function forGroups(on: readonly ForProduct[], used: readonly ForProduct[], query: string): ForGroup[] {
+export function forGroups(
+  on: readonly ForProduct[],
+  used: readonly ForProduct[],
+  query: string,
+  fresh: readonly string[] = [],
+): ForGroup[] {
   const wanted = query.trim().toLowerCase()
-  const own = [...Map.groupBy(on, (one) => one.group)].map(([label, products]) => ({
+  const own = [...Map.groupBy(on, (one) => one.group)].map(([label, products]) => ({ label, products }))
+  const begun = { label: NEW_FROM_YOU, products: fresh.map((name) => asNew(name, NEW_FROM_YOU)) }
+  const searched = [begun, ...own].map(({ label, products }) => ({
     label,
     products: products.filter((one) => matches(one, wanted)),
   }))
-  const all = wanted === '' ? [{ label: USED_LAST, products: [...used] }, ...own] : own
-  return all.filter((group) => group.products.length > 0)
+  const all = wanted === '' ? [{ label: USED_LAST, products: [...used] }, ...searched] : searched
+  return [...all.filter((group) => group.products.length > 0), ...newGroup(on, fresh, query)]
 }
 
 /** One small word of a product's state; null: not read. */
@@ -45,7 +86,10 @@ export function stateOf(
 
 /** What the button says for a choice: one name, "Argo and 2 more", or that it is over several. */
 export function forWords(chosen: readonly string[], on: readonly ForProduct[]): string {
-  const [first, ...rest] = chosen.map((slug) => on.find((one) => one.product === slug)?.name ?? slug)
+  const [first, ...rest] = chosen.map((slug) => {
+    const name = newNameOf(slug)
+    return name === null ? (on.find((one) => one.product === slug)?.name ?? slug) : `New: ${name}`
+  })
   if (first === undefined) return 'Several products'
   return rest.length === 0 ? first : `${first} and ${rest.length} more`
 }

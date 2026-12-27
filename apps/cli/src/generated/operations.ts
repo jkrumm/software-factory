@@ -5167,6 +5167,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'text', flag: 'text', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'product', flag: 'product', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'products', flag: 'products', kind: 'string', repeatable: true, required: false, untyped: false },
+      { name: 'newProduct', flag: 'new-product', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'files', flag: 'files', kind: 'string', repeatable: true, required: false, untyped: false },
     ],
     args: [],
@@ -5475,6 +5476,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [
       { name: 'product', flag: 'product', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'made', flag: 'made', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'thread', 'console'],
@@ -5794,6 +5796,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'id', flag: 'id', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'product', flag: 'product', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'products', flag: 'products', kind: 'string', repeatable: true, required: false, untyped: false },
+      { name: 'newProduct', flag: 'new-product', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'thread', 'console'],

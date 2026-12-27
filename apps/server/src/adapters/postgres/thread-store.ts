@@ -31,6 +31,7 @@ const ThreadRow = z.object({
   title: z.string(),
   product: z.string().nullable(),
   products: z.array(z.string()),
+  new_product: z.string().nullable(),
   made_at: z.date(),
   ended_at: z.date().nullable(),
   standing: z.boolean(),
@@ -50,6 +51,7 @@ function threadOf(raw: unknown): Thread {
     title: row.title,
     product: row.product,
     products: row.products,
+    newProduct: row.new_product,
     madeAt: row.made_at,
     endedAt: row.ended_at,
     standing: row.standing,
@@ -311,11 +313,12 @@ const WrongCountRow = z.object({ wrong: z.coerce.number().int() })
 
 /** The chats' tables on one transaction's connection. */
 const ThreadIdRow = ThreadRow.pick({ thread: true })
+const NewProductRow = z.object({ new_product: z.string() })
 const MessageNumberRow = Row.pick({ n: true })
 
 export function postgresThreadStore(tx: SQL): ThreadStore {
   const select = () => tx`
-    SELECT t.thread, t.product, t.products, t.standing, t.made_at, t.ended_at,
+    SELECT t.thread, t.product, t.products, t.new_product, t.standing, t.made_at, t.ended_at,
       COALESCE(t.title, (
         SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
         FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1
@@ -516,7 +519,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async moveHome(thread, product) {
       const first = product === null ? tx`ARRAY[]::text[]` : tx`ARRAY[${product}]::text[]`
       await tx`
-        UPDATE factory.threads SET product = ${product}, products = ${first} || ARRAY(
+        UPDATE factory.threads SET new_product = NULL, product = ${product}, products = ${first} || ARRAY(
           SELECT p FROM unnest(products) WITH ORDINALITY AS one (p, at)
           WHERE p IS DISTINCT FROM ${product} ORDER BY at)
         WHERE thread = ${thread}`
@@ -655,10 +658,17 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map((raw) => HeldRow.parse(raw))
     },
 
-    async open({ madeId, product, products, at, title, standing = false }) {
+    async newProducts() {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.threads (made_id, product, products, made_at, title, standing)
-        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null}, ${standing})
+        SELECT new_product FROM factory.threads WHERE new_product IS NOT NULL AND ended_at IS NULL ORDER BY thread`
+      return rows.map((raw) => NewProductRow.parse(raw).new_product)
+    },
+
+    async open({ madeId, product, products, at, title, newProduct, standing = false }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.threads (made_id, product, products, made_at, title, new_product, standing)
+        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null}, ${newProduct ?? null},
+          ${standing})
         ON CONFLICT (made_id) DO NOTHING
         RETURNING thread`
       return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
@@ -709,7 +719,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             SELECT 1 FROM factory.thread_notes newer WHERE newer.thread = o.thread AND newer.version > o.version)),
         best AS (SELECT DISTINCT ON (thread) * FROM hits ORDER BY thread, tier, hit, n DESC),
         titled AS (SELECT t.thread FROM factory.threads t, asked WHERE factory.find_words(t.title) @@ asked.q)
-        SELECT t.thread, t.product, t.products, t.standing, t.made_at, t.ended_at,
+        SELECT t.thread, t.product, t.products, t.new_product, t.standing, t.made_at, t.ended_at,
           COALESCE(t.title, (
             SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
             FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1), '') AS title,
