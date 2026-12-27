@@ -581,8 +581,11 @@ describe('the daily pass', () => {
     // an Issue of gamma waited three hours for host memory: the wait is the factory's to cut
     await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_700', 'gamma', 'closed', 'done', 3)`
     await event('issue_700', 'filed', ago(30 * HOUR), { version: 1, to: 'queued' })
-    await db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
+    await db.sql`INSERT INTO factory.queue_alone (issue_id, project, kind, message, from_at, to_at)
       VALUES ('issue_700', 'gamma', 'memory', 'the host is short of memory', ${ago(30 * HOUR)}, ${ago(27 * HOUR)})`
+    // waits are counted since before the ranking window began
+    await db.sql`INSERT INTO factory.queue_alone (issue_id, project, kind, message, from_at, to_at)
+      VALUES ('issue_700', 'gamma', 'aim', 'the lead aim', ${ago(8 * DAY)}, ${ago(8 * DAY - HOUR)})`
   })
 
   test('files the largest cost of each project with its measured before, the target and the query', async () => {
@@ -734,6 +737,18 @@ describe('the daily pass', () => {
     const [reopened] =
       await db.sql`SELECT reopens FROM factory.loop_findings WHERE loop = 'throughput' AND repo = 'beta' AND verdict IS NULL AND shipped_at IS NULL`
     expect(reopened?.reopens).toBe(issueOf('beta'))
+  })
+
+  test('a queue finding filed before waits counted as held alone is unmeasured, never moved by the counting', async () => {
+    // filed against every memory wait; the first stretch held alone begins after it, and none follows the ship
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_950', 'sigma', 'closed', 'done', 3)`
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes, shipped_at)
+      VALUES ('issue_950', 'throughput', 'sigma', 'queued_minutes', 'queued_minutes:memory', ${ago(9 * DAY)}, 500, 250, 'down', 'minutes/day', 3500, ${ago(35 * HOUR)})`
+    now = new Date(T0.getTime() + 3 * DAY)
+    const read = await throughputPass(deps())
+    expect(read.ok && read.value.ledger.filter((l) => l.project === 'sigma').map((l) => [l.status, l.after])).toEqual([
+      ['unmeasured', null],
+    ])
   })
 
   test('a step of another tier whose runs all predate the shipped fix is not filed', async () => {

@@ -2206,6 +2206,8 @@ export const CapacityReason = z
   .strictObject({
     kind: z.string(),
     queuedHours: z.number(),
+    /** of `queuedHours`, those this kind held an Issue by itself, so lifting it would have admitted it; absent: none */
+    aloneHours: z.number().optional(),
     issues: z.number().int(),
     /** `queuedHours` and `issues` split by the repo the Issues were queued in, most hours first */
     byRepo: z.array(CapacityReasonRepo),

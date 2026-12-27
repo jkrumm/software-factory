@@ -186,7 +186,11 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
       try {
         // the same steps as the before: the ranking window the finding was filed from decides them
         const comparedFrom = new Date(row.filedAt.getTime() - RANK_DAYS * DAY_MS)
-        return figureOf(await deps.facts(window, { baseline: false, comparedFrom, peakBudgetMib }), row)
+        const after = await deps.facts(window, { baseline: false, comparedFrom, peakBudgetMib })
+        // a queue wait filed before waits were counted as held alone has a before of every wait: nothing to compare with
+        if (row.kpi === 'queued_minutes' && !(after.waitsCountedSince && row.filedAt >= after.waitsCountedSince))
+          return null
+        return figureOf(after, row)
       } catch (error) {
         pass.notes.push(`after of ${row.id} not read: ${error instanceof Error ? error.message : String(error)}`)
         return undefined

@@ -110,6 +110,8 @@ export interface WindowFacts {
   processes: { name: string; class: string; project: string; grownMib: number; minutes: number }[]
   /** the minutes queued Issues waited for a reason a lead can cut, per reason and the project it is acted on */
   waits: WaitFact[]
+  /** since when waits are counted (the first stored stretch), `waits` empty for a window that began before; null or absent: none is stored */
+  waitsCountedSince?: Date | null
   /** the tenant class (launchd jobs and VMs) as the hourly rollups of the window give it */
   tenants: TenantFacts
   /** the mini runs whose stored reason a repo or the factory can remove, per project, step and reason */
@@ -287,7 +289,7 @@ export interface TenantPolicy {
 }
 
 /**
- * Queue minutes (`factory.queue_intervals`) clipped to the window, for one reason of `WAIT_SUBJECTS`. A memory or account wait
+ * Queue minutes the reason held Issues by itself (`factory.queue_alone`), clipped to the window, for one reason of `WAIT_SUBJECTS`. A memory or account wait
  * is the factory's to cut (`project` is the factory); a claim or lane wait is a repo's (`project` is that repo). A claim or
  * lane wait is never a candidate: its cap is the owner's setting (the weekly retro recommends). The ledger still reads it as
  * the after of an earlier finding.
@@ -380,16 +382,16 @@ function waitLabel(q: RankedWait): string {
   const issues = `${q.issues} Issue${q.issues === 1 ? '' : 's'}`
   switch (q.reason) {
     case 'memory':
-      return `${round(q.minutes)} minutes queued for host memory by ${issues}${hitMost(q.repos)}`
+      return `${round(q.minutes)} minutes queued for host memory alone by ${issues}${hitMost(q.repos)}`
     case 'account':
-      return `${round(q.minutes)} minutes queued for an account (its window closed) by ${issues}${hitMost(q.repos)}`
+      return `${round(q.minutes)} minutes queued for an account (its window closed) alone by ${issues}${hitMost(q.repos)}`
   }
 }
 
 /** The read that shows a wait finding's figure again. */
 function waitQuery(q: RankedWait, days: number): string {
   const kinds = WAIT_SUBJECTS[q.reason].map((k) => `.kind == "${k}"`).join(' or ')
-  return `\`factory read capacity-loop --days ${days} | .queueByReason[] | select(${kinds})\` (queuedHours, divided by the ${days} days)`
+  return `\`factory read capacity-loop --days ${days} | .queueByReason[] | select(${kinds})\` (aloneHours, divided by the ${days} days)`
 }
 
 /** What the window's facts rank as costs, largest first (then project, kpi, subject). */
