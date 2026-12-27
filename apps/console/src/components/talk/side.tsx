@@ -83,7 +83,7 @@ export function TabRow({
 /** A side tab's content in its own scroller. */
 export function SideScroll({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-0 flex-1" data-testid="talk-side">
+    <div className="@container min-h-0 flex-1" data-testid="talk-side">
       <ScrollArea className="max-h-full">
         <div className="flex min-w-0 flex-col gap-3 p-3">{children}</div>
       </ScrollArea>

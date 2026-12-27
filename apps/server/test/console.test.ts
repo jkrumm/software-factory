@@ -489,6 +489,8 @@ describe('the writes the listener takes', () => {
       ['PATCH', '/v1/artifacts/artifact_1/annotations/annotation_1'],
       ['DELETE', '/v1/accounts/max-1/mode'],
       ['POST', '/signals/signal_1/promote'],
+      ['PUT', '/v1/threads/1/notes'],
+      ['POST', '/v1/threads/1/rhythm'],
     ] as const) {
       expect([path, (await sent(method, path, headers)).status]).toEqual([path, 200])
       expect([path, (await sent(method, `${path}/more`, headers)).status]).toEqual([path, 405])

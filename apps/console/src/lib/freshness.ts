@@ -110,6 +110,8 @@ const LABELS: Record<string, string> = {
   threads: 'Chats',
   'thread-find': 'Search',
   'thread-notes': 'Chat notes',
+  'thread-note-versions': 'Note versions',
+  'thread-told': 'What an agent was told',
 }
 
 // the kept-marks read has no repo in its key: Yours polls it beside the needs read, and both say that read's name; a

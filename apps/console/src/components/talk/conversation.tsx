@@ -16,6 +16,7 @@ import { TraceLine } from '@/components/talk/trace-line'
 import { actKey, actLine, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
+import { Thin } from './thin-line.tsx'
 import { TurnWorkView } from './turn-work.tsx'
 
 type ChatMessage = ThreadView['messages'][number]
@@ -259,6 +260,8 @@ function Item({
         splits={splits}
       />
     )
+  if (item.kind === 'fresh' || item.kind === 'tidied' || item.kind === 'looks')
+    return <Thin thread={acted.thread} line={item} />
   if (item.kind === 'act') {
     // a later landing of a plan is a line under its card, and nothing here
     if (acted.under.get(item.id) === null) return null

@@ -657,7 +657,11 @@ export interface ThreadStore {
   /** Try again: the starts count from zero and the waiting messages lose their reason */
   retry(thread: number): Promise<void>
   /** the sessions that another one followed, oldest first: the changes of agent */
-  renewals(thread: number): Promise<{ at: Date; why: string; account: string | null }[]>
+  renewals(thread: number): Promise<{ id: number; at: Date; why: string; account: string | null }[]>
+  /** what the session that followed the ended one `id` was told; null: no such change in this chat */
+  toldAfter(thread: number, id: number): Promise<{ told: string | null } | null>
+  /** the written versions of the notes, newest first */
+  noteVersions(thread: number, limit: number): Promise<ThreadNotes[]>
   /** the chat's live session; read under `lock` before a start */
   session(thread: number): Promise<ThreadSession | null>
   /** where the session's terminal is */

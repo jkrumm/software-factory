@@ -1,5 +1,5 @@
+import { NOTHING_NEW, RHYTHM_IDS } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
-import { NOTHING_NEW } from '../../kernel/nothing-new.ts'
 
 /**
  * The clock of a chat: one look at every interval until an end date. Pure, over the stored rhythm and the time; the pass
@@ -142,9 +142,6 @@ export function nextLook(rhythm: Rhythm, now: Date, zone: string): Date | null {
     if (inHours(rhythm, at.time)) return slot
   }
 }
-
-/** The start of the ids of a rhythm's messages: the server's own. */
-export const RHYTHM_IDS = 'rhythm:'
 
 export const lookId = (thread: number, slot: Date): Key => `${RHYTHM_IDS}${thread}:${slot.toISOString()}` as Key
 

@@ -237,7 +237,13 @@ export function turnsWork(
   const byTurn = new Map<number, StoryEntry[]>()
   for (const entry of entries) {
     const turn = turnAt(Date.parse(entry.from))
-    if (!turn || (entry.kind === 'sentence' && isSaid(entry.text ?? '', storedWith(Date.parse(entry.from))))) continue
+    // a tidied memory is a line of the talk itself
+    if (
+      !turn ||
+      entry.kind === 'compaction' ||
+      (entry.kind === 'sentence' && isSaid(entry.text ?? '', storedWith(Date.parse(entry.from))))
+    )
+      continue
     byTurn.set(turn.n, [...(byTurn.get(turn.n) ?? []), entry])
   }
   const newest = turns.findLast((turn) => turn.open)

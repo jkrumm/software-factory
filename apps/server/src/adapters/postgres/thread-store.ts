@@ -1,5 +1,6 @@
 import { joinedChats } from './joined-chats.ts'
 import {
+  RHYTHM_IDS,
   THREAD_AUTHORS,
   THREAD_KINDS,
   THREAD_NOTE_AUTHORS,
@@ -309,7 +310,13 @@ const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined 
 const ThreadIssueRow = z.object({ id: z.string() })
 const PlanSeenRow = z.object({ project: z.string(), plan: z.string(), seen: z.string().nullable() })
 const ThreadLookRow = z.object({ thread: z.number().int(), look: z.string() })
-const ThreadWaitRow = z.object({ at: z.date(), why: z.string(), account: z.string().nullable() })
+const ThreadWaitRow = z.object({
+  id: z.coerce.number().int(),
+  at: z.date(),
+  why: z.string(),
+  account: z.string().nullable(),
+})
+const ToldTextRow = z.object({ told: z.string().nullable() })
 const WrongCountRow = z.object({ wrong: z.coerce.number().int() })
 
 /** The chats' tables on one transaction's connection. */
@@ -590,6 +597,13 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows[0] === undefined ? null : NotesRow.parse(rows[0])
     },
 
+    async noteVersions(thread, limit) {
+      const rows: unknown[] = await tx`
+        SELECT version, text, author, at FROM factory.thread_notes
+        WHERE thread = ${thread} ORDER BY version DESC LIMIT ${limit}`
+      return rows.map((row) => NotesRow.parse(row))
+    },
+
     async addNotes(thread, { version, text, author, at, session }) {
       await tx`
         INSERT INTO factory.thread_notes (thread, version, text, author, session, message, at)
@@ -627,10 +641,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       await tx`UPDATE factory.thread_sessions SET notes_seen = GREATEST(notes_seen, ${version}::int) WHERE id = ${session}`
     },
 
+    // `told` keeps the first whole page: what this agent started with, which its line in the talk opens
     async tell(session, { at, notes, marks, whole }) {
       await tx`
         UPDATE factory.thread_sessions
-        SET told_at = ${at}, told_marks = ${{ notes, marks }}, told = COALESCE(${whole}::text, told)
+        SET told_at = ${at}, told_marks = ${{ notes, marks }}, told = COALESCE(told, ${whole}::text)
         WHERE id = ${session}`
     },
 
@@ -925,7 +940,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at, 'goneOnAt', m.gone_on_at, 'lookAt',
-            CASE WHEN starts_with(m.id, 'rhythm:') AND r.every_min >= ${RHYTHM_FRESH_MIN} THEN m.stored_at END) ORDER BY m.n) AS open
+            CASE WHEN starts_with(m.id, ${RHYTHM_IDS}::text) AND r.every_min >= ${RHYTHM_FRESH_MIN} THEN m.stored_at END) ORDER BY m.n) AS open
           FROM factory.thread_messages m
           LEFT JOIN factory.thread_rhythms r ON r.thread = m.thread
           WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
@@ -1001,12 +1016,21 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async renewals(thread) {
       const rows: unknown[] = await tx`
-        SELECT s.ended_at AS at, s.end_why AS why, s.account FROM factory.thread_sessions s
+        SELECT s.id, s.ended_at AS at, s.end_why AS why, s.account FROM factory.thread_sessions s
         WHERE s.thread = ${thread} AND s.ended_at IS NOT NULL AND EXISTS (
           SELECT 1 FROM factory.thread_sessions n
           WHERE n.thread = s.thread AND n.id > s.id AND n.address IS NOT NULL)
         ORDER BY s.id`
       return rows.map((row) => ThreadWaitRow.parse(row))
+    },
+
+    async toldAfter(thread, id) {
+      const rows: unknown[] = await tx`
+        SELECT n.told FROM factory.thread_sessions s
+        JOIN factory.thread_sessions n ON n.thread = s.thread AND n.id > s.id AND n.address IS NOT NULL
+        WHERE s.thread = ${thread} AND s.id = ${id} AND s.ended_at IS NOT NULL
+        ORDER BY n.id LIMIT 1`
+      return rows[0] === undefined ? null : ToldTextRow.parse(rows[0])
     },
 
     async startedIn(id, address) {

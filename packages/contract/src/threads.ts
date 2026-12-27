@@ -425,6 +425,8 @@ export type ThreadRhythmView = z.infer<typeof ThreadRhythmView>
 /** A change of agent in a chat: the one before was ended and a fresh one followed. */
 export const ThreadRenewalView = z
   .object({
+    /** names the change: what `GET /v1/threads/:thread/renewals/:id` takes */
+    id: z.number().int(),
     /** when the one before was ended */
     at: Iso,
     /** quiet, account, crash, hang, asked or fresh */
@@ -436,6 +438,12 @@ export const ThreadRenewalView = z
   })
   .meta({ id: 'ThreadRenewalView' })
 export type ThreadRenewalView = z.infer<typeof ThreadRenewalView>
+
+/** What the fresh agent of a change was told; null: the factory kept no text for it. */
+export const ThreadToldView = z
+  .object({ thread: z.number().int(), id: z.number().int(), told: z.string().nullable() })
+  .meta({ id: 'ThreadToldView' })
+export type ThreadToldView = z.infer<typeof ThreadToldView>
 
 /** What `thread retry` answers. */
 export const ThreadRetryView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadRetryView' })
@@ -724,6 +732,13 @@ export const ThreadNotesView = z
   .meta({ id: 'ThreadNotesView' })
 export type ThreadNotesView = z.infer<typeof ThreadNotesView>
 
+/** The written versions of a chat's notes, newest first, at most `THREAD_NOTE_VERSIONS`. */
+export const THREAD_NOTE_VERSIONS = 20
+export const ThreadNoteVersionsView = z
+  .object({ thread: z.number().int(), versions: z.array(ThreadNotesView.omit({ thread: true, note: true })) })
+  .meta({ id: 'ThreadNoteVersionsView' })
+export type ThreadNoteVersionsView = z.infer<typeof ThreadNoteVersionsView>
+
 export const ThreadNotesBody = z
   .strictObject({
     /** Markdown, at most ${THREAD_NOTES_MAX} characters */
@@ -808,3 +823,9 @@ export const ThreadNameBody = z
 
 export const ThreadNamedView = z.object({ thread: z.number().int(), title: z.string() }).meta({ id: 'ThreadNamedView' })
 export type ThreadNamedView = z.infer<typeof ThreadNamedView>
+
+/** The start of the ids of a rhythm's messages: the server's own. */
+export const RHYTHM_IDS = 'rhythm:'
+
+/** What an answer to a rhythm's look begins with when there is nothing to tell: stored, no dot, folded in the talk. */
+export const NOTHING_NEW = 'Nothing new'

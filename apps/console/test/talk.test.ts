@@ -39,7 +39,7 @@ describe('the line over the box', () => {
 
 describe('a newer page put into the held chat', () => {
   const view = (ns: number[], more: boolean) =>
-    ({ messages: ns.map((n) => ({ n, acts: [] })), own: [], more }) as unknown as ThreadView
+    ({ messages: ns.map((n) => ({ n, acts: [] })), own: [], renewals: [], more }) as unknown as ThreadView
   const numbers = (chat: ThreadView) => chat.messages.map((m) => m.n)
 
   test('keeps the older ones it overlaps', () => {
@@ -113,7 +113,7 @@ describe('the cards under a turn', () => {
     const filed = (state: string, stops: boolean) =>
       act({ act: 'issue.new', target: 'issue_7', detail: {}, state, stops })
     const at = (n: number, acts: ThreadView['own'], own: ThreadView['own'] = []) =>
-      ({ messages: [{ n, acts }], own, more: false }) as unknown as ThreadView
+      ({ messages: [{ n, acts }], own, renewals: [], more: false }) as unknown as ThreadView
     const merged = mergeThread(at(1, [filed('working', true)]), at(2, [], [filed('waiting', false)]))
     expect(merged.messages.flatMap((m) => m.acts.map((one) => one.stops))).toEqual([false])
   })
@@ -123,6 +123,7 @@ describe('the cards under a turn', () => {
       ({
         messages: [{ n, acts: [act({ plan: { ...card, built }, at: `2026-12-27T1${n}:00:00.000Z` })] }],
         own: [],
+        renewals: [],
         more: false,
       }) as unknown as ThreadView
     const merged = mergeThread(view(1, 1), view(2, 5))

@@ -86,7 +86,11 @@ test('a pin stands at the place on the picture, further down on a tall one', () 
 test('the standing chat has no result, and only Full size on a picture in sight rests the answer keys', () => {
   const lines = [{ issue: 'issue_2', picture: true }] as ShippedLine[]
   const of = { standing: false, lines, asked: '', tab: 'result' as const, full: true, wide: true }
-  expect(resultView(of)).toMatchObject({ covers: true, shownTab: 'result', tabs: ['talk', 'plan', 'result'] })
+  expect(resultView(of)).toMatchObject({
+    covers: true,
+    shownTab: 'result',
+    tabs: ['talk', 'plan', 'agents', 'result', 'notes'],
+  })
   expect(resultView({ ...of, standing: true })).toMatchObject({
     lines: [],
     line: null,
