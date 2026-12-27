@@ -15,7 +15,7 @@ import { boundedRead } from './bounded.ts'
 import { readGithubBudget } from './github-budget.ts'
 import { type AwayFacts, type HeadFacts, headOf } from './now-head.ts'
 import { datesOf, type DateFacts } from './now-dates.ts'
-import { readIncidents } from './production.ts'
+import { readOutages } from './outages.ts'
 import { shippedSince } from './ship-split.ts'
 
 /** The stored facts behind `NowModel.head` and `NowModel.dates`, each source failing alone and saying so in the log. */
@@ -63,7 +63,8 @@ export async function awayFromOf(sql: SQL, since: Date | undefined, now: Date): 
 
 /**
  * What came out and what broke since `since`; `rowOf`: the product of a repo, '' for a work repo's, null for no project.
- * Broken is what the faults read says nobody can use now; repaired, an outage whose Issue closed with it mended.
+ * Broken is what the faults read says nobody can use now; repaired, an Issue with an outage that began since then and is
+ * over: its monitors are up again, or it closed with them mended.
  */
 async function readAway(
   sql: SQL,
@@ -72,7 +73,7 @@ async function readAway(
   broken: Broken,
   plansDone: number | null,
 ): Promise<AwayFacts> {
-  const [closed, incidents] = await Promise.all([shippedSince(sql, since), readIncidents(sql, since)])
+  const [closed, outages] = await Promise.all([shippedSince(sql, since), readOutages(sql, since)])
   return {
     since,
     plansDone,
@@ -82,8 +83,11 @@ async function readAway(
       broken
         ?.filter((fault) => fault.endedAt === null)
         .map((fault) => (fault.name === FAULT_WORK_NAME ? null : fault.name)) ?? null,
-    repaired: incidents.filter(
-      (one) => one.unreachable && !one.open && one.at >= since && (one.outcome === 'done' || one.outcome === 'healed'),
+    repaired: outages.filter(
+      (one) =>
+        one.spells.every((spell) => spell.to !== null) &&
+        one.spells.some((spell) => spell.from >= since) &&
+        (one.state !== 'closed' || one.outcome === 'done' || one.outcome === 'healed'),
     ).length,
   }
 }

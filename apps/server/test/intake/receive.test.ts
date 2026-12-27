@@ -2439,6 +2439,15 @@ describe('the door', () => {
     expect(await db.sql`SELECT repo FROM factory.intake_door_routes`).toEqual([{ repo: 'argo' }])
   })
 
+  test("the alert filed for a monitor that had no route carries the monitor's type", async () => {
+    projects[1] = project('argo', { sources: ['github'] })
+    done(await intake.alert(alert({ facts: { monitor: { type: 'http' } } })))
+    expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'argo' }, 'owner')).ok).toBe(true)
+    expect(await db.sql`SELECT alert->'facts'->'monitor'->>'type' AS type FROM factory.intake_signals`).toEqual([
+      { type: 'http' },
+    ])
+  })
+
   test('a route for a monitor that is up files nothing', async () => {
     done(await intake.alert(alert({ status: 'up', event: 'u1' })))
     expect((await intake.setRoute({ source: 'kuma', monitor: 'web - Push', repo: 'vps' }, 'owner')).ok).toBe(true)

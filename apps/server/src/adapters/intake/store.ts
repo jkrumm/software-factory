@@ -137,6 +137,7 @@ const unroutedOf = (row: Row): UnroutedRow => ({
   lastTitle: text(row.last_title),
   lastEvent: text(row.last_event),
   lastGroup: textOrNull(row.last_group),
+  monitorType: textOrNull(row.monitor_type),
   status: z.enum(['down', 'up']).nullable().parse(row.status),
   downSince: dateOrNull(row.down_since),
   group: z.boolean().parse(row.is_group),
@@ -452,12 +453,14 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       await tx`DELETE FROM factory.intake_door_unrouted WHERE last_seen < ${new Date(row.now.getTime() - UNROUTED_DOWN_KEEP_MS)}`
       const down = row.status === 'down'
       await tx`
-        INSERT INTO factory.intake_door_unrouted (source, monitor, count, last_seen, last_title, last_event, status, down_since, is_group, last_group)
+        INSERT INTO factory.intake_door_unrouted (source, monitor, count, last_seen, last_title, last_event, status, down_since, is_group, last_group, monitor_type)
         VALUES (${row.source}, ${row.monitor}, 1, ${row.now}, ${row.title}, ${row.event}, ${row.status},
-          ${down ? row.now : null}, ${row.group}, ${row.subjectGroup})
+          ${down ? row.now : null}, ${row.group}, ${row.subjectGroup},
+          ${row.monitorType})
         ON CONFLICT (source, monitor) DO UPDATE
           SET count = factory.intake_door_unrouted.count + 1, last_seen = EXCLUDED.last_seen, last_title = EXCLUDED.last_title,
               last_event = EXCLUDED.last_event, status = EXCLUDED.status, last_group = EXCLUDED.last_group,
+              monitor_type = COALESCE(EXCLUDED.monitor_type, factory.intake_door_unrouted.monitor_type),
               is_group = factory.intake_door_unrouted.is_group OR EXCLUDED.is_group,
               down_since = CASE WHEN EXCLUDED.status <> 'down' THEN NULL
                                 WHEN factory.intake_door_unrouted.status = 'down' THEN factory.intake_door_unrouted.down_since

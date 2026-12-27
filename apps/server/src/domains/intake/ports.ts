@@ -111,6 +111,8 @@ export interface UnroutedRow {
   lastTitle: string
   lastEvent: string
   lastGroup: string | null
+  /** what the source says the monitor does (`http`, `push`); null: it says nothing */
+  monitorType: string | null
   status: 'down' | 'up' | null
   downSince: Date | null
   group: boolean
@@ -212,6 +214,7 @@ export interface IntakeStore {
     group: boolean
     /** the group a grouped alert fired for */
     subjectGroup: string | null
+    monitorType: string | null
     now: Date
   }): Promise<void>
   unrouted(limit: number): Promise<UnroutedRow[]>

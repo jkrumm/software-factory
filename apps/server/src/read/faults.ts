@@ -14,12 +14,11 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { STEP_HOST_STATE_FRESH_MS } from '../kernel/host-lines.ts'
-import { boundedRead } from './bounded.ts'
 import { sameWindows } from './github-budget.ts'
 import { loopHung } from './health.ts'
 import { readProductRows } from './now.ts'
+import { readOutages } from './outages.ts'
 import { loadProjects } from './project-page.ts'
-import { unreachable } from './production.ts'
 import { cut, plainText } from './plain.ts'
 import { issueNumberOf } from './sessions.ts'
 
@@ -46,7 +45,6 @@ const HOST_OUTAGE_MIN_MS = 10 * 60_000
 const CHANGE_WINDOW_MS = 24 * 3_600_000
 /** Who sees a repo's changes is read from the ships of this long. */
 const SEEN_WINDOW_MS = 60 * 86_400_000
-const QUERY_TIMEOUT_MS = 5_000
 /** A title as a sentence of the card. */
 const WHAT_MAX = 100
 
@@ -92,20 +90,6 @@ const hitsOfSeen = (seen: ReadonlySet<SeenBy> | undefined): FaultHits =>
 
 const strongest = (a: FaultHits, b: FaultHits): FaultHits => (FAULT_HITS.indexOf(a) <= FAULT_HITS.indexOf(b) ? a : b)
 
-const IncidentRow = z.object({
-  issue_id: z.string(),
-  group_key: z.string().nullable(),
-  opened_at: z.date().nullable(),
-  repo: z.string(),
-  state: z.string(),
-  closed_at: z.date().nullable(),
-  title: z.string().nullable(),
-  subjects: z.number().int(),
-  still_down: z.number().int(),
-  down_at: z.date(),
-  up_at: z.date().nullable(),
-})
-
 interface Incident {
   issue: string
   /** the host or dependency */
@@ -118,43 +102,20 @@ interface Incident {
   endedAt: Date | null
 }
 
-/**
- * Outages open or ended in the last day: the alerts of monitors that could not reach something (`unreachable`). Ended when
- * each is up again, else when the Issue closed.
- */
+/** Outages open or ended in the last day, each dated by its last spell. */
 async function readIncidentFaults(sql: SQL, now: Date): Promise<Incident[]> {
-  const kept = new Date(now.getTime() - FAULT_KEPT_MS)
-  const rows: unknown[] = await boundedRead(sql, QUERY_TIMEOUT_MS, async (tx) => {
-    const found: unknown[] = await tx`
-      SELECT i.id AS issue_id, n.group_key, n.opened_at, i.repo, i.state, i.closed_at, f.payload->>'title' AS title,
-        s.subjects, s.still_down, s.down_at, s.up_at
-      FROM factory.issues i
-      CROSS JOIN LATERAL (
-        SELECT count(*)::int AS subjects, (count(*) FILTER (WHERE x.up_at IS NULL))::int AS still_down,
-          min(x.filed_at) AS down_at, max(x.up_at) AS up_at
-        FROM factory.intake_subjects x
-        WHERE x.issue_id = i.id AND EXISTS (SELECT 1 FROM factory.intake_signals g
-          WHERE g.issue_id = x.issue_id AND g.source = x.source AND g.alert->>'subject' = x.subject AND ${unreachable(tx)})) s
-      -- an alert on no known host has no incident row, and is down all the same
-      LEFT JOIN factory.intake_incidents n ON n.issue_id = i.id
-      LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-      WHERE (i.state <> 'closed' OR i.closed_at >= ${kept})
-        AND (i.outcome IS NULL OR i.outcome NOT IN ('dropped', 'cancelled'))
-        AND s.subjects > 0`
-    return found
-  })
-  return rows.map((raw) => {
-    const row = IncidentRow.parse(raw)
-    const up = row.still_down === 0 ? row.up_at : null
+  const outages = await readOutages(sql, new Date(now.getTime() - FAULT_KEPT_MS))
+  return outages.map((outage) => {
+    const spell = outage.spells.at(-1) ?? outage.spells[0]
     return {
-      issue: row.issue_id,
-      group: row.group_key,
-      repo: row.repo,
-      state: row.state,
-      title: row.title,
-      since: row.opened_at ? earliest(row.down_at, row.opened_at) : row.down_at,
-      seen: row.opened_at ?? row.down_at,
-      endedAt: up ?? (row.state === 'closed' ? row.closed_at : null),
+      issue: outage.issue,
+      group: outage.group,
+      repo: outage.repo,
+      state: outage.state,
+      title: outage.title,
+      since: spell.from,
+      seen: outage.spells.length === 1 ? (outage.openedAt ?? spell.from) : spell.from,
+      endedAt: spell.to,
     }
   })
 }

@@ -148,7 +148,7 @@ export function createRoutes(d: { deps: IntakeDeps; alerts: Alerts }) {
       monitor: row.monitor,
       event: row.lastEvent,
       status: 'down',
-      facts: { unrouted: true, downSince: row.downSince?.toISOString() ?? null },
+      facts: { unrouted: true, downSince: row.downSince?.toISOString() ?? null, monitor: { type: row.monitorType } },
     },
   })
 

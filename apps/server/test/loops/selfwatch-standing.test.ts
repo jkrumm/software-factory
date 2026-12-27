@@ -258,6 +258,7 @@ describe('health_line', () => {
       filedIssue: null,
       lastEvent: 'e',
       lastGroup: null,
+      monitorType: null,
       lastTitle: 't',
     }
     for (const now of [new Date(at.getTime() + 40 * 60_000), later])
