@@ -71,6 +71,9 @@ test('the card in the rail takes the same band, an hour under each bar', async (
   const line = page.getByTestId('factory-card').locator('[data-slot="card-band"]')
   await expect(line.locator('span')).toHaveCount(24)
   await expect(line.locator('span[data-state="merge"]').first()).toBeVisible()
+  // the hue is named in words under the band
+  const causes = page.getByTestId('factory-card').getByRole('list', { name: 'What held each hour back' })
+  await expect(causes.getByRole('listitem').filter({ hasText: 'merge' })).toBeVisible()
 })
 
 test('a number opens the panel beside the clock; an order has its Undo there', async ({ page }) => {
