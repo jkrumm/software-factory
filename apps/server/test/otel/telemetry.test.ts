@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { startTestCluster } from '@software-factory/tests/pg'
@@ -270,11 +270,14 @@ describe('what a pass records', () => {
     await runProcess(['/usr/bin/false'], 5_000)
     expect(recording.spans).toHaveLength(0)
     await tracePass('leads', async () => {
-      // the clock stands still for the fast exit, so host load cannot make it slow; the sleep takes 1.1 s whatever the host
-      setSystemTime(FROZEN_AT)
+      // the monotonic clock stands still for the fast exit, so host load cannot make it slow
+      const still = spyOn(performance, 'now').mockReturnValue(0)
       await runProcess(['/usr/bin/false'], 5_000)
-      setSystemTime()
+      still.mockRestore()
+      // the sleep takes 1.1 s whatever the host; the wall clock stands still, as one stepped back inside it, and it stays slow
+      setSystemTime(FROZEN_AT)
       await runProcess(['/bin/sh', '-c', 'sleep 1.1; exit 3'], 5_000)
+      setSystemTime()
       await runProcess(['/bin/sleep', '5'], 50)
       return ok('x')
     })

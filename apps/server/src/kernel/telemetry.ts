@@ -276,6 +276,16 @@ const close = (span: OpenSpan | null, { endMs, failed, status, attrs }: SpanEnd)
   }
 }
 
+/**
+ * When a call or a pass started and ended. The start is the wall clock, the end is the start plus the monotonic time since:
+ * a wall clock stepped back inside a call (a VM set to its host's time) would shorten it, and a slow one would be lost.
+ */
+const startTimes = (): { startMs: number; endMs: () => number } => {
+  const startMs = Date.now()
+  const began = performance.now()
+  return { startMs, endMs: () => startMs + Math.round(performance.now() - began) }
+}
+
 /** A span that is already over: opened and ended at once. */
 const emit = (call: Call, parent: OpenSpan | null): void =>
   close(open({ name: call.name, kind: call.kind, startMs: call.startMs, parent }), call)
@@ -292,7 +302,8 @@ export async function tracePass<E = PortError>(
   run: () => Promise<Result<unknown, E>>,
 ): Promise<Result<unknown, E>> {
   if (!sink) return run()
-  const startMs = Date.now()
+  const times = startTimes()
+  const { startMs } = times
   const span = open({ name: `loop.${loop}`, startMs, parent: null })
   const scope: Scope = {
     span,
@@ -329,7 +340,7 @@ export async function tracePass<E = PortError>(
     }
     throw error
   } finally {
-    const endMs = Date.now()
+    const endMs = times.endMs()
     if (failed) scopes.run(scope, () => logEvent('error', 'loop.pass_failed', outcome))
     if (failed || scope.failed || scope.active) {
       const routine = [...scope.routine]
@@ -383,7 +394,8 @@ export async function tracePort<T>(
 ): Promise<T> {
   if (!sink) return run(null)
   const scope = scopes.getStore()
-  const startMs = Date.now()
+  const times = startTimes()
+  const { startMs } = times
   const own = scope || !call.always ? null : open({ name: call.name, startMs, parent: null })
   const traceparent = scope ? currentTraceparent() : traceparentOf(own)
   let judged: Judged = { result: 'unknown', failed: false }
@@ -397,7 +409,7 @@ export async function tracePort<T>(
     thrown = errorAttrs(error)
     throw error
   } finally {
-    const endMs = Date.now()
+    const endMs = times.endMs()
     const { result, failed, work } = judged
     const attrs: Attrs = {
       port: call.port,

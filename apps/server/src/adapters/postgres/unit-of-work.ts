@@ -20,13 +20,13 @@ export function postgresUnitOfWork<S>(sql: SQL, stores: (tx: SQL) => S): UnitOfW
   return {
     inTransaction: () => open.getStore() === true,
     run: async <T, E>(work: (stores: S) => Promise<Result<T, E>>) => {
-      const calledMs = Date.now()
+      const called = performance.now()
       // the span reads these when the transaction is over, so `wait.ms` (pool wait and BEGIN) is set from inside it
       const attrs: Attrs = { program: 'postgres' }
       const transaction = async (): Promise<Result<T, E>> => {
         try {
           const committed: Result<T, E> = await sql.begin((tx) => {
-            attrs['wait.ms'] = Date.now() - calledMs
+            attrs['wait.ms'] = Math.round(performance.now() - called)
             return open.run(true, async () => {
               const result = await work(stores(tx))
               if (!result.ok) throw new Rollback(result)
