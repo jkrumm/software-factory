@@ -349,7 +349,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/reopen', OWNER),
   // files an Issue and moves what needed the old one: a member gets filing only through `POST /issues`
   rule('POST', '/issues/:id/refile', byThread(OWNER)),
-  rule('POST', '/issues/:id/pause', byThread(OWNER)),
+  // Stop of an Issue's card in a chat: the Console's, as his act
+  rule('POST', '/issues/:id/pause', byConsole(byThread(OWNER))),
   rule('POST', '/issues/:id/answer', OWNER),
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
   rule('POST', '/v1/gates/:id/answer', byConsole(OWNER)),
@@ -392,8 +393,9 @@ export const POLICY: readonly Rule[] = [
   // the slate: a planning sitting, the owner or a chat's agent ranks and holds plans, never a member; a hold of the
   // owner's ends for the agent only on a later message of his (`app/planning-slate.ts`)
   rule('POST', '/v1/plans/rank', byThread(OWNER)),
-  rule('POST', '/v1/plans/pause', byThread(OWNER)),
-  rule('POST', '/v1/plans/resume', byThread(OWNER)),
+  // Stop and Go on of a plan's card in a chat: the Console's, as his act
+  rule('POST', '/v1/plans/pause', byConsole(byThread(OWNER))),
+  rule('POST', '/v1/plans/resume', byConsole(byThread(OWNER))),
   rule('POST', '/v1/plans/close', byThread(OWNER)),
   // the settings in force (an acceptance line names `factory capacity get`): a lead reads them, the read token does not
   // and `console`, the one read outside `/v1` it has: a view binds `capacity.get` and reads it as whoever opened it (`read-views.ts`)

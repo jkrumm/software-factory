@@ -196,6 +196,21 @@ export const ThreadMessageView = z
 export type ThreadMessageView = z.infer<typeof ThreadMessageView>
 
 /** One thing the agent of a chat did; its target's title and state are read now, null where it has none. */
+/** A landed plan as it is now, on the card under the turn that landed it. */
+export const ThreadPlanCard = z
+  .object({
+    name: z.string(),
+    outcome: z.string().nullable(),
+    /** the roadmap's one line of where it stands; null: no open row */
+    now: z.string().nullable(),
+    built: z.number().int(),
+    total: z.number().int(),
+    /** rows a lead has in work */
+    atWork: z.number().int(),
+  })
+  .meta({ id: 'ThreadPlanCard' })
+export type ThreadPlanCard = z.infer<typeof ThreadPlanCard>
+
 export const ThreadActView = z
   .object({
     /** the operation id (`issue.cancel`), or `plan.landed` */
@@ -204,6 +219,12 @@ export const ThreadActView = z
     target: z.string(),
     title: z.string().nullable(),
     state: z.string().nullable(),
+    /** of a waiting Issue: why; `paused` is his Stop */
+    wait: z.string().nullable(),
+    /** of an Issue: whether his Stop would be taken now */
+    stops: z.boolean(),
+    /** of a landing: the plan as it is now; left out when nothing reads it */
+    plan: ThreadPlanCard.optional(),
     /** of a landing: the plan, the commit, the rows added, changed and dropped, the dollars */
     detail: z.record(z.string(), z.unknown()),
     at: Iso,

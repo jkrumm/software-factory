@@ -653,7 +653,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'call', flag: 'call', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread', 'console'],
     bodySchema: PauseBody,
     responses: {
       200: LeadVerbAnswer,
@@ -4156,7 +4156,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: ['plan'],
-    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread', 'console'],
     bodySchema: PlanStatusBody,
     responses: {
       200: PlanSlateAnswer,
@@ -4217,7 +4217,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'reason', flag: 'reason', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: ['plan'],
-    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread', 'console'],
     bodySchema: PlanStatusBody,
     responses: {
       200: PlanSlateAnswer,

@@ -32,6 +32,23 @@ export function useThread(thread: number) {
   )
 }
 
+/**
+ * Reads every page held again, newest first: after a hold, a card he scrolled up to says what the record says. The poll
+ * reads the newest page alone.
+ */
+export async function readHeld(client: QueryClient, thread: number): Promise<void> {
+  const oldest = client.getQueryData<ThreadView>(threadKey(thread))?.messages[0]?.n ?? Number.POSITIVE_INFINITY
+  const readPage = async (before?: number): Promise<ThreadView> => {
+    const page = await fetchThreadPage(thread, before)
+    client.setQueryData<ThreadView>(threadKey(thread), (held) =>
+      held ? mergeThread(held, page, before !== undefined) : page,
+    )
+    return page
+  }
+  let page = await readPage()
+  while (page.more && (page.messages[0]?.n ?? 0) > oldest) page = await readPage(page.messages[0]?.n)
+}
+
 /** Reads the page before the oldest message held, one at a time. */
 export function useOlder(thread: number) {
   const client = useQueryClient()

@@ -70,6 +70,8 @@ import {
   ThreadMessageView,
   ThreadRetryView,
   ThreadView,
+  PlanSlateAnswer,
+  LeadVerbAnswer,
   ThreadsView,
   type ShortOrderBody,
   ShortOrderView,
@@ -359,6 +361,13 @@ export const sendThreadMessage = (thread: number, body: { id: string; text: stri
 export const startThread = (body: { id: string; text: string; product: string | null; products: string[] }) =>
   sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
 export const retryThread = (thread: number) => postJson(`/v1/threads/${thread}/retry`, {}, ThreadRetryView)
+/** Stop and Go on of the cards in a chat: each a hold recorded as his. */
+export const pausePlan = (plan: string) =>
+  postJson('/v1/plans/pause', { plan, reason: 'stopped in the chat' }, PlanSlateAnswer)
+export const resumePlan = (plan: string) =>
+  postJson('/v1/plans/resume', { plan, reason: 'went on in the chat' }, PlanSlateAnswer)
+export const pauseIssue = (number: string) =>
+  postJson(`/issues/${number}/pause`, { reason: 'stopped in the chat' }, LeadVerbAnswer)
 export const markThreadRead = (thread: number, n: number) =>
   postJson(`/v1/threads/${thread}/read`, { n }, ThreadMarkView)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)

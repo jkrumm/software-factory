@@ -432,6 +432,13 @@ const pauseWorking = (ctx: Ctx<'paused'>): Cell => {
   }
 }
 
+const pauseReplaces = (reason: Wait['reason']): boolean =>
+  (WAITS[reason].stall && reason !== 'lead_gone') || reason === 'timer' || reason === 'paused'
+
+/** Whether a pause of his would stop something: a lead is in a turn, or waits on what a pause may stand in for. */
+export const takesStop = (state: string, reason: Wait['reason'] | null): boolean =>
+  state === 'working' || (state === 'waiting' && reason !== null && reason !== 'paused' && pauseReplaces(reason))
+
 /**
  * A pause replaces a stall or a timer (the lead has no turn to interrupt and hears it with the resume) and updates a pause
  * in place; every other wait keeps its own exit, since a pause would lose an edge or an answer.
@@ -441,9 +448,7 @@ const pauseWaiting = (ctx: Ctx<'paused'>): Cell => {
   const { wait } = issue
   if (!wait) return refuse(`waiting without a wait: ${show(issue)}`) // unreachable: replay keeps the two together
   // A lost lead's wait ends in a new attempt, which a resume to `working` would skip: it keeps its own exit.
-  const replaces =
-    (WAITS[wait.reason].stall && wait.reason !== 'lead_gone') || wait.reason === 'timer' || wait.reason === 'paused'
-  if (!replaces) {
+  if (!pauseReplaces(wait.reason)) {
     const how =
       WAITS[wait.reason].exit === 'person'
         ? `answer it with ${answerOf(wait)}`

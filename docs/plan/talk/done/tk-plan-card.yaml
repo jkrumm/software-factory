@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-thread-plans
   - tk-talk-page
+issue: 12037
+outcome: done
 facts:
   why: |-
     A plan that starts without a tap must be easy to see and easy to stop. As text it scrolls away, and stopping it takes a second message and a turn of the agent.

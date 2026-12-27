@@ -8,7 +8,7 @@ import { fromTailnetPeer, hostAddresses } from './tailnet-peer.ts'
 export interface ConsoleHandlerOptions {
   /** the Console build */
   dir: string
-  /** answers `/health`, `/v1/*` and the thirty-nine verbs (`WRITES`) from the API; the caller decides what credentials it carries */
+  /** answers `/health`, `/v1/*` and the forty-three verbs (`WRITES`) from the API; the caller decides what credentials it carries */
   forward: (request: Request) => Promise<Response>
   /** the marks listener's own handler, called in process: what the Agentation toolbar calls, under `/marks` */
   marks: (request: Request) => Promise<Response>
@@ -144,6 +144,10 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * move, pass) move his own stored words between chats or close one: a message opens a closed chat again, a join has its
  * undo, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
  * `owner`, and they start its session, from any tailnet device (`docs/operations.md` "The Console listener").
+ *
+ * The cards of a chat add three holds, each recorded as his: `plans/pause` (Stop: the plan's queued Issues are not
+ * admitted, running leads go on), `plans/resume` (Go on: those steps, landed already, may start again) and
+ * `issues/:id/pause` (Stop of one started Issue, which only a note of his ends). None files, cancels or reopens.
  */
 const WRITES = POLICY.filter(
   ({ method, callers }) => method !== 'GET' && callers !== 'public' && callers.includes('console'),
@@ -213,7 +217,7 @@ function fileOf(dir: string, rawPath: string): string | null {
 /**
  * The Console listener's handler. No per-request identity: the perimeter is the tailnet ACL. Gates in a fixed order, for
  * every path: the toolbar's calls under `/marks` go to the marks listener (`options.marks`, writes of at most 256 KiB, one of
- * which, Send, may file one Issue per batch); else a read method (or one of the thirty-nine verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
+ * which, Send, may file one Issue per batch); else a read method (or one of the forty-three verbs, `WRITES`, which also need a same-origin JSON body of at most 64 KiB), then either the API's slice
  * (`/health`, `/v1/*`, the verbs) or a static file. Nothing else that writes or starts a session passes. A text answer to a GET is
  * compressed (br or gzip, whatever the client accepts), a static file once; the event stream is never touched.
  */
@@ -278,7 +282,7 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     return new Request(request.url, { method: request.method, headers, body, signal: request.signal })
   }
 
-  /** One of the thirty-nine verbs, forwarded verbatim. */
+  /** One of the forty-three verbs, forwarded verbatim. */
   const write = async (request: Request): Promise<Response> => {
     const passed = await admitted(request, MAX_BODY, request.headers)
     return passed instanceof Response ? passed : forward(passed)
@@ -304,7 +308,7 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     if (isMarks(rawPath)) return marks(request)
     if (isWrite(request, rawPath)) return write(request)
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return errorResponse(405, 'the Console listener reads, and takes thirty-nine verbs', 'method_not_allowed', {
+      return errorResponse(405, 'the Console listener reads, and takes forty-three verbs', 'method_not_allowed', {
         allow: 'GET, HEAD',
       })
     }

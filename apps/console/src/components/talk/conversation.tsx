@@ -9,7 +9,8 @@ import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { format } from '@/lib/format'
 import { AskCard, type Asking } from '@/components/talk/ask-card'
-import { actLine, heldWords, isStuck, stateWords, type TalkItem } from '@/lib/talk'
+import { IssueCard, PlanCard } from '@/components/talk/plan-card'
+import { actKey, actLine, heldWords, isStuck, stateWords, type TalkItem, type Under } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { TurnWorkView } from './turn-work.tsx'
 
@@ -76,9 +77,28 @@ function Folded({ message }: { message: ChatMessage }) {
   )
 }
 
+/** What the acts of a turn are drawn as, and the chat whose cards write. */
+interface Acted {
+  thread: number
+  under: ReadonlyMap<string, Under | null>
+}
+
+/** The acts as lines, or those drawn as cards: a card stands under the answer of its turn. */
+function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: Acted; cards: boolean }) {
+  return acts.map((act) => {
+    const key = actKey(act)
+    const under = acted.under.get(key)
+    if (!under || (under.kind === 'line') === cards) return null
+    if (under.kind === 'line') return <Act key={key} act={act} />
+    if (under.kind === 'issue') return <IssueCard key={key} thread={acted.thread} act={act} number={under.number} />
+    return <PlanCard key={key} thread={acted.thread} act={act} planRef={under.plan} later={under.later} />
+  })
+}
+
 function Turn({
   message,
   replies,
+  acted,
   asking,
   work,
   onRetry,
@@ -87,6 +107,7 @@ function Turn({
   replies: ChatMessage[]
   asking: Asking
   work: ReadonlyMap<number, TurnWork>
+  acted: Acted
   onRetry: () => void
 }) {
   const own = work.get(message.n)
@@ -135,12 +156,11 @@ function Turn({
         ) : null}
       </div>
       {own ? <TurnWorkView work={own} /> : null}
-      {message.acts.map((act) => (
-        <Act key={`${act.act}:${act.target}:${act.at}`} act={act} />
-      ))}
+      <Acts acts={message.acts} acted={acted} cards={false} />
       {replies.map((reply) => (
-        <Turn key={reply.id} message={reply} replies={[]} asking={asking} work={work} onRetry={onRetry} />
+        <Turn key={reply.id} message={reply} replies={[]} asking={asking} acted={acted} work={work} onRetry={onRetry} />
       ))}
+      <Acts acts={message.acts} acted={acted} cards />
     </div>
   )
 }
@@ -148,6 +168,7 @@ function Turn({
 function Item({
   item,
   work,
+  acted,
   refused,
   asking,
   onRetry,
@@ -156,19 +177,26 @@ function Item({
   item: TalkItem
   asking: Asking
   work: ReadonlyMap<number, TurnWork>
+  acted: Acted
   refused: ReadonlyMap<string, string>
   onRetry: () => void
   onDrop: (id: string) => void
 }) {
   if (item.kind === 'message')
-    return <Turn message={item.message} replies={item.replies} asking={asking} work={work} onRetry={onRetry} />
-  if (item.kind === 'act')
+    return (
+      <Turn message={item.message} replies={item.replies} asking={asking} acted={acted} work={work} onRetry={onRetry} />
+    )
+  if (item.kind === 'act') {
+    // a later landing of a plan is a line under its card, and nothing here
+    if (acted.under.get(item.id) === null) return null
     return (
       <div className="flex flex-col gap-1">
         <p className="text-xs text-muted-foreground">Its own idea · {clock(item.at)}</p>
-        <Act act={item.act} />
+        <Acts acts={[item.act]} acted={acted} cards={false} />
+        <Acts acts={[item.act]} acted={acted} cards />
       </div>
     )
+  }
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="talk-pending">
       <Message from="user">
@@ -190,6 +218,7 @@ function Item({
 export function Talk({
   items,
   work,
+  acted,
   place,
   more,
   onPlace,
@@ -204,6 +233,7 @@ export function Talk({
   linked: string | undefined
   items: readonly TalkItem[]
   work: ReadonlyMap<number, TurnWork>
+  acted: Acted
   place: ConversationPlace | null
   /** older messages exist: the first one held may be in the middle of its day */
   more: boolean
@@ -233,7 +263,15 @@ export function Talk({
       {(item) => (
         <div className="flex min-w-0 flex-col gap-3">
           {days.get(item.id) ? <p className="text-center text-xs text-muted-foreground">{days.get(item.id)}</p> : null}
-          <Item item={item} work={work} refused={refused} asking={asking} onRetry={onRetry} onDrop={onDrop} />
+          <Item
+            item={item}
+            work={work}
+            acted={acted}
+            refused={refused}
+            asking={asking}
+            onRetry={onRetry}
+            onDrop={onDrop}
+          />
         </div>
       )}
     </Conversation>

@@ -247,7 +247,7 @@ export interface ThreadAct {
 }
 
 /** An act with its target's title and state as they are now. */
-export type ReadThreadAct = ThreadAct & { title: string | null; state: string | null }
+export type ReadThreadAct = ThreadAct & { title: string | null; state: string | null; wait: string | null }
 
 export const LANDED_ACT = 'plan.landed'
 /** The act of a write that brought a product into the chat: its target is the product's slug. */
