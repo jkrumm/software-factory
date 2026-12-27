@@ -170,6 +170,6 @@ test('empty looks that fill a whole page leave what was said before them in reac
     }
   })
   await page.goto(`/chats/${thread}`)
-  await expect(page.getByText('Said before the looks.')).toBeVisible()
+  await expect(page.getByTestId('talk-message').filter({ hasText: 'Said before the looks.' })).toBeVisible()
   await expect(page.getByTestId('talk-looks')).toHaveText('30 looks, nothing new')
 })
