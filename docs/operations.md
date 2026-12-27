@@ -294,7 +294,7 @@ so a format-only red never costs a slot wait: commit what it reformats. The home
 there too (token, template, InfoHint, copy and shard-weight freshness, `make docs-check`, the screen and README words, the
 guide links, the generated blocks of docs/language.md, project schema, hygiene doc, generated CLI, KPI table, tool pins, dead code,
 boundaries, retired words and public scan: a few seconds), so a red one asks for
-no slot; `check-static-steps` (format, lint, doctor, shellcheck, `bun check`) then runs on a step host that takes it at once, as the step `static-steps` (`scripts/static-steps.sh`), else at home, outside any slot either way, and `make check` runs `check-static` (both) before it asks for one. `check-fast` runs them in CI too, and the slot's `check-fast-steps` repeats neither (Issues 3958, 5115). A new check of a few seconds at most
+no slot; `check-static-steps` (format, lint, doctor, shellcheck, `bun check`) then runs on a step host that takes it at once, as the step `static-steps` (`scripts/static-steps.sh`), else (for `make check-fast`) in a mini test slot of its own (a wait past 45 min exits 75); `make check` runs `check-static` (both) at home before it asks for one. `check-fast` runs them in CI too, and the slot's `check-fast-steps` repeats neither (Issues 3958, 5115). A new check of a few seconds at most
 that needs only the tree goes into `check-quick`.
 
 **Test timeout.** `bunfig.toml` preloads `tests/support/test-timeout.ts` into every `bun test` run from the repo root, the
