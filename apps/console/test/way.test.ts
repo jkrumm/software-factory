@@ -175,4 +175,6 @@ test('a click on a piece says its lane, when, how long, where and why', () => {
   const [piece] = way?.pieces ?? []
   expect(piece && pieceWords(piece)).toMatch(/^Checks, .* \(6:43\)\. on vps\. app test, failed \(exit 1\)\.$/)
   expect(span(4 * 60 + 15)).toBe('4:15')
+  // a fraction of a second carries into the minute, never "32:60"
+  expect(span(32 * 60 + 59.6)).toBe('33:00')
 })
