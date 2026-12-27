@@ -5558,7 +5558,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'base', flag: 'base', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread'],
+    callers: ['owner', 'orchestrator', 'thread', 'console'],
     bodySchema: ThreadNotesBody,
     responses: {
       200: ThreadNotesView,
@@ -5740,7 +5740,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'off', flag: 'off', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread'],
+    callers: ['owner', 'orchestrator', 'thread', 'console'],
     bodySchema: ThreadRhythmBody,
     responses: {
       200: ThreadRhythmView,
