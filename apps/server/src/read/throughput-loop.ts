@@ -120,6 +120,8 @@ const percentile = (sorted: readonly number[], p: number): number => {
   return (sorted[low] ?? 0) + ((sorted[high] ?? 0) - (sorted[low] ?? 0)) * (rank - low)
 }
 
+const FirstRow = z.object({ at: z.date().nullable() })
+
 interface WaitRow {
   kind: string
   project: string
@@ -506,7 +508,9 @@ export async function readWindowFacts(
       GROUP BY pid, name, class, repo HAVING max(footprint_mib) - min(footprint_mib) >= ${PROCESS_GROWTH_MIB}`
     // the waits the loop reads, by interval kind and project, clipped to the window
     const waitKinds = new Set<string>(Object.values(WAIT_SUBJECTS).flat())
-    const spans = (await queuedHours(tx, { from, to })).filter((s) => waitKinds.has(s.kind))
+    const spans = (await queuedHours(tx, { from, to }, { alone: true })).filter((s) => waitKinds.has(s.kind))
+    const [first] = (await tx`SELECT min(from_at) AS at FROM factory.queue_alone`) as unknown[]
+    const waitsCountedSince = FirstRow.parse(first).at
     const waited = [...Map.groupBy(spans, (s) => JSON.stringify([s.kind, s.project]))].map(([key, rows]) => {
       const [kind, project] = z.tuple([z.string(), z.string()]).parse(JSON.parse(key))
       return {
@@ -556,7 +560,9 @@ export async function readWindowFacts(
           minutes: r.minutes,
         }
       }),
-      waits: waitFacts(waited),
+      // a window the counting began inside holds a few days' waits under all its days: it ranks and reads none
+      waits: waitsCountedSince !== null && waitsCountedSince <= from ? waitFacts(waited) : [],
+      waitsCountedSince,
       tenants,
       keptHome: await readKeptHome(tx, from, to),
       lost: await readLost(tx, from, to),

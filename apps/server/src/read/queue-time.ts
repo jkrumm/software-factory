@@ -32,11 +32,16 @@ const Row = z.object({
  * interval runs to the window's end), summed per Issue, project and reason. Every read of queued time (the KPI's parts, the
  * capacity loop, the retro's waste, the throughput loop's waits) is a fold of these rows, so they agree for one window.
  */
-export async function queuedHours(sql: SQL, w: QueueSpan): Promise<QueuedHours[]> {
+export async function queuedHours(
+  sql: SQL,
+  w: QueueSpan,
+  /** only the stretches one rule held the Issue by itself (`factory.queue_alone`), kept by the same pass */
+  options: { alone?: boolean } = {},
+): Promise<QueuedHours[]> {
   const rows: unknown[] = await sql`
     SELECT issue_id, project, kind, count(*) AS intervals,
       sum(extract(epoch FROM least(coalesce(to_at, ${w.to}::timestamptz), ${w.to}::timestamptz) - greatest(from_at, ${w.from}::timestamptz)))::float8 / 3600 AS hours
-    FROM factory.queue_intervals
+    FROM ${sql.unsafe(options.alone ? 'factory.queue_alone' : 'factory.queue_intervals')}
     WHERE from_at < ${w.to}::timestamptz AND coalesce(to_at, ${w.to}::timestamptz) > ${w.from}::timestamptz
     GROUP BY issue_id, project, kind`
   return rows.map((raw) => {

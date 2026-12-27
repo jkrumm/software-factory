@@ -235,6 +235,7 @@ export async function readCapacityLoop(
 
     // what the queue waited for: intervals clipped to the window
     const queued = await queuedHours(tx, w)
+    const aloneByKind = Map.groupBy(await queuedHours(tx, w, { alone: true }), (s) => s.kind)
     const queuedByKind = new Map(
       [...Map.groupBy(queued, (s) => s.kind)].map(([kind, spans]) => [
         kind,
@@ -255,6 +256,9 @@ export async function readCapacityLoop(
       .map(([kind, held]) => ({
         kind,
         queuedHours: held.hours,
+        ...(aloneByKind.has(kind)
+          ? { aloneHours: (aloneByKind.get(kind) ?? []).reduce((sum, s) => sum + s.hours, 0) }
+          : {}),
         issues: held.issues,
         byRepo: (reposByKind.get(kind) ?? []).toSorted(
           (a, b) => b.queuedHours - a.queuedHours || a.repo.localeCompare(b.repo),

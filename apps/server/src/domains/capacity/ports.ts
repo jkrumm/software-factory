@@ -188,9 +188,12 @@ export interface CapacityStore {
   /** per repo (project name): the largest measured size of the newest twenty attempts' worktrees, newest first (what `learnedWorktreeMib` takes) */
   worktreeSizes(): Promise<WorktreeSizes[]>
   /** the open queue intervals: one per Issue that is queued for a reason as of the last recorded look */
-  openWaits(): Promise<OpenWait[]>
-  /** closes and opens queue intervals at `at` (`planWaits`), and drops the closed ones that ended before `keepSince` */
-  applyWaits(at: Date, plan: WaitPlan, keepSince: Date): Promise<void>
+  openWaits(alone?: boolean): Promise<OpenWait[]>
+  /**
+   * closes and opens queue intervals at `at` (`planWaits`), and drops the closed ones that ended before `keepSince`; with
+   * `alone` (here and in `openWaits`) the stretches one rule held by itself (`factory.queue_alone`)
+   */
+  applyWaits(at: Date, plan: WaitPlan, keepSince: Date, alone?: boolean): Promise<void>
   /** when the newest sample of the waits was taken; null: none */
   newestWaitSample(): Promise<Date | null>
   /** one sample of the waits at `at` (`sampleRows`), and drops the rows from before `keepSince` */

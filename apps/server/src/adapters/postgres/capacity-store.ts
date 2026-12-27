@@ -174,6 +174,8 @@ const OpenWaitRow = z.object({
   kind: z.string(),
   message: z.string(),
 })
+const waitsTable = (alone: boolean): string => (alone ? 'factory.queue_alone' : 'factory.queue_intervals')
+
 const PlaceOverrideRow = z.object({
   project: z.string(),
   places: z.number().int(),
@@ -1193,25 +1195,26 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`DELETE FROM factory.wait_samples WHERE at < ${keepSince}`
     },
 
-    async openWaits() {
+    async openWaits(alone = false) {
       const rows: unknown[] = await tx`
-        SELECT id, issue_id, kind, message FROM factory.queue_intervals WHERE to_at IS NULL`
+        SELECT id, issue_id, kind, message FROM ${tx.unsafe(waitsTable(alone))} WHERE to_at IS NULL`
       return rows.map((raw) => {
         const row = OpenWaitRow.parse(raw)
         return { id: row.id, issue: row.issue_id, kind: row.kind, message: row.message }
       })
     },
 
-    async applyWaits(at, plan, keepSince) {
+    async applyWaits(at, plan, keepSince, alone = false) {
+      const table = tx.unsafe(waitsTable(alone))
       if (plan.close.length > 0) {
-        await tx`UPDATE factory.queue_intervals SET to_at = ${at} WHERE id IN ${tx([...plan.close])}`
+        await tx`UPDATE ${table} SET to_at = ${at} WHERE id IN ${tx([...plan.close])}`
       }
       for (const w of plan.start) {
         await tx`
-          INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at)
+          INSERT INTO ${tx.unsafe(waitsTable(alone))} (issue_id, project, kind, message, from_at)
           VALUES (${w.issue}, ${w.project}, ${w.kind}, ${w.message}, ${at})`
       }
-      await tx`DELETE FROM factory.queue_intervals WHERE to_at IS NOT NULL AND to_at < ${keepSince}`
+      await tx`DELETE FROM ${tx.unsafe(waitsTable(alone))} WHERE to_at IS NOT NULL AND to_at < ${keepSince}`
     },
   }
 }

@@ -36,6 +36,9 @@ async function queued(project: string, kind: string, minutes: number, lane?: str
     VALUES (${`ev_${n}`}, ${id}, ${`k_${n}`}, 'filed', ${lane ? { lane } : {}}::jsonb, 'factory', ${ago(minutes)}, 'applied', 1, 'queued')`
   await db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at)
     VALUES (${id}, ${project}, ${kind}, 'queued', ${ago(minutes)})`
+  // nothing else held it: the loop's waits are the stretches one rule held alone
+  await db.sql`INSERT INTO factory.queue_alone (issue_id, project, kind, message, from_at)
+    VALUES (${id}, ${project}, ${kind}, 'queued', ${ago(minutes)})`
 }
 
 beforeAll(async () => {
@@ -59,6 +62,9 @@ beforeAll(async () => {
   await queued('iris', 'lane', 100, 'free')
   await queued('lifted', 'claim', 100)
   await queued('shutterflow', 'memory', 180)
+  // waits are counted since before the ranking window began
+  await db.sql`INSERT INTO factory.queue_alone (issue_id, project, kind, message, from_at, to_at)
+    VALUES ('issue_5001', 'shutterflow', 'aim', 'the lead aim', ${ago(8 * 24 * 60)}, ${ago(8 * 24 * 60 - 1)})`
 })
 afterAll(() => db.stop())
 

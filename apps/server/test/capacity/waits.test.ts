@@ -90,6 +90,48 @@ describe('queue intervals', () => {
   })
 })
 
+describe('a wait counts against a rule only where that rule alone held the Issue', () => {
+  const HOUR = 60 * MIN
+
+  /** An hour of one queued Issue under short memory, with the lead aim full or with room. */
+  async function hourShortOfMemory(leadTarget: number, uncountedMs = 0) {
+    world.accounts.rows = [account('a'), account('b')]
+    // one lead runs, so a lead aim of 1 is full
+    const running = await world.queued({ repo: 'lab' })
+    expect(value(await admissionPass(world.deps)).admitted.map((a) => a.issue)).toEqual([running])
+    const issue = await world.queued({ repo: 'lab' })
+    await world.db.sql`UPDATE factory.slot_aim SET lead_target = ${leadTarget}`
+    world.host.memoryValue = ok(SHORT)
+    const start = world.clock.now()
+    value(await admissionPass(world.deps))
+    world.clock.advance(HOUR)
+    value(await admissionPass(world.deps))
+    const facts = await readWindowFacts(world.db.sql, {
+      from: new Date(start.getTime() - uncountedMs),
+      to: world.clock.now(),
+      baseline: false,
+      peakBudgetMib: new Map(),
+    })
+    return { issue, ranked: rankCandidates(facts).filter((r) => r.kpi === 'queued_minutes') }
+  }
+
+  test('memory and a full lead aim: the interval says memory, the loop counts nothing against it', async () => {
+    const { issue, ranked } = await hourShortOfMemory(1)
+    expect((await intervalsOf(issue)).map((i) => i.kind)).toEqual(['memory'])
+    expect(ranked).toEqual([])
+  })
+
+  test('a window that began before the counting ranks no wait: its days would thin the figure', async () => {
+    const { ranked } = await hourShortOfMemory(64, HOUR)
+    expect(ranked).toEqual([])
+  })
+
+  test('memory alone: its minutes are a cost', async () => {
+    const { ranked } = await hourShortOfMemory(64)
+    expect(ranked.map((r) => [r.subject, r.costMinutes])).toEqual([['memory', 60]])
+  })
+})
+
 describe('what the intervals are told by', () => {
   test('a plan closes an interval when the kind changes or the Issue leaves, and opens one only on a change', () => {
     const seen = (issue: string, kind: string) => ({ issue, project: 'p', kind, message: 'm' })
@@ -151,7 +193,7 @@ describe('the throughput loop reads the waits by reason', () => {
       [a, 'solo', 'load', 440, 460], // not ranked either
     ]
     for (const [issue, project, kind, from, to] of rows)
-      await world.db.sql`INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
+      await world.db.sql`INSERT INTO factory.queue_alone (issue_id, project, kind, message, from_at, to_at)
         VALUES (${issue}, ${project}, ${kind}, 'because', ${at(from)}, ${to === null ? null : at(to)})`
 
     const facts = await readWindowFacts(world.db.sql, {
