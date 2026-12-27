@@ -456,7 +456,7 @@ export function remoteScript(input: {
     `phase() { now=$(ms); echo "$1 $((now - at))" >> ${phases}; at=$now; }`,
     'at=$(ms)',
     `if [ -e ${dir}/.git ]; then ${worktreeGit(grant)} checkout -q -f --detach ${input.sha} && if [ "$(cat ${installedFor} 2>/dev/null)" = ${platform} ]; then copy=kept; ${clean} -e node_modules; else copy=platform; ${clean}; fi`,
-    `else copy=new; add() { ${repoGit(grant)} worktree prune && ${repoGit(grant)} worktree add -q --detach "$HOME"/${dir} ${input.sha}; }; add || { sleep 1; rm -rf ${dir}; add; } || { sleep 2; rm -rf ${dir}; add; }; fi || exit 125`,
+    `else copy=new; add() { ${repoGit(grant)} worktree add -f -f -q --detach "$HOME"/${dir} ${input.sha}; }; add || { sleep 1; rm -rf ${dir}; add; } || { sleep 2; rm -rf ${dir}; add; }; fi || exit 125`,
     `printf %s ${platform} > ${installedFor} || exit 125`,
     `echo "copy $copy" >> ${phases}`,
     'phase checkout',

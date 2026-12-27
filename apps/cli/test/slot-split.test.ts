@@ -208,7 +208,11 @@ describe('a step run in parts', () => {
     const ranAgain = ['1/3', '2/3', '3/3'].filter((shard) => hostsOf(shard).length > 1)
     expect(ranAgain).toHaveLength(1)
     expect(new Set(hostsOf(ranAgain[0] ?? '')).size).toBe(2)
-    expect(asked.filter((ask) => ask.notOn.length > 0).map((ask) => ask.id)).toHaveLength(1)
+    // the run's stderr names what a host failed at: a second lost part is otherwise only a count (issue 11848)
+    expect(
+      asked.filter((ask) => ask.notOn.length > 0).map((ask) => ask.id),
+      run.err,
+    ).toHaveLength(1)
     expect(asked.find((ask) => ask.notOn.length > 0)?.notOn).toEqual(['alpha'])
   }, 45_000)
 })
