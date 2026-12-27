@@ -1,7 +1,7 @@
 import type { SessionStory } from '@software-factory/contract'
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import { fetchChat, fetchScreen, fetchSpans, fetchStory } from '@/lib/api'
+import { fetchLeadChanges, fetchChat, fetchScreen, fetchSpans, fetchStory } from '@/lib/api'
 import { polled, retryUnlessMissing } from './client.ts'
 
 /** How often an agent at work is read; the hooks write as it works. Hidden tabs ask nothing (a ticker skips them). */
@@ -47,6 +47,18 @@ export function useScreenText(session: string, open: boolean) {
   return useQuery({
     queryKey: ['screen', session],
     queryFn: ({ signal }) => fetchScreen(session, signal),
+    enabled: open,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
+/** The tree of a lead: one read when it is opened, another on "Again". Never by a timer: a large tree costs more than it shows. */
+export function useLeadChanges(session: string, open: boolean) {
+  return useQuery({
+    queryKey: ['tree', session],
+    queryFn: ({ signal }) => fetchLeadChanges(session, signal),
     enabled: open,
     staleTime: Infinity,
     gcTime: 0,

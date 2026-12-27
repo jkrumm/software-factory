@@ -4,6 +4,7 @@ import {
   DeferBody,
   ErrorBody,
   HandOverAnswer,
+  LeadChanges,
   HandOverBody,
   LeadLive,
   LeadSession,
@@ -14,6 +15,7 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
+import type { ChangesRead } from '../app/lead-changes.ts'
 import type { LiveRead, ScreenRead } from '../app/lead-live.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -33,6 +35,7 @@ export interface LeadRoutes {
   session(issue: IssueId): Promise<Result<LeadSessionType | null, PortError>>
   live(session: string): Promise<Result<LiveRead, PortError>>
   screen(session: string): Promise<Result<ScreenRead, PortError>>
+  changes(session: string): Promise<Result<ChangesRead, PortError>>
 }
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
@@ -101,6 +104,7 @@ const unwired: LeadRoutes = {
   session: async () => err(portError('gone', 'the leads are not wired into this server')),
   live: async () => err(portError('gone', 'the leads are not wired into this server')),
   screen: async () => err(portError('gone', 'the leads are not wired into this server')),
+  changes: async () => err(portError('gone', 'the leads are not wired into this server')),
 }
 
 /**
@@ -251,6 +255,28 @@ export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenPro
         params: z.object({ id: z.string() }),
         response: { 200: LeadLive, ...errorResponses(404, 503) },
         detail: { operationId: 'lead.live', summary: 'what a lead said and did last' },
+      },
+    )
+    .get(
+      '/v1/sessions/:id/changes',
+      async ({ params, status }) => {
+        const read = await routes.changes(params.id)
+        if (!read.ok) return status(503, failure(read.error.detail, 'unavailable'))
+        const none = () => status(404, failure(`no session ${params.id}`, 'not_found'))
+        const value = read.value
+        if (value.kind === 'unknown') return none()
+        if (value.repo !== null && isWorkRepo(value.repo, openProjects ? await openProjects() : [])) return none()
+        if (value.kind === 'ended') return status(404, failure('ended', 'not_found'))
+        const { files, more, at } = value
+        return status(200, LeadChanges.parse({ session: params.id, files, more, at: at.toISOString() }))
+      },
+      {
+        params: z.object({ id: z.string() }),
+        response: { 200: LeadChanges, ...errorResponses(404, 503) },
+        detail: {
+          operationId: 'lead.changes',
+          summary: "what a lead's worktree has changed since its branch left the default branch, texts too",
+        },
       },
     )
     .get(

@@ -1,4 +1,5 @@
 import type { IssueApi } from './api/issues.ts'
+import type { Terminals } from './domains/leads/ports.ts'
 import {
   editCollection,
   listCollections,
@@ -15,7 +16,7 @@ import {
   cancelIssue,
   noteIssue,
   noteSession,
-  pauseIssue,
+  pauseAndStop,
   seatIssue,
   withdrawIssue,
   type WithdrawWrites,
@@ -36,6 +37,8 @@ export function composeIssues(input: {
   writes: WriteDeps & { uow: WithdrawWrites }
   filing: NewIssueDeps
   checkpoints: Pick<CheckpointUses, 'decisions' | 'answer'>
+  /** the terminals the pause presses its stop key in */
+  terminals: Pick<Terminals, 'find' | 'interrupt'>
   /** the cost line of a seat's tier; absent: none (a server with no usage schema to read) */
   seatCost?: (tier: string) => Promise<string | null>
 }): IssueApi {
@@ -71,7 +74,7 @@ export function composeIssues(input: {
       return cascade ? cancelCascade(filing, request) : cancelIssue(writes, request)
     },
     amend: (request) => amendIssue(writes, request),
-    pause: (request) => pauseIssue(writes, request),
+    pause: (request) => pauseAndStop({ ...writes, terminals: input.terminals }, request),
     withdraw: (request) => withdrawIssue(writes, request),
     note: (request) => noteIssue(writes, request),
     seat: (request) => seatIssue({ ...writes, roles: filing.roles }, request),

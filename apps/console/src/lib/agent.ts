@@ -85,6 +85,8 @@ export function presentStep(input: {
   const stands = agent ? CHAT_STANDS[agent.state] : undefined
   if (agent && stands) return { ...stands, since: agent.since }
   if (issue?.waitingOnOwner) return { words: 'Waits for you', since: station?.since ?? null, tone: 'wait' }
+  if (issue?.state === 'waiting' && issue.reason === 'paused')
+    return { words: 'On hold until you let it go on', since: station?.since ?? heardAt, tone: 'wait' }
   if (issue?.state === 'waiting') {
     const awaited = issue.edges.after.filter((edge) => edge.open && !edge.satisfied)
     const named = awaited.map((edge) => edge.issue.replace('issue_', 'Issue ')).join(' and ')
@@ -120,6 +122,27 @@ export function presentStep(input: {
   if (card?.state === 'idle') return { words: card.summary, since: heardAt, tone: 'wait' }
   if (card?.state === 'starting') return { words: 'Starting up', since: null, tone: 'live' }
   return { words: 'At work', since: heardAt, tone: 'live' }
+}
+
+/** Whether his word holds the Issue: it goes on only when he says so. */
+export const onHold = (issue: Pick<ReadIssueDetail, 'state' | 'reason'>): boolean =>
+  issue.state === 'waiting' && issue.reason === 'paused'
+
+/** His latest message to this lead and what became of it, from the record; null while he has written none. */
+export function latestMessage(
+  issue: Pick<ReadIssueDetail, 'state' | 'reason' | 'notes'>,
+  session: string,
+): { text: string; state: string } | null {
+  const note = issue.notes.at(-1)
+  if (!note || (note.session !== null && note.session !== session)) return null
+  const state = note.typedAt
+    ? `typed ${clockTime(note.typedAt)}`
+    : onHold(issue)
+      ? 'goes in when you let it go on'
+      : issue.state === 'waiting'
+        ? 'goes in when it wakes'
+        : 'goes in when its turn ends'
+  return { text: note.text, state }
 }
 
 export interface Phase {

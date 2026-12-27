@@ -1,8 +1,9 @@
 import type { ReadIssueDetail, ThreadView } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
+import { cn } from 'basalt-ui/core/cn'
 import { Markdown } from 'basalt-ui/content'
-import { DividedItem, DividedList, Facts, Heading } from 'basalt-ui/page'
+import { DividedItem, DividedList, Facts, Heading, useSizeClass } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Card } from 'basalt-ui/ui/card'
 import { Swatch } from 'basalt-ui/ui/status'
@@ -11,6 +12,9 @@ import { LAMP } from '@/components/project/parts'
 import { Section } from '@/components/kit/section'
 import { LeftCard } from '@/components/library/left-card'
 import { EmptyState } from '@/components/page'
+import { GitDiffIcon } from '@phosphor-icons/react'
+import { ChatBox, LeadBox, StopOrGoOn, useLeadControls } from './act'
+import { ChangesSheet, ChangesSoFar } from './changes'
 import { PhaseBar, TimeBar } from './steps-bar'
 import { WorkLines } from './work-lines'
 import {
@@ -64,6 +68,10 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
   const story = useStory(session, !over)
   const spans = useSpans(Number(issue))
   const screen = useScreen(story)
+  const controls = useLeadControls(issue, session)
+  const [looking, setLooking] = useState(false)
+  // beside the story where there is room, in a sheet over it where there is not
+  const docked = useSizeClass() === 'expanded'
   if (!detail.data || !story.data) return gapOf(story.error ?? detail.error, detail.data ? screen : 'loading')
   if (!card) return <EmptyState {...NO_AGENT} />
   const data = detail.data
@@ -113,6 +121,20 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
       present={present}
       now={now}
       spans={attempt?.spans ?? []}
+      actions={
+        over ? null : (
+          <>
+            <Button variant="secondary" aria-expanded={looking} onClick={() => setLooking(!looking)}>
+              <GitDiffIcon />
+              {looking && docked ? 'Hide changes' : 'Changes'}
+            </Button>
+            <StopOrGoOn issue={data} controls={controls} />
+          </>
+        )
+      }
+      box={over ? null : <LeadBox issue={data} session={session} controls={controls} />}
+      changes={!over && looking && docked ? <ChangesSoFar session={session} /> : null}
+      sheet={over || docked ? null : <ChangesSheet session={session} open={looking} onOpenChange={setLooking} />}
       left={
         <>
           <LeftCard of={{ issue }} />
@@ -156,6 +178,9 @@ function ChatAgent({ session, thread }: { session: string; thread: number }) {
       present={present}
       now={now}
       spans={[]}
+      actions={null}
+      box={over ? null : <ChatBox thread={thread} title={chat.data.title} />}
+      changes={null}
       left={<LeftCard of={{ chat: String(thread) }} />}
       aside={
         <>
@@ -179,6 +204,10 @@ function Layout({
   spans,
   left,
   aside,
+  actions,
+  box,
+  changes,
+  sheet,
 }: {
   back: React.ReactNode
   title: string
@@ -191,6 +220,14 @@ function Layout({
   spans: Parameters<typeof timeline>[1]
   left: React.ReactNode
   aside: React.ReactNode
+  /** beside the title: what he can do with it now */
+  actions: React.ReactNode
+  /** where he writes to it */
+  box: React.ReactNode
+  /** its tree, while he looks at it: beside the story, which then gives it half */
+  changes: React.ReactNode
+  /** the same, over the page, where it is too narrow for two */
+  sheet?: React.ReactNode
 }) {
   const lines = workLines(story.entries)
   // its closing paragraph; the whole of it is the story's last line
@@ -200,9 +237,12 @@ function Layout({
     <div className="@container flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         {back}
-        <Heading level={1} size="headline">
-          {title}
-        </Heading>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <Heading level={1} size="headline">
+            {title}
+          </Heading>
+          {actions ? <div className="flex gap-2">{actions}</div> : null}
+        </div>
         {closing ? (
           <div data-closing className="max-w-3xl text-lg wrap-anywhere">
             <Markdown contentTrust="untrusted">{closing}</Markdown>
@@ -210,8 +250,8 @@ function Layout({
         ) : null}
         {ran ? <p className="text-sm text-muted-foreground tabular-nums">It ended at {clockTime(ran.to)}.</p> : null}
       </header>
-      <div className="grid items-start gap-8 @wide:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-6 @wide:col-span-2">
+      <div className={cn('grid items-start gap-8', changes ? '@wide:grid-cols-2' : '@wide:grid-cols-3')}>
+        <div className={cn('flex min-w-0 flex-col gap-6', changes ? null : '@wide:col-span-2')}>
           {present ? (
             <>
               <PhaseBar phases={phases(story.entries, story.present, now)} waiting={present.tone === 'wait'} />
@@ -232,12 +272,15 @@ function Layout({
             // newest first while it works, in order once it ended
             <WorkLines lines={over ? lines : lines.toReversed()} />
           )}
+          {box}
           {over ? null : <Terminal session={session} />}
         </div>
         <aside aria-label="About this agent" className="flex min-w-0 flex-col gap-6">
+          {changes}
           {aside}
         </aside>
       </div>
+      {sheet}
     </div>
   )
 }

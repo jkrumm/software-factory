@@ -16,7 +16,7 @@ and an owner gate's (`/v1/gates/:id/answer`: his answer like a Decision's). Ever
 reads: `packages/contract/src/plain-words.ts` takes hashes, paths, flags, check output and the word Errand out of `/v1/yours`, the whole
 text stands closed below, and `errand raise|request` answer such an act or `--if-left` with a notice.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the forty-four write verbs below and the toolbar's calls under `/marks`.
+- It answers 405 to anything but `GET` and `HEAD`, bar the forty-six write verbs below and the toolbar's calls under `/marks`.
 - `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
   process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
   `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
@@ -42,7 +42,10 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
   can forge the header; this keeps the record of who acted true and is no wall. Nor can the server know who holds the
   device.
-- The API writes are the owner's eleven answer verbs, `matter later`, his visit mark, the pin and unpin of a collection the set and clear of an account's mode, his read mark and pins on a chat, Stop on a chat, the three that reach a chat's agent (a new chat, a message, Try again or Go on) and the three holds of a chat's cards, nothing else (405):
+- The API writes are the owner's eleven answer verbs, `matter later`, his visit mark, the pin and unpin of a collection the set and clear of an account's mode, his read mark and pins on a chat, Stop on a chat, the three that reach a chat's agent (a new chat, a message, Try again or Go on), the three holds of a chat's cards, and the three of an agent's page (a message, Stop, Go on), nothing else (405):
+  - `POST /v1/sessions/:session/note` (a message to a lead, typed when its turn ends; recorded as his)
+  - `POST /issues/:id/pause` (Stop: the Issue waits on his word; with `now` the stop key is pressed in the lead's terminal after the pause is stored, and the answer says `stopped`, `still_working` or `no_terminal`. Branch and session stay; a note he wrote before is typed when the pause ends)
+  - `POST /issues/:id/note` (Go on: a note with `wake`, which ends the pause and starts a lead that sleeps)
   - `decisions/:id/answer`
   - `decisions/:id/change` (another option in place of an answered Decision's). The one write that can lead to a filing: for a closed
     Issue the server files one Issue to undo its work, its title and facts built from the Decision's own options and the record, so
@@ -69,14 +72,14 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign
   `origin` (403; there is no per-request identity, so a page in the owner's browser could send one), and at most 64 KiB
   (413).
-- It can never start a session, bar a chat's agent (a new chat, a message in one, Try again or Go on), and never cancels, reopens or files an Issue by its own words, bar `/marks`, which the
+- It can never start a session, bar a chat's agent (a new chat, a message in one, Try again or Go on) and a lead he wakes (Go on on its page), and never cancels, reopens or files an Issue by its own words, bar `/marks`, which the
   marks listener answers: a Send there may file one Issue per batch or store one chat message, through the marks path only. Promote files one only
   from a signal already held; dismiss files nothing.
 - `/frame.html` and `/frame/*`, the artifact's sandboxed frame, are served under their own CSP (scripts, no network);
   the page keeps `script-src 'self'`.
 - The page's CSP is `img-src 'self' data:` plus the https hosts of `FACTORY_CONSOLE_IMAGE_HOSTS` (empty by default; the
   frame stays `data:` only), so a Markdown artifact can show screenshots from the owner's own bucket and nothing else; a picture linked from a listed host is copied at hand-over and served from the copy, in Markdown and HTML alike; a submit or revision whose picture would not show (other host, http, an expired link with no copy, any other non-`data:` HTML `<img>`) is refused with the reason.
-- A verb that starts work or changes an Issue goes through the Issue or a chat, not this list, bar the three holds of a chat's cards above. `queue next` (`POST /v1/queue/next`,
+- A verb that starts work or changes an Issue goes through the Issue or a chat, not this list, bar the three holds of a chat's cards and the three of an agent's page above (those act only on a lead that already runs). `queue next` (`POST /v1/queue/next`,
   `DELETE /v1/queue/next/:issue`) is on it: it stores a place in the queue order, starts nothing, changes no Issue and one call
   takes it back. So are a product's places override (`PUT`/`DELETE /v1/queue/places/:project`, ends by the clock) and the
   lend switch (`PUT /v1/queue/lend`): each is one row of the owner's own that one call takes back.
@@ -90,7 +93,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those forty-four writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make those forty-six writes, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
 nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
 that holds the repo. The `origin` check compares with the
@@ -806,7 +809,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its forty-four `WRITES` verbs
+  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its forty-six `WRITES` verbs
   (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the

@@ -51,6 +51,8 @@ type Look =
       waiting: boolean
       /** the wait it waits in, when that wait gave its claim up and is no Decision: a dormant lead is not started in it */
       asleepIn: string | null
+      /** it waits in a pause that cut its turn off */
+      stopped: boolean
       dormant: Dormant | null
       /** what starting the session again needs, dormant or not: a lead moved to another account is started again while it runs */
       resume: Dormant
@@ -102,6 +104,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
         working,
         waiting,
         asleepIn,
+        stopped: state === 'waiting' && wait?.reason === 'paused' && wait.stops === true,
         dormant: dormantOf(row, loaded.issue, view.claudeSession),
         resume: resumeOf(row, loaded.issue, view.claudeSession),
         idleSince,
@@ -121,6 +124,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       working,
       waiting,
       asleepIn,
+      stopped: state === 'waiting' && wait?.reason === 'paused' && wait.stops === true,
       dormant,
       resume: resumeOf(row, loaded.issue, view.claudeSession),
       idleSince,
@@ -129,7 +133,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   if (!looked.ok) return looked
   if (looked.value.done) return ok(undefined)
   if ('turnAt' in looked.value) return settleByTurn(deps, { issue, attempt, name, deliveryKey, ...looked.value })
-  const { delivery, terminal, working, waiting, asleepIn, dormant, resume, idleSince } = looked.value
+  const { delivery, terminal, working, waiting, asleepIn, stopped, dormant, resume, idleSince } = looked.value
 
   const found = await deps.terminals.find(name)
   if (!found.ok) return found
@@ -155,6 +159,17 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   // lead would run with no place. It keeps its words and is delivered when the wait ends.
   if (asleepIn && dormant && !live) {
     const held = portError('refused', `the lead sleeps in a ${asleepIn} wait; it hears the note when the wait ends`)
+    return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
+  }
+
+  // A note he wrote before the stop waits it out: typed into the stopped lead it would start the turn the stop ended.
+  // The claim goes back, so the wait before a note is forced into a turn counts from the pause's end.
+  if (stopped) {
+    await deps.uow.run(async ({ leads }) => {
+      await leads.unclaimDelivery(deliveryKey)
+      return ok(undefined)
+    })
+    const held = portError('refused', 'the lead is paused; it hears the note when the pause ends')
     return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
   }
 

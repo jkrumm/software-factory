@@ -93,6 +93,7 @@ const LABELS: Record<string, string> = {
   'project-setup': 'Project setup',
   story: 'Agent',
   screen: 'Terminal',
+  tree: 'Its changes',
   spans: 'Waits',
   chat: 'Chat',
   thread: 'Chat',

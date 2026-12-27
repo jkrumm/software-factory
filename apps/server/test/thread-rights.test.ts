@@ -106,7 +106,12 @@ beforeEach(async () => {
     checkpoints: checkpointUses(errandDeps),
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
     threads: chats,
-    issues: composeIssues({ writes: { ...writes, uow }, filing, checkpoints: undefined as never }),
+    issues: composeIssues({
+      writes: { ...writes, uow },
+      filing,
+      checkpoints: undefined as never,
+      terminals: undefined as never,
+    }),
     log: () => {},
   })
   const made = await chats.create({

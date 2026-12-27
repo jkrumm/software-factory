@@ -213,7 +213,12 @@ export const PAYLOADS = {
     awaits: z.object({ review: text }).optional(),
   }),
   /** the owner pauses a started Issue: a wait that only his word, or `until`, ends (`docs/language.md`, Wait) */
-  paused: z.object({ reason: text, until: z.iso.datetime({ offset: true }).optional() }),
+  // `stops`: the stop key is pressed for this pause, so the lead is told nothing until it ends
+  paused: z.object({
+    reason: text,
+    until: z.iso.datetime({ offset: true }).optional(),
+    stops: z.literal(true).optional(),
+  }),
   /** the Errand was turned back (the event's actor says by whom): not done, and `note` says what to do instead */
   errand_turned_back: z.object({ errand: text, note: text }),
   /** the lead waits until a time, until other Issues close, or on the review of its pull request (the steward defers a holder behind a queued Issue that needs its claim) */

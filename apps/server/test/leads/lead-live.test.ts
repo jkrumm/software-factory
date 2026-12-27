@@ -113,6 +113,7 @@ describe('the hooks of a lead', () => {
   test('are async commands of one second that start no factory and no bun, into a directory of the owner alone', async () => {
     const all = await hooks()
     expect(Object.keys(all).sort()).toEqual([
+      'Interrupt',
       'MessageDisplay',
       'PostCompact',
       'PostToolUse',

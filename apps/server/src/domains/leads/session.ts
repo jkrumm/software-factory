@@ -131,7 +131,8 @@ export function deriveSession(facts: readonly HookFact[]): SessionView {
     text(start.payload.source) === 'compact' &&
     !sorted.slice(lastStart + 1).some((fact) => fact.kind === 'turn_started' || fact.kind === 'turn_ended')
 
-  const lastEnd = current.findLast((fact) => fact.kind === 'turn_ended')
+  // an interrupt says nothing of what still runs: the last end that did stands
+  const lastTold = current.findLast((fact) => fact.kind === 'turn_ended' && fact.payload.interrupted !== true)
   const lastTurn = turnStarts.at(-1)
   const previousTurn = turnStarts.at(-2)
   const last = sorted.at(-1)
@@ -146,7 +147,7 @@ export function deriveSession(facts: readonly HookFact[]): SessionView {
     lastEventAt: last?.at ?? null,
     idleSince: quietSince(state, current),
     walled,
-    backgroundTasks: state === 'idle' && lastEnd?.payload.backgroundTasks === true,
+    backgroundTasks: state === 'idle' && lastTold?.payload.backgroundTasks === true,
     apiIncident: gone ? null : apiIncident,
     claudeSession: text(start?.payload.claudeSessionId),
     transcriptPath: text(start?.payload.transcriptPath),

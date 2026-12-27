@@ -81,6 +81,7 @@ export async function loadNotes(sql: SQL, issue: string): Promise<ReadNoteLine[]
       text: noteWords(event),
       session: delivery ? leadKeyOf(issue, delivery.attempt) : null,
       delivered: delivery ? delivery.typed_at !== null : null,
+      typedAt: delivery?.typed_at?.toISOString() ?? null,
     }
   })
 }

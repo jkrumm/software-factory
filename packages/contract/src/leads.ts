@@ -146,6 +146,8 @@ export const LeadVerbAnswer = z
     seatNotice: z.string().optional(),
     /** `issue seat` only: the cost line of the seat (see `NewIssueAnswer`) */
     seatCost: z.string().optional(),
+    /** `issue pause --now` only: what the stop key did; `still_working` when no stop was seen, the pause holds in every case */
+    stop: z.enum(['stopped', 'still_working', 'no_terminal']).optional(),
     /** `issue cancel --cascade` only: the dependents it cancelled, and those a lead had started, which it left */
     cascade: z
       .object({
@@ -200,6 +202,29 @@ export const LeadLive = z
 export const SessionScreen = z
   .object({ session: z.string(), text: z.string(), at: z.string() })
   .meta({ id: 'SessionScreen' })
+
+/** A lead's tree against where its branch left the default branch (`GET /v1/sessions/:id/changes`): read when asked. */
+export const LeadChanges = z
+  .object({
+    session: z.string(),
+    files: z.array(
+      z.object({
+        path: z.string(),
+        /** lines; null for a binary file and for one git does not track yet */
+        added: z.number().int().nullable(),
+        removed: z.number().int().nullable(),
+        untracked: z.boolean(),
+        /** its unified diff; null for an untracked file and where `withheld` says why */
+        text: z.string().nullable(),
+        withheld: z.enum(['secret', 'binary', 'cut']).nullable(),
+      }),
+    ),
+    /** files past the most one answer names */
+    more: z.number().int(),
+    at: z.string(),
+  })
+  .meta({ id: 'LeadChanges' })
+export type LeadChanges = z.infer<typeof LeadChanges>
 
 /** The kinds of work an agent's calls come to in its story. */
 export const WORK_KINDS = ['reading', 'changing', 'checking', 'reviewing', 'landing'] as const

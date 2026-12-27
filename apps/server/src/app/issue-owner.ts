@@ -1,6 +1,6 @@
 import { type Filer, parseSeat } from '@software-factory/contract'
-import { parseLeadKey } from '../domains/leads/names.ts'
-import type { LeadStore } from '../domains/leads/ports.ts'
+import { leadKey, parseLeadKey } from '../domains/leads/names.ts'
+import type { LeadStore, Terminals } from '../domains/leads/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 import { fence } from '../domains/intake/rules.ts'
@@ -112,7 +112,7 @@ function planRowOf(history: readonly { kind: string; payload: unknown }[]): stri
  * The owner (or the agent of a chat) pauses a started Issue: the machine records `paused` and the Issue waits until his word or `until`
  * (`docs/language.md`, Wait). Resuming is `noteIssue` with `wake`. The call id (or one made now) is in the key.
  */
-export function pauseIssue(
+function pauseIssue(
   deps: Deps,
   input: {
     issueId: IssueId
@@ -122,6 +122,8 @@ export function pauseIssue(
     call?: string | undefined
     /** the owner's message the agent of a chat follows: the pause is then his order, and the stored reason says so */
     his?: HisMessage | null | undefined
+    /** the stop key is pressed for this pause */
+    now?: boolean | undefined
   },
 ): Promise<Result<Recorded, IssueWriteError | PortError>> {
   // only the server says a pause follows his message: an agent's own words never begin with that claim
@@ -135,10 +137,51 @@ export function pauseIssue(
     key: key('paused', input.issueId, input.call ?? deps.ids.next('call')),
     event: {
       kind: 'paused',
-      payload: { reason, ...(input.until === undefined ? {} : { until: input.until }) },
+      payload: {
+        reason,
+        ...(input.until === undefined ? {} : { until: input.until }),
+        ...(input.now ? { stops: true as const } : {}),
+      },
       actor: input.actor,
     },
   })
+}
+
+/** What the stop key of a pause did; `still_working`: no stop was seen (the pause holds anyway). */
+export type StopAnswer = 'stopped' | 'still_working' | 'no_terminal'
+
+/**
+ * `pauseIssue`, then, with `now`, the stop key of the lead's terminal: the pause is stored first, so nothing wakes or types
+ * into the lead while it stops, and the key is pressed outside any transaction. A call that replays presses again only
+ * while the Issue still waits paused, so it never cuts off a lead that was let go on.
+ */
+export async function pauseAndStop(
+  deps: WriteDeps & { uow: WithdrawWrites; terminals: Pick<Terminals, 'find' | 'interrupt'> },
+  input: Parameters<typeof pauseIssue>[1],
+): Promise<Result<Recorded & { stop?: StopAnswer }, IssueWriteError | PortError>> {
+  const paused = await pauseIssue(deps, input)
+  if (!paused.ok || !input.now || (paused.value.result !== 'applied' && paused.value.result !== 'replayed'))
+    return paused
+  const lead = await deps.uow.run<string | null, never>(async ({ work }) => {
+    const history = await work.history(input.issueId)
+    if (!history) return ok(null)
+    const issue = replay(input.issueId, history)
+    const stillPaused = issue.state === 'waiting' && issue.wait?.reason === 'paused'
+    return ok(stillPaused ? leadKey(input.issueId, issue.attempt) : null)
+  })
+  // the pause is stored: a read that failed here says only that no stop was seen
+  if (!lead.ok) return ok({ ...paused.value, stop: 'still_working' })
+  if (lead.value === null) return paused
+  return ok({ ...paused.value, stop: await pressStop(deps.terminals, lead.value) })
+}
+
+async function pressStop(terminals: Pick<Terminals, 'find' | 'interrupt'>, lead: string): Promise<StopAnswer> {
+  const found = await terminals.find(lead)
+  if (!found.ok) return 'still_working'
+  const running = found.value.find((terminal) => terminal.live && terminal.agent)
+  if (!running) return 'no_terminal'
+  const stopped = await terminals.interrupt(running.address)
+  return stopped.ok ? stopped.value : 'still_working'
 }
 
 /** The stores a withdrawal reads in one transaction: the Issue's events and the signals it was filed from. */

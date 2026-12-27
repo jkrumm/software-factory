@@ -25,16 +25,23 @@ const fetchOrigin = async (repo: string, options: GitOptions): Promise<boolean> 
  * The remote's default branch as last fetched, `origin/<it>`. Never the local branch: a checkout that is behind says
  * nothing about what was merged.
  */
-async function originDefault(repo: string, options: GitOptions, onto?: string): Promise<string | undefined> {
+export async function originDefault(
+  repo: string,
+  options: GitOptions & { deadline?: number },
+  onto?: string,
+): Promise<string | undefined> {
+  // a caller with a budget for all its reads: each call here gets what is left of it
+  const within = () =>
+    options.deadline === undefined ? options : { ...options, timeoutMs: Math.max(1, options.deadline - Date.now()) }
   if (onto) {
     const named = `origin/${onto}`
-    const found = await gitIn(repo, ['rev-parse', '-q', '--verify', `refs/remotes/${named}`], options)
+    const found = await gitIn(repo, ['rev-parse', '-q', '--verify', `refs/remotes/${named}`], within())
     return found.exitCode === 0 ? named : undefined
   }
-  const head = await gitIn(repo, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], options)
+  const head = await gitIn(repo, ['symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], within())
   if (head.exitCode === 0 && head.stdout.trim()) return head.stdout.trim()
   for (const candidate of ['origin/master', 'origin/main']) {
-    const found = await gitIn(repo, ['rev-parse', '-q', '--verify', candidate], options)
+    const found = await gitIn(repo, ['rev-parse', '-q', '--verify', candidate], within())
     if (found.exitCode === 0) return candidate
   }
   return undefined

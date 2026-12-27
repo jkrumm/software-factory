@@ -260,6 +260,8 @@ export const ReadNoteLine = z
     session: z.string().nullable(),
     /** true once typed into the lead, false while claimed but unconfirmed; null when no delivery exists */
     delivered: z.boolean().nullable(),
+    /** when it was typed into the lead; null while it was not */
+    typedAt: iso.nullable(),
   })
   .meta({ id: 'ReadNoteLine' })
 export type ReadNoteLine = z.infer<typeof ReadNoteLine>

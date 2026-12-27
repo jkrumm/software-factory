@@ -323,6 +323,7 @@ class Fold {
     else if (event === 'PostToolUse' || event === 'PostToolUseFailure') this.did(hook, at, agent)
     else if (event === 'SubagentStart' && agent) this.helped(agent, textOf(hook.agent_type), at)
     else if (event === 'SubagentStop' && agent) this.helperEnded(agent, at)
+    else if (event === 'Interrupt' && !agent) this.interrupted()
     else if (event === 'PostCompact' && !agent) {
       this.tell()
       this.endStretch()
@@ -346,6 +347,16 @@ class Fold {
     this.endStretch()
     for (const helper of s.helpers) this.entries.push(helperEntry(helper, s.heardAt ?? helper.from))
     Object.assign(s, { ...emptyStory(), heardAt: s.heardAt, events: s.events })
+  }
+
+  /** The turn was cut off: what ran never reports, and nothing is at work until it is heard again. */
+  private interrupted(): void {
+    const s = this.state
+    this.tell()
+    this.endStretch()
+    s.running = []
+    s.aside = null
+    s.last = null
   }
 
   private said(hook: Record<string, unknown>, at: number): void {
