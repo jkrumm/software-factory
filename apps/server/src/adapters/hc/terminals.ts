@@ -437,11 +437,11 @@ export class HcTerminals implements Terminals {
     }
   }
 
-  async interrupt(terminal: string): Promise<Result<'stopped' | 'still_working'>> {
+  async interrupt(terminal: string, options: { watchMs?: number } = {}): Promise<Result<'stopped' | 'still_working'>> {
     try {
       // The core answers a turn that goes on only when its watch ends: the process limit covers the watch, or
       // `still_working` can never arrive and the caller never gets to close the terminal.
-      const watchMs = this.options.interruptWatchMs ?? DEFAULT_INTERRUPT_WATCH_MS
+      const watchMs = options.watchMs ?? this.options.interruptWatchMs ?? DEFAULT_INTERRUPT_WATCH_MS
       const params = { terminal, timeout: watchMs / 1000 }
       const { outcome } = await this.rpc('terminal.interrupt', params, Interrupted, this.budget(), watchMs)
       // `unknown` (a program that reports no status) is no stop that was seen: the caller treats it as one that went on.
