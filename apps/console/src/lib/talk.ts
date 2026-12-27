@@ -65,9 +65,6 @@ export function heldWords(why: string): string {
 
 export const isStuck = (why: string | null): boolean => why?.startsWith('stuck: ') ?? false
 
-/** The agent's words without the mark that says which message they answer. */
-export const withoutMark = (sentence: string): string => sentence.replace(/^\[#\d+( goes on)?\]\s*/, '')
-
 const ACT_WORDS: Record<string, string> = {
   'issue.new': 'Filed',
   'issue.cancel': 'Cancelled',
@@ -233,13 +230,16 @@ export const plainLine = (text: string): string =>
 export const openMessage = (messages: readonly Message[]): Message | null =>
   messages.findLast((m) => m.state !== null && m.state !== 'answered' && !isEndAsk(m)) ?? null
 
+const QUIET_AFTER_MS = 60_000
+
 /** What the agent of a chat is at, for the line over the box, from the chat's own read; null with nothing to say. */
 export function agentWords(input: {
   agent: ThreadView['agent']
   open: { takenAt: string | null; heldWhy: string | null } | null
+  heardAt: string | null
   now: number
 }): string | null {
-  const { agent, open, now } = input
+  const { agent, open, heardAt, now } = input
   // why nothing picks the message up stands at the message itself
   if (!agent && open?.heldWhy) return null
   if (!agent || agent.state === 'starting') return open ? 'Starting an agent' : null
@@ -247,5 +247,8 @@ export function agentWords(input: {
   if (agent.state === 'helpers') return 'Waits for its helpers'
   if (!open) return agent.state === 'working' ? 'Working' : null
   if (!open.takenAt) return 'Reading your message'
+  // no hook tells that it thinks: after a minute without a sign the line says when the last one came
+  const heard = heardAt === null ? null : Math.max(Date.parse(heardAt), Date.parse(open.takenAt))
+  if (heard !== null && now - heard >= QUIET_AFTER_MS) return `Working, last heard ${clock(heard)}`
   return `Working for ${format.duration(Math.max(0, now - Date.parse(open.takenAt)), 'words')}`
 }

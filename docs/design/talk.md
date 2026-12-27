@@ -19,8 +19,9 @@ newest open one, scrolled out of sight, is one line over the box.
 
 ## States
 
-- Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", then the
-  agent's own newest sentence.
+- Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a
+  minute without a sign "Working, last heard 14:36".
+- While it works its last three sentences stand under his message; after the answer they fold into "Worked for 4 min".
 - The server does not answer: "The factory does not answer. What you write is kept and sent."
 - A message the agent was not handed says why, in words; a stuck chat offers Try again.
 - Sent from the mini itself: refused in words. A missing number: "No chat here".

@@ -8,6 +8,7 @@ import {
   THREAD_OPTIONS_MAX,
   THREAD_OPTIONS_MIN,
   THREAD_TEXT_MAX,
+  BLOCK_LINE,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
@@ -136,9 +137,6 @@ export const closingSha = (text: string): string => createHash('sha256').update(
 
 /** How far apart two readings of the same closing text are still the same stop. */
 export const SAME_STOP_MS = 60_000
-
-/** A line that begins a block: `[#12]` answers message 12, `[#12 goes on]` is a word on it while it stays open. */
-const BLOCK_LINE = /^\[#(\d+)( goes on)?\]$/
 
 const blockLine = (line: string): { n: number; goesOn: boolean } | null => {
   const match = BLOCK_LINE.exec(line.trim())

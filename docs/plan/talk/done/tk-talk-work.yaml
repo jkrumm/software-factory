@@ -4,6 +4,8 @@ prio: 50
 seat: { role: lead, moveUp: true }
 needs:
   - tk-talk-page
+issue: 12041
+outcome: done
 facts:
   why: |-
     An answer arrives whole at its end; text while it is written brings nothing (225 messages measured on 2026-12-26: never more than two pieces). In a turn of ten minutes he would see only a clock, though its sentences and steps are already recorded each second.

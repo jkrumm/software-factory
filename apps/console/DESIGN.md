@@ -381,6 +381,10 @@ of at most 76 characters; the writing box at the foot (several lines, a picture,
 and Undo stand there, no Start button. After Send there is never an empty place. A handover is one thin line, "A fresh agent goes
 on", with "What it was told". A chat ends by itself in three lines and keeps its address. Drafts belong to their chat.
 
+**While the agent works** its last three sentences stand under his message, with one grey line for the steps between
+("Read 14 files") and one for its helpers ("3 helpers at work", which opens their titles). After the answer all of it folds to
+"Worked for 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
+
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
 
 **Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **At 1800** talk and panel stand side by

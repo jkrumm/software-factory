@@ -10,6 +10,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/u
 import { format } from '@/lib/format'
 import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { actLine, heldWords, isStuck, stateWords, type TalkItem } from '@/lib/talk'
+import type { TurnWork } from '@/lib/work-lines'
+import { TurnWorkView } from './turn-work.tsx'
 
 type ChatMessage = ThreadView['messages'][number]
 
@@ -78,13 +80,16 @@ function Turn({
   message,
   replies,
   asking,
+  work,
   onRetry,
 }: {
   message: ChatMessage
   replies: ChatMessage[]
   asking: Asking
+  work: ReadonlyMap<number, TurnWork>
   onRetry: () => void
 }) {
+  const own = work.get(message.n)
   const toAgent = message.state !== null
   const folded = message.kind === 'comment' || message.kind === 'marks'
   return (
@@ -129,11 +134,12 @@ function Turn({
           </p>
         ) : null}
       </div>
+      {own ? <TurnWorkView work={own} /> : null}
       {message.acts.map((act) => (
         <Act key={`${act.act}:${act.target}:${act.at}`} act={act} />
       ))}
       {replies.map((reply) => (
-        <Turn key={reply.id} message={reply} replies={[]} asking={asking} onRetry={onRetry} />
+        <Turn key={reply.id} message={reply} replies={[]} asking={asking} work={work} onRetry={onRetry} />
       ))}
     </div>
   )
@@ -141,6 +147,7 @@ function Turn({
 
 function Item({
   item,
+  work,
   refused,
   asking,
   onRetry,
@@ -148,12 +155,13 @@ function Item({
 }: {
   item: TalkItem
   asking: Asking
+  work: ReadonlyMap<number, TurnWork>
   refused: ReadonlyMap<string, string>
   onRetry: () => void
   onDrop: (id: string) => void
 }) {
   if (item.kind === 'message')
-    return <Turn message={item.message} replies={item.replies} asking={asking} onRetry={onRetry} />
+    return <Turn message={item.message} replies={item.replies} asking={asking} work={work} onRetry={onRetry} />
   if (item.kind === 'act')
     return (
       <div className="flex flex-col gap-1">
@@ -181,6 +189,7 @@ function Item({
 /** The messages of a chat in their scroller; a day is named once, above the first message of it. */
 export function Talk({
   items,
+  work,
   place,
   more,
   onPlace,
@@ -194,6 +203,7 @@ export function Talk({
   /** the item to go to, set anew for each go */
   linked: string | undefined
   items: readonly TalkItem[]
+  work: ReadonlyMap<number, TurnWork>
   place: ConversationPlace | null
   /** older messages exist: the first one held may be in the middle of its day */
   more: boolean
@@ -223,7 +233,7 @@ export function Talk({
       {(item) => (
         <div className="flex min-w-0 flex-col gap-3">
           {days.get(item.id) ? <p className="text-center text-xs text-muted-foreground">{days.get(item.id)}</p> : null}
-          <Item item={item} refused={refused} asking={asking} onRetry={onRetry} onDrop={onDrop} />
+          <Item item={item} work={work} refused={refused} asking={asking} onRetry={onRetry} onDrop={onDrop} />
         </div>
       )}
     </Conversation>

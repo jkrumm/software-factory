@@ -10,7 +10,7 @@ import { lengthWords, type WorkLine } from '@/lib/work-lines'
  * An agent's sentences with one grey line for what lay between, which opens its names. The page of an agent and the talk
  * of a chat draw it; the order is the caller's.
  */
-export function WorkLines({ lines }: { lines: readonly WorkLine[] }) {
+export function WorkLines({ lines, timed = true }: { lines: readonly WorkLine[]; timed?: boolean }) {
   const box = useKeptPlace(lines)
   return (
     <div ref={box}>
@@ -18,9 +18,11 @@ export function WorkLines({ lines }: { lines: readonly WorkLine[] }) {
         {lines.map((line) => (
           <DividedItem key={line.key}>
             <div data-line={line.kind} data-key={line.key} className="flex gap-3">
-              <time dateTime={line.at} className="w-12 shrink-0 pt-px text-xs text-muted-foreground tabular-nums">
-                {clockTime(line.at)}
-              </time>
+              {timed ? (
+                <time dateTime={line.at} className="w-12 shrink-0 pt-px text-xs text-muted-foreground tabular-nums">
+                  {clockTime(line.at)}
+                </time>
+              ) : null}
               {line.kind === 'sentence' ? (
                 <div className="flush-ends max-w-3xl min-w-0 wrap-anywhere">
                   <Prose density="chat" measure={false}>

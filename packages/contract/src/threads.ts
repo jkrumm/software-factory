@@ -19,6 +19,9 @@ export type ThreadKind = (typeof THREAD_KINDS)[number]
 export const THREAD_STATES = ['received', 'reading', 'answered'] as const
 export type ThreadState = (typeof THREAD_STATES)[number]
 
+/** A line of an agent's closing text that begins a block: `[#12]` answers message 12, `[#12 goes on]` is a word on it while it stays open. Tested on a trimmed line. */
+export const BLOCK_LINE = /^\[#(\d+)( goes on)?\]$/
+
 /** A name a sender gives: short, and one the database can hold. */
 const Name = z.string().min(1).max(200).refine(isStorable, 'holds a NUL or a lone surrogate')
 
