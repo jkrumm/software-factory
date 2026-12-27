@@ -5,6 +5,8 @@ needs:
   - ov-worth-read
   - ov-page-shipped
   - sg-week-spend
+issue: 12027
+outcome: done
 facts:
   why: |-
     "have a really good dashboard to see like insights and data". Of 2,572 changes in a week a person can see about one in five, and no page says whether the work was any good.
