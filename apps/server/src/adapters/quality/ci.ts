@@ -40,6 +40,10 @@ const Branch = z.array(
   z.looseObject({ sha: z.string().min(1), parents: z.array(z.looseObject({ sha: z.string().min(1) })) }),
 )
 
+/** A check run with a conclusion and a completed_at has finished, whatever its status still says: GitHub lags on it. */
+const finished = (run: { status: string; conclusion?: string | null; completed_at?: string | null }): boolean =>
+  run.status === 'completed' || (!!run.conclusion && !!run.completed_at)
+
 const Commit = z.looseObject({ parents: z.array(z.looseObject({ sha: z.string().min(1) })) })
 
 const Runs = z.looseObject({
@@ -101,7 +105,7 @@ export function githubCi(options: GithubCiOptions): Ci {
     const lines: CiLine[] = [
       ...checks.runs.map((run) => ({
         name: run.name,
-        status: run.status,
+        status: finished(run) ? 'completed' : run.status,
         conclusion: run.conclusion ?? null,
         url: run.html_url ?? null,
       })),
