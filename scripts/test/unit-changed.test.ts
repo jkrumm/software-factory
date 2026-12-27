@@ -72,6 +72,38 @@ describe('unit-changed.sh', () => {
     expect(out).toContain('(fail) scan')
   })
 
+  test('a heavy test is left to CI unless a path of its list changed, and an edited one runs', async () => {
+    const heavy =
+      "// heavy: apps/lib/heavy.paths\nimport { test, expect } from 'bun:test'\nimport { dep } from './dep.ts'\ntest('heavy', () => expect(dep).toBe(0))\n"
+    await put('apps/lib/heavy.test.ts', heavy)
+    await put('apps/lib/heavy.paths', 'apps/land/*.ts\n')
+    Bun.spawnSync(['git', 'add', '.'], { cwd: repo })
+    Bun.spawnSync(['git', 'commit', '-q', '-m', 'heavy'], { cwd: repo })
+    await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
+    const left = await run()
+    expect(left.code).toBe(0)
+    expect(left.out).toContain('1 heavy test files are left to CI')
+    expect(left.out).toContain('Ran 1 test across 1 file') // a.test.ts still runs
+    await put('apps/land/new.ts', 'export {}\n') // untracked, on the list
+    expect((await run()).out).toContain('(fail) heavy')
+    await rm(join(repo, 'apps/land/new.ts'))
+    await put('apps/lib/heavy.test.ts', `${heavy}// edited\n`)
+    expect((await run()).out).toContain('(fail) heavy')
+  })
+
+  test('a heavy test whose list does not exist stops the run', async () => {
+    await put(
+      'apps/lib/heavy.test.ts',
+      "// heavy: apps/lib/none.paths\nimport { test } from 'bun:test'\ntest('heavy', () => {})\n",
+    )
+    Bun.spawnSync(['git', 'add', '.'], { cwd: repo })
+    Bun.spawnSync(['git', 'commit', '-q', '-m', 'heavy'], { cwd: repo })
+    await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
+    const { code, out } = await run()
+    expect(code).toBe(2)
+    expect(out).toContain('which does not exist')
+  })
+
   test('green: the branch’s own file runs first, then the dependents, each file once', async () => {
     await put('apps/lib/dep.ts', 'export const dep = 1 // edited\n')
     await put('apps/lib/own.test.ts', "import { test, expect } from 'bun:test'\ntest('own', () => expect(1).toBe(1))\n")

@@ -1,3 +1,4 @@
+// heavy: apps/cli/test/landing.paths
 import { beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
