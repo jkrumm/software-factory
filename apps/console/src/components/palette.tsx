@@ -141,14 +141,11 @@ function chatGroup(found: ChatsFound): PaletteGroup {
       id: `chat-${hit.thread}`,
       title: hit.title,
       icon: ChatsIcon,
-      reference: [
-        found.names.get(hit.product ?? '') ?? hit.product,
-        format.date(new Date(hit.at), 'day'),
-        hit.ended ? 'ended' : null,
-      ]
+      // the column beside the title is narrow: the product alone there, the day and the end lead the second line
+      reference: found.names.get(hit.product ?? '') ?? hit.product ?? '',
+      detail: [format.date(new Date(hit.at), 'day'), hit.ended ? 'ended' : null, hit.passage]
         .filter(Boolean)
         .join(' · '),
-      ...(hit.passage === '' ? {} : { detail: hit.passage }),
       to: chatAt(hit),
     })),
   }
