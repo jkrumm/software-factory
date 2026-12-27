@@ -65,7 +65,7 @@ export function ShortOrder({ short, old }: { short: ShortOrderView; old: boolean
         </div>
         <ol aria-label="Who stops first" className={cn('grid gap-1', !short.on && 'text-muted-foreground')}>
           {short.order.map((purpose, index) => (
-            <li key={purpose} className="flex min-h-8 items-center gap-3">
+            <li key={purpose} className="flex min-h-8 items-center gap-3 pointer-coarse:min-h-11 pointer-coarse:pr-4">
               <span className="w-3 text-muted-foreground tabular-nums">{index + 1}</span>
               <span className="min-w-0 flex-1">{PURPOSE_ROWS[purpose]}</span>
               <span className="text-muted-foreground tabular-nums">at {short.ceilings[index]} %</span>
@@ -75,6 +75,7 @@ export function ShortOrder({ short, old }: { short: ShortOrderView; old: boolean
                   type="button"
                   variant="ghost"
                   size="sm"
+                  data-basalt-hit=""
                   aria-label={`Move ${PURPOSE_ROWS[purpose]} up`}
                   disabled={busy}
                   onClick={() =>

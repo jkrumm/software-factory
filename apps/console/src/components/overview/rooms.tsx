@@ -15,7 +15,7 @@ export function RoomsEdge({ here, at }: { here: Room; at?: string }) {
               {...(at ? { search: { at } as never } : {})}
               aria-current={room.id === here.id ? 'page' : undefined}
               className={cn(
-                'inline-flex min-h-6 items-center rounded-md px-2 text-sm focus-ring',
+                'inline-flex min-h-6 items-center rounded-md px-2 text-sm focus-ring pointer-coarse:min-h-11',
                 room.id === here.id ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted',
               )}
             >

@@ -157,7 +157,9 @@ export function AboutDocument({
   return (
     <Popover>
       <RichTooltip title="About this page">
-        <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" aria-label="About this page" />}>
+        <PopoverTrigger
+          render={<Button type="button" variant="ghost" size="sm" data-basalt-hit="" aria-label="About this page" />}
+        >
           <InfoIcon aria-hidden="true" className="size-4" />
         </PopoverTrigger>
       </RichTooltip>

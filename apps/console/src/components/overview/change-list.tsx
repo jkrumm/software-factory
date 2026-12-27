@@ -19,7 +19,11 @@ export function ChangeList({ changes, label }: { changes: readonly ChangeView[];
         <DividedItem key={changeId(change)} className="flex items-start gap-3 text-sm">
           <Mark change={change} />
           <span className="flex min-w-0 flex-col">
-            <ChangeLink change={change} className="min-h-6 rounded-sm focus-ring hover:underline" label={change.what} />
+            <ChangeLink
+              change={change}
+              className="min-h-6 pointer-coarse:min-h-11 rounded-sm focus-ring hover:underline"
+              label={change.what}
+            />
             <span className="text-muted-foreground tabular-nums">
               {VERDICT_WORDS[change.verdict]} · {whenWords(change.at)}
               {change.project ? ` · ${change.project}` : ''}

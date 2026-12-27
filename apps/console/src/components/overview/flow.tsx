@@ -201,7 +201,10 @@ function Queue({ queue }: { queue: QueueBox }) {
     >
       <div className="flex min-w-0 flex-col">
         <p className={BOX_NAME}>Queue</p>
-        <Link to="/queue" className={cn(COUNT, 'w-fit text-2xl', quietZero(queue.count ?? '–'))}>
+        <Link
+          to="/queue"
+          className={cn(COUNT, 'w-fit text-2xl pointer-coarse:min-w-11', quietZero(queue.count ?? '–'))}
+        >
           {queue.count ?? '–'}
         </Link>
       </div>

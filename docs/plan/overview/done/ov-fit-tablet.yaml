@@ -8,6 +8,8 @@ needs:
   - tk-rail-chats
   - dk-yours-page
   - dk-lib-page
+issue: 12118
+outcome: done
 facts:
   why: |-
     "I will also use it on a tablet, probably also in landscape mode a lot or vertical [...] Lenovo Tab M11" (the owner, 2026-12-26). Each page is tested at these sizes when it is built; nobody has gone through a whole day on them, with a keyboard on the screen and a thumb.

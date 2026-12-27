@@ -82,7 +82,7 @@ function Merged({ point }: { point: Point }) {
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button type="button" variant="ghost" size="sm" data-testid="change-group" />}
+        render={<Button type="button" variant="ghost" size="sm" data-testid="change-group" data-basalt-hit="" />}
         aria-label={`${count} changes`}
       >
         {/* square, so a count never reads as a number; in the tone of the change that asks for the most */}
@@ -128,7 +128,7 @@ function Dot({ point, order, marked }: { point: Point; order: boolean; marked: b
           )
         }
         className={cn(
-          'flex size-6 items-center justify-center rounded-full text-xs font-semibold focus-ring',
+          'flex size-6 pointer-coarse:size-11 items-center justify-center rounded-full text-xs font-semibold focus-ring',
           !order && cn('border', VERDICT_TONE[change.verdict]),
           marked && 'outline-2 outline-foreground',
         )}

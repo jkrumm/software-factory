@@ -34,13 +34,14 @@ export function TabRow({
 }) {
   const many = plans.length > PLANS_AS_ROWS
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2 pointer-coarse:min-h-11">
       {fold ? (
         <Tooltip label={fold.folded ? 'Show the talk (Mod+.)' : 'Fold the talk away (Mod+.)'}>
           <Button
             variant="ghost"
             size="sm"
             shape="icon"
+            data-basalt-hit=""
             aria-label={fold.folded ? 'Show the talk' : 'Fold the talk away'}
             aria-pressed={fold.folded}
             onClick={fold.toggle}

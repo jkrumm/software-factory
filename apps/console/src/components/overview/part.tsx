@@ -97,7 +97,7 @@ export function Figure({
           list ? (
             <Link
               {...list}
-              className="w-fit rounded-sm text-display font-semibold tabular-nums focus-ring hover:underline"
+              className="w-fit rounded-sm text-display font-semibold tabular-nums focus-ring hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             >
               {value}
             </Link>

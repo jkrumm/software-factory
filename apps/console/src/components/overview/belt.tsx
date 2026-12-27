@@ -97,7 +97,7 @@ function Cell({ station, agents, old, roving }: { station: Station; agents: numb
       data-station={id}
       data-limit={limit || undefined}
       className={cn(
-        'relative flex min-w-0 items-center gap-3 rounded-lg bg-muted px-1.5 py-1 @regular:flex-col @regular:items-stretch @regular:gap-1',
+        'relative flex min-w-0 items-center gap-3 rounded-lg bg-muted px-1.5 py-1 pointer-coarse:min-h-11 @regular:flex-col @regular:items-stretch @regular:gap-1',
         // Proving stands apart and Not known is narrow: as wide as their words, the others share the rest
         id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-1',
         // Proving is no step a change passes on the way: no fill, and in small

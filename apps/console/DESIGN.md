@@ -426,8 +426,9 @@ offers Documents.
 
 ## Tablet
 
-Lenovo Tab M11 (10), taken as 1280x800 and 800x1280 CSS pixels, by touch. **Landscape:** a rail of icons (List, Factory, Yours,
-New chat, Chats, Find, Documents) whose List opens the whole rail over the page; talk and side panel stand beside each other.
+Lenovo Tab M11 (10), taken as 1280x800 and 800x1280 CSS pixels, by touch. **Landscape:** the desk's frame, talk and side panel
+beside each other. Wanted and filed with basalt-ui: a rail of icons (List, Factory, Yours, New chat, Chats, Find, Documents)
+whose List opens the whole rail over the page. How a control is sized for a thumb: `docs/design/tablet.md`.
 **Portrait:** the bar at the bottom (Factory, Yours, New chat, Chats, Find), one column, the side panel as a sheet, the writing
 box above the screen keyboard. The **phone** (iPhone 15, 390) has the same bar with the microphone in the middle, which hands
 over to Iris. With a coarse pointer a target is at least 44 px and nothing needs hover. Turning keeps page, scroll and draft.

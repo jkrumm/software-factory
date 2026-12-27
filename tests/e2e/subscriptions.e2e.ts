@@ -4,6 +4,7 @@ import type { AccountRow, AccountsView, ShortOrderBody, WeekSpendModel } from '@
 import { expect, suiteNow, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
+import { TABLETS } from './touch.ts'
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
 const HOUR = 3_600_000
@@ -435,8 +436,7 @@ test('at 1280 by 800 the last account row is inside the first screen', async ({ 
 
 for (const view of [
   { name: '1800', width: 1800, height: 1200, hasTouch: false },
-  { name: '1280-touch', width: 1280, height: 800, hasTouch: true },
-  { name: '800-touch', width: 800, height: 1280, hasTouch: true },
+  ...TABLETS.map((tablet) => ({ name: `${tablet.width}-touch`, ...tablet, hasTouch: true })),
   { name: '390', width: 390, height: 844, hasTouch: false },
 ]) {
   test.describe(view.name, () => {

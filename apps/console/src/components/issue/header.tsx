@@ -88,7 +88,11 @@ function AgentLink({ issue }: { issue: ReadIssueDetail }) {
   if (!session) return null
   return (
     <p className="text-sm">
-      <Link to="/agents/$id" params={{ id: session.id }} className="underline">
+      <Link
+        to="/agents/$id"
+        params={{ id: session.id }}
+        className="underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+      >
         {agentOver(issue, session.id) ? 'What its agent said' : 'Watch its agent'}
       </Link>
     </p>

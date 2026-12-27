@@ -89,8 +89,11 @@ export default defineConfig({
         name: 'Software Factory',
         short_name: 'Factory',
         display: 'standalone',
+        id: '/',
         start_url: '/',
         scope: '/',
+        // a link into the Console opens in the installed window, where the system captures links
+        launch_handler: { client_mode: 'navigate-existing' },
         theme_color: darkSurface,
         background_color: darkSurface,
         icons: [

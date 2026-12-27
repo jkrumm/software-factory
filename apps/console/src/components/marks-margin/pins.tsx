@@ -18,7 +18,7 @@ export function Pins({ pins, onOpen }: { pins: readonly Pin[]; onOpen: (id: stri
     // drawn at three quarters: a number of the button's own height would lie on the letters under it
     <span
       key={pin.id}
-      className="absolute top-(--top) left-(--left) scale-75"
+      className="absolute top-(--top) left-(--left) scale-75 pointer-coarse:scale-100"
       style={vars({ '--top': `${pin.top}px`, '--left': `${pin.left}px` })}
     >
       <Button
@@ -28,6 +28,7 @@ export function Pins({ pins, onOpen }: { pins: readonly Pin[]; onOpen: (id: stri
         size="sm"
         aria-label={`Comment ${pin.n}`}
         data-pin={pin.id}
+        data-basalt-hit=""
         onClick={(event) => {
           event.stopPropagation()
           onOpen(pin.id)

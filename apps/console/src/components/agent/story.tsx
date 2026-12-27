@@ -110,7 +110,11 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
   return (
     <Layout
       back={
-        <Link to="/issues/$id" params={{ id: issue }} className="text-sm text-muted-foreground hover:underline">
+        <Link
+          to="/issues/$id"
+          params={{ id: issue }}
+          className="text-sm text-muted-foreground hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+        >
           ‹ The Issue
         </Link>
       }
