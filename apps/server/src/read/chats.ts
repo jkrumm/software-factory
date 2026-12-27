@@ -143,7 +143,7 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
   if (state === 'stuck' && facts.held) return short(heldWords(facts.held.why))
   // an ended chat says what came out, read or not; a joined one has no lines and says where it went on
   const ended = state === 'ended' ? (/^Out: (.*)$/m.exec(facts.endWords ?? '')?.[1] ?? facts.endWhy) : null
-  if (ended) return short(ended)
+  if (ended) return short(ended.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
   if (facts.unread) return short(openingOf(facts.unread.text))
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
   if (stoppedWithHelpers(facts)) return 'Stopped. Its helpers finish.'

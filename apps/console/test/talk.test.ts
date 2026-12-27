@@ -20,6 +20,8 @@ import {
   stepLine,
   talkItems,
   underOf,
+  endingLines,
+  endingParts,
 } from '../src/lib/talk.ts'
 import { format } from '../src/lib/format.ts'
 
@@ -365,5 +367,32 @@ describe('his comments on a document in the talk', () => {
       ),
     ).toBe('5 comments answered, revision 2')
     expect(line(['answered'], null)).toBe('1 comment answered')
+  })
+})
+
+describe('the lines of an ending', () => {
+  test('a heading with nothing is left out, and so is an old copy of an answer', () => {
+    const answer = '**All nine.**\nMessage #119 named every open plan.'
+    const old = 'Out: **All nine.** Message #119…\nWaits: nothing\nYours: nothing'
+    expect(endingLines(old, [answer])).toEqual([])
+    expect(endingLines('Out: nothing\nWaits: a reading\nYours: nothing')).toEqual([
+      { key: 'waits', value: 'a reading' },
+    ])
+    expect(endingLines('Yours: Pick one')).toEqual([{ key: 'yours', value: 'Pick one' }])
+    expect(endingLines('All nine are open.')).toBeNull()
+  })
+
+  test('single asterisks and a list mark go too', () => {
+    expect(endingParts('* Pick *one* of the two')).toEqual([{ text: 'Pick one of the two', link: null }])
+  })
+
+  test('results are links and no sign of Markdown is left', () => {
+    expect(endingParts('**Done:** [Read the queue](/issues/7), [Talk](/projects/argo/plan) built, `x`')).toEqual([
+      { text: 'Done: ', link: null },
+      { text: 'Read the queue', link: { to: 'issue', id: '7' } },
+      { text: ', ', link: null },
+      { text: 'Talk', link: { to: 'plan', id: 'argo' } },
+      { text: ' built, x', link: null },
+    ])
   })
 })

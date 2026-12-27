@@ -130,6 +130,8 @@ const clear: EndingFacts = {
   background: false,
   rhythm: false,
   issues: [],
+  titles: {},
+  results: [],
   plans: [],
   since: T0,
   answer: null,
@@ -217,7 +219,7 @@ describe('a chat that ends by itself', () => {
     await woken(2 * DAY + MIN)
     const lines = { out: 'the queue reads in 40 ms', waits: 'nothing', yours: 'nothing' }
     const done = value(await chats().end(thread, { agent: true, lines }))
-    expect(done).toMatchObject({ ended: true, lines: 'Out: the queue reads in 40 ms\nWaits: nothing\nYours: nothing' })
+    expect(done).toMatchObject({ ended: true, lines: 'Out: the queue reads in 40 ms' })
     expect((await asks(thread))[0]?.answered).toBe(true)
     expect(await chatRow(thread)).toMatchObject({ end_why: 'Closed by its agent' })
     await db.sql`UPDATE factory.threads SET read_n = ${1_000}`
@@ -246,7 +248,10 @@ describe('a chat that ends by itself', () => {
     await woken(2 * DAY + MIN)
     expect(await woken(58 * MIN)).toEqual([])
     expect(await woken(3 * MIN)).toEqual([thread])
-    expect((await chatRow(thread)).end_words).toBe('Out: done\nWaits: nothing\nYours: nothing')
+    // an answer and no result: nothing is new, so no news is stored
+    expect((await chatRow(thread)).end_words).toBeNull()
+    expect((await rows(thread)).filter((r) => r.id.includes(':lines:'))).toEqual([])
+    expect((await asks(thread))[0]?.answered).toBe(true)
   })
 
   test('with no account to run on it, code closes it at once', async () => {
@@ -262,7 +267,8 @@ describe('a chat that ends by itself', () => {
     await woken(2 * DAY + MIN)
     pass(61 * MIN)
     await Promise.all([wakes().tick(), wakes().tick()])
-    expect((await rows(thread)).filter((r) => r.id.includes(':lines:'))).toHaveLength(1)
+    // the ask and the one answer to it that a closing stores
+    expect((await rows(thread)).filter((r) => r.kind === 'answer')).toHaveLength(2)
   })
 
   test('pinned is left, and he ends it while its plan runs', async () => {
@@ -272,8 +278,56 @@ describe('a chat that ends by itself', () => {
     await hold(thread, 'talk', 'other')
     looks = [look('talk')]
     const done = value(await chats().end(thread, { agent: false }))
-    expect(done.lines).toContain('Waits: the plan “talk” goes on')
+    expect(done.lines).toContain('Waits: the plan [talk](/projects/argo/plan) goes on')
     expect(await chatRow(thread)).toMatchObject({ end_why: 'Closed by you' })
+  })
+
+  test('with answers and no results it ends without a news block', async () => {
+    const thread = await answered()
+    const done = value(await chats().end(thread, { agent: false }))
+    expect(done).toMatchObject({ ended: true, lines: null })
+    expect((await rows(thread)).filter((r) => r.kind === 'news')).toEqual([])
+  })
+
+  test('an Issue it filed and a document it wrote are named once each, as links', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version)
+      VALUES ('issue_7', 'argo', 'closed', 'done', 1), ('issue_8', 'argo', 'closed', 'dropped', 1)`
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, actor, result, version, to_state, payload, at)
+      VALUES (7, 'issue_7', 'filed:7', 'filed', 'owner', 'applied', 1, 'queued', ${{ title: 'Read the queue [fast]' }}, ${now})`
+    value(await chats().record(thread, { act: 'issue.new', target: 'issue_7', message: null }))
+    value(await chats().record(thread, { act: 'issue.new', target: 'issue_8', message: null }))
+    const done = value(await chats().end(thread, { agent: false }))
+    expect(done.lines).toBe('Out: [Read the queue fast](/issues/7)')
+  })
+
+  test('an open Issue waits under its title, and never its code alone', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'argo', 'queued', 1)`
+    value(await chats().record(thread, { act: 'issue.new', target: 'issue_1', message: null }))
+    const done = value(await chats().end(thread, { agent: false }))
+    expect(done.lines).toBe('Waits: [issue_1](/issues/1) goes on')
+  })
+
+  test('an agent cannot end it by saying its last answer again', async () => {
+    const thread = (await begun()).thread
+    const n = (await rows(thread))[0]?.n ?? 0
+    const answer = '**All nine.** Message #119 named every open plan and where each of them stands.'
+    value(await chats().answer(thread, { to: n, text: answer }))
+    const lines = { out: `${answer.slice(0, 60)}…`, waits: 'nothing', yours: 'Pick the next one' }
+    expect(value(await chats().end(thread, { agent: true, lines })).lines).toBe('Yours: Pick the next one')
+  })
+
+  test('a document it wrote is a result, one it only commented on is none, and its agent ends with the link', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.artifacts (id, key, repo, kind, format, title, author, created_at)
+      VALUES ('artifact_wrote', 'a', 'argo', 'report', 'markdown', 'Where the queue stands', 'factory', ${now}),
+        ('artifact_read', 'b', 'argo', 'report', 'markdown', 'An older report', 'factory', ${now})`
+    value(await chats().record(thread, { act: 'artifact.new', target: 'artifact_wrote', message: null }))
+    value(await chats().record(thread, { act: 'artifact.annotation-reply', target: 'artifact_read', message: null }))
+    const lines = { out: 'the report on the queue', waits: 'nothing', yours: 'nothing' }
+    const done = value(await chats().end(thread, { agent: true, lines }))
+    expect(done.lines).toBe('Out: [Where the queue stands](/artifacts/artifact_wrote)')
   })
 
   test('the agent cannot end it over a message it has not seen', async () => {

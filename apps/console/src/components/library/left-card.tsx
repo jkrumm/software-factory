@@ -127,14 +127,27 @@ function useWidth() {
   return [ref, width] as const
 }
 
+/** Without what the page already says: its own plan, and the documents (`told`) the words above name. */
+function withoutKnown(read: LeftModel, of: LeftOf, told: ReadonlySet<string> | undefined): LeftModel {
+  const documents = read.documents.filter((one) => !told?.has(one.id))
+  // the phone's one line counts documents: it counts what is listed
+  const unlisted = read.documents.length - documents.length
+  return {
+    ...read,
+    documents,
+    plans: read.plans.filter((plan) => !('plan' in of) || plan.plan !== of.plan),
+    counts: { ...read.counts, documents: read.counts.documents - unlisted },
+  }
+}
+
 /**
  * "What it left": the same card at a plan, on an Issue's page and at the end of a chat, so no page has its own idea of a
  * result. With nothing at all there is no card; on a phone it is one line that unfolds.
  */
-export function LeftCard({ of }: { of: LeftOf }) {
+export function LeftCard({ of, told }: { of: LeftOf; told?: ReadonlySet<string> }) {
   const { data: read, isError } = useLeft(of)
   // at its own plan the card's plan row would point to itself
-  const data = read && { ...read, plans: read.plans.filter((plan) => !('plan' in of) || plan.plan !== of.plan) }
+  const data = read && withoutKnown(read, of, told)
   const compact = useSizeClass() === 'compact'
   const [column, width] = useWidth()
   if (!data)

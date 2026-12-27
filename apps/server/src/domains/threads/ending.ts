@@ -18,8 +18,16 @@ export const askId = (thread: number, since: Date): string => `${END_IDS}${threa
 export const linesId = (thread: number, at: Date): string => `${END_IDS}${thread}:lines:${at.toISOString()}`
 export const ASK_TEXT = [
   'Nothing is open here. Close it.',
-  'Answer with: factory thread end --out "<what came out>" --waits "<what waits, or nothing>" --yours "<what is his, or nothing>"',
+  'Answer with: factory thread end --out "<what came out, or nothing>" --waits "<what waits, or nothing>" --yours "<what is his, or nothing>"',
+  'Out is only a result: an Issue, a plan or a document, by its title. Never say your last answer again.',
 ].join('\n')
+
+/** What the chat brought out: an Issue it filed that closed with a result, or a document it wrote. */
+export interface EndingResult {
+  kind: 'issue' | 'document'
+  id: string
+  title: string
+}
 
 /** A plan the chat holds now, with what the pass last saw of it. */
 export interface EndingPlan {
@@ -39,6 +47,9 @@ export interface EndingFacts {
   rhythm: boolean
   /** Issues it filed that are not closed */
   issues: readonly string[]
+  /** the titles of those, by id */
+  titles: Readonly<Record<string, string>>
+  results: readonly EndingResult[]
   plans: readonly EndingPlan[]
   /** the newest message but an ask to close and its answer, else when the chat was opened again */
   since: Date
@@ -78,37 +89,72 @@ export interface Lines {
 }
 
 const oneLine = (text: string): string => text.replaceAll(/\s+/g, ' ').trim()
-const cut = (text: string): string => {
+const cut = (text: string, max = 200): string => {
   const chars = Array.from(oneLine(text))
-  return chars.length > 200 ? `${chars.slice(0, 199).join('').toWellFormed()}…` : chars.join('')
+  return chars.length > max
+    ? `${chars
+        .slice(0, max - 1)
+        .join('')
+        .toWellFormed()}…`
+    : chars.join('')
 }
 
-export const linesText = ({ out, waits, yours }: Lines): string =>
-  [`Out: ${oneLine(out)}`, `Waits: ${oneLine(waits)}`, `Yours: ${oneLine(yours)}`].join('\n')
+const isNothing = (text: string): boolean => /^(?:nothing|none|-)?\.?$/i.test(oneLine(text))
 
-/** The three lines as code writes them: from the plans, their dates and what is open. */
+/** The lines with something to say, each on its own; empty: there is no news. */
+export const linesText = ({ out, waits, yours }: Lines): string =>
+  [
+    ['Out', out],
+    ['Waits', waits],
+    ['Yours', yours],
+  ]
+    .filter(([, value = '']) => !isNothing(value))
+    .map(([name, value = '']) => `${name}: ${oneLine(value)}`)
+    .join('\n')
+
+/** A short line may begin like the answer; a longer one that does is the answer again. */
+const COPY_CHARS = 40
+const words = (text: string): string => oneLine(text.replaceAll(/[*_`#>]/g, '')).toLowerCase()
+
+/**
+ * An agent's lines as they are stored. `recorded` is what code would name as results: where the record holds any, it is
+ * the `out`, as only that names each as a link. Else the agent's own, unless it is its last answer (or its start) again.
+ */
+export function agentLines(lines: Lines, recorded: string, answer: string | null): Lines {
+  if (recorded !== '') return { ...lines, out: recorded }
+  const out = words(lines.out.replace(/…$/, ''))
+  const copy = answer !== null && out.length >= COPY_CHARS && words(answer).startsWith(out)
+  return copy ? { ...lines, out: 'nothing' } : lines
+}
+
+/** How many results a line names before it counts the rest. */
+const NAMED = 6
+
+/** A Markdown link the Console draws as one; a title's own brackets would end it early. */
+const link = (title: string, to: string): string => `[${cut(title.replaceAll(/[[\]]/g, ''), 80)}](${to})`
+const issueLink = (id: string, title: string): string => link(title, `/issues/${id.replace('issue_', '')}`)
+const planLink = (ref: string, name: string): string => link(name, `/projects/${ref.split('/')[0] ?? ''}/plan`)
+
+/** The three lines as code writes them: from the plans, the results and what is open. Never an answer's words. */
 export function codeLines(facts: EndingFacts, looks: ReadonlyMap<string, PlanLook>): Lines {
-  const name = (plan: EndingPlan): string => looks.get(plan.ref)?.name ?? plan.ref
-  const over = facts.plans.filter((plan) => looks.get(plan.ref)?.state === 'over')
-  const out =
-    over.length > 0
-      ? `${over.map(name).join(', ')} built`
-      : facts.answer !== null
-        ? cut(facts.answer)
-        : 'nothing was built from it'
+  const name = (plan: EndingPlan): string => planLink(plan.ref, looks.get(plan.ref)?.name ?? plan.ref)
+  const results = [
+    ...facts.plans.filter((plan) => looks.get(plan.ref)?.state === 'over').map((plan) => `${name(plan)} built`),
+    ...facts.results.map((one) =>
+      one.kind === 'issue' ? issueLink(one.id, one.title) : link(one.title, `/artifacts/${one.id}`),
+    ),
+  ]
+  const more = results.length - NAMED
+  const out = [...results.slice(0, NAMED), ...(more > 0 ? [`${more} more`] : [])].join(', ')
   const waits = facts.plans.flatMap((plan) => {
     const look = looks.get(plan.ref)
     if (!look || look.state === 'over') return []
     if (look.until && !look.holds) return [`the reading of ${name(plan)} on ${look.until.toISOString().slice(0, 10)}`]
-    return [`the plan “${name(plan)}” goes on`]
+    return [`the plan ${name(plan)} goes on`]
   })
-  if (facts.issues.length > 0) waits.push(`Issues ${facts.issues.join(', ')} go on`)
+  for (const id of facts.issues) waits.push(`${issueLink(id, facts.titles[id] ?? id)} goes on`)
   if (facts.background) waits.push('background work was stopped')
   if (facts.rhythm) waits.push('its rhythm ends here')
   if (facts.open > 0) waits.push(`${facts.open} message(s) were not answered`)
-  return {
-    out,
-    waits: waits.length > 0 ? waits.join('; ') : 'nothing',
-    yours: facts.question === null ? 'nothing' : cut(facts.question),
-  }
+  return { out, waits: waits.join('; '), yours: facts.question === null ? '' : cut(facts.question) }
 }

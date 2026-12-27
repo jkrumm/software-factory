@@ -204,7 +204,7 @@ describe('where a chat stands and its sentence', () => {
   test('an ended chat says what came out, read or not', async () => {
     const thread = await chat('came-out')
     await db.sql`UPDATE factory.threads SET ended_at = ${ago(5)}, end_why = 'Closed by you',
-      end_words = ${'Out: the filter is live\nWaits: nothing\nYours: nothing'} WHERE thread = ${thread}`
+      end_words = ${'Out: [the filter](/issues/4) is live'} WHERE thread = ${thread}`
     expect((await one(thread)).sentence).toBe('the filter is live')
   })
 
