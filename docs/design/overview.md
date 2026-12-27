@@ -132,7 +132,8 @@ hours, in the band's colors; an hour with nothing to do held nothing. A phone ha
 grey no effect and taken back, an outline waiting for proof, a hatched one never measured (ring and fill differ too: thick ring, thick ring filled, fill alone, dashed ring, hatched); an order is a small point with no
 number on its own line under them. Where the plot is narrower than 400 px the orders stand between
 the numbers on one line. Points that would overlap, or neighbours of more than nine, become one square with their count, in the tone of the worst
-verdict among them. A number opens the panel beside the clock; its page is
+verdict among them. By touch a point is drawn 24 px
+in a 44 px target, points stand at least a target apart, so more of them merge, and the orders' line sits a target lower. A number opens the panel beside the clock; its page is
 `/changes/<id>` (`act-<n>`, `loop-<n>`) and `/changes` lists them all. An order that stands has its Undo on its panel and page, not on the list; for a lent place it reads "Stop lending", since the agent on it finishes. On a phone the
 numbers are the list "Changed on the machine".
 
