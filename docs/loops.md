@@ -5,7 +5,7 @@ The loops, their intervals and the workflows they ask are in [Loops and agw](arc
 What each loop decides and files (the rules are in the named docblocks; `docs/guide/loops.md` lists them):
 
 - `leads` (`app/leads-tick.ts`): spool replay, start, notes, finalize, the outbox. `planning` (`app/planning-pass.ts`): plan rows whose `after` rows
-  closed, dependency and timer waits whose time came, and the Replans (`read/owner-waits.ts`). `watch`: verify and probes ([Quality](architecture.md#quality)).
+  closed, dependency and timer waits whose time came. `watch`: verify and probes ([Quality](architecture.md#quality)).
 - `checkpoints`, `send` (`app/checkpoints-loop.ts`): rechecks, Decision steps, unscreened Errands, Spec revisions that wait, the owner's pages.
 - `steward` (`app/loops/steward.ts`, `domains/planning/stall.ts`): wakes, requeues, nudges, claim deadlocks. `factory-steward` answers a stall the rules
   leave open: wake, requeue, backoff, drop, errand or none, never a Decision. A drop files the undone work as one signal, then closes the Issue

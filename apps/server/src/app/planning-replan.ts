@@ -1,12 +1,5 @@
 import { cleanText, type Filer, LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
-import {
-  type HeldRow,
-  outsideProject,
-  replanNote,
-  replanTitle,
-  type ReplanTrigger,
-  type StalledHead,
-} from '../domains/planning/replan.ts'
+import { outsideProject, replanNote, replanTitle } from '../domains/planning/replan.ts'
 import { repoTextOf } from '../domains/planning/sync.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
@@ -21,13 +14,10 @@ import type { PlanningDeps, PlanningError } from './planning-deps.ts'
 
 export interface ReplanInput {
   project: string
-  trigger: ReplanTrigger
   ask?: string | undefined
-  stalled?: StalledHead | undefined
-  held?: readonly HeldRow[] | undefined
-  /** who files an owner Replan; the stalled trigger files as the factory */
+  /** who files the Replan */
   actor: OwnerActor
-  /** the calling session of an owner Replan, as the request said it */
+  /** the calling session, as the request said it */
   filer?: Filer | undefined
 }
 
@@ -43,8 +33,8 @@ const refused = (error: IssueWriteError): PortError => ({ kind: 'refused', detai
 
 /**
  * Files the project's Replan: an ordinary `chore` Issue whose lead reads the plan and proposes changes as a Spec. At most
- * one is open per project: while it is, a repeated call files nothing (an owner's ask is added to it as a note) and a
- * replayed stalled pass finds its key. The first note carries the playbook, and the factory settles it itself (no triage).
+ * one is open per project: while it is, a repeated call files nothing (its ask is added to it as a note). The first note
+ * carries the playbook, and the factory settles it itself (no triage).
  */
 export async function fileReplan(
   deps: PlanningDeps,
@@ -54,12 +44,11 @@ export async function fileReplan(
     await stores.capacity.lock()
     const project = (await stores.planning.projects()).find((p) => p.name === input.project)
     if (!project) return err({ kind: 'unknown_project', project: input.project })
-    const owner = input.trigger === 'owner'
     const ask = input.ask ? cleanText(input.ask) : ''
 
     const open = await stores.planning.openReplan(project.name)
     if (open) {
-      if (owner && ask) {
+      if (ask) {
         const noted = await recordIn(stores.work, deps, {
           issueId: open,
           key: key('replan', project.name, 'ask', deps.ids.next('replan')),
@@ -77,15 +66,7 @@ export async function fileReplan(
       return ok({ issue: replay(open, history), filed: false, existing: true })
     }
 
-    const head = input.stalled
-    // A held Replan is keyed by the first held row and the Issue that holds it: the same hold files once, even after
-    // that Replan closed with "no plan change needed"; a new hold (another dropped Issue) files again.
-    const firstHold = input.held?.[0]
-    const base = owner
-      ? key('replan', project.name, deps.ids.next('replan'))
-      : input.trigger === 'held'
-        ? key('replan', project.name, 'held', firstHold?.row ?? 'none', firstHold?.by[0]?.issue ?? 'none')
-        : key('replan', project.name, head?.issue ?? 'none', head?.since ?? 'none')
+    const base = key('replan', project.name, deps.ids.next('replan'))
     const filed = await fileIn(stores.work, deps, {
       key: base,
       event: {
@@ -94,16 +75,14 @@ export async function fileReplan(
           repo: repoTextOf(project),
           title: replanTitle(project.name),
           kind: 'chore',
-          origin: owner ? 'you' : 'factory',
+          origin: 'you',
           ...(input.filer ? { filer: input.filer } : {}),
         },
-        actor: owner ? input.actor : 'factory',
+        actor: input.actor,
       },
     })
     if (!filed.ok) return err(refused(filed.error))
     const issue = filed.value.issue
-    // A replayed stalled pass: the Replan was filed (and may be closed since); nothing more is written.
-    if (filed.value.result === 'replayed') return ok({ issue, filed: false, existing: false })
 
     const noted = await recordIn(stores.work, deps, {
       issueId: issue.id,
@@ -111,7 +90,7 @@ export async function fileReplan(
       event: {
         kind: 'noted',
         payload: {
-          text: replanNote({ project: project.name, trigger: input.trigger, ask, stalled: head, held: input.held }),
+          text: replanNote({ project: project.name, ask }),
         },
         actor: 'factory',
       },
@@ -126,16 +105,9 @@ export async function fileReplan(
     await stores.planning.recordReplan({
       issue: issue.id,
       project: project.name,
-      trigger: input.trigger,
+      trigger: 'owner',
       ask: ask || null,
       at: deps.clock.now(),
-      head: head
-        ? {
-            issue: head.issue,
-            issues: head.heldIssues.map((held) => held.issue),
-            rows: (head.heldRows ?? []).map((held) => held.row),
-          }
-        : undefined,
     })
     return ok({ issue: settled.value.issue, filed: true, existing: false })
   })

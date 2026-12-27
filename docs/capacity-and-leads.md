@@ -81,8 +81,7 @@ rungs). Past the last rung, with the same cause and nothing from a person since,
 A Replan is an Issue (`Replan: <project>`) whose lead rereads the plan against the open and recently closed Issues and proposes a Spec:
 new, changed or dropped rows, `after` edges to add or remove, Issues to cancel or re-file. Every non-obvious choice is a Decision raised
 before the Spec is submitted. The owner files one with `factory plan replan <project> [--ask "..."]`; the factory files none. A row held by `after_needs: shipped`
-stays `waiting` with its `held:` reason until a person or a planning session settles it; `factory plan show` names it. A gate holds what needs its answer; a Replan frees the rest: a dependent is freed
-only when its work stands under every answer the owner can give and a revert undoes it. A proposal is settled by rule and applied at once through the
+stays `waiting` with its `held:` reason until a person or a planning session settles it; `factory plan show` names it. A proposal is settled by rule and applied at once through the
 ship path, unless a row it names under `plan` is an owner gate: that one goes to the owner. One Replan is open per project.
 
 On a verdict of Looks good the lead edits `docs/plan.yaml` through the ship path and applies edge changes and cancellations with

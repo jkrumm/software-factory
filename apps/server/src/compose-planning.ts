@@ -306,7 +306,7 @@ export function composePlanning(input: {
       link: (request) => linkIssue(writes, request),
       unlink: (request) => unlinkIssue(writes, request),
       supersede: (request) => supersedeIssue(writes, request),
-      replan: (request) => fileReplan(writes, { ...request, trigger: 'owner' }),
+      replan: (request) => fileReplan(writes, request),
       applyReplan: (request) => applyReplan(writes, request),
       cures: (request) => sayCure(writes, request),
       prio: (request) =>
