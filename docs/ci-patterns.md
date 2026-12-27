@@ -30,7 +30,7 @@ true; an entry without a result says so.
 | Treat a missing tool as a wrong place | a step host without Rust gave a red that said nothing about the change | the step goes to a host that has the tool; the red does not count | in use (#1965) |
 | Hold a step for the test that failed | one unrelated red on a step host kept a step on the mini for every branch: about 140 placements in 7 days | a second branch counts only when the same test failed there | since 26 December different tests on two branches hold nothing; the same test on two branches still does (16 placements in half an hour); since 27 December only within a day: real repeats came within 6.1 hours (9 of 9 in a week), a test that fails now and then after 56 to 98 (3 of 3, 19 placements in one of the hours it held) |
 | Clean a step host while it works | the MacBook refused 19 steps in 40 minutes with its disk at 92 %: the cleanup waited for a moment without a step, and 20 of 22 passes found none | over the line, clean beside the running steps, and count the `node_modules` volumes | disk from 88 to 71 %, no refusal in the hours after (#2172) |
-| Do not end warm places at the cleanup's own line | the disk rested at 76 %, the line for warm boxes was 75 %: 244 cold starts in a day within 30 minutes of the last step, about 20 s each | warm boxes have a higher line, and go least recently used first | shipped 26 December; result open |
+| Do not end warm places at the cleanup's own line | the disk rested at 76 %, the line for warm boxes was 75 %: 244 cold starts in a day within 30 minutes of the last step, about 20 s each | warm boxes have a higher line, and go least recently used first | shipped 26 December: of the steps that follow one of the same worktree within 3 to 30 minutes, 78 % found a warm box (338 of 435, night to 27 December), 30 % before |
 | Give the compiler cache room | Rust hits 48 % with the cache full at 5 GB | a cap of 15 GB; 12 GB are used | Rust 63 %, all languages 71 % in place of 60 % |
 | Let lands share a run past a release | a release waiting in basalt-ui's merge line stopped the lands behind it from sharing one CI run | the lands stack on the one before the release | lands that share a run merge in 22 to 49 s in place of 8 to 13 min; not yet seen behind a release (#1956) |
 
@@ -67,6 +67,9 @@ and "Confirm a red on another machine" above are two of them.
 - **A cold install costs more than the test.** Without the shared cache it took 70 s on the MacBook, with it 0.4 s.
 - **Linux stamps file times coarsely.** A second write right after a first kept the same change time 7 of 500 times on the VPS and 311 of 500 on the MacBook's Linux VM, so a test that compares file times passes on the Mac and fails on a step host.
 - **A retry hides a flaky test.** Retry a lost machine, never a red test.
+- **A red run is often not the branch's fault.** Of 85 red software-factory runs in the day to 27 December, 46 failed only on tests that were red on other branches too. Look for the failing test's name on other branches before changing the branch, and fix it once on master: four leads had each repaired the same test alone.
+- **A test that reads the real time fails at its hour.** Browser tests that looked for "06:00" or "today" were 13 of 22 red runs in the night to 27 December: each passes all day and turns every branch red for one hour. Give the test a fixed clock.
+- **A Postgres with JIT can be slow where the mini's is fast.** One search took about 1,300 ms on the hosted runner and 10 ms after `SET LOCAL jit = off` (#2314). Suspect it when only CI misses a time limit.
 - **A cache key without declared inputs gives a wrong green.** Declare what a step reads only together with a check that it read nothing else.
 
 ## What others do
