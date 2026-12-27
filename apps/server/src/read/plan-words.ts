@@ -53,6 +53,9 @@ export const rowChoices = (text: string): { text: string; revert: string | null 
   return choices
 }
 
+/** The list is headed "Decided for you": a choice that opens with "Decided: " itself would show that word twice. */
+const choiceOf = (choice: string): string => choice.replace(/^Decided:\s*/, '')
+
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase().replace(/[.!]$/, '')
 
 const sha = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')
@@ -148,7 +151,7 @@ export async function readPlanWords(
           .filter(({ text }) => !NAMES_OWNER.test(text))
           .map(({ text, revert }) => ({
             text,
-            choice: text,
+            choice: choiceOf(text),
             revert,
             issue: row.issue,
             row: row.key,
@@ -163,7 +166,7 @@ export async function readPlanWords(
         const split = splitDecided(text)
         const line = {
           text,
-          choice: split.choice ?? text,
+          choice: choiceOf(split.choice ?? text),
           revert: split.revert,
           issue: ship.issue_id,
           row: null,
