@@ -74,5 +74,8 @@ export function postgresChangeStore(tx: SQL): ChangeStore {
         WHERE source = ${source} AND ended_at IS NULL
           AND (${keep ?? null}::text IS NULL OR NOT starts_with(what, ${keep ?? null}::text))`
     },
+    async reopen(key) {
+      await tx`UPDATE factory.machine_changes SET ended_at = NULL WHERE key = ${key}`
+    },
   }
 }

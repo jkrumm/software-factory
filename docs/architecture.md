@@ -553,7 +553,7 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
 
 - **Queue order** (`orderQueue`, `domains/planning/queue.ts`): the fix of a stopped line and a handed-over landing (built, waits only to land, and owed the repo's place meanwhile), then the Issues of
   `factory queue next` (`factory.queue_next`: what the owner or an agent put first, with what must close before them, oldest
-  entry first; an entry ends when its Issue starts, closes or is held by a pause, or by `--undo`; each is a machine change of
+  entry first; an entry ends when its Issue starts, closes or is held by a pause, or by `--undo`, and one spent on an attempt that ended in `moved_up` counts again until the next starts; each is a machine change of
   kind `order`). The host loop puts one there by itself (`app/next-cure.ts`, rule in `domains/improve/next-cure.ts`): when a limit
   has stood for an hour, or was the limit of two of the last three judged hours, the oldest queued Issue that cures it and that
   only capacity holds gets an `auto` entry, one at a time and never again once undone. What cures what is `factory.limit_cures`
