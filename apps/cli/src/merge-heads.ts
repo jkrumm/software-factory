@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { join } from 'node:path'
 import { isFixEntry } from '@software-factory/contract'
 import * as z from 'zod'
-import { entryAlive } from './pid-lock.ts'
+import { entryAlive, releaseLock, tryTake } from './pid-lock.ts'
 
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/)
 const StandingHead = z.object({ base: z.string().min(1), head: Sha, tree: Sha, under: Sha.optional() })
@@ -33,6 +33,10 @@ const Batch = Group.extend({
   next: Group.optional(),
 })
 export type Batch = z.infer<typeof Batch>
+
+/** A hold asks `ps` about a few lands, so on a loaded host it lasts up to a second: these waits are 10 s at least. */
+const HOLD_TRIES = 2_000
+const HOLD_RETRY_MS = 5
 
 const Red = z.object({ green: z.literal(false), job: z.string(), tail: z.string(), url: z.string().optional() })
 const TreeVerdict = z.union([z.object({ green: z.literal(true) }), Red])
@@ -73,6 +77,8 @@ export function treeVerdicts(dir: string) {
   }
 }
 
+export type SetBatch = (batch: Batch | undefined) => boolean
+
 /** The merge line as one land in it sees it. */
 export interface Line {
   readonly entry: string
@@ -91,8 +97,13 @@ export interface Line {
   passed(): string[]
   /** Records the lands a batch has just let go past. A failed write only lets a later batch pass them again. */
   recordPassed(entries: string[]): void
-  /** False: the write failed, so nothing was declared or answered. */
-  setBatch(batch: Batch | undefined): boolean
+  /**
+   * Runs `change`, a read of the batch and the write that follows from it, while no other land of the line does the same:
+   * without it a write from an older read undoes another land's. False, and nothing run, when the hold cannot be had.
+   * The batch is written only through `setBatch` handed to `change`, whose false says the write failed, so nothing was
+   * declared or answered. `change` is synchronous and never nests another hold.
+   */
+  holdBatch(change: (setBatch: SetBatch) => boolean): boolean
   /**
    * Whom this land waits for, given the entries older than it: while a batch is merging its members go in their order, past
    * an older land that is not in it, and the others wait for them.
@@ -122,6 +133,16 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
       return schema.safeParse(JSON.parse(readFileSync(file, 'utf8'))).data
     } catch {
       return undefined
+    }
+  }
+  const setBatch: SetBatch = (batch) => {
+    try {
+      if (batch) put(batchFile, `${batchFile}.${entry}`, batch)
+      else rmSync(batchFile, { force: true })
+      return true
+    } catch {
+      // each land then proves its own head
+      return false
     }
   }
   const line: Line = {
@@ -165,15 +186,22 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
         // a later batch may pass them again
       }
     },
-    setBatch(batch) {
-      try {
-        if (batch) put(batchFile, `${batchFile}.${entry}`, batch)
-        else rmSync(batchFile, { force: true })
-        return true
-      } catch {
-        // each land then proves its own head
-        return false
+    holdBatch(change) {
+      // not a `.lock` name: the self-watch reads those in this directory as deploy locks
+      const hold = `${batchFile}.hold`
+      for (let attempt = 0; attempt < HOLD_TRIES; attempt++) {
+        const outcome = tryTake(hold)
+        if (outcome === 'taken') {
+          try {
+            return change(setBatch)
+          } finally {
+            releaseLock(hold)
+          }
+        }
+        if (typeof outcome === 'object' && 'failed' in outcome && !outcome.transient) return false
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, HOLD_RETRY_MS)
       }
+      return false
     },
     order(ahead) {
       const batch = line.batch()
