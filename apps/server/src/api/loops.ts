@@ -103,7 +103,7 @@ export const loopRoutes = (loops: LoopsApi | undefined) =>
         detail: {
           operationId: 'desk.push',
           summary:
-            'the owner\'s button "Push what waits to my MacBook": the desk pass now, as on his return, so every pending MacBook command is pushed, oldest first, one dialog at a time. Answers at once, the dialogs follow',
+            'the owner\'s button "Push what waits to my MacBook": the desk pass now, and every pending MacBook command is pushed, oldest first, one dialog at a time. Answers at once, the dialogs follow',
         },
       },
     )

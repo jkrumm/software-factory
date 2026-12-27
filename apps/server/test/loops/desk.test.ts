@@ -21,7 +21,7 @@ import { checkErrandNow } from '../../src/app/checkpoints-check.ts'
 import { screenErrands, endRequest } from '../../src/app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from '../../src/app/checkpoints-loop.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
-import { deskPass } from '../../src/app/loops/desk.ts'
+import { deskLoop, deskPass } from '../../src/app/loops/desk.ts'
 import { errandPusher } from '../../src/app/errand-push.ts'
 import { joinErrands } from '../../src/app/errand-join.ts'
 import { errandsPass } from '../../src/app/loops/errands.ts'
@@ -529,6 +529,22 @@ describe('the desk pass', () => {
       screen = 'silent' as ScreenState
       expect(await pusher()(asked.errand.id)).toEqual(ok('not_reached'))
       expect(pushed).toEqual([])
+    })
+
+    test('the desk loop opens no second dialog for the one his Run holds open', async () => {
+      const id = await urgent('Restart the collector', 'make collector')
+      const dialogs = new Set<string>([id])
+      const loop = deskLoop(
+        { intervalMs: 0, said: () => undefined },
+        { checkpoints: deps, desk: deps.uow as never, push, dialogs, sync: {} as SyncPort },
+      )
+      loop.force()
+      value(await loop.spec.run())
+      expect(pushed).toEqual([])
+      dialogs.clear()
+      loop.force()
+      value(await loop.spec.run())
+      expect(pushed).toEqual([id])
     })
 
     test('refuses an Errand without a command by name, and a closed one', async () => {

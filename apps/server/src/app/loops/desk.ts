@@ -432,7 +432,8 @@ export function deskLoop(
       // a `place` Errand that is exactly the dotfiles sync is run through the MacBook's verb on every tick, not only when the pass is due
       const synced = await syncPlaceErrands(deps.checkpoints, deps.sync)
       if (synced.ok) wiring.said('desk sync', synced.value.problems)
-      const pass = await deskPass({ checkpoints: deps.checkpoints, desk: deps.desk, push: deps.push, force })
+      // every dependency as wired: the set of open dialogs is the one his Run claims from
+      const pass = await deskPass({ ...deps, force })
       return pass.ok ? ok({ pass: pass.value, sync: synced.ok ? syncSummary(synced.value) : '' }) : pass
     },
     problems: ({ pass }) => pass.problems,

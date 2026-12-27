@@ -91,9 +91,10 @@ function endedAs(closed: ErrandList['errands']): 'done' | 'gone' {
 }
 
 function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly SittingStep[] }) {
-  const { yours, matter, items } = useOpenMatter(step.id)
+  // a step is over only when none of its Errands is in an open matter: one can end while the rest of the matter waits
+  const { yours, matter, items } = useOpenMatter(step.id, step.ids)
   const client = useQueryClient()
-  const later = yours.data?.later.some((one) => one.ids.includes(step.id)) === true
+  const later = matter !== undefined && yours.data?.later.some((one) => one.id === matter.id) === true
   const ended = yours.data !== undefined && (matter === undefined || later)
 
   const closed = useEndedErrands(step.ids, ended && !later)
