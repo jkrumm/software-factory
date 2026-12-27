@@ -11,7 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { QUEUE_ENTRY } from '@software-factory/contract'
+import { isFixEntry, QUEUE_ENTRY } from '@software-factory/contract'
 import { join } from 'node:path'
 
 /** A lock path that reads EINVAL (not yet a readable symlink) is read again this often, for at most ~1 s. */
@@ -268,6 +268,18 @@ export function waitersAhead(dir: string, entry: string): { ahead: string[] } | 
     else rmSync(join(dir, name), { force: true })
   }
   return found ? { ahead } : { failed: `our entry ${entry} is gone from ${dir}` }
+}
+
+/** Whether a live landing that fixes a red default branch stands in the line in `dir`; a line that is not there holds none. */
+export function fixInLine(dir: string): boolean {
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+  return names.some((name) => isFixEntry(name) && entryAlive(dir, name))
 }
 
 /** Whether the entry `name` of the line in `dir` is there and its process still runs; nothing is removed. */

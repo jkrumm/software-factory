@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { lineOf } from '../src/merge-heads.ts'
 import {
   BIN,
   dir,
@@ -35,7 +36,7 @@ interface Lead {
   tree: string
   branch: string
   state: string
-  start(env?: Record<string, string>): Run
+  start(env?: Record<string, string>, args?: string[]): Run
   set(name: string, text: string): Promise<void>
   /** what its CI answers from now on: the checks, and the run they belong to */
   ci(checks: string): Promise<void>
@@ -78,8 +79,8 @@ async function lead(issue: number, file: string, text = `${file}\n`, pushed = fa
       await set('checks', checks)
     },
     calls: () => readFile(join(own, 'calls'), 'utf8'),
-    start(env = {}) {
-      const run = land([], { LAND_STATE: own, LAND_BRANCH: branch, ...env }, tree, true)
+    start(env = {}, args = []) {
+      const run = land(args, { LAND_STATE: own, LAND_BRANCH: branch, ...env }, tree, true)
       sleepers.push(run.proc)
       let text = ''
       const reading = (async () => {
@@ -815,5 +816,93 @@ describe('factory land on top of the land ahead', () => {
     const again = await second.start().done
     expect(again.code).toBe(0)
     expect(await subjects(before)).toEqual(['feat: two.txt'])
+  })
+})
+
+const MASTER_RED = '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]'
+const MASTER_GREEN = '[{"status":"completed","conclusion":"success","url":"https://ci/m"}]'
+/** A land that nothing may stack on another's run, so the order it merges in is its place in the line. */
+const ALONE = '[{"type":"required_status_checks"}]'
+
+describe('the land that fixes a red default branch', () => {
+  async function three() {
+    const [first, second, third] = [await lead(8, 'one.txt'), await lead(9, 'two.txt'), await lead(10, 'three.txt')]
+    for (const each of [second, third]) {
+      await each.set('rules', ALONE)
+      await each.set('squash', '')
+    }
+    await first.set('squash', '')
+    return { first, second, third }
+  }
+
+  for (const [base, order] of [
+    ['red', ['feat: one.txt', 'feat: three.txt', 'feat: two.txt']],
+    ['green', ['feat: one.txt', 'feat: two.txt', 'feat: three.txt']],
+  ] as const)
+    test(`--allow-red joining last on a ${base} base is served ${base === 'red' ? 'next' : 'last'}`, async () => {
+      const { first, second, third } = await three()
+      const before = await masterOf()
+      const a = await holding(first)
+      const b = second.start()
+      await b.says('place 2 in line')
+      if (base === 'red') await third.set('master-runs', MASTER_RED)
+      const c = third.start({}, ['--allow-red'])
+      await c.says(base === 'red' ? 'place 1 in line' : 'place 3 in line')
+      await first.ci(GREEN)
+      for (const run of [a, b, c]) expect((await run.done).code).toBe(0)
+      const files = await git(origin, 'log', '--reverse', '--format=', '--name-only', `${before}..master`)
+      expect(files.split('\n').filter(Boolean)).toEqual(order.map((subject) => subject.replace('feat: ', '')))
+      expect(c.said().includes('first behind the holder')).toBe(base === 'red')
+    })
+
+  test('a land that arrives behind the fix pushes nothing and starts no CI run until the fix is merged', async () => {
+    const { first, second, third } = await three()
+    const before = await masterOf()
+    const a = await holding(first)
+    await third.set('master-runs', MASTER_RED)
+    await third.set('on-merge', `echo '${MASTER_GREEN}' > "${second.state}/master-runs"\n`)
+    const c = third.start({}, ['--allow-red'])
+    await c.says('place 1 in line')
+    await second.set('master-runs', MASTER_RED)
+    const b = second.start()
+    await b.says('no CI run starts until it has landed')
+    expect(await second.calls()).not.toContain('gh pr checks')
+    expect(await git(origin, 'for-each-ref', '--format=%(refname)', `refs/heads/${second.branch}`)).toBe('')
+    await first.ci(GREEN)
+    for (const run of [a, c, b]) expect((await run.done).code).toBe(0)
+    const files = await git(origin, 'log', '--reverse', '--format=', '--name-only', `${before}..master`)
+    expect(files.split('\n').filter(Boolean)).toEqual(['one.txt', 'three.txt', 'two.txt'])
+    expect(await second.calls()).toContain('gh pr checks')
+  })
+
+  test('a fix that joins while a land reads its review holds it before the push', async () => {
+    const { second } = await three()
+    await second.set('master-runs', MASTER_RED)
+    const fix = Bun.spawn(['sleep', HELD])
+    sleepers.push(fix)
+    const queue = join(locks, 'app.merge.queue')
+    const entry = join(queue, `000000000000001-${fix.pid}-0a`)
+    await second.set('on-covered', `mkdir -p "${queue}" && printf %s ${fix.pid} > "${entry}"\n`)
+    const b = second.start()
+    await b.says('no CI run starts until it has landed')
+    expect(await git(origin, 'for-each-ref', '--format=%(refname)', `refs/heads/${second.branch}`)).toBe('')
+    await second.set('master-runs', MASTER_GREEN)
+    await rm(entry)
+    expect((await b.done).code).toBe(0)
+  })
+
+  test('a green batch does not go past the fix', async () => {
+    const [queue, heads] = [join(locks, 'app.merge.queue'), join(locks, 'app.merge.heads')]
+    await mkdir(queue, { recursive: true })
+    const [fix, member] = ['000000000000001-1-0a', '001800000000000-2-0a']
+    for (const entry of [fix, member]) await writeFile(join(queue, entry), String(process.pid))
+    const line = lineOf({ queue, heads, entry: member })
+    line.setBatch({
+      base: 'master',
+      members: [{ entry: member, tree: 'a'.repeat(40) }],
+      suspects: [],
+      verdict: 'green',
+    })
+    expect(line.order([fix])).toEqual([fix])
   })
 })

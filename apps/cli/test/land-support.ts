@@ -140,6 +140,7 @@ exit 0
 
 const FAKE_AGW = `#!/bin/sh
 echo "agw $*" >> "$LAND_STATE/calls"
+[ -f "$LAND_STATE/on-covered" ] && { sh "$LAND_STATE/on-covered" >/dev/null 2>&1; rm -f "$LAND_STATE/on-covered"; }
 # the range as it stood before this run's rebase ends at old-head: covered-before answers it
 case "$*" in *"..$(cat "$LAND_STATE/old-head" 2>/dev/null || echo none) "*) cat "$LAND_STATE/covered-before"; exit 0 ;; esac
 # stale-at-head: the range ending at HEAD is not covered, any other range (the head before a migration rename) is

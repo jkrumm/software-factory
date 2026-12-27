@@ -57,7 +57,9 @@ import {
   ciRunsReadById,
   isPlanFolderOnly,
   isPlanOnly,
+  isFixEntry,
   issueOfBranch,
+  MERGE_QUEUE_SUFFIX,
   planFilesOf,
   proseFilesOf,
   reviewDecisionOf,
@@ -79,6 +81,7 @@ import { type Held, lockDirOf, type WindowFacts, withLock } from './deploy-lock.
 import { FactoryError, usage } from './exit.ts'
 import { type Batch, type Line, type Red, type StandingHead, treeVerdicts } from './merge-heads.ts'
 import type { Io } from './operation.ts'
+import { fixInLine } from './pid-lock.ts'
 import { exitCodeOf, signalGroup } from './slot.ts'
 
 const USAGE =
@@ -1146,6 +1149,8 @@ class Lander {
   private mergedWithout: WindowFacts['ci']
   /** The head this land pushed and merged without CI, and when the merge was asked for: its runs are looked for after the window. */
   private lateRuns: { head: string; asked: Date } | undefined
+  /** what the default branch last read while its fix stood in line */
+  private redRead: { at: number; red: boolean } | undefined
   /** what CI said about a tree, for every land of the repo */
   private readonly verdicts: ReturnType<typeof treeVerdicts>
   /** the merge line, once the window is asked for */
@@ -1292,8 +1297,14 @@ class Lander {
       )
       this.proven = green.head
       // the repo's guard reads CI on the exact head, which has none: of its rules only the red default branch is read early
-      await this.defaultBranchNotRed()
+      if (!(await this.heldForFix())) await this.defaultBranchNotRed()
       return found
+    }
+    // the fix may have joined the line during the reads above: nothing is pushed, and the branch is rebased once it has landed
+    if (await this.heldForFix()) {
+      await this.waitForFix()
+      const rebased = await this.prepare()
+      return this.beforeLock(found, rebased.base, rebased.head)
     }
     await this.push(head)
     const pr = found ?? (await this.openPullRequest())
@@ -1427,6 +1438,8 @@ class Lander {
    */
   private async guardBeforeWindow(): Promise<void> {
     await this.fetch('guard')
+    // the guard would refuse on the red default branch: this land keeps its place behind the fix, the window asks again
+    if (await this.heldForFix()) return
     if ((await this.sh.run(['git', 'merge-base', '--is-ancestor', this.origin, 'HEAD'])).code !== 0) {
       this.out(`guard: ${this.origin} moved during the CI wait; the window rebases onto it and the guard runs there`)
       return
@@ -1528,6 +1541,7 @@ class Lander {
   async whileWaiting(line: Line | undefined, pr: PullRequest | null): Promise<number | undefined> {
     this.line = line
     try {
+      const held = line?.ahead.some(isFixEntry) === true && (await this.heldForFix())
       if (this.standing) {
         const red = await this.ownRed(this.standing)
         if (red)
@@ -1538,14 +1552,15 @@ class Lander {
           )
         const why = await this.standsNoMore(this.standing)
         if (why === undefined && !(line && this.unasked(line, this.standing))) {
-          if (line) await this.runAsTop(line, this.standing, pr)
+          if (line && held) await this.holdInLine(line)
+          else if (line) await this.runAsTop(line, this.standing, pr)
           return undefined
         }
         this.out(`ahead: ${why ?? 'no batch asks for the run made ahead'}; back on ${this.origin}`)
         await this.standDown()
       }
       const ended = await this.followBase()
-      if (ended !== undefined || !line) return ended
+      if (ended !== undefined || !line || held) return ended
       await this.standOnAhead(line, pr)
       return undefined
     } catch (error) {
@@ -3187,6 +3202,79 @@ class Lander {
    */
   private async defaultBranchNotRed(): Promise<void> {
     if (this.options.allowRed) return
+    const red = await this.redOnBase()
+    if (red)
+      throw new Refused(
+        'guard',
+        `${this.repo.base}'s last finished CI run is ${red.conclusion} (${red.url})`,
+        `fix ${this.repo.base} first; only the change that fixes it lands with factory land --allow-red`,
+      )
+  }
+
+  /**
+   * Whether this land takes the first place behind the holder: `--allow-red`, a head of its own that is green, and a
+   * default branch whose last judged run is red. A read that fails takes no place from anybody.
+   */
+  async fixesRedBase(): Promise<boolean> {
+    if (!this.options.allowRed || this.proven === null) return false
+    try {
+      await this.fetch('guard')
+      if (!(await this.redOnBase())) return false
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      this.out(`line: no first place: ${error.why}`)
+      return false
+    }
+    this.out(`line: ${this.repo.base} is red and this change fixes it: first behind the holder`)
+    return true
+  }
+
+  /**
+   * Whether this land starts no CI run for now: the default branch is red and the land that fixes it stands in line. The
+   * default branch is read again at the pace of its follow; a failed read holds, as the fix was let in on a red one.
+   */
+  private async heldForFix(): Promise<boolean> {
+    if (this.options.allowRed || this.repo.planOnly) return false
+    const queue = join(lockDirOf(this.sh.io.env), `${this.repo.project}${MERGE_QUEUE_SUFFIX}`)
+    if (!fixInLine(queue)) {
+      this.redRead = undefined
+      return false
+    }
+    if (this.redRead && Date.now() - this.redRead.at < this.rebasePollMs) return this.redRead.red
+    let red = true
+    try {
+      red = (await this.redOnBase()) !== undefined
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      this.out(`hold: ${error.why}: held as red`)
+    }
+    if (red && !this.redRead?.red)
+      this.out(`hold: ${this.repo.base} is red and its fix stands in line: no CI run starts until it has landed`)
+    this.redRead = { at: Date.now(), red }
+    return red
+  }
+
+  /** A pull request land that arrives behind the fix waits here, before its rebase and push: it has started no run yet. */
+  async waitForFix(): Promise<void> {
+    if (this.repo.mode !== 'pr') return
+    await this.fetch('guard')
+    while (await this.heldForFix()) await sleep(this.pollBatchMs)
+  }
+
+  /**
+   * A land in line while the fix stands: what it has running goes on, as the holder may merge on it, but it starts none. The
+   * top of a batch with no run yet stands down, so nobody waits for one.
+   */
+  private async holdInLine(line: Line): Promise<void> {
+    const { standing } = this
+    if (!standing || standing.run) return
+    const batch = line.batch()
+    const top = [batch, batch?.next].some((group) => group?.members.at(-1)?.entry === line.entry)
+    if (top) await this.standDown()
+  }
+
+  /** The default branch's red run, if its last judged one is; a read that fails refuses. */
+  private async redOnBase() {
     const ran = await this.sh.gh([
       'gh',
       'run',
@@ -3220,12 +3308,7 @@ class Lander {
       },
       passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
     })
-    if (red)
-      throw new Refused(
-        'guard',
-        `${this.repo.base}'s last finished CI run is ${red.conclusion} (${red.url})`,
-        `fix ${this.repo.base} first; only the change that fixes it lands with factory land --allow-red`,
-      )
+    return red
   }
 
   /** The names GitHub gives the workflows whose file is on the default branch: each file's `name:`, else its path. */
@@ -4059,6 +4142,7 @@ async function land(options: Options, io: Io): Promise<number> {
         )
     }
     const lander = new Lander(sh, repo, options, merged?.headRefOid)
+    await lander.waitForFix()
     const rebased = await lander.prepare()
     // every commit was dropped by the rebase: the base holds the change under other shas
     if (merged && rebased.base === rebased.head) return lander.alreadyMerged(merged)
@@ -4071,6 +4155,7 @@ async function land(options: Options, io: Io): Promise<number> {
       await lander.planChecks(rebased.head, 'line')
     }
     if (await lander.handOver()) return 1
+    const first = await lander.fixesRedBase()
     try {
       return await withLock(
         {
@@ -4078,6 +4163,7 @@ async function land(options: Options, io: Io): Promise<number> {
           kind: 'merge',
           whileWaiting: (line) => lander.whileWaiting(line, pr),
           facts: () => lander.facts(),
+          first,
         },
         io,
         (held) => {

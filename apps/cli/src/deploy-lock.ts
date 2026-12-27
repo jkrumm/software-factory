@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { constants, homedir } from 'node:os'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
-import { DEPLOY_LOCK_HOME_DIR, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
+import { DEPLOY_LOCK_HOME_DIR, FIX_SHIFT_MS, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
 import { usage } from './exit.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
@@ -109,6 +109,8 @@ export async function withLock(
     kind: LockKind
     whileWaiting?: (line?: Line) => Promise<number | undefined>
     facts?: () => WindowFacts
+    /** the landing that fixes a red default branch: first in line behind the holder */
+    first?: boolean
   },
   io: Io,
   body: (held: Held) => Promise<number>,
@@ -187,7 +189,12 @@ async function reportWindow(
 }
 
 async function holdAndRun(
-  input: { project: string; kind: LockKind; whileWaiting?: (line?: Line) => Promise<number | undefined> },
+  input: {
+    project: string
+    kind: LockKind
+    whileWaiting?: (line?: Line) => Promise<number | undefined>
+    first?: boolean
+  },
   io: Io,
   timing: Timing,
   body: (held: Held) => Promise<number>,
@@ -228,7 +235,7 @@ async function holdAndRun(
     }
     timing.requestedAt = new Date()
     if (line) {
-      const entered = enterLine(line, timing.requestedAt.getTime())
+      const entered = enterLine(line, timing.requestedAt.getTime() - (input.first ? FIX_SHIFT_MS : 0))
       if ('failed' in entered) return refuse(entered.failed)
       entry = entered.entry
       view = lineOf({ queue: line, heads: join(dir, `${input.project}.merge.heads`), entry })

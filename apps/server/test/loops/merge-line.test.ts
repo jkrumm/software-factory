@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { FIX_SHIFT_MS } from '@software-factory/contract'
 import { hostMergeLine } from '../../src/adapters/selfwatch/merge-line.ts'
 import { countLiveWork, type Idle, type LiveWorkDeps } from '../../src/app/loops/steward.ts'
 import { decideIdle, DEFAULT_STEWARD_RULES } from '../../src/domains/planning/stall.ts'
@@ -169,6 +170,19 @@ describe('a lead in the merge line is waiting, not idle', () => {
       expect(await hostLine().standing(worktree('factory-1-1'))).toEqual(ok({ askedAt: null, heldSince: null }))
     } finally {
       rmSync(lock)
+    }
+  })
+
+  test('an entry sorted to the front, the fix of a red default branch, reads as asked when it asked', async () => {
+    const entry = join(locks, 'app.merge.queue', `${String(NOW.getTime() - FIX_SHIFT_MS).padStart(15, '0')}-${LAND}-0f`)
+    const own = queued(LAND)
+    rmSync(own)
+    writeFileSync(entry, `${LAND}@${STARTED}`)
+    try {
+      expect(await hostLine().standing(worktree('factory-1-10'))).toEqual(ok({ askedAt: NOW, heldSince: null }))
+    } finally {
+      rmSync(entry)
+      queued(LAND)
     }
   })
 
