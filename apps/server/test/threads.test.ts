@@ -1196,7 +1196,10 @@ describe("the hooks of a chat's agent", () => {
     if (!result.ok) throw new Error(result.error.detail)
     return result.value
   }
-  const check = async (closingText: string, over: { stopHookActive?: boolean; backgroundTasks?: boolean } = {}) => {
+  const check = async (
+    closingText: string,
+    over: { stopHookActive?: boolean; backgroundTasks?: boolean; wokenSince?: string } = {},
+  ) => {
     const result = await hooks().stopCheck(chat, {
       stopHookActive: false,
       backgroundTasks: false,
@@ -1263,6 +1266,20 @@ describe("the hooks of a chat's agent", () => {
     await record(line('turn_ended', { closingText: 'here it is' }))
     expect(await said()).toEqual([{ kind: 'news', to: null, text: 'here it is' }])
     expect(await open()).toEqual([a])
+  })
+
+  test('after his Stop a turn a task woke says nothing; a line typed since is heard', async () => {
+    const [a] = await taken()
+    const typed = now.toISOString()
+    now = later(1_000)
+    await db.sql`UPDATE factory.thread_messages SET stopped_at = ${now} WHERE n = ${a}`
+    now = later(5_000)
+    expect((await check(`[#${a} goes on]\nhalf`, { wokenSince: typed })).sendBack).toBe(false)
+    await record(line('turn_ended', { closingText: `[#${a}]\nboth`, wokenSince: typed }, later(200)))
+    expect(await said()).toEqual([])
+    now = later(60_000)
+    await check(`[#${a}]\nboth`, { wokenSince: now.toISOString() })
+    expect(await said()).toEqual([{ kind: 'answer', to: a, text: 'both' }])
   })
 
   test('background work: no send-back, then the later turn answers', async () => {
