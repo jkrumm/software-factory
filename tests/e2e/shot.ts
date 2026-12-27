@@ -7,8 +7,10 @@
  */
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { SQL } from 'bun'
+import { seedPlanShots } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
-import { NowQuery } from '@software-factory/contract'
+import { NowQuery, PlanRoadmapModel } from '@software-factory/contract'
 import { changesFixture, limitsFixture } from './band-fixture.ts'
 import globalSetup from './global-setup.ts'
 import { shotLookEntries, shotLookedEntries } from './look-fixture.ts'
@@ -34,10 +36,15 @@ const shotFaults = () => {
     faultFixture({ name: 'github', what: "GitHub's reads for this hour are used up", endedAt: ago(10 * 60_000) }),
   ]
 }
-
-const routes = process.argv.slice(2)
 const teardown = await globalSetup({ workers: 1 } as FullConfig)
 try {
+  // `{plan}`, `{none}` and `{many}` in a route are chats seeded here: a plan, no plan, 56 plans
+  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+  const chats = await seedPlanShots(sql)
+  await sql.end()
+  const routes = process.argv
+    .slice(2)
+    .map((route) => route.replace(/\{(plan|none|many)\}/g, (_, key: keyof typeof chats) => String(chats[key])))
   const base = process.env.E2E_CONSOLE_URL
   if (!base) throw new Error('the seeded world names no E2E_CONSOLE_URL')
   await rm(join(APP, OUT), { recursive: true, force: true })
@@ -59,7 +66,16 @@ try {
         const minutes = listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0)
         return Response.json({ at: new Date().toISOString(), entries, more: listed.length - entries.length, minutes })
       }
-      if (url.pathname === '/v1/plan-roadmap') return Response.json(roadmapOf(Date.now()))
+      if (url.pathname === '/v1/plan-roadmap') {
+        // the fixture's plans, and those of the seeded chats as the world itself reads them
+        const read = await fetch(new URL(`${url.pathname}${url.search}`, upstream), { headers: request.headers })
+        // the seeded world has no working times, so the seeded plans are given days left
+        const own = PlanRoadmapModel.parse(await read.json())
+          .entries.filter((entry) => entry.plan.startsWith('argo/'))
+          .map((entry) => ({ ...entry, estimateDays: 2 }))
+        const fixture = roadmapOf(Date.now())
+        return Response.json({ ...fixture, entries: [...fixture.entries, ...own] })
+      }
       // the seeded world stores no look of admission; the runway beside it, on this room alone
       if (url.pathname === '/v1/queue') return Response.json(queueFixture())
       if (url.pathname === '/v1/runway' && routes.includes('/queue')) return Response.json(queueRunwayFixture())

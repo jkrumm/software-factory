@@ -275,6 +275,7 @@ export async function readPlanGraph(
         state: issue?.state ?? 'row',
         closed,
         outcome: issue?.outcome ?? null,
+        closedAt: closed ? (issue?.closed_at?.toISOString() ?? null) : null,
         seat: seat ? { tier: seat.tier, effort: seat.effort } : null,
         root: closed ? null : rootShown(node),
         gates: closed ? [] : [...new Set(gates)],

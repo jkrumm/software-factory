@@ -392,9 +392,9 @@ on", with "What it was told". A chat ends by itself in three lines and keeps its
 
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
 
-**Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **At 1800** talk and panel stand side by
-side (panel about two fifths, 400 to 620 px); the talk folds to a narrow strip for a full document or result, which has "Open
-the real page". **At 1280x800** the same beside the icon rail. **At 800x1280 and 390** the talk is the page and the panel a sheet.
+**Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **From 1200 px** the talk stands
+left (560 px, resizable) and its thing takes the rest, under one row of tabs; the talk folds away for a full document or
+result, which has "Open the real page". **Below 1200 px** (800x1280, 390) the tabs are Talk and Plan, one drawn at a time.
 
 **The talk's model** is T3 Code's screen (8): active work in view, settled chats folded away, no terminal in sight. The sessions
 stay in herdr-core (9). **Voice** (7): no recording in the page; the text comes from Iris or the keyboard's dictation.

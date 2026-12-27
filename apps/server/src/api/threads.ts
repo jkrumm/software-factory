@@ -137,7 +137,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
   act.act === LANDED_ACT && typeof act.detail.plan === 'string' ? act.detail.plan : null
 
 const page = (
-  { thread, messages, own, renewals, more, rhythm, ending, agent }: ThreadPage,
+  { thread, messages, own, renewals, more, plans, rhythm, ending, agent }: ThreadPage,
   cards: ReadonlyMap<string, ThreadPlanCard>,
 ): Response => {
   const actView = (act: ThreadPage['own'][number]) => {
@@ -159,6 +159,7 @@ const page = (
       own: own.map(actView),
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
+      plans: plans.map((plan) => ({ ...plan, since: plan.since.toISOString() })),
       rhythm: rhythmView(rhythm),
       agent: agent && { ...agent, since: agent.since.toISOString() },
     }),

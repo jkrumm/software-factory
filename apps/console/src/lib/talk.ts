@@ -1,4 +1,13 @@
-import type { ThreadActView, ThreadView } from '@software-factory/contract'
+import {
+  PLAN_SHIPPED_OUTCOMES,
+  pulseStateOf,
+  type PlanGraphModel,
+  type PlanGraphNode,
+  type PlanNow,
+  type PlanRoadmapModel,
+  type ThreadActView,
+  type ThreadView,
+} from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import * as z from 'zod'
 import { ApiError } from './api.ts'
@@ -381,4 +390,153 @@ export function agentWords(input: {
   const heard = heardAt === null ? null : Math.max(Date.parse(heardAt), Date.parse(open.takenAt))
   if (heard !== null && now - heard >= QUIET_AFTER_MS) return `Working, last heard ${clock(heard)}`
   return `Working for ${format.duration(Math.max(0, now - Date.parse(open.takenAt)), 'words')}`
+}
+
+// -- what stands beside the talk ------------------------------------------------------------------------------------------
+
+/** The tabs of a chat, in the order drawn; the first is the talk itself, which stands beside the others on a wide screen. */
+export const TALK_TABS = ['talk', 'plan'] as const
+export type TalkTab = (typeof TALK_TABS)[number]
+export type SideTab = Exclude<TalkTab, 'talk'>
+export const TAB_WORDS: Record<TalkTab, string> = { talk: 'Talk', plan: 'Plan' }
+
+/** The side tab a two-pane screen shows for the address's tab. */
+export const sideTabOf = (tab: TalkTab): SideTab => (tab === 'talk' ? 'plan' : tab)
+
+/** More plans than this are rows with a bar each before one is opened. */
+export const PLANS_AS_ROWS = 6
+
+export type ChatPlan = ThreadView['plans'][number]
+
+/** The plan an act is about: a landing names it in its detail, a pause or resume as its target. */
+const planOfAct = (act: ThreadActView): string | null => {
+  if (typeof act.detail.plan === 'string') return act.detail.plan
+  return act.act.startsWith('plan.') ? (act.target.split('@')[0] ?? null) : null
+}
+
+/** The chat's plans in the order of the picker: the one named last in the talk first, then the one held last. */
+export function plansInOrder(chat: Pick<ThreadView, 'plans' | 'messages' | 'own'>): ChatPlan[] {
+  const named = new Map<string, number>()
+  const name = (plan: string | null, at: string) => {
+    if (plan !== null) named.set(plan, Math.max(named.get(plan) ?? 0, Date.parse(at)))
+  }
+  for (const message of chat.messages) {
+    name(message.plan, message.storedAt)
+    for (const act of message.acts) name(planOfAct(act), act.at)
+  }
+  for (const act of chat.own) name(planOfAct(act), act.at)
+  return chat.plans.toSorted(
+    (a, b) =>
+      (named.get(b.plan) ?? 0) - (named.get(a.plan) ?? 0) ||
+      Date.parse(b.since) - Date.parse(a.since) ||
+      a.name.localeCompare(b.name, 'en', { numeric: true }),
+  )
+}
+
+/**
+ * The plan the Plan tab opens: the one the address names, else the first of the picker; null: the chat's plans stand as
+ * rows (more than `PLANS_AS_ROWS`, none named), or it has none.
+ */
+export function openPlan(ordered: readonly ChatPlan[], asked: string): ChatPlan | null {
+  const named = ordered.find((one) => one.plan === asked)
+  if (named) return named
+  return ordered.length > PLANS_AS_ROWS ? null : (ordered[0] ?? null)
+}
+
+export interface PlanFigures {
+  /** build rows done, of `total`; both null: the roadmap no longer carries the plan */
+  built: number | null
+  total: number | null
+  now: PlanNow | null
+  estimateDays: number | null
+}
+
+/** What the roadmap says about one plan: an open one, one finished lately or one not being built yet. */
+export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string): PlanFigures {
+  const entry = roadmap?.entries.find((one) => one.plan === ref)
+  if (entry) return { built: entry.built, total: entry.buildTotal, now: entry.now, estimateDays: entry.estimateDays }
+  const done = roadmap?.recent.find((one) => one.plan === ref)
+  if (done) return { built: done.shipped, total: done.shipped, now: done.now, estimateDays: null }
+  const later = roadmap?.later.find((one) => one.plan === ref)
+  if (later) return { built: 0, total: later.rows, now: later.now, estimateDays: null }
+  return { built: null, total: null, now: null, estimateDays: null }
+}
+
+const DAY_MS = 86_400_000
+const dayWords = (at: number): string => format.date(new Date(at), 'long', { year: undefined })
+
+/** When a plan ends: the date it waits for, else one counted from its remaining days; null when neither is known. */
+export function planEnd(
+  figures: Pick<PlanFigures, 'now' | 'estimateDays' | 'built' | 'total'>,
+  now: number,
+): string | null {
+  if (figures.now?.state === 'over') return null
+  if (figures.now?.until) return dayWords(Date.parse(figures.now.until))
+  if (figures.estimateDays === null || figures.estimateDays <= 0) return null
+  return `about ${dayWords(now + figures.estimateDays * DAY_MS)}`
+}
+
+const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
+
+/** When a step was built, as short as it can be said: the time today, else the day. */
+const builtAt = (at: string, now: number): string => {
+  const then = new Date(at)
+  return format.date(then) === format.date(new Date(now)) ? clock(at) : dayWords(then.getTime())
+}
+
+/** The titles of the steps a step still waits for, the one the narrow list nests it under first. */
+function blockers(graph: PlanGraphModel, id: string): string[] {
+  const held = new Set(graph.edges.flatMap((edge) => (edge.to === id && !edge.satisfied ? [edge.from] : [])))
+  return (blockersInOrder(graph).get(id) ?? [])
+    .filter((from) => held.has(from))
+    .flatMap((from) => graph.nodes.find((node) => node.id === from)?.title ?? [])
+}
+
+/** The one line under a step's title. */
+export function stepLine(node: PlanGraphNode, graph: PlanGraphModel, now: number): string {
+  if (node.closed) {
+    if (node.outcome !== null && !SHIPPED.has(node.outcome)) return 'dropped'
+    return node.closedAt === null ? 'built' : `built, ${builtAt(node.closedAt, now)}`
+  }
+  if (node.issue !== null && pulseStateOf({ state: node.state, queueKind: null }) === 'running') return 'at work'
+  const gate = node.root?.gate
+  if (gate?.kind === 'owner' || node.root?.class === 'owner' || node.gates.includes('owner')) return 'you'
+  const [first] = blockers(graph, node.id)
+  if (first !== undefined) return `waits for ${first}`
+  if (gate?.kind === 'date' && gate.nextCheck !== null) return `waits until ${dayWords(Date.parse(gate.nextCheck))}`
+  if (node.root && node.root.class !== 'work') return node.root.why
+  return 'next'
+}
+
+/**
+ * What each step waits on, the one furthest down the chain first: the narrow list draws a step under its first blocker,
+ * so it never reads as coming before one it waits for.
+ */
+export function blockersInOrder(graph: PlanGraphModel): Map<string, string[]> {
+  const waits = new Map<string, string[]>()
+  for (const edge of graph.edges) {
+    if (edge.kind !== 'after' && edge.kind !== 'needs') continue
+    waits.set(edge.to, [...(waits.get(edge.to) ?? []), edge.from])
+  }
+  const depths = new Map<string, number>()
+  const depth = (id: string): number => {
+    const known = depths.get(id)
+    if (known !== undefined) return known
+    depths.set(id, 0) // a cycle stops here
+    const found = Math.max(0, ...(waits.get(id) ?? []).map((one) => depth(one) + 1))
+    depths.set(id, found)
+    return found
+  }
+  for (const blockers of waits.values()) blockers.sort((a, b) => depth(b) - depth(a))
+  return waits
+}
+
+/** More open steps than this and the built ones are counted, not drawn. */
+const OPEN_STEPS_DRAWN = 40
+
+/** The steps a plan's chain draws, and how many done ones are only counted. */
+export function drawnSteps(graph: PlanGraphModel): { steps: PlanGraphNode[]; counted: number } {
+  const open = graph.nodes.filter((node) => !node.closed)
+  if (open.length <= OPEN_STEPS_DRAWN) return { steps: graph.nodes, counted: 0 }
+  return { steps: open, counted: graph.nodes.length - open.length }
 }

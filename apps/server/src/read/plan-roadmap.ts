@@ -41,7 +41,7 @@ import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readDrains } from './roadmap.ts'
 import { readAgentPausedPlans } from './set-by-you.ts'
-import { shortNameOf } from './short-name.ts'
+import { shortNameOf, storedPlanName } from './short-name.ts'
 
 export { shortNameOf }
 
@@ -717,7 +717,7 @@ export async function readPlanRoadmap(
     [...planOf.values()].map((row): [string, OutsidePlan] => [
       row.id,
       {
-        name: row.name ?? shortNameOf(row.title ?? row.id, row.id.slice(row.id.indexOf('/') + 1)),
+        name: storedPlanName(row.id, row),
         phase: paused.has(row.id) ? 'paused' : 'done',
       },
     ]),

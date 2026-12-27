@@ -116,6 +116,7 @@ test('the agent of a resting chat is asleep, whatever it last did', async ({ pag
         madeAt: at,
         endedAt: null,
         messages: [],
+        plans: [],
         own: [],
         renewals: [],
         rhythm: null,

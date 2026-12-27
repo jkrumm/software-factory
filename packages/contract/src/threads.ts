@@ -346,6 +346,18 @@ export const ThreadView = z
     ended: z
       .object({ why: z.string().nullable(), lines: z.string().nullable(), joinedInto: z.number().int().nullable() })
       .optional(),
+    /** the plans the chat holds now, the longest held first; a plan of a work project is in none */
+    plans: z.array(
+      z.object({
+        /** `<project>/<plan>` */
+        plan: z.string(),
+        /** the plan.md `name`, else its title, else its folder */
+        name: z.string(),
+        outcome: z.string().nullable(),
+        /** since when the chat holds it */
+        since: Iso,
+      }),
+    ),
     /** what the agent did on its own idea, in the time of these messages */
     own: z.array(ThreadActView),
     /** the changes of agent in that time, oldest first */

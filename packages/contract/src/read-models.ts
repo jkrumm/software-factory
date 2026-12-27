@@ -3606,6 +3606,8 @@ export const PlanGraphNode = z.strictObject({
   closed: z.boolean(),
   /** how a closed Issue closed */
   outcome: z.string().nullable(),
+  /** when a closed Issue closed; null for an open one and for a row done with no Issue */
+  closedAt: z.string().nullable().describe('an ISO timestamp'),
   /** the lead's seat, or the one the row asks for; null with none known */
   seat: z.strictObject({ tier: z.string(), effort: z.string().nullable() }).nullable(),
   /** the root class of a node that waits (`read ready`) and why; null for one that is closed, running or ready */

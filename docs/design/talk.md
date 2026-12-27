@@ -10,8 +10,16 @@ One column of the reading width: title in the page bar with the way back to the 
 (`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` is the box that begins a chat
 (For, one or several products) over the chats by product, where no open rail stands beside it (`docs/design/chat-rail.md`).
 
+From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan;
+later rows add their own to `TALK_TABS`); below 1200 the tabs are Talk and Plan. The talk folds away (button, Mod+.).
+
+**The Plan tab.** Question: where does this plan stand? Answer at rest: the bar with "14 of 18" and its end, under the
+outcome as title; then the roadmap's one sentence and the steps as `ChainView`, each with a title and one line. More
+than six plans are rows with a bar each, and the picker at the end of the tab row opens one. No plan: "No plan yet" and
+the agent's line.
+
 The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail is built
-(`docs/design/chat-rail.md`); the side panel and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+(`docs/design/chat-rail.md`); the side panel's other tabs and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
 
 ## Cards
 

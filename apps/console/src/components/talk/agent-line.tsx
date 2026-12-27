@@ -14,34 +14,41 @@ export function AgentLine({
   open,
   heardAt,
   unreachable,
-  stopping,
+  stopping = false,
   onStop,
+  idle = null,
+  beside = false,
 }: {
   agent: ThreadView['agent']
   open: Open | null
   heardAt: string | null
   unreachable: boolean
-  stopping: boolean
-  onStop: () => void
+  stopping?: boolean
+  /** absent where the line only tells: it then has no Stop */
+  onStop?: () => void
+  /** what stands where the agent is at nothing */
+  idle?: string | null
+  /** the second copy, beside the talk: it is not announced again */
+  beside?: boolean
 }) {
   const now = useNow(1_000)
   const words = unreachable
     ? 'The factory does not answer. What you write is kept and sent.'
     : agentWords({ agent, open, heardAt, now })
-  const stop = !unreachable && stoppable(agent, open)
+  const stop = onStop !== undefined && !unreachable && stoppable(agent, open)
   const live = !unreachable && agent?.state === 'working' && open?.state !== 'stopped'
   return (
     // a band only while there is a turn or a message to end: the drawing's working line
     <div
       className={cn('flex min-h-5 items-center gap-2 rounded-lg', stop && 'min-h-9 bg-muted px-3 py-1')}
-      data-shot={words === null && !stop ? undefined : 'agent-line'}
+      data-shot={beside || (words === null && !stop) ? undefined : 'agent-line'}
     >
       <p
         className="line-clamp-3 min-w-0 flex-1 text-sm text-muted-foreground"
-        aria-live="polite"
-        data-testid="talk-line"
+        aria-live={beside ? 'off' : 'polite'}
+        data-testid={beside ? 'plan-line' : 'talk-line'}
       >
-        {live && words !== null ? <Status tone="good">{words}</Status> : words}
+        {live && words !== null ? <Status tone="good">{words}</Status> : (words ?? idle)}
       </p>
       {stop ? (
         <Button variant="ghost" size="sm" className="shrink-0" disabled={stopping} onClick={onStop}>
