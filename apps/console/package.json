@@ -38,7 +38,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "basalt-config": "2.0.0",
+    "basalt-config": "2.1.1",
     "basalt-ui": "3.61.0",
     "pele": "1.13.0",
     "postcss-html": "2.0.1",
