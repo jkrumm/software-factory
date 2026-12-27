@@ -274,7 +274,7 @@ const STEP_FIELDS = {
     ),
   dockerfile: RepoPath.optional().meta(
     about(
-      "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini",
+      "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini. A warm box needs `bun` on its `PATH`; without it the step says so and runs in a container of its own",
       STEPS,
     ),
   ),

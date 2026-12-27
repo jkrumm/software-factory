@@ -136,7 +136,7 @@ export const dockerHost = (grant: Pick<RemoteGrant, 'docker'>): string[] =>
   grant.docker === undefined ? [] : [`export DOCKER_HOST=${shq(grant.docker)}`]
 
 /** The platform words of a docker build or run; none for the host's own. */
-const platformArgs = (grant: Pick<RemoteGrant, 'platform'>): string[] =>
+export const platformArgs = (grant: Pick<RemoteGrant, 'platform'>): string[] =>
   grant.platform === undefined ? [] : [`--platform ${grant.platform}`]
 
 /**

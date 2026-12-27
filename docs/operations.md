@@ -429,7 +429,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Warm boxes** (`apps/cli/src/box/host.ts`, `adapters/remote/boxes.ts`): a box is one container per worktree, image,
   platform and network rule, with a checkout of its own (`<project>/box-<hash>`) and the mounts, user and caches of a step's
   container. It is reused while it is up, installs again in place when only the lockfile changed, and gets each run's grant
-  as its ceilings (`docker update`). It holds no place in any line. The server looks at each host's boxes once a minute and
+  as its ceilings (`docker update`). Its agent runs on the image's own `bun`: a repo's image without one gets no box, which the step
+  says. It holds no place in any line. The server looks at each host's boxes once a minute and
   removes one, with its checkout and `node_modules` volume, when its worktree on the mini is gone, after 30 idle minutes, or
   while the host's memory line is tripped. Over the boxes' own disk line (82 % on a server, 85 % on the MacBook; the
   retention's 75 % ends no box) it also removes boxes used within those 30 minutes, least recently used first, reading the

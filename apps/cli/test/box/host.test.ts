@@ -27,7 +27,8 @@ const DOCKER = `#!/bin/sh
 echo "$*" >> "$HOME/asked"
 case "$1" in
   inspect) [ -f "$HOME/up" ] && echo true || exit 1 ;;
-  run) case "$*" in *"run -d"*) touch "$HOME/up" ;; *"--entrypoint cat"*) echo 'root:x:0:0::/root:/bin/sh' ;; esac ;;
+  run) [ ! -f "$HOME/no-bun" ] || case "$*" in *"--entrypoint bun"*) echo 'exec: "bun": not found' >&2; exit 127 ;; esac
+    case "$*" in *"run -d"*) touch "$HOME/up" ;; *"--entrypoint cat"*) echo 'root:x:0:0::/root:/bin/sh' ;; esac ;;
 esac
 exit 0
 `
@@ -180,6 +181,12 @@ describe('openBox', () => {
     expect(existsSync(join(home, `${grant.dir.replace('/1', `/${first.name.slice('factory-'.length)}`)}.lock`))).toBe(
       false,
     )
+  })
+
+  test('an image with no bun gets no box, says why, and nothing is started in it', async () => {
+    writeFileSync(join(home, 'no-bun'), '')
+    await expect(open(fakeHost())).rejects.toThrow("the step's image has no bun")
+    expect(asked().filter((line) => line.startsWith('run -d') || line.includes('-install'))).toEqual([])
   })
 
   test('a changed lockfile alone installs again in the box that is up', async () => {

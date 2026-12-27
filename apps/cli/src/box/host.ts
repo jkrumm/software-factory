@@ -9,6 +9,7 @@ import {
   installMounts,
   installWrapper,
   passwdLines,
+  platformArgs,
   shq,
   viaSh,
   volumeLines,
@@ -220,6 +221,19 @@ function installLines(
   ]
 }
 
+/**
+ * The agent is run by the image's own bun. A repo's dockerfile may have none: its container would end at once and `--rm`
+ * take it and its logs away, so the image is asked first. 127 is docker's word for a command the image has not.
+ */
+function bunLines(grant: RemoteGrant, image: string): string[] {
+  const ask = ['docker run --rm', ...platformArgs(grant), `--network none --entrypoint bun ${image} --version`]
+  return [
+    `said=$(${ask.join(' ')} 2>&1 >/dev/null) || {`,
+    `  if [ $? -eq 127 ]; then echo "factory: the step's image has no bun, which a warm box's agent runs on" >&2`,
+    `  else printf '%s\\n' "$said" >&2; fi; exit 125; }`,
+  ]
+}
+
 /** A checkout, the install and the agent's container; its standard input is the agent. */
 function startScript(
   grant: RemoteGrant,
@@ -246,6 +260,7 @@ function startScript(
   return [
     ...header(grant),
     `trap sync EXIT`,
+    ...bunLines(grant, input.image),
     `docker rm -f ${name} ${name}-install >/dev/null 2>&1`,
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit ${dir}.run/state || exit 125`,
     `cat > ${dir}.run/agent.js || exit 125`,
