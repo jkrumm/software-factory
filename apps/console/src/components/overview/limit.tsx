@@ -1,4 +1,4 @@
-import { type BottleneckModel, type BottleneckUses, limitNowWords } from '@software-factory/contract'
+import { type BottleneckModel, type BottleneckUses, HIS_RULE_WORDS, limitNowWords } from '@software-factory/contract'
 import { ArrowCounterClockwiseIcon, ClockCountdownIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
@@ -102,8 +102,10 @@ function titleOf({ kind, words, hour }: BottleneckModel): string {
   if (kind === 'idle') return 'Nothing holds it back. It has no work.'
   if (kind === 'unknown') return 'Not known'
   if (kind === 'other') return hour ? 'No single limit held it back' : 'No single limit holds it back'
-  const holds = kind === 'places' || kind === 'ci' || kind === 'accounts' ? 'hold' : 'holds'
-  return `${capital(words)} ${hour ? 'held' : words.startsWith('your rule') ? 'holds' : holds} it back`
+  // a count of one and his rule are a singular subject: "1 place for Argo holds it back"
+  const singular = words.startsWith(HIS_RULE_WORDS) || words.startsWith('1 place ')
+  const plural = !singular && (kind === 'places' || kind === 'ci' || kind === 'accounts')
+  return `${capital(words)} ${hour ? 'held' : plural ? 'hold' : 'holds'} it back`
 }
 
 function Head({ model }: { model: BottleneckModel }) {
@@ -171,12 +173,13 @@ type Of<F extends BottleneckUses['form']> = Extract<BottleneckUses, { form: F }>
 
 function Classes({ uses, stayed }: { uses: Of<'classes'>; stayed: boolean }) {
   const unit = uses.unit === 'cores' ? 'cores' : 'GB'
+  const unitOf = (value: number): string => (uses.unit === 'cores' && value === 1 ? 'core' : unit)
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <BarList
         title={uses.unit === 'cores' ? 'Cores by kind of work' : 'Memory by kind of work'}
-        subtitle={`${uses.total} ${unit} in all`}
-        format={(value) => `${value} ${unit}`}
+        subtitle={`${uses.total} ${unitOf(uses.total)} in all`}
+        format={(value) => `${value} ${unitOf(value)}`}
         bodyRows={Math.max(uses.rows.length, 3)}
         items={uses.rows.map((row) => ({ label: row.name, value: row.value }))}
       />

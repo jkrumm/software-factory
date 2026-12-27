@@ -5,7 +5,7 @@
  */
 
 import { LIMIT_NOW_STALE_MS, type LimitKind } from '@software-factory/contract'
-import { placesOfProject, type SampleSet, setFits } from './limit-hour.ts'
+import { placesTop, type SampleSet, setFits } from './limit-hour.ts'
 
 const MINUTE_MS = 60_000
 /** Another kind takes over when it fits in two looks this far apart. */
@@ -92,11 +92,9 @@ function mergeFit(lines: readonly ProjectLine[], now: Date): Judged | null {
  * not a full lane, so the count may be said.
  */
 export function placesProject(sets: readonly SampleSet[]): { project: string; held: number; byClaim: boolean } | null {
-  const rows = sets.flatMap((set) => set.rows).filter((row) => row.kind === 'claim' || row.kind === 'lane')
-  const [top] = [...new Set(rows.map((row) => row.project))]
-    .map((project) => ({ project, held: sets.reduce((sum, set) => sum + placesOfProject(set, project), 0) }))
-    .toSorted((a, b) => b.held - a.held || a.project.localeCompare(b.project))
+  const top = placesTop(sets)
   if (!top) return null
+  const rows = sets.flatMap((set) => set.rows).filter((row) => row.kind === 'claim' || row.kind === 'lane')
   const any = (kind: string): number =>
     rows.reduce((sum, row) => (row.project === top.project && row.kind === kind ? sum + row.any : sum), 0)
   return { project: top.project, held: top.held, byClaim: any('claim') >= any('lane') }

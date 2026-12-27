@@ -1,4 +1,4 @@
-import type { ChangeView, ChangeWord, LimitHourView, LimitKind } from '@software-factory/contract'
+import type { ChangeView, ChangeWord, LimitHourView, LimitKind, LimitParts } from '@software-factory/contract'
 import { CHANGE_WORDS } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { bandOf, heldBack, stretchAt } from '../src/lib/band.ts'
@@ -38,6 +38,18 @@ const hour = (at: number, kind: LimitKind | null, over: Partial<LimitHourView> =
   ...over,
 })
 
+const partsWith = (places: LimitParts['places']): LimitParts => ({
+  sets: 6,
+  waiting: 3,
+  kinds: {},
+  projects: {},
+  lanes: [],
+  leading: null,
+  merge: null,
+  ci: { minutesAtCap: 0, cap: 40, unreadRuns: 0 },
+  places,
+})
+
 const points = (count: number, size = 1) =>
   Array.from({ length: count }, (_, i) => ({
     key: iso(i * size),
@@ -63,6 +75,21 @@ describe('the band', () => {
     expect(band?.buckets[0]?.state).toBe('merge')
     expect(band?.buckets[0]?.words).toContain('the window was held')
     expect(band?.buckets[0]?.words).toContain("the rule said the mini's processor")
+  })
+
+  test("an hour the owner's places cap held says your rule; an automatic count says places", () => {
+    const band = bandOf(
+      points(2),
+      [
+        hour(0, 'places', { parts: partsWith({ project: 'argo', ruled: true }) }),
+        hour(1, 'places', { parts: partsWith({ project: 'argo', ruled: false }) }),
+      ],
+      LATER,
+    )
+    expect(band?.buckets.map((b) => [b.state, b.words])).toEqual([
+      ['ruled', 'your rule'],
+      ['places', 'places'],
+    ])
   })
 
   test('the legend counts the hours of each cause, the longest first; nothing to do held nothing', () => {

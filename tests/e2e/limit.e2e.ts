@@ -38,6 +38,28 @@ for (const [kind, words] of KINDS)
     await expect(part(page, 'cure')).toContainText('One CI run for the changes behind a waiting release')
   })
 
+test('one core is said in the singular', async ({ page }) => {
+  await serveLimit(page, () =>
+    bottleneckFixture('processor', {
+      uses: { form: 'classes', unit: 'cores', total: 1, rows: [{ name: 'Agents', value: 1 }] },
+    }),
+  )
+  await page.goto('/bottleneck')
+  await expect(part(page, 'uses')).toContainText('1 core')
+  await expect(part(page, 'uses')).not.toContainText('1 cores')
+})
+
+test('one place is said in the singular, and holds it back', async ({ page }) => {
+  await serveLimit(page, () =>
+    bottleneckFixture('places', {
+      words: '1 place for Argo',
+      uses: { form: 'places', places: 1, ruled: 1, by: 'your project file', override: null, waiting: 22, max: 64 },
+    }),
+  )
+  await page.goto('/bottleneck')
+  await expect(title(page)).toHaveText(/^1 place for Argo holds it back$/)
+})
+
 test('only a repair that still waits can be built next', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('merge'))
   await page.goto('/bottleneck')

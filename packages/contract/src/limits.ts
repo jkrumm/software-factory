@@ -96,6 +96,8 @@ export const LimitParts = z.object({
   leading: z.string().nullable(),
   /** the project whose merge window was held longest while another land of it waited, and for how many minutes */
   merge: z.object({ project: z.string(), minutes: z.number() }).nullable(),
+  /** the project whose places held the hour (a `places` verdict), and whether the owner's cap set them; absent on hours judged before this field */
+  places: z.object({ project: z.string(), ruled: z.boolean() }).nullable().optional(),
   ci: z.object({
     minutesAtCap: z.number(),
     cap: z.number().int(),
