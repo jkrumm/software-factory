@@ -127,7 +127,7 @@ async function readEarlierAttempts(
 
 /**
  * One pass of the CI ledger: the finished runs of every followed repo, written to `factory.ci_runs` (a stored attempt is
- * overwritten, so a pass over the same runs changes nothing), and the earlier attempts of the runs that were rerun. A repo that cannot be read is a note, never a failed pass:
+ * written again only when it changed, so a pass over the same runs writes nothing), and the earlier attempts of the runs that were rerun. A repo that cannot be read is a note, never a failed pass:
  * the next pass reads it again from the same place. A refusal (a repo outside the roots, with no GitHub origin, or one the
  * token does not see: 403, 404) will not change by itself, so it is a note once and the repo is left alone for a day.
  * GitHub is called outside any transaction.

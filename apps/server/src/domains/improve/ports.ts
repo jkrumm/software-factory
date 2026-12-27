@@ -318,7 +318,7 @@ export interface ImproveStore {
   newestCiRun(repo: string): Promise<Date | null>
   /**
    * stores the runs, one row per attempt (the primary key is repo, run id and attempt); an attempt already stored is
-   * overwritten. How many rows
+   * overwritten when a column differs and left unwritten when none does. How many runs were given
    */
   recordCiRuns(repo: string, runs: readonly CiLedgerRun[]): Promise<number>
   /**

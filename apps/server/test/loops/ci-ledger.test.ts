@@ -599,6 +599,39 @@ describe('the attempts of a rerun', () => {
     expect(await rows('stored')).toHaveLength(2)
   })
 
+  test('runs already stored are not written again; a changed, a new and an incomplete one are', async () => {
+    const loops = postgresLoopStore(db.sql)
+    const versions = async (): Promise<Record<string, string>> => {
+      const stored: { key: string; version: string }[] =
+        await db.sql`SELECT run_id || ':' || run_attempt AS key, ctid::text || '/' || xmin::text || '/' || xmax::text AS version
+          FROM factory.ci_runs WHERE repo = 'again'`
+      return Object.fromEntries(stored.map((row) => [row.key, row.version]))
+    }
+    const read = async (runs: Parameters<typeof github>[0]) => {
+      const answer = await github(runs)('again', NOW)
+      if (!answer.ok) throw new Error('fixture unreadable')
+      return answer.value
+    }
+    const [other, old] = [run(702), run(703)]
+    await loops.recordCiRuns('again', await read([failed, other, old]))
+    await db.sql`UPDATE factory.ci_runs SET workflow_file = NULL WHERE repo = 'again' AND run_id = 703`
+    const before = await versions()
+
+    await loops.recordCiRuns('again', await read([failed, other]))
+    expect(await versions()).toEqual(before)
+
+    await loops.recordCiRuns('again', await read([failed, rerun, run(702, { conclusion: 'cancelled' }), old]))
+    const after = await versions()
+    expect(Object.keys(after).sort()).toEqual(['701:1', '701:2', '702:1', '703:1'])
+    expect(after['701:1']).toBe(before['701:1'])
+    expect(
+      await db.sql`SELECT conclusion, workflow_file FROM factory.ci_runs WHERE repo = 'again' AND run_id IN (702, 703) ORDER BY run_id`,
+    ).toEqual([
+      { conclusion: 'cancelled', workflow_file: 'ci.yml' },
+      { conclusion: 'success', workflow_file: 'ci.yml' },
+    ])
+  })
+
   test('a pass reads the earlier attempt of a rerun once and keeps both rows', async () => {
     const asked: number[] = []
     const ledger: CiLedgerRuns = async (repo, since) => github([rerun])(repo, since)
