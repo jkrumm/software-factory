@@ -2,7 +2,7 @@
  * The Work list's filters keep short names in the address (`?state=ready&reason=tests`, what the Pulse links) where
  * basalt's table codec writes `f.state` and `f.reason`: this renames those params and leaves the codec's rules alone.
  */
-const FILTER_PARAMS = ['state', 'reason', 'project', 'origin'] as const
+const FILTER_PARAMS = ['state', 'reason', 'project', 'origin', 'station', 'product'] as const
 
 type Raw = Record<string, unknown>
 

@@ -9,6 +9,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
 import { reportLine } from '../kernel/telemetry.ts'
+import { leadKeyOf } from './sessions.ts'
 import { boundedRead } from './bounded.ts'
 import { readOpenIssueRows } from './flow.ts'
 import { mergeSpans, placing, type Rows, stationOf, stepSpans, turnSpans } from './issue-spans.ts'
@@ -226,6 +227,10 @@ function stationAt(
   }
 }
 
+/** The session key of the last attempt's lead, the address of its own page. */
+const agentOf = (issue: string, attempt: Attempt | undefined): string | null =>
+  attempt ? leadKeyOf(issue, attempt.attempt) : null
+
 /** The samples of the last seven days, none before the counting epoch. */
 export function readStationSamples(
   sql: SQL,
@@ -299,6 +304,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       stuck: usual !== null && found.since !== null && (now.getTime() - Date.parse(found.since)) / 1000 > usual.p90,
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
+      agent: agentOf(row.id, attemptsOf.get(row.id)?.at(-1)),
       seat: seats.get(row.id) ?? null,
     }
   })

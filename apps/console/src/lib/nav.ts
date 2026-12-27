@@ -55,7 +55,8 @@ export const NAV = defineNav({
           mobile: 'slot',
           link: linkOptions({ to: '/' }),
           // a room opens inside Factory, at its own address
-          activeWhen: ({ pathname }: { pathname: string }) => ROOMS.some((room) => room.to === pathname),
+          activeWhen: ({ pathname }: { pathname: string }) =>
+            pathname === '/at-work' || ROOMS.some((room) => room.to === pathname),
         },
         {
           id: 'library',

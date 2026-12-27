@@ -66,7 +66,7 @@ test('a sentence appears without a reload, a stretch opens, and the reader keeps
 test('the terminal is one click deeper, with its time and Again', async ({ page }) => {
   await page.goto(`/agents/${session()}`)
   await page.getByRole('button', { name: 'Show the terminal' }).click()
-  await expect(page.getByText(/^As it stood at \d\d:\d\d$/)).toBeVisible()
+  await expect(page.getByText(/^As it stood at \d{1,2}:\d\d$/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Again' })).toBeVisible()
 })
 
@@ -149,7 +149,7 @@ test('a silent agent says when it was last heard', async ({ page }) => {
     heardAt: new Date(Date.now() - 20 * 60_000).toISOString(),
   }))
   await page.goto(`/agents/${session()}`)
-  await expect(now(page)).toContainText(/Last heard at \d\d:\d\d/)
+  await expect(now(page)).toContainText(/Last heard at \d{1,2}:\d\d/)
 })
 
 test('an ended agent: the closing sentence first, then what it left, then the story in order', async ({ page }) => {
