@@ -224,6 +224,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'what is new in a document since he had it open',
     example: 'factory artifact changes artifact_01a2 --format plain',
+    index: ['agent', 'hermes', 'read'],
   },
   'artifact show': {
     task: 'read',

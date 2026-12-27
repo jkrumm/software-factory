@@ -122,7 +122,7 @@
 /* the old words are the element's own, so no selection, copy or comment takes them for the text */
 .artifact-prose del[data-was]::before {
   content: attr(data-was);
-  color: var(--muted-foreground);
+  color: var(--color-muted-foreground);
   text-decoration: line-through;
 }
 .artifact-prose [data-md-image][data-change] img {

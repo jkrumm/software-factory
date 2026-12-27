@@ -442,7 +442,7 @@ function MarkdownContent({
     paintChanges(
       element,
       changes.filter((change) => change.kind !== 'removed' && change.kind !== 'picture'),
-      step?.n ?? null,
+      step?.n ?? changes[0]?.n ?? null,
     )
     const { elements } = markdownPictures(element)
     const marked = changes.flatMap((change) => (change.picture === null ? [] : (elements[change.picture] ?? [])))
@@ -678,6 +678,7 @@ function HtmlContent({
   const latest = useRef(quotes)
   const latestChanges = useRef(changes)
   const latestImages = useRef(images)
+  const latestCurrent = useRef<number | null>(null)
   /** the frame names a heading by its index; the page's table of contents by an id */
   const headings = useRef<TocItem[]>([])
   const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView, onPress })
@@ -691,6 +692,7 @@ function HtmlContent({
     latest.current = quotes
     latestChanges.current = changes
     latestImages.current = images
+    latestCurrent.current = step?.n ?? changes[0]?.n ?? null
     handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView, onPress }
     passage.current = focus
   })
@@ -704,7 +706,7 @@ function HtmlContent({
       if (message?.type === 'ready') {
         ready.current = true
         send({ type: 'factory.highlight', quotes: latest.current })
-        if (primary) send({ type: 'factory.changes', items: latestChanges.current, current: null })
+        if (primary) send({ type: 'factory.changes', items: latestChanges.current, current: latestCurrent.current })
         if (primary) send({ type: 'factory.images', items: latestImages.current })
         const at = passage.current
         if (primary && at && !at.image)
@@ -777,7 +779,7 @@ function HtmlContent({
 
   useEffect(() => {
     if (primary && ready.current)
-      send({ type: 'factory.changes', items: changes, current: step?.n ?? null, scroll: step !== null })
+      send({ type: 'factory.changes', items: changes, current: step?.n ?? changes[0]?.n ?? null, scroll: step !== null })
   }, [primary, changes, step])
 
   useEffect(() => {

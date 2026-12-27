@@ -56,7 +56,7 @@ export function ChangeSteps({
   useHotkey('N', next)
   useHotkey('P', previous)
   const current = changes.changes[at ?? 0]
-  const before = current && at !== null ? beforeLine(current, format) : null
+  const before = current ? beforeLine(current, format) : null
   return (
     <div data-shot="change-steps" className={BAR}>
       {plain ? (
@@ -86,6 +86,21 @@ export function ChangeSteps({
   )
 }
 
+/** One heading to a line: a heading holds its own commas. */
+function Headings({ title, headings, className }: { title: string; headings: readonly string[]; className?: string }) {
+  return (
+    <div className={className}>
+      <p>{title}:</p>
+      <ul aria-label={title} className="list-disc pl-5">
+        {headings.map((heading, at) => (
+          // by place: two headings may read the same
+          <li key={at}>{heading}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** More than half is new: no marks, the headings that are new or gone, and where each of his comments is answered. */
 export function Rewritten({
   changes,
@@ -105,8 +120,8 @@ export function Rewritten({
       <ScrollArea aria-label="What the rewrite changed" className="max-h-56">
         <div className="grid gap-2 px-4 py-3">
           <p className="font-semibold">Rewritten{since ? ` since ${formats.date(Date.parse(since), 'day')}` : ''}</p>
-          {added.length > 0 ? <p>New headings: {added.join(', ')}</p> : null}
-          {removed.length > 0 ? <p className="text-muted-foreground">Gone: {removed.join(', ')}</p> : null}
+          {added.length > 0 ? <Headings title="New headings" headings={added} /> : null}
+          {removed.length > 0 ? <Headings title="Gone" headings={removed} className="text-muted-foreground" /> : null}
           {comments.length > 0 ? (
             <ul aria-label="Your comments" className="grid gap-1">
               {comments.map((item) => (
