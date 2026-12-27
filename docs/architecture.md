@@ -366,6 +366,12 @@ newest chat, with the host's load. A chat that is off answers 404, as one that d
 listener brings it as `owner` (only `owner` is his word) and anything else as `host`; the read token never reads the words, and the change stream carries the two numbers
 only.
 
+**A chat may be opened with no message** (`POST /v1/threads/open`, `factory thread open`, a lead's verb too): a home
+product, a title, its notes and the plans it holds. Nothing starts and nothing is said in anybody's name; a work repo, a
+product that is off, a plan nobody has and a plan another chat holds are refused, and the same id again answers the same
+chat. Until someone writes in it, no plan news, close ask or crowded note is stored in it, so its first message is what
+starts the agent, which reads the notes.
+
 `GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
 asks, stuck, works, waits, quiet; ended once it ended, as under "A chat ends"), one sentence made by code from the record, the build rows of the
 plans it holds (off the roadmap, kept 30 s) and `shown`, whether the rail has it (at most fifteen). Chats stand by product

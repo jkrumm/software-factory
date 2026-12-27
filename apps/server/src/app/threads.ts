@@ -1018,9 +1018,16 @@ export function threads(deps: ThreadsDeps) {
       if (listed.length === 0) return ok(false)
       return run<boolean, never>(async (store, offOf, _stores, _reposOf, rightsRepo) => {
         const factory = rightsRepo(input.self).product
-        const newest = (await store.threads({ probes: false }))
+        const open = (await store.threads({ probes: false }))
           .filter((chat) => chat.product === factory && chat.endedAt === null && !offOf(chat))
-          .toSorted((a, b) => b.madeAt.getTime() - a.madeAt.getTime())[0]
+          .toSorted((a, b) => b.madeAt.getTime() - a.madeAt.getTime())
+        // a chat nobody has written in starts no agent for this
+        let newest: Thread | undefined
+        for (const chat of open) {
+          if ((await store.first(chat.thread)) === null) continue
+          newest = chat
+          break
+        }
         if (!newest) return ok(false)
         const at = clock.now()
         await store.lock(newest.thread)
@@ -1082,6 +1089,56 @@ export function threads(deps: ThreadsDeps) {
         return thread ? ok(await pageOf(stores, thread, { now: clock.now() })) : err({ kind: 'taken', id: input.id })
       })
       return kicked(made)
+    },
+
+    /**
+     * Opens a chat with its title, notes and plans and no message (`thread open`): nothing starts until someone writes in
+     * it. The same id again answers the same chat.
+     */
+    open: async (input: {
+      id: string
+      product: string
+      title: string
+      notes: string
+      plans: readonly string[]
+    }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
+      if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
+      return run<ThreadPage>(async (store, offOf, stores, _reposOf, rightsRepo) => {
+        const title = input.title.trim()
+        // nobody wrote a message here, so no line under Decided can be his
+        const { text } = checkDecided(withHeadings(input.notes), new Set(), '')
+        const refusal = idRefusal(input.id) ?? titleRefusal(title) ?? notesRefusal(text)
+        if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        const off = offOf({ product: input.product, products: [input.product] })
+        if (off) return err({ kind: 'no_product', product: off.product })
+        const made = await store.madeBy(input.id)
+        if (made)
+          return offOf(made)
+            ? err({ kind: 'taken', id: input.id })
+            : ok(await pageOf(stores, made, { now: clock.now() }))
+        const plans = [...new Set(input.plans)]
+        const known = new Set((await stores.planning.plans()).map((plan) => plan.id))
+        for (const plan of plans) {
+          if (!known.has(plan)) return err({ kind: 'text', detail: `there is no plan ${plan}` })
+          const holder = await store.holderOf(plan)
+          if (holder !== null) return err({ kind: 'move', detail: `plan ${plan} is held by chat ${holder}` })
+        }
+        const repos = await reposOfWrite(stores, { plans })
+        if (!repos.ok) return repos
+        const rights = rightsOf(repos.value.map(rightsRepo), [input.product])
+        if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
+        const at = clock.now()
+        const products = [input.product, ...rights.joins]
+        const number = await store.open({ madeId: input.id, product: input.product, products, at, title })
+        if (number === null) return err({ kind: 'taken', id: input.id })
+        await store.addNotes(number, { version: 1, text, author: 'factory', at, session: null })
+        for (const ref of plans) {
+          const [project = '', plan = ''] = ref.split('/')
+          await store.holdPlan({ thread: number, project, plan, at })
+        }
+        const thread = await store.thread(number)
+        return thread ? ok(await pageOf(stores, thread, { now: at })) : err({ kind: 'taken', id: input.id })
+      })
     },
 
     /**

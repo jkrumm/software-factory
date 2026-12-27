@@ -282,6 +282,63 @@ describe('what a chat holds', () => {
   })
 })
 
+describe('a chat opened with no message', () => {
+  const body = {
+    id: 'carry-1',
+    product: 'planning-poker',
+    title: 'Votes stay hidden',
+    notes: '## Where it stands\nTwo rows are left.',
+    plans: ['poker/talk'],
+  }
+  const open = (over: object = {}, who: Who = 'agent') => call(who, '/open', { ...body, ...over })
+  const opened = async (over: object = {}) => ThreadView.parse(await (await open(over)).json())
+  const plan = (id: string, repo: string) =>
+    db.sql`INSERT INTO factory.plans (id, project, plan, title, blob, commit, synced_at)
+      VALUES (${id}, ${repo}, 'talk', 'Talk', 'b', 'c', ${T0})`
+  const sessions = async () => (await db.sql`SELECT count(*)::int AS n FROM factory.thread_sessions`)[0]?.n
+
+  beforeEach(async () => {
+    await plan('poker/talk', 'poker')
+    await plan('day-job/talk', 'day-job')
+  })
+
+  test('a lead gives it a title, notes and plans; nothing is said in it and no session starts', async () => {
+    const chat = await opened()
+    expect(chat).toMatchObject({ title: body.title, products: ['planning-poker'], messages: [] })
+    expect(
+      (await chats.notes(chat.thread, { agent: false })).ok && (await chats.notes(chat.thread, { agent: false })),
+    ).toMatchObject({ value: { version: 1, author: 'factory', text: expect.stringContaining('Two rows are left.') } })
+    const held =
+      await db.sql`SELECT project || '/' || plan AS ref FROM factory.thread_plans WHERE thread = ${chat.thread}`
+    expect([...held]).toEqual([{ ref: 'poker/talk' }])
+    expect(await sessions()).toBe(0)
+    const due = await chats.desk()
+    expect(due.ok && due.value.chats).toEqual([])
+    expect((await list())[0]).toMatchObject({ state: 'quiet', sentence: 'Nothing said yet' })
+  })
+
+  test('the same id again is the same chat', async () => {
+    const chat = await opened()
+    expect((await opened()).thread).toBe(chat.thread)
+    expect(await list()).toHaveLength(1)
+  })
+
+  test('a plan another chat holds, or none has, opens nothing', async () => {
+    const chat = await opened()
+    expect(await error(await open({ id: 'carry-2' }))).toBe(`plan poker/talk is held by chat ${chat.thread}`)
+    expect(await error(await open({ id: 'carry-3', plans: ['poker/none'] }))).toBe('there is no plan poker/none')
+    expect(await list()).toHaveLength(1)
+  })
+
+  test('a work repo and a product that is off are refused', async () => {
+    expect((await open({ product: 'mixed', plans: [] })).status).toBe(404)
+    expect((await open({ product: 'unlisted', plans: [] })).status).toBe(404)
+    expect((await open({ plans: ['day-job/talk'] })).status).toBe(403)
+    expect((await open({}, 'read')).status).toBe(403)
+    expect(await list()).toEqual([])
+  })
+})
+
 describe('a probe', () => {
   const probe = (body: object, who: Who = 'agent') =>
     call(who, '/probe', { id: 'run-1', product: 'planning-poker', case: 11, ...body })

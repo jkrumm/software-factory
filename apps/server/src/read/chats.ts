@@ -141,7 +141,7 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
   const plan = planOf(facts.plans)?.now?.sentence
   if (plan) return short(plan)
   if (facts.lastAnswer) return short(openingOf(facts.lastAnswer.text))
-  return 'No answer yet'
+  return facts.lastAt === null ? 'Nothing said yet' : 'No answer yet'
 }
 
 /** By product, those over several products last, and inside one the newest made first: a chat never moves. */

@@ -84,6 +84,28 @@ export const ThreadNewBody = z
 
 const Iso = z.string()
 
+/**
+ * A chat opened with what it is about and no message: nothing starts, and nothing is said in anybody's name. Its first
+ * message starts the agent, which reads the notes.
+ */
+export const ThreadOpenBody = z
+  .strictObject({
+    /** made by the sender: the same id again answers the same chat */
+    id: Name,
+    /** the slug of its home product */
+    product: Name,
+    /** at most ${THREAD_TITLE_CUT} characters */
+    title: z.string().min(1),
+    /** its page of notes, at most ${THREAD_NOTES_MAX} characters */
+    notes: z.string().min(1),
+    /** the plans it holds, each `<project>/<plan>` */
+    plans: z
+      .array(Name.regex(/^[^/\s@]+\/[^/\s@]+$/, 'is <project>/<plan>'))
+      .max(20)
+      .optional(),
+  })
+  .meta({ id: 'ThreadOpenBody' })
+
 const chatShape = {
   /** the chat's number */
   thread: z.number().int(),

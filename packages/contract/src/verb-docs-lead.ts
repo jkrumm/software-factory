@@ -23,6 +23,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread write-notes 12 --text - --base 3',
     index: ['thread'],
   },
+  'thread open': {
+    task: 'steer',
+    line: 'open a chat with notes and plans and no message',
+    example:
+      'factory thread open --id carry-1 --product factory --title "Queue speed" --notes @notes.md --plans software-factory/demo',
+  },
   'thread name': {
     task: 'steer',
     line: 'give your chat its title',
