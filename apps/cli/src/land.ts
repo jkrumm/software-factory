@@ -412,12 +412,20 @@ class Shell {
    * passing failure. A loop that polls again itself takes `run`.
    */
   async gh(cmd: string[]): Promise<Ran> {
+    return this.retried(
+      () => this.run(cmd),
+      (ran) => passing(ran.err || ran.out),
+    )
+  }
+
+  /** Runs a command, and twice more after the pauses of the fetch while `again` says its failure passes by itself. */
+  async retried(run: () => Promise<Ran>, again: (failed: Ran) => boolean = () => true): Promise<Ran> {
     const pause = number(this.io.env.FACTORY_LAND_FETCH_PAUSE_MS, DEFAULT_FETCH_PAUSE_MS)
-    let ran = await this.run(cmd)
+    let ran = await run()
     for (const wait of [pause, pause * 2.5]) {
-      if (ran.code === 0 || !passing(ran.err || ran.out)) break
+      if (ran.code === 0 || !again(ran)) break
       await sleep(wait)
-      ran = await this.run(cmd)
+      ran = await run()
     }
     return ran
   }
@@ -553,13 +561,7 @@ async function projectOnBase(
   staleWhy?: string
 }> {
   // one failed fetch of a busy checkout is transient: three tries, a pause between each, before the read counts as stale
-  const pause = number(sh.io.env.FACTORY_LAND_FETCH_PAUSE_MS, DEFAULT_FETCH_PAUSE_MS)
-  let fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
-  for (const wait of [pause, pause * 2.5]) {
-    if (fetched.code === 0) break
-    await sleep(wait)
-    fetched = await sh.run(['git', 'fetch', '--quiet', 'origin', base])
-  }
+  const fetched = await sh.retried(() => sh.run(['git', 'fetch', '--quiet', 'origin', base]))
   // a base that cannot be read must not read as a file that grants nothing (the default would be the looser one); the
   // last fetched copy of it stands in for a fetch that failed, and a copy that may be old never grants the admin merge
   const stale = fetched.code !== 0
@@ -2115,15 +2117,12 @@ class Lander {
 
   private async fetch(step: string): Promise<string> {
     const command = ['git', 'fetch', '--quiet', 'origin', this.repo.base]
-    const options = step === 'report' ? { env: { LC_ALL: 'C' } } : {}
-    let fetched = await this.sh.run(command, options)
-    if (
-      step === 'report' &&
-      fetched.code !== 0 &&
-      fetched.err.includes(`cannot lock ref 'refs/remotes/origin/${this.repo.base}'`) &&
-      /is at [0-9a-f]+ but expected [0-9a-f]+/.test(fetched.err)
+    const options = { env: { LC_ALL: 'C' } }
+    // another fetch or push of this checkout moved or held the ref meanwhile: a moment later it reads
+    const fetched = await this.sh.retried(
+      () => this.sh.run(command, options),
+      (failed) => failed.err.includes(`cannot lock ref 'refs/remotes/origin/${this.repo.base}'`),
     )
-      fetched = await this.sh.run(command, options)
     const sha = await this.sh.read(['git', 'rev-parse', this.origin])
     if (fetched.code !== 0 || !sha)
       throw new Refused(

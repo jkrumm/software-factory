@@ -83,6 +83,30 @@ exec "$LAND_REAL_GIT" "$@"
     expect(await git(main, 'rev-parse', 'HEAD')).toBe(await masterOf())
   })
 
+  test('a fetch before the rebase that loses the ref to another one is read again', async () => {
+    const realGit = Bun.which('git')
+    if (!realGit) throw new Error('git not found')
+    const wrapper = join(dir, 'bin', 'git')
+    // the first fetch reads who merges and has its own retry: the second is the rebase's
+    await writeFile(
+      wrapper,
+      `#!/bin/sh
+if [ "$*" = "fetch --quiet origin master" ]; then
+  echo fetch >> "$LAND_STATE/fetches"
+  if [ "$(wc -l < "$LAND_STATE/fetches")" -eq 2 ]; then
+    echo "error: cannot lock ref 'refs/remotes/origin/master': is at aaaa but expected bbbb" >&2
+    exit 1
+  fi
+fi
+exec "$LAND_REAL_GIT" "$@"
+`,
+    )
+    await chmod(wrapper, 0o755)
+    const result = await land([], { LAND_REAL_GIT: realGit }).done
+    expect(result.err).not.toContain('refused')
+    expect(result.code).toBe(0)
+  })
+
   test('the main checkout is fast-forwarded to the landed head, so the deploy line ships it', async () => {
     const { main, wt } = await mainAndWorktree(null)
     const result = await land([], {}, wt).done
