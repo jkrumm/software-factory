@@ -59,11 +59,12 @@ test('an answer older than an hour is not served', async () => {
   expect(await read('all')).toBe(2)
 })
 
-test('the loop reads what is kept before anyone asks, and again once it is due', async () => {
+test('the loop renews what was asked once it is due, and reads nothing nobody asked', async () => {
   const { readings, spec, source, clock } = world()
   const read = readings.reading(spec())
   await readings.renewDue()
-  expect(source.runs).toBe(1)
+  expect(source.runs).toBe(0)
+  await read('all')
   source.value = 2
   clock.at = 2 * MINUTE
   await readings.renewDue()
@@ -106,7 +107,7 @@ test('a source that is away is asked once per turn, and its answer is served mea
   const { readings, spec, source, clock } = world()
   const read = readings.reading(spec({ keeps: (value) => value > 0 }))
   source.value = 0
-  await readings.renewDue()
+  expect(await read('all')).toBe(0)
   await readings.renewDue()
   expect(await read('all')).toBe(0)
   expect(source.runs).toBe(1)
@@ -117,7 +118,7 @@ test('a source that is away is asked once per turn, and its answer is served mea
 
 test('a read that throws is not tried again by the loop before it is due', async () => {
   const { readings, spec, source } = world()
-  readings.reading(
+  const read = readings.reading(
     spec({
       read: () => {
         source.runs += 1
@@ -125,7 +126,7 @@ test('a read that throws is not tried again by the loop before it is due', async
       },
     }),
   )
-  await readings.renewDue()
+  await expect(read('all')).rejects.toThrow('away')
   await readings.renewDue()
   expect(source.runs).toBe(1)
 })

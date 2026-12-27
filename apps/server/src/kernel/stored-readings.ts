@@ -45,6 +45,12 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
 
   const reading = <T>(spec: ReadingSpec<T>): Reading<T> => {
     const kept = new Map<string, { value: T; at: number; writes: number }>()
+    /** the keys asked for or found stored: what the loop keeps warm. One nobody has asked is never read ahead. */
+    const known = new Set<string>()
+    const know = (key: string) => {
+      if (only) known.clear()
+      known.add(key)
+    }
     const running = new Map<string, { run: Promise<T | null>; writes: number }>()
     const writes = () => (spec.freshAfterWrite ? writeGeneration() : 0)
     /** when each key was last read, whatever came of it: a source that is away is not asked again before it is due */
@@ -61,8 +67,12 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
         const text = await store.load(spec.name)
         if (text === null) return
         const entries = JSON.parse(text) as [string, { value: unknown; at: number }][]
-        for (const [key, one] of entries)
-          if (holds(key)) kept.set(key, { value: spec.parse(one.value), at: one.at, writes: writes() })
+        for (const [key, one] of entries) {
+          if (!holds(key)) continue
+          // known before it is parsed: one of an older shape is read again at once
+          know(key)
+          kept.set(key, { value: spec.parse(one.value), at: one.at, writes: writes() })
+        }
       } catch (error) {
         reportLine('warn', `the stored reading ${spec.name} is not used: ${String(error)}`, 'reading.load_failed')
       }
@@ -109,9 +119,7 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
 
     renewals.push(async () => {
       await loaded
-      const due = new Set<string>(spec.keys ?? [])
-      for (const key of kept.keys()) due.add(key)
-      for (const key of due) {
+      for (const key of known) {
         const one = kept.get(key)
         if (one?.writes === writes() && now() - one.at < spec.everyMs) continue
         if (recent(key)) continue
@@ -124,6 +132,7 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
     const get = async (key: string): Promise<T | null> => {
       if (!holds(key)) return (spec.other ?? spec.read)(key)
       await loaded
+      know(key)
       // one answer for the last key asked: another key's is served once while its own is read
       const one = kept.get(key) ?? (only ? [...kept.values()][0] : undefined)
       if (!one || one.writes !== writes() || now() - one.at >= SERVE_AT_MOST_MS) return recent(key)?.value ?? renew(key)
