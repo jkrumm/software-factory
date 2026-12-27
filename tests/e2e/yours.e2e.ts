@@ -875,3 +875,62 @@ test('a week with nothing settled is one line', async ({ page }) => {
   await page.goto('/yours')
   await expect(page.getByText('Nothing was settled for you.')).toBeVisible()
 })
+
+test('the sitting: one matter after the other, one ended by its check, one skipped, one done, and a reload keeps its place', async ({
+  page,
+  apiUrl,
+}) => {
+  test.setTimeout(120_000)
+  const flag = join(tmpdir(), `sitting-done-${Date.now()}`)
+  const first = await ask(apiUrl, 'Plug in the dock', { where: 'macbook', minutes: 2, doneWhen: `test -f ${flag}` })
+  // each names a way to be done, so all three end the same way and stand in the order they were asked
+  // a check of its own each: two requests with one check are one Errand
+  const open = (name: string) => ({ where: 'macbook', minutes: 3, doneWhen: `test -f ${flag}-${name}` })
+  const second = await ask(apiUrl, 'Sign the installer', open('second'))
+  const third = await ask(apiUrl, 'Seed the vault', open('third'))
+  const mine = [first, second, third].map((one) => one.act)
+
+  await page.goto('/yours')
+  await page.getByRole('link', { name: 'Do them now' }).click()
+  const sitting = page.getByTestId('sitting')
+  const heading = sitting.getByTestId('matter').getByRole('heading', { level: 2 })
+  const press = (name: string) => sitting.getByRole('button', { name, exact: true }).click()
+  await expect(sitting.getByText(/^1 of \d+/)).toBeVisible()
+  // what other tests left at the MacBook comes first: skipped, it stays on the list
+  while (!mine.includes((await heading.textContent()) ?? '')) {
+    const before = await heading.textContent()
+    await press('Skip')
+    await expect(heading).not.toHaveText(before ?? '')
+  }
+
+  await expect(heading).toHaveText(first.act)
+  await writeFile(flag, '')
+  // its check runs every 20 seconds while it is open: the proof stands, then the next comes
+  await expect(sitting.getByTestId('sitting-proof')).toBeVisible({ timeout: 40_000 })
+  await expect(heading).toHaveText(second.act, { timeout: 10_000 })
+  await rm(flag, { force: true })
+
+  await page.reload()
+  await expect(heading).toHaveText(second.act)
+  await press('Skip')
+  await expect(heading).toHaveText(third.act)
+  await press('It is done')
+  // its check does not see it done, so it stays: he closes it anyway
+  await press('Close it anyway')
+  await expect(sitting.getByTestId('sitting-end')).toContainText('Two things done', { timeout: 15_000 })
+  await expect(sitting.getByTestId('sitting-end')).toContainText('still on your list')
+  expect((await errandOf(apiUrl, second.id)).doneAt).toBeNull()
+
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/\/yours$/)
+  await page.goto('/yours/sitting')
+  await expect(sitting.getByText(/^1 of \d+/)).toBeVisible()
+})
+
+test('on a phone the sitting is the list with what needs the MacBook open', async ({ page, apiUrl }) => {
+  const { act } = await ask(apiUrl, 'Restart the dock', { where: 'macbook', minutes: 2 })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/yours/sitting')
+  await expect(page.getByTestId('sitting')).toHaveCount(0)
+  await expect(list(page).getByRole('link', { name: new RegExp(act) })).toBeVisible()
+})

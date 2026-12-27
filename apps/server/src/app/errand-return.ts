@@ -1,4 +1,4 @@
-import { deepLink, errandPage } from '../domains/checkpoints/page.ts'
+import { pageJoined, planErrandPage } from './errand-pages.ts'
 import type { ErrandId } from '../domains/errands/errand.ts'
 import { matchKeyOf } from '../domains/errands/match.ts'
 import { needOf } from '../domains/errands/need.ts'
@@ -110,6 +110,7 @@ export async function returnErrand(
         if (!recorded.ok) return recorded
         joinedMove = moveOf(recorded.value.issue, recorded.value.effects)
       }
+      if (waits) await pageJoined({ work, checkpoints, errands }, deps.consoleUrl, earlier.id, joinedAt)
       const joined = (await errands.errand(earlier.id)) as ErrandRecord
       return ok<ErrandWritten>({ result: 'joined', errand: joined, issue: joinedMove })
     }
@@ -160,7 +161,6 @@ export async function returnErrand(
     const at = deps.clock.now()
     const id = deps.ids.next('errand')
     const issueId = waits ? lead.id : old.issueId
-    const issue = issueId ? await issueOf(work, issueId) : null
     // one open request holds a key: a newer one under it is the matter now
     if (issueId === null && old.requestKey !== null) {
       const newer = await errands.openByRequestKey(old.requestKey)
@@ -214,20 +214,8 @@ export async function returnErrand(
       if (!recorded.ok) return recorded
       move = moveOf(recorded.value.issue, recorded.value.effects)
     }
-    // on his list by its row; an Issue's Errand is paged too, as when the screen lets one through
-    if (issueId && issue)
-      await checkpoints.planPage(
-        errandPage({
-          issue: { id: issueId, repo: issue.repo },
-          link: deepLink(deps.consoleUrl, id),
-          errand: id,
-          summary,
-          command,
-          host,
-          need: errand.need ?? need,
-        }),
-        at,
-      )
+    // on his list by its row; paged like one the screen lets through, unless the matter was before
+    if (issueId) await planErrandPage({ work, checkpoints, errands }, deps.consoleUrl, errand, at)
     return ok<ErrandWritten>({ result: 'applied', errand, issue: move })
   })
 }

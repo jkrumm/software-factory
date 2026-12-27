@@ -179,6 +179,14 @@ describe('the listener', () => {
     expect((await call('/v1/matters/errand_1', { method: 'POST', headers: json, body: '{}' })).status).toBe(405)
   })
 
+  test('his Run, the look at a check and the old button are forwarded as writes', async () => {
+    forwarded = []
+    const json = { 'content-type': 'application/json' }
+    const paths = ['/v1/errands/errand_1/push', '/v1/errands/errand_1/check', '/v1/desk/push']
+    for (const path of paths) expect((await call(path, { method: 'POST', headers: json, body: '{}' })).status).toBe(200)
+    expect(forwarded.map((request) => new URL(request.url).pathname)).toEqual(paths)
+  })
+
   test('an owner gate is answered from the page', async () => {
     forwarded = []
     const json = { 'content-type': 'application/json' }

@@ -20,6 +20,8 @@ import {
   ErrandList,
   DeskPushReply,
   ErrandApproveReply,
+  ErrandCheckReply,
+  ErrandPushReply,
   ErrandReply,
   GateAnswer,
   MatterLaterReply,
@@ -645,6 +647,10 @@ export const approveErrand = (id: string, note = '') =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/approve`, note ? { note } : {}, ErrandApproveReply)
 /** The button "Push what waits to my MacBook": the desk pass now, as on his return. */
 export const pushDesk = () => postJson('/v1/desk/push', {}, DeskPushReply)
+/** His Run: the stored command of one Errand as a dialog on the MacBook. The page sends the id, never a command. */
+export const pushErrand = (id: string) => postJson(`/v1/errands/${encodeURIComponent(id)}/push`, {}, ErrandPushReply)
+/** Runs an Errand's check now: the open matter of a sitting asks, so what is done leaves at once. */
+export const checkErrand = (id: string) => postJson(`/v1/errands/${encodeURIComponent(id)}/check`, {}, ErrandCheckReply)
 /** `self`: "do it yourself" also holds for the next ask of the same thing. */
 export const turnBackErrand = (id: string, note: string, self = false) =>
   postJson(`/v1/errands/${encodeURIComponent(id)}/turn-back`, { note, ...(self ? { self: true } : {}) }, ErrandReply)

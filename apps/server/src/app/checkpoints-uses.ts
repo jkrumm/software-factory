@@ -75,6 +75,18 @@ const isTurnable = (decision: DecisionRecord): boolean =>
   notHisChoiceYet(decision) && decision.form.class === 'direction'
 
 /** The checkpoints use cases bound to their dependencies: what the routes call. `main.ts` builds it once. */
+/** One run of an Errand's check at a time: the open sitting asks every 20 seconds, and a slow one is joined, not doubled. */
+function oneCheckAtATime(deps: CheckpointLoopDeps) {
+  const running = new Map<string, ReturnType<typeof checkErrandNow>>()
+  return (input: Parameters<typeof checkErrandNow>[1]): ReturnType<typeof checkErrandNow> => {
+    const open = running.get(input.errandId)
+    if (open) return open
+    const run = checkErrandNow(deps, input).finally(() => running.delete(input.errandId))
+    running.set(input.errandId, run)
+    return run
+  }
+}
+
 export function checkpointUses(deps: CheckpointLoopDeps & PageDeps & Pick<LaterDeps, 'matters'>) {
   const uses = {
     ask: (input: Parameters<typeof askDecision>[1]) => askDecision(deps, input),
@@ -106,7 +118,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps & Pick<LaterD
     /** closes an Errand whose need ended by itself, with what says so */
     resolveErrand: ({ id, why }: { id: Parameters<typeof resolveErrand>[1]; why: string }) =>
       resolveErrand(deps, id, why),
-    checkErrand: (input: Parameters<typeof checkErrandNow>[1]) => checkErrandNow(deps, input),
+    checkErrand: oneCheckAtATime(deps),
     requestErrand: (input: Parameters<typeof requestErrand>[1]) => requestErrand(deps, input),
     errands: (filter: Parameters<typeof listErrands>[1]) => listErrands(deps, filter),
     errand: (id: Parameters<typeof showErrand>[1]) => showErrand(deps, id),

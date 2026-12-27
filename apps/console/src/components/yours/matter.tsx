@@ -10,6 +10,7 @@ import { useFillHeight } from '@/lib/fill-height'
 import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
 import { useDecision, useErrands } from '@/queries/needs'
 import { Reply } from './reply.tsx'
+import { RunCommand } from './run.tsx'
 import { Steps } from './steps.tsx'
 
 /**
@@ -20,6 +21,7 @@ export function MatterView({
   matter,
   items,
   phone = false,
+  sitting = false,
   onDone,
 }: {
   matter: Matter
@@ -27,6 +29,8 @@ export function MatterView({
   items: readonly NeedItem[]
   /** the matter is a page of its own, the reply at its foot */
   phone?: boolean
+  /** shown alone in the sitting, which runs the matter's check itself */
+  sitting?: boolean
   onDone: () => void
 }) {
   const f = useFormat()
@@ -37,9 +41,23 @@ export function MatterView({
   const now = useNow(60_000)
   const when = (iso: string) => whenWords(new Date(iso), new Date(now), f)
   const documents = items.filter((item) => item.kind === 'review' || item.kind === 'comment')
-  const check = checkLine(matter.checks)
+  const check = checkLine(matter.checks, sitting)
+  // the MacBook's command, never an approval's, which Approve runs
+  const runId =
+    phone || matter.group !== 'macbook' || matter.command === null
+      ? undefined
+      : items.find((item) => item.kind === 'errand' && item.command === matter.command)?.id
   const reply = (
-    <Reply key={matter.id} matter={matter} items={items} phone={phone} onDone={onDone} onSeen={setPrinted} />
+    <Reply
+      key={matter.id}
+      matter={matter}
+      items={items}
+      phone={phone}
+      runs={runId !== undefined}
+      alone={sitting}
+      onDone={onDone}
+      onSeen={setPrinted}
+    />
   )
   const facts = [
     ...(matter.whyYou === null ? [] : [{ label: 'Why you', value: matter.whyYou }]),
@@ -95,7 +113,13 @@ export function MatterView({
           Open the page
         </Link>
       ))}
-      <Steps steps={matter.steps} command={matter.command} phone={phone} />
+      <Steps
+        steps={matter.steps}
+        command={matter.command}
+        phone={phone}
+        shown={sitting && runId !== undefined}
+        run={runId === undefined ? null : <RunCommand key={runId} errandId={runId} />}
+      />
       {matter.stepsWritten ? (
         <p className="text-sm text-muted-foreground">The factory wrote these steps for you.</p>
       ) : null}

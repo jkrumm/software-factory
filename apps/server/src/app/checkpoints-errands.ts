@@ -22,7 +22,7 @@ import {
 import { closedNote, probeOf, SCREENED_SOURCES } from '../domains/errands/request.ts'
 import { refuseRunItYourself, verbFor, verbRoute } from '../domains/errands/triage.ts'
 import { firstErrorLine, outputNote } from '../kernel/run.ts'
-import { deepLink, errandPage } from '../domains/checkpoints/page.ts'
+import { planErrandPage } from './errand-pages.ts'
 import type { ErrandRecord, MacbookVerbPort } from '../domains/errands/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
@@ -126,25 +126,15 @@ async function reachOwner(
   note: string,
   /** what a rule or a failed verb settles it needs; absent: the one the lead stated (`needOf`) */
   need?: Need,
+  /** what the screen wrote on the card, not stored yet */
+  written?: ErrandCardFields,
 ): Promise<void> {
   const at = deps.clock.now()
   const { errand } = found
+  const minutes = written?.minutes ?? errand.card?.minutes ?? null
   const needed = needOf(errand, need ?? errand.need)
   await stores.errands.reachOwner(errand.id, { at, by, note, tries: errand.screenTries, need: needed })
-  // a request no Issue raised is on the owner's list through its row; only an Issue's Errand is paged
-  if (!found.issueId) return
-  await stores.checkpoints.planPage(
-    errandPage({
-      issue: { id: found.issueId, repo: found.repo },
-      link: deepLink(deps.consoleUrl, errand.id),
-      errand: errand.id,
-      summary: errand.summary,
-      command: errand.command,
-      host: errand.host,
-      need: needed,
-    }),
-    at,
-  )
+  await planErrandPage(stores, deps.consoleUrl, { ...errand, need: needed }, at, minutes)
 }
 
 /** The Errand is turned away: the wait ends and the lead hears why. */
@@ -195,7 +185,7 @@ function record(deps: CheckpointLoopDeps, id: ErrandId, verdict: Verdict, reache
       return turned.ok ? ok('turned_away') : turned
     }
     if (verdict.kind === 'reach') {
-      await reachOwner(stores, deps, found, verdict.by, verdict.note, verdict.need)
+      await reachOwner(stores, deps, found, verdict.by, verdict.note, verdict.need, verdict.card?.written)
       if (verdict.card)
         await stores.errands.recordCard(id, withScreenCard(errand.card ?? null, verdict.card.written), deps.clock.now())
       return ok('reached_owner')

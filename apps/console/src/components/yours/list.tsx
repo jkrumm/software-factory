@@ -1,9 +1,11 @@
 import { type Matter, YOURS_GROUPS, type YoursModel } from '@software-factory/contract'
+import { PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useControl, useFormat } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
-import { Button } from 'basalt-ui/ui/button'
+import { DividedItem, DividedList, Section, usePhone } from 'basalt-ui/page'
+import { Button, buttonVariants } from 'basalt-ui/ui/button'
+import { sitting } from '@/lib/sitting'
 import { Fold, Lozenge } from '@/components/kit'
 import { drawerLink, pageLink } from '@/components/yours/link'
 import { optionIndex } from '@/lib/needs'
@@ -38,7 +40,10 @@ export function YoursList({
   readAt,
   phone = false,
   now,
+  macbookOpen = false,
 }: {
+  /** a phone's row "At the MacBook" stands open: the sitting's address leads here */
+  macbookOpen?: boolean
   /** over another page a row opens its matter in the drawer (`drawer.tsx`), else on the page Yours */
   frame?: 'page' | 'drawer'
   yours: YoursModel
@@ -49,6 +54,7 @@ export function YoursList({
   now: number
 }) {
   const f = useFormat()
+  const small = usePhone()
   const { head, matters, blindSince, intake } = yours
   const old = readAt !== null || blindSince !== null
   const [entries] = useControl(outbox)
@@ -78,15 +84,17 @@ export function YoursList({
         return (
           <Section key={group} title={GROUP_TITLE[group]} {...(summary === null ? {} : { summary })}>
             <Rows matters={own} state={state} />
+            {group === 'macbook' ? <DoThemNow /> : null}
           </Section>
         )
       })}
       {phone && macbook.length > 0 ? (
         <Fold
           title={`At the MacBook, ${sittingWords(macbook)}`}
-          defaultOpen={macbook.some((matter) => openId !== undefined && matter.ids.includes(openId))}
+          defaultOpen={macbookOpen || macbook.some((matter) => openId !== undefined && matter.ids.includes(openId))}
         >
           <Rows matters={macbook} state={state} />
+          {small ? null : <DoThemNow />}
         </Fold>
       ) : null}
       {frame === 'page' ? <SettledSection /> : null}
@@ -103,6 +111,21 @@ export function YoursList({
         ) : null}
       </div>
     </div>
+  )
+}
+
+/** To the sitting, which starts afresh. A narrow window that is no phone has it too. */
+function DoThemNow() {
+  return (
+    <Link
+      to="/yours/sitting"
+      data-peek="off"
+      onClick={() => sitting.set(null)}
+      className={cn(buttonVariants({ variant: 'primary' }), 'justify-self-start')}
+    >
+      <PlayIcon />
+      Do them now
+    </Link>
   )
 }
 

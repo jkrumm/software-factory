@@ -22,6 +22,8 @@ import { screenErrands, endRequest } from '../../src/app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from '../../src/app/checkpoints-loop.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { deskPass } from '../../src/app/loops/desk.ts'
+import { errandPusher } from '../../src/app/errand-push.ts'
+import { joinErrands } from '../../src/app/errand-join.ts'
 import { errandsPass } from '../../src/app/loops/errands.ts'
 import { reviewsPass } from '../../src/app/loops/reviews.ts'
 import { registerVisit } from '../../src/app/visit.ts'
@@ -164,13 +166,17 @@ const value = <T, E>(result: Result<T, E>): T => {
 const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
   value(await recordIssueEvent(deps, { issueId, key: key('test', issueId, name), event }))
 
-async function workingIssue(repo = '/w/work-repo-1'): Promise<IssueId> {
+async function workingIssue(
+  repo = '/w/work-repo-1',
+  kind: 'feature' | 'incident' = 'feature',
+  plan?: string,
+): Promise<IssueId> {
   const filed = value(
     await fileIssue(deps, {
       key: key('filed', deps.ids.next('signal')),
       event: {
         kind: 'filed',
-        payload: { repo, title: 'ship the change', kind: 'feature', origin: 'you' },
+        payload: { repo, title: 'ship the change', kind, origin: 'you', ...(plan ? { plan } : {}) },
         actor: 'factory',
       },
     }),
@@ -405,16 +411,210 @@ describe('the desk pass', () => {
   const macbook = (text: string, command: string, key: string, source = 'agent') =>
     requestErrand(deps, { raw: { source, text, command, key, where: 'macbook' } })
 
-  test('a request its asker pushes gets no second dialog beside it, and is offered later when still open', async () => {
-    const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys', 'ask-human'))
-    // a keyed request waits its settle before the screen reads it
-    clock.set(new Date(clock.now().getTime() + KEYED_SETTLE_MS))
+  /** An incident's command: the one whose dialog opens by itself. */
+  const urgent = async (summary: string, cmd: string, check?: string) => {
+    const raised = await raise(await workingIssue('example', 'incident'), {
+      summary,
+      cmd,
+      host: 'macbook',
+      ...(check ? { check } : {}),
+    })
     value(await screenErrands(deps))
-    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
+    return raised.errand.id
+  }
+  const run = async () => value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
+  const later = (ms: number) => clock.set(new Date(clock.now().getTime() + ms))
+  const sittingPages = async () =>
+    (await db.sql`SELECT body, link FROM factory.checkpoint_pages WHERE checkpoint = 'sitting'`) as unknown[]
+  /** He leaves the Console for three hours and comes back. */
+  const comeBack = async () => {
+    value(await registerVisit(deps.uow as never, clock.now()))
+    later(3 * HOUR)
+    value(await registerVisit(deps.uow as never, clock.now()))
+    later(1_000)
+  }
+
+  test('no command opens a dialog by itself: at his return one notice, at most once in six hours', async () => {
+    for (const [n, cmd] of ['make keys', 'make secrets-seed', 'make relogin'].entries())
+      value(await macbook(`Step ${n}`, cmd, `k${n}`))
+    value(await screenErrands(deps))
+    await run()
+    await comeBack()
+    expect(await run()).toMatchObject({ returned: true, noticed: true, pushed: [] })
+    later(HOUR)
+    await comeBack()
+    expect(await run()).toMatchObject({ returned: true, noticed: false, pushed: [] })
     expect(pushed).toEqual([])
-    clock.set(new Date(clock.now().getTime() + HOUR))
-    value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
-    expect(pushed).toEqual([asked.errand.id])
+    expect(await sittingPages()).toEqual([
+      {
+        body: 'Something waits for you here, whenever you like',
+        link: 'https://console.example.test/yours/sitting',
+      },
+    ])
+    later(4 * HOUR)
+    await comeBack()
+    expect(await run()).toMatchObject({ noticed: true })
+  })
+
+  test("an incident does not push beside the asker's own dialog", async () => {
+    const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys', 'ask-human'))
+    later(KEYED_SETTLE_MS)
+    value(await screenErrands(deps))
+    const joined = await raise(await workingIssue('example', 'incident'), {
+      summary: 'Reload the keys with Touch ID',
+      cmd: 'make keys',
+      host: 'macbook',
+    })
+    expect(joined).toMatchObject({ result: 'joined', errand: { id: asked.errand.id } })
+    await run()
+    expect(pushed).toEqual([])
+  })
+
+  test("an incident's command opens its dialog at once", async () => {
+    const id = await urgent('Restart the tunnel', 'make tunnel')
+    expect(await run()).toMatchObject({ pushed: [id] })
+    expect(pushed).toEqual([id])
+  })
+
+  describe('his Run', () => {
+    const pusher = (dialogs = new Set<string>()) =>
+      errandPusher({ checkpoints: deps, desk: deps.uow as never, push, dialogs })
+
+    test('shows the stored command once, also when pressed twice at once', async () => {
+      const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
+      value(await screenErrands(deps))
+      const press = pusher()
+      const both = await Promise.all([press(asked.errand.id), press(asked.errand.id)])
+      expect(both).toEqual([ok('shown'), ok('shown')])
+      // the dialog opens in the background: wait for it, then a little, for a second one that must not come
+      for (let i = 0; i < 200 && pushed.length === 0; i++) await Bun.sleep(10)
+      await Bun.sleep(50)
+      expect(pushed).toEqual([asked.errand.id])
+    })
+
+    test('leaves no wait for the screen behind: he presses it again, and no pass counts it as his return', async () => {
+      const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
+      value(await screenErrands(deps))
+      await run()
+      screen = 'idle'
+      pushExit = 75
+      expect(await pusher()(asked.errand.id)).toEqual(ok('shown'))
+      await Bun.sleep(100)
+      expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: null })
+      // a wait stored before this rule makes no return either
+      await db.sql`UPDATE factory.errands SET screen_wait = 'locked' WHERE id = ${asked.errand.id}`
+      screen = 'active'
+      screenLooks = 0
+      expect((await run()).returned).toBe(false)
+      expect(screenLooks).toBe(0)
+    })
+
+    test("refuses a command that exited 0, and one whose asker's own dialog may be open", async () => {
+      const ran = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
+      const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys', 'ask-human'))
+      later(KEYED_SETTLE_MS)
+      value(await screenErrands(deps))
+      await db.sql`UPDATE factory.errands SET run_status = 'done' WHERE id = ${ran.errand.id}`
+      for (const id of [ran.errand.id, asked.errand.id]) {
+        expect(await pusher()(id)).toMatchObject({ ok: false, error: { kind: 'invalid' } })
+      }
+      expect(pushed).toEqual([])
+    })
+
+    test('says locked or not reached and shows nothing', async () => {
+      const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
+      value(await screenErrands(deps))
+      screen = 'locked'
+      expect(await pusher()(asked.errand.id)).toEqual(ok('locked'))
+      screen = 'silent' as ScreenState
+      expect(await pusher()(asked.errand.id)).toEqual(ok('not_reached'))
+      expect(pushed).toEqual([])
+    })
+
+    test('refuses an Errand without a command by name, and a closed one', async () => {
+      const issueId = await workingIssue('example')
+      const bare = await raise(issueId, { summary: 'Plug in the sensor' })
+      const refused = await pusher()(bare.errand.id)
+      expect(!refused.ok && 'detail' in refused.error ? refused.error.detail : '').toContain(
+        'Plug in the sensor): it has no command',
+      )
+      value(await finishErrand(deps, { errandId: bare.errand.id, note: null }))
+      const closed = await pusher()(bare.errand.id)
+      expect(!closed.ok && 'detail' in closed.error ? closed.error.detail : '').toContain('closed already')
+      expect(pushed).toEqual([])
+    })
+  })
+
+  describe('the page of an Errand', () => {
+    const pagesOf = async (id: string) =>
+      (await db.sql`SELECT body FROM factory.checkpoint_pages WHERE checkpoint = ${id}`) as { body: string }[]
+    const reachedFor = async (issueId: IssueId, summary: string) => {
+      const raised = await raise(issueId, { summary })
+      value(await screenErrands(deps))
+      return raised.errand.id
+    }
+
+    test('a building plan that joins an Errand already with him pages it, once', async () => {
+      const id = await reachedFor(await workingIssue('example'), 'Plug in the sensor')
+      for (const plan of ['example/build', 'example/more']) {
+        await raise(await workingIssue('example', 'feature', plan), { summary: 'Plug in the sensor' })
+      }
+      expect(await pagesOf(id)).toHaveLength(1)
+    })
+
+    test('a matter paged under one Errand sends no second page when it is joined into another', async () => {
+      const kept = await reachedFor(await workingIssue('example'), 'Plug in the sensor')
+      const paged = await reachedFor(
+        await workingIssue('example', 'feature', 'example/build'),
+        'Connect the sensor to power',
+      )
+      expect(await pagesOf(paged)).toHaveLength(1)
+      // a sent page stays sent through the join, an unsent one is cancelled and the survivor's replaces it
+      await db.sql`UPDATE factory.checkpoint_pages SET sent_at = ${clock.now()} WHERE checkpoint = ${paged}`
+      value(await joinErrands(deps, { errandId: paged, into: kept, by: 'orchestrator' } as never))
+      expect(await pagesOf(kept)).toEqual([])
+    })
+
+    test('a survivor that reaches him only after the join still counts the page sent for the one it took over', async () => {
+      const paged = await reachedFor(
+        await workingIssue('example', 'feature', 'example/build'),
+        'Connect the sensor to power',
+      )
+      await db.sql`UPDATE factory.checkpoint_pages SET sent_at = ${clock.now()} WHERE checkpoint = ${paged}`
+      const late = (await raise(await workingIssue('example'), { summary: 'Plug in the sensor' })).errand.id
+      value(await joinErrands(deps, { errandId: paged, into: late, by: 'orchestrator' } as never))
+      value(await screenErrands(deps))
+      expect(await pagesOf(late)).toEqual([])
+    })
+
+    test('nobody of a building plan waits: no page', async () => {
+      const id = await reachedFor(await workingIssue('example'), 'Plug in the sensor')
+      expect(await pagesOf(id)).toEqual([])
+    })
+
+    test('one that holds a plan pages once, with what stops', async () => {
+      const issueId = await workingIssue('example', 'feature', 'example/build')
+      const id = await reachedFor(issueId, 'Plug in the sensor')
+      const [page] = await pagesOf(id)
+      expect(page?.body).toContain('Plug in the sensor')
+      expect(page?.body).toContain('“ship the change” waits for it.')
+    })
+
+    test('a paused plan pages nothing', async () => {
+      await db.sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('example/build', 'paused', 'owner', ${clock.now()})`
+      const id = await reachedFor(await workingIssue('example', 'feature', 'example/build'), 'Plug in the sensor')
+      expect(await pagesOf(id)).toEqual([])
+    })
+
+    test('one that ends tonight pages, without an Issue', async () => {
+      const asked = value(
+        await requestErrand(deps, {
+          raw: { source: 'agent', text: 'Sign before midnight', command: 'make sign', where: 'macbook', expires: '2h' },
+        }),
+      )
+      const [page] = await pagesOf(asked.errand.id)
+      expect(page?.body).toContain('It ends at')
+    })
   })
 
   test('closes an Errand whose check exits 1, wakes its lead, and pushes one command Errand', async () => {
@@ -427,25 +627,13 @@ describe('the desk pass', () => {
     const effectsBefore = await noteEffects(issueId)
 
     const pass = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
-    expect(pass).toMatchObject({ ran: true, resolved: 1, returned: false, pushed: [first.errand.id] })
+    expect(pass).toMatchObject({ ran: true, resolved: 1, returned: false, pushed: [] })
     expect(await errandRow(raised.errand.id)).toMatchObject({ closed_kind: 'not_needed', closed_by: 'check' })
     expect(await issueRow(issueId)).toMatchObject({ state: 'working' })
     expect(await noteEffects(issueId)).toBe(effectsBefore + 1)
-    expect(pushed).toEqual([first.errand.id])
+    expect(pushed).toEqual([])
     expect(await errandRow(second.errand.id)).toMatchObject({ pushed_at: null })
-
-    // the second was never pushed: it is owed its dialog at the next tick, one per pass while he is away
-    const next = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
-    expect(next).toMatchObject({ ran: true, returned: false, pushed: [second.errand.id] })
-    // then not due again for six hours, unless the owner came back
-    expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push })).ran).toBe(false)
-    clock.set(new Date(clock.now().getTime() + 3 * HOUR))
-    value(await registerVisit(deps.uow as never, clock.now()))
-    clock.set(new Date(clock.now().getTime() + 3 * HOUR))
-    // he came back since the last pass (the first read counts), so it is due and every pending command goes, oldest first
-    const again = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
-    expect(again).toMatchObject({ ran: true, returned: true, pushed: [first.errand.id, second.errand.id] })
-    expect(pushed).toEqual([first.errand.id, second.errand.id, first.errand.id, second.errand.id])
+    expect(await errandRow(first.errand.id)).toMatchObject({ pushed_at: null })
   })
 
   const tick = async () => {
@@ -455,8 +643,7 @@ describe('the desk pass', () => {
   const needLine = async () => (await readNeeds(db.sql, clock.now())).items[0]?.screenWait
 
   test('a push that met a locked screen waits, is no failed run, and goes once when the screen is back', async () => {
-    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Renew the cache', 'make secrets-seed') } }
     screen = 'locked'
     expect((await tick()).pushed).toEqual([asked.errand.id])
     expect(await errandRow(asked.errand.id)).toMatchObject({ done_at: null, run_attempts: 0, screen_wait: 'locked' })
@@ -479,8 +666,7 @@ describe('the desk pass', () => {
   })
 
   test('a command that needs the MacBook in use waits while it is idle, and unlocking counts for a locked one', async () => {
-    const asked = value(await macbook('Log in again', 'make relogin', 'relogin'))
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Log in again', 'make relogin') } }
     screen = 'idle'
     await tick()
     expect(await needLine()).toBe('waits for the MacBook to be in use')
@@ -496,16 +682,14 @@ describe('the desk pass', () => {
   })
 
   test('a dialog left unanswered on a MacBook in use does not wait for the screen', async () => {
-    const asked = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys'))
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Reload the keys with Touch ID', 'make keys') } }
     await tick()
     expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: null })
     expect((await tick()).ran).toBe(false)
   })
 
   test('two pushes the MacBook did not answer leave the Errand open with no failed run', async () => {
-    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Renew the cache', 'make secrets-seed') } }
     pushExit = 69
     await tick()
     probeUp = true
@@ -515,8 +699,7 @@ describe('the desk pass', () => {
   })
 
   test('a wait outlives a push that never arrived, so a place command still goes once the MacBook is back', async () => {
-    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Renew the cache', 'make secrets-seed') } }
     screen = 'locked'
     await tick()
     await db.sql`UPDATE factory.errands SET need = 'place' WHERE id = ${asked.errand.id}`
@@ -531,8 +714,7 @@ describe('the desk pass', () => {
   })
 
   test('a run that came back ends the wait for the screen', async () => {
-    const asked = value(await macbook('Renew the cache', 'make secrets-seed', 'reseal'))
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Renew the cache', 'make secrets-seed') } }
     screen = 'locked'
     await tick()
     value(await finishErrand(deps, { errandId: asked.errand.id, note: null, run: { status: 'failed', exit: 2 } }))
@@ -540,18 +722,7 @@ describe('the desk pass', () => {
   })
 
   test('a done the check overrules ends the wait for the screen', async () => {
-    const asked = value(
-      await requestErrand(deps, {
-        raw: {
-          source: 'agent',
-          text: 'Renew the cache',
-          command: 'make secrets-seed',
-          check: 'sealed',
-          where: 'macbook',
-        },
-      }),
-    )
-    value(await screenErrands(deps))
+    const asked = { errand: { id: await urgent('Renew the cache', 'make secrets-seed', 'sealed') } }
     screen = 'locked'
     await tick()
     expect(await errandRow(asked.errand.id)).toMatchObject({ screen_wait: 'locked' })
@@ -726,8 +897,8 @@ describe('the desk pass', () => {
     return raised.errand.id
   }
 
-  test("an Issue's Errand with a command is pushed when he comes back, and a second pending one after it", async () => {
-    const issueId = await workingIssue('example')
+  test("an incident's command is pushed when he comes back, and a second pending one after it", async () => {
+    const issueId = await workingIssue('example', 'incident')
     // the away pass has run and found nothing to push yet
     value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
     clock.set(new Date(clock.now().getTime() + HOUR))
@@ -736,7 +907,7 @@ describe('the desk pass', () => {
       cmd: 'make maxvnodes-install',
       host: 'macbook',
     })
-    const request = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys')).errand.id
+    const request = await urgent('Reload the keys with Touch ID', 'make keys')
     value(await screenErrands(deps))
     expect(await errandRow(queued)).toMatchObject({ command: 'make maxvnodes-install', host: 'macbook' })
     // away: a command that reached him is pushed at the next tick, not held for his return, one dialog per pass
@@ -867,7 +1038,7 @@ describe('the desk pass', () => {
     expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true })).pushed).toEqual([])
   })
 
-  test('his button runs the pass at once, as on a return', async () => {
+  test('his button runs the pass at once and shows every pending command', async () => {
     const issueId = await workingIssue('example')
     const queued = await reached(issueId, {
       summary: 'Approve the queued dialog with Touch ID',
@@ -877,24 +1048,19 @@ describe('the desk pass', () => {
     const request = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys')).errand.id
     value(await screenErrands(deps))
     value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
-    expect(pushed).toEqual([queued])
-    // the request was never pushed: the next tick owes it its dialog, and then nothing is due
-    clock.set(new Date(clock.now().getTime() + 1_000))
-    expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push })).pushed).toEqual([request])
-    clock.set(new Date(clock.now().getTime() + 1_000))
-    expect(value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push })).ran).toBe(false)
+    expect(pushed).toEqual([])
     const forced = value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push, force: true }))
     expect(forced).toMatchObject({ ran: true, returned: true, pushed: [queued, request] })
   })
 
   test('the MacBook answering after it was unreachable counts as his return', async () => {
-    const issueId = await workingIssue('example')
+    const issueId = await workingIssue('example', 'incident')
     const queued = await reached(issueId, {
       summary: 'Approve the queued dialog with Touch ID',
       cmd: 'make x',
       host: 'macbook',
     })
-    const request = value(await macbook('Reload the keys with Touch ID', 'make keys', 'keys')).errand.id
+    const request = await urgent('Reload the keys with Touch ID', 'make keys')
     value(await screenErrands(deps))
     // the away pass pushes one; the MacBook does not answer, which ends the run and marks it down
     pushExit = 69
@@ -922,7 +1088,7 @@ describe('the desk pass', () => {
   })
 
   test('a command the dialog cannot run is refused at raise, and the sudo -S form is raised and pushed', async () => {
-    const issueId = await workingIssue('example')
+    const issueId = await workingIssue('example', 'incident')
     const summary = 'Tune the homelab host with root'
     const refused = await raiseErrand(deps, {
       issueId,

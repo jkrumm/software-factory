@@ -1,4 +1,6 @@
 import type { ErrandId } from '../domains/errands/errand.ts'
+import { joinedNote } from '../domains/errands/joined.ts'
+import { pageJoined } from './errand-pages.ts'
 import { differentCommands } from '../domains/errands/match.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -107,8 +109,7 @@ export function joinErrands(
     }
     await errands.finishErrand(errandId, at, joinedNote(into), { kind: 'superseded', by })
     await checkpoints.cancelPages(errandId, at)
+    await pageJoined({ work, checkpoints, errands }, deps.consoleUrl, into, at)
     return ok<ErrandWritten>({ result: 'joined', errand: target, issue: null })
   })
 }
-
-const joinedNote = (into: ErrandId): string => `Superseded: joined to ${into}`

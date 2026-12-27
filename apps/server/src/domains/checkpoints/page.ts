@@ -1,6 +1,5 @@
 import { DECISION_LIMITS } from '@software-factory/contract'
 import { OWNER_DAY_HOUR } from '../../kernel/clock.ts'
-import type { Host, Need } from '../../kernel/hands.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
 /** What a page carries: a checkpoint (NL20), or the away letter, the one text that replaces the pages while he is away. Work the factory settles never pages. */
@@ -59,7 +58,6 @@ export const answerLink = (base: string, decision: string): string =>
   `${base.replace(/\/+$/, '')}/v1/decisions/${encodeURIComponent(decision)}/answer`
 
 const MAX_QUOTE = 200
-const MAX_COMMAND = 300
 
 const SECRETS: RegExp[] = [
   /\bBearer\s+\S+/gi,
@@ -160,32 +158,66 @@ export function reviewPage(
   }
 }
 
-/**
- * Where an Errand's command runs, in the owner's words; null when nothing says. A host of `iphone` or `portal` says
- * where his hands are, not where the command runs.
- */
-function runsOn(host: Host | null, need: Need | null): string | null {
-  if (need === 'approval') return 'the mini'
-  if (host === 'iphone' || host === 'portal') return null
-  return host === 'macbook' || need === 'secret' || need === 'place' ? 'the MacBook' : null
+/** The next 07:00 local after `at`: what ends before it cannot wait for him to look on his own. */
+export function nextMorning(at: Date): Date {
+  const morning = new Date(at)
+  morning.setHours(OWNER_DAY_HOUR, 0, 0, 0)
+  if (morning.getTime() <= at.getTime()) morning.setDate(morning.getDate() + 1)
+  return morning
 }
 
-export function errandPage(
-  about: About & { errand: string; summary: string; command: string | null; host: Host | null; need: Need | null },
-): Page {
-  const where = runsOn(about.host, about.need)
-  const command =
-    about.command === null
-      ? []
-      : [`Command${where === null ? '' : ` (on ${where})`}: ${quote(about.command, MAX_COMMAND)}`]
+/** An end that comes before he would look on his own; null for none, or a later one. */
+export const endsByMorning = (endsAt: Date | null, at: Date): Date | null =>
+  endsAt && endsAt.getTime() <= nextMorning(at).getTime() ? endsAt : null
+
+const minutesWords = (minutes: number): string => `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+
+const clockWords = (at: Date): string =>
+  `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+
+/** An Errand's page says the act, the minutes and what stops; the command stands on the page it links. */
+export function errandPage(about: {
+  link: string
+  errand: string
+  act: string
+  minutes: number | null
+  /** the Issue that waits for it and has nothing else to do */
+  stops: { id: string; repo: string; title: string } | null
+  /** when it ends by itself, before the next morning */
+  endsAt: Date | null
+}): Page {
+  const what = [
+    about.minutes === null ? quote(about.act) : `${quote(about.act)}, ${minutesWords(about.minutes)}.`,
+    ...(about.stops ? [`${issueHead(about.stops)} ${quote(about.stops.title)} waits for it.`] : []),
+    ...(about.endsAt ? [`It ends at ${clockWords(about.endsAt)}.`] : []),
+  ]
   return {
     key: errandPageKey(about.errand),
     kind: 'errand',
     checkpoint: about.errand,
-    issueId: about.issue.id,
-    title: 'Errand',
-    body: [`${issueHead(about.issue)} needs your hands: ${quote(about.summary)}`, ...command].join('\n'),
+    issueId: about.stops?.id ?? '',
+    title: 'One step for you',
+    body: what.join('\n'),
     link: about.link,
+    actions: [],
+  }
+}
+
+/** What the sitting's notice is filed under: its pages say when the last one went. */
+export const SITTING_NOTICE = 'sitting'
+
+export function sittingPage(about: { consoleUrl: string; minutes: number | null; at: Date }): Page {
+  return {
+    key: key('page', 'sitting', about.at.toISOString()),
+    kind: 'errand',
+    checkpoint: SITTING_NOTICE,
+    issueId: '',
+    title: 'At the MacBook',
+    body:
+      about.minutes === null
+        ? 'Something waits for you here, whenever you like'
+        : `${minutesWords(about.minutes)} here, whenever you like`,
+    link: `${about.consoleUrl.replace(/\/+$/, '')}/yours/sitting`,
     actions: [],
   }
 }

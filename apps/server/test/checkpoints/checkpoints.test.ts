@@ -168,7 +168,8 @@ async function workingIssue(
       key: key('filed', deps.ids.next('signal')),
       event: {
         kind: 'filed',
-        payload: { repo, title: 'the probe fails', kind: 'bug', origin: 'you', ...extra },
+        // of a plan being built, so its Errand pages
+        payload: { repo, title: 'the probe fails', kind: 'bug', origin: 'you', plan: 'example/build', ...extra },
         actor: 'factory',
       },
     }),

@@ -33,9 +33,15 @@ export function Reply({
   matter,
   items,
   phone,
+  runs = false,
+  alone = false,
   onDone,
   onSeen,
 }: {
+  /** Run stands at the command's step and is the one primary act */
+  runs?: boolean
+  /** in the sitting, where the ways to end it stand right under the field */
+  alone?: boolean
   matter: Matter
   items: readonly NeedItem[]
   phone: boolean
@@ -150,7 +156,11 @@ export function Reply({
                 aria-label="Your words"
                 autoComplete="off"
                 placeholder={
-                  decision || gate ? 'Or write your answer' : 'Or write: do it yourself, not now, a question'
+                  decision || gate
+                    ? 'Or write your answer'
+                    : alone
+                      ? 'Or write a question'
+                      : 'Or write: do it yourself, not now, a question'
                 }
                 maxLength={500}
                 value={words}
@@ -181,7 +191,7 @@ export function Reply({
               </Button>
             ) : (
               <Button
-                variant={matter.steps.some((step) => stepParts(step).url !== null) ? 'secondary' : 'primary'}
+                variant={runs || matter.steps.some((step) => stepParts(step).url !== null) ? 'secondary' : 'primary'}
                 disabled={busy}
                 loading={act.pending}
                 onClick={done}

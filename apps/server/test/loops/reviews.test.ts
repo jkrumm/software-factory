@@ -151,7 +151,7 @@ describe('the desk pass is due', () => {
   test('a line for the mini that splits is never pushed, but for a secret', () => {
     const command = ['ssh', 'mini&& rm -rf ~/old'].join(' ')
     for (const need of ['hands', 'place'] as const)
-      expect(pushQueue([errand('a', { command, need })], now, true, { includePlace: true })).toEqual([])
+      expect(pushQueue([errand('a', { command, need })], now, true, { button: true })).toEqual([])
     expect(hasUnpushed([errand('a', { command })], now)).toBe(false)
     // a stored `secret` from the words around the line does not excuse it; a command naming the secret does
     expect(pushQueue([errand('b', { command, need: 'secret' })], now, false)).toEqual([])
@@ -181,6 +181,6 @@ describe('the desk pass is due', () => {
     expect(pushQueue([failed(1)], now, false)).toEqual([])
     expect(ids(pushQueue([failed(7)], now, false))).toEqual(['a'])
     // his button does not wait
-    expect(ids(pushQueue([asked(0.1)], now, true, { includePlace: true }))).toEqual(['a'])
+    expect(ids(pushQueue([asked(0.1)], now, true, { button: true }))).toEqual(['a'])
   })
 })

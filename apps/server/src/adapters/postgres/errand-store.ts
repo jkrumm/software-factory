@@ -413,6 +413,18 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.length === 1
     },
 
+    async inBuildingPlan(issues) {
+      if (issues.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT i.id FROM factory.issues i
+        WHERE i.id IN ${tx([...issues])} AND i.plan IS NOT NULL
+          AND COALESCE((
+            SELECT e.kind FROM factory.plan_events e
+            WHERE e.plan_id = i.plan AND e.kind IN ('paused', 'resumed', 'shelved', 'closed')
+            ORDER BY e.id DESC LIMIT 1), 'resumed') = 'resumed'`
+      return rows.map((raw) => IdRow.parse(raw).id as IssueId)
+    },
+
     async openErrands(limit) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.errands WHERE done_at IS NULL ORDER BY raised_at, id LIMIT ${limit}`
@@ -541,6 +553,12 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         VALUES (${join.errandId}, ${join.issueId}, ${join.attempt}, ${join.joinedAt}, ${join.key})
         ON CONFLICT DO NOTHING RETURNING errand_id`
       return rows.length === 1
+    },
+
+    async closedUnder(note) {
+      const rows: unknown[] = await tx`
+        SELECT id FROM factory.errands WHERE done_at IS NOT NULL AND closed_kind = 'superseded' AND done_note = ${note}`
+      return rows.map((raw) => IdRow.parse(raw).id as ErrandId)
     },
 
     async joinsOf(id) {

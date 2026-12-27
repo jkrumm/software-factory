@@ -48,6 +48,7 @@ import { Route as MachinesPlaceRouteImport } from './routes/machines_.$place'
 import { Route as ProductsNameRouteImport } from './routes/products.$name'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
+import { Route as YoursSittingRouteImport } from './routes/yours_.sitting'
 import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
 import { Route as ChatsIdBottleneckRouteImport } from './routes/chats.$id.bottleneck'
 import { Route as ChatsIdDeliveryRouteImport } from './routes/chats.$id.delivery'
@@ -262,6 +263,11 @@ const ProjectsNameRoute = ProjectsNameRouteImport.update({
   path: '/projects/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const YoursSittingRoute = YoursSittingRouteImport.update({
+  id: '/yours_/sitting',
+  path: '/yours/sitting',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReadingArtifactsIdRoute = ReadingArtifactsIdRouteImport.update({
   id: '/artifacts/$id',
   path: '/artifacts/$id',
@@ -394,6 +400,7 @@ export interface FileRoutesByFullPath {
   '/machines/$place': typeof MachinesPlaceRoute
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
+  '/yours/sitting': typeof YoursSittingRoute
   '/artifacts/': typeof ArtifactsIndexRoute
   '/changes/': typeof ChangesIndexRoute
   '/chats/': typeof ChatsIndexRoute
@@ -452,6 +459,7 @@ export interface FileRoutesByTo {
   '/issues/$id': typeof IssuesIdRoute
   '/machines/$place': typeof MachinesPlaceRoute
   '/products/$name': typeof ProductsNameRoute
+  '/yours/sitting': typeof YoursSittingRoute
   '/artifacts': typeof ArtifactsIndexRoute
   '/changes': typeof ChangesIndexRoute
   '/chats': typeof ChatsIndexRoute
@@ -513,6 +521,7 @@ export interface FileRoutesById {
   '/machines_/$place': typeof MachinesPlaceRoute
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
+  '/yours_/sitting': typeof YoursSittingRoute
   '/artifacts/': typeof ArtifactsIndexRoute
   '/changes/': typeof ChangesIndexRoute
   '/chats/': typeof ChatsIndexRoute
@@ -574,6 +583,7 @@ export interface FileRouteTypes {
     | '/machines/$place'
     | '/products/$name'
     | '/projects/$name'
+    | '/yours/sitting'
     | '/artifacts/'
     | '/changes/'
     | '/chats/'
@@ -632,6 +642,7 @@ export interface FileRouteTypes {
     | '/issues/$id'
     | '/machines/$place'
     | '/products/$name'
+    | '/yours/sitting'
     | '/artifacts'
     | '/changes'
     | '/chats'
@@ -692,6 +703,7 @@ export interface FileRouteTypes {
     | '/machines_/$place'
     | '/products/$name'
     | '/projects/$name'
+    | '/yours_/sitting'
     | '/artifacts/'
     | '/changes/'
     | '/chats/'
@@ -752,6 +764,7 @@ export interface RootRouteChildren {
   MachinesPlaceRoute: typeof MachinesPlaceRoute
   ProductsNameRoute: typeof ProductsNameRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
+  YoursSittingRoute: typeof YoursSittingRoute
   ArtifactsIndexRoute: typeof ArtifactsIndexRoute
   ChangesIndexRoute: typeof ChangesIndexRoute
   ChatsIndexRoute: typeof ChatsIndexRoute
@@ -1033,6 +1046,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/yours_/sitting': {
+      id: '/yours_/sitting'
+      path: '/yours/sitting'
+      fullPath: '/yours/sitting'
+      preLoaderRoute: typeof YoursSittingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_reading/artifacts/$id': {
       id: '/_reading/artifacts/$id'
       path: '/artifacts/$id'
@@ -1272,6 +1292,7 @@ const rootRouteChildren: RootRouteChildren = {
   MachinesPlaceRoute: MachinesPlaceRoute,
   ProductsNameRoute: ProductsNameRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
+  YoursSittingRoute: YoursSittingRoute,
   ArtifactsIndexRoute: ArtifactsIndexRoute,
   ChangesIndexRoute: ChangesIndexRoute,
   ChatsIndexRoute: ChatsIndexRoute,
