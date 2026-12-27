@@ -189,7 +189,12 @@ async function reportWindow(
 }
 
 async function holdAndRun(
-  input: { project: string; kind: LockKind; whileWaiting?: (line?: Line) => Promise<number | undefined>; first?: boolean },
+  input: {
+    project: string
+    kind: LockKind
+    whileWaiting?: (line?: Line) => Promise<number | undefined>
+    first?: boolean
+  },
   io: Io,
   timing: Timing,
   body: (held: Held) => Promise<number>,
