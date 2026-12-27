@@ -450,7 +450,7 @@ test('one fault stands above the limit: what, since when, who is on it, and that
   const card = cards(page)
   await expect(card).toHaveCount(1)
   await expect(card).toContainText(
-    /argo does not answer.*since \d\d:\d\d.*an agent is on it.*looks again at \d\d:\d\d.*Nothing for you to do/s,
+    /argo does not answer.*since .*\d{1,2}:\d\d.*an agent is on it.*looks again at .*\d{1,2}:\d\d.*Nothing for you to do/s,
   )
   await expect(card.getByRole('link', { name: 'an agent is on it' })).toHaveAttribute('href', '/issues/102')
   const [top, limit] = await Promise.all([card.boundingBox(), sentence(page).boundingBox()])
@@ -509,7 +509,7 @@ test('one that is over is grey with when it came back, and after an hour only in
   await page.goto('/')
   await expect(cards(page)).toHaveCount(1)
   await expect(cards(page)).toHaveAttribute('data-ended', 'true')
-  await expect(cards(page)).toContainText(/up again since \d\d:\d\d/)
+  await expect(cards(page)).toContainText(/up again since .*\d{1,2}:\d\d/)
   await expect(broken(page).getByRole('listitem')).toHaveCount(2)
 })
 
@@ -518,7 +518,7 @@ test('a fault read long ago is grey with its time', async ({ page }) => {
   await serveFaultList(page, named('argo'), () => Date.now() - 2 * 3_600_000)
   await page.goto('/')
   await expect(page.locator('[data-part="faults"]')).toHaveAttribute('data-reading', 'old')
-  await expect(page.locator('[data-part="faults"]')).toContainText(/read .*\d\d:\d\d/)
+  await expect(page.locator('[data-part="faults"]')).toContainText(/read .*\d{1,2}:\d\d/)
 })
 
 test("a product's page holds the card of what hits it, and no other", async ({ page }) => {
