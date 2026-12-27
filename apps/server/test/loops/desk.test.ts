@@ -562,6 +562,24 @@ describe('the desk pass', () => {
       expect(await pagesOf(id)).toHaveLength(1)
     })
 
+    test('a corrected request that ends tonight sends no second page', async () => {
+      const ask = (text: string) =>
+        requestErrand(deps, {
+          raw: { source: 'agent', text, key: 'renew', where: 'any', need: 'hands', expires: '2h' },
+        })
+      const first = value(await ask('Renew the certificate')).errand.id
+      value(await screenErrands(deps))
+      later(KEYED_SETTLE_MS)
+      value(await screenErrands(deps))
+      expect(await pagesOf(first)).toHaveLength(1)
+      await db.sql`UPDATE factory.checkpoint_pages SET sent_at = ${clock.now()} WHERE checkpoint = ${first}`
+      const second = value(await ask('Renew the certificate today')).errand.id
+      later(KEYED_SETTLE_MS)
+      value(await screenErrands(deps))
+      expect(second).not.toBe(first)
+      expect(await pagesOf(second)).toEqual([])
+    })
+
     test('a matter paged under one Errand sends no second page when it is joined into another', async () => {
       const kept = await reachedFor(await workingIssue('example'), 'Plug in the sensor')
       const paged = await reachedFor(

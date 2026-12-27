@@ -1,13 +1,7 @@
 import { AT_ONCE_SOURCE } from '../kernel/at-once.ts'
 import { placeFiled } from './document-plans.ts'
 import { carryRest, type LaterStore } from './matters-later.ts'
-import {
-  type CommentState,
-  DECISION_CLASSES,
-  type DecisionClass,
-  type Filer,
-  plainAct,
-} from '@software-factory/contract'
+import { type CommentState, DECISION_CLASSES, type DecisionClass, type Filer } from '@software-factory/contract'
 import {
   type Anchor,
   type AnnotationInput,
@@ -112,11 +106,11 @@ import {
   STILL_NEEDED_NOTE,
 } from '../kernel/run.ts'
 import { scrub } from '../kernel/scrub.ts'
-import { pageJoined } from './errand-pages.ts'
+import { pageJoined, planErrandPage } from './errand-pages.ts'
 import { issueOf, waitingOn } from './issue-reads.ts'
 
 export { issueOf, waitingOn }
-import { deepLink, endsByMorning, errandPage, reviewPage } from '../domains/checkpoints/page.ts'
+import { deepLink, reviewPage } from '../domains/checkpoints/page.ts'
 import type {
   AnnotationRecord,
   ArtifactRecord,
@@ -3260,13 +3254,8 @@ function requestedErrand(
     await joinLead(id)
     const errand = await errands.errand(id)
     if (!errand) throw new Error(`errand ${id} vanished inside its own transaction`)
-    // nothing screens it and no Issue waits for it, so one that ends before the next morning is paged here
-    const endsAt = endsByMorning(errand.expiresAt, at)
-    if (errand.reachedOwnerAt && endsAt) {
-      const link = deepLink(deps.consoleUrl, id)
-      const act = plainAct(errand.summary, null)
-      await checkpoints.planPage(errandPage({ link, errand: id, act, minutes: null, stops: null, endsAt }), at)
-    }
+    // nothing screens it, so its page is decided here
+    if (errand.reachedOwnerAt) await planErrandPage({ work, checkpoints, errands }, deps.consoleUrl, errand, at)
     return answer('applied', errand, superseded, {
       open:
         asker === null

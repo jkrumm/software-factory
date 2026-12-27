@@ -23,11 +23,14 @@ export function errandPusher(deps: PushDeps) {
     if (!errand) return err({ kind: 'not_found', what: 'Errand', id })
     const no = pushRefusal(errand, deps.checkpoints.clock.now())
     if (no) return err({ kind: 'invalid', detail: `${id} (${errand.summary.slice(0, 80)}): ${no}` })
+    // the dialog is claimed before the MacBook is asked anything, so the desk pass cannot open a second one meanwhile
     if (deps.dialogs.has(id)) return ok('shown')
-    const seen = await deps.push.inUse()
-    if (seen === 'silent') return ok('not_reached')
-    if (seen === 'locked') return ok('locked')
     deps.dialogs.add(id)
+    const seen = await deps.push.inUse()
+    if (seen === 'silent' || seen === 'locked') {
+      deps.dialogs.delete(id)
+      return ok(seen === 'silent' ? 'not_reached' : 'locked')
+    }
     void pushOne(
       { ...deps, problem: (line) => reportLine('warn', `errand push: ${line}`, 'errand.push_failed', { ref: id }) },
       id,

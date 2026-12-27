@@ -3,7 +3,7 @@ import { plainAct } from '@software-factory/contract'
 import { deepLink, errandPage, endsByMorning, sittingPage } from '../domains/checkpoints/page.ts'
 import { atMacbook } from '../kernel/at-macbook.ts'
 import type { ErrandId } from '../domains/errands/errand.ts'
-import { joinedNote } from '../domains/errands/joined.ts'
+import { joinedNote, replacedNote } from '../domains/errands/joined.ts'
 import { needOf } from '../domains/errands/need.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -22,7 +22,11 @@ async function earlierOf(stores: CheckpointStores, errand: ErrandRecord): Promis
   const out = new Set<ErrandId>()
   const next = [errand]
   for (let one = next.pop(); one && out.size < WALKED; one = next.pop()) {
-    const before = [...(one.returns ? [one.returns] : []), ...(await stores.errands.closedUnder(joinedNote(one.id)))]
+    const before = [
+      ...(one.returns ? [one.returns] : []),
+      ...(await stores.errands.closedUnder(joinedNote(one.id))),
+      ...(await stores.errands.closedUnder(replacedNote(one.id))),
+    ]
     for (const id of before) {
       if (id === errand.id || out.has(id)) continue
       out.add(id)

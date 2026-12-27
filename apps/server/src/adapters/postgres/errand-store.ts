@@ -1,3 +1,4 @@
+import { replacedNote } from '../../domains/errands/joined.ts'
 import { projectOf } from '../../kernel/project-of.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
@@ -357,7 +358,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async supersedeRequests(requestKey, by, at) {
       const rows: unknown[] = await tx`
         UPDATE factory.errands
-        SET done_at = ${at}, done_note = ${`Superseded by a newer request (${by})`}, closed_kind = 'superseded', closed_by = 'request'
+        SET done_at = ${at}, done_note = ${replacedNote(by)}, closed_kind = 'superseded', closed_by = 'request'
         WHERE request_key = ${requestKey} AND done_at IS NULL AND id <> ${by} RETURNING id`
       return rows.map((raw) => IdRow.parse(raw).id as ErrandId)
     },
