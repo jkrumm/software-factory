@@ -714,6 +714,34 @@ describe('a hung agent', () => {
     expect(core.started).toHaveLength(4)
   })
 
+  test('after three starts a new comment on the chat is a fourth start', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await hangs(thread)
+    await hangs(thread)
+    expect(await hangs(thread)).toMatchObject([{ did: 'held' }])
+    expect(core.started).toHaveLength(3)
+    pass(60 * MIN)
+    const comment = value(
+      await composeUow(db.sql).run(async ({ threads }) => ({
+        ok: true as const,
+        value: await threads.add({
+          id: `annotation:${++sent}`,
+          thread,
+          plan: null,
+          author: 'owner',
+          kind: 'comment',
+          to: null,
+          text: 'why',
+          at: now,
+        }),
+      })),
+    )
+    if (comment === null) throw new Error('the comment was not stored')
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n, comment.n], started: true }])
+    expect(core.started).toHaveLength(4)
+  })
+
   test('Try again starts the count anew', async () => {
     const { thread, n } = await begun()
     await beat()
