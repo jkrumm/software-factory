@@ -297,25 +297,80 @@ export function mergeThread(held: ThreadView, page: ThreadView, older = false): 
 const isLines = (m: Message): boolean => m.id.startsWith('end:') && m.id.includes(':lines:')
 const isEndAsk = (m: Message): boolean => m.id.startsWith('end:') && !isLines(m)
 
-export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } & (
-  | { kind: 'message'; message: Message; replies: Message[] }
-  | { kind: 'act'; act: ThreadActView }
-  | { kind: 'pending'; pending: Pending }
-  | ThinLine
-  /**
-   * His comments on one document, sent one after the other: one line. None has anything of its own under it; the
-   * notes folded away with them are kept, so a jump to any of these messages finds the line.
-   */
-  | { kind: 'comments'; document: CommentedDocument; messages: Message[]; notes: Message[] }
-  | { kind: 'ending'; ended: Ended }
-)
+export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } &
+  /** `rows`: of the closing lines of an earlier ending, what they still say */
+  (
+    | { kind: 'message'; message: Message; replies: Message[]; rows: EndingRowOf[] | null }
+    | { kind: 'act'; act: ThreadActView }
+    | { kind: 'pending'; pending: Pending }
+    | ThinLine
+    /**
+     * His comments on one document, sent one after the other: one line. None has anything of its own under it; the
+     * notes folded away with them are kept, so a jump to any of these messages finds the line.
+     */
+    | { kind: 'comments'; document: CommentedDocument; messages: Message[]; notes: Message[] }
+    /** `rows`: what its closing lines still say; empty: there is no news */
+    | { kind: 'ending'; ended: Ended; rows: EndingRowOf[] }
+  )
 
 type Ended = NonNullable<ThreadView['ended']>
 
-/** The three lines of an ending under their names; null for a text that is not of that shape. */
-export function endingLines(text: string): { out: string; waits: string; yours: string } | null {
-  const found = /^Out: (.*)\nWaits: (.*)\nYours: (.*)$/.exec(text)
-  return found ? { out: found[1] ?? '', waits: found[2] ?? '', yours: found[3] ?? '' } : null
+export type EndingKey = 'out' | 'waits' | 'yours'
+/** The agent's Markdown as one plain line: links keep their words, the marks go. */
+export const plainLine = (text: string): string =>
+  text
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replaceAll(/[`*]|^\s*(#+|>|-)\s+/gm, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+
+/** Where a result of an ending opens. */
+export type EndingLink = { to: 'issue' | 'artifact' | 'plan'; id: string }
+/** A part of a line: words, or a link into the Console. */
+export type EndingPart = { text: string; link: EndingLink | null }
+export type EndingRowOf = { key: EndingKey; value: string }
+
+const ENDING_LINE = /^(Out|Waits|Yours): (.*)$/
+
+/** A line that says nothing: what an agent was asked to write where it has none. */
+const isNothing = (value: string): boolean => /^(?:nothing|none|-)?\.?$/i.test(value.trim())
+
+/**
+ * The lines of an ending that say something, under their keys; null for a text that is not of that shape. A line cut
+ * off an answer (chats that ended before the lines stopped copying it) says nothing new and is left out.
+ */
+export function endingLines(text: string, answers: readonly string[] = []): EndingRowOf[] | null {
+  const found = text.split('\n').map((line) => ENDING_LINE.exec(line))
+  if (found.some((line) => line === null)) return null
+  const flat = (words: string): string => words.replace(/\s+/g, ' ').trim()
+  const copies = (value: string): boolean =>
+    value.endsWith('…') && answers.some((answer) => flat(answer).startsWith(value.slice(0, -1)))
+  return found.flatMap((line) => {
+    const [, name = '', value = ''] = line ?? []
+    if (isNothing(value) || copies(value)) return []
+    return [{ key: name.toLowerCase() as EndingKey, value }]
+  })
+}
+
+const LINKED = /(\[[^\]]*\]\((?:\/issues\/[^)\s]+|\/artifacts\/[^)\s]+|\/projects\/[^)\s]+\/plan)\))/
+const PARTS = /^\[([^\]]*)\]\(\/(issues|artifacts|projects)\/([^)\s/]+)/
+const KINDS = { issues: 'issue', artifacts: 'artifact', projects: 'plan' } as const
+
+/** A line's words without Markdown's signs, its links into the Console kept apart. */
+export function endingParts(value: string): EndingPart[] {
+  // `plainLine`, keeping the space that stood between a part and the link beside it
+  const words = (text: string): string => {
+    const inner = plainLine(text)
+    if (inner === '') return /\s/.test(text) ? ' ' : ''
+    return `${/^\s/.test(text) ? ' ' : ''}${inner}${/\s$/.test(text) ? ' ' : ''}`
+  }
+  return value.split(LINKED).flatMap((piece, index): EndingPart[] => {
+    if (piece === '') return []
+    const found = index % 2 === 1 ? PARTS.exec(piece) : null
+    if (!found) return [{ text: words(piece), link: null }]
+    const [, title = '', path = '', id = ''] = found
+    return [{ text: words(title), link: { to: KINDS[path as keyof typeof KINDS], id } }]
+  })
 }
 
 type Renewal = ThreadView['renewals'][number]
@@ -486,8 +541,10 @@ export function talkItems(
   // the answer to an ask to close is not shown: only an answer that stands can stand for the same lines
   const answers = new Set(messages.filter((m) => m.kind === 'answer' && !underAsk(m)).map((m) => m.text))
   const lines = ended?.lines ?? null
+  const rowsOf = (m: Message): EndingRowOf[] | null => (isLines(m) ? endingLines(m.text, [...answers]) : null)
+  const empty = (m: Message): boolean => rowsOf(m)?.length === 0
   const kept = messages.filter(
-    (m) => !isEndAsk(m) && !underAsk(m) && !(isLines(m) && (answers.has(m.text) || m.text === lines)),
+    (m) => !isEndAsk(m) && !underAsk(m) && !empty(m) && !(isLines(m) && (answers.has(m.text) || m.text === lines)),
   )
   const shown = new Set(kept.map((m) => m.n))
   const under = (m: Message): boolean => m.to !== null && shown.has(m.to)
@@ -513,6 +570,7 @@ export function talkItems(
       kind: 'message',
       message,
       replies: replies.get(message.n) ?? [],
+      rows: rowsOf(message),
     }))
   const acts: TalkItem[] = own.map((act) => ({
     id: actKey(act),
@@ -535,7 +593,16 @@ export function talkItems(
   // the lines stand once, as the ending
   const told = lines === null ? said : said.filter((item) => item.kind !== 'message' || item.message.text !== lines)
   const ending: TalkItem[] = ended
-    ? [{ id: 'ending', from: 'assistant', at: Date.parse(ended.at), kind: 'ending', ended }]
+    ? [
+        {
+          id: 'ending',
+          from: 'assistant',
+          at: Date.parse(ended.at),
+          kind: 'ending',
+          ended,
+          rows: endingLines(lines ?? '', [...answers]) ?? [],
+        },
+      ]
     : []
   return [
     ...foldComments(folded([...told, ...acts, ...thin].toSorted((a, b) => a.at - b.at))),
@@ -579,14 +646,6 @@ export function askedOf(messages: readonly Message[], pending: readonly Pending[
       }),
   )
 }
-
-/** The agent's Markdown as one plain line: links keep their words, the marks go. */
-export const plainLine = (text: string): string =>
-  text
-    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replaceAll(/[`*]|^\s*(#+|>|-)\s+/gm, '')
-    .replaceAll(/\s+/g, ' ')
-    .trim()
 
 /** The message the line over the box speaks of: the newest to the agent with no answer. */
 export const openMessage = (messages: readonly Message[]): Message | null =>

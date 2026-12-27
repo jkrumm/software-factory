@@ -2,24 +2,59 @@ import type { ThreadView } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { Facts } from 'basalt-ui/page'
 import { LeftCard } from '@/components/library/left-card'
-import { endingLines } from '@/lib/talk'
+import { LINK } from '@/components/project/parts'
+import { endingParts, type EndingPart, type EndingRowOf } from '@/lib/talk'
 
-const NAMES = { out: 'What came out', waits: 'What waits for a date', yours: 'Left for you' } as const
+const NAMES = { out: 'What came out', waits: 'What waits', yours: 'Left for you' } as const
 
-/** The three lines an ending writes, each under its name. */
-export function EndingLines({ text }: { text: string }) {
-  const lines = endingLines(text)
-  if (!lines) return <p className="min-w-0 wrap-anywhere whitespace-pre-line">{text}</p>
-  // narrower than the two-column tier of Facts: the three lines stand under one another
+const RESULT = `${LINK} text-foreground underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3`
+
+function Part({ part }: { part: EndingPart }) {
+  if (part.link === null) return part.text
+  if (part.link.to === 'issue')
+    return (
+      <Link to="/issues/$id" params={{ id: part.link.id }} className={RESULT}>
+        {part.text}
+      </Link>
+    )
+  if (part.link.to === 'artifact')
+    return (
+      <Link to="/artifacts/$id" params={{ id: part.link.id }} className={RESULT}>
+        {part.text}
+      </Link>
+    )
   return (
+    <Link to="/projects/$name/plan" params={{ name: part.link.id }} className={RESULT}>
+      {part.text}
+    </Link>
+  )
+}
+
+function Value({ value }: { value: string }) {
+  // the parts of one stored line never move: its place is its key
+  return endingParts(value).map((part, index) => <Part key={`${index}${part.text}`} part={part} />)
+}
+
+/** The lines an ending writes, each under its name; a line with nothing to say is not there. */
+export function EndingLines({ rows }: { rows: readonly EndingRowOf[] }) {
+  return (
+    // narrower than the two-column tier of Facts: the lines stand under one another
     <div className="max-w-md min-w-0 wrap-anywhere" data-testid="talk-ending" data-shot="talk-ending">
-      <Facts rows={(['out', 'waits', 'yours'] as const).map((key) => ({ label: NAMES[key], value: lines[key] }))} />
+      <Facts rows={rows.map((row) => ({ label: NAMES[row.key], value: <Value value={row.value} /> }))} />
     </div>
   )
 }
 
-/** The last entry of an ended chat: where it went on, or its three lines and what it left. */
-export function Ending({ thread, ended }: { thread: number; ended: NonNullable<ThreadView['ended']> }) {
+/** The last entry of an ended chat: where it went on, or what is new in its closing lines and what it left. */
+export function Ending({
+  thread,
+  ended,
+  rows,
+}: {
+  thread: number
+  ended: NonNullable<ThreadView['ended']>
+  rows: readonly EndingRowOf[]
+}) {
   if (ended.joinedInto !== null)
     return (
       <p className="text-sm" data-testid="talk-went-on">
@@ -32,10 +67,19 @@ export function Ending({ thread, ended }: { thread: number; ended: NonNullable<T
         </Link>
       </p>
     )
+  const told = new Set(
+    rows.flatMap((row) => endingParts(row.value).flatMap((part) => (part.link?.to === 'artifact' ? part.link.id : []))),
+  )
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {ended.lines === null ? null : <EndingLines text={ended.lines} />}
-      <LeftCard of={{ chat: String(thread) }} />
+      {rows.length > 0 ? (
+        <EndingLines rows={rows} />
+      ) : (
+        <p className="text-sm text-muted-foreground" data-testid="talk-ending">
+          This chat ended. Write, and it goes on.
+        </p>
+      )}
+      <LeftCard of={{ chat: String(thread) }} told={told} />
     </div>
   )
 }

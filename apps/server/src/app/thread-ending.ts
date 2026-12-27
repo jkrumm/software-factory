@@ -15,27 +15,28 @@ import { ENDED_QUIET, type ThreadStore } from '../domains/threads/thread.ts'
 import { storeAnswer } from './thread-answer.ts'
 
 /**
- * Closing a chat (`docs/architecture.md` "Chats"), on the caller's transaction and under the chat's lock: the three lines
- * are stored, the ask to close is answered with them, and the chat ends. A second closing finds it ended.
+ * Closing a chat (`docs/architecture.md` "Chats"), on the caller's transaction and under the chat's lock: what the
+ * three lines have to say is stored, the ask to close is answered, and the chat ends. A second closing finds it ended.
  */
 export async function finish(
   store: ThreadStore,
   thread: number,
   input: { at: Date; why: string; lines: Lines; author: 'thread' | 'factory'; ask: { n: number } | null },
-): Promise<string> {
-  const text = linesText(input.lines)
-  await store.add({
-    id: linesId(thread, input.at),
-    thread,
-    plan: null,
-    author: input.author,
-    kind: 'news',
-    to: null,
-    text,
-    at: input.at,
-  })
+): Promise<string | null> {
+  const text = linesText(input.lines) || null
+  if (text !== null)
+    await store.add({
+      id: linesId(thread, input.at),
+      thread,
+      plan: null,
+      author: input.author,
+      kind: 'news',
+      to: null,
+      text,
+      at: input.at,
+    })
   const asked = input.ask && (await store.get(input.ask.n))
-  if (asked && !asked.answeredAt) await storeAnswer(store, asked, { text, at: input.at })
+  if (asked && !asked.answeredAt) await storeAnswer(store, asked, { text: text ?? 'This chat ended.', at: input.at })
   await store.end(thread, { at: input.at, why: input.why, words: text })
   return text
 }

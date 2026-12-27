@@ -198,6 +198,8 @@ const EndingRow = z.object({
   answer: z.string().nullable(),
 })
 const AskRow = z.object({ n: z.coerce.number().int(), stored_at: z.date(), held_why: z.string().nullable() })
+const FiledRow = z.object({ id: z.string(), open: z.boolean(), result: z.boolean().nullable(), title: z.string() })
+const WrittenRow = z.object({ id: z.string(), title: z.string() })
 const EndingPlanRow = z.object({ ref: z.string(), since: z.date(), seen: z.string().nullable() })
 const EndedRow = z.object({
   pinned: z.boolean(),
@@ -311,7 +313,6 @@ function rhythmRow(raw: unknown): StoredRhythm {
 
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
-const ThreadIssueRow = z.object({ id: z.string() })
 const PlanSeenRow = z.object({ project: z.string(), plan: z.string(), seen: z.string().nullable() })
 const ThreadLookRow = z.object({ thread: z.number().int(), look: z.string() })
 const ThreadWaitRow = z.object({
@@ -398,12 +399,22 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             WHERE m.thread = t.thread AND m.kind = 'answer' AND NOT (${answerToAsk})
             ORDER BY m.n DESC LIMIT 1) AS answer
         FROM factory.threads t WHERE t.thread = ${thread}`) as unknown[]
-      const issues: unknown[] = await tx`
+      const filed: unknown[] = await tx`
         WITH RECURSIVE ${joinedChats(tx, thread)}
-        SELECT DISTINCT i.id FROM factory.thread_acts a
-        JOIN factory.issues i ON i.id = a.target
-        WHERE a.thread IN (SELECT thread FROM joined) AND i.state <> 'closed' AND a.act IN ${tx([...FILING_ACTS])}
+        SELECT i.id, i.state <> 'closed' AS open, i.outcome IN ('done', 'healed') AS result,
+          COALESCE((SELECT f.payload->>'title' FROM factory.issue_events f
+            WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.result = 'applied' LIMIT 1), i.id) AS title
+        FROM factory.issues i
+        WHERE i.id IN (SELECT a.target FROM factory.thread_acts a
+          WHERE a.thread IN (SELECT thread FROM joined) AND a.act IN ${tx([...FILING_ACTS])})
         ORDER BY i.id`
+      const documents: unknown[] = await tx`
+        WITH RECURSIVE ${joinedChats(tx, thread)}
+        SELECT d.id, d.title FROM factory.artifacts d
+        WHERE d.kind IN ('concept', 'spec', 'report') AND d.retired_at IS NULL
+          AND d.id IN (SELECT a.target FROM factory.thread_acts a
+            WHERE a.thread IN (SELECT thread FROM joined) AND a.act IN ('artifact.new', 'artifact.revise'))
+        ORDER BY d.created_at`
       const plans: unknown[] = await tx`
         SELECT project || '/' || plan AS ref, since, seen FROM factory.thread_plans
         WHERE thread = ${thread} AND until IS NULL ORDER BY id`
@@ -411,6 +422,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         SELECT m.n, m.stored_at, m.held_why FROM factory.thread_messages m
         WHERE m.thread = ${thread} AND ${ask} ORDER BY m.n DESC LIMIT 1`
       const row = EndingRow.parse(facts)
+      const issues = filed.map((raw) => FiledRow.parse(raw))
+      const open = issues.filter((issue) => issue.open)
       const asked = asks[0] === undefined ? null : AskRow.parse(asks[0])
       return {
         facts: {
@@ -419,7 +432,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           question: row.question,
           background: row.background,
           rhythm: row.rhythm,
-          issues: issues.map((raw) => ThreadIssueRow.parse(raw).id),
+          issues: open.map((issue) => issue.id),
+          titles: Object.fromEntries(open.map((issue) => [issue.id, issue.title])),
+          results: [
+            ...issues
+              .filter((issue) => issue.result === true)
+              .map(({ id, title }) => ({ kind: 'issue' as const, id, title })),
+            ...documents.map((raw) => ({ kind: 'document' as const, ...WrittenRow.parse(raw) })),
+          ],
           plans: plans.map((raw) => EndingPlanRow.parse(raw)),
           since: row.since,
           answer: row.answer,

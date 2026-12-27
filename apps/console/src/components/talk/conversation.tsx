@@ -21,10 +21,10 @@ import {
   actKey,
   actLine,
   commentsWords,
-  endingLines,
   heldWords,
   isStuck,
   stateWords,
+  type EndingRowOf,
   type TalkItem,
   type Under,
 } from '@/lib/talk'
@@ -149,6 +149,7 @@ function OwnChatMenu({ thread, n }: { thread: number; n: number }) {
 function Turn({
   message,
   replies,
+  rows,
   acted,
   asking,
   work,
@@ -157,6 +158,8 @@ function Turn({
 }: {
   message: ChatMessage
   replies: ChatMessage[]
+  /** of closing lines: what is drawn of them */
+  rows: EndingRowOf[] | null
   asking: Asking
   work: ReadonlyMap<number, TurnWork>
   acted: Acted
@@ -196,8 +199,8 @@ function Turn({
           />
         ) : folded ? (
           <Folded message={message} />
-        ) : message.id.startsWith('end:') && endingLines(message.text) ? (
-          <EndingLines text={message.text} />
+        ) : rows ? (
+          <EndingLines rows={rows} />
         ) : (
           <div className="flex min-w-0 flex-col gap-2">
             <AboutChips about={message.about} />
@@ -254,6 +257,7 @@ function Turn({
             key={reply.id}
             message={reply}
             replies={[]}
+            rows={null}
             asking={asking}
             acted={acted}
             work={work}
@@ -377,6 +381,7 @@ function Item({
       <Turn
         message={item.message}
         replies={item.replies}
+        rows={item.rows}
         asking={asking}
         acted={acted}
         work={work}
@@ -384,7 +389,7 @@ function Item({
         splits={splits}
       />
     )
-  if (item.kind === 'ending') return <Ending thread={acted.thread} ended={item.ended} />
+  if (item.kind === 'ending') return <Ending thread={acted.thread} ended={item.ended} rows={item.rows} />
   if (item.kind === 'fresh' || item.kind === 'tidied' || item.kind === 'looks')
     return <Thin thread={acted.thread} line={item} />
   if (item.kind === 'act') {

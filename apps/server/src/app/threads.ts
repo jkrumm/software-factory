@@ -91,7 +91,7 @@ import {
   titleRefusal,
   withHeadings,
 } from '../domains/threads/notes.ts'
-import { codeLines, type Lines } from '../domains/threads/ending.ts'
+import { agentLines, codeLines, type Lines } from '../domains/threads/ending.ts'
 import { type AgentNow, agentNow } from '../domains/threads/keep.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
 import { PROBE_IDS, probeText } from '../domains/threads/probes.ts'
@@ -1620,7 +1620,9 @@ export function threads(deps: ThreadsDeps) {
           const lines = await finish(store, number, {
             at,
             why: input.probe ? ENDED_PROBE : input.agent ? ENDED_BY_AGENT : ENDED_BY_HIM,
-            lines: input.lines ?? codeLines(facts, looks),
+            lines: input.lines
+              ? agentLines(input.lines, codeLines(facts, looks).out, facts.answer)
+              : codeLines(facts, looks),
             author: input.agent ? 'thread' : 'factory',
             ask,
           })
