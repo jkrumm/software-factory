@@ -128,6 +128,8 @@ type Helper = SessionStory['helpers'][number]
 const OPEN_SENTENCES = 3
 /** The hooks stamp whole seconds and the answer is stored at the stop: its last events may seem a little later. */
 const LATE_MS = 5_000
+/** How long after a sentence the closing text it belongs to may be stored. */
+const STORED_WITHIN_MS = 2 * 60_000
 
 /** What the agent did about one message of the owner. */
 export interface TurnWork {
@@ -200,7 +202,14 @@ export function turnsWork(
   now: number,
 ): Map<number, TurnWork> {
   const said = messages.filter((m) => m.state === null)
-  const texts = said.map((m) => flat(m.text))
+  // only what was stored as the sentence was said: "Done." of an earlier turn answers nothing now
+  const storedWith = (at: number) =>
+    said
+      .filter((m) => {
+        const stored = Date.parse(m.storedAt)
+        return stored >= at - LATE_MS && stored <= at + STORED_WITHIN_MS
+      })
+      .map((m) => flat(m.text))
   const turns = messages
     .flatMap((message) => {
       const taken = message.takenAt ?? message.typedAt
@@ -217,7 +226,7 @@ export function turnsWork(
   const byTurn = new Map<number, StoryEntry[]>()
   for (const entry of entries) {
     const turn = turnAt(Date.parse(entry.from))
-    if (!turn || (entry.kind === 'sentence' && isSaid(entry.text ?? '', texts))) continue
+    if (!turn || (entry.kind === 'sentence' && isSaid(entry.text ?? '', storedWith(Date.parse(entry.from))))) continue
     byTurn.set(turn.n, [...(byTurn.get(turn.n) ?? []), entry])
   }
   const newest = turns.findLast((turn) => turn.open)
@@ -225,7 +234,8 @@ export function turnsWork(
   const work = new Map<number, TurnWork>()
   for (const turn of turns) {
     const own = byTurn.get(turn.n) ?? []
-    const at = turn === newest ? helpers.filter((helper) => Date.parse(helper.since) >= turn.from) : []
+    // one begun for an earlier message and still running is at work now too
+    const at = turn === newest ? helpers : []
     if (own.length === 0 && at.length === 0) continue
     const lines = workLines(own).map(unnamed)
     work.set(turn.n, {

@@ -383,7 +383,7 @@ on", with "What it was told". A chat ends by itself in three lines and keeps its
 
 **While the agent works** its last three sentences stand under his message, with one grey line for the steps between
 ("Read 14 files") and one for its helpers ("3 helpers at work", which opens their titles). After the answer all of it folds to
-"Worked for 4 min, 3 helpers". No file or command name stands in the talk; they are on the agent's page.
+"Worked for 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
 
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
 

@@ -221,6 +221,17 @@ describe('the work under his messages', () => {
     expect(texts(work.get(4)?.lines)).toEqual(['Also looking.'])
   })
 
+  test('a helper of an earlier message is still at work, and words said before are not the answer', () => {
+    const work = turnsWork(
+      [asked(1, '10:00'), answered(2, 1, '10:01', 'Done.'), asked(3, '10:05', 'reading')],
+      [said('10:12', 'Done.')],
+      [{ id: 'h', title: 'Look at the queue', since: '2026-12-26T10:00:00.000Z', parent: null }],
+      at('10:13'),
+    )
+    expect(texts(work.get(3)?.lines)).toEqual(['Done.'])
+    expect(work.get(3)?.helpers).toHaveLength(1)
+  })
+
   test('an old chat whose story is gone, and an answer that was all there was, show no fold', () => {
     const messages = [asked(1, '10:00'), answered(2, 1, '10:01', 'Yes.')]
     expect(turnsWork(messages, [], [], at('11:00')).size).toBe(0)
