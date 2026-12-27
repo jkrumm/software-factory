@@ -34,7 +34,8 @@ export function declaredRemote(name: string, make: MakeCall | null, root: string
   } catch {
     return false
   }
-  const label = name.split(' ').at(-1) ?? ''
+  // an unnamed run is called `make <targets>`, which the server reads as naming no step
+  const label = name.startsWith('make ') ? '' : (name.split(' ').at(-1) ?? '')
   if (make === null) return steps[label]?.remote === true
   const runs = (step: string): boolean => (steps[step]?.make ?? step) === make.target
   const named = Object.hasOwn(steps, label) && runs(label) ? label : undefined

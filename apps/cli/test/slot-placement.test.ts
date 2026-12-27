@@ -123,8 +123,9 @@ async function slotRun(
   step: { exit: number; output: string; touch?: string } = { exit: 0, output: '' },
   extraEnv: Record<string, string> = {},
   flags: readonly string[] = [],
+  name: readonly string[] = ['--name', 'layout-fast'],
 ) {
-  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, '--name', 'layout-fast', '--', ...command], {
+  const proc = Bun.spawn(['bun', CLI, 'slot', 'run', ...flags, ...name, '--', ...command], {
     cwd: repo,
     env: {
       PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -189,6 +190,11 @@ describe('where factory slot run runs a command', () => {
     expect(await said(['make', 'test-web', 'SHARD=1/3'])).toBe(true)
     // the name's step keeps the call though its vars do not fit, as the server reads it
     expect(await said(['make', 'core', 'OTHER=1'])).toBe(true)
+    // unnamed, the target of three steps names none of them; of one step, it is that step
+    const unnamed = async (command: string[]) =>
+      (await slotRun(command, undefined, held, [], [])).stderr.includes(line)
+    expect(await unnamed(['make', 'core'])).toBe(false)
+    expect(await unnamed(['make', 'test-web'])).toBe(true)
     // not declared remote, a variable the step does not take, a step host, and a caller that asked to stay
     expect(await said(['make', 'home'])).toBe(false)
     expect(await said(['make', 'test-web', 'OTHER=1'])).toBe(false)
