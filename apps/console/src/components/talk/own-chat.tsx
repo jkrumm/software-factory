@@ -59,7 +59,7 @@ function Picker({ thread, n, onDone }: { thread: number; n: number; onDone: () =
           onValueChange={setPicked}
         />
       </div>
-      <Button className="self-end" onClick={make} disabled={busy}>
+      <Button variant="primary" className="self-end" onClick={make} disabled={busy}>
         <ArrowSquareOutIcon />
         Make chat
       </Button>
