@@ -4,6 +4,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - ov-mach-room
   - ov-next-place
+issue: 12142
+outcome: done
 facts:
   why: |-
     The VPS and the MacBook stand at 12 and 0 percent while the mini is full, and the switch for the MacBook is a command on the MacBook.
