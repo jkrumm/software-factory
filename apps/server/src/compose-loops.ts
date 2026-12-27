@@ -60,7 +60,6 @@ import { irisPinPort } from './adapters/iris/iris.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { DESK_LOOP, deskLoop, hasUnpushed } from './app/loops/desk.ts'
-import { DIGEST_LOOP, digestLoop } from './app/loops/digest.ts'
 import { ERRANDS_LOOP, errandsLoop } from './app/loops/errands.ts'
 import { FIX_CAUSES_LOOP, fixCausesLoop } from './app/loops/fix-causes.ts'
 import { FRICTION_LOOP, frictionLoop, RETRO_SUBJECT } from './app/loops/friction.ts'
@@ -576,7 +575,6 @@ export function composeLoops(ctx: LoopContext) {
           },
         }),
     ),
-    digestLoop(wiring(DIGEST_LOOP), { ...writes }),
     errandsLoop(wiring(ERRANDS_LOOP), {
       ...writes,
       checks: checkpointDeps.checks,

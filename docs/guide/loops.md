@@ -29,7 +29,6 @@ Plain code on a timer that moves work along.
 - `reviews` reads the pull requests that wait on a review.
 - `ci-ledger` stores finished CI runs.
 - `watch` runs Verify and the probes.
-- `digest` writes each project's state from its Issues.
 - `letter` builds your daily letter in code at 07:00 and sends it on ntfy.
 
 ## Ask a model

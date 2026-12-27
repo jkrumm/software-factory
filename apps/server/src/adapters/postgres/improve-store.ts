@@ -1,7 +1,6 @@
 import { LOOP_NAMES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import type { DigestAnswer } from '@software-factory/contract'
 import { THROUGHPUT_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
 import type { ImproveStore } from '../../domains/improve/ports.ts'
 import { LOCKS } from './locks.ts'
@@ -65,14 +64,12 @@ const verdictOfStatus = (status: FindingRow['status'] | undefined): string | nul
       ? 'unmeasured'
       : status
 
-const LatestDigestRow = z.object({ project: z.string(), at: z.date(), input_hash: z.string(), headline: z.string() })
-
 const RunAttemptRow = z.object({ id: z.string(), run_attempt: z.number() })
 const IdRow = z.object({ id: z.string() })
 const LoopPassRow = z.object({ loop: z.enum(LOOP_NAMES), last_pass_at: z.date() })
 const ProjectIssueRow = z.object({ project: z.string(), issue_id: z.string() })
 
-/** The tables of the loops that watch the factory itself (digests, host samples, the CI ledger, friction and loop passes, the findings ledger), on the transaction's connection. */
+/** The tables of the loops that watch the factory itself (host samples, the CI ledger, friction and loop passes, the findings ledger), on the transaction's connection. */
 export function postgresImproveStore(tx: SQL): ImproveStore {
   return {
     async lastFrictionPassAt() {
@@ -154,24 +151,6 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     async pruneGithubBudget(before) {
       const rows: unknown[] = await tx`DELETE FROM factory.github_budget WHERE at < ${before} RETURNING at`
       return rows.length
-    },
-
-    async latestDigests() {
-      const rows: unknown[] = await tx`
-        SELECT DISTINCT ON (project) project, at, input_hash, digest->>'headline' AS headline
-        FROM factory.project_digests ORDER BY project, at DESC, id DESC`
-      const latest = new Map<string, { hash: string; at: Date; headline: string }>()
-      for (const raw of rows) {
-        const row = LatestDigestRow.parse(raw)
-        latest.set(row.project, { hash: row.input_hash, at: row.at, headline: row.headline })
-      }
-      return latest
-    },
-
-    async recordDigest(record) {
-      await tx`
-        INSERT INTO factory.project_digests (project, at, input_hash, route, digest)
-        VALUES (${record.project}, ${record.at}, ${record.hash}, ${record.route}, ${JSON.stringify(record.digest satisfies DigestAnswer)}::text::jsonb)`
     },
 
     async recordWorktreeSizes(at, sizes) {

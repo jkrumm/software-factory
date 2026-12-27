@@ -147,7 +147,6 @@ import {
   PrioAnswer,
   PrioBody,
   ProductsLiveModel,
-  ProjectDigestsModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectJsonSchema,
@@ -3690,7 +3689,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/loops/{name}/run',
     summary:
-      'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, digest, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads); a pass already running is waited for, not started again',
+      'one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads); a pass already running is waited for, not started again',
     pathParams: ['name'],
     queryParams: [],
     body: false,
@@ -4366,7 +4365,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/projects',
     summary:
-      "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found, and its digest; the read token gets no work project",
+      "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found; the read token gets no work project",
     pathParams: [],
     queryParams: [],
     body: false,
@@ -4375,22 +4374,6 @@ export const OPERATIONS: readonly Operation[] = [
     args: [],
     callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
     responses: { 200: ProjectIndexModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
-  },
-  {
-    operationId: 'read.project-digests',
-    command: ['read', 'project-digests'],
-    method: 'GET',
-    path: '/v1/projects/digests',
-    summary:
-      "each project's newest digest (headline, shipped, next and risks bullets citing Issues, themes) built in code every few hours from the Issues' titles, states and outcomes, for projects with an Issue open or closed in the last 7 days, with counts (done in 7 days and the three counts not started, in work, checking with their reasons, and how many in work run) read from the Issues now; the read token gets the counts of a work project and no words",
-    pathParams: [],
-    queryParams: [],
-    body: false,
-    queryFlags: [],
-    bodyFields: [],
-    args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
-    responses: { 200: ProjectDigestsModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
     operationId: 'read.project-page',

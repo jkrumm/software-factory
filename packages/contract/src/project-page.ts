@@ -12,7 +12,7 @@ import { Standing, WorkCounts } from './work-words.ts'
 
 const at = z.string().describe('an ISO timestamp')
 
-/** What a project has now and shipped: the digest's own counts, read from the Issues. */
+/** What a project has now and shipped: counted from the Issues. */
 export const ProjectCounts = z
   .strictObject({
     /** closed done or healed in the last 7 days */
@@ -107,7 +107,7 @@ export const ProjectIndexRow = z
     /** leads running in the project now (Issues `working`), and its own `leads:` cap; null: it states none */
     leads: z.strictObject({ running: z.number().int().min(0), cap: z.number().int().nullable() }),
     queue: ProjectQueue,
-    /** the project's newest digest; null: none made, or its newest digest does not read */
+    /** always null: no digest is made. An open Console page still parses the field; the next change to this schema drops it */
     digest: z
       .strictObject({
         at,

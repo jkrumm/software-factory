@@ -64,7 +64,7 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
   valid content and files the same broken-file Issue, naming the host-local file.
 - **A local project is always a work project:** the read token never sees its words and it hears the owner and the lead of an Issue only, whatever
   `work` says. It is the one class of repo the owner does not alone own, so the safe reading is fixed. The weekly hygiene
-  sweep, the digests and the fix-causes loop, which read committed documents, skip it, unless its file names probes under
+  sweep and the fix-causes loop, which read committed documents, skip it, unless its file names probes under
   `hygiene.only`: then the hygiene pass runs those probes alone (NL78).
 - **The first Issue files its setup.** When an Issue is filed for a repo that only `FACTORY_REPO_ALLOW` admits (a repo of
   another organisation, not under a source root) and whose project is in force from the defaults, the server first files

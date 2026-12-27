@@ -94,7 +94,6 @@ import {
   SettledModel,
   SettledQuery,
   ChainModel,
-  ProjectDigestsModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -126,7 +125,6 @@ import { type LeftOf, readLeft, type RepoWeb } from '../read/what-it-left.ts'
 import { readRunway } from '../read/runway.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { readPlanStats } from '../read/plan-stats.ts'
-import { readProjectDigests } from '../read/digests.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
 import { loadProjects, readProjectHygiene, readProjectPage } from '../read/project-page.ts'
@@ -925,27 +923,6 @@ export const readModelRoutes = (
       },
     )
     .get(
-      '/projects/digests',
-      async ({ request }) => {
-        if (!deps) return unavailable
-        const queue = await deps.queueReasons?.().catch(() => null)
-        const redact = caller(request) === 'read'
-        return Response.json(
-          ProjectDigestsModel.parse(
-            await readProjectDigests(deps.sql, { now: now(), redact, queue: queue ?? undefined }),
-          ),
-        )
-      },
-      {
-        response: { 200: ProjectDigestsModel, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.project-digests',
-          summary:
-            "each project's newest digest (headline, shipped, next and risks bullets citing Issues, themes) built in code every few hours from the Issues' titles, states and outcomes, for projects with an Issue open or closed in the last 7 days, with counts (done in 7 days and the three counts not started, in work, checking with their reasons, and how many in work run) read from the Issues now; the read token gets the counts of a work project and no words",
-        },
-      },
-    )
-    .get(
       '/projects',
       async ({ request }) => {
         const model = await projectsRun(`index|${pollMode(request)}`)
@@ -963,7 +940,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.project-index',
           summary:
-            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found, and its digest; the read token gets no work project",
+            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found; the read token gets no work project",
         },
       },
     )

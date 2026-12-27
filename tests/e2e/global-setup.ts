@@ -6,7 +6,6 @@ import type { FullConfig } from '@playwright/test'
 import { freePort, startServer, startWorld, type ServerProcess } from '../scenarios/harness.ts'
 import { makeEstate } from '../scenarios/intake/support.ts'
 import { startLab } from '../scenarios/planning/lab.ts'
-import { seedDigests } from './seed-digests.ts'
 import { ARGO_PROJECT_YAML, PROJECT, PROJECT_GROUPS, seedProjectPage } from './seed-projects.ts'
 import { seedCapacity } from './seed-capacity.ts'
 import { seedHost } from './seed-host.ts'
@@ -112,7 +111,6 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
   await seed(lab)
   const consoleUrl = `http://127.0.0.1:${consolePort}`
   env.E2E_MARKS = JSON.stringify(await seedMarks(lab, consoleUrl, world.db.sql, dataDir))
-  env.E2E_DIGESTS = JSON.stringify(await seedDigests(lab.server.url, world.db.sql))
   await seedLeadTime(world.db.sql)
   await seedProjectPage(world.db.sql)
   await seedTeam(world.db.sql)

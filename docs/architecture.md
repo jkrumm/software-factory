@@ -46,7 +46,7 @@ apps/server/src/
     checkpoints/   Decisions, artifacts and revisions, collections, the owner's pages, rechecks
     errands/       Errands and requests, need, triage by rule, match keys, the desk
     hygiene/       probes and findings, the lifecycle, scripted fixes, dependency refresh, fix commits
-    improve/       the loops that watch the factory: selfwatch, overload, throughput, friction, retro, digest, ledger
+    improve/       the loops that watch the factory: selfwatch, overload, throughput, friction, retro, ledger
   app/           use cases: one transaction to claim, the port call outside it, one to record
     loops/         the runner (`passLoop`, `createSaid`) and each loop's pass with its `LoopSpec`
   adapters/      postgres stores, hc terminals, agw, git, ntfy, blobs, intake pollers, the hook socket, uptime, otel
@@ -318,7 +318,6 @@ docs-check` fails when it is stale):
 | `ci-ledger` | 15 min | none |
 | `host` | 1 min | none |
 | `reaper` | 5 min | none |
-| `digest` | 3 h | none |
 | `errands` | 1 h | `factory-errand`, `factory-errand-needed` |
 | `reviews` | 15 min | none |
 | `desk` | 15 min | `factory-errand` |

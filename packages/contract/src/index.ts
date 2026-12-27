@@ -438,8 +438,6 @@ export {
   DeskPushReply,
   LoopRunReply,
   LoopView,
-  DigestAnswer,
-  DigestBullet,
   HYGIENE_KINDS,
   HygieneAnswer,
   HygieneCandidate,

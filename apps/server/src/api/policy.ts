@@ -268,7 +268,6 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/left', READ),
 
   // -- read ----------------------------------------------------------------------------------------------------------
-  rule('GET', '/v1/projects/digests', READ),
   rule('GET', '/v1/projects', READ),
   rule('GET', '/v1/projects/:name', READ),
   rule('GET', '/v1/projects/:name/hygiene', READ),

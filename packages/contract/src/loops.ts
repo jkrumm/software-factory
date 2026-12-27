@@ -402,7 +402,6 @@ export const LOOP_NAMES = [
   'ci-ledger',
   'host',
   'reaper',
-  'digest',
   'errands',
   'reviews',
   'desk',
@@ -513,18 +512,3 @@ export const DeskPushReply = z
   })
   .meta({ id: 'DeskPushReply' })
 export type DeskPushReply = z.infer<typeof DeskPushReply>
-
-// ---- the project digest ------------------------------------------------------------------------------------------------------
-
-/** A digest line and the Issues it is about. */
-export const DigestBullet = z.strictObject({ text: Line, ids: z.array(IssueId).min(1).max(20) })
-
-/** A project's digest as stored: built in code from its Issues (`domains/improve/digest.ts`). */
-export const DigestAnswer = z.strictObject({
-  headline: z.string().min(1).max(140),
-  shipped: z.array(DigestBullet).max(5),
-  next: z.array(DigestBullet).max(4),
-  risks: z.array(DigestBullet).max(3),
-  themes: z.array(z.string().min(1).max(30)).max(5),
-})
-export type DigestAnswer = z.infer<typeof DigestAnswer>

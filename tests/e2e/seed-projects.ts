@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 
-/** The project the project-page tests read: `argo` has open Issues and a digest from the other seeds, and gets a hygiene history and a monitor here. */
+/** The project the project-page tests read: `argo` has open Issues from the other seeds, and gets a hygiene history and a monitor here. */
 export const PROJECT = 'argo'
 /** What `argo`'s project.yaml declares for the hygiene loop (global-setup.ts): one probe of its own, one built-in opted out of, with its reason. */
 export const ARGO_PROJECT_YAML = `apiVersion: factory/v2

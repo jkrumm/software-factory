@@ -127,8 +127,6 @@ beforeAll(async () => {
   await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('open-app', 'a', 'issue_5', ${ago(3)})`
   // two rows the plan no longer names: one closed done (pruned, counted), one dropped (counted nowhere)
   await db.sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at) VALUES ('open-app', 'pruned', 'issue_8', ${ago(3)}), ('open-app', 'dropped-pruned', 'issue_9', ${ago(3)})`
-  await db.sql`INSERT INTO factory.project_digests (project, at, input_hash, route, digest) VALUES ('open-app', ${ago(2)}, 'h', 'factory.digest',
-    ${JSON.stringify({ headline: 'Moving fast', shipped: [{ text: 'Shipped one', ids: ['issue_5'] }], next: [], risks: [{ text: 'A risk', ids: ['issue_3'] }], themes: [] })}::text::jsonb)`
   await db.sql`INSERT INTO factory.intake_door_routes (source, monitor, repo, quiet, last_event) VALUES
     ('kuma', 'open-app prod', 'open-app', 2, 'up'), ('kuma', 'other', 'work-app', 0, 'down')`
 
@@ -338,16 +336,14 @@ test("the list groups by the owner's Herdr groups and carries what the table dra
   })
   expect(open.plan).toEqual({ done: 3, total: 4 })
   expect(open.leads).toEqual({ running: 1, cap: 3 })
-  expect(open.digest).toEqual({
-    at: ago(2).toISOString(),
-    headline: 'Moving fast',
-    shipped: ['Shipped one'],
-    next: [],
-    risks: ['A risk'],
-  })
   expect(row('bare').plan).toEqual({ done: 0, total: 0 })
   expect(row('bare').leads.cap).toBeNull()
-  expect(row('bare').digest).toBeNull()
+})
+
+test('the digest is null on every row, which an open Console page of the release before still parses', async () => {
+  // the schema that page was built with is this one: the field stays in the contract, nullable, until the next change to it
+  const model = ProjectIndexModel.parse(await get('/v1/projects'))
+  expect(model.projects.map((p) => p.digest)).toEqual(model.projects.map(() => null))
 })
 
 test('the read token hears of no work project', async () => {
