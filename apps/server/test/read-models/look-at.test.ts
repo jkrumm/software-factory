@@ -226,6 +226,16 @@ describe('look at', () => {
     expect(ids(await look('?seen=true'))).toEqual(['app/bare', doc])
   })
 
+  test('a code page is nothing to try, and a fix of a sweep is named by what it says', async () => {
+    const code = await ship({ plan: 'app/one', look: 'https://github.com/someone/app/pull/328', at: ago(0.1) })
+    const fix = await ship({ plan: 'app/sweep', title: 'The list scrolls on a phone', at: ago(1) })
+    await building('app/sweep')
+    await building('app/one')
+    const entries = (await look()).entries
+    expect(entries.map((entry) => entry.id)).toEqual([fix, code])
+    expect(entries[0]?.title).toBe('The list scrolls on a phone')
+  })
+
   test('a marked ship with nothing to try says what became of the marks', async () => {
     await ship({ picture: false, marks: ['applied', 'applied'] })
     expect((await look()).entries).toMatchObject([{ kind: 'answer', line: 'Both your marks are fixed' }])

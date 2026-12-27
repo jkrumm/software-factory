@@ -50,6 +50,8 @@ type Rank = (typeof RANK)[keyof typeof RANK]
 const HOUSEKEEPING = /^(sweep|upkeep)(-|$)/
 /** An address of the web that he can open from any of his devices: not one of the host that built it. */
 const OPENABLE = /^https?:\/\/(?!(localhost|127\.|0\.0\.0\.0|\[::1\]))/i
+/** A page of the code itself: he can read the change there, not try it. */
+const CODE_PAGE = /^https?:\/\/[^?#]*\/(commits?|compare|pull|merge_requests)\/[0-9a-f]/i
 
 interface Candidate extends Omit<LookAtEntry, 'at' | 'picture'> {
   at: Date
@@ -263,7 +265,8 @@ function shipCandidate(
   const plan = row.plan === null ? undefined : names.get(row.plan)
   const product = plan?.product ?? products.productOf(row.repo)
   const seen = row.seen_by === 'him' || row.seen_by === 'others'
-  const tries = seen && row.picture !== null && row.look !== null && OPENABLE.test(row.look)
+  const tries =
+    seen && row.picture !== null && row.look !== null && OPENABLE.test(row.look) && !CODE_PAGE.test(row.look)
   const answers = !tries && row.marks > 0
   return {
     id: row.issue_id,
@@ -271,8 +274,8 @@ function shipCandidate(
     rank: tries ? RANK.try : answers ? RANK.answer : RANK.result,
     product,
     plan: row.plan,
-    // of no plan, the sentence is the only name the thing has: a product's name says nothing to try
-    title: plain(plan?.name ?? row.title, 160),
+    // of no plan, the sentence is the only name the thing has: a product's name says nothing to try, a sweep's less
+    title: plain((HOUSEKEEPING.test(row.plan?.split('/')[1] ?? '') ? undefined : plan?.name) ?? row.title, 160),
     // the ship's title is the one sentence the record has of what he can now do
     line: answers ? marksLine(row.marks, row.applied) : plain(row.title, 160),
     at: row.at,
