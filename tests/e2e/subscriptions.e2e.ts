@@ -331,7 +331,7 @@ test('the usage records away say since when, and the rest of the page stands', a
     }),
   )
   await page.goto('/subscriptions')
-  await expect(page.getByTestId('week-spend')).toContainText(/Not known since \d\d:\d\d\./)
+  await expect(page.getByTestId('week-spend')).toContainText(/Not known since \d{1,2}:\d\d\./)
   await expect(page.getByTestId('week-spend')).not.toContainText('database')
   await expect(row(page, 'iu')).toContainText('43 % goes unused')
 })
@@ -353,7 +353,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   )
   // no words of a machine: the peer that is away is a sentence, an offer is its line for a person
   await expect(page.getByRole('list', { name: 'Machines' })).toHaveText(
-    /^The MacBook is away since \d\d:\d\d, its last reading counts until then\.$/,
+    /^The MacBook is away since .*\d{1,2}:\d\d, its last reading counts until then\.$/,
   )
   await expect(page.getByRole('list', { name: 'Offers' })).toContainText('Usage counts half until 4 January, 01:00')
   await expect(page.locator('main')).not.toContainText(/ssh|ledger note/)

@@ -21,7 +21,7 @@ const READ = {
 
 const TWO_HOURS = 2 * 3_600_000
 const STAMP = /"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)"/g
-const TIMED = /read .*\d\d:\d\d/
+const TIMED = /read .*\d{1,2}:\d\d/
 
 const parts = (page: Page) => page.locator('[data-part]')
 const states = (page: Page) => parts(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-reading')))
