@@ -1,14 +1,29 @@
 import { type Matter, YOURS_GROUPS, type YoursModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { useFormat } from 'basalt-ui'
+import { useControl, useFormat } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
-import { Lozenge } from '@/components/kit'
+import { Button } from 'basalt-ui/ui/button'
+import { Fold, Lozenge } from '@/components/kit'
 import { drawerLink, pageLink } from '@/components/yours/link'
-import { endsSoon, GROUP_TITLE, intakeWords, matterLine, sittingWords } from '@/lib/yours'
+import { optionIndex } from '@/lib/needs'
+import { outbox } from '@/lib/outbox'
+import { answeredInRow, endsSoon, GROUP_TITLE, intakeWords, matterLine, PHONE_GROUPS, sittingWords } from '@/lib/yours'
+import { useDecision } from '@/queries/needs'
+import { useAnswer } from './answer.ts'
 
 const FOOT_LINK =
-  'w-fit rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+  'inline-flex w-fit items-center rounded-sm pointer-coarse:min-h-11 underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
+
+/** What a row needs beside its matter. */
+interface RowState {
+  frame: 'page' | 'drawer'
+  openId: string | undefined
+  phone: boolean
+  /** matters whose answer is kept until there is a connection */
+  kept: ReadonlySet<string>
+  now: number
+}
 
 /**
  * His list: the read's sentence, then one part per group with a row per matter, the minutes at the right. `readAt` is set
@@ -20,6 +35,7 @@ export function YoursList({
   yours,
   openId,
   readAt,
+  phone = false,
   now,
 }: {
   /** over another page a row opens its matter in the drawer (`drawer.tsx`), else on the page Yours */
@@ -27,13 +43,19 @@ export function YoursList({
   yours: YoursModel
   openId: string | undefined
   readAt: number | null
+  /** counts only what can be settled here, and keeps what needs the MacBook closed below */
+  phone?: boolean
   now: number
 }) {
   const f = useFormat()
   const { head, matters, blindSince, intake } = yours
   const old = readAt !== null || blindSince !== null
+  const [entries] = useControl(outbox)
+  const state: RowState = { frame, openId, phone, kept: new Set(entries.map((entry) => entry.matterId)), now }
+  const sentence = phone ? head.here.sentence : head.sentence
+  const macbook = matters.filter((matter) => matter.group === 'macbook')
 
-  if (head.count === 0 && !old) return <Sentence words={`${head.sentence}.`} old={false} />
+  if (head.count === 0 && !old) return <Sentence words={`${sentence}.`} old={false} />
 
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4" data-testid="yours-list">
@@ -41,28 +63,25 @@ export function YoursList({
         <p className="text-sm text-muted-foreground">I cannot check these since {f.time(new Date(blindSince))}</p>
       ) : null}
       {readAt !== null ? <p className="text-sm text-muted-foreground">Read at {f.time(new Date(readAt))}</p> : null}
-      <Sentence words={head.count === 0 ? `${head.sentence}.` : head.sentence} old={old} />
-      {YOURS_GROUPS.map((group) => {
+      <Sentence words={(phone ? head.here.count : head.count) === 0 || phone ? `${sentence}.` : sentence} old={old} />
+      {(phone ? PHONE_GROUPS : YOURS_GROUPS).map((group) => {
         const own = matters.filter((matter) => matter.group === group)
         if (own.length === 0) return null
         const summary = group === 'macbook' ? sittingWords(own) : null
         return (
           <Section key={group} title={GROUP_TITLE[group]} {...(summary === null ? {} : { summary })}>
-            <DividedList padding="none">
-              {own.map((matter) => (
-                <DividedItem key={matter.id}>
-                  <Row
-                    frame={frame}
-                    matter={matter}
-                    open={openId !== undefined && matter.ids.includes(openId)}
-                    now={now}
-                  />
-                </DividedItem>
-              ))}
-            </DividedList>
+            <Rows matters={own} state={state} />
           </Section>
         )
       })}
+      {phone && macbook.length > 0 ? (
+        <Fold
+          title={`At the MacBook, ${sittingWords(macbook)}`}
+          defaultOpen={macbook.some((matter) => openId !== undefined && matter.ids.includes(openId))}
+        >
+          <Rows matters={macbook} state={state} />
+        </Fold>
+      ) : null}
       <div className="flex flex-col gap-2 text-sm text-muted-foreground">
         {intake > 0 ? (
           <Link to="/needs-you" className={FOOT_LINK}>
@@ -79,12 +98,62 @@ export function YoursList({
   )
 }
 
+function Rows({ matters, state }: { matters: readonly Matter[]; state: RowState }) {
+  return (
+    <DividedList padding="none">
+      {matters.map((matter) => (
+        <DividedItem key={matter.id}>
+          <Row matter={matter} state={state} />
+          {state.phone && matter.kind === 'decision' && !state.kept.has(matter.id) ? (
+            <RowAnswer matterId={matter.id} decisionId={matter.id} />
+          ) : null}
+        </DividedItem>
+      ))}
+    </DividedList>
+  )
+}
+
+/** A Decision with two short options is answered where it stands. */
+function RowAnswer({ matterId, decisionId }: { matterId: string; decisionId: string }) {
+  const { data } = useDecision(decisionId)
+  const act = useAnswer(matterId, { onDone: () => undefined })
+  if (!data || !answeredInRow(data.options.map((option) => option.label))) return null
+  const recommended = optionIndex(data.options, data.recommendation)
+  return (
+    <div className="grid gap-1 px-2 pt-1 pb-3">
+      <div className="grid grid-cols-2 gap-2" data-testid="row-answer">
+        {data.options.map((option, index) => (
+          <Button
+            key={option.label}
+            variant={index === recommended ? 'primary' : 'secondary'}
+            disabled={act.pending}
+            onClick={() =>
+              act.send({ type: 'decision', id: decisionId, answer: option.label, note: '' }, `Stored: ${option.label}`)
+            }
+          >
+            {option.label}
+          </Button>
+        ))}
+      </div>
+      {act.error ? <p className="text-sm text-muted-foreground">{act.error}</p> : null}
+    </div>
+  )
+}
+
 /** A matter: the act, one line, an end within a day in amber with its time, the minutes at the right. */
-function Row({ frame, matter, open, now }: { frame: 'page' | 'drawer'; matter: Matter; open: boolean; now: number }) {
+function Row({ matter, state }: { matter: Matter; state: RowState }) {
+  const { frame, openId, kept, now } = state
+  const open = openId !== undefined && matter.ids.includes(openId)
   const f = useFormat()
   return (
     <Link
-      {...(frame === 'page' ? pageLink(matter.id) : { ...drawerLink(matter.id), replace: true })}
+      {...(frame === 'page'
+        ? {
+            ...pageLink(matter.id),
+            // Back from a matter opened here is the browser's: it returns to this list at this place
+            state: (prior: object) => ({ ...prior, fromList: true }),
+          }
+        : { ...drawerLink(matter.id), replace: true })}
       data-keynav=""
       aria-current={open ? 'page' : undefined}
       className={cn(
@@ -102,6 +171,7 @@ function Row({ frame, matter, open, now }: { frame: 'page' | 'drawer'; matter: M
       <span className="relative grid min-w-0 flex-1 gap-1">
         <span className="font-medium wrap-anywhere">{matter.act}</span>
         <span className="line-clamp-2 text-sm text-muted-foreground">{matterLine(matter)}</span>
+        {kept.has(matter.id) ? <span className="text-sm">Goes when you are back online</span> : null}
         {matter.endsAt !== null && endsSoon(matter, now) ? (
           <span>
             <Lozenge tone="warn">{`Ends ${f.time(new Date(matter.endsAt))}`}</Lozenge>

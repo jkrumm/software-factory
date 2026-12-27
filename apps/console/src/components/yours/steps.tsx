@@ -8,16 +8,27 @@ import { stepParts } from '@/lib/yours'
  * The steps, numbered. A web address gets Open, a name or line in backticks Copy. Without written steps the command is
  * the step; with them it is copied at the step the page keeps under the whole text, else below the list.
  */
-export function Steps({ steps, command }: { steps: readonly string[]; command: string | null }) {
+export function Steps({
+  steps,
+  command,
+  phone,
+}: {
+  steps: readonly string[]
+  command: string | null
+  /** a command is not run from a phone: it is named as the MacBook's, with no button to copy it */
+  phone: boolean
+}) {
   const hidden = steps.indexOf(HIDDEN_STEP)
+  const commandRow = (here: string) => ({
+    words: `${phone ? 'Run the command at the MacBook.' : here} It reads under The whole text.`,
+    url: null,
+    copy: phone ? null : command,
+  })
   const rows = steps.map((step, index) => {
     const parts = stepParts(step)
-    return index === hidden && command !== null
-      ? { words: 'Copy the command and run it. It reads under The whole text.', url: null, copy: command }
-      : parts
+    return index === hidden && command !== null ? commandRow('Copy the command and run it.') : parts
   })
-  if (command !== null && steps.length === 0)
-    rows.push({ words: 'Run the command. It reads under The whole text.', url: null, copy: command })
+  if (command !== null && steps.length === 0) rows.push(commandRow('Run the command.'))
   if (rows.length === 0) return null
   return (
     <div className="grid justify-items-start gap-3">
@@ -55,7 +66,11 @@ export function Steps({ steps, command }: { steps: readonly string[]; command: s
       {command === null || steps.length === 0 || hidden !== -1 ? null : (
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">The command for these steps:</span>
-          <CopyButton value={command} showLabel label="the command" variant="secondary" />
+          {phone ? (
+            <span className="text-sm text-muted-foreground">at the MacBook</span>
+          ) : (
+            <CopyButton value={command} showLabel label="the command" variant="secondary" />
+          )}
         </div>
       )}
     </div>

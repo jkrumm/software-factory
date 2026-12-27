@@ -233,7 +233,13 @@ describe('yours', () => {
       place: 'At the MacBook',
     }) as Parameters<typeof yoursOf>[0]['matters'][number]
   const list = (matters: ReturnType<typeof matter>[], sentence = 'Some are yours') =>
-    yoursOf({ matters, head: { count: matters.length, minutes: 0, unknown: 0, next: null, sentence } }, NOW)
+    yoursOf(
+      {
+        matters,
+        head: { count: matters.length, minutes: 0, unknown: 0, next: null, sentence, here: { count: 0, sentence } },
+      },
+      NOW,
+    )
 
   test('four matters in the order of the read, with their minutes, and how many more there are', () => {
     const { lines, more } = list(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => matter(id, id === 'b' ? null : 2)))

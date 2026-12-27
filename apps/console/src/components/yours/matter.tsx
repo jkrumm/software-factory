@@ -1,11 +1,12 @@
 import type { ErrandList, Matter, NeedItem } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
-import { cn } from 'basalt-ui/core/cn'
+import { cn, vars } from 'basalt-ui/core/cn'
 import { Facts, Heading } from 'basalt-ui/page'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { useState } from 'react'
 import { Fold } from '@/components/kit'
+import { useFillHeight } from '@/lib/fill-height'
 import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
 import { useDecision, useErrands } from '@/queries/needs'
 import { Reply } from './reply.tsx'
@@ -18,21 +19,28 @@ import { Steps } from './steps.tsx'
 export function MatterView({
   matter,
   items,
+  phone = false,
   onDone,
 }: {
   matter: Matter
   /** the items behind the matter, for what only they carry: the documents, the gate's answers and the whole text */
   items: readonly NeedItem[]
+  /** the matter is a page of its own, the reply at its foot */
+  phone?: boolean
   onDone: () => void
 }) {
   const f = useFormat()
   const { data } = useErrands()
   const [printed, setPrinted] = useState('')
+  const [fill, height] = useFillHeight(phone)
   const effort = effortWords(matter)
   const now = useNow(60_000)
   const when = (iso: string) => whenWords(new Date(iso), new Date(now), f)
   const documents = items.filter((item) => item.kind === 'review' || item.kind === 'comment')
   const check = checkLine(matter.checks)
+  const reply = (
+    <Reply key={matter.id} matter={matter} items={items} phone={phone} onDone={onDone} onSeen={setPrinted} />
+  )
   const facts = [
     ...(matter.whyYou === null ? [] : [{ label: 'Why you', value: matter.whyYou }]),
     ...(matter.ifYouLeave === null && matter.endsAt === null
@@ -47,7 +55,14 @@ export function MatterView({
         ]),
   ]
   return (
-    <article aria-label={matter.act} className="grid max-w-3xl min-w-0 gap-4" data-testid="matter">
+    <article
+      ref={fill}
+      style={height === null ? undefined : vars({ '--fill': `${height}px` })}
+      aria-label={matter.act}
+      // on a phone the column fills the screen under the page's head, so the reply stands at its foot
+      className={cn('max-w-3xl min-w-0 gap-4', phone ? 'flex min-h-(--fill) flex-col' : 'grid')}
+      data-testid="matter"
+    >
       <div className="grid gap-1">
         <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
           {matter.product === null ? null : <span>{matter.product}</span>}
@@ -80,7 +95,7 @@ export function MatterView({
           Open the page
         </Link>
       ))}
-      <Steps steps={matter.steps} command={matter.command} />
+      <Steps steps={matter.steps} command={matter.command} phone={phone} />
       {matter.stepsWritten ? (
         <p className="text-sm text-muted-foreground">The factory wrote these steps for you.</p>
       ) : null}
@@ -94,7 +109,7 @@ export function MatterView({
           ))}
         </ul>
       )}
-      <Reply key={matter.id} matter={matter} items={items} onDone={onDone} onSeen={setPrinted} />
+      {phone ? null : reply}
       <Fold title="The whole text" quiet>
         <div className="grid gap-2 pt-2 text-sm wrap-anywhere whitespace-pre-wrap">
           {items.map((item) => (
@@ -103,6 +118,7 @@ export function MatterView({
           {printed === '' ? null : <p>{`The check printed: ${printed}`}</p>}
         </div>
       </Fold>
+      {phone ? reply : null}
     </article>
   )
 }

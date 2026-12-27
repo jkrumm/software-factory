@@ -20,6 +20,7 @@ import { NAV } from '@/lib/nav'
 import type { CardSignal } from '@/lib/now'
 import { useCardReadings } from '@/queries/now'
 import { prefetchPalette } from '@/queries/palette'
+import { useOutbox } from '@/queries/outbox'
 import { useYours } from '@/queries/yours'
 import { useRecordVisits } from '@/lib/recent'
 
@@ -121,6 +122,7 @@ export function Shell() {
   useRecordVisits()
   useListKeys()
   useVisitMark()
+  useOutbox()
   // the away head of the first screen is over once he opens another place
   const path = useLocation({ select: (location) => location.pathname })
   const last = useRef(path)

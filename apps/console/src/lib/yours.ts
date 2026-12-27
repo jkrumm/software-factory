@@ -15,6 +15,26 @@ export type YoursSearch = Partial<{ yours: string }>
 export const yoursOpen = (search: Record<string, unknown>): string | null =>
   typeof search.yours === 'string' && search.yours !== '' ? search.yours : null
 
+/** A phone's order: what can be settled here, then with the hands; what needs the MacBook stands closed below. */
+export const PHONE_GROUPS: readonly YoursGroup[] = ['here', 'hands']
+
+/** The next matter a phone can settle, in the list's order, that is neither the one just answered nor one kept to send. */
+export function nextHere(
+  matters: readonly Pick<Matter, 'id' | 'group'>[],
+  answered: ReadonlySet<string>,
+): string | undefined {
+  for (const group of PHONE_GROUPS) {
+    const found = matters.find((matter) => matter.group === group && !answered.has(matter.id))
+    if (found) return found.id
+  }
+  return undefined
+}
+
+/** An option a row can hold: two of these stand side by side on a phone. */
+const SHORT_OPTION = 18
+export const answeredInRow = (labels: readonly string[]): boolean =>
+  labels.length === 2 && labels.every((label) => label.length <= SHORT_OPTION)
+
 const DAY_MS = 24 * 60 * 60_000
 
 /** An end within a day, or one that has passed, is said in the row. */

@@ -179,6 +179,22 @@ function sentenceOf(count: number, minutes: number, unknown: number): string {
   return parts.join(', ')
 }
 
+/** The sum of the known minutes and how many matters have none. */
+const tally = (matters: readonly Matter[]): { minutes: number; unknown: number } => ({
+  minutes: matters.reduce((sum, matter) => sum + (matter.minutes ?? 0), 0),
+  unknown: matters.filter((matter) => matter.minutes === null).length,
+})
+
+/** What a phone says above its list: what needs the MacBook is counted apart. */
+function hereOf(matters: readonly Matter[]): YoursModel['head']['here'] {
+  const here = matters.filter((matter) => matter.group !== 'macbook')
+  const { minutes, unknown } = tally(here)
+  return {
+    count: here.length,
+    sentence: here.length === 0 ? 'Nothing more here' : sentenceOf(here.length, minutes, unknown),
+  }
+}
+
 /** The words of a text as a person reads it. */
 const wordsIn = (content: string, format: (typeof ARTIFACT_FORMATS)[number]): number =>
   readableText(content, format)
@@ -267,8 +283,7 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
     if (rest) later.push({ ...matter, until: rest.until?.toISOString() ?? null, sign: rest.sign, words: rest.words })
     else matters.push(matter)
   }
-  const minutes = matters.reduce((sum, matter) => sum + (matter.minutes ?? 0), 0)
-  const unknown = matters.filter((matter) => matter.minutes === null).length
+  const { minutes, unknown } = tally(matters)
   const [next] = matters
     .flatMap(({ id, act, endsAt }) => (endsAt === null ? [] : [{ id, act, endsAt }]))
     .toSorted((a, b) => a.endsAt.localeCompare(b.endsAt))
@@ -286,6 +301,7 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
       unknown,
       next: next ?? null,
       sentence: sentenceOf(matters.length, minutes, unknown),
+      here: hereOf(matters),
     },
     matters,
     later,
