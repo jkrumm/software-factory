@@ -227,7 +227,8 @@ describe('look at', () => {
   })
 
   test('a code page is nothing to try, and a fix of a sweep is named by what it says', async () => {
-    const code = await ship({ plan: 'app/one', look: 'https://github.com/someone/app/pull/328', at: ago(0.1) })
+    const code = await ship({ plan: 'app/one', look: 'https://github.com/someone/app/compare/main...x', at: ago(0.1) })
+    await planned('app/sweep', 'The app stays in order.')
     const fix = await ship({ plan: 'app/sweep', title: 'The list scrolls on a phone', at: ago(1) })
     await building('app/sweep')
     await building('app/one')

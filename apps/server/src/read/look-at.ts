@@ -51,7 +51,7 @@ const HOUSEKEEPING = /^(sweep|upkeep)(-|$)/
 /** An address of the web that he can open from any of his devices: not one of the host that built it. */
 const OPENABLE = /^https?:\/\/(?!(localhost|127\.|0\.0\.0\.0|\[::1\]))/i
 /** A page of the code itself: he can read the change there, not try it. */
-const CODE_PAGE = /^https?:\/\/[^?#]*\/(commits?|compare|pull|merge_requests)\/[0-9a-f]/i
+const CODE_PAGE = /^https?:\/\/[^?#]*\/(commits?|compare|pull|merge_requests)\/[^/?#]/i
 
 interface Candidate extends Omit<LookAtEntry, 'at' | 'picture'> {
   at: Date
