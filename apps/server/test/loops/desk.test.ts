@@ -680,6 +680,15 @@ describe('the desk pass', () => {
       expect(await pagesOf(id)).toEqual([])
     })
 
+    test('a cancelled page that is planned again is filed under the Issue that stops now', async () => {
+      const id = await reachedFor(await workingIssue('example', 'feature', 'example/build'), 'Plug in the sensor')
+      await db.sql`UPDATE factory.checkpoint_pages SET cancelled_at = ${clock.now()} WHERE checkpoint = ${id}`
+      const incident = await workingIssue('example', 'incident')
+      await raise(incident, { summary: 'Plug in the sensor' })
+      const rows = await db.sql`SELECT issue_id, cancelled_at FROM factory.checkpoint_pages WHERE checkpoint = ${id}`
+      expect([...rows]).toEqual([{ issue_id: incident, cancelled_at: null }])
+    })
+
     test('one that ends tonight pages, without an Issue', async () => {
       const asked = value(
         await requestErrand(deps, {

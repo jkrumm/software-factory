@@ -1,6 +1,7 @@
 import { laterPlansOf } from '../../app/plan-later.ts'
 import { readIssues } from '../../read/planning.ts'
 import { planStatus } from '../../kernel/plan-status.ts'
+import { issuePlanRows } from './issue-plan.ts'
 import { postgresPlanningStore } from './planning-store.ts'
 import { replacedNote } from '../../domains/errands/joined.ts'
 import { projectOf } from '../../kernel/project-of.ts'
@@ -424,7 +425,8 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async inBuildingPlan(issues) {
       if (issues.length === 0) return []
       const rows: unknown[] = await tx`
-        SELECT id, plan FROM factory.issues WHERE id IN ${tx([...issues])} AND plan IS NOT NULL`
+        SELECT issue_id AS id, plan FROM ${issuePlanRows(tx)}
+        WHERE issue_id IN ${tx([...issues])} AND plan IS NOT NULL`
       if (rows.length === 0) return []
       const planning = postgresPlanningStore(tx)
       const later = await laterPlansOf({ planning, reads: readIssues(tx) })

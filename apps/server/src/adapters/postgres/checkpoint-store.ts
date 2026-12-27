@@ -1221,7 +1221,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         VALUES (${page.key}, ${page.kind}, ${page.checkpoint}, ${page.issueId === '' ? null : page.issueId}, ${page.title}, ${page.body}, ${page.link},
                 ${page.actions}, ${at})
         ON CONFLICT (key) DO UPDATE SET
-          title = ${page.title}, body = ${page.body}, link = ${page.link}, actions = ${page.actions}, planned_at = ${at},
+          issue_id = excluded.issue_id, title = ${page.title}, body = ${page.body}, link = ${page.link},
+          actions = ${page.actions}, planned_at = ${at},
           cancelled_at = NULL, attempts = 0, error = NULL, claimed_until = NULL
         WHERE factory.checkpoint_pages.sent_at IS NULL AND factory.checkpoint_pages.cancelled_at IS NOT NULL
         RETURNING key`
