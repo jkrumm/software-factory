@@ -211,6 +211,12 @@ export function useFaultReadings() {
   }
 }
 
+/** The products nobody can use now: the names of `/v1/now`'s faults, the figure the card and the heading read. */
+export function useDownProducts(): ReadonlySet<string> {
+  const since = useAwaySince()
+  return new Set(useQuery(nowQuery('24h', since)).data?.faults?.names ?? [])
+}
+
 /** The cards of the faults that hit one project. */
 export function useProjectFaults(project: string) {
   const now = useNow(CLOCK_MS)

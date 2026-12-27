@@ -431,10 +431,6 @@ export interface Faults {
   words: string
 }
 
-export const downProjects = ({ exceptions }: Pick<PulseModel, 'exceptions'>): string[] =>
-  exceptions.flatMap((e) => (e.kind !== 'stalled' && e.project !== null ? [e.project] : []))
-
-
 export function faultsOf({ count: broken, names }: NonNullable<NowModel['faults']>): Faults {
   if (broken === 0) return { count: 0, words: '' }
   // a work repo's fault is counted and never named, so the names fall short of the count: then a count alone

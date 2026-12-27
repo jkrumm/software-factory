@@ -8,8 +8,7 @@ import { Kbd } from 'basalt-ui/ui/kbd'
 import { useState } from 'react'
 import { chatTime, dotOf, type RailGroup, railGroups } from '@/lib/chat-rail'
 import { chatOfPath } from '@/lib/iris'
-import { downProjects } from '@/lib/now'
-import { usePulse } from '@/queries/pulse'
+import { useDownProducts } from '@/queries/now'
 import { useThreads } from '@/queries/threads'
 
 const MINUTE_MS = 60_000
@@ -205,8 +204,6 @@ function ProductChats({
   )
 }
 
-const NONE: ReadonlySet<string> = new Set()
-
 /** Arrows move from row to row; Esc goes one step out: the open quiet rows first, then the list. */
 function onListKeys(list: HTMLElement, event: KeyboardEvent): void {
   const target = event.target as HTMLElement
@@ -265,12 +262,11 @@ function useHeld(view: ThreadsView | undefined) {
 /** The chats by product, in the rail and on `/chats`. Rows do not move under a mouse: a new order waits until it left. */
 export function ChatList({ large = false }: { large?: boolean }) {
   const view = useThreads().data
-  const pulse = usePulse().data
+  const down = useDownProducts()
   const current = useLocation({ select: (location) => chatOfPath(location.pathname) })
   const { ref, groups, chats } = useHeld(view)
   const now = new Date(useNow(MINUTE_MS))
   if (!view) return null
-  const down = pulse ? new Set(downProjects(pulse)) : NONE
   const oneLine = !large && view.threads.filter((chat) => chat.state !== 'ended').length > MANY_CHATS
   return (
     <fieldset
