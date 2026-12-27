@@ -1,11 +1,13 @@
 title: "A warm step box is not ended by a disk line its host is always above"
 kind: bug
 prio: 30
-after: [dotfiles-private:sw-sec-step-mounts]
+after: [ dotfiles-private:sw-sec-step-mounts ]
 paths:
   - "apps/server/src/adapters/remote/boxes.ts"
   - "apps/server/src/domains/capacity/remote.ts"
   - "apps/server/src/adapters/remote/probe.ts"
+issue: 12208
+outcome: done
 facts:
   why: |-
     Six of the 14 boxes that ended on 24 December were ended by the 75 % disk line, not by being idle; one lead's box went twice in 12 minutes. The next step then pays checkout and install again. The VPS stood above 75 % in 49 of 72 hourly readings, and a box is 1 to 3 GiB, under two points of that disk.
