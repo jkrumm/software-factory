@@ -33,10 +33,16 @@ const learn = async (name: string, peak: number) => {
     VALUES (now(), ${name}, ${peak}, 1, 1000, 0, 0)`
 }
 
-/** Runs two named callers at once; returns the highest number of granted rows seen and the order the commands ran in. */
-async function race(first: string, second: string) {
+/**
+ * Runs two named callers at once; returns the highest number of granted rows seen and the order the commands ran in.
+ * With `untilBoth` each command holds until the two were seen running side by side (or 10 s passed), so a late
+ * second CLI on a loaded runner still overlaps; without it each command runs for 1 s.
+ */
+async function race(first: string, second: string, { untilBoth = false } = {}) {
   const order = join(lab.root, `order-${first}-${second}`)
-  const script = (word: string) => `echo start-${word} >> ${order}; sleep 1; echo end-${word} >> ${order}`
+  const both = `${order}-both`
+  const hold = untilBoth ? `i=0; while [ ! -e ${both} ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i+1)); done` : 'sleep 1'
+  const script = (word: string) => `echo start-${word} >> ${order}; ${hold}; echo end-${word} >> ${order}`
   const a = lab.cli(['slot', 'run', '--name', first, '--', 'sh', '-c', script('a')], env)
   for (let i = 0; i < 60 && (await granted()) === 0; i++) await Bun.sleep(50)
   const b = lab.cli(['slot', 'run', '--name', second, '--', 'sh', '-c', script('b')], env)
@@ -49,6 +55,9 @@ async function race(first: string, second: string) {
   // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- done is set by the promise callback above; the loop reads it after each await
   while (!done) {
     most = Math.max(most, await granted())
+    // a slot is granted before its command starts: release only once both commands have written their start
+    const started = (await Bun.file(order).exists()) ? await Bun.file(order).text() : ''
+    if (untilBoth && most >= 2 && started.includes('start-a') && started.includes('start-b')) await Bun.write(both, '')
     await Bun.sleep(40)
   }
   return {
@@ -68,7 +77,7 @@ test('two steps that would not fit together do not overlap although a second slo
 
 test('a step with a small learned peak runs beside a heavy one', async () => {
   await learn('light', 100)
-  const { most, lines } = await race('heavy', 'light')
+  const { most, lines } = await race('heavy', 'light', { untilBoth: true })
   expect(most).toBe(2)
   expect(lines.slice(0, 2).sort()).toEqual(['start-a', 'start-b'])
 }, 30_000)
