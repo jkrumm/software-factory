@@ -5,6 +5,8 @@ after:
   - sw-host-start-figure
   - sw-sf-work-names
   - sw-sf-agent-text
+issue: 12198
+outcome: done
 facts:
   why: |-
     A loop writes a digest a project every few hours, 920 rows in the last 7 days. The Console lost its last view of them on 9 December (#1469), no agent and no other repo asks for them. About 750 lines with the read, the verb and the tests.

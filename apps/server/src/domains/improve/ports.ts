@@ -13,7 +13,7 @@ import type {
   SlotMinute,
   WaitFact,
 } from './selfwatch-model.ts'
-import type { DigestIssue, DigestRecord, LatestDigest } from './digest.ts'
+import type { DigestIssue } from '../../kernel/digest-scope.ts'
 import type { LoopName } from '@software-factory/contract'
 import type { ClosedFinding, Judged, LedgerLoop } from './ledger.ts'
 import type { FindingRow, LedgerChange, ThroughputKpi } from './throughput.ts'
@@ -281,12 +281,8 @@ export interface WayTimeRecord {
   lost: Readonly<Record<string, number>>
 }
 
-/** The tables of the loops that watch the factory itself, inside one transaction: digests, host samples, the CI ledger, friction passes, loop passes and the findings ledger. */
+/** The tables of the loops that watch the factory itself, inside one transaction: host samples, the CI ledger, friction passes, loop passes and the findings ledger. */
 export interface ImproveStore {
-  /** the newest stored digest of each project, by project name */
-  latestDigests(): Promise<Map<string, LatestDigest>>
-  /** a new row: digests are facts, the newest one is read */
-  recordDigest(record: DigestRecord): Promise<void>
   /** one sample at `at` with the lead rows of that minute; a second one at the same instant is ignored */
   recordHostSample(at: Date, sample: HostSampleRecord, leads: readonly LeadSampleRow[]): Promise<void>
   /** keeps one row per step host: an idle one keeps the start of its idle spell, a silent one the last reasons it gave */
@@ -381,7 +377,7 @@ export interface ImproveStore {
 
 /** Read-only SQL on other domains' tables for the loops that watch the factory itself (`docs/architecture.md`: cross-domain SQL lives in `read/`). */
 export interface ImproveReads {
-  /** every Issue not closed and every one closed at or after `since`, with its open `after` edges (the digest loop and its read) */
+  /** every Issue not closed and every one closed at or after `since`, with its open `after` edges (the project reads and the done counts) */
   digestIssues(since: Date): Promise<DigestIssue[]>
   /** the Issues each finder of one loop filed (in every repo), with their closure and outcome, by finder */
   classIssues(loop: FindingLoop): Promise<Record<string, FinderIssue[]>>

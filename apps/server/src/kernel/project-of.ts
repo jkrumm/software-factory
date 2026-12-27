@@ -1,6 +1,6 @@
 /**
  * The project a repo text (a project name, a path, a worktree below a path) belongs to: the longest repo wins. The one
- * rule planning, capacity and the project digests share.
+ * rule planning, capacity and the project reads share.
  */
 export function projectOf<P extends { name: string; repo: string }>(
   projects: readonly P[],

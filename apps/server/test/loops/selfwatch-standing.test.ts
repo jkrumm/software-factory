@@ -207,22 +207,22 @@ describe('health_line', () => {
 
   test('after a restart a filed line keeps its row while nothing has looked yet, and files nothing again', async () => {
     const w = watch()
-    w.state.lines = [line('loop:digest', 'loop'), line('main-checkout:gated', 'main-checkout')]
+    w.state.lines = [line('loop:worth', 'loop'), line('main-checkout:gated', 'main-checkout')]
     await w.pass()
     await w.passAfter(31)
     expect(w.filed).toHaveLength(2)
     w.restart()
     w.state.lines = []
     w.state.loops = [
-      { name: 'digest', lastOkAt: null, lastError: null },
+      { name: 'worth', lastOkAt: null, lastError: null },
       { name: 'steward', lastOkAt: null, lastError: null },
     ]
     await w.passAfter(1)
-    expect(await openRows()).toEqual(['health_line:loop:digest', 'health_line:main-checkout:gated'])
-    w.state.lines = [line('loop:digest', 'loop')]
+    expect(await openRows()).toEqual(['health_line:loop:worth', 'health_line:main-checkout:gated'])
+    w.state.lines = [line('loop:worth', 'loop')]
     await w.passAfter(1)
     w.state.loops = [
-      { name: 'digest', lastOkAt: world.clock.now().toISOString(), lastError: null },
+      { name: 'worth', lastOkAt: world.clock.now().toISOString(), lastError: null },
       { name: 'steward', lastOkAt: world.clock.now().toISOString(), lastError: null },
     ]
     w.state.lines = []

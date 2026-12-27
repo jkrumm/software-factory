@@ -5,7 +5,6 @@ import { BASALT_DRIFT_LOOP } from './basalt-drift.ts'
 import { CI_LEDGER_LOOP } from './ci-ledger.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './composed.ts'
 import { DESK_LOOP } from './desk.ts'
-import { DIGEST_LOOP } from './digest.ts'
 import { ERRANDS_LOOP } from './errands.ts'
 import { FIX_CAUSES_LOOP } from './fix-causes.ts'
 import { FRICTION_LOOP } from './friction.ts'
@@ -47,7 +46,6 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   CI_LEDGER_LOOP,
   HOST_LOOP,
   REAPER_LOOP,
-  DIGEST_LOOP,
   ERRANDS_LOOP,
   REVIEWS_LOOP,
   DESK_LOOP,

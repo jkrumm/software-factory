@@ -1,5 +1,4 @@
 import {
-  DigestAnswer,
   IN_WORK_TREND_STATES,
   type ProjectIndexModel,
   type ProjectIndexRow,
@@ -39,7 +38,7 @@ import { percentile } from './stats.ts'
 
 /**
  * The Projects table's one read: every project with what it has now, when it last shipped, how long its Issues
- * took and waited, its production lamp, its plan, its hygiene and its newest digest. Read-only SQL; the rules of each
+ * took and waited, its production lamp, its plan and its hygiene. Read-only SQL; the rules of each
  * figure are the contract's (`ProjectIndexRow`).
  */
 
@@ -71,7 +70,6 @@ const Filed = z.object({
   outcome: z.string().nullable(),
 })
 const Closed = z.object({ id: z.string() })
-const Latest = z.object({ project: z.string(), at: z.date(), digest: z.unknown() })
 const FindingPass = z.object({ repo: z.string(), at: z.date(), keys: z.unknown(), entries: z.unknown() })
 
 /** Rows of `repo` text grouped by the project each belongs to. */
@@ -172,8 +170,6 @@ async function plansOf(sql: SQL): Promise<Map<string, { done: number; total: num
   return out
 }
 
-const bullets = (list: readonly { text: string }[]): string[] => list.map((b) => b.text)
-
 const KeyRow = z.object({ key: z.string() })
 
 /** Every project of the Projects table. Read-only SQL; `groups` files each under the owner's Herdr groups. */
@@ -263,27 +259,10 @@ export async function readProjectIndex(
   const regressions = byProject(projects, await readOpenRegressions(sql))
   const plans = await plansOf(sql)
   const queueOf = await readProjectQueues(sql, now)
-  const digestRows: unknown[] = await sql`
-    SELECT DISTINCT ON (project) project, at, digest FROM factory.project_digests ORDER BY project, at DESC, id DESC`
-  const digests = new Map(digestRows.map((raw) => Latest.parse(raw)).map((row) => [row.project, row]))
-
   const latest = (rows: readonly { at: Date }[] | undefined): Date | null =>
     (rows ?? []).reduce<Date | null>((max, r) => (max === null || r.at > max ? r.at : max), null)
   const earliest = (rows: readonly { at: Date }[] | undefined): Date | null =>
     (rows ?? []).reduce<Date | null>((min, r) => (min === null || r.at < min ? r.at : min), null)
-  const digestOf = (name: string): ProjectIndexRow['digest'] => {
-    const stored = digests.get(name)
-    if (!stored) return null
-    const answer = DigestAnswer.safeParse(json(stored.digest))
-    if (!answer.success) return null
-    return {
-      at: iso(stored.at),
-      headline: answer.data.headline,
-      shipped: bullets(answer.data.shipped),
-      next: bullets(answer.data.next),
-      risks: bullets(answer.data.risks),
-    }
-  }
   const at = (date: Date | null): string | null => (date ? iso(date) : null)
 
   return {
@@ -315,7 +294,7 @@ export async function readProjectIndex(
           cap: cap > 0 && cap < NO_LEAD_CAP ? cap : null,
         },
         queue: queueOf(project.name),
-        digest: digestOf(project.name),
+        digest: null,
       }
     }),
   }

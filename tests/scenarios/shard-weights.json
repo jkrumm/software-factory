@@ -42,7 +42,6 @@
   "scenarios/leads/verbs.test.ts": 21,
   "scenarios/loops/checkout.test.ts": 6,
   "scenarios/loops/deadlock.test.ts": 21,
-  "scenarios/loops/digest.test.ts": 4,
   "scenarios/loops/fix-causes.test.ts": 3,
   "scenarios/loops/friction.test.ts": 3,
   "scenarios/loops/guard.test.ts": 3,

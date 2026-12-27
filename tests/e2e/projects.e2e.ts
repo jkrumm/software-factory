@@ -27,7 +27,6 @@ interface Index {
     }
     plan: { done: number; total: number }
     hygiene: { findings: number; lastPassAt: string | null }
-    digest: { headline: string } | null
   }[]
 }
 type Work = Record<'running' | 'checking' | 'notStarted' | 'inWork', number>
