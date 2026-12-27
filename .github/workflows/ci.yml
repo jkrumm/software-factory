@@ -29,6 +29,8 @@ concurrency:
 # the head contains the commit's first parent. The matrix is then skipped, the run is still a `success` of this workflow
 # for `merge-guard`, the Watch and the intake, and the job summary names the run it stands on. Any doubt (a direct push,
 # another tree, a head with no green run, a red master, a lookup that failed) leaves the output empty and the matrix runs.
+# A member of a batch of lands below its top (NL89) has no run on its tree: it stands on the top's run when the top's
+# green head carries its exact tree and a later master commit has the top's tree, waiting up to 3 minutes for that one.
 # The same job names the matrix's scope (`only`, scripts/ci-proven.ts): a change that is plan-folder files alone (the
 # range since master's last judged green run on a push, the diff against the merge base on a pull request; the rule is
 # `isPlanFolderOnly` of packages/contract/src/plan-only.ts) runs the job `static` alone, the rest of the matrix is skipped.
@@ -40,7 +42,7 @@ jobs:
     # An optimisation, never a verdict: whatever goes wrong in this job (a download, a checkout, the script) leaves the
     # output empty and the matrix runs, so the run's conclusion is the matrix's alone.
     continue-on-error: true
-    timeout-minutes: 5
+    timeout-minutes: 7
     permissions:
       contents: read
       actions: read

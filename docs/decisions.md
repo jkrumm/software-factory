@@ -838,6 +838,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   basalt-ui lands waited 13.2 minutes each in line. One batch runs ahead, not more, because hosted runners are at their 40 for
   part of most hours and a red first batch wastes the second's run (about 50 job minutes on basalt-ui). Revert: that Issue's
   commit. Count after a day: mean wait and held minutes per repo (before: basalt-ui 13.2 minutes, software-factory 4.8).
+  Changed on 27 December (Issue 12319): a member below the top no longer runs the whole gate again on the default branch. Of 35
+  full master runs that day about 24 were such members, 8 jobs each. `proven` stands it on the top's run when the member's
+  exact tree is in the green head's history and master reached the top's tree, waiting up to 3 minutes for that. Only a tree
+  counts, never files or titles; a red master still runs the full gate. Revert: that Issue's commit.
 - **NL90 A finished change does not wait for the host to be calm (2026-12-23).** In the 4 days to 21:00Z on 23 December 922 landings
   were handed to a light session and stood about 1,650 minutes a day between two sessions: the leaving lead's handover, then the
   queue. NL87 had freed them from the places count and the lead aim; the load, the disk fit and the test line still held them,
