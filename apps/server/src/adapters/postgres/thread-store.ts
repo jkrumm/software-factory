@@ -719,7 +719,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             SELECT 1 FROM factory.thread_notes newer WHERE newer.thread = o.thread AND newer.version > o.version)),
         best AS (SELECT DISTINCT ON (thread) * FROM hits ORDER BY thread, tier, hit, n DESC),
         titled AS (SELECT t.thread FROM factory.threads t, asked WHERE factory.find_words(t.title) @@ asked.q)
-        SELECT t.thread, t.product, t.products, t.standing, t.made_at, t.ended_at,
+        SELECT t.thread, t.product, t.products, t.new_product, t.standing, t.made_at, t.ended_at,
           COALESCE(t.title, (
             SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
             FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1), '') AS title,
