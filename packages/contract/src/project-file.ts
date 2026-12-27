@@ -268,7 +268,7 @@ const STEP_FIELDS = {
     .optional()
     .meta(
       about(
-        "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it. For a step that asks for more than it uses (a large `mmap`) and so fails on a small host; the step's learned peak says what it uses",
+        "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it, and the step's container ceiling there is never below it. For a step its learned peak undersells: a cold build far heavier than the warm runs, or one that asks for more than it uses (a large `mmap`)",
         STEPS,
       ),
     ),

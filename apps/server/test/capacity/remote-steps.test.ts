@@ -148,7 +148,12 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       value(await giveSlotBack(deps(), 'c'))
       // swap counts beside RAM
       probed = answer({ swapTotalMib: 9000 })
-      expect(value(await step('p big'))).toMatchObject({ granted: true, host: 'vps' })
+      // the size it states is also the floor of its container's ceiling there
+      expect(value(await step('p big'))).toMatchObject({
+        granted: true,
+        host: 'vps',
+        remote: { memoryMib: 32 * 1024 },
+      })
     })
 
     test('a step found among the words of a typed label goes on trial as <project> <step>, never as remote: true', async () => {

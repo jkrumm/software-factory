@@ -690,7 +690,7 @@ export async function touchSlot(
         : `the mini's load gate holds a step: the load now ${loadNow === null ? 'is unread' : Math.round(loadNow * 10) / 10}${freshOnMini === 0 ? '' : ` plus ${freshOnMini} steps started in the last minute`} is over ${deps.loadCeiling}`
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
     // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
-    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; trial: boolean }
+    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; minMib: number | null; trial: boolean }
     const options: Option[] = []
     const stays: { name: string; why: string }[] = []
     // what the step has shown on every host, read once and only for a step its project did not declare remote
@@ -742,7 +742,7 @@ export async function touchSlot(
       const hold =
         input.holding === true ? null : hostBenchOf(await ledgerOf(), { host: name, branch: input.branch, now })
       const benched = hold === null ? null : activeBench(hold, now)
-      if (benched === null) options.push({ host, name, step: stated.step, trial })
+      if (benched === null) options.push({ host, name, step: stated.step, minMib: stated.minMib, trial })
       else {
         benchedOn++
         stays.push({
@@ -1130,7 +1130,7 @@ export async function touchSlot(
         repo: bareRepoOf(project, rootOf(taker.host)),
         dir: taker.dir,
         ...(taker.probed?.docker ? { docker: taker.probed.docker } : {}),
-        memoryMib: memoryCeilingMib(mine.mib, mine.maxMib),
+        memoryMib: memoryCeilingMib(mine.mib, mine.maxMib, taker.minMib),
         cores: taker.probed ? grantedCores(taker.probed.reading) : 1,
       },
     })

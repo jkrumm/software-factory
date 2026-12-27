@@ -159,11 +159,12 @@ const MIN_CEILING_MIB = 2048
 
 /**
  * A step's memory ceiling on a step host: 1.5 times its learned peak, at least 2 GiB, and never below the largest peak
- * it has shown (`maxMib`; a step whose p80 hides one heavy run is not killed under it). A runaway stops there, not in
+ * it has shown (`maxMib`; a step whose p80 hides one heavy run is not killed under it), nor below the step's stated
+ * `minMemory` (`minMib`: peaks learned from warm runs say nothing of a cold build). A runaway stops there, not in
  * production.
  */
-export const memoryCeilingMib = (peakMib: number, maxMib = 0): number =>
-  Math.max(MIN_CEILING_MIB, Math.ceil(peakMib * 1.5), maxMib)
+export const memoryCeilingMib = (peakMib: number, maxMib = 0, minMib: number | null = null): number =>
+  Math.max(MIN_CEILING_MIB, Math.ceil(peakMib * 1.5), maxMib, Math.ceil(minMib ?? 0))
 
 /** A step as the VPS's fit weighs it. */
 export interface RemoteStep {
