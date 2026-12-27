@@ -45,7 +45,7 @@ export interface StartTerminal {
   tabName: string
   /** the `LeadProgram` that runs the session (its `id`); unset is `DEFAULT_PROGRAM` */
   program?: string
-  /** a team member's session instead of a lead's (row tm-member-runtime); its prompt is empty, its first message is typed */
+  /** a team member's session instead of a lead's (row tm-member-runtime); only a chat's agent starts with a prompt */
   member?: MemberSession
 }
 

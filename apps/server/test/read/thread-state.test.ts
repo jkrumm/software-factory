@@ -87,6 +87,15 @@ describe('the state of a chat', () => {
     expect(facts.plans.find((one) => one.ref === 'iris/p2')?.open).toEqual([])
   })
 
+  test('a plan not held is told with its rows in work, so a status question needs no further read', async () => {
+    await plan('iris', 'held', false)
+    await plan('iris', 'loose', false)
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_7', 'iris', 'working', 1, 'the step at work')`
+    await db.sql`UPDATE factory.plan_rows SET head = head || '{"issue": 7}'::jsonb WHERE key = 'loose-one'`
+    const facts = await read(['iris/held'])
+    expect(page(facts)).toContain('  - loose-one #7: in work · ')
+  })
+
   test('an ask with no Issue is printed in full, a plan of the product not held in one line', async () => {
     await plan('iris', 'held', false)
     await plan('iris', 'loose', false)

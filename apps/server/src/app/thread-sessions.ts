@@ -203,9 +203,11 @@ export function threadSessions(deps: ThreadSessionDeps) {
   }
 
   type Seated = { session: ThreadSession; terminal: TerminalInfo }
+  /** `sent`: the messages whose line the session got as its first prompt */
+  type Begun = Seated & { sent: readonly number[] }
 
   /** A fresh session of the chat, never a resumed one. The row is written first, the address after. */
-  async function start(chat: DueThread, reposOf: ThreadDesk['reposOf']): Promise<Result<Seated | string>> {
+  async function start(chat: DueThread, reposOf: ThreadDesk['reposOf']): Promise<Result<Begun | string>> {
     const known = await deps.uow.run(async ({ threads }) =>
       ok({ last: await threads.latest(chat.thread), moved: await threads.movedAt(chat.thread) }),
     )
@@ -249,17 +251,33 @@ export function threadSessions(deps: ThreadSessionDeps) {
     const session = await claim(chat.thread, open, tries)
     if (!session.ok) return session
     if (session.value === null) return ok('a start was tried a moment ago')
+    // the line is the program's first prompt: typed afterwards it waited about ten seconds for a session already up
+    const first = pointingOf({ open: chat.open, session: session.value, atPrompt: false, now })
+    const stopped = first ? await stoppedSince(chat.thread, first.ns) : ok([])
+    if (!stopped.ok) return stopped
+    const [oldest] = stopped.value.length === 0 ? (first?.ns ?? []) : []
+    const sent = oldest === undefined ? [] : (first?.ns ?? [])
+    // written before the start: whoever finds the live agent after a restart or a start that could not be read does not
+    // type the line again. A start that never ran leaves a later `started_at`, so its messages are fresh once more
+    const { id, startedAt } = session.value
+    const marked = await deps.uow.run(async ({ threads }) => {
+      await threads.typed(sent, startedAt)
+      if (sent.length > 0) await threads.pointed(id, false)
+      return ok(null)
+    })
+    if (!marked.ok) return marked
     const started = await deps.terminals.start({
       ...seat,
-      prompt: '',
+      prompt: oldest === undefined ? '' : pointerLine(oldest),
       ...role.value,
       account: open,
       member: { ...member, token: deps.token(chat.thread) },
     })
     if (!started.ok) return started
     const seated = await seatIn(session.value, started.value)
-    if (seated.ok && started.value.tab) await deps.terminals.nameTab({ tab: started.value.tab, name: seat.tabName })
-    return seated
+    if (!seated.ok) return seated
+    if (started.value.tab) await deps.terminals.nameTab({ tab: started.value.tab, name: seat.tabName })
+    return ok({ ...seated.value, sent })
   }
 
   /** Writes where the session's terminal is, once: after a start, or for one whose start nobody saw the end of. */
@@ -486,7 +504,15 @@ export function threadSessions(deps: ThreadSessionDeps) {
     return deps.uow.run(async ({ threads }) => ok(await threads.ended(session.id, { why, at })))
   }
 
-  /** A start for the waiting messages, and the first line into it. */
+  /** A session started with its line: a stop that came while it started ends the turn the line began. */
+  async function sentAtStart(thread: number, ns: readonly number[]): Promise<Result<Step>> {
+    const stopped = await stoppedSince(thread, ns)
+    if (!stopped.ok) return stopped
+    const pressed = stopped.value.length > 0 ? await press(thread, { typed: true }) : ok(null)
+    return pressed.ok ? ok({ did: 'typed', ns: [...ns], started: true }) : pressed
+  }
+
+  /** A start for the waiting messages, its first line with it. */
   async function begin(chat: DueThread, reposOf: ThreadDesk['reposOf']): Promise<Result<Step>> {
     const started = await start(chat, reposOf)
     if (!started.ok) {
@@ -495,6 +521,8 @@ export function threadSessions(deps: ThreadSessionDeps) {
       return said.ok ? started : said
     }
     if (typeof started.value === 'string') return ok({ did: 'held', why: started.value })
+    const { sent } = started.value
+    if (sent.length > 0) return sentAtStart(chat.thread, sent)
     const pointed = await point(chat, started.value, true)
     if (!pointed.ok) return pointed
     // a session just started has no typed line to give up on
