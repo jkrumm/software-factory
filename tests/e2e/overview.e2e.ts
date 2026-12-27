@@ -789,6 +789,7 @@ test.describe('on a phone by touch', () => {
     await pane.scrollIntoViewIfNeeded()
     const box = await pane.boundingBox()
     if (!box) throw new Error('the clock is not drawn')
+    const stood = box.y
     await page.touchscreen.tap(box.x + box.width * 0.4, box.y + box.height * 0.8)
     await expect(page).toHaveURL(marked)
     await expect(page).not.toHaveURL(/\/shipped/)
@@ -796,8 +797,8 @@ test.describe('on a phone by touch', () => {
     expect(Date.parse(searchParams.get('to') ?? '') - Date.parse(searchParams.get('from') ?? '')).toBe(3_600_000)
     // the column of the stretch stays inside the phone
     await expect(page.getByTestId('overview-stretch')).toContainText('Shipped here')
-    // the clock the finger was on is still on the screen
-    await expect(pane).toBeInViewport()
+    // the clock the finger was on stands where it stood, though the blocks of now left from above it
+    await expect.poll(async () => Math.abs(((await pane.boundingBox())?.y ?? 0) - stood)).toBeLessThan(60)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
 })
