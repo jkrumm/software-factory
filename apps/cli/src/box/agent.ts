@@ -57,6 +57,8 @@ type Stream = 'stdout' | 'stderr'
 
 interface Run {
   id: string
+  /** what this run's processes carry, by which its strays are found: no other run has it, one of the same id included */
+  mark: string
   dir: string
   bytes: number
   cut: boolean
@@ -78,6 +80,8 @@ interface Client {
   send(answer: BoxAnswer, bytes?: Uint8Array): Promise<void>
   gone: boolean
 }
+
+const markOf = (id: string): string => `${id}.${crypto.randomUUID()}`
 
 const wake = (run: Run): void => {
   for (const go of run.waiting) go()
@@ -108,6 +112,7 @@ function storedRun(runs: string, id: string): Run {
   const parsed = BoxEnd.parse(end)
   return {
     id,
+    mark: markOf(id),
     dir,
     bytes: parsed.outputBytes,
     cut: parsed.outputCut,
@@ -165,7 +170,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
   const stop = (run: Run, why: NonNullable<Run['stopped']>): void => {
     if (run.end !== null) return
     run.stopped ??= why
-    if (run.group !== null) void endProcesses({ id: run.id, group: run.group, graceMs })
+    if (run.group !== null) void endProcesses({ mark: run.mark, group: run.group, graceMs })
   }
 
   const keep = (run: Run, fd: number, stream: Stream, chunk: Uint8Array): void => {
@@ -197,7 +202,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
       try {
         proc = Bun.spawn(call.command, {
           cwd: join(root, call.cwd ?? ''),
-          env: { ...process.env, ...call.env, [RUN_MARK]: run.id },
+          env: { ...process.env, ...call.env, [RUN_MARK]: run.mark },
           stdin: 'ignore',
           stdout: 'pipe',
           stderr: 'pipe',
@@ -222,7 +227,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
       const exitCode = await proc.exited
       clearTimeout(limit)
       // what it left behind ends too, as with a container of its own
-      await endProcesses({ id: run.id, group: proc.pid, graceMs })
+      await endProcesses({ mark: run.mark, group: proc.pid, graceMs })
       if ((await pipes.rest()).cut) run.cut = true
       const usage = proc.resourceUsage()
       const cost: Cost = meter.stop() ?? {
@@ -250,6 +255,7 @@ export async function startAgent(options: AgentOptions): Promise<{ close(): Prom
     writeFileSync(join(dir, 'running'), '')
     const run: Run = {
       id: call.id,
+      mark: markOf(call.id),
       dir,
       bytes: 0,
       cut: false,

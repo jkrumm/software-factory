@@ -178,15 +178,38 @@ describe('a run outlives its connection', () => {
   test('a large output arrives whole at a client that attaches late', async () => {
     const it = await box({})
     const { client } = await it.connect()
-    await client.run(
-      run('one', 'i=0; while [ $i -lt 30 ]; do head -c 100000 /dev/zero; i=$((i+1)); done; echo end'),
-      quiet,
-    )
-    const late = await it.connect()
+    const script =
+      'i=0; while [ $i -lt 30 ]; do head -c 100000 /dev/zero; i=$((i+1)); done; while [ ! -e go ]; do sleep 0.02; done; echo end'
+    const seen = collector()
+    const first = client.run(run('one', script), seen.onOutput)
+    await until(() => seen.next() === 3_000_000)
+    // attached while the run is still going: it waits for the end of the run
     const out = collector()
-    await late.client.attach({ id: 'one', offset: 5 }, out.onOutput)
+    const late = (await it.connect()).client.attach({ id: 'one', offset: 5 }, out.onOutput)
+    await until(() => out.next() === 3_000_000)
+    writeFileSync(join(it.root, 'go'), '')
+    expect(await late).toMatchObject({ end: 'passed', outputBytes: 3_000_004 })
+    expect(await first).toEqual(await late)
     expect(out.text()).toHaveLength(3_000_004 - 5)
     expect(out.text().endsWith('end\n')).toBe(true)
+  })
+
+  // found by their environment, which only /proc shows: one box's cancel must end no process of another's run
+  test.skipIf(!existsSync('/proc/self/environ'))('a run of the same id in another box is left alone', async () => {
+    const mine = await box({})
+    const other = await box({})
+    const out = collector()
+    const kept = (await other.connect()).client.run(
+      run('one', 'echo up; while [ ! -e go ]; do sleep 0.02; done'),
+      out.onOutput,
+    )
+    await until(() => out.text() === 'up\n')
+    const { client } = await mine.connect()
+    const cancelled = client.run(run('one', 'sleep 300'), quiet)
+    await client.cancel('one')
+    await cancelled
+    writeFileSync(join(other.root, 'go'), '')
+    expect(await kept).toMatchObject({ end: 'passed' })
   })
 
   test('a repeated id runs nothing twice and gives the first result', async () => {
