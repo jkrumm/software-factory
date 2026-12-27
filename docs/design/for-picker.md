@@ -6,10 +6,11 @@
 
 ## Surface
 
-A button beside "For" on the New chat box. It opens a list with a search field on top: "Used last" (at most four), then
-his sidebar groups in their order, then "Several products". A row is icon, name, one word of state (3 at work, 12
-not started, quiet) and the check. From 840 px a popover; under it a sheet from below with rows of 48 px. The drawing is
-scene 4 of the second prototype.
+A button beside "For" on the New chat box, basalt-ui's Combobox. It opens a list with a search field on top: "Used
+last" (at most four), then his sidebar groups in their order, and under the scrolling list one button, "Choose several".
+A row is icon, name, one word of state (3 at work, 12 not started, quiet) and the check. It is a popover at every width,
+with rows of 44 px by touch: Combobox's sheet for a phone does not scroll (issue_12379). A chat's "Move" opens the same
+list in its dialog. The drawing is scene 4 of the second prototype.
 
 One part for every place that asks for a product: the filters of the Overview, Documents and Delivery take it when they
 are next touched.
@@ -21,7 +22,7 @@ are next touched.
 - A search that names none and can be no new name (see below): "No product by that name"; Enter picks nothing.
 - The state is not read: the rows have no word.
 - A new product: the last group, "New product". With a name typed that no product or repo has, the row says "New: Garden"
-  and Enter takes it; with none typed it says "A new product…" and puts the cursor in the field ("Type its name"). The
+  and Enter takes it; with none typed it says "A new product…", and picked it reads "Type its name in the search". The
   names of open chats stand under "New from you". The chosen one stands alone, with a plus on the button. In the rail and
   the chat's head the name stands as a product with "no repo yet".
 

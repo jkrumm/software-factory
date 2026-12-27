@@ -242,7 +242,7 @@ test('Just talk stands first, opens by name, names its day and splits off a chat
   await expect(older.locator('..')).toHaveCSS('opacity', '1')
   await asked.getByRole('button', { name: 'Make this its own chat' }).click()
   const dialog = page.getByRole('dialog', { name: 'Make this its own chat' })
-  await dialog.getByRole('button', { name: /^For:/ }).click()
+  await dialog.getByRole('combobox', { name: /^For:/ }).click()
   await page.getByRole('option', { name: /argo/i }).first().click()
   await dialog.getByRole('button', { name: 'Make chat' }).click()
   await expect(page).toHaveURL(/\/chats\/\d+$/)
@@ -395,7 +395,7 @@ test('an ended chat keeps its pin, and Move asks for one product', async ({ page
   await expect(page.getByRole('menuitem', { name: 'Move to another product' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Pin to the list' })).toHaveCount(0)
   await page.getByRole('menuitem', { name: 'Move to another product' }).click()
-  await page.getByRole('option', { name: 'Several products' }).click()
+  await page.getByRole('button', { name: 'Several products' }).click()
   await expect(page.getByText('Moved to Several products.')).toBeVisible()
   const productOf = () =>
     withSql(
@@ -981,8 +981,8 @@ const withForty = (page: Page) =>
     await route.fulfill({ response: answer, json: { ...(await answer.json()), on: forty, newProducts: [] } })
   })
 
-const forButton = (page: Page) => page.getByRole('button', { name: /^For: / })
-const find = (page: Page) => page.getByRole('combobox', { name: 'Find a product' })
+const forButton = (page: Page) => page.locator('[data-slot="combobox-trigger"][aria-label^="For: "]')
+const find = (page: Page) => page.getByPlaceholder('Search', { exact: true })
 const row = (page: Page, name: string) =>
   page.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })
 
@@ -1045,7 +1045,7 @@ test('keys alone find a product by a repo of it, and the draft stays', async ({ 
   await expect(find(page)).toBeFocused()
   await expect(page.getByRole('group', { name: 'Tooling' })).toBeVisible()
   await page.keyboard.type('gadget-server')
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(2)
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(forButton(page)).toHaveAccessibleName('For: app-14')
   await expect(newBox(page)).toHaveValue('Half a wish')
@@ -1087,7 +1087,7 @@ test('several products are checked rows and one button', async ({ page }) => {
   })
   await page.goto('/chats?for=tool-1')
   await forButton(page).click()
-  await page.getByRole('option', { name: 'Choose several' }).click()
+  await page.getByRole('button', { name: 'Choose several' }).click()
   await row(page, 'own-1').click()
   await row(page, 'app-1').click()
   await expect(row(page, 'own-1')).toHaveAttribute('aria-selected', 'true')
@@ -1101,17 +1101,18 @@ test('several products are checked rows and one button', async ({ page }) => {
 test.describe('by touch, on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('the list is a sheet with rows a finger hits', async ({ page }) => {
+  test('the list has rows a finger hits, scrolls, and keeps its last row in view', async ({ page }) => {
     await withForty(page)
     await page.goto('/chats?for=tool-1')
     await forButton(page).tap()
-    await expect(page.getByRole('dialog', { name: 'For whom?' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'For: tool-1' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose several' })).toBeInViewport()
     const target = row(page, 'app-9')
     await target.scrollIntoViewIfNeeded()
-    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(48)
+    expect((await target.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     await target.tap()
     await expect(forButton(page)).toHaveAccessibleName('For: app-9')
-    await expect(page.getByRole('dialog', { name: 'For whom?' })).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 })
 
