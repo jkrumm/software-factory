@@ -69,7 +69,7 @@ minutes.
 A `DataTable` of the plans a lead builds (state Building) and the ones waiting for him, in his order: the plan
 (name over product), Built as a meter of build rows done of all, Stands (Building, or Waiting for you in the warn hue), when
 it ends by the estimate of the work left (or No estimate), and the rows in work now. The state is the `now` of the read
-(docs/language.md "Plan state"). A plan with no `name:` shows its title when short, else the title's first clause, else its
+(docs/language.md "Phase"). A plan with no `name:` shows its title when short, else the title's first clause, else its
 folder. The footer counts the rows in work and the plans he paused, which are on neither table.
 
 A group of plans (an initiative, docs/plan.md "An initiative") is one line in the table its state belongs to, here and on

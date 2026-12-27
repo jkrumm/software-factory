@@ -32,7 +32,8 @@ export const LANGUAGE = {
     'The steward\'s "wait for it" about a stall: a timed wait instead of a wake, of one, six and then twelve hours per backoff of the attempt (kernel/backoff.ts). Past the three rungs, with the cause unchanged, nothing from a person and nothing but stalls from the lead, it is a drop',
   bench:
     "A step kept on the mini after a run off it was red where the mini was green. One non-default branch's red keeps that branch there for an hour; a second branch's of the same test within a day, a third branch's on that host within six hours with no green run there between them, or the default branch's, keeps every run there: an hour, doubling with each such repeat within a week up to seven days, halved by a green run off the mini (kernel/remote-bench.ts)",
-  beyond: 'The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later, Declined',
+  beyond:
+    "The look past the ask a sitting takes, and where its answers are kept: gap, extension, cut, Later (a plan a sitting makes later: the product's later plans and initiatives), Declined",
   'binding reason':
     'The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason',
   'broken edge': 'A needs edge whose blocker closed without shipping',
@@ -133,6 +134,8 @@ export const LANGUAGE = {
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
   lasts: 'How long the filed work keeps the agents busy at the recent pace.',
+  later:
+    'A plan whose plan.md has a later: block. factory plan shelve writes the block and factory plan promote removes it, each in a plan-only commit. Its rows are not filed, it has no rank, and an Issue filed into it is held with the queue reason plan_later ("Later"). The block is its whole state: no owner event',
   lead: 'The session of a lead program that owns one attempt of one Issue: understand, build, review, ship, verify',
   'lent place':
     "A place beyond leads: given while no other project has something to start, only with factory queue lend on (off by default); it counts against no repo's places and its lead finishes",
@@ -182,16 +185,16 @@ export const LANGUAGE = {
   pass: 'One run of a loop. A pass claims, commits, calls, records: a replayed pass acts on what the first stored',
   pause:
     'The owner\'s verb for a started Issue that is to wait: the paused wait, which only his word (factory issue note <id> --wake) or the time he gave (factory issue pause <id> --reason "..." [--until <iso>]) ends. The steward, the Judge and the lead leave it alone; the lead hears it once. A stall or a timer is replaced by it; a dependency, a review of its pull request or a person\'s wait is not, and an Issue no lead has started cannot be paused. Shown as Paused, on you, and not as a need. The event is paused',
+  phase:
+    'Where a plan stands, one word, derived on every read, the first that fits: Later (its plan.md has a later: block, or the owner paused it), Over (it has rows and each Issue closed), Proving (every open row is a measurement, with its date), Building (a row is in work or can start), Waiting (for you, another plan, a release, a pull request, a date or a held row). The now of read plan-roadmap; a screen says no other',
   place: 'One of the leads a repo may run at once: leads: in its project file, plus one for a fix; claim in code',
   'places override':
     "A product's places until a time the owner or the orchestrator names (factory queue places, at most 14 days), in place of its file's leads: and its places count, up or down; the clock ends it",
   plan: "A project's folder docs/plan/<plan>/: a plan.md (name, about, outcome) and a file a row; rows not yet filed are Planned (the format: docs/plan.md). A row may target another repo",
   'plan row':
     "One row of a project's plan: an Issue not yet filed, with its key, its facts and its edges. Shown as Planned while it waits to be filed",
-  'plan state':
-    'Where a plan stands, one word, derived, the first that fits: Later (its plan.md says so, or the owner paused it), Over (it has rows and each Issue closed), Proving (every open row is a measurement, with its date), Building (a row is in work or can start), Waiting (for you, another plan, a release, a pull request, a date or a held row). The now of read plan-roadmap; a screen says no other',
   planned:
-    'A plan row not yet filed as an Issue: due to be filed, after another Issue, or not before a date. Never an Issue, so never part of the three counts',
+    'A plan row not yet filed as an Issue, in a plan that is not Later: due to be filed, after another Issue, or not before a date. A row of a later plan is Later, never Planned. Never an Issue, so never part of the three counts',
   probe:
     'A test signal a lead marks (probe: true) so it is stored dismissed and never held; its ack is dropped, detail probe',
   product: 'The name that groups plans and repos on the board',
@@ -203,7 +206,7 @@ export const LANGUAGE = {
   'project priority':
     "The owner's integer for a project, -1000 to 1000, default 0, set with factory queue prio <n> --project <name> and stored beside the project's queue state. Among queued Issues that may start, what factory queue next put first stands before every plan rank; then the effective plan rank decides first, the Issue's own prio next and the project's priority after it: of equal rank and Issue prio, the Issues of the higher project start first. A fix of a stopped line, a handed-over landing and an owed lead come before all of these, queue next included. factory queue order says when it decided a place",
   promote:
-    "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call",
+    "A quarantined signal becomes work: the owner's, his orchestrator's (recorded as orchestrator) or the Judge's call. A later plan becomes a plan with rows again: factory plan promote removes its later: block in a plan-only commit",
   pulse:
     "The Console's home screen until the Overview took /, now at /pulse: Activity, Runway, Building, Done and Later, with Needs you beside them (docs/design/pulse.md)",
   'quarantined signal':
@@ -239,6 +242,8 @@ export const LANGUAGE = {
   'review wait':
     "The external wait: the Issue's pull request waits on a required review by someone else (a lead's defer --review, or an Errand that asks the owner to approve or merge a pull request, which the screen turns away). The reviews loop reads it every 15 minutes through gh or glab and wakes the lead on an approval, a request for changes, a new review comment, a merge or a close, and ends at once with the owner's own note on the Issue (a pass of the loop catches one the table did not end: no reviewer need come), which the lead, or the next attempt when its session is gone, reads. It is never in Needs you",
   revision: "One version of an artifact's content. A Decision has one; a Concept or Spec gains one with each revise",
+  roadmap:
+    "The read of each plan group's phase, steps and next row, one group per initiative (factory read plan-roadmap, GET /v1/plan-roadmap); the Console's Roadmap card shows it",
   room: 'A page behind the Overview that answers one question of its own; apps/console/src/lib/rooms.ts is the one place of their names',
   round: 'The nth ask of a workflow about one subject. A subject has a limited number of rounds',
   running:
@@ -257,6 +262,8 @@ export const LANGUAGE = {
   settling: 'State: triage is not done; shown as Not started, cannot run here',
   'shadow project':
     'A project whose file is kept on the host (docs/project.md "A host-local file"), for a repo whose team does not use the factory. It is always a work project and hears only the owner and the lead of an Issue. An open project is the other kind',
+  shelve:
+    'Makes a plan Later, offline: factory plan shelve <project>/<plan> writes the later: block of its plan.md from --window, --when and --after, then runs the folder check and prints the commit. It is no slate verb',
   shift:
     "One run of a member: it starts, works the member's verbs under the member's actor and ends in an end state. Every shift of a member writes the same actor",
   ship: 'Land and deploy',
@@ -269,7 +276,7 @@ export const LANGUAGE = {
   sitting: 'One planning session with the owner, run by the /plan skill: he decides before the work, not inside it',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
   slate:
-    "Every synced plan with its status (active, later, paused, closed) and one rank order across all repos, both the fold of the plan events the owner or the agent of a chat writes (factory plan rank, pause, resume, close; a pause on the owner's word is undone by him, or by the agent on a later message of his); a plan is made later by its plan.md (factory plan shelve); a plan never ranked is last and unranked",
+    "Every synced plan with its status (active, paused, closed) and one rank order across all repos, both the fold of the plan events the owner or the agent of a chat writes (factory plan rank, pause, resume, close; a pause on the owner's word is undone by him, or by the agent on a later message of his); a later plan (its plan.md has a later: block) stands on it unranked; a plan never ranked is last and unranked",
   spec: "The lead's plan, written before the code it governs: Build, then Decided, and it fits a page (at most 4000 characters outside details blocks, fenced code and images; submit refuses more, and a Build over eight lines). It does not wait and pages no one; the owner may comment at any time, and the lead hears it, or his verdict, as a note. Only an owner gate's waits for him. A Replan's is answered by the factory's looks_good and its reason (stored as the outcome settled) unless a row its block names under plan is a gate",
   stale: 'A Needs you item that has waited more than 24 hours',
   'stale waits':
@@ -333,7 +340,9 @@ export const LANGUAGE = {
   watch: 'The window after a ship (its length is the project.yaml key deploy.hold, a name kept)',
   watching:
     'State: shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking',
-  window: "An account's 5-hour or weekly reset",
+  'window (account)': "An account's 5-hour or weekly reset",
+  'window (plan)':
+    "The month or span a later plan's later: block names (window, YYYY-MM or YYYY-MM..YYYY-MM): a target the owner sets for when to take the plan up. It is a line to act on, never a gate: no Issue waits on it",
   'window point': "A point of the five-hour Max window that an Issue's sessions used, per Issue",
   work: "The Console's one place for every Issue (/work): four counts, then the tabs Moving, Held, Done and the chain",
   'work repo':

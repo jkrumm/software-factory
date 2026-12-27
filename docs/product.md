@@ -36,10 +36,10 @@ product idea is an `Idea:` line.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/model-plan.dark.svg">
-  <img src="pictures/model-plan.light.svg" alt="A sitting, a plan page, landed rows, an active plan that changes by verbs and events, and a closed plan read back into the next sitting. An upkeep plan never closes.">
+  <img src="pictures/model-plan.light.svg" alt="A sitting, a plan page, a Later stage a plan starts in and is promoted from by one plan-only commit, landed rows, an active plan that changes by verbs and events, and a closed plan read back into the next sitting. An upkeep plan never closes.">
 </picture>
 
-**A plan changes by verbs and events after it lands, and direction comes from a sitting.** Rows run from `docs/plan/<plan>/`
+**A plan starts Later, is promoted by one plan-only commit, then changes by verbs and events, and direction comes from a sitting.** Rows run from `docs/plan/<plan>/`
 (`docs/plan.md`). A row waits only for what it needs. A product's upkeep plan is its standing plan: a figure, a weekly
 budget and no-gos, into which members file.
 
