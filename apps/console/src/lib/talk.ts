@@ -3,6 +3,7 @@ import {
   PLAN_SHIPPED_OUTCOMES,
   pulseStateOf,
   REPLY_NOTE_IDS,
+  ThreadAbout,
   type PlanGraphModel,
   type PlanGraphNode,
   type PlanNow,
@@ -30,12 +31,24 @@ const Pending = z.object({
   files: z.array(z.string()).optional(),
   /** the plan the message is about */
   plan: z.string().optional(),
+  /** what it is about */
+  about: z.array(ThreadAbout).optional(),
   /** of a new chat: what it is for */
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),
   newProduct: z.string().optional(),
 })
 export type Pending = z.infer<typeof Pending>
+
+/** A kept message of a chat as it is sent: every box that empties the outbox sends the whole of it. */
+export const messageBody = ({ id, text, plan, answers, files, about }: Pending) => ({
+  id,
+  text,
+  ...(plan === undefined ? {} : { plan }),
+  ...(answers === undefined ? {} : { answers }),
+  ...(files === undefined ? {} : { files }),
+  ...(about === undefined ? {} : { about }),
+})
 
 /** A chat's number, or `new` for the box that begins one. */
 export type Box = number | 'new'

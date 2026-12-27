@@ -16,6 +16,8 @@ import { PageStamp } from '@/components/overview/part'
 import { RoomsEdge } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
+import { useChatsOn } from '@/components/talk/ask-about'
+import { OverviewBox } from '@/components/talk/overview-box'
 import { Week } from '@/components/overview/week'
 import { LookAtBlock } from '@/components/yours/look-at'
 import { Page, PageHeader } from '@/components/page'
@@ -54,6 +56,8 @@ const CHANGES_DAYS = { '24h': 2, '7d': 8, '30d': 32 } as const satisfies Record<
 export function Overview() {
   const [window] = useControl(overviewFilters.field.window)
   const [hours, setHours] = useHours()
+  // the read behind what is on the screen, as a chip carries it
+  const readArgs = hours ? ['--from', hours.from, '--to', hours.to] : ['--window', window]
   const { now, belt, note } = useNowReadings(window, hours)
   const loads = useLoadReadings()
   const limits = useLimitsReading(bandHoursOf(window))
@@ -68,6 +72,7 @@ export function Overview() {
   const { label } = useConnection()
   const size = useSizeClass()
   const phone = usePhone()
+  const chatsOn = useChatsOn()
   // while the snapshot is restored no query has run
   const restoring = useIsRestoring()
 
@@ -89,7 +94,7 @@ export function Overview() {
   // the way out stands with the head, where a touch finds it without scrolling
   const sentence = (
     <div className="flex min-w-0 flex-col gap-2">
-      <Sentence reading={now.headline} />
+      <Sentence reading={now.headline} readArgs={readArgs} />
       {/* what is being done about the limit is of now */}
       {hours ? null : <CureLine reading={cure} />}
       {hours ? (
@@ -108,20 +113,30 @@ export function Overview() {
     <>
       {/* the week is told up to now */}
       {week.shown && !hours ? <Week reading={week.reading} /> : null}
-      <Clock reading={now.clock} limits={limits} changes={changes} products={now.products} plans={plans} />
+      <Clock
+        readArgs={readArgs}
+        reading={now.clock}
+        limits={limits}
+        changes={changes}
+        products={now.products}
+        plans={plans}
+      />
       <ChangePanel />
     </>
   )
   const broken = <FaultCards reading={faults.cards} />
   // a stretch takes the column of now: what is his, and what went wrong lately, are not of those hours
   const stretch = now.stretch && <StretchColumn stretch={now.stretch} />
-  // they leave as the address changes, with the belt: one move of the page, which the clock answers
+  // they leave as the address changes, with the belt: one move of the page, which the clock answers.
+  // Writing is of any hour: the box stays
+  const ask: SlotNodes = chatsOn ? { ask: <OverviewBox /> } : {}
   const slots: SlotNodes = hours
-    ? {}
+    ? ask
     : {
         look: <LookAtBlock reading={look} />,
         yours: <YoursBlock reading={yours} />,
         settled: <SettledBlock reading={settled} />,
+        ...ask,
         ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
       }
 
@@ -142,7 +157,7 @@ export function Overview() {
             <div data-testid="overview-side" className="col-span-4 flex min-w-0 flex-col gap-8">
               {counts}
               {stretch}
-              <Slots nodes={slots} />
+              <Slots nodes={slots} stuck />
             </div>
           </div>
         </div>

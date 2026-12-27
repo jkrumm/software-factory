@@ -118,6 +118,7 @@ import {
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
+  type ThreadAbout,
   type ShortOrderBody,
   ShortOrderView,
   WeekSpendModel,
@@ -526,7 +527,7 @@ export const threadFileGone = async (sha: string): Promise<boolean> =>
   (await fetch(`/v1/threads/files/${sha}`, { cache: 'no-store' })).status === 404
 export const sendThreadMessage = (
   thread: number,
-  body: { id: string; text: string; plan?: string; answers?: number; files?: string[] },
+  body: { id: string; text: string; plan?: string; answers?: number; files?: string[]; about?: ThreadAbout[] },
 ) => sendJson('POST', `/v1/threads/${thread}/messages`, body, ThreadMessageView, AbortSignal.timeout(SEND_MS))
 export const startThread = (body: {
   id: string
@@ -535,6 +536,7 @@ export const startThread = (body: {
   products: string[]
   newProduct?: string
   files?: string[]
+  about?: ThreadAbout[]
 }) => sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
 /** Stop waits for the agent's terminal to answer: longer than a send. */
 export const stopThread = (thread: number) => postJson(`/v1/threads/${thread}/stop`, {}, ThreadStopView)

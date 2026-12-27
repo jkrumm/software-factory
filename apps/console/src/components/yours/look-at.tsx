@@ -16,6 +16,7 @@ import { Lightbox } from 'basalt-ui/ui/lightbox'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { type MouseEvent, type ReactNode, useState } from 'react'
 import { Part } from '@/components/overview/part'
+import { AskAbout } from '@/components/talk/ask-about'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 import { ROW_LINK } from '@/components/pulse/list-card'
 import { markLooked } from '@/lib/api'
@@ -79,8 +80,10 @@ const PLAN_ADDRESS = /^\/projects\/([^/]+)\/plan$/
  * What a click on an entry opens: the document's page, a plan's card beside the page, a shipped picture large with the real
  * page beside it, or the Issue. Opening marks it looked at.
  */
-function useOpening() {
-  const [picture, setPicture] = useState<LookAtEntry | null>(null)
+function useOpening(readAt: string) {
+  // the reading's time is kept with the entry: the list is read again while the picture is open
+  const [opened, setPicture] = useState<{ entry: LookAtEntry; at: string } | null>(null)
+  const picture = opened?.entry ?? null
   const [plan, setPlan] = useState<LookAtEntry | null>(null)
   const now = useNow(60_000)
   const real = webAddress(picture?.look ?? null)
@@ -129,7 +132,7 @@ function useOpening() {
           href={entry.picture}
           data-keynav=""
           className={className}
-          onClick={(event) => onClick(event, () => setPicture(entry))}
+          onClick={(event) => onClick(event, () => setPicture({ entry, at: readAt }))}
         >
           {children}
         </a>
@@ -160,17 +163,29 @@ function useOpening() {
         open={picture !== null}
         onOpenChange={(open) => !open && setPicture(null)}
         actions={
-          real ? (
-            <a
-              href={real}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-            >
-              <ArrowSquareOutIcon aria-hidden />
-              Open the real page
-            </a>
-          ) : null
+          <>
+            {opened && picture ? (
+              <AskAbout
+                label={picture.title}
+                value={picture.line}
+                read="look-at"
+                args={['--seen', 'true']}
+                at={opened.at}
+                address="/look"
+              />
+            ) : null}
+            {real ? (
+              <a
+                href={real}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              >
+                <ArrowSquareOutIcon aria-hidden />
+                Open the real page
+              </a>
+            ) : null}
+          </>
         }
       />
       <Sheet open={plan !== null} onOpenChange={(open) => !open && setPlan(null)}>
@@ -228,7 +243,7 @@ const minutesWords = (entry: LookAtEntry): string | null => (entry.minutes === n
 function Rows({ model }: { model: LookAtModel }) {
   const now = useNow(60_000)
   const { shown, keep } = useKept(model, LOOK_AT_FIVE)
-  const { link, surfaces } = useOpening()
+  const { link, surfaces } = useOpening(model.at)
   if (shown.entries.length === 0)
     return (
       <p className="text-muted-foreground">
@@ -295,7 +310,7 @@ export function LookCards({
 }) {
   const now = useNow(60_000)
   const { shown, keep } = useKept(model)
-  const { link, surfaces } = useOpening()
+  const { link, surfaces } = useOpening(model.at)
   // by what is on screen, not by the last read: the one he opened keeps its picture or card until he leaves
   if (shown.entries.length === 0) return empty
   return (

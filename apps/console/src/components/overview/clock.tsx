@@ -120,6 +120,7 @@ const seriesOf = ({ key, title }: (typeof PANES)[number]): Series<ClockPoint> =>
       }
 
 interface UnderTheClock {
+  readArgs: string[]
   products: Reading<ProductsTable>
   plans: Reading<Record<string, PlanLine[]>>
 }
@@ -418,7 +419,9 @@ export function ClockChart({
           </ul>
         ) : null}
       </div>
-      {under && <Products reading={under.products} scope={scope} phone={phone} plans={under.plans} />}
+      {under && (
+        <Products reading={under.products} readArgs={under.readArgs} scope={scope} phone={phone} plans={under.plans} />
+      )}
       {phone && !compact && !hours ? (
         <Part name="changed" reading={changes} height={120}>
           {(views) => {
@@ -445,6 +448,7 @@ export function Clock({
   reading,
   limits,
   changes,
+  readArgs,
   products,
   plans,
 }: {
@@ -456,7 +460,7 @@ export function Clock({
     <div data-testid="overview-clock" data-shot="overview-clock" className="@container min-w-0">
       <Part name="clock" reading={reading} height={HEIGHT}>
         {(clock, { old }) => (
-          <ClockChart clock={clock} old={old} limits={limits} changes={changes} under={{ products, plans }} />
+          <ClockChart clock={clock} old={old} limits={limits} changes={changes} under={{ readArgs, products, plans }} />
         )}
       </Part>
     </div>

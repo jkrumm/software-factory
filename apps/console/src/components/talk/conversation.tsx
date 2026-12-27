@@ -7,6 +7,7 @@ import { Prose } from 'basalt-ui/page'
 import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
+import { AboutChips } from '@/components/talk/ask-about'
 import { OwnChat } from '@/components/talk/own-chat'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { format } from '@/lib/format'
@@ -199,6 +200,7 @@ function Turn({
           <EndingLines text={message.text} />
         ) : (
           <div className="flex min-w-0 flex-col gap-2">
+            <AboutChips about={message.about} />
             <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
             <PictureRow files={message.files} />
           </div>
@@ -400,6 +402,7 @@ function Item({
     <div className="flex min-w-0 flex-col gap-2" data-testid="talk-pending">
       <Message from="user">
         <div className="flex min-w-0 flex-col gap-2">
+          <AboutChips about={item.pending.about ?? []} />
           <Words text={item.pending.text} plain />
           <PictureRow files={item.pending.files ?? []} />
         </div>

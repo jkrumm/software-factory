@@ -9,7 +9,7 @@ import { useRef, useState } from 'react'
 import { useOutbox } from '@/components/talk/outbox'
 import { latestMessage, onHold } from '@/lib/agent'
 import { goOn, sendSessionNote, sendThreadMessage, stopLead } from '@/lib/api'
-import { draftStore } from '@/lib/talk'
+import { draftStore, messageBody } from '@/lib/talk'
 import { threadKey } from '@/queries/threads'
 
 /** What he writes to a lead, and the two buttons that hold it and let it go on: one state, so Go on can send the draft. */
@@ -122,7 +122,7 @@ export function LeadBox({
 export function ChatBox({ thread, title }: { thread: number; title: string }) {
   const client = useQueryClient()
   const { pending, refused, put } = useOutbox(thread, async (one) => {
-    await sendThreadMessage(thread, { id: one.id, text: one.text })
+    await sendThreadMessage(thread, messageBody(one))
     await client.invalidateQueries({ queryKey: threadKey(thread) })
   })
   const draft = draftStore(thread)

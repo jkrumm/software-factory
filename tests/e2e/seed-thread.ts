@@ -153,6 +153,24 @@ async function builtIssue(sql: SQL, number: number, title: string, at: Date): Pr
   return id
 }
 
+/** Three chips as a message and a box of the shot round carry them. */
+export const shotChips = (now: Date) =>
+  [
+    {
+      label: 'Speak an answer',
+      value: 'waits for Answer bar',
+      read: 'plan-graph',
+      args: ['--plan', 'argo/phone-mail'],
+    },
+    { label: 'Held back by the merge line', value: '12 changes wait to merge', read: 'now', args: ['--window', '24h'] },
+    {
+      label: 'Answer mail on the phone',
+      value: '1 of 5 steps built',
+      read: 'plan-graph',
+      args: ['--plan', 'argo/phone-mail'],
+    },
+  ].map((chip) => ({ ...chip, at: now.toISOString(), address: '/' }))
+
 /** The chats the shot round draws the Plan tab with: the drawing's plan, a chat with none and one with 56. */
 export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan: number; none: number; many: number }> {
   const plan = await makeChat(sql, 'Answer mail on the phone', now)
@@ -164,6 +182,8 @@ export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan:
     at: now,
     answeredAt: now,
   })
+  const [asked] = await sql`SELECT n::int AS n FROM factory.thread_messages WHERE id = 'shot-mail'`
+  await sql`UPDATE factory.thread_messages SET about = ${JSON.stringify(shotChips(now))}::text::jsonb WHERE n = ${asked.n}`
   const built = await builtIssue(sql, 7001, 'Answer bar', now)
   await holdPlan(sql, plan, {
     ...MAIL_PLAN,

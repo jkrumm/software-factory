@@ -1,13 +1,15 @@
 import type { PlanGraphModel, PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
-import { PencilSimpleIcon } from '@phosphor-icons/react'
+import { ChatCircleIcon, PencilSimpleIcon } from '@phosphor-icons/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { ChainView } from 'basalt-ui/cards'
 import { DividedItem, DividedList, Heading, QueryState } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { Progress } from 'basalt-ui/ui/progress'
 import { useMemo, type ReactNode } from 'react'
 import { ChainSkeleton } from '@/components/skeletons'
+import { AskAbout, useAsk, useChatsOn } from '@/components/talk/ask-about'
 import { PlanWords, type PlanWordsActs } from '@/components/talk/plan-words'
 import { openPeek } from '@/lib/peek'
 import {
@@ -82,6 +84,38 @@ function PlanRows({
   )
 }
 
+/** One step asked about: the chip carries where it stands in the plan. */
+function AskStep({ graph, steps }: { graph: PlanGraphModel; steps: readonly PlanGraphNode[] }) {
+  const now = useNow(60_000)
+  const { put } = useAsk()
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="ghost" size="sm" className="self-start" />}>
+        <ChatCircleIcon />
+        Ask about a step
+      </MenuTrigger>
+      <MenuContent>
+        {steps.map((step) => (
+          <MenuItem
+            key={step.id}
+            onClick={() =>
+              put({
+                label: step.title,
+                value: stepLine(step, graph, now),
+                read: 'plan-graph',
+                args: ['--plan', graph.plan],
+                at: graph.at,
+              })
+            }
+          >
+            {step.title}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  )
+}
+
 function Steps({ graph }: { graph: PlanGraphModel }) {
   const now = useNow(60_000)
   const navigate = useNavigate()
@@ -128,6 +162,7 @@ function OnePlan({
 }) {
   const now = useNow(60_000)
   const graph = usePlanGraph(plan.plan)
+  const chatsOn = useChatsOn()
   const figures = planFigures(roadmap, plan.plan)
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -141,6 +176,18 @@ function OnePlan({
         </Button>
       </div>
       <Bar name={plan.name} figures={figures} end={planEnd(figures, now)} />
+      {/* the count is the roadmap's, so the chip's time and read are too */}
+      {countWords(figures) === null ? null : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <AskAbout
+            label={plan.name}
+            value={`${countWords(figures)} steps built`}
+            read="plan-roadmap"
+            at={roadmap?.at ?? null}
+          />
+          {graph.data && chatsOn ? <AskStep graph={graph.data} steps={drawnSteps(graph.data).steps} /> : null}
+        </div>
+      )}
       {figures.now ? <p className="text-sm text-muted-foreground">{figures.now.sentence}</p> : null}
       {graph.data ? (
         <Steps graph={graph.data} />

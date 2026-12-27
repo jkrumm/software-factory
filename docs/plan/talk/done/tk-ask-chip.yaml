@@ -5,6 +5,8 @@ seat: { role: lead, moveUp: true }
 needs:
   - tk-files-page
   - ov-page-top
+issue: 12131
+outcome: done
 facts:
   why: |-
     He asks about what he sees: why this line fell, what these seven wait for. In a tab he has to describe it in words. The chip says exactly what was on the screen and when it was read.

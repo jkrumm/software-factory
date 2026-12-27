@@ -48,6 +48,7 @@ waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- rev
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- the chat route's own fields, written from another page; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/product/sections.tsx -- `for` and `new` are that route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/shell.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
+waiver basalt/router-search apps/console/src/components/talk/ask-about.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/talk/chat-rail.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/routes/_reading.artifacts.$id.tsx -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap

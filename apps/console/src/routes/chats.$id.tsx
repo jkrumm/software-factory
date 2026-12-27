@@ -21,6 +21,7 @@ import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab } from '@/components/talk/result-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
+import { lastChat } from '@/lib/about'
 import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopRhythm, stopThread } from '@/lib/api'
 import { talkControls } from '@/lib/filters'
 import {
@@ -39,6 +40,7 @@ import {
   type Under,
   underOf,
   unseenCount,
+  messageBody,
 } from '@/lib/talk'
 import { issueNumber, marksOfResult, resultView } from '@/lib/result'
 import { isPlainClick, peekTarget } from '@/lib/peek'
@@ -114,13 +116,7 @@ function Chat({ thread }: { thread: number }) {
   const names = threads?.on
   const data = query.data
   const { pending, refused, unreachable, put, drop } = useOutbox(thread, async (one) => {
-    await sendThreadMessage(thread, {
-      id: one.id,
-      text: one.text,
-      ...(one.plan === undefined ? {} : { plan: one.plan }),
-      ...(one.answers === undefined ? {} : { answers: one.answers }),
-      ...(one.files === undefined ? {} : { files: one.files }),
-    })
+    await sendThreadMessage(thread, messageBody(one))
     await Promise.all([
       client.invalidateQueries({ queryKey: threadKey(thread) }),
       client.invalidateQueries({ queryKey: ['plan-words'] }),
@@ -285,6 +281,11 @@ function Chat({ thread }: { thread: number }) {
     else if (folded) toggleFold()
   }
   const newest = data?.messages.at(-1)?.n
+  // the chat a chip goes to is the one he was in last
+  const there = data !== undefined && names?.length !== 0
+  useEffect(() => {
+    if (there) lastChat.set(thread)
+  }, [there, thread])
   useEffect(() => {
     // his read mark; on the mini itself it is refused, which changes nothing here
     if (newest !== undefined)
@@ -465,8 +466,13 @@ function Chat({ thread }: { thread: number }) {
               defaultValue={kept}
               onDraftChange={(text) => draft.set(text)}
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
-              onSend={(text, files, plan) => {
-                put({ text, ...(plan === undefined ? {} : { plan }), ...(files.length > 0 ? { files } : {}) })
+              onSend={(text, files, about, plan) => {
+                put({
+                  text,
+                  ...(plan === undefined ? {} : { plan }),
+                  ...(files.length > 0 ? { files } : {}),
+                  ...(about.length > 0 ? { about } : {}),
+                })
                 setChanging(null)
                 draft.set('')
               }}

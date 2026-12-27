@@ -32,6 +32,7 @@ import { threadSessions } from '../src/app/thread-sessions.ts'
 import { threadActs } from '../src/api/thread-acts.ts'
 import { threadFileStore } from '../src/adapters/blobs/thread-files.ts'
 import { sweepThreadFiles } from '../src/app/thread-files.ts'
+import { POLICY } from '../src/api/policy.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threadWakes } from '../src/app/thread-wakes.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
@@ -929,6 +930,53 @@ describe('the pictures of a message', () => {
     expect(await sweep(new Date(Date.now() + 2 * 86_400_000))).toEqual(ok(1))
     expect(await readdir(join(dataDir, 'thread-files'))).toEqual([`${named}.png`])
     expect((await call('owner', `/files/${loose}`)).status).toBe(404)
+  })
+})
+
+describe('what a message is about', () => {
+  const chip = (at: string, over: Record<string, unknown> = {}) => ({
+    label: 'Software Factory',
+    value: '12 shipped in 24 hours',
+    read: 'now',
+    args: ['--window', '24h'],
+    at,
+    address: '/?at=2026-12-27T06',
+    ...over,
+  })
+  const AT = '2026-12-27T06:51:00.000Z'
+  let chat: number
+  beforeEach(async () => {
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+  })
+
+  test('six chips are refused with the number, five are kept', async () => {
+    const six = await send(chat, { id: 'six', text: 'why?', about: Array.from({ length: 6 }, () => chip(AT)) })
+    expect([six.status, await error(six)]).toEqual([422, 'the message has 6 chips: a message carries at most 5'])
+    const five = await stored(chat, { id: 'five', text: 'why?', about: Array.from({ length: 5 }, () => chip(AT)) })
+    expect(five.about).toHaveLength(5)
+  })
+
+  test('a line break in a chip is refused, and an address outside the Console', async () => {
+    for (const about of [chip(AT, { label: 'a\nb' }), chip(AT, { address: '//evil.example' })])
+      expect((await send(chat, { id: 'bad', text: 'x', about: [about] })).status).toBe(422)
+  })
+
+  test('take prints value, time and command; an unknown read is stored and gets none', async () => {
+    await stored(chat, { id: 'ask', text: 'why did this fall?', about: [chip(AT), chip(AT, { read: 'mystery' })] })
+    const taken = ThreadTakeView.parse(await (await call('owner', `/${chat}/take`, {})).json())
+    expect(taken.messages.at(-1)?.about.map((one) => one.read)).toEqual(['now', 'mystery'])
+    const text = threadTakeText(taken, 't')
+    expect(text).toContain(
+      '[t] about: Software Factory: 12 shipped in 24 hours (read 2026-12-27 06:51 UTC) at /?at=2026-12-27T06',
+    )
+    expect(text).toContain('[t] read it now, and say when it differs: factory read now --window 24h\n')
+    expect(text.match(/read it now/g)).toHaveLength(1)
+  })
+
+  test('the read token reads no chat, so a chip of a work repository never leaves for it', () => {
+    const chats = POLICY.filter((row) => row.method === 'GET' && row.route.startsWith('/v1/threads'))
+    expect(chats.length).toBeGreaterThan(0)
+    for (const row of chats) expect(row.callers).not.toContain('read')
   })
 })
 
