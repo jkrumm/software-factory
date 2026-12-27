@@ -349,17 +349,20 @@ test('a check that disagrees keeps the matter and says so, one that agrees ends 
 })
 
 test('a Decision is answered by a key, the recommended first', async ({ page, apiUrl }) => {
-  const stored = async () => (await yours(apiUrl)).matters.find((matter) => matter.act.includes('cache store'))
-  // `needs-you` answers the seeded one, and a shard may run it first in this world: the lead asks again then
-  if (!(await stored())) {
-    const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
-    const lead = issues.find((issue) => issue.title === 'Pick a cache store')
-    // other words than the seeded question: the same ones would replay the answered Decision
-    await api(apiUrl, `/v1/issues/${lead?.id}/ask`, form('Which cache store should argo keep?', 'memory', ['redis']))
-    await api(apiUrl, '/v1/checkpoints/pass', {})
-  }
-  const decision = await stored()
-  if (!decision) throw new Error('the seeded Decision is not his')
+  // a Decision of its own, with a question no other file asks: `needs-you` answers the seeded one, in any order
+  const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+  // the lead's one open Decision is amended by a second ask: `needs-you` answers the seeded one first (files run in name order),
+  // so this ask raises a Decision of its own
+  const lead = issues.find((issue) => issue.title === 'Pick a cache store')
+  if (!lead) throw new Error('the seed has no lead called Pick a cache store')
+  const question = `Should argo keep the cache in memory or in redis at ${Date.now()}?`
+  const { decision } = await api<{ decision: { id: string } | null }>(
+    apiUrl,
+    `/v1/issues/${lead.id}/ask`,
+    form(question, 'memory', ['redis']),
+  )
+  if (!decision) throw new Error('the ask raised no Decision')
+  await api(apiUrl, '/v1/checkpoints/pass', {})
   await open(page, decision.id)
   const options = matterOf(page).getByTestId('matter-choices').getByRole('button')
   await expect(options.first()).toHaveText('memory')

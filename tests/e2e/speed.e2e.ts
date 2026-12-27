@@ -77,8 +77,9 @@ test('a server that only added a field is read as it is: the content shows, no u
 
 test('a review opened after a hover shows its artifact with no skeleton', async ({ page, apiUrl }) => {
   const { items } = await api<{ items: { kind: string; id: string; title: string }[] }>(apiUrl, '/v1/needs')
-  const review = items.find((item) => item.kind === 'review')
-  if (!review) throw new Error('the seed holds no review')
+  // the seed's review by its title: another file may leave a different review first in the list
+  const review = items.find((item) => item.kind === 'review' && item.title === 'Weather rollout')
+  if (!review) throw new Error('the seed holds no review called Weather rollout')
   // the read takes a second: only a read that began at the hover is done by the click
   await page.route(`**/v1/artifacts/${review.id}`, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1000))
