@@ -147,10 +147,8 @@ export function BandLine({ buckets, present }: { buckets: readonly BandBucket[] 
         <div aria-hidden="true" data-slot="card-band" className="h-1 rounded-full bg-muted" />
       </div>
     )
-  const causes = [...new Set(buckets.map(({ state }) => state))].filter(
-    // an hour with nothing to do held nothing: the same rule as heldBack, which the legend beside the clock uses
-    (state): state is Exclude<BandState, 'none' | 'idle'> => state !== 'none' && state !== 'idle',
-  )
+  // idle holds nothing back but is painted like any other hour, so it has its word here
+  const causes = [...new Set(buckets.map(({ state }) => state))].filter((state) => state !== 'none')
   return (
     <div className="flex min-h-10 flex-col gap-1">
       <div aria-hidden="true" data-slot="card-band" className="flex h-1 gap-px overflow-hidden rounded-full">
