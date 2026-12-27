@@ -18,7 +18,7 @@ facts:
   what: |-
     - Goes: apps/console/src/routes/pulse.tsx, components/pulse/activity.tsx, runway.tsx, list-card.tsx and waits-on-you.tsx where nobody else uses them, lib/pulse-page.ts's chart part, docs/design/pulse.md.
     - Stays: building.tsx, done.tsx, product-plan.tsx and plan-detail.tsx until a plan opens in its chat (plan talk); every read of the server, the letter and the command line use them.
-    - Also: lib/nav.ts, screens.ts, filters.ts, lib/recent.ts, the palette, tests/e2e/flow.e2e.ts and screenshots-suite.ts, apps/console/DESIGN.md, README.md, docs/console-app.md, docs/language.md.
+    - Also: lib/nav.ts, screens.ts, filters.ts, lib/recent.ts, the palette, tests/e2e/pulse.e2e.ts and screenshots-suite.ts, apps/console/DESIGN.md, README.md, docs/console-app.md, docs/language.md.
 
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
     - Goes: apps/console/src/routes/work.tsx, chain.tsx, components/work/*, lib/work-table.tsx, work-url.ts, the tabs plan, work, shipped and marks of routes/projects.$name.*.
@@ -27,7 +27,7 @@ facts:
     Read at 8ff2cf6a2 on 2026-12-25. Open each line again before you act; drop a point whose line no longer holds and say so.
     - And tests/e2e/work.e2e.ts, chain*.e2e.ts, lib/peek.ts. A deletion over many files, so more than twelve.
   change: |-
-    - `/pulse` and `/flow` lead to `/`, their window with them.
+    - `/pulse` leads to `/`, its window with it. `/flow` is a room of its own (ov-flow-room) and stays.
     - What a plan's state lists (Building, Done) move under "The week" and the product's page as they are; "Lasts" stands in the table of products.
     - `/work` leads to `/at-work`, `?as=held` to `/queue`, `?as=done` to `/shipped`, `?as=chain` and `/chain` to the plan or the change they name, else to `/queue`; project and reason go along.
     - The palette finds a change that closed last month by a word of its title; a test proves it before the page goes.

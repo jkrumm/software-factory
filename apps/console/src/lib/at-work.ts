@@ -74,7 +74,8 @@ export interface Square {
   /** what a pointer on it reads: title, product, since when */
   words: string
   /** `act`: stuck where an act of his helps; `stuck`: longer than usual and nothing for him to do */
-  tone: 'plain' | 'stuck' | 'act'
+  /** `live`: the Flow room's, a change that arrived; no agent is on it */
+  tone: 'plain' | 'stuck' | 'act' | 'live'
 }
 
 export interface Station {
@@ -90,7 +91,7 @@ export interface Station {
   canStart: number | null
 }
 
-function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): Square {
+export function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): Square {
   const since = agent.since === null ? 'since when is not known' : `since ${timeWords(agent.since, now)}`
   return {
     issue: agent.issue,
@@ -102,7 +103,7 @@ function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): S
 }
 
 /** The longest at its station first; one with no time last. */
-const longestFirst = (a: AtWorkAgent, b: AtWorkAgent): number =>
+export const longestFirst = (a: AtWorkAgent, b: AtWorkAgent): number =>
   (a.since === null ? Number.POSITIVE_INFINITY : Date.parse(a.since)) -
   (b.since === null ? Number.POSITIVE_INFINITY : Date.parse(b.since))
 

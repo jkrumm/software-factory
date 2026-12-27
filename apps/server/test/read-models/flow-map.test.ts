@@ -1,10 +1,16 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { FLOW_MAP_STATIONS, FlowMapModel, type LoopView } from '@software-factory/contract'
+import {
+  FLOW_MAP_STATIONS,
+  type FlowListKey,
+  FlowListModel,
+  FlowMapModel,
+  type LoopView,
+} from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { join } from 'node:path'
-import { flowMembers } from '../../src/api/read-flow-map.ts'
-import { jamOf, readFlowMap } from '../../src/read/flow-map.ts'
+import { flowMembers, readStanding } from '../../src/api/read-flow-map.ts'
+import { jamOf, readFlowList, readFlowMap } from '../../src/read/flow-map.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 let db: TestCluster
@@ -158,7 +164,45 @@ const read = async () =>
     }),
   )
 
+const list = async (of: FlowListKey) =>
+  FlowListModel.parse(await readFlowList(sql, { now: NOW, window: '24h', productsFile, of }))
+
 describe('flow map', () => {
+  test('every count opens a list of as many, a work repo in the count alone', async () => {
+    const { sources, cameIn, back } = await read()
+    for (const { source, came } of sources) {
+      const { total, entries, otherWork } = await list(source)
+      expect([source, total]).toEqual([source, came])
+      expect(entries.length + otherWork).toBe(came)
+    }
+    expect((await list('all')).total).toBe(cameIn)
+    const chats = await list('chats')
+    expect(chats.otherWork).toBe(1)
+    expect(chats.entries.map((entry) => entry.issue)).not.toContain('issue_8')
+    expect(chats.entries.find((entry) => entry.issue === 'issue_6')).toMatchObject({
+      title: 'Title 6',
+      fate: 'without',
+    })
+    expect((await list('repairs')).entries).toMatchObject([{ issue: 'issue_6', fate: null }])
+    expect((await list('repairs')).total).toBe(back.repairs)
+    expect((await list('regressions')).total).toBe(back.regressions)
+    expect((await list('red_landings')).total).toBe(back.redLandings)
+    expect((await list('rollbacks')).total).toBeNull()
+  })
+
+  test('a member from near: its shifts without a work repo, and its charter; a loop has its last pass', async () => {
+    const loops = { view: () => [loop('hygiene')] } as unknown as Parameters<typeof readStanding>[2]
+    const member = await readStanding(sql, 'queue-manager', loops, NOW)
+    expect(member?.shifts).toEqual([{ at: ago(20).toISOString(), text: null }])
+    expect(member?.charter).toContain('## Figure')
+    expect(member?.charter).not.toContain('# Queue Manager')
+    expect(await readStanding(sql, 'hygiene', loops, NOW)).toMatchObject({
+      shifts: [{ text: 'looked at 2' }],
+      charter: null,
+    })
+    expect(await readStanding(sql, '../secret', loops, NOW)).toBeNull()
+  })
+
   test('puts every input at its source and the sources add up', async () => {
     const { sources, cameIn, back } = await read()
     const of = new Map(sources.map((s) => [s.source, [s.came, s.became, s.without, s.waiting]]))

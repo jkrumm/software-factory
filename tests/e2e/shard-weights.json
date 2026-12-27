@@ -9,6 +9,7 @@
   "chain.e2e.ts": 13,
   "factory-agents.e2e.ts": 12,
   "flow.e2e.ts": 16,
+  "pulse.e2e.ts": 16,
   "improve.e2e.ts": 12,
   "issue.e2e.ts": 10,
   "keyboard.e2e.ts": 11,

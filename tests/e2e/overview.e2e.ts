@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { SQL } from 'bun'
 import type { NowModel, PulseModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
@@ -15,6 +13,7 @@ import {
 } from './now-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
+import { ship } from './ship.ts'
 import { badge, chip, expectLive } from './shell-support.ts'
 
 /** The Overview (`docs/design/overview.md`): its words in each state, its address, and that it follows the factory by itself. */
@@ -291,24 +290,6 @@ test('the phone reads a product, its day, who is at work and what is queued, wit
   expect(await shown(page, 'queued')).toBe(212)
 })
 
-/** An Issue filed an hour ago and closed done now: the rows a ship leaves, with the change they send on the stream. */
-async function ship(): Promise<void> {
-  const url = process.env.E2E_DATABASE_URL
-  if (!url) throw new Error('E2E_DATABASE_URL is not set: the global setup starts the database')
-  const sql = new SQL(url, { max: 1 })
-  const id = `issue_${70_000 + Math.floor(Math.random() * 9_000)}`
-  try {
-    await sql.begin(async (tx) => {
-      await tx`INSERT INTO factory.issues (id, repo, state, outcome, version, closed_at) VALUES (${id}, 'argo', 'closed', 'done', 2, now())`
-      await tx`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome) VALUES
-        (${`event_${randomUUID()}`}, ${id}, ${`filed:${id}`}, 'filed', '{"repo":"argo","title":"Shipped while the page is open","kind":"chore","origin":"you"}'::jsonb,
-          'owner', now() - interval '1 hour', 'applied', 1, NULL, 'settling', NULL),
-        (${`event_${randomUUID()}`}, ${id}, ${`closed:${id}`}, 'closed', '{}'::jsonb, 'factory', now(), 'applied', 2, 'working', 'closed', 'done')`
-    })
-  } finally {
-    await sql.close()
-  }
-}
 const shippedNow = async (apiUrl: string) => (await api<NowModel>(apiUrl, '/v1/now')).counts.shipped ?? -1
 
 test('a change ships while the page is open: counts and clock show it within 5 seconds, without a reload', async ({

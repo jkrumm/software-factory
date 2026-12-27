@@ -1,4 +1,4 @@
-import type { FlowMapModel } from '@software-factory/contract'
+import type { FlowMapModel, StandingAgentModel } from '@software-factory/contract'
 import { actList, type FieldWrite } from '../domains/team/acts.ts'
 import { foldTeam, pausedBy, shiftRunning, type TeamEvent } from '../domains/team/record.ts'
 import type { MemberName } from '../kernel/events.ts'
@@ -12,6 +12,23 @@ export interface MemberFacts {
   now: Date
   from: Date
 }
+
+const SHIFTS_MOST = 12
+
+/** A member's closed shifts, newest first. */
+export const memberShifts = (
+  id: string,
+  events: readonly TeamEvent[],
+  words: (text: string) => string | null,
+): StandingAgentModel['shifts'] =>
+  events
+    .flatMap((event) =>
+      event.member === id && event.kind === 'shift_logged'
+        ? [{ at: event.at.toISOString(), text: words(event.payload.line) }]
+        : [],
+    )
+    .toSorted((a, b) => b.at.localeCompare(a.at))
+    .slice(0, SHIFTS_MOST)
 
 /** A member of the flow map: its state by the team record's rules, its last line and what it did in the window. */
 export function memberStanding(

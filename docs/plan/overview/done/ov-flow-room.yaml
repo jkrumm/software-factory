@@ -4,6 +4,8 @@ seat: { tier: opus, effort: medium, why: "Seat: opus because a moving picture th
 needs:
   - ov-flow-read
   - ov-work-list
+issue: 12066
+outcome: done
 facts:
   why: |-
     The same words of his as in ov-flow-read. Today the queue, the agents, the loops and the team stand on four pages as tables, and nobody can see that they are one machine. He also needs a page he can show to someone who sees the factory for the first time.

@@ -214,6 +214,8 @@ export const POLICY: readonly Rule[] = [
   // every agent at work: titles and plans, which the read token gets from the read models alone
   rule('GET', '/v1/at-work', SHARED),
   rule('GET', '/v1/flow-map', SHARED),
+  rule('GET', '/v1/flow-map/list/:of', SHARED),
+  rule('GET', '/v1/flow-map/standing/:id', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
   rule('GET', '/v1/artifact-collections/:id', SHARED),
   // before `/:id`, which admits the read token: a search would show it a work repo's words

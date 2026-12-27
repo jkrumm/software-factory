@@ -478,11 +478,12 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   source is listed under `unknown` (a running CI run or review is not stored). `usual` is the repo's median of those rows over seven days (`usualOf`, none
   under three changes). The Console draws it as the tab "Its way" (`?tab=way`, the bare address of a closed change; `lib/way.ts`) and, without the cards,
   in the panel beside a list.
-- **The flow map** (`GET /v1/flow-map?window=24h|7d`, `factory read flow-map`, `read/flow-map.ts`, kept 5 s): inputs by
+- **The flow map** (`GET /v1/flow-map?window=24h|7d`, `factory read flow-map`, `read/flow-map.ts`, kept 3 s, under the Console's pace of 4): inputs by
   source (`came` = `became` + `without` + `waiting`), the stations with their jam, the last 50 moves (state changes, slot
   steps and merge windows; a running review and a deploy are not recorded), what came back, and each member (from
   `team/<member>.md`: title, first sentence, `Acts on:` line) and judging loop (`JUDGING_LOOPS`, contract `loops.ts`). A work
-  repo is in counts only.
+  repo is in counts only. `/v1/flow-map/list/:of` is the list behind one count, by the count's own rows; `/v1/flow-map/standing/:id`
+  a member's last shifts and charter.
 - **Every agent at work** (`GET /v1/at-work`, `read/at-work.ts`, not the read token's): each Issue in state `working` with its station (`building`, `checking`,
   `reviewing`, `landing`, `going_live`, `unknown`), since when, what that station usually takes (median of seven days) and whether it is `stuck` (longer than nine of ten). The
   station rule is the spans read's (`stationOf`); the sources are read once for all of them and the host's merge line and deploy locks outside the transaction. A turn that

@@ -63,11 +63,11 @@ const REAL_CLOCK: Scheduler = {
 }
 
 /**
- * Reads the Overview again after a change at its own pace (`NOW_AFTER_MS`, `NOW_GAP_MS`). A read already on its way may have
+ * Reads the Overview (or the Flow room's map) again after a change at its own pace (`NOW_AFTER_MS`, `NOW_GAP_MS`). A read already on its way may have
  * begun before the change, so it is let finish and one more follows; it is never cancelled, or a busy factory would starve it.
  */
-export function createNowPacer(client: QueryClient, clock: Scheduler = REAL_CLOCK) {
-  const queryKey = ['now']
+export function createNowPacer(client: QueryClient, clock: Scheduler = REAL_CLOCK, root: 'now' | 'flow-map' = 'now') {
+  const queryKey = [root]
   let timer: unknown
   let lastRead = -Infinity
   const read = () => {
@@ -102,14 +102,14 @@ export function createLive(
   { url = '/v1/stream', ...seam }: { url?: string; transport?: Transport; scheduler?: Scheduler } = {},
 ): { start: () => () => void } {
   const channel = createChannel({ url, resume: { param: 'since' }, greeting: GREETING, schema: Frame, ...seam })
-  const pacer = createNowPacer(client, seam.scheduler)
+  const pacers = (['now', 'flow-map'] as const).map((root) => createNowPacer(client, seam.scheduler, root))
   const binding = bindInvalidation(client, channel, {
     roots: STREAM_ROOTS,
     aggregates: AGGREGATE_ROOTS,
     greeting: GREETING,
     // writes nothing: it only sees every change before the map does
     patch: (frame) => {
-      if (altersNow(frame.data)) pacer.changed()
+      if (altersNow(frame.data)) for (const pacer of pacers) pacer.changed()
     },
     map: (frame) => affected(frame.data),
     ...(seam.scheduler && { scheduler: seam.scheduler }),
@@ -127,7 +127,7 @@ export function createLive(
       const stop = binding.start()
       return () => {
         offStatus()
-        pacer.stop()
+        for (const pacer of pacers) pacer.stop()
         stop()
       }
     },
