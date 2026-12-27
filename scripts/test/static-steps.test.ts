@@ -22,7 +22,15 @@ async function run(input: { host: number | null; home?: number; env?: Record<str
   const calls = join(dir, 'calls')
   await writeFile(calls, '')
   const waits = '$FACTORY_SLOT_WAIT_MS/$FACTORY_RESTART_WAIT_MS/$FACTORY_DEPLOY_WAIT_MS'
-  if (input.host !== null) await program('factory', `echo "factory ${waits} $*" >> '${calls}'; exit ${input.host}`)
+  if (input.host !== null)
+    await program(
+      'factory',
+      `echo "factory ${waits} $*" >> '${calls}'
+case "$*" in *--off-mini*) exit ${input.host} ;; esac
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"`,
+    )
   await program('home-make', `echo "home $*" >> '${calls}'; exit ${input.home ?? 0}`)
   const proc = Bun.spawn(['/bin/bash', SCRIPT, join(dir, 'home-make')], {
     env: { PATH: `${dir}:/usr/bin:/bin`, ...input.env },
@@ -46,9 +54,16 @@ describe('the static checks of check-fast', () => {
     expect(await run({ host: 2 })).toEqual({ code: 2, calls: [ASKED] })
   })
 
-  test('exit 75 (all hosts busy, or none judged them) runs them at home, asked with no wait', async () => {
-    expect(await run({ host: 75 })).toEqual({ code: 0, calls: [ASKED, HOME] })
-    expect(await run({ host: 75, home: 2 })).toEqual({ code: 2, calls: [ASKED, HOME] })
+  test('exit 75 (all hosts busy, or none judged them) queues for a mini test slot, then runs there', async () => {
+    const queued = await run({ host: 75 })
+    expect(queued.code).toBe(0)
+    expect(queued.calls).toHaveLength(3)
+    expect(queued.calls[0]).toBe(ASKED)
+    expect(queued.calls[1]).toMatch(
+      /^factory \/\/ slot run --name software-factory static-steps -- \S+home-make --no-print-directory check-static-steps$/,
+    )
+    expect(queued.calls[2]).toBe(HOME)
+    expect((await run({ host: 75, home: 2 })).code).toBe(2)
   })
 
   test('without the factory CLI they run at home', async () => {
