@@ -1025,8 +1025,14 @@ export async function touchSlot(
         touched.view.granted && input.pin !== undefined && input.pin !== MINI
           ? pinnedAwayWhy(input.pin, input, stay?.why)
           : null
+      // a label no step matches is never placed, so the grant says it: nothing else would
+      const unmatched =
+        touched.view.granted && owner !== undefined && input.holding !== true
+          ? stays.find((s) => s.why === unmatchedWhy(owner.name, mine.key))
+          : undefined
       const why =
         pinnedWhy ??
+        (unmatched ? `${unmatched.why}; it runs on the mini` : null) ??
         (!touched.view.granted && staysWhy !== null && touched.view.why !== null
           ? `${touched.view.why}; ${staysWhy}`
           : touched.view.why)
@@ -1161,6 +1167,10 @@ function staysWords(stays: readonly Stay[]): string | undefined {
   return new Set(stays.map((stay) => stay.why)).size === 1 ? stays[0]?.why : notOnWords(stays)
 }
 
+/** A label that matches no step, project's or unnamed: more than one word after the project and no make call. */
+const unmatchedWhy = (project: string, key: string): string =>
+  `the label "${key}" is not named \`${project} <step>\`, so it matches no step`
+
 /** Why a run granted on the mini was never weighed for a host. */
 function neverWhy(input: {
   input: {
@@ -1288,7 +1298,7 @@ function declaredRemoteStep(input: {
   const kind = stepKindOf(key)
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
   const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed, owner.project.stepDefaults)
-  if (!step) return `${owner.name}'s step "${kind}" is not named \`<project> <step>\``
+  if (!step) return unmatchedWhy(owner.name, key)
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
   if (input.input.installs === true && !input.box)
