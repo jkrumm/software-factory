@@ -15,7 +15,7 @@ import { useFlowTrend } from '@/queries/work'
 
 const INFO = [
   `${LANGUAGE.runway}. The figures: how long all the work filed now lasts at every lead's pace together, how many leads work now against their 24-hour mean, what shipped in 24 hours against the mean day, and what a lead can take next.`,
-  'The table: one row per project with work filed or planned, the soonest dry first, each at its own pace, against one day. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work. Planned: rows of an active plan not filed yet, in no runway until they are. Dated checks and what needs you are in no figure.',
+  'The table: one row per project with work filed, the soonest dry first, each at its own pace, against one day. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work. Planned: rows of an active plan not filed yet, in no runway until they are; a project with only planned rows has no row. Dated checks and what needs you are in no figure.',
 ]
 
 /** The empty card's cause, the table's and the panel's. */
@@ -113,7 +113,7 @@ export function Runway() {
   const all = model?.all
   const split = model ? runwayRows(model) : null
   const plannedOf = new Map((roadmap?.planned ?? []).map((one) => [one.project, one.rows] as const))
-  // a project with planned rows and nothing filed is a row too: its work is coming, the table says how much
+  // a project with planned rows and nothing filed is no row: its plan files them; planned counts only beside work filed
   const rows = split ? split.queued.map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)) : undefined
   const trackHours = split ? trackDays(split.queued) * 24 : 24
   const day = trend.data?.buckets.map((b) => ({ value: b.withLead.avg, label: timeLabel(b.at) })) ?? []
