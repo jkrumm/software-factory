@@ -1828,12 +1828,15 @@ export function listArtifacts(
 // Errands
 
 /** The rule behind each refusal of an Errand's raise or request, kept beside the error so its shape stays the one every caller reads. */
-const refusedBy = new WeakMap<object, string>()
+const refusedBy = new WeakMap<object, { rule: string; word: string | null }>()
 
-/** A refusal made by a rule of an Errand's shape: the same `invalid` error, and the rule's name for the count. */
-function refusal(rule: string, detail: string) {
+/**
+ * A refusal made by a rule of an Errand's shape: the same `invalid` error, and the rule's name for the count. `word` is the
+ * standing word that answered it, so its uses are counted.
+ */
+function refusal(rule: string, detail: string, word: string | null = null) {
   const error = { kind: 'invalid' as const, detail }
-  refusedBy.set(error, rule)
+  refusedBy.set(error, { rule, word })
   return err(error)
 }
 
@@ -1847,12 +1850,12 @@ async function countRefusal<T>(
   source: string | null,
 ): Promise<CheckpointResult<T>> {
   if (result.ok) return result
-  const rule = refusedBy.get(result.error)
-  if (rule === undefined) return result
+  const refused = refusedBy.get(result.error)
+  if (refused === undefined) return result
   // the count is a figure, not the answer: a database error here must not hide the refusal from the one asked
   await deps.uow
     .run(async ({ errands }) => {
-      await errands.insertErrandRefusal({ at: deps.clock.now(), rule, source })
+      await errands.insertErrandRefusal({ at: deps.clock.now(), rule: refused.rule, source, word: refused.word })
       return ok(null)
     })
     .catch(() => null)
@@ -2009,6 +2012,8 @@ export interface ErrandWritten {
   unnamed?: boolean
   /** a `--thing` of a kind the factory does not know: it is stored as given */
   notice?: string
+  /** the standing word a turn-back with `self` left */
+  permission?: PermissionId
 }
 
 /** The first run of a new Errand's check that did not say "still needed". */
@@ -2337,7 +2342,7 @@ async function raiseChecked(
         ? []
         : await checkpoints.permissions.openHands(need, mattersOf({ thing, about, matchKey }), issue.repo)
     const standing = standingRefusal(words, under, read.tried)
-    if (standing) return refusal('standing_word', standing)
+    if (standing) return refusal('standing_word', standing, under === null ? (words[0]?.id ?? null) : null)
     const word = words.find((candidate) => candidate.id === under)
 
     // the owner turned this need back not long ago: his note is the answer, nothing is raised
@@ -2792,17 +2797,17 @@ function closeErrand(
     }
     if (errand.doneAt) {
       // `--self` after the close: an Errand he turned back takes the word still, and any other says that none is stored
-      const late =
+      const late: HandsWord | null =
         outcome === 'turned_back' && input.self
           ? errand.closedKind === 'turned_back'
             ? await giveHandsWord({ checkpoints }, deps, errand, { note: input.note?.trim() ?? '', by })
-            : `${errand.id} was closed already (${errand.closedKind}): no standing word stored`
+            : { notice: `${errand.id} was closed already (${errand.closedKind}): no standing word stored` }
           : null
       return ok<ErrandWritten>({
         result: 'replayed',
         errand,
         issue: issue ? moveOf(issue) : null,
-        ...(late ? { notice: late } : {}),
+        ...late,
       })
     }
 
@@ -2870,15 +2875,16 @@ function closeErrand(
       outcome === 'answered' ? { kind: 'not_needed', by, answered: true } : { kind: outcome, by },
     )
     await checkpoints.cancelPages(errand.id, at)
-    let notice: string | null = null
-    if (outcome === 'turned_back' && input.self)
-      notice = await giveHandsWord({ checkpoints }, deps, errand, { note: note ?? '', by })
+    const word =
+      outcome === 'turned_back' && input.self
+        ? await giveHandsWord({ checkpoints }, deps, errand, { note: note ?? '', by })
+        : null
     // he did it himself: his hands were needed, and the word of this matter ends
     if (outcome === 'done' && (by === 'owner' || by === 'owner:hermes'))
       await endHandsWords({ checkpoints }, errand, { at, by })
     const done = await errands.errand(errand.id)
     if (!done) throw new Error(`errand ${errand.id} vanished inside its own transaction`)
-    return ok<ErrandWritten>({ result: 'applied', errand: done, issue: move, ...(notice ? { notice } : {}) })
+    return ok<ErrandWritten>({ result: 'applied', errand: done, issue: move, ...word })
   })
 }
 
@@ -2927,22 +2933,38 @@ async function turnBackByAgent(
   return closeErrand(deps, { ...input, outcome: 'turned_back' })
 }
 
+/** What "do it yourself, from now on" came to: the word's id where one stands, and the line that says so. */
+type HandsWord = Pick<ErrandWritten, 'permission' | 'notice'>
+
 /** "Do it yourself", from now on: stored for the Errand's need and matter, or the reason why none is. */
 async function giveHandsWord(
   { checkpoints }: Pick<CheckpointStores, 'checkpoints'>,
   deps: CheckpointDeps,
   errand: ErrandRecord,
   given: { note: string; by: string },
-): Promise<string> {
+): Promise<HandsWord> {
   const once = 'turned back this once, no standing word stored'
   const need = errand.need ?? needOf(errand)
-  if (!takesStandingWord(need)) return `need ${need} takes no standing word: ${once}`
+  if (!takesStandingWord(need)) return { notice: `need ${need} takes no standing word: ${once}` }
   const repo = await checkpoints.permissions.errandRepo(errand.id)
-  if (repo === null) return `it names no project: ${once}`
+  if (repo === null) return { notice: `it names no project: ${once}` }
   const project = await checkpoints.permissions.projectOf(repo)
-  if (project.work) return `work project ${project.name} takes no standing word: ${once}`
+  if (project.work) return { notice: `work project ${project.name} takes no standing word: ${once}` }
   const [matter] = mattersOf(errand)
-  if (matter === undefined) return `it names no matter: ${once}`
+  if (matter === undefined) return { notice: `it names no matter: ${once}` }
+  // the Errands of one matter are turned back one after another: they leave one word, not one each
+  const standing = (await checkpoints.permissions.openHands(need, [matter], repo)).find(
+    (word) => word.sourceId !== errand.id && word.project === project.name && word.words === given.note,
+  )
+  const said = (id: PermissionId): HandsWord => ({
+    permission: id,
+    notice: `stands from now on as ${id} (${matter}): \`factory permission withdraw ${id}\` takes it back`,
+  })
+  // `permission` is only the word this turn-back created: its Undo may not take back an older one it joined
+  if (standing) {
+    await checkpoints.permissions.fold(standing.id, errand.id)
+    return { notice: said(standing.id).notice }
+  }
   const id = deps.ids.next('permission')
   const stored = await checkpoints.permissions.insert({
     id,
@@ -2957,8 +2979,8 @@ async function giveHandsWord(
     givenAt: deps.clock.now(),
     filer: given.by,
   })
-  if (!stored) return 'it gave a standing word already: `factory permission list` shows it'
-  return `stands from now on as ${id} (${matter}): \`factory permission withdraw ${id}\` takes it back`
+  if (!stored) return { notice: 'it gave a standing word already: `factory permission list` shows it' }
+  return said(id)
 }
 
 async function endHandsWords(
@@ -3165,7 +3187,7 @@ function requestedErrand(
       ? await checkpoints.permissions.openHands(need, mattersOf({ thing: request.thing, about, matchKey }), asker)
       : []
     const standing = standingRefusal(words, request.under ?? null, request.tried)
-    if (standing) return refusal('standing_word', standing)
+    if (standing) return refusal('standing_word', standing, request.under ? null : (words[0]?.id ?? null))
     const word = words.find((candidate) => candidate.id === request.under)
     if (!word) {
       const asking: Returner | null = request.key === null ? null : { kind: 'asker', key: request.key }

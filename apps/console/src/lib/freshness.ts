@@ -107,7 +107,8 @@ const LABELS: Record<string, string> = {
   'thread-notes': 'Chat notes',
 }
 
-// the kept-marks read Needs you polls has no repo in its key: it is that screen's read, a project's marks tab is Marks
+// the kept-marks read has no repo in its key: Yours polls it beside the needs read, and both say that read's name; a
+// project's marks tab is Marks
 const labelOf = (key: readonly unknown[]): string => {
   if (key[0] === 'marks' && key[1] === '') return 'Needs you'
   return LABELS[String(key[0])] ?? String(key[0])

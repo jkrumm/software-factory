@@ -130,6 +130,7 @@ function matterOf(
     kind: item.kind,
     act: plainAct(item.kind === 'errand' ? item.title : `${VERBS[item.kind]}: ${item.title}`, product),
     product,
+    ...(item.kind === 'decision' && item.covers !== undefined ? { covers: item.covers } : {}),
     asked: members.map((one) => one.since).toSorted()[0] ?? item.since,
     need: members.find((one) => one.need === 'approval')?.need ?? first(members, (one) => one.need),
     // an approval's command runs on the mini at his Approve: no step to do by hand

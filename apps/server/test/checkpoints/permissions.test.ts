@@ -235,6 +235,34 @@ describe('do it yourself', () => {
     ])
   })
 
+  test('each ask it answers is counted as a use of the word', async () => {
+    await doItYourself()
+    refusal(await raise(await workingIssue('other')))
+    const uses: unknown[] = await db.sql`SELECT permission_id FROM factory.errand_refusals WHERE rule = 'standing_word'`
+    expect(uses).toEqual([{ permission_id: 'permission_1' }])
+  })
+
+  test('the next Errand of the matter turned back the same way leaves no second word', async () => {
+    await doItYourself()
+    const again = value(await raise(await workingIssue(), { under: 'permission_1', tried: 'Ran home.' }))
+    const turned = value(
+      await turnBackErrand(deps, {
+        errandId: again.errand.id,
+        note: 'You have the Home app too.',
+        by: 'owner',
+        self: true,
+      }),
+    )
+    // it joined the older word: named in the notice, and nothing for an Undo to take back
+    expect(turned.permission).toBeUndefined()
+    expect(turned.notice).toContain('permission_1')
+    expect(value(await listPermissions(deps))).toHaveLength(1)
+
+    // taken back, the hold of the folded Errand ends with the word
+    value(await withdrawPermission(deps, { id: 'permission_1', by: 'owner' }))
+    value(await raise(await workingIssue('third')))
+  })
+
   test('another thing in the same words passes', async () => {
     await doItYourself()
     value(await raise(await workingIssue('other'), { thing: 'accessory:kitchen-switch' }))

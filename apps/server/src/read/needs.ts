@@ -38,6 +38,7 @@ import { readRoadmap } from './roadmap.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import type { TimedSetting } from '../kernel/until.ts'
 import { readSetByYou, type ScopedSetting, settingsModel } from './set-by-you.ts'
+import { readCovers, readStandingWords } from './standing-words.ts'
 import { decisionAtOwner, decisionOpenToTurn, reviewAtOwner } from './at-owner.ts'
 
 import { DEFAULT_LONG_WAIT_MS } from './needs-settings.ts'
@@ -56,6 +57,8 @@ const STALE_MS = 24 * 3_600_000
 export type ScopedNeed = Omit<NeedItem, 'redacted'> & {
   work: boolean
   productWork: boolean
+  /** of a Decision: what an answer "from now on" would cover (`standing-words.ts`); the matter carries it */
+  covers?: string | undefined
   /** what ends an Errand by itself, for `read yours`; never sent as part of a need */
   closing?: { checks: 'doneWhen' | 'check' | 'none'; expiresAt: string | null }
   /** a Decision's or a gate's default answer, for `matter later`; never sent as part of a need */
@@ -113,7 +116,7 @@ export function needsOfProduct(model: NeedsModel, product: string): NeedsModel {
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
 export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): NeedsModel {
   const items = needs.items.map(
-    ({ work, productWork, closing: _closing, defaultAnswer: _answer, ...item }): NeedItem => {
+    ({ work, productWork, closing: _closing, defaultAnswer: _answer, covers: _covers, ...item }): NeedItem => {
       const hide = options.redact && work
       const hideProduct = options.redact && productWork
       return {
@@ -766,9 +769,17 @@ export async function readNeeds(
       return [row.id, row.no_answer.default ?? null] as const
     }),
   )
-  const attributed = await attribute(sql, unseated, named, options.productsFile ?? options.roadmap?.productsFile, open)
+  const productsFile = options.productsFile ?? options.roadmap?.productsFile
+  const attributed = await attribute(sql, unseated, named, productsFile, open)
+  const covers = await readCovers(
+    sql,
+    attributed.flatMap((item) => (item.kind === 'decision' && !item.productWork ? [item.id] : [])),
+    productsFile,
+    open,
+  )
   const items = attributed.map((item): ScopedNeed => ({
     ...item,
+    covers: covers.get(item.id),
     defaultAnswer: item.kind === 'decision' ? (defaultAnswers.get(item.id) ?? null) : (item.gate?.default ?? null),
     doThis: doThisOf({
       kind: item.kind,
@@ -794,7 +805,10 @@ export async function readNeeds(
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
   // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
-  const setByYou = await readSetByYou(sql, open, now, options.timed)
+  const setByYou = [
+    ...(await readSetByYou(sql, open, now, options.timed)),
+    ...(await readStandingWords(sql, productsFile, open)),
+  ]
   const roadmap = options.roadmap
     ? await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable, chain })
     : null

@@ -161,7 +161,7 @@ export const LANGUAGE = {
   message:
     'One entry of a chat: a message, answer, question, news, marks or a comment on a document. Its author says by which way it came: owner (one of his devices through the Console), host (any call to the API), thread (the agent), factory or probe; only owner is his word. A message to the agent is received, reading (taken) or answered, derived from its times; it has one answer',
   needs:
-    "What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. counts.yours counts them and age takes none off; the Console's rail and header show the matters of read yours, where Errands for one thing are one. Needs you shows two more groups beside them, never in that count: intake and what is set by you",
+    "What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. counts.yours counts them and age takes none off; the Console's rail and header show the matters of read yours, where Errands for one thing are one. Needs you shows one more group beside them, never in that count: intake",
   'not measured':
     'A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it',
   'not started':
@@ -251,7 +251,7 @@ export const LANGUAGE = {
   'session state':
     "What a lead's session is, derived from its hook events: starting (no hook yet), working (a turn is running), idle (its last turn ended), compacted (its context was just compacted, no turn since), walled (its account hit a limit), gone (its session ended or its terminal is gone)",
   'set by you':
-    'The third group of Needs you: each project whose queue switch is not run (with who set it and why) and each Issue you paused, with since when; then each server setting written with an end, until that end. Shown, never counted and never paged',
+    'What he told the factory to keep to, under the closed line "What you told it to keep to" at the foot of Yours: each standing word (with what it covers, since when, how often used and Take back), each project whose queue switch is not run (with who set it and why) and each Issue you paused, with since when; then each server setting written with an end, until that end. Shown, never counted and never paged',
   settle:
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory plan settle). The word's one sense",
   settling: 'State: triage is not done; shown as Not started, cannot run here',

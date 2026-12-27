@@ -1,6 +1,7 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
+import { useFormat } from 'basalt-ui'
 import { DividedItem, DividedList } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Section } from '@/components/kit/section'
@@ -28,6 +29,7 @@ function Labelled({ label, children }: { label: string; children: string }) {
 }
 
 function AskBlock({ ask, now }: { ask: Ask; now: number }) {
+  const f = useFormat()
   return (
     <DividedItem className="flex flex-col gap-3">
       <p className="max-w-xl font-medium">{ask.question}</p>
@@ -42,6 +44,14 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
           </span>
         ) : null}
       </div>
+      {ask.under === undefined ? null : (
+        <div className="max-w-xl border-l-2 border-border pl-3">
+          <p className="text-xs text-muted-foreground">
+            Under your word of {f.date(new Date(ask.under.given), 'long')}
+          </p>
+          <p className="whitespace-pre-wrap">{ask.under.words}</p>
+        </div>
+      )}
       {ask.options.length > 0 ? (
         <DividedList padding="compact">
           {ask.options.map((option) => (

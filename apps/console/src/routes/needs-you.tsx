@@ -1,6 +1,6 @@
 import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useControl, useNow } from 'basalt-ui'
+import { useControl } from 'basalt-ui'
 import { filterSlot, spec, ViewTabs } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
@@ -12,23 +12,10 @@ import { NeedGroup } from '@/components/needs/headings'
 import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { DefaultedList } from '@/components/needs/defaulted'
-import { KeptMarks } from '@/components/marks/kept-marks'
-import { SetByYouList } from '@/components/needs/set-by-you'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { EmptyState, Page, PageHeader } from '@/components/page'
-import {
-  intakeOf,
-  KIND_LABEL,
-  kindCounts,
-  needsNote,
-  projectCounts,
-  projectsOfNeeds,
-  visibleNeeds,
-  visibleSettings,
-} from '@/lib/needs'
+import { intakeOf, KIND_LABEL, kindCounts, needsNote, projectCounts, projectsOfNeeds, visibleNeeds } from '@/lib/needs'
 import { needsFilters } from '@/lib/filters'
-import { keptLine } from '@/lib/marks'
-import { useKeptMarks } from '@/queries/marks'
 import { useOpenIssueCards, useNeeds } from '@/queries/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
@@ -61,7 +48,6 @@ export const Route = createFileRoute('/needs-you')({
 
 function NeedsYou() {
   const needs = useNeeds()
-  const marks = useKeptMarks()
   const { data, error, dataUpdatedAt } = needs
   const screen = useScreen(needs)
   const note = useScreenNote(screen, error)
@@ -75,7 +61,6 @@ function NeedsYou() {
   const [rawProject] = useControl(needsFilters.field.project)
   const project = rawProject === '' ? undefined : rawProject
   const navigate = useNavigate({ from: Route.fullPath })
-  const now = useNow(30_000)
   const cards = useOpenIssueCards()
   const [sent, setSent] = useState<string | null>(null)
   // a snapshot restored from storage may be older than the item: say it is settled only on data fetched since the page opened
@@ -109,9 +94,7 @@ function NeedsYou() {
     <Alert tone="neutral">{sent}</Alert>
   ) : null
 
-  // the kept marks are no part of what waits on him, but their line must not vanish behind the empty screen
-  const anyKept = keptLine(marks.data?.marks ?? []) !== null
-  if (total === 0 && data.setByYou.length === 0 && (data.defaulted ?? []).length === 0 && !anyKept) {
+  if (total === 0 && (data.defaulted ?? []).length === 0) {
     return (
       <Page fluid>
         <PageHeader title="Needs you" />
@@ -164,11 +147,9 @@ function NeedsYou() {
   const detail = selected ? (
     <NeedDetail key={selected.id} item={selected} issueTitle={issueTitleOf(selected)} onSent={onSent} />
   ) : null
-  const settings = visibleSettings(data.setByYou, filters)
   const defaulted = filters.kind
     ? []
     : (data.defaulted ?? []).filter((line) => !filters.project || line.repo === filters.project)
-  const kept = filters.kind ? null : keptLine(marks.data?.marks ?? [], filters.project || undefined)
   const firstIntake = INTAKE_KINDS.find((kind) => visible.some((i) => i.kind === kind))
   const kinds = kindCounts(data.items, project)
   const projects = projectCounts(data.items, only)
@@ -220,7 +201,7 @@ function NeedsYou() {
         {yours === 0 && !only && !project ? (
           <p className="text-sm text-muted-foreground">Nothing waits on you.</p>
         ) : null}
-        {visible.length === 0 && settings.length === 0 && defaulted.length === 0 && (only || project) ? (
+        {visible.length === 0 && defaulted.length === 0 && (only || project) ? (
           <EmptyState
             title={project ? 'Nothing matches these filters.' : 'Nothing of this kind waits.'}
             cause="Clear the filter to see the rest."
@@ -268,8 +249,6 @@ function NeedsYou() {
                 )
               })}
               <DefaultedList lines={defaulted} />
-              <KeptMarks line={kept} />
-              <SetByYouList settings={settings} now={now} />
             </div>
           )}
         />

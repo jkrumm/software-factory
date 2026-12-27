@@ -66,6 +66,7 @@ export function redactIssueDetail({ facts: _facts, ...detail }: ReadIssueDetail)
       answer: null,
       recommendation: '',
       checked: '',
+      under: undefined,
     })),
     triage: detail.triage.map((t) => ({ ...t, title: HIDDEN, text: '', link: null, source: '' })),
     notes: detail.notes.map((n) => ({ ...n, text: '' })),

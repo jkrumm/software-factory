@@ -1183,6 +1183,7 @@ export const checkpointRoutes = (
             errand: errandView(result.value.errand),
             issue: result.value.issue,
             ...(result.value.notice ? { notice: result.value.notice } : {}),
+            ...(result.value.permission ? { permission: result.value.permission } : {}),
           }),
         )
       },

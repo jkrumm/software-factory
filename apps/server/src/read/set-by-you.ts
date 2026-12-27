@@ -180,6 +180,8 @@ export function settingsModel(settings: readonly ScopedSetting[], options: { red
   return settings.flatMap(({ work, ...setting }): SetByYou[] => {
     const hide = options.redact && work
     if (hide && setting.kind === 'switch') return []
+    // his own words, as a Decision's: the read token never sees a standing word
+    if (options.redact && setting.kind === 'permission') return []
     return [
       {
         ...setting,

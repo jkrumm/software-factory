@@ -79,7 +79,7 @@ export interface KeptLine {
   repo: string
 }
 
-/** What Needs you says of the kept marks; null while there is none. Never part of what waits on the owner. */
+/** What Yours says of the kept marks; null while there is none. Never part of what waits on the owner. */
 export function keptLine(marks: readonly MarkView[], project?: string): KeptLine | null {
   const kept = ownMarks(marks).filter(
     (mark) => groupOf(mark) === 'kept' && (project === undefined || mark.repo === project),

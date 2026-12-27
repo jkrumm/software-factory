@@ -383,6 +383,7 @@ test('the needs popover: what is his, the intake as a count, then what he set hi
         { kind: 'switch', repo: 'argo', state: 'drain', issue: null, since: at, title: 'Secret' },
         { kind: 'pause', repo: 'iris', state: null, issue: 'issue_7', since: at, summary: 'Secret' },
         { kind: 'setting', repo: null, state: null, issue: null, since: null, title: 'Secret' },
+        { kind: 'permission', repo: 'argo', state: null, issue: null, since: at, title: 'Secret' },
       ],
     }),
   )
@@ -393,7 +394,7 @@ test('the needs popover: what is his, the intake as a count, then what he set hi
   expect(m.details.needs.rows).toEqual([
     { text: 'errand · dotfiles', right: '30h', link: `${base}/needs-you?item=e` },
     { text: 'intake', right: '1', tone: 'dim', link: `${base}/needs-you` },
-    { text: 'set by you · argo', note: 'drain', right: '2h', tone: 'dim', link: `${base}/needs-you` },
+    { text: 'set by you · argo', note: 'drain', right: '2h', tone: 'dim', link: `${base}/yours` },
     { text: 'set by you · iris', note: 'paused', right: '2h', tone: 'dim', link: `${base}/issues/7` },
   ])
 })

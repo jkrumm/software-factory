@@ -39,6 +39,7 @@ const ANSWERED_BY_WORDS: Record<string, string> = {
   policy: 'by policy',
   judge: 'by the judge',
   default: 'by the default it named',
+  permission: 'by your standing word',
 }
 
 const KIND_WORDS: Record<string, string> = {

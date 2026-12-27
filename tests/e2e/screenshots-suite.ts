@@ -83,6 +83,8 @@ export function screenshotSuite(variantName: VariantName) {
     test.use({ viewport: variant.viewport, colorScheme: variant.colorScheme })
 
     test('the screens, the artifact page and the open palette', async ({ page, apiUrl }) => {
+      // one walk over every screen: its 23 to 32 s on a CI runner stand at the 30 s budget of a test
+      test.slow()
       const shot = (name: string) =>
         page.screenshot({ path: join(OUT, `${variant.name}-${name}.png`), fullPage: true, animations: 'disabled' })
       for (const { name, path } of [...SCREENS, ...artifactScreens()]) {

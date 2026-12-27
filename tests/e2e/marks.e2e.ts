@@ -4,8 +4,8 @@ import { api } from './seed.ts'
 import { COMMENTS, type SeededMarks } from './seed-marks.ts'
 
 /**
- * The Marks tab of a project and the kept line of Needs you, over three marks sent through the marks listener and answered
- * through the reply route (seed-marks.ts). The tests run in order and leave no mark kept, so Needs you has no line after.
+ * The Marks tab of a project and the kept line of Yours, over three marks sent through the marks listener and answered
+ * through the reply route (seed-marks.ts). The tests run in order and leave no mark kept, so Yours has no line after.
  */
 test.describe.configure({ mode: 'serial' })
 
@@ -83,16 +83,16 @@ test('on a phone a row stacks words, crops, answer and the page never scrolls si
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
-test('Needs you says how many marks are kept, and nothing once the mark is applied', async ({ page, apiUrl }) => {
+test('Yours says how many marks are kept, and nothing once the mark is applied', async ({ page, apiUrl }) => {
   const { repo, kept } = seeded()
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   const line = page.getByTestId('kept-marks')
   await expect(line).toHaveText('1 mark is kept for the next sitting')
   await line.getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`/projects/${repo}/marks$`))
 
   await reply(apiUrl, kept, 'applied', 'The two plans are compared in one table.')
-  await page.goto('/needs-you')
-  await expect(page.getByTestId('needs-list')).toBeVisible()
+  await page.goto('/yours')
+  await expect(page.getByTestId('yours-sentence')).toBeVisible()
   await expect(line).toHaveCount(0)
 })

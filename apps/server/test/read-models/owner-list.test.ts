@@ -216,3 +216,28 @@ test('each item says its product and plan: the plan of its Issue, what the asker
   const hidden = needsModel(await readNeeds(sql, NOW), { redact: true })
   expect(hidden.items.find((item) => item.id === 'errand_92')).toMatchObject({ product: null, plan: null })
 })
+
+test('a standing word is set by you with its cover and its uses, never for the read token, and gone once taken back', async () => {
+  await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/src/app', 'file', '{}'::jsonb) ON CONFLICT (name) DO NOTHING`
+  await sql`INSERT INTO factory.permissions (id, kind, project, class, question, words, source_id, given_at, filer)
+    VALUES ('permission_1', 'answer', 'app', 'direction', 'Keep the old list?', 'Keep it', 'decision_1', ${ago(3)}, 'owner')`
+  await sql`INSERT INTO factory.permissions (id, kind, project, need, matter, question, words, source_id, given_at, filer)
+    VALUES ('permission_2', 'hands', 'app', 'hands', 'thing:x', 'Change the battery', 'Do it yourself.', 'errand_9', ${ago(2)}, 'owner')`
+  await sql`INSERT INTO factory.errand_refusals (at, rule, source, permission_id)
+    VALUES (${ago(1)}, 'standing_word', NULL, 'permission_2'), (${ago(1)}, 'keyless', NULL, NULL)`
+  const words = async (redact: boolean) =>
+    NeedsModel.parse(needsModel(await readNeeds(sql, NOW), { redact })).setByYou.filter((s) => s.kind === 'permission')
+  expect((await words(false)).map((s) => [s.id, s.title, s.summary, s.used, s.doThis.command])).toEqual([
+    [
+      'permission_2',
+      'Do it yourself.',
+      'The same thing in app: Change the battery',
+      1,
+      'factory permission withdraw permission_2',
+    ],
+    ['permission_1', 'Keep it', 'Questions about direction in app', 0, 'factory permission withdraw permission_1'],
+  ])
+  expect(await words(true)).toEqual([])
+  await sql`UPDATE factory.permissions SET withdrawn_at = ${NOW}`
+  expect(await words(false)).toEqual([])
+})

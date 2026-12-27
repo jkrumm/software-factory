@@ -252,6 +252,85 @@ test('it is done, do it yourself and not now each end what is shown', async ({ p
   expect(rested.map((matter) => matter.id)).toContain(later.id)
 })
 
+const standing = (page: Page) => page.getByTestId('standing')
+const keptTo = (page: Page) => standing(page).getByRole('button', { name: /^What you told it to keep to, \d+$/ })
+const wordsOf = async (apiUrl: string) =>
+  (
+    await api<{ permissions: { id: string; withdrawnAt: string | null }[] }>(apiUrl, '/v1/permissions')
+  ).permissions.filter((word) => word.withdrawnAt === null)
+
+/** A direction Decision of the argo lead, open until it is answered: its address is its id. */
+async function askDirection(apiUrl: string, question: string): Promise<string> {
+  const { issues } = await api<{ issues: { id: number; title: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+  const lead = issues.find((issue) => issue.title === 'Pick a cache store')
+  const { decision } = await api<{ decision: { id: string } }>(apiUrl, `/v1/issues/${lead?.id}/ask`, {
+    ...form(`${question.slice(0, -1)} at ${Date.now()}?`, 'keep', ['replace']),
+    under: 'none',
+  })
+  await api(apiUrl, '/v1/checkpoints/pass', {})
+  return decision.id
+}
+
+test('an answer with the tick is kept to until he takes it back; without the tick nothing is stored', async ({
+  page,
+  apiUrl,
+}) => {
+  const before = (await wordsOf(apiUrl)).length
+  await open(page, await askDirection(apiUrl, 'Keep the old export?'))
+  const tick = matterOf(page).getByRole('checkbox', { name: 'And from now on' })
+  await expect(tick).not.toBeChecked()
+  await expect(matterOf(page).getByTestId('from-now-on')).toContainText('Questions about direction in')
+  await press(page, 'keep')
+  await expect(page.getByText('Stored: keep', { exact: true })).toBeVisible()
+  expect(await wordsOf(apiUrl)).toHaveLength(before)
+
+  await open(page, await askDirection(apiUrl, 'Keep the old import?'))
+  await tick.click()
+  await press(page, 'keep')
+  await expect(page.getByText('Stored: keep. It holds from now on')).toBeVisible()
+  try {
+    await page.goto('/yours')
+    await keptTo(page).click()
+    await expect(standing(page).getByText(/^Questions about direction in/)).toBeVisible()
+    await expect(standing(page).getByText(/^Since .*, not used yet$/)).toBeVisible()
+    await standing(page).getByRole('button', { name: 'Take back' }).click()
+    await expect(page.getByText(/^Taken back\. It comes to you again/)).toBeVisible()
+    await expect(standing(page).getByRole('button', { name: 'Take back' })).toHaveCount(0)
+    expect(await wordsOf(apiUrl)).toHaveLength(before)
+  } finally {
+    // a word left standing would answer the other tests' asks of this class
+    for (const word of await wordsOf(apiUrl)) await api(apiUrl, `/v1/permissions/${word.id}/withdraw`, {})
+  }
+})
+
+test('do it yourself holds for the next ask of the thing, and Undo takes that back and leaves the try', async ({
+  page,
+  apiUrl,
+}) => {
+  const self = await ask(apiUrl, 'Restart the bridge', { source: 'agent:argo', thing: 'accessory:e2e-bridge' })
+  await open(page, self.id)
+  await press(page, 'Do it yourself')
+  await expect(page.getByText('The agent tries. The same thing is tried first from now on.')).toBeVisible()
+  expect(await wordsOf(apiUrl)).toHaveLength(1)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await wordsOf(apiUrl)).length).toBe(0)
+  expect((await errandOf(apiUrl, self.id)).closedKind).toBe('turned_back')
+})
+
+test('what he set himself stands under the same line, with the command that lifts it', async ({ page, apiUrl }) => {
+  const scope = { project: 'chat', state: 'drain' }
+  await api(apiUrl, '/queue', scope, 'PUT')
+  try {
+    await page.goto('/yours')
+    await keptTo(page).click()
+    const set = page.getByRole('region', { name: /^Set by you/ }).first()
+    await expect(set.getByText('chat is set to drain')).toBeVisible()
+    await expect(set.getByText(/Drain set/)).toBeVisible()
+  } finally {
+    await api(apiUrl, '/queue', { ...scope, state: 'run' }, 'PUT')
+  }
+})
+
 test('a check that disagrees keeps the matter and says so, one that agrees ends it', async ({ page, apiUrl }) => {
   const flag = join(tmpdir(), `yours-done-${Date.now()}`)
   const { id } = await ask(apiUrl, 'Flip the switch', { doneWhen: `test -f ${flag}` })

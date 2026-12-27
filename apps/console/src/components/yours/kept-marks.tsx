@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { LINK } from '@/components/project/parts'
 import type { KeptLine } from '@/lib/marks'
 
-/** The kept marks under the Needs-you list: one line and its link, never a card, a count of his or a button. */
+/** The kept marks at the foot of Yours: one line and its link, never a card, a count of his or a button. */
 export function KeptMarks({ line }: { line: KeptLine | null }) {
   if (!line) return null
   return (

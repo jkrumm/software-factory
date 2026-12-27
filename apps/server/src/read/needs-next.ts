@@ -98,7 +98,7 @@ const rankOf = (kind: NeedNextKind): number => NEED_NEXT_KINDS.indexOf(kind)
 
 /**
  * The list, from the items as the caller may read them (redacted already). An act of his is listed whatever it holds.
- * Switches and pauses are not on it: they are his own settings, shown on Needs you.
+ * Switches and pauses are not on it: they are his own settings, shown on Yours.
  */
 export function nextOf(input: {
   items: readonly NeedItem[]

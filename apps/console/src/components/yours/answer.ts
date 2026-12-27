@@ -4,6 +4,7 @@ import { notify } from 'basalt-ui'
 import { ApiError } from '@/lib/api'
 import { errorWords, OWNER_ROOTS } from '@/lib/needs'
 import { type Act, keepAnswer, keepDraft, perform, unreached } from '@/lib/outbox'
+import { useTakeBack } from './take-back.ts'
 
 const GONE = 'Already answered elsewhere'
 const KEPT = 'Goes when you are back online'
@@ -17,10 +18,11 @@ export function useAnswer(
   { onDone, onOpen }: { onDone: () => void; onOpen?: (reply: ErrandReply) => void },
 ) {
   const client = useQueryClient()
+  const takeBack = useTakeBack()
   const refresh = () => Promise.all(OWNER_ROOTS.map((root) => client.invalidateQueries({ queryKey: [root] })))
-  const finished = (message: string) => {
+  const finished = (message: string, undo?: () => void) => {
     keepDraft(matterId, '')
-    notify('success', { message })
+    notify('success', { message, ...(undo === undefined ? {} : { undo: { revert: undo } }) })
     onDone()
   }
   const keep = (act: Act, said: string) => {
@@ -29,10 +31,16 @@ export function useAnswer(
   }
   const mutation = useMutation({
     mutationFn: async ({ act }: { act: Act; said: string }) => perform(act),
-    onSuccess: async (reply, { said }) => {
+    onSuccess: async ({ open, words }, { act, said }) => {
       await refresh()
-      if (reply?.errand.doneAt === null) return onOpen?.(reply)
-      finished(said)
+      if (open !== null) return onOpen?.(open)
+      // "do it yourself" left a word: its Undo withdraws it, and the try goes on
+      if (act.type === 'turnBack' && words.length > 0)
+        return finished(
+          'The agent tries. The same thing is tried first from now on.',
+          () => void takeBack(words, 'The same thing comes to you again. The agent still tries this one.'),
+        )
+      finished(act.type === 'decision' && words.length > 0 ? `${said}. It holds from now on` : said)
     },
     onError: (error, { act, said }) => {
       if (unreached(error)) return keep(act, said)

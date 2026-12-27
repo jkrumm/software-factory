@@ -171,10 +171,6 @@ export function setWords(setting: Pick<SetByYou, 'kind' | 'since' | 'until'>, no
   return `Drain set ${when}`
 }
 
-/** The settings the project filter leaves; the whole queue's names no project, so a project filter hides it. */
-export const visibleSettings = (settings: readonly SetByYou[], filters: NeedFilters): SetByYou[] =>
-  filters.kind ? [] : settings.filter((s) => !filters.project || s.repo === filters.project)
-
 export const KIND_LABEL = {
   decision: 'Decisions',
   review: 'Reviews',
