@@ -51,6 +51,12 @@ describe('a step in a warm box', () => {
     expect(run.phases?.box).toBeUndefined()
   }, 60_000)
 
+  // the hard limit: macOS starts with a soft one of 0 already, and a child could raise that one again
+  test('a crash of a step leaves no core file: the step cannot dump one', async () => {
+    const { run } = await step('ulimit -c; ulimit -H -c')
+    expect(run.output).toEqual(['0', '0'])
+  }, 60_000)
+
   test('a stopped run ends in the box', async () => {
     const { run } = await step('echo on; sleep 30; echo after', {}, 3_000)
     expect(run).toMatchObject({ exitCode: 143, output: ['on'] })
