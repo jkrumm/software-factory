@@ -219,9 +219,8 @@ The stream does not invalidate everything. Changes that arrive within 250 ms of 
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/factory`: KPIs, friction, finding
 classes; on Figures: the queue over time) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
 first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks:
-the entry holds the shell and the screens that are small, with their libraries (TanStack, Base UI) in a `vendor` chunk loaded
-beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); `ChainView` (`/work`, itself a split route) and the Markdown renderer
-(`/artifacts`) are their own chunks, all precached by the service worker. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
+the entry holds the shell and every route but the chat routes, whose screens are lazy chunks, and the libraries (TanStack, Base UI) are a `vendor` chunk loaded
+beside it; basalt-ui's scripts are a `basalt` chunk (with them the entry passed the precache limit); the zod schemas are a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`); the chat routes' screens and `ChainView`'s graph (`/work`) are chunks of their own, all precached by the service worker; `scripts/chunk-budget.ts` (run by `build`) fails when one has less than 400 KiB under the 2 MiB limit. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.
 
 ## Tokens
