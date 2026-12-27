@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { blockBodies, withBlockBodies } from '@software-factory/contract'
 import { usage } from './exit.ts'
+import { RELEASE_BIN } from './release-bin.ts'
 
 const quoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
@@ -10,10 +11,9 @@ const quoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
  * The path of a release's executable that outlives a deploy: a land waits longer than its release is kept, so
  * `<root>/releases/<sha>/bin/factory` is named as `<root>/current/bin/factory`. Any other path is itself.
  */
-const lasting = (executable: string): string =>
-  executable.replace(/\/releases\/[0-9a-f]{40}\/bin\/factory$/, '/current/bin/factory')
+const lasting = (executable: string): string => executable.replace(RELEASE_BIN, '/current/bin/factory')
 
-/** What `git rebase` is told so a generated block never stops it; `command` is how this CLI is run. */
+/** What `git rebase` is told so a generated block never stops it; takes the words this CLI is run with. */
 export const blocksDriver = ([executable = '', ...rest]: readonly string[]): string[] => [
   '-c',
   `merge.generated-blocks.driver=${[lasting(executable), ...rest].map(quoted).join(' ')} plan merge-blocks %O %A %B %L`,
