@@ -79,6 +79,7 @@ export * from './filing.ts'
 export * from './light-checklist.ts'
 export { namedPaths, scopedPaths } from './paths.ts'
 export { repoRootsOf } from './repo-roots.ts'
+export { stepGitEnv } from './step-git.ts'
 export {
   ABOUT_LICENCES,
   AboutEntry,

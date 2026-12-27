@@ -205,6 +205,18 @@ describe('the boxes of a step host', () => {
     expect(found && overOf(found, { memory: true, worktreeExists: () => false })).toBeNull()
   })
 
+  test('every git of the retention and the reaper is told where the repository is', () => {
+    const script = [
+      trimScript({ stepLabel: 'factory.step' }),
+      endScript([{ dir: 'factory-steps/p/box-8a', why: 'idle' }], 'server'),
+    ].join('\n')
+    const gits = [...script.replaceAll(/echo "trim: [^\n]*/g, '').matchAll(/.*(?<![\w./-])git .*/g)].map(
+      ([line]) => line,
+    )
+    expect(gits).toHaveLength(3)
+    for (const line of gits) expect(line).toMatch(/GIT_COMMON_DIR=\S+ GIT_DIR=\S+ (?:\$low )?git -C /)
+  })
+
   test('the retention touches nothing while a box has a run', () => {
     box('7a', { run: 'going' })
     mkdirSync(join(home, 'factory-steps/p/1.run'), { recursive: true })

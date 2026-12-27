@@ -121,7 +121,9 @@ describe.each([false, true])('box: %p', (box) => {
       const marker = "'factory-steps/p.git/factory-platform-1'"
       const line = script({ platform: 'linux/arm64' })
       expect(line).toContain(`if [ "$(cat ${marker} 2>/dev/null)" = 'linux/arm64' ]`)
-      expect(line).toContain("else copy=platform; git -C 'factory-steps/p/1' clean -q -fdx; fi")
+      expect(line).toMatch(
+        /else copy=platform; GIT_COMMON_DIR=\S+ GIT_DIR=\S+ GIT_WORK_TREE=\S+ git -C 'factory-steps\/p\/1' clean -q -fdx; fi/,
+      )
       expect(line).toContain(`printf %s 'linux/arm64' > ${marker}`)
       expect(script()).toContain(`printf %s '' > ${marker}`)
     })
