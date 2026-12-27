@@ -127,22 +127,28 @@ test.describe('old data', () => {
 
   test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
     await page.clock.install()
-    // the screen's own read lands first and every other one after it, the shell's included, so it is the oldest whatever
-    // else the shell reads. One route for all of them, and it stays: a held request is never let go by its route ending
+    // the screen's own read lands first and every other one after it, so it is the oldest whatever else the shell reads.
+    // One handler for all of them: the shell's reads wait until the clock has moved, then land fresh, and the screen's
+    // read is the one that fails, so it alone is stale. No second route is installed over a held one.
     const first = page.waitForResponse('**/v1/needs')
-    await page.route('**/v1/**', async (route) => {
-      if (new URL(route.request().url()).pathname !== '/v1/needs') {
-        await first
-        await new Promise((resolve) => setTimeout(resolve, 1_000))
-      }
-      await route.fallback()
+    let failScreen = false
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    const held: Promise<void>[] = []
+    await page.route('**/v1/**', (route) => {
+      if (new URL(route.request().url()).pathname === '/v1/needs') return failScreen ? route.abort() : route.fallback()
+      const continued = first.then(() => released).then(() => route.fallback())
+      held.push(continued)
+      return continued
     })
     await page.goto('/needs-you')
     await expect(nav(page)).toBeVisible()
     await expect(page.locator('article').first()).toBeVisible()
     await expect(page.getByTestId('stale-notice')).toHaveCount(0)
-    await page.route('**/v1/**', (route) => route.abort())
+    failScreen = true
     await page.clock.fastForward(150_000)
+    release()
+    await Promise.all(held)
     await expect(page.getByTestId('stale-notice')).toContainText('Needs you')
     await expect(page.getByTestId('build-age')).toHaveCount(0)
   })
