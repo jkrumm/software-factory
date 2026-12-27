@@ -1,5 +1,6 @@
+// scans: scripts/gameday/drill.sh
 import { describe, expect, test } from 'bun:test'
-import { type AwayCheckContext, type AwayLine, checkAway, exitOf, lineText } from '../src/away-check.ts'
+import { type AwayCheckContext, type AwayLine, checkAway, DRILL_CASES, exitOf, lineText } from '../src/away-check.ts'
 import { run } from '../src/run.ts'
 
 const NOW = new Date('2026-12-09T12:00:00Z')
@@ -49,7 +50,10 @@ const BODIES: Bodies = {
   },
 }
 
-const DRILL_OK = JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z', tail: ['GREEN killed server: closed done'] })
+const GREEN = DRILL_CASES.map((title) => `GREEN ${title}: proven`)
+const drillState = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z', tail: GREEN, ...over })
+const DRILL_OK = drillState()
 
 function context(over: { bodies?: Bodies; drill?: string | null; leave?: Date; until?: Date } = {}): AwayCheckContext {
   const bodies = { ...BODIES, ...over.bodies }
@@ -284,16 +288,19 @@ describe('factory away check', () => {
     test('needed with no state file', async () => {
       expect((await one('drill', { drill: null })).state).toBe('needed')
     })
-    test('needed when the last run failed', async () => {
-      expect(
-        (await one('drill', { drill: JSON.stringify({ rc: 1, last_ok: '2026-12-19T10:00:00Z', tail: ['GREEN a'] }) }))
-          .why,
-      ).toContain('rc 1')
+    test('holds the titles of drill.sh', async () => {
+      const script = await Bun.file(new URL('../../../scripts/gameday/drill.sh', import.meta.url)).text()
+      const block = script.slice(script.indexOf('title_of() {'), script.indexOf('plan_of() {'))
+      expect([...block.matchAll(/echo "([^"]+)"/g)].map((m) => m[1])).toEqual([...DRILL_CASES])
+    })
+    test('needed when the last run failed, naming the case', async () => {
+      const tail = [...GREEN.slice(1), 'NOT GREEN killed server: no verdict (exit 1)']
+      expect((await one('drill', { drill: drillState({ rc: 1, tail }) })).why).toBe(
+        'the last drill run ended rc 1; killed server: not green, no verdict (exit 1)',
+      )
     })
     test('needed when the last green is older than 36 hours before leave', async () => {
-      const result = await one('drill', {
-        drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T19:00:00Z', tail: ['GREEN a'] }),
-      })
+      const result = await one('drill', { drill: drillState({ last_ok: '2026-12-18T19:00:00Z' }) })
       expect(result.state).toBe('needed')
       expect(result.command).toContain('make drill')
     })
@@ -301,27 +308,29 @@ describe('factory away check', () => {
       const result = await one('drill', { drill: 'denied' })
       expect(result).toMatchObject({ state: 'unreadable', why: 'permission denied' })
     })
-    test('a state with no tail has no GREEN case on record', async () => {
-      expect((await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z' }) })).state).toBe(
-        'needed',
-      )
+    test('a state with no tail has no case on record', async () => {
+      const result = await one('drill', { drill: JSON.stringify({ rc: 0, last_ok: '2026-12-19T10:00:00Z' }) })
+      expect(result.state).toBe('needed')
+      expect(result.why).toBe(DRILL_CASES.map((title) => `${title}: not in the output`).join('; '))
     })
-    test('needed when the run exited 0 with every case skipped', async () => {
-      const drill = JSON.stringify({
-        rc: 0,
-        last_ok: '2026-12-19T10:00:00Z',
-        tail: ['SKIPPED killed server: deploy running'],
+    test('one skipped rollback is needed, named, with the way out', async () => {
+      const tail = [...GREEN.slice(0, 4), 'SKIPPED rollback: the releases differ in migrations (0099_x.sql)']
+      expect(await one('drill', { drill: drillState({ tail }) })).toMatchObject({
+        state: 'needed',
+        why: 'rollback: the releases differ in migrations (0099_x.sql) (deploy a commit without a migration, then run the drill again)',
       })
-      expect((await one('drill', { drill })).why).toContain('every case was skipped')
+    })
+    test('a case missing from the output is needed', async () => {
+      const result = await one('drill', { drill: drillState({ tail: GREEN.filter((l) => !l.includes('hung pass')) }) })
+      expect(result).toMatchObject({ state: 'needed', why: 'hung pass: not in the output' })
+    })
+    test('needed when the run exited 0 with every case skipped, naming each', async () => {
+      const tail = DRILL_CASES.map((title) => `SKIPPED ${title}: a deploy holds its lock`)
+      const result = await one('drill', { drill: drillState({ tail }) })
+      expect(result.why).toBe(DRILL_CASES.map((title) => `${title}: a deploy holds its lock`).join('; '))
     })
     test('done at exactly 36 hours before leave', async () => {
-      expect(
-        (
-          await one('drill', {
-            drill: JSON.stringify({ rc: 0, last_ok: '2026-12-18T20:00:00Z', tail: ['GREEN rollback'] }),
-          })
-        ).state,
-      ).toBe('done')
+      expect((await one('drill', { drill: drillState({ last_ok: '2026-12-18T20:00:00Z' }) })).state).toBe('done')
     })
   })
 

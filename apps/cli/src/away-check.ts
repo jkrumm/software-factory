@@ -47,6 +47,8 @@ const LOGIN_MARGIN_DAYS = 7
 const SIGNED_AGE_HOURS = 24
 /** The weekly drill must have passed this long before leave at the latest. */
 const DRILL_FRESH_HOURS = 36
+/** The titles of the cases, as scripts/gameday/drill.sh prints them; the test holds the two lists equal. */
+export const DRILL_CASES = ['killed server', 'hung pass', 'lost program', 'deploy killed half way', 'rollback'] as const
 /** The drill's jobrun state file, under the home. */
 const DRILL_STATE = '.local/state/jobs/com.jkrumm.software-factory-drill.json'
 const DAY_MS = 86_400_000
@@ -289,7 +291,23 @@ async function switchSet(context: AwayCheckContext): Promise<AwayLineResult> {
   )
 }
 
-/** The weekly drill last passed within 36 hours before he leaves. */
+/** Each case the run's lines do not show GREEN, with what the drill printed for it instead. */
+function unproven(tail: readonly string[]): string[] {
+  return DRILL_CASES.filter((title) => !tail.some((line) => line.startsWith(`GREEN ${title}:`))).map((title) => {
+    const marks = [`SKIPPED ${title}: `, `NOT GREEN ${title}: `]
+    const printed = tail.find((line) => marks.some((mark) => line.startsWith(mark)))
+    if (!printed) return `${title}: not in the output`
+    const said = printed.startsWith('NOT') ? 'not green, ' : ''
+    const reason = printed.slice(printed.indexOf(': ') + 2)
+    const way =
+      title === 'rollback' && reason.includes('differ in migrations')
+        ? ' (deploy a commit without a migration, then run the drill again)'
+        : ''
+    return `${title}: ${said}${reason}${way}`
+  })
+}
+
+/** Every case of the weekly drill's last run was GREEN, within 36 hours before he leaves. */
 async function drill(context: AwayCheckContext): Promise<AwayLineResult> {
   const { leave } = await datesOf(context)
   const command = 'make drill (in the main checkout on the mini)'
@@ -304,12 +322,13 @@ async function drill(context: AwayCheckContext): Promise<AwayLineResult> {
     throw new Error(`the drill's state file did not parse: ${state.error.issues[0]?.message ?? 'unparseable'}`)
   const { rc, last_ok: lastOk, tail } = state.data
   const floor = new Date(leave.getTime() - DRILL_FRESH_HOURS * HOUR_MS)
-  if (rc !== 0) return needed('drill', `the last drill run ended rc ${rc ?? 'unknown'}`, command)
-  if (!lastOk) return needed('drill', 'the drill has no green run on record', command)
-  // a drill during a deploy or an unhealthy factory skips every case and still exits 0: a run counts when a case was GREEN
-  if (!tail.some((line) => line.startsWith('GREEN'))) {
-    return needed('drill', 'the last run exited 0 with no case GREEN (every case was skipped)', command)
+  // a drill during a deploy or an unhealthy factory skips every case and still exits 0, and one case can be skipped alone
+  const open = unproven(tail)
+  if (rc !== 0 || open.length) {
+    const failed = rc === 0 ? [] : [`the last drill run ended rc ${rc ?? 'unknown'}`]
+    return needed('drill', [...failed, ...open].join('; '), command)
   }
+  if (!lastOk) return needed('drill', 'the drill has no green run on record', command)
   if (time(lastOk, "the drill's last_ok") < floor) {
     return needed('drill', `last green ${lastOk}, needs ${floor.toISOString()} or later`, command)
   }
@@ -425,7 +444,7 @@ export async function awayCheckVerb(
   const { values, positionals } = parsed
   if (values.help) {
     io.out(
-      `${USAGE}\n\nThe seven departure lines as read-only checks, one line of output each: "<line>: needed|done, why, run: the command that does it". Exit 0 while the line is still needed, 1 when it is done (the convention of errand request --check, so an Errand of a line closes itself), 2 when it cannot be read; \`all\` is 2 if any line cannot be read, else 0 while any is needed, else 1. logins: every mini login ends at least 7 days after --until. signed: no open Errand of need secret or approval older than 24 hours. gates: no open Decision but a look and no gate waiting for him. drains: no drain without a reason. supply: rows not done over the last 7 days' shipped per day, at least 14 days. switch: the away record holds his dates, a reach, a work-repo rule and a credit cap. drill: the weekly drill passed with rc 0 within 36 hours before --leave. The dates are the flags, else the away record, else now and 14 days after it. Reads only.\n`,
+      `${USAGE}\n\nThe seven departure lines as read-only checks, one line of output each: "<line>: needed|done, why, run: the command that does it". Exit 0 while the line is still needed, 1 when it is done (the convention of errand request --check, so an Errand of a line closes itself), 2 when it cannot be read; \`all\` is 2 if any line cannot be read, else 0 while any is needed, else 1. logins: every mini login ends at least 7 days after --until. signed: no open Errand of need secret or approval older than 24 hours. gates: no open Decision but a look and no gate waiting for him. drains: no drain without a reason. supply: rows not done over the last 7 days' shipped per day, at least 14 days. switch: the away record holds his dates, a reach, a work-repo rule and a credit cap. drill: the weekly drill's last run ended rc 0 with all five cases GREEN within 36 hours before --leave. The dates are the flags, else the away record, else now and 14 days after it. Reads only.\n`,
     )
     return EXIT.ok
   }
