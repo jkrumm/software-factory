@@ -59,6 +59,9 @@ export interface FaultCard {
   change: { issue: number; title: string | null } | null
 }
 
+/** The strip of one fault. */
+export const faultSteps = (fault: Fault, now: number): StepView[] => stepsOf(fault.steps, fault.endedAt !== null, now)
+
 function cardOf(fault: Fault, now: number): FaultCard {
   const ended = fault.endedAt !== null
   return {

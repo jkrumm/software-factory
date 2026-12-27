@@ -7,7 +7,9 @@ import {
   ThreadsView,
   THREAD_PROBES,
   THREAD_TEXT_MAX,
+  ThreadOwnerSaidView,
   ThreadProbeEndedView,
+  ThreadUnsaidView,
   ThreadProbeView,
   ThreadTakeView,
   threadTakeText,
@@ -34,6 +36,8 @@ import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { TerminalInfo } from '../src/domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../src/kernel/result.ts'
+import { offerBecame } from '../src/domains/threads/traces.ts'
+import type { Key } from '../src/kernel/keys.ts'
 import { probeText } from '../src/domains/threads/probes.ts'
 import { pointerLine, productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
@@ -1728,5 +1732,138 @@ describe('finding a chat by its words', () => {
       // the figure is 200 ms on an idle host; a loaded CI runner is given room
       expect(ms).toBeLessThan(2000)
     }
+  })
+})
+
+describe('his sentence from a page', () => {
+  const value = <T>(result: Result<T, unknown>): T => {
+    if (!result.ok) throw new Error(JSON.stringify(result.error))
+    return result.value
+  }
+  const say = (who: Who, to: object, id: string, text = 'do it') => call(who, '/say', { to, text, id, about: 'A step' })
+  const said = async (to: object, id: string, who: Who = 'console') =>
+    ThreadOwnerSaidView.parse(await (await say(who, to, id)).json())
+  const undo = async (id: string, who: Who = 'console') =>
+    ThreadUnsaidView.parse(await (await call(who, '/say/undo', { id })).json()).undone
+  const hold = async (thread: number, plan: string) =>
+    db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'poker', ${plan}, ${now})`
+  const count = async () => Number((await db.sql`SELECT count(*) AS n FROM factory.thread_messages`)[0].n)
+
+  test('into the chat that holds the plan, before the one he wrote in last', async () => {
+    const holder = await begun({ id: 'a', product: 'planning-poker' })
+    const last = await begun({ id: 'b', product: 'planning-poker' })
+    await hold(holder.thread, 'talk')
+    await db.sql`UPDATE factory.thread_messages SET author = 'owner'`
+    expect((await said({ plan: 'poker/talk' }, 's1')).thread).toBe(holder.thread)
+    expect((await said({ product: 'poker' }, 's2')).thread).toBe(holder.thread)
+    expect(last.thread).not.toBe(holder.thread)
+  })
+
+  test('into the product chat he wrote in within 14 days, else a new one with the title', async () => {
+    const chat = await begun({ id: 'a', product: 'planning-poker' })
+    await db.sql`UPDATE factory.thread_messages SET author = 'owner'`
+    now = new Date(T0.getTime() + 13 * 86_400_000)
+    expect((await said({ product: 'planning-poker' }, 's1')).thread).toBe(chat.thread)
+    now = new Date(T0.getTime() + 40 * 86_400_000)
+    const fresh = await said({ product: 'poker' }, 's2')
+    expect(fresh.thread).not.toBe(chat.thread)
+    expect(fresh.title).toBe('A step')
+  })
+
+  test('two clicks are one message, a work repo takes none', async () => {
+    const [one, two] = await Promise.all([said({ product: 'poker' }, 's1'), said({ product: 'poker' }, 's1')])
+    expect(two.n).toBe(one.n)
+    expect(await count()).toBe(1)
+    expect((await say('console', { product: 'day-job' }, 's2')).status).toBe(404)
+  })
+
+  test('Undo takes it back before the agent took it, and not after', async () => {
+    const first = await said({ product: 'poker' }, 's1')
+    expect(await undo('s1', 'owner')).toBe(false)
+    expect(await undo('s1')).toBe(true)
+    expect(await count()).toBe(0)
+    expect((await read(first.thread)).ended?.why).toBe('Taken back')
+    const second = await said({ product: 'poker' }, 's2')
+    await db.sql`UPDATE factory.thread_messages SET taken_at = ${now} WHERE n = ${second.n}`
+    expect(await undo('s2')).toBe(false)
+    expect(await count()).toBe(1)
+  })
+
+  describe('the lines of the factory', () => {
+    const wired = () =>
+      threads({
+        uow: composeUow(db.sql),
+        clock: { now: () => now },
+        self: 'poker',
+        listed: ['planning-poker', 'iris', 'mixed'],
+        productsFile: async () => PRODUCTS,
+        log: () => {},
+      })
+    const line = {
+      id: `trace:cure:next:issue_1:x` as Key,
+      text: 'Its cure goes next: A',
+      trace: null,
+      repo: 'poker',
+    }
+    const down = (projects: string[], endedAt: Date | null = null) => ({
+      id: 'argo',
+      what: 'Argo is down',
+      since: T0,
+      endedAt,
+      projects,
+    })
+    const talked = async (product: string, id: string) => {
+      const chat = await begun({ id, product })
+      await db.sql`UPDATE factory.thread_messages SET author = 'owner', answered_at = ${now} WHERE id = ${id}`
+      return chat.thread
+    }
+
+    test('one event is one line, it wakes nobody and raises no dot', async () => {
+      const thread = await talked('planning-poker', 'a')
+      const chats = wired()
+      const leave = async () => value(await chats.leave({ machine: [line], faults: [] }))
+      expect(await leave()).toBe(1)
+      expect(await leave()).toBe(0)
+      const [, note] = (await read(thread)).messages
+      expect(note).toMatchObject({ kind: 'note', author: 'factory', state: null, text: line.text })
+      expect(value(await chats.desk()).chats.flatMap((chat) => chat.open)).toEqual([])
+      expect((await list())[0]).toMatchObject({ new: false })
+    })
+
+    test("a work repo's line is stored in no chat", async () => {
+      await project('day-job', true)
+      const thread = await talked('planning-poker', 'a')
+      const stored = await wired().leave({ machine: [{ ...line, repo: 'day-job' }], faults: [] })
+      expect(value(stored)).toBe(0)
+      expect((await read(thread)).messages).toHaveLength(1)
+    })
+
+    test('no chat for the machine: nothing is stored and none opened', async () => {
+      expect(value(await wired().leave({ machine: [line], faults: [] }))).toBe(0)
+      expect(await list()).toEqual([])
+    })
+
+    test('a fault of three products is a line in each that has a chat, and its end goes where its start went', async () => {
+      const poker = await talked('planning-poker', 'a')
+      const iris = await talked('iris', 'b')
+      const chats = wired()
+      const projects = ['poker', 'iris', 'open-repo', 'day-job']
+      expect(value(await chats.leave({ machine: [], faults: [down(projects)] }))).toBe(2)
+      const ended = down(projects, new Date(T0.getTime() + 60_000))
+      expect(value(await chats.leave({ machine: [], faults: [ended] }))).toBe(2)
+      expect(value(await chats.leave({ machine: [], faults: [ended] }))).toBe(0)
+      for (const thread of [poker, iris]) {
+        const texts = (await read(thread)).messages.filter((m) => m.kind === 'note').map((m) => m.text)
+        expect(texts).toHaveLength(2)
+      }
+    })
+
+    test('an offer whose Issue has shipped has no button', () => {
+      const open = { shippedAt: null, closedAt: null, same: true, endedAt: null, endedHow: null }
+      expect(offerBecame(open, 'UTC')).toBeNull()
+      // put next again: the old line's Undo would take back the newer entry
+      expect(offerBecame({ ...open, same: false }, 'UTC')).toBe('No longer next')
+      expect(offerBecame({ ...open, shippedAt: new Date('2026-12-25T14:20:00Z') }, 'UTC')).toBe('Built at 14:20')
+    })
   })
 })

@@ -55,7 +55,7 @@ function Bar({ step }: { step: StepView }) {
 const MISSING_WORDS = { known: '', unknown: 'not known', open: 'not yet' } as const
 
 /** The times of one fault side by side, stacked where the card is narrow. */
-function Strip({ steps }: { steps: readonly StepView[] }) {
+export function Strip({ steps }: { steps: readonly StepView[] }) {
   return (
     <ol aria-label="Times" className="grid grid-cols-3 gap-x-2 gap-y-3 @regular:grid-cols-6">
       {steps.map((step) => (

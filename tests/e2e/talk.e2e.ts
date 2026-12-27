@@ -903,3 +903,45 @@ test('Stop holds the message, Go on lets it go again, without a reload', async (
   await expect(said(page, 'Count the open Issues.')).toContainText('Received')
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
 })
+
+test('said from a plan step, the toast leads to the chat and the answer stands there', async ({ page }) => {
+  // a title no other plan's step has
+  await withSql(async (sql) => {
+    await storePlan(sql, 'argo', 'sayit', 'Said from a step', 1)
+    await sql`UPDATE factory.plan_rows SET head = ${{ title: 'Send by thumb' }}::jsonb WHERE project = 'argo' AND key = 'sayit-1'`
+  })
+  await page.goto('/projects/argo/plan')
+  const row = page.getByRole('row').filter({ hasText: 'Send by thumb' })
+  await row.getByRole('button', { name: 'Ask' }).dblclick()
+  await page.getByRole('button', { name: 'Open' }).click()
+  await expect(page).toHaveURL(/\/chats\/\d+$/)
+  const text = 'Where does the step "Send by thumb" stand? (plan row sayit-1)'
+  await expect(said(page, text)).toContainText('Received')
+  const rows = await rowsOf(text)
+  expect(rows).toHaveLength(1)
+  const [asked] = rows
+  if (!asked) throw new Error('not stored')
+  expect(asked.author).toBe('owner')
+  await answer(asked, 'It waits for a free place.')
+  await expect(said(page, text)).toContainText('It waits for a free place.')
+})
+
+test('a line of the factory has Undo while its offer stands, and says what became of it', async ({ page }) => {
+  const thread = await chatOf('Keep the queue short')
+  await withSql(async (sql) => {
+    await sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_8801', 'argo', 'working', 1, 'Cure')`
+    const putAt = new Date()
+    await sql`INSERT INTO factory.queue_next (issue_id, at, by, why, auto) VALUES ('issue_8801', ${putAt}, 'factory', 'cures memory', true)`
+    await sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, trace, stored_at)
+      VALUES ('trace:e2e', ${thread}, 'factory', 'note', 'Its cure goes next: Trim the slot queue',
+        ${{ offer: { issue: 'issue_8801', at: putAt.toISOString() } }}::jsonb, now())`
+  })
+  await page.goto(`/chats/${thread}`)
+  const note = page.getByTestId('talk-note')
+  await expect(note).toHaveText('Its cure goes next: Trim the slot queue')
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(note).toContainText('Taken back at')
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+})

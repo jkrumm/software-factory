@@ -75,6 +75,9 @@ const Row = z.object({
   answered_at: z.date().nullable(),
   stopped_at: z.date().nullable(),
   gone_on_at: z.date().nullable(),
+  trace: z
+    .object({ offer: z.object({ issue: z.string(), at: z.string() }).optional(), fault: z.string().optional() })
+    .nullable(),
 })
 
 function messageOf(raw: unknown): ThreadMessage {
@@ -99,6 +102,7 @@ function messageOf(raw: unknown): ThreadMessage {
     answeredAt: row.answered_at,
     stoppedAt: row.stopped_at,
     goneOnAt: row.gone_on_at,
+    trace: row.trace,
   }
 }
 
@@ -372,7 +376,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             WHERE s.thread = t.thread AND s.ended_at IS NULL), false) AS background,
           EXISTS (SELECT 1 FROM factory.thread_rhythms r WHERE r.thread = t.thread) AS rhythm,
           GREATEST(t.reopened_at, t.made_at, (SELECT max(m.stored_at) FROM factory.thread_messages m
-            WHERE m.thread = t.thread AND NOT starts_with(m.id, ${END_IDS}) AND NOT (${answerToAsk}))) AS since,
+            WHERE m.thread = t.thread AND NOT starts_with(m.id, ${END_IDS}) AND NOT (${answerToAsk}) AND m.kind <> 'note')) AS since,
           (SELECT m.text FROM factory.thread_messages m
             WHERE m.thread = t.thread AND m.kind = 'answer' AND NOT (${answerToAsk})
             ORDER BY m.n DESC LIMIT 1) AS answer
@@ -768,15 +772,25 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const added = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, source_sha, stored_at)
+            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, source_sha, trace, stored_at)
           VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
-            ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb, ${m.sourceSha ?? null}, ${m.at})
+            ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb, ${m.sourceSha ?? null}, ${m.trace ?? null}::jsonb, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )
       // only his word goes on after a stop (a probe chat's fixed text stands for it), whichever way it was said
       if (added && (m.author === 'owner' || m.author === 'probe')) await this.goOn(m.thread, m.at)
       return added
+    },
+
+    async unsay(n) {
+      const rows: unknown[] = await tx`
+        DELETE FROM factory.thread_messages m
+        WHERE m.n = ${n} AND m.taken_at IS NULL AND m.answered_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM factory.thread_notes o WHERE o.message = m.n)
+          AND NOT EXISTS (SELECT 1 FROM factory.thread_messages c WHERE c.from_n = m.n OR c.to_n = m.n)
+        RETURNING m.n`
+      return rows.length > 0
     },
 
     async answered(n, at) {

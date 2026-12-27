@@ -563,6 +563,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread new --product factory --id chat-1 --text "Where does the queue stand?"',
     index: ['owner', 'orchestrator'],
   },
+  'thread tell': {
+    task: 'steer',
+    line: 'say a sentence into the chat that owns it (author: host)',
+    example: 'factory thread tell --to \'{"product":"factory"}\' --text "Go on" --id tell-1',
+    index: ['owner'],
+  },
+  'thread unsay': {
+    task: 'steer',
+    line: 'take a told sentence back while the agent has not taken it',
+    example: 'factory thread unsay --id tell-1',
+    index: ['owner'],
+  },
   'thread send': {
     task: 'steer',
     line: 'store a message in a chat (author: host)',

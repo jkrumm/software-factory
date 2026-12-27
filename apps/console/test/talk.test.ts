@@ -46,6 +46,11 @@ describe('a newer page put into the held chat', () => {
     expect(numbers(mergeThread(view([1, 2, 3], false), view([3, 4], true)))).toEqual([1, 2, 3, 4])
   })
 
+  test('drops one the newest page no longer has: it was taken back', () => {
+    expect(numbers(mergeThread(view([1, 2, 3], false), view([1, 2], false)))).toEqual([1, 2])
+    expect(numbers(mergeThread(view([1], false), view([], false)))).toEqual([])
+  })
+
   test('takes the page alone when more came than it holds, so no gap stays', () => {
     const merged = mergeThread(view([1, 2], false), view([60, 61], true))
     expect([numbers(merged), merged.more]).toEqual([[60, 61], true])

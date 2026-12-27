@@ -31,6 +31,7 @@ import {
   ENDED_BY_AGENT,
   ENDED_BY_HIM,
   ENDED_PROBE,
+  ENDED_TAKEN_BACK,
   filedBy,
   isStopped,
   JOIN_ACT,
@@ -61,6 +62,15 @@ import {
   type FoundChat,
 } from '../domains/threads/thread.ts'
 import { FIND_MAX, findWords, passageOf } from '../domains/threads/find.ts'
+import { ownerChat, TALK_DAYS } from '../domains/threads/owner-chat.ts'
+import {
+  beganId,
+  faultBegan,
+  faultEnded,
+  type FaultSeen,
+  TRACE_IDS,
+  type TraceLine,
+} from '../domains/threads/traces.ts'
 import { storeAnswer } from './thread-answer.ts'
 import type { Pressed } from './thread-sessions.ts'
 import { keepPicture, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
@@ -113,6 +123,8 @@ export interface ThreadsDeps {
     reads: Parameters<typeof laterPlansOf>[0]['reads']
   }>
   clock: Clock
+  /** the factory's own repo: whose product hears what concerns the whole machine */
+  self?: string | undefined
   /** `FACTORY_THREADS`: the slugs of the products whose chats are on, or `all` with `-<slug>` exceptions */
   listed: readonly string[]
   /** whether this host has the checkout at a project's path; `all` leaves out a product without one. Absent: it has */
@@ -157,9 +169,6 @@ export interface ThreadDesk {
   reposOf: (product: string) => readonly string[]
 }
 
-/** How long a chat the owner wrote in stays the one his marks on its product go to. */
-const MARKS_TALK_DAYS = 14
-
 /** The page an address is on, for comparing: origin and path without a closing slash; null for no URL. */
 const samePage = (url: string): string | null => {
   const page = markPageOf(url)
@@ -178,6 +187,34 @@ export interface ChatMarks {
 export interface SentToChat {
   thread: number
   message: number
+}
+
+/** A sentence a page says for him. */
+export interface SayInput {
+  to: {
+    thread?: number | undefined
+    plan?: string | undefined
+    issue?: string | undefined
+    product?: string | undefined
+    machine?: boolean | undefined
+  }
+  text: string
+  about?: string | undefined
+  id: string
+  author: Extract<ThreadAuthor, 'owner' | 'host'>
+}
+
+export interface Said {
+  thread: number
+  title: string
+  n: number
+  id: string
+}
+
+/** The lines the factory leaves: those of the machine as a whole, and the faults with the projects they hit. */
+export interface Leaving {
+  machine: readonly (TraceLine & { repo: string })[]
+  faults: readonly (FaultSeen & { projects: readonly string[] })[]
 }
 
 /** how often the runner's look starts a reading of the chats' state */
@@ -302,7 +339,7 @@ async function rhythmRead(store: ThreadStore, thread: number, now: Date): Promis
 }
 
 /** The starts of the ids only the server makes. */
-const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, END_IDS, PROBE_IDS, 'annotation:', 'verdict:']
+const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, END_IDS, PROBE_IDS, TRACE_IDS, 'annotation:', 'verdict:']
 
 const idRefusal = (id: string): string | null => {
   const start = SERVER_IDS.find((own) => id.startsWith(own))
@@ -562,6 +599,7 @@ export function threads(deps: ThreadsDeps) {
   const {
     uow,
     clock,
+    self,
     listed,
     productsFile,
     projectGroups,
@@ -950,21 +988,53 @@ export function threads(deps: ThreadsDeps) {
   }
 
   /**
+   * The open chat an act or a trace belongs to (`domains/threads/owner-chat.ts`); null: none, or none that is on.
+   * `machine`: what concerns the whole factory, whose chats with a rhythm come first.
+   */
+  async function findChat(
+    store: ThreadStore,
+    offOf: OffOf,
+    { holder, product, machine }: { holder: number | null; product: string; machine?: boolean | undefined },
+  ): Promise<number | null> {
+    const openChat = async (number: number): Promise<Thread | null> => {
+      const chat = await store.thread(number)
+      return chat !== null && chat.endedAt === null && !offOf(chat) ? chat : null
+    }
+    const open = async (numbers: readonly number[]): Promise<number[]> => {
+      const found: number[] = []
+      for (const number of numbers) if (await openChat(number)) found.push(number)
+      return found
+    }
+    const rhythm: Thread[] = []
+    if (machine) {
+      for (const one of await store.rhythms()) {
+        const chat = await openChat(one.thread)
+        if (chat?.product === product) rhythm.push(chat)
+      }
+    }
+    const since = new Date(clock.now().getTime() - TALK_DAYS * DAY_MS)
+    return ownerChat({
+      holder: holder !== null && (await openChat(holder)) ? holder : null,
+      rhythm: rhythm.toSorted((a, b) => b.madeAt.getTime() - a.madeAt.getTime()).map((chat) => chat.thread),
+      talked: await open(await store.talkedIn(product, since)),
+    })
+  }
+
+  /**
    * The open chat a page's marks belong to, the first that fits: the one that holds the plan of the Issue whose ship
    * carries the page's address, else the one of the product written in last within MARKS_TALK_DAYS; null: none.
    */
   async function chatOfPage(store: ThreadStore, offOf: OffOf, product: string, url: string): Promise<number | null> {
-    const open = async (number: number): Promise<boolean> => {
-      const chat = await store.thread(number)
-      return chat !== null && chat.endedAt === null && !offOf(chat)
-    }
     const page = samePage(url)
+    let holder: number | null = null
     for (const shown of await store.shownBy()) {
-      if (samePage(shown.look) === page && (await open(shown.thread))) return shown.thread
+      if (samePage(shown.look) !== page) continue
+      const chat = await store.thread(shown.thread)
+      if (chat?.endedAt !== null || offOf(chat)) continue
+      holder = shown.thread
+      break
     }
-    const since = new Date(clock.now().getTime() - MARKS_TALK_DAYS * DAY_MS)
-    for (const number of await store.talkedIn(product, since)) if (await open(number)) return number
-    return null
+    return findChat(store, offOf, { holder, product })
   }
 
   const chatsOn = async (which: { probes: boolean }): Promise<Result<Thread[], ThreadError | PortError>> => {
@@ -974,6 +1044,142 @@ export function threads(deps: ThreadsDeps) {
 
   return {
     documents,
+
+    /**
+     * His sentence from a page, into the chat it belongs to (`findChat`), else a new chat of the product. The same id
+     * again answers the stored message, so a double click is one.
+     */
+    said: async ({ to, text, about, id, author }: SayInput): Promise<Result<Said, ThreadError | PortError>> => {
+      if (listed.length === 0) return err({ kind: 'no_product', product: null })
+      const done = await run<Said>(async (store, offOf, stores, _reposOf, rightsRepo) => {
+        const refusal = idRefusal(id) ?? textRefusal(text)
+        if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        const answer = async (message: ThreadMessage): Promise<Result<Said, ThreadError>> => {
+          const chat = await store.thread(message.thread)
+          return chat && !offOf(chat)
+            ? ok({ thread: chat.thread, title: chat.title, n: message.n, id })
+            : err({ kind: 'taken', id })
+        }
+        const known = await store.byId(id)
+        if (known) return answer(known)
+
+        let number = to.thread ?? null
+        let plan = to.plan ?? null
+        let product: string | null = null
+        if (number === null) {
+          let repo = to.product ?? null
+          if (to.issue !== undefined) {
+            const issue = `issue_${to.issue.replace(/^issue_/, '')}` as IssueId
+            const history = await stores.work.history(issue)
+            if (!history) return err({ kind: 'text', detail: `there is no Issue ${to.issue}` })
+            repo ??= replay(issue, history).repo
+            plan ??= (await stores.planning.issuePlans()).get(issue) ?? null
+          }
+          repo ??= plan?.split('/')[0] ?? (to.machine ? (self ?? null) : null)
+          if (repo === null) return err({ kind: 'text', detail: 'name a chat, a plan, an Issue or a product' })
+          // `to.product` may be the slug itself, which is no project's name
+          const slug = repo === to.product && !offOf({ product: repo, products: [repo] }) ? repo : null
+          const home = slug === null ? rightsRepo(repo) : null
+          product = slug ?? home?.product ?? repo
+          if (home?.work || offOf({ product, products: [product] })) return err({ kind: 'no_product', product })
+          const holder = plan === null ? null : await store.holderOf(plan)
+          number = await findChat(store, offOf, { holder, product, machine: to.machine })
+        }
+        const at = clock.now()
+        if (number === null && product !== null) {
+          const title = about === undefined ? undefined : Array.from(about).slice(0, THREAD_TITLE_CUT).join('')
+          number =
+            (await store.open({ madeId: id, product, products: [product], at, ...(title ? { title } : {}) })) ??
+            (await store.madeBy(id))?.thread ??
+            null
+        }
+        const chat = number === null ? null : await store.thread(number)
+        if (!chat || offOf(chat)) return err({ kind: 'no_thread', thread: number ?? 0 })
+        await store.lock(chat.thread)
+        const added = await store.add({
+          id,
+          thread: chat.thread,
+          plan,
+          author,
+          kind: 'message',
+          to: null,
+          text,
+          at,
+        })
+        if (added) await store.reopen(chat.thread, at)
+        const message = added ?? (await store.byId(id))
+        return message ? answer(message) : err({ kind: 'taken', id })
+      })
+      return kicked(done)
+    },
+
+    /** Takes a said sentence back while nobody has taken it; a chat that was made for it alone ends. */
+    unsay: async (
+      id: string,
+      author: SayInput['author'],
+    ): Promise<Result<{ undone: boolean }, ThreadError | PortError>> =>
+      run<{ undone: boolean }>(async (store, offOf) => {
+        const message = await store.byId(id)
+        const chat = message && (await store.thread(message.thread))
+        if (!message || !chat || offOf(chat) || message.kind !== 'message' || message.author !== author)
+          return ok({ undone: false })
+        await store.lock(chat.thread)
+        const made = (await store.madeBy(id))?.thread === chat.thread
+        if (!(await store.unsay(message.n))) return ok({ undone: false })
+        if (made && (await store.first(chat.thread)) === null)
+          await store.end(chat.thread, { at: clock.now(), why: ENDED_TAKEN_BACK, words: null })
+        return ok({ undone: true })
+      }),
+
+    /**
+     * Leaves the factory's lines where they belong. Those of the machine go to the newest open Factory chat with a rhythm,
+     * else its talked one; a fault's only to the chat of each product it hits, its end to the chat that had its start.
+     * No chat: nothing is opened and nothing kept, the record of changes holds it. Answers how many were stored.
+     */
+    leave: async ({ machine, faults }: Leaving): Promise<Result<number, PortError>> => {
+      if (listed.length === 0 || (machine.length === 0 && faults.length === 0)) return ok(0)
+      return run<number, never>(async (store, offOf, _stores, _reposOf, rightsRepo) => {
+        const zone = hostTimeZone()
+        let stored = 0
+        const post = async (thread: number, line: TraceLine): Promise<void> => {
+          if (await store.byId(line.id)) return
+          await store.lock(thread)
+          const added = await store.add({
+            id: line.id,
+            thread,
+            plan: null,
+            author: 'factory',
+            kind: 'note',
+            to: null,
+            text: line.text,
+            trace: line.trace,
+            at: clock.now(),
+          })
+          if (added) stored++
+        }
+        if (machine.length > 0 && self !== undefined) {
+          const { product } = rightsRepo(self)
+          const chat = await findChat(store, offOf, { holder: null, product, machine: true })
+          // a work repo's words are kept out of the chats, as its faults are below
+          if (chat !== null) for (const line of machine) if (!rightsRepo(line.repo).work) await post(chat, line)
+        }
+        for (const fault of faults) {
+          const products = new Set(fault.projects.map(rightsRepo).flatMap((one) => (one.work ? [] : [one.product])))
+          for (const product of products) {
+            const began = await store.byId(beganId(fault.id, product))
+            const { endedAt } = fault
+            if (endedAt !== null) {
+              if (began) await post(began.thread, faultEnded({ ...fault, endedAt }, product, zone))
+              continue
+            }
+            if (began) continue
+            const chat = await findChat(store, offOf, { holder: null, product })
+            if (chat !== null) await post(chat, faultBegan(fault, product, zone))
+          }
+        }
+        return ok(stored)
+      })
+    },
 
     /**
      * Stores a batch of marks as one message of its page's chat (`chatOfPage`), in a new chat of the product where none

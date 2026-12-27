@@ -390,6 +390,10 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 
 **Marks** (`app/marks-send.ts`, `docs/operations.md` "The marks listener"): a Send on a page of a product with chats is one message of the kind `marks` in the page's chat, `owner`'s from another tailnet device, else `host`'s. The agent answers and files those marks alone (`factory mark reply`, `factory mark file`).
 
+**A sentence from a page** (`POST /v1/threads/say` {to, text, about, id}, `components/talk/say-in-chat.tsx`): a button writes his sentence into the chat `domains/threads/owner-chat.ts` picks: the one named, else the one holding the plan, else the product's chat he wrote in within 14 days (`machine`: the Factory's newest chat with a rhythm first), else a new one. `owner` when the Console sent it, else `host`; the same id is one message. `POST /v1/threads/say/undo` removes it while it is untaken, and ends a chat made for it alone.
+
+**Traces** (`domains/threads/traces.ts`, `app/thread-traces.ts`): what the factory did by itself is a message of the kind `note`, author `factory`: it wakes nobody, raises no dot and keeps no quiet chat open. Its id is the event's key, so once. A cure put next by itself, its start and its undo, and a stretch of lent places go to the Factory's chat (with a rhythm first); a fault's start and end go to the chat of each product it hits. Where there is none, none is opened. `thread_messages.trace` keeps what the line is about; a read says what became of an offer (`Built at`: the button goes) and draws a fault's times while `GET /v1/faults` still lists it.
+
 **Acts** (`factory.thread_acts`, `api/thread-acts.ts`): one hook stores every write of the caller `thread` answered 2xx, bar `/v1/threads`, the test slots and what reading a landed plan takes (`project sync`, `plan pass`, a merge window), as an act of its chat: operation id, target, and the message it follows. The CLI sends that number from `FACTORY_MESSAGE` in the filer header. It is kept only when it is a message of the owner in that chat; else the act stands as the agent's own idea and the next take names the number. `factory thread landed` tells a plan it landed: one act per commit, and the chat holds the plan unless another does. A read gives each message its `acts` and the chat's `own` ones, with the target's title and state read then. Nothing is limited: once a day's Issues and plan rows pass 20 and twice the busiest of the 14 days before, the factory says so in one `news`.
 
 **Rights** (`domains/threads/rights.ts`, `api/thread-gate.ts`): the agent files and steers work as `thread:<number>`, never as the owner.
@@ -512,14 +516,14 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 The API stays loopback. The door is published on the tailnet by dotfiles-private's `tailscale serve` row, the Console
 by the mini's dev door on :443 (dotfiles' Caddyfile, NL26); the perimeter is the tailnet ACL by device tag (`tag:mac`,
 `tag:phone` and `tag:tablet` to `tag:devhost` on tcp:443; NL25). There is no per-request identity: anything that reaches
-the Console reads what the owner reads, plus the owner's write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and no session start bar a chat's agent (a new chat or a message on the chat pages, whose author is then `owner`, and Try again or Go on). A write that did
+the Console reads what the owner reads, plus the owner's write verbs (`matter later`, `queue next` and its undo, a places override and the lend switch among them) and no session start bar a chat's agent (a new chat or a message on the chat pages or a page's sentence, whose author is then `owner`, and Try again or Go on). A write that did
 not come through that proxy from another device gets no token. The listener calls the API as itself (`console`, a token
 made at each start, on the `/v1` reads, `GET /capacity` for a view and those verbs only), never with the owner's, and the record says who acted
 (`docs/operations.md` "The Console listener"). The door holds only
 its own token; the Console proxy never uses the orchestrator's. The Console listener forwards exactly eleven answers
 (Decisions, artifact verdicts and annotations, Errands done or approved, quarantined signals promoted or dismissed), a
 collection's pin and unpin and an account's mode set and clear, guarded against a cross-site page (JSON only bar a
-delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session bar a chat's agent: a new chat, a message (both stored as `owner`) and `thread retry`,
+delete, no cross-site fetch metadata, no foreign `origin`, 64 KiB). It starts no session bar a chat's agent: a new chat, a message, a page's sentence (all stored as `owner`) and `thread retry`,
 whose waiting messages get new starts; Stop ends a turn and starts none. It cancels or reopens no
 Issue; promote files one only from a signal already held, dismiss files nothing. `/marks` is the exception: the
 listener passes it to the marks listener's handler, where a Send may file one Issue per batch or store one chat message. The artifact frame (`/frame.html`,
