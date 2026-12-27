@@ -187,7 +187,7 @@ export async function readHealthLines(
       line({
         id: 'macbook-probe',
         kind: 'macbook-probe',
-        text: `The MacBook return probe is off (FACTORY_ASK_HUMAN_HOST is not set in the host's settings file) while ${waiting} Errand${waiting === 1 ? '' : 's'} with a MacBook command wait: a push that found it unreachable is retried only at his Console visit, his button or the 6-hour pass`,
+        text: `The MacBook return probe is off (FACTORY_ASK_HUMAN_HOST is not set in the host's settings file) while ${waiting} Errand${waiting === 1 ? '' : 's'} with a MacBook command wait: an incident's push that found it unreachable is retried only at his Console visit, his button or the 6-hour pass`,
       }),
     )
   }

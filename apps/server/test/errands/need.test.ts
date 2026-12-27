@@ -124,7 +124,7 @@ describe('the seven-day replay of the 15 command Errands', () => {
     const classA = week.filter((seen) => seen.class === 'A').map((seen) => seen.id)
     expect(pushed.toSorted()).toEqual(classA.toSorted())
     // his own button also pushes the places to run, and still never an approval
-    const button = pushQueue(open, new Date('2026-11-14T08:00:00Z'), true, { includePlace: true }).map((errand) =>
+    const button = pushQueue(open, new Date('2026-11-14T08:00:00Z'), true, { button: true }).map((errand) =>
       String(errand.id),
     )
     expect(button.toSorted()).toEqual([...classA, 'dotfiles', 'ntfy'].toSorted())

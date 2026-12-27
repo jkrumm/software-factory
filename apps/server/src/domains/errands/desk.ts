@@ -104,7 +104,7 @@ export function deskDue(input: {
 /**
  * The MacBook commands the pass pushes, in order: an open Errand, Issue's or request, that reached the owner with a command
  * to run on the MacBook and needs him there (`secret`, `hands`). An `approval` never is one (Needs you has its button), and a
- * `place` is pushed only on his own button (`includePlace`): no secret, no reason to page him. One whose pushed run is still
+ * `place` is pushed only on his own button (`button`) or for an incident (`includePlace`): no secret, no reason to page him. One whose pushed run is still
  * going in a MacBook terminal is left (a second push would run it again), one whose command already ran and exited 0 is
  * never pushed again (the desk pass turns it back to its lead), and one whose command came back unsuccessful
  * `MAX_RUN_TRIES` times is not offered unchanged.
@@ -115,19 +115,20 @@ export function deskDue(input: {
  * what he would come back to.
  *
  * A request whose asker shows the dialog itself (`ask-human`) is left while that dialog or its run can still be open, then
- * offered like any other; one whose run came back by then counts as pushed at that run. His button (`includePlace`) does
- * not wait.
+ * offered like any other; one whose run came back by then counts as pushed at that run. His button (`button`) does
+ * not wait, an incident does.
  */
 export function pushQueue(
   open: readonly ErrandRecord[],
   now: Date,
   returned: boolean,
-  options: { includePlace?: boolean } = {},
+  options: { includePlace?: boolean; button?: boolean } = {},
 ): ErrandRecord[] {
-  const button = options.includePlace === true
+  const button = options.button === true
+  const place = button || options.includePlace === true
   const pending = open.filter(
     (errand) =>
-      pushable(errand, button || (returned && errand.screenWait !== null)) && (button || !askerHolds(errand, now)),
+      pushable(errand, place || (returned && errand.screenWait !== null)) && (button || !askerHolds(errand, now)),
   )
   // a stable sort: among equals the list's order stays
   if (returned) return pending.toSorted((a, b) => a.raisedAt.getTime() - b.raisedAt.getTime())
@@ -169,6 +170,21 @@ function pushable(errand: ErrandRecord, includePlace: boolean): boolean {
   )
 }
 
+/** Why the owner's Run cannot show this Errand's command, in words; null when it can. */
+export function pushRefusal(errand: ErrandRecord, now: Date): string | null {
+  if (errand.doneAt !== null) return 'it is closed already'
+  if (errand.command === null) return 'it has no command to run'
+  if (errand.reachedOwnerAt === null) return 'it has not reached you yet: the second screen reads it first'
+  if (splitsWithoutSecret(errand.command))
+    return 'part of its command would run on the MacBook that belongs on the mini'
+  if (errand.need === 'approval') return 'it needs your yes, not the MacBook: Approve runs it on the mini'
+  if (errand.host !== 'macbook') return 'its command does not run on the MacBook'
+  if (errand.runStatus === 'running') return 'its command is still running in a MacBook terminal'
+  if (errand.runStatus === 'done') return 'its command ran already and exited 0'
+  if (askerHolds(errand, now)) return 'the request shows its own dialog, which may still be open on the MacBook'
+  return null
+}
+
 /** An open Errand whose MacBook command was never pushed: raised and screened since the last pass, its dialog is owed now. */
-export const hasUnpushed = (open: readonly ErrandRecord[], now: Date): boolean =>
-  open.some((errand) => lastPush(errand) === null && !askerHolds(errand, now) && pushable(errand, false))
+export const hasUnpushed = (open: readonly ErrandRecord[], now: Date, includePlace = false): boolean =>
+  open.some((errand) => lastPush(errand) === null && !askerHolds(errand, now) && pushable(errand, includePlace))

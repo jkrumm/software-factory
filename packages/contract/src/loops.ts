@@ -512,3 +512,15 @@ export const DeskPushReply = z
   })
   .meta({ id: 'DeskPushReply' })
 export type DeskPushReply = z.infer<typeof DeskPushReply>
+
+/** What his Run of one Errand's command came to. */
+const ERRAND_PUSH_OUTCOMES = ['shown', 'not_reached', 'locked'] as const
+
+export const ErrandPushReply = z
+  .object({
+    /** `shown`: its dialog is on the MacBook; `not_reached`: the MacBook did not answer; `locked`: its screen is locked */
+    outcome: z.enum(ERRAND_PUSH_OUTCOMES),
+  })
+  .meta({ id: 'ErrandPushReply' })
+export type ErrandPushReply = z.infer<typeof ErrandPushReply>
+export type ErrandPushOutcome = ErrandPushReply['outcome']

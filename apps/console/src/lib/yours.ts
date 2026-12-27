@@ -108,8 +108,10 @@ export function effortWords(matter: Pick<Matter, 'minutes' | 'place' | 'need'>):
 }
 
 /** The line under the steps: who looks, only where something does. */
-export function checkLine(checks: Matter['checks']): string | null {
+export function checkLine(checks: Matter['checks'], sitting = false): string | null {
   const gone = 'When it is done, this goes away by itself.'
+  // the sitting asks for the open matter's check itself
+  if (sitting && checks !== 'none') return `I look every 20 seconds while this is open. ${gone}`
   if (checks === 'doneWhen') return `I look every quarter of an hour while you are here. ${gone}`
   return checks === 'check' ? gone : null
 }

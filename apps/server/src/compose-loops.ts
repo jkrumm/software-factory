@@ -26,6 +26,7 @@ import { githubCiAttempt, githubCiJobs, githubCiLedger, githubCiLive } from './a
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import { hostOverload } from './adapters/selfwatch/overload.ts'
 import { askHumanPush, askHumanSync } from './adapters/shell/ask-human.ts'
+import { errandPusher } from './app/errand-push.ts'
 import type { githubCi } from './adapters/quality/ci.ts'
 import type { GithubMeter } from './adapters/github/meter.ts'
 import { gitMainCheckouts } from './adapters/quality/main-checkouts.ts'
@@ -59,7 +60,7 @@ import type { PinReads } from './compose-pin.ts'
 import { irisPinPort } from './adapters/iris/iris.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
-import { DESK_LOOP, deskLoop, hasUnpushed } from './app/loops/desk.ts'
+import { DESK_LOOP, deskLoop, dialogOwed } from './app/loops/desk.ts'
 import { ERRANDS_LOOP, errandsLoop } from './app/loops/errands.ts'
 import { FIX_CAUSES_LOOP, fixCausesLoop } from './app/loops/fix-causes.ts'
 import { FRICTION_LOOP, frictionLoop, RETRO_SUBJECT } from './app/loops/friction.ts'
@@ -293,10 +294,16 @@ export function composeLoops(ctx: LoopContext) {
   })
   const hostCwds = sharedCwds({ runner: hostRunner, lsofBin })
 
+  const push = askHumanPush({ bin: loopSettings.askHumanBin, home: leadSettings.home, host: loopSettings.askHumanHost })
+  // one dialog per Errand: the desk pass and his Run share what is open
+  const dialogs = new Set<string>()
+  const pushErrand = errandPusher({ checkpoints: checkpointDeps, desk: uow, push, dialogs })
+
   const desk = deskLoop(wiring(DESK_LOOP), {
     checkpoints: checkpointDeps,
     desk: uow,
-    push: askHumanPush({ bin: loopSettings.askHumanBin, home: leadSettings.home, host: loopSettings.askHumanHost }),
+    push,
+    dialogs,
     sync: askHumanSync({ host: loopSettings.askHumanHost }),
   })
 
@@ -342,14 +349,14 @@ export function composeLoops(ctx: LoopContext) {
         accounts: () => planning.capacity.accounts(),
         uses: checkpoints,
       })
-      // an Errand this pass let through to the owner has its dialog pushed now: the desk pass is due for a command never pushed
+      // an incident's command this pass let through opens its dialog now; no other command opens one by itself
       // a resting one is pushed by no desk pass, so it makes none due
       const open = await checkpointDeps.uow.run(async ({ errands: store, later }) => {
         const now = ctx.clock.now()
         const resting = await restingIds({ later, errands: store }, now)
         return ok((await store.openErrands(500)).filter((errand) => !resting.has(errand.id)))
       })
-      if (open.ok && hasUnpushed(open.value, ctx.clock.now())) deskOnReturn()
+      if (open.ok && (await dialogOwed(checkpointDeps, open.value, ctx.clock.now()))) deskOnReturn()
       return resets.ok ? looked : err(resets.error)
     }),
     passLoop(wiring(SEND_LOOP), {
@@ -712,5 +719,5 @@ export function composeLoops(ctx: LoopContext) {
       (error: unknown) => said('team-return', [error instanceof Error ? error.message : String(error)]),
     )
   }
-  return { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop: () => hostSamples.top(), reviewRollout }
+  return { runner, pushDesk, pushErrand, deskOnReturn, teamOnReturn, hostTop: () => hostSamples.top(), reviewRollout }
 }

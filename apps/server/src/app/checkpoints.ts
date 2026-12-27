@@ -106,6 +106,10 @@ import {
   STILL_NEEDED_NOTE,
 } from '../kernel/run.ts'
 import { scrub } from '../kernel/scrub.ts'
+import { pageJoined, planErrandPage } from './errand-pages.ts'
+import { issueOf, waitingOn } from './issue-reads.ts'
+
+export { issueOf, waitingOn }
 import { deepLink, reviewPage } from '../domains/checkpoints/page.ts'
 import type {
   AnnotationRecord,
@@ -124,7 +128,6 @@ import { holdingOf, notHisChoiceYet, statusOf } from '../domains/checkpoints/por
 import type { CheckRunner, ErrandJoin, ErrandRecord, ErrandStore } from '../domains/errands/ports.ts'
 import type { IssueEvent } from '../domains/work/events.ts'
 import type { Issue } from '../domains/work/issue.ts'
-import { replay } from '../domains/work/machine.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import { isMemberActor, isThreadActor, type MemberActor, type OwnerActor, type ThreadActor } from '../kernel/events.ts'
 import { idOf, type IssueId, issueNumber } from '../kernel/ids.ts'
@@ -219,24 +222,6 @@ export const moveOf = (issue: Issue, effects: Recorded['effects'] = []): IssueMo
 
 /** A short stable digest of text, for the part of a key that the text decides. */
 export const digest = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex').slice(0, 16)
-
-export async function issueOf(work: WorkStore, id: IssueId): Promise<Issue | null> {
-  const history = await work.history(id)
-  return history ? replay(id, history) : null
-}
-
-/**
- * Whether the Issue waits right now for this checkpoint to be settled. A Decision the lead raised about an artifact under
- * review is waited for too: the review wait lists it.
- */
-export const waitingOn = (issue: Issue, reason: 'decision' | 'review' | 'errand', checkpoint: string): boolean => {
-  const { wait } = issue
-  if (issue.state !== 'waiting' || !wait) return false
-  if (reason === 'decision' && wait.reason === 'review') {
-    return wait.decisions?.some((open) => open.id === checkpoint) ?? false
-  }
-  return wait.reason === reason && 'holds' in wait && wait.holds.id === checkpoint
-}
 
 /**
  * The Issues that joined an Errand (their command or check was the same as the open one's) and still wait for it, each with
@@ -2302,6 +2287,7 @@ async function raiseChecked(
         )
         if (!waited.ok) return waited
         await errands.recordExchange(same.id, same.exchange ?? [], false)
+        await pageJoined({ work, checkpoints, errands }, deps.consoleUrl, same.id, deps.clock.now())
         return ok<ErrandWritten>({
           result: 'joined',
           errand: { ...same, unwaited: undefined },
@@ -2329,6 +2315,7 @@ async function raiseChecked(
         joinedAt: at,
         key: errandKey,
       })
+      await pageJoined({ work, checkpoints, errands }, deps.consoleUrl, same.id, at)
       return ok<ErrandWritten>({
         result: 'joined',
         errand: same,
@@ -2515,6 +2502,7 @@ async function joinNamed(
     // the raise's own key, unless this same call joined another Errand before
     key: (await errands.joinedErrand(errandKey)) ? key(errandKey, id) : errandKey,
   })
+  await pageJoined({ work, checkpoints, errands }, deps.consoleUrl, id, at)
   for (const gone of own) {
     await errands.finishErrand(gone.id, at, `Superseded: its lead joined ${id}`, { kind: 'superseded', by: 'lead' })
     await checkpoints.cancelPages(gone.id, at)
@@ -3266,6 +3254,8 @@ function requestedErrand(
     await joinLead(id)
     const errand = await errands.errand(id)
     if (!errand) throw new Error(`errand ${id} vanished inside its own transaction`)
+    // nothing screens it, so its page is decided here
+    if (errand.reachedOwnerAt) await planErrandPage({ work, checkpoints, errands }, deps.consoleUrl, errand, at)
     return answer('applied', errand, superseded, {
       open:
         asker === null

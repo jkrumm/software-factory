@@ -1,5 +1,7 @@
 import {
   DeskPushReply,
+  ErrandPushReply,
+  type ErrandPushOutcome,
   ErrorBody,
   LOOP_NAMES,
   LoopList,
@@ -9,6 +11,10 @@ import {
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
+import type { CheckpointResult } from '../app/checkpoints.ts'
+import type { ErrandId } from '../domains/errands/errand.ts'
+import { idOf } from '../kernel/ids.ts'
+import { failed } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
 
 /** The loop runner as the routes see it. */
@@ -17,6 +23,8 @@ export interface LoopsApi {
   runNow(name: LoopName): Promise<{ started: boolean; summary: string | null; error: string | null } | null>
   /** the desk pass now, as if the owner had just come back: every pending MacBook command is pushed. Answers at once; the dialogs follow. */
   pushDesk(): { started: boolean }
+  /** his Run: one Errand's command as a dialog on the MacBook now (`app/errand-push.ts`) */
+  pushErrand(id: ErrandId): Promise<CheckpointResult<ErrandPushOutcome>>
 }
 
 const Name = z.object({ name: z.string() })
@@ -66,6 +74,25 @@ export const loopRoutes = (loops: LoopsApi | undefined) =>
       },
     )
     .post(
+      '/errands/:id/push',
+      async ({ params }) => {
+        if (!loops) return failure(503, 'the loops are not wired in this process', 'unavailable')
+        const id = idOf('errand', params.id)
+        if (!id) return failure(404, `no Errand ${params.id}`, 'not_found')
+        const pushed = await loops.pushErrand(id)
+        return pushed.ok ? Response.json(ErrandPushReply.parse({ outcome: pushed.value })) : failed(pushed.error)
+      },
+      {
+        params: z.object({ id: z.string() }),
+        response: { 200: ErrandPushReply, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'errand.push',
+          summary:
+            "the owner's Run: this Errand's stored command as a dialog on his MacBook now; answers shown, not_reached or locked at once, the dialog's answer closes the Errand",
+        },
+      },
+    )
+    .post(
       '/desk/push',
       () =>
         loops
@@ -76,7 +103,7 @@ export const loopRoutes = (loops: LoopsApi | undefined) =>
         detail: {
           operationId: 'desk.push',
           summary:
-            'the owner\'s button "Push what waits to my MacBook": the desk pass now, as on his return, so every pending MacBook command is pushed, oldest first, one dialog at a time. Answers at once, the dialogs follow',
+            'the owner\'s button "Push what waits to my MacBook": the desk pass now, and every pending MacBook command is pushed, oldest first, one dialog at a time. Answers at once, the dialogs follow',
         },
       },
     )

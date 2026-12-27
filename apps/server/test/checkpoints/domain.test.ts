@@ -38,6 +38,8 @@ import {
   decisionPageKey,
   deepLink,
   errandPage,
+  nextMorning,
+  sittingPage,
   isQuiet,
   issueHead,
   pageBackoffMs,
@@ -1198,17 +1200,6 @@ describe("the owner's line", () => {
   test("a page key is the checkpoint's: a replay finds the page it planned", () => {
     expect(decisionPageKey('decision_1')).toBe(decisionPageKey('decision_1'))
     expect(reviewPageKey('artifact_1', 1)).not.toBe(reviewPageKey('artifact_1', 2))
-    const page = errandPage({
-      issue: { id: 'issue_3', repo: 'example' },
-      link: deepLink('https://console.example.test/', 'errand_1'),
-      errand: 'errand_1',
-      summary: 'Approve the App Store build',
-      command: null,
-      host: null,
-      need: null,
-    })
-    expect(page).toMatchObject({ kind: 'errand', link: 'https://console.example.test/checkpoints/errand_1' })
-    expect(page.body).toBe('Issue 3 (example) needs your hands: “Approve the App Store build”')
   })
 
   const paged = (labels: string[], fallback: string | null = null) =>
@@ -1241,22 +1232,33 @@ describe("the owner's line", () => {
     expect(secret.body).toContain('1. “use [secret]”')
   })
 
-  test("an Errand's page states its command and where it runs", () => {
-    const errand = (command: string | null, need: 'approval' | 'place' | 'hands', host: 'portal' | null = null) =>
-      errandPage({
-        issue: { id: 'issue_3', repo: 'example' },
-        link: deepLink('https://console.example.test', 'errand_1'),
-        errand: 'errand_1',
-        summary: 'Release it',
-        command,
-        host,
-        need,
-      }).body.split('\n')[1]
-    expect(errand('make release', 'approval')).toBe('Command (on the mini): “make release”')
-    expect(errand('make release', 'place')).toBe('Command (on the MacBook): “make release”')
-    expect(errand('make release', 'hands')).toBe('Command: “make release”')
-    expect(errand('make release', 'place', 'portal')).toBe('Command: “make release”')
-    expect(errand(null, 'hands')).toBeUndefined()
+  test("an Errand's page says the act, the minutes and what stops, never the command", () => {
+    const about = { link: deepLink('https://console.example.test/', 'errand_1'), errand: 'errand_1', act: 'Release it' }
+    const stops = { id: 'issue_3', repo: '/w/example', title: 'ship the change' }
+    const page = errandPage({ ...about, minutes: 2, stops, endsAt: null })
+    expect(page).toMatchObject({
+      kind: 'errand',
+      issueId: 'issue_3',
+      title: 'One step for you',
+      link: 'https://console.example.test/checkpoints/errand_1',
+    })
+    expect(page.body.split('\n')).toEqual([
+      '“Release it”, 2 minutes.',
+      'Issue 3 (example) “ship the change” waits for it.',
+    ])
+    const ending = errandPage({ ...about, minutes: null, stops: null, endsAt: new Date(2026, 10, 29, 23, 5) })
+    expect(ending.body.split('\n')).toEqual(['“Release it”', 'It ends at 23:05.'])
+    expect(ending.issueId).toBe('')
+  })
+
+  test("the sitting's notice gives the minutes and its address", () => {
+    const at = new Date('2026-11-29T10:00:00Z')
+    expect(sittingPage({ consoleUrl: 'https://console.example.test/', minutes: 8, at })).toMatchObject({
+      body: '8 minutes here, whenever you like',
+      link: 'https://console.example.test/yours/sitting',
+    })
+    expect(nextMorning(new Date(2026, 10, 29, 6, 0)).getDate()).toBe(29)
+    expect(nextMorning(new Date(2026, 10, 29, 7, 0)).getDate()).toBe(30)
   })
 
   test('the quiet hours run from 23:00 to 07:00 local', () => {

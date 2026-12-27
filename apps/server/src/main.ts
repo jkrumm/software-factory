@@ -822,7 +822,7 @@ async function serve(booted: Booted): Promise<void> {
     type: leads.type,
     chat: conversations.sendMarks,
   })
-  const { runner, pushDesk, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
+  const { runner, pushDesk, pushErrand, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
     // the standing chat too: the projects may be synced only after the start
     threadWake: async () => {
@@ -1081,7 +1081,7 @@ async function serve(booted: Booted): Promise<void> {
       ),
     leads: leads.routes,
     story: leads.story,
-    loops: Object.assign(runner, { pushDesk }),
+    loops: Object.assign(runner, { pushDesk, pushErrand }),
     read: readApi,
     roadmap: {
       sql,

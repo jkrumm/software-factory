@@ -436,6 +436,8 @@ export {
   LoopList,
   type LoopName,
   DeskPushReply,
+  ErrandPushReply,
+  type ErrandPushOutcome,
   LoopRunReply,
   LoopView,
   HYGIENE_KINDS,

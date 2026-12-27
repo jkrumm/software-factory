@@ -38,9 +38,17 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. The waits are in `d
 - `--check` closes the Errand (`runCheck`): exit 1..125 closes `not_needed`, only once the check has exited 0 (`check_needed_at`; the first run is
   right after the raise or request, `firstCheck`); until then that exit, like 127, is `broken` (`checkVerdict`). A check runs on the mini, except a MacBook
   report (`MACBOOK_REPORTS`, `adapters/shell/macbook-check-runner.ts`); an unreachable MacBook is `unrunnable`.
-- The desk pass (`app/loops/desk.ts`) pushes MacBook dialogs for `secret` and `hands` only, through the dotfiles' ask-human script. A `place` waits on
-  Needs you; an `approval` never goes to the MacBook. A push still pending (`PUSH_PENDING`) sets the Errand's `screen_wait` until the screen comes back
-  (`screenBack`). A request of `ask-human` shows its own dialog, so the pass leaves it for 30 minutes (`ASKER_HOLD_MS`).
+- No MacBook dialog opens by itself, bar an incident's: the desk pass (`app/loops/desk.ts`) pushes that one at once,
+  through the dotfiles' ask-human script. At his return, with matters for the MacBook open, it plans one notice, "8 minutes
+  here, whenever you like", with the sitting's address (`/yours/sitting`), at most once in six hours (`planSittingNotice`).
+  A dialog opens when he presses Run (`POST /v1/errands/:id/push`, `app/errand-push.ts`: the stored command by id, one
+  dialog per Errand, answered `shown`, `not_reached` or `locked`) or the old button (`POST /v1/desk/push`: every pending
+  one). An `approval` never goes to the MacBook. Run is refused for a command that has not passed the screen, one split between
+  the MacBook and the mini, one that exited 0 already and one whose `ask-human` dialog can still be open. A push of an incident's command still pending (`PUSH_PENDING`) sets the
+  Errand's `screen_wait` until the screen comes back (`screenBack`); any other he presses again.
+- **Pages of an Errand** (`app/errand-pages.ts`): once per matter, and only when an Issue of a plan that is being built
+  waits for it, an incident does, or it expires before the next 07:00. It says the act, the minutes and what stops, never
+  the command. A matter that is returned or joined, or is one with an open Errand already paged, sends no second page.
 - A done is checked: a command's report or a delegate's done leaves an Errand open while its check still says needed; the owner's own done (no
   `--run`) closes it and notes the disagreement. A check that is a bare reachability probe (`isReachabilityProbe`) is read the other way: passing
   closes. A command that fails twice ends (`retireFailed`, `MAX_RUN_TRIES`).

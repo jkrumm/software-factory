@@ -159,9 +159,13 @@ export const DECLINERS: readonly ClosedBy[] = [
  * work turns it into a `PortError`. Every insert answers false when its key is stored already.
  */
 export interface ErrandStore {
+  /** of these Issues, those of a plan that is being built: not paused, closed or in phase later */
+  inBuildingPlan(issues: readonly IssueId[]): Promise<IssueId[]>
   insertErrand(errand: ErrandRecord): Promise<boolean>
   /** stores the closed Errand `from` again, open and on his list, with the patch's columns (`return.ts`); false when the key is stored already */
   returnErrand(from: ErrandId, patch: ReturnPatch): Promise<boolean>
+  /** the Errands closed under this note: `joinedNote(into)` names those joined into another */
+  closedUnder(note: string): Promise<ErrandId[]>
   /** the Errand that returns `from`, if any */
   returnOf(from: ErrandId): Promise<ErrandRecord | null>
   /** the open Errand that holds this request key, if any */

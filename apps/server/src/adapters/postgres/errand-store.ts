@@ -1,3 +1,9 @@
+import { laterPlansOf } from '../../app/plan-later.ts'
+import { readIssues } from '../../read/planning.ts'
+import { planStatus } from '../../kernel/plan-status.ts'
+import { issuePlanRows } from './issue-plan.ts'
+import { postgresPlanningStore } from './planning-store.ts'
+import { replacedNote } from '../../domains/errands/joined.ts'
 import { projectOf } from '../../kernel/project-of.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { DECLINERS, type ErrandStore, type ErrandRecord } from '../../domains/errands/ports.ts'
@@ -12,6 +18,8 @@ import { NEEDS } from '../../domains/errands/need.ts'
 import { HOSTS, KEYED_SETTLE_MS } from '../../domains/errands/request.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
+
+const PlanOfRow = z.object({ id: z.string(), plan: z.string() })
 
 const ErrandRow = z.object({
   id: z.string(),
@@ -357,7 +365,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async supersedeRequests(requestKey, by, at) {
       const rows: unknown[] = await tx`
         UPDATE factory.errands
-        SET done_at = ${at}, done_note = ${`Superseded by a newer request (${by})`}, closed_kind = 'superseded', closed_by = 'request'
+        SET done_at = ${at}, done_note = ${replacedNote(by)}, closed_kind = 'superseded', closed_by = 'request'
         WHERE request_key = ${requestKey} AND done_at IS NULL AND id <> ${by} RETURNING id`
       return rows.map((raw) => IdRow.parse(raw).id as ErrandId)
     },
@@ -411,6 +419,22 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       const rows: unknown[] = await tx`
         UPDATE factory.errands SET screen_wait = ${wait} WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
+    },
+
+    // the slate's own rule, so "building" has one meaning: active, and not in phase later
+    async inBuildingPlan(issues) {
+      if (issues.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT issue_id AS id, plan FROM ${issuePlanRows(tx)}
+        WHERE issue_id IN ${tx([...issues])} AND plan IS NOT NULL`
+      if (rows.length === 0) return []
+      const planning = postgresPlanningStore(tx)
+      const later = await laterPlansOf({ planning, reads: readIssues(tx) })
+      const out: IssueId[] = []
+      for (const { id, plan } of rows.map((raw) => PlanOfRow.parse(raw))) {
+        if (!later.has(plan) && planStatus(await planning.planEvents(plan)) === 'active') out.push(id as IssueId)
+      }
+      return out
     },
 
     async openErrands(limit) {
@@ -541,6 +565,12 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         VALUES (${join.errandId}, ${join.issueId}, ${join.attempt}, ${join.joinedAt}, ${join.key})
         ON CONFLICT DO NOTHING RETURNING errand_id`
       return rows.length === 1
+    },
+
+    async closedUnder(note) {
+      const rows: unknown[] = await tx`
+        SELECT id FROM factory.errands WHERE done_at IS NOT NULL AND closed_kind = 'superseded' AND done_note = ${note}`
+      return rows.map((raw) => IdRow.parse(raw).id as ErrandId)
     },
 
     async joinsOf(id) {

@@ -13,6 +13,7 @@ import {
   type YoursModel,
 } from '@software-factory/contract'
 import type { BlobStore } from '../domains/checkpoints/ports.ts'
+import { atMacbook } from '../kernel/at-macbook.ts'
 import { readableText } from '../kernel/readable-text.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
@@ -44,7 +45,7 @@ const VERBS: Record<Exclude<Kind, 'errand'>, string> = {
 
 function groupOf(item: Item): YoursGroup {
   if (item.kind !== 'errand' || item.need === 'approval') return 'here'
-  if (item.need === 'secret' || item.need === 'place' || item.host === 'macbook') return 'macbook'
+  if (atMacbook(item.need ?? null, item.host)) return 'macbook'
   if (item.host === 'iphone') return 'hands'
   if (item.host === 'portal') return 'here'
   return item.need === 'hands' ? 'hands' : 'here'

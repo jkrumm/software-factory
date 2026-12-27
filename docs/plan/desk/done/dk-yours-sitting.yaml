@@ -3,6 +3,8 @@ prio: 43
 seat: { role: lead, moveUp: true }
 needs:
   - dk-yours-matter
+issue: 12017
+outcome: done
 facts:
   why: |-
     Of the Errands that reached him, 183 were dialogs on the MacBook that came when it suited an agent. Of 47 pages in 14 days 38 were Errands; on 21 and 22 December he got 27, and at his return every waiting command came as a dialog, one after the other. Eight minutes in a row, begun by him, replace them.

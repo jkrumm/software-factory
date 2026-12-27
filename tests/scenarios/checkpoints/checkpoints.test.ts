@@ -92,6 +92,10 @@ async function workingIssue(repo: string): Promise<string> {
   return issue
 }
 
+/** An Errand pages only while an Issue of a building plan waits for it: the scenario sets that fact in its own table. */
+const inBuildingPlan = (issue: string) =>
+  world.db.sql`UPDATE factory.issues SET plan = 'example-errand/build' WHERE id = ${issue}`
+
 /** Runs `factory <args>` against the server; the JSON a success printed, or the exit code and the error. */
 async function cli(...args: string[]) {
   const run = await factory(world, [...args, '--format', 'json'], { FACTORY_URL: server.url })
@@ -328,6 +332,7 @@ test('an Errand raised by the lead and done by the owner: paged once, and the le
   expect(open.map((e) => e.id)).toEqual([raised.errand.id])
 
   // held by the screen until the pass lets it through, then paged in the same pass
+  await inBuildingPlan(issueId)
   const passed = await pass()
   expect(passed.errands).toEqual([{ errand: raised.errand.id, outcome: 'reached_owner' }])
   expect(passed.pages.sent).toEqual([`page:errand:${raised.errand.id}`])
@@ -372,6 +377,7 @@ test('two Issues of a repo raise the same need: one Errand, one page, and his on
   })
   expect(await ok((json) => ErrandList.parse(json).errands, 'errand', 'list', '--open', 'yes')).toHaveLength(1)
 
+  await inBuildingPlan(first)
   const passed = await pass()
   expect(passed.pages.sent).toEqual([`page:errand:${raised.errand.id}`])
   const needs = await ok((json) => NeedsModel.parse(json), 'read', 'needs')

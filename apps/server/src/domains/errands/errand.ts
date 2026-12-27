@@ -35,7 +35,7 @@ export interface ErrandRaised extends ErrandInput {
   check: string | null
   /** a shell command that exits 0 when the step is done (`--done-when`); run before the Errand is raised; null when there is none */
   doneWhen: string | null
-  /** the command the owner runs on his MacBook, pushed to it as a dialog as soon as it reaches him; null when there is none */
+  /** the command the owner runs on his MacBook, pushed to it as a dialog by his Run (an incident's at once); null when there is none */
   command: string | null
   /** where the hands must be; the MacBook when there is a command and none is named, null otherwise (read from the words) */
   host: Host | null

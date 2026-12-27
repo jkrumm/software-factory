@@ -115,7 +115,7 @@ async function workingIssue(): Promise<IssueId> {
       key: key('filed', deps.ids.next('signal')),
       event: {
         kind: 'filed',
-        payload: { repo: 'example', title: 'the probe fails', kind: 'bug', origin: 'you' },
+        payload: { repo: 'example', title: 'the probe fails', kind: 'bug', origin: 'you', plan: 'example/build' },
         actor: 'factory',
       },
     }),
@@ -195,7 +195,7 @@ test('set again the latest holds, --now ends it, and nothing pages him while it 
   expect(sent).toEqual([id])
 })
 
-test('at the MacBook: no push while it rests, and it is back once the MacBook is in use', async () => {
+test('at the MacBook: no dialog while it rests, and it is back once the MacBook is in use', async () => {
   const { id } = await errand('Unlock the 1Password vault', { need: 'secret', cmd: 'op signin' })
   value(await put({ id, sign: 'macbook' }))
   screen = 'idle'
@@ -208,7 +208,8 @@ test('at the MacBook: no push while it rests, and it is back once the MacBook is
   screen = 'active'
   value(await deskPass({ checkpoints: deps, desk: deps.uow as never, push }))
   expect(await ids()).toEqual([id])
-  expect(pushed).toEqual([id])
+  // it is back on his list; its dialog waits for his Run
+  expect(pushed).toEqual([])
 })
 
 test('a matter closed while it rests is in neither list, and an id that is nothing of his is refused', async () => {

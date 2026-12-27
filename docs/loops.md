@@ -41,7 +41,8 @@ What each loop decides and files (the rules are in the named docblocks; `docs/gu
   `factory-errand-needed` (only `not_needed` with a reason closes it, by `judge`).
 - `reviews` (`app/loops/reviews.ts`): every 15 min over `external` waits (`gh pr view`, `glab mr view`); a failed read changes nothing.
 - `desk` (`app/loops/desk.ts`, `domains/errands/desk.ts`): every 15 min, asks whether the desk pass is due (the owner back after 2 h, the MacBook answering
-  again, the Console's button, 6 h since the last), then runs checks and pushes MacBook commands, one a pass while he is away.
+  again, the Console's button, 6 h since the last), then runs checks, pushes the commands of incidents (every one on his button),
+  and at his return sends the sitting's notice.
 - `fix-causes` (`app/loops/fix-causes.ts`, `domains/hygiene/fix-commits.ts`, `fix-follow.ts`): every 6 hours, the conventional `fix` commits of 35 days, and the
   code lines each later fix or revert rewrote from each ship's `landedRange`. An Issue is followed when one fix of another changed three or more of its
   code lines, and those are 30 % of the fix (`fix_follow_72h`). No model.

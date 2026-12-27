@@ -315,6 +315,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory gate answer gate_12 --answer "the second arena" --note "keep the grid"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'errand push': {
+    task: 'steer',
+    line: "show one Errand's command as a dialog on the MacBook, now",
+    example: 'factory errand push errand_0199',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'desk push': {
     task: 'steer',
     line: 'push the MacBook commands waiting on the desk, now',

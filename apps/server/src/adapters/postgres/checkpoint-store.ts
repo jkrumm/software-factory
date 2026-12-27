@@ -1,3 +1,4 @@
+import { SITTING_NOTICE } from '../../domains/checkpoints/page.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { documentIdsIn } from '../../kernel/document-refs.ts'
 import { servedFolderRows } from '@software-factory/contract/plan-folder'
@@ -180,6 +181,7 @@ const VerdictRow = z.object({
   relayed_by: z.literal('orchestrator').nullable(),
 })
 
+const PlannedRow = z.object({ at: z.date().nullable() })
 const PageRow = z.object({
   key: z.string(),
   kind: z.enum(['decision', 'review', 'errand', 'letter']),
@@ -1219,7 +1221,8 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         VALUES (${page.key}, ${page.kind}, ${page.checkpoint}, ${page.issueId === '' ? null : page.issueId}, ${page.title}, ${page.body}, ${page.link},
                 ${page.actions}, ${at})
         ON CONFLICT (key) DO UPDATE SET
-          title = ${page.title}, body = ${page.body}, link = ${page.link}, actions = ${page.actions}, planned_at = ${at},
+          issue_id = excluded.issue_id, title = ${page.title}, body = ${page.body}, link = ${page.link},
+          actions = ${page.actions}, planned_at = ${at},
           cancelled_at = NULL, attempts = 0, error = NULL, claimed_until = NULL
         WHERE factory.checkpoint_pages.sent_at IS NULL AND factory.checkpoint_pages.cancelled_at IS NOT NULL
         RETURNING key`
@@ -1300,6 +1303,29 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         WHERE claimed_until IS NOT NULL AND sent_at IS NULL AND cancelled_at IS NULL
         RETURNING key`
       return { pages: pages.length }
+    },
+
+    async pagedAmong(checkpoints) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.checkpoint_pages
+        WHERE checkpoint = ANY (SELECT jsonb_array_elements_text(${JSON.stringify(checkpoints)}::text::jsonb))
+          AND (sent_at IS NOT NULL OR cancelled_at IS NULL)
+        LIMIT 1`
+      return rows.length === 1
+    },
+
+    async refilePage(checkpoints, page) {
+      await tx`
+        UPDATE factory.checkpoint_pages
+        SET issue_id = ${page.issueId === '' ? null : page.issueId}, title = ${page.title}, body = ${page.body}
+        WHERE checkpoint = ANY (SELECT jsonb_array_elements_text(${JSON.stringify(checkpoints)}::text::jsonb))
+          AND sent_at IS NULL AND cancelled_at IS NULL`
+    },
+
+    async lastSittingNotice() {
+      const [row] = await tx`
+        SELECT max(planned_at) AS at FROM factory.checkpoint_pages WHERE checkpoint = ${SITTING_NOTICE}`
+      return PlannedRow.parse(row).at
     },
 
     async pages(limit) {
