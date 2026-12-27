@@ -31,6 +31,8 @@ const GREEN = '[{"name":"ci","bucket":"pass","link":"https://github.com/o/app/ac
 // the process whose pid holds the window: the test kills it, so its own life never ends the hold on a loaded host
 const HELD = '600'
 const PENDING = '[{"name":"ci","bucket":"pending","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
+const QUEUED =
+  '[{"name":"ci","bucket":"pending","state":"QUEUED","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
 const RED = '[{"name":"ci","bucket":"fail","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
 
 interface Lead {
@@ -517,7 +519,7 @@ describe('factory land on top of the land ahead', () => {
    * Four lands, green before, wait for a window that another process holds; master then moves by hand, so none of the
    * four has a green run of the tree it will merge.
    */
-  async function four(breaks?: string, hangTop = false, count = 4, jobLog?: string) {
+  async function four(breaks?: string, hangTop = false, count = 4, jobLog?: string, queueTop = false) {
     const leads: Lead[] = []
     for (const [at, file] of ['one.txt', 'two.txt', 'three.txt', 'four.txt'].slice(0, count).entries())
       leads.push(await lead(8 + at, file))
@@ -530,7 +532,7 @@ describe('factory land on top of the land ahead', () => {
     const runs: Run[] = []
     for (const each of leads) {
       // a batch is what stood in line, never what stacked before a clock ran out on a loaded host
-      const run = each.start({ ...reports.env, FACTORY_LAND_GATHER_MS: '600000' })
+      const run = each.start({ ...reports.env, FACTORY_LAND_GATHER_MS: '600000', FACTORY_LAND_PROVE_AFTER_MS: '0' })
       await run.says(`place ${runs.length + 1} in line`)
       runs.push(run)
     }
@@ -549,6 +551,12 @@ describe('factory land on top of the land ahead', () => {
     if (jobLog) await (leads[1] as Lead).set('job-log', jobLog)
     // the top's run never ends; the run it made before the line has
     if (hangTop) await (leads[3] as Lead).ci(PENDING)
+    // the top's job waits for a runner, so its run is proven on the step hosts (the fake slot passes every step)
+    if (queueTop) {
+      const top = leads[3] as Lead
+      await top.set('head-runs', JSON.stringify([{ status: 'queued', conclusion: null, url: RUN }]))
+      await top.set('checks', QUEUED)
+    }
     holder.kill()
     return { leads, runs, reports }
   }
@@ -565,6 +573,20 @@ describe('factory land on top of the land ahead', () => {
     expect(await git(origin, 'rev-parse', 'master^{tree}')).toBe(
       await git(leads[3]?.tree as string, 'rev-parse', `${top}^{tree}`),
     )
+  })
+
+  test('a batch whose top is proven on the step hosts reports step-hosts for every member', async () => {
+    const other = join(dir, 'other')
+    await writeFile(
+      join(other, 'project.yaml'),
+      'name: app\nship:\n  - { via: pr }\nsteps:\n  unit: { make: test-unit, remote: true }\nchecks:\n  fast: make check\n  offMini:\n    - { step: unit, jobs: [ci] }\n',
+    )
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: a gate')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const { runs, reports } = await four(undefined, false, 4, undefined, true)
+    for (const run of runs) expect((await run.done).code).toBe(0)
+    expect(reports.bodies.map((body) => body.ci)).toEqual(['step-hosts', 'step-hosts', 'step-hosts', 'step-hosts'])
   })
 
   for (const [place, broken] of ['two.txt', 'three.txt', 'four.txt'].entries())

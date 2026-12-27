@@ -17,7 +17,7 @@ describe('checks.offMini of this repo', () => {
     const ci = read('.github/workflows/ci.yml') as {
       jobs: {
         static: { steps: { run?: string }[] }
-        ci: { strategy: { matrix: { include: { make: string }[] } } }
+        ci: { strategy: { matrix: { include: { make: string; name: string }[] } } }
       }
     }
     // `static` is a job of its own beside the matrix: its `make` is the run step that names one
@@ -26,6 +26,11 @@ describe('checks.offMini of this repo', () => {
     )
     const jobs = [...staticMakes, ...ci.jobs.ci.strategy.matrix.include.map((job) => job.make)]
     expect(jobs.length).toBeGreaterThan(0)
+
+    // an entry's `jobs` are names of this workflow, and every job is named by one: a name that drifts would never prove
+    const names = ['static', ...ci.jobs.ci.strategy.matrix.include.map((job) => job.name)]
+    const named = (gateOf(read('project.yaml')) ?? []).flatMap((step) => step.jobs)
+    expect([...new Set(named)].sort()).toEqual([...names].sort())
     for (const job of jobs) {
       // `static` runs the quick and static checks beside the first shard of the unit tests: off the mini two steps, the unit one
       // whole, plus the guide's where the job names it
