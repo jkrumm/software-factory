@@ -5,7 +5,8 @@ import { Heading, Section, usePhone } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import type { ReactNode } from 'react'
-import { Hours, LoadMeter, PlaceStatus } from '@/components/overview/machines'
+import { LoadMeter } from '@/components/overview/load-meter'
+import { Hours, PlaceStatus } from '@/components/overview/machines'
 import { Part } from '@/components/overview/part'
 import { MODE_WORDS, type PlaceView, type ProductRuns } from '@/lib/place-page'
 import type { Reading } from '@/lib/sealed'
@@ -78,7 +79,7 @@ function Head({ view, old }: { view: PlaceView; old: boolean }) {
         <span className="text-display font-semibold">{load.words}</span>
         <span className="text-sm text-muted-foreground">{block.usage}</span>
       </p>
-      <LoadMeter block={block} />
+      <LoadMeter name={block.name} load={block.load} full={block.load.full} />
       <p className="text-sm">
         {view.full.charAt(0).toUpperCase() + view.full.slice(1)}
         {note === '' ? null : <span className="text-muted-foreground"> · {note}</span>}

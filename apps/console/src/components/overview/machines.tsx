@@ -3,13 +3,13 @@ import { Bars, ChartCard } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
 import { Heading, usePhone } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
-import { Meter } from 'basalt-ui/ui/meter'
 import { Status } from 'basalt-ui/ui/status'
 import type { ReactNode } from 'react'
 import { SERIES } from '@/components/kit/series'
+import { LoadMeter } from '@/components/overview/load-meter'
 import { Part } from '@/components/overview/part'
 import { placeAddress } from '@/lib/place-page'
-import { METER_END, type PlaceBlock, type PlacesView, type RunLine } from '@/lib/places'
+import type { PlaceBlock, PlacesView, RunLine } from '@/lib/places'
 import { hhmm, type Reading } from '@/lib/sealed'
 
 /** The sentence, one block per machine with the fullest first, then GitHub's jobs and reads in small. */
@@ -102,7 +102,7 @@ function Block({
           <span className={cn('font-semibold', small ? 'text-lg' : 'text-display')}>{load.words}</span>
           <span className="text-sm text-muted-foreground">{block.usage}</span>
         </p>
-        <LoadMeter block={block} />
+        <LoadMeter name={block.name} load={load} full={load.full} />
         {note === '' ? null : <p className="text-sm break-words text-muted-foreground">{note}</p>}
       </div>
       {phone ? (
@@ -122,21 +122,6 @@ function Block({
 export function PlaceStatus({ block }: { block: PlaceBlock }) {
   const tone = block.state === 'full' ? 'warn' : block.state === 'room' ? 'good' : 'neutral'
   return <Status tone={tone}>{block.stateWords}</Status>
-}
-
-/** The load now against its limit, the tick on the track; nothing without a figure. */
-export function LoadMeter({ block }: { block: PlaceBlock }) {
-  const { load } = block
-  return load.share === null ? null : (
-    <Meter
-      bare
-      sentence={`${block.name}: ${load.words} of its limit`}
-      value={Math.min(load.share, METER_END)}
-      max={METER_END}
-      target={1}
-      tone={load.full ? 'warn' : 'neutral'}
-    />
-  )
 }
 
 /** The last 24 hours against the limit, on the one clock of all places; a click keeps the hour. */
