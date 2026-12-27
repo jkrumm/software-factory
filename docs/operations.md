@@ -16,7 +16,7 @@ and an owner gate's (`/v1/gates/:id/answer`: his answer like a Decision's). Ever
 reads: `packages/contract/src/plain-words.ts` takes hashes, paths, flags, check output and the word Errand out of `/v1/yours`, the whole
 text stands closed below, and `errand raise|request` answer such an act or `--if-left` with a notice.
 
-- It answers 405 to anything but `GET` and `HEAD`, bar the fifty-four write verbs below and the toolbar's calls under `/marks`.
+- It answers 405 to anything but `GET` and `HEAD`, bar the write verbs below (`WRITES`) and the toolbar's calls under `/marks`.
 - `/marks/toolbar.js` and `/marks/r/*` go to the marks listener's own handler ("The marks listener" below), called in
   process, with no `cookie` or `tailscale-*` header and no token. `GET` and `HEAD` pass untouched; `POST`, `PATCH` and
   `DELETE` pass the same JSON and same-origin gates as a verb, with a body of at most 256 KiB; another method is 405, and
@@ -42,10 +42,10 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
   can forge the header; this keeps the record of who acted true and is no wall. Nor can the server know who holds the
   device.
-- The API writes are the owner's eleven answer verbs, `matter later`, his visit mark, the pin and unpin of a collection the set and clear of an account's mode, his read mark and pins on a chat, Stop on a chat, its notes and the end of its rhythm, the three that reach a chat's agent (a new chat, a message, Try again or Go on), a page's sentence and its Undo, the three holds of a chat's cards, and the three of an agent's page (a message, Stop, Go on) the take-back of a standing word, and the MacBook's runner mode (`POST /v1/machines/macbook/mode`: it runs
-  `runner-mode on|auto|off` over the probe's ssh and is written as an order with Undo), nothing else (405):
+- The writes are `WRITES` (`api/console.ts`): every row of `policy.ts` that is no `GET` and names `console`; anything else is
+  405. One write a line, so two branches that each add one do not conflict:
   - `POST /v1/sessions/:session/note` (a message to a lead, typed when its turn ends; recorded as his)
-  - `POST /issues/:id/pause` (Stop: the Issue waits on his word; with `now` the stop key is pressed in the lead's terminal after the pause is stored, and the answer says `stopped`, `still_working` or `no_terminal`. Branch and session stay; a note he wrote before is typed when the pause ends)
+  - `POST /issues/:id/pause` (Stop: the Issue waits on his word; with `now` the stop key is pressed in the lead's terminal after the pause is stored, and the answer says `stopped`, `still_working` or `no_terminal`. Branch and session stay; a note he wrote before is typed when the pause ends. From a started Issue's card he goes on by saying so in the chat; a chat's agent cannot end it without a later message of his)
   - `POST /issues/:id/note` (Go on: a note with `wake`, which ends the pause and starts a lead that sleeps)
   - `decisions/:id/answer`
   - `decisions/:id/change` (another option in place of an answered Decision's). The one write that can lead to a filing: for a closed
@@ -53,29 +53,53 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
     what it asks for is never of the listener's wording; a note sent beside the change is carried as a fact
   - `artifacts/:id/verdict`
   - `permissions/:id/withdraw` (Take back: ends one standing word of his; it starts nothing, and what was done under it stays)
-  - `artifacts/:id/annotations` (`POST`), with `PATCH` and `DELETE` on `artifacts/:id/annotations/:annotationId`
+  - `POST artifacts/:id/annotations` (his note on an artifact)
+  - `PATCH artifacts/:id/annotations/:annotationId` (changes it)
+  - `DELETE artifacts/:id/annotations/:annotationId` (removes it)
   - `errands/:id/done` (the owner's click; the orchestrator closes through the API, with `confirmedBy`, or relays his answer, recorded as itself)
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
   - `errands/:id/turn-back` (an Errand wait ends: not done, the lead hears the note)
-  - `errands/:id/return` (a matter that closed itself comes back to his list, "Still needed" under Settled without you)
-  - `errands/:id/return` (a handed-back or answered Errand goes back to him as the same matter, with what was tried)
-  - `POST /signals/:id/promote` and `POST /signals/:id/dismiss`
+  - `errands/:id/return` (a matter that closed itself comes back to his list, "Still needed" under Settled without you; a handed-back or answered Errand goes back to him as the same matter, with what was tried)
+  - `POST /signals/:id/promote` (files an Issue from a held signal)
+  - `POST /signals/:id/dismiss` (files nothing)
   - `matters/:id/later` ("not now": a matter leaves his list until a time or until the MacBook is in use, `--now` takes it back; it starts nothing, and the lead of its Issue hears it once as a note without a wake)
   - `insights/:id/not-useful` (ends one insight until its figure is half as bad again; starts and changes nothing else)
-  - `artifacts/:id/read` and `artifact-collections/:id/read` (his read marks: one timestamp and the revision he saw; the lists then say what changed since)
+  - `artifacts/:id/read` (his read mark: one timestamp and the revision he saw; the lists then say what changed since)
+  - `artifact-collections/:id/read` (the same read mark on a collection)
   - `POST /v1/since/visit` (his visit mark: one timestamp; a return after two hours away starts the desk pass; the body may name `letter`, the day of the daily letter he opened the Console from, which logs that letter's `opened_at` once)
-  - `artifact-collections/:id/pin` and `/unpin` (one timestamp)
+  - `artifact-collections/:id/pin` (one timestamp)
+  - `artifact-collections/:id/unpin` (takes the pin back)
   - `POST /v1/looked` (he opened a plan's card, a ship or a document from "Look at": one timestamp per subject, forward only; it starts and changes nothing else)
-  - `threads/:thread/read`, `/pin` and `/unpin` (how far he has read a chat, forward only, and whether the rail keeps it: one row each, no session started)
-  - `threads/:thread/end`, `/split`, `/join`, `/undo`, `/move` and `/pass` (the chat menu: close a chat, begin one with a message, join one into another and take it back, give it another home, hand a message on; no Issue is changed, and a message into an ended chat opens it again)
-  - `POST /v1/threads` and `threads/:thread/messages` (the chat pages: a new chat with its first message, and a message in one). **A message starts a session** of the chat's agent, which runs with `--dangerously-skip-permissions` on the mini, so every device on the tailnet that reaches the Console can start one with its own words. Through the listener the author is `owner`; through the API, any other caller's is `host`
+  - `threads/:thread/read` (how far he has read a chat, forward only: one row, no session started)
+  - `threads/:thread/pin` (the rail keeps the chat: one row, no session started)
+  - `threads/:thread/unpin` (takes the pin back)
+  - `threads/:thread/end` (the chat menu: close a chat; all of the menu changes no Issue, and a message into an ended chat opens it again)
+  - `threads/:thread/split` (begin a chat with a message)
+  - `threads/:thread/join` (join one chat into another)
+  - `threads/:thread/undo` (take a join back)
+  - `threads/:thread/move` (give a chat another home)
+  - `threads/:thread/pass` (hand a message on)
+  - `POST /v1/threads` (the chat pages: a new chat with its first message). **A message starts a session** of the chat's agent, which runs with `--dangerously-skip-permissions` on the mini, so every device on the tailnet that reaches the Console can start one with its own words. Through the listener the author is `owner`; through the API, any other caller's is `host`
+  - `POST /v1/threads/:thread/messages` (a message in a chat: it starts a session in the same way)
   - `POST /v1/threads/files` (a picture of a message: one file kept on the mini, which starts nothing and is deleted after a day when no message names it)
-  - `POST /v1/threads/say` and `/say/undo` (a button on a page says its sentence into the chat that owns the matter, a new chat where none fits, so a session starts as with a message; Undo takes it back while the agent has not taken it)
+  - `POST /v1/threads/say` (a button on a page says its sentence into the chat that owns the matter, a new chat where none fits, so a session starts as with a message)
+  - `POST /v1/threads/say/undo` (takes the sentence back while the agent has not taken it)
   - `threads/:thread/retry` (Try again on a chat that is stuck, or Go on after a Stop: its waiting messages get new starts, so a session starts)
-  - `PUT threads/:thread/notes` (the chat's page of notes, stored as the owner's; it starts nothing) and `threads/:thread/rhythm` with `off` alone (a clock taken away; a new one is refused, since each look starts an agent)
+  - `PUT threads/:thread/notes` (the chat's page of notes, stored as the owner's; it starts nothing)
+  - `threads/:thread/rhythm` with `off` alone (a clock taken away; a new one is refused, since each look starts an agent)
   - `threads/:thread/stop` (Stop: the open messages are stored as stopped, then the stop key is pressed once in the chat's agent; it starts nothing, and Go on or his next message takes it back)
-  - `POST /v1/plans/pause` and `/v1/plans/resume` (Stop and Go on of a plan's card in a chat) and `POST /issues/:id/pause` (Stop of one started Issue's card; he goes on by saying so in the chat). Each is recorded as his, so a chat's agent cannot end it without a later message of his. **Go on lets steps start again that were landed already**, from any tailnet device; Stop starts nothing and running leads go on
-  - `POST` and `DELETE accounts/:id/mode` (Capacity's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
+  - `POST /v1/plans/pause` (Stop of a plan's card in a chat, recorded as his, so a chat's agent cannot end it without a later message of his; it starts nothing and running leads go on)
+  - `POST /v1/plans/resume` (Go on of that card, recorded as his. **It lets steps start again that were landed already**, from any tailnet device)
+  - `POST accounts/:id/mode` (Capacity's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
+  - `DELETE accounts/:id/mode` (clears the mode)
+  - `POST /v1/accounts/short-order` (the order for short weeks: on, off or a new one; one call takes it back)
+  - `gates/:id/answer` (an owner gate's answer: his answer like a Decision's)
+  - `POST /v1/queue/next` (a place in the queue order; starts nothing and changes no Issue)
+  - `DELETE /v1/queue/next/:issue` (takes the place back)
+  - `PUT /v1/queue/places/:project` (a product's places override, ends by the clock)
+  - `DELETE /v1/queue/places/:project` (takes the override back)
+  - `PUT /v1/queue/lend` (the lend switch)
+  - `POST /v1/machines/macbook/mode` (the MacBook's runner mode: it runs `runner-mode on|auto|off` over the probe's ssh and is written as an order with Undo)
 - Each write but the `DELETE` needs `content-type: application/json` (415), no cross-site `sec-fetch-site` and no foreign
   `origin` (403; there is no per-request identity, so a page in the owner's browser could send one), and at most 64 KiB
   (413), bar `POST /v1/threads/files`, which takes 6 MB.
@@ -86,10 +110,9 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   the page keeps `script-src 'self'`.
 - The page's CSP is `img-src 'self' data:` plus the https hosts of `FACTORY_CONSOLE_IMAGE_HOSTS` (empty by default; the
   frame stays `data:` only), so a Markdown artifact can show screenshots from the owner's own bucket and nothing else; a picture linked from a listed host is copied at hand-over and served from the copy, in Markdown and HTML alike; a submit or revision whose picture would not show (other host, http, an expired link with no copy, any other non-`data:` HTML `<img>`) is refused with the reason.
-- A verb that starts work or changes an Issue goes through the Issue or a chat, not this list, bar the three holds of a chat's cards and the three of an agent's page above (those act only on a lead that already runs). `queue next` (`POST /v1/queue/next`,
-  `DELETE /v1/queue/next/:issue`) is on it: it stores a place in the queue order, starts nothing, changes no Issue and one call
-  takes it back. So are a product's places override (`PUT`/`DELETE /v1/queue/places/:project`, ends by the clock) and the
-  lend switch (`PUT /v1/queue/lend`): each is one row of the owner's own that one call takes back.
+- A verb that starts work or changes an Issue goes through the Issue or a chat, not this list, bar the Stop, Go on and message writes above of a chat's cards and an agent's page
+  (those act only on a lead that already runs). `queue next`, the places override and the lend switch are on it: each is one row
+  of the owner's own that one call takes back.
 - **Places and lending.** `factory queue places <n> --project <name> --until <time> [--why <words>]` (at most 14 days;
   `--clear` takes it back) stands in place of the file's `leads:` and of the places count, up or down, and lifts no lane,
   date or host rule. `factory queue lend on|off [--project <name>]` is off until the owner turns it on: while on, a look
@@ -100,7 +123,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
 
 Residual, accepted (`docs/architecture.md` "Perimeter", NL25): there is no per-request identity and the ACL tag grant is
 the perimeter, so any tagged node granted the Console's dev door and any process on the mini reads what the owner reads (including what
-the read token is denied). The node can make those fifty-four writes, promote among them (and so pause or drain an account
+the read token is denied). The node can make the writes in `WRITES`, promote among them (and so pause or drain an account
 until its mode ends or is cleared); so can a process on the mini that forges the proxy's header. Through `/marks` the same
 nodes reach all the marks listener takes, for any factory project: a Send files an Issue or types a note into the terminal
 that holds the repo. The `origin` check compares with the
@@ -827,7 +850,7 @@ there with the script; its failure message says what to do.
 - **Trust boundary.** `FACTORY_REPO_ALLOW` takes colon-separated absolute paths, each one repo and its worktrees, never its
   siblings (`adapters/git/repos.ts`). A linked worktree is never a project. The API is loopback only. `FACTORY_REF=<branch>` deploys that branch, under the same boundary.
 - **The Console listener.** `FACTORY_CONSOLE_PORT`, default 7795 (7794 is the agw gateway's). It forwards only `/health` and
-  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its fifty-four `WRITES` verbs
+  `/v1/*`, calls the API with its own token, made at start (a write gets it only through the tailnet's proxy), and answers 405 to anything but `GET`/`HEAD` bar its `WRITES` verbs
   (`api/console.ts`). `/marks` is apart: the marks listener's handler answers it, with no token. Its verbs, guards and the accepted residual: "The Console listener" above.
 - **The door** holds only `FACTORY_DOOR_TOKEN` (caller `machine`: `POST /signals/alerts`, `POST /signals/feedback`,
   `POST /door/reports`) and no database credential; it takes the repo from `factory.door_routes`. A server that refuses the

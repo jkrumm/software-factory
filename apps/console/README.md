@@ -131,7 +131,7 @@ holds that sentence as a link and the Machines section (`components/factory/mach
 Targets, Friction and Team. It reads `GET /v1/machines`, `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads.
 Neither page holds a rule: every verdict is the server's or `packages/accounts`'. The URL holds the window (`?hours=`). The
 four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
-of the listener's twenty-eight verbs. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
+of the listener's writes. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
 its own) reads `GET /v1/flow` and `/v1/flow/trend`: `?series=shipped|running|waiting|notStarted` and a window of its own,
 `?w.trend.window=24h|7d|30d`. The page's layout is in `DESIGN.md` and its plan in `docs/design/factory.md`.
 
@@ -164,8 +164,8 @@ The server's second listener serves `apps/console/dist` as static files and forw
 API with its own `console` token (a write gets it only through the tailnet's proxy, `docs/operations.md` "The Console listener"); an extension-less path falls back to `index.html`. So the app calls same-origin `/v1/...`, with no
 auth header and no base URL, and every response is parsed with the schema from `@software-factory/contract`. The service
 worker never caches `/v1`: the last snapshot lives in the Query persister (`localStorage`, key `console-snapshot`, 7 days,
-invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards exactly twenty-eight writes, the owner's answers, `matter later`, his read marks on an artifact and a collection, his visit mark, a collection's pin and unpin and an account's mode set and clear, and `queue next` with its undo, a places override and the lend switch, and a chat's read mark, pin and unpin, and an insight called not useful, and since the chat pages a new chat, a message and Try again, which start a session (a Decision's answer, an
-artifact's verdict, a comment and the edit or deletion of one, an Errand done, an Errand approved, a quarantined signal promoted or dismissed with a reason); the app posts JSON to them same-origin. Apart from those, `/marks/toolbar.js` and `/marks/r/*` go to the server's marks handler: an address with `?marks=on` puts
+invalidated by the build id; artifact and Issue detail queries stay out of it, being large). The listener forwards only the writes of `WRITES` (`apps/server/src/api/console.ts`, listed in `docs/operations.md`);
+the app posts JSON to them same-origin. Apart from those, `/marks/toolbar.js` and `/marks/r/*` go to the server's marks handler: an address with `?marks=on` puts
 the marks toolbar on the page (kept on the device, `?marks=off` removes it; `src/lib/marks-switch.ts`), and its Send may
 file an Issue. And
 `/checkpoints/<id>` (the link of the owner's pages) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
@@ -384,8 +384,7 @@ share; bars per attempt from two attempts), the attempts, and how it was filed a
 log in words as a StepRail per attempt. Evidence: each ship with its commits, review, acceptance, watch and verify runs, then
 the evidence. Checkpoints: Decisions with their options, artifacts, the notes you sent; the tab shows how many wait on you.
 The pure model (tabs, groups, series, chain links, tones) is `src/lib/issue-page.ts`. Every figure is the API's, only
-phrased; no id is on screen. A Needs you card and a Pulse row link to it. It is read-only on purpose: the listener forwards
-twenty-eight verbs (eleven answers, `matter later`, two read marks, the visit mark, pin and unpin, an account's mode, `queue next` and its undo, a places override set and cleared, the lend switch, a chat's read mark, pin and unpin, an insight called not useful) and none of them is a note or a cancel, and the Console never cancels an Issue or starts a session. An open
+phrased; no id is on screen. A Needs you card and a Pulse row link to it. It is read-only on purpose: the Console never cancels an Issue. An open
 Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, where the answer is given.
 `tests/e2e/issue.e2e.ts` compares the page's numbers with the API's.
 
