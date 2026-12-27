@@ -107,6 +107,13 @@ export const GC_EVERY_DAYS = 1
  */
 export const BOX_DISK_PCT = { server: 82, 'runner-mode': 85 } as const satisfies Record<StepHostKind, number>
 
+/**
+ * The boxes the disk line may end in a row without the reading falling below its lowest since it went over: past them
+ * ending boxes frees nothing that counts (something else holds the disk), so none ends for it until it falls (issue
+ * 12221: 33 boxes in 40 minutes). Three, because one box is under 1 % of the VPS's disk.
+ */
+export const BOX_DISK_MISSES = 3
+
 /** A warm box in which no caller came and no run ended for this long is removed (`adapters/remote/boxes.ts`). */
 export const BOX_IDLE_MINUTES = 30
 /** A box this fresh is between its opening and its run: the host's lines leave it alone. */
