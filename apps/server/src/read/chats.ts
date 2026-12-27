@@ -146,6 +146,7 @@ function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; sinc
 
 /** By product, those over several products last, and inside one the newest made first: a chat never moves. */
 const inPlace = (a: Thread, b: Thread): number =>
+  Number(b.standing) - Number(a.standing) ||
   Number(a.product === null) - Number(b.product === null) ||
   (a.product ?? '').localeCompare(b.product ?? '', 'en') ||
   b.thread - a.thread
@@ -157,7 +158,8 @@ interface Listed {
 
 /**
  * Which chats the rail shows: what needs him or is new, then what is at work, then the pinned, then the last three he
- * wrote in; at most fifteen, in that order. An ended chat stands only while it holds something new.
+ * wrote in; at most fifteen, in that order. An ended chat stands only while it holds something new. The standing chat is
+ * always one of them.
  */
 function railOf(listed: readonly Listed[]): ReadonlySet<number> {
   const recent = new Set(
@@ -170,6 +172,7 @@ function railOf(listed: readonly Listed[]): ReadonlySet<number> {
       .map((one) => one.thread),
   )
   const rankOf = ({ item }: Listed): number | null => {
+    if (item.standing) return -1
     if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
     if (item.state === 'ended') return null
     if (item.state === 'works') return 1

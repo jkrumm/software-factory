@@ -13,6 +13,17 @@ export async function draftFolder(folder: string): Promise<Result<void>> {
   }
 }
 
+/** Writes a chat's charter from its parts, in order: the one of its kind and what every chat's says. */
+export async function composeCharter(parts: readonly string[], into: string): Promise<Result<void>> {
+  try {
+    const texts = await Promise.all(parts.map((part) => Bun.file(part).text()))
+    await Bun.write(into, texts.join('\n'))
+    return ok(undefined)
+  } catch (cause) {
+    return err(portError('gone', `the chat's charter ${into}: ${String(cause)}`))
+  }
+}
+
 /**
  * The folder a team member's session starts in: `<dataDir>/members/<member>`, part of no checkout and read by nothing, so
  * what its shell writes there (a redirect, `sed -i`, `git commit`) harms nothing. Emptied for every fresh session: what the

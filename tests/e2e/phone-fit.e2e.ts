@@ -142,6 +142,7 @@ const PATHS = [
   '/work?as=chain',
   '/library',
   '/chats',
+  '/chats/talk',
   '/reading',
   '/projects/argo',
   '/projects/argo/plan',

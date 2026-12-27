@@ -13,8 +13,9 @@ export const isIPhone = (userAgent: string): boolean => /\biPhone\b/.test(userAg
 export const irisRecordUrl = (chat: number | null): string =>
   `iris://record?to=factory${chat === null ? '' : `&chat=${chat}`}`
 
-/** The chat whose page is open, else null. */
-export const chatOfPath = (pathname: string): number | null => {
+/** The chat whose page is open, else null. `standing` is the number of the chat that is also at `/chats/talk`. */
+export const chatOfPath = (pathname: string, standing: number | null = null): number | null => {
+  if (pathname === '/chats/talk') return standing
   const n = /^\/chats\/([1-9]\d*)$/.exec(pathname)?.[1]
   return n === undefined ? null : Number(n)
 }

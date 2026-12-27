@@ -28,6 +28,7 @@ import { threadActs } from '../src/api/thread-acts.ts'
 import { threadFileStore } from '../src/adapters/blobs/thread-files.ts'
 import { sweepThreadFiles } from '../src/app/thread-files.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
+import { threadWakes } from '../src/app/thread-wakes.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { TerminalInfo } from '../src/domains/leads/ports.ts'
@@ -261,6 +262,95 @@ describe('beginning a chat', () => {
       [named.thread, 'Named', null],
       [long.thread, `two lines ${'ä'.repeat(50)}`, null],
     ])
+  })
+})
+
+describe('the standing chat', () => {
+  const standing = async () => {
+    await chats.stand()
+    const found = ThreadsView.parse(await (await call('owner', '')).json()).threads.find((chat) => chat.standing)
+    if (!found) throw new Error('no standing chat')
+    return found
+  }
+
+  test('is made once over two starts, stands first, and is absent with no product listed', async () => {
+    await chatsOf([]).stand()
+    expect(await db.sql`SELECT thread FROM factory.threads`).toEqual([])
+    await chatsOf(['iris']).stand()
+    await begin({ id: 'a', product: 'iris' })
+    await chatsOf(['iris']).stand()
+    const list = ThreadsView.parse(await (await call('owner', '')).json()).threads
+    expect(list.map((chat) => [chat.title, chat.product, chat.standing, chat.shown])).toEqual([
+      ['Just talk', null, true, true],
+      // the other one was written on this host, so nothing puts it in the rail
+      ['hello', 'iris', false, false],
+    ])
+    app = appOf(chatsOf([]))
+    expect(ThreadsView.parse(await (await call('owner', '')).json()).threads).toEqual([])
+  })
+
+  test('a listed product that has no project makes none', async () => {
+    await chatsOf(['nobody']).stand()
+    expect(await db.sql`SELECT thread FROM factory.threads`).toEqual([])
+  })
+
+  test('cannot be ended, joined, moved or renamed, each with a sentence', async () => {
+    const { thread } = await standing()
+    const other = await begun({ id: 'b', product: 'iris' })
+    const sentence = async (done: Promise<Response>) => ErrorBody.parse(await (await done).json()).error
+    expect(await sentence(call('owner', `/${thread}/end`, {}))).toBe(
+      'Just talk is the chat that stays: it cannot be ended',
+    )
+    expect(await sentence(call('owner', `/${thread}/join`, { into: other.thread }))).toContain('cannot be joined')
+    expect(await sentence(call('owner', `/${other.thread}/join`, { into: thread }))).toContain('cannot be joined')
+    expect(await sentence(call('owner', `/${thread}/move`, { product: 'iris' }))).toContain('cannot be moved')
+    const renamed = await chats.name(thread, 'Plans')
+    expect(renamed).toMatchObject({ ok: false, error: { detail: expect.stringContaining('cannot be renamed') } })
+  })
+
+  test('30 quiet days leave it open', async () => {
+    const { thread } = await standing()
+    const wakes = threadWakes({
+      clock: { now: () => now },
+      uow: composeUow(db.sql),
+      chats: chats.every,
+      news: async () => [],
+    })
+    now = new Date(T0.getTime() + 30 * 86_400_000)
+    await wakes.tick()
+    expect((await chats.read(thread, {})).ok).toBe(true)
+    expect(
+      await db.sql`SELECT ended_at, (SELECT count(*)::int FROM factory.thread_messages) AS said
+      FROM factory.threads WHERE thread = ${thread}`,
+    ).toEqual([{ ended_at: null, said: 0 }])
+  })
+
+  test('a split takes the product and leaves its line; the notes have no headings', async () => {
+    const { thread } = await standing()
+    const sent = ThreadMessageView.parse(await (await send(thread, { id: 'c', text: 'the walk' })).json())
+    expect((await chats.writeNotes(thread, { text: 'He likes evenings.', author: 'thread' })).ok).toBe(true)
+    const notes = await chats.notes(thread, { agent: false })
+    expect(notes.ok && notes.value.text).toBe('He likes evenings.')
+    const done = await call('owner', `/${thread}/split`, { n: sent.n, id: 'split-1', product: 'iris' })
+    const made = ((await done.json()) as { thread: number }).thread
+    const split = await chats.read(made, {})
+    expect(split.ok && split.value.thread).toMatchObject({ product: 'iris', products: ['iris'], standing: false })
+    const talk = ThreadView.parse(await (await call('owner', `/${thread}`)).json())
+    expect(talk.messages[0]?.passed).toMatchObject({ thread: made })
+    expect(talk.products).toEqual([])
+  })
+
+  test('holds no plan its agent landed', async () => {
+    const { thread } = await standing()
+    const landed = await chats.landed(thread, {
+      plan: 'iris/walk',
+      commit: 'a'.repeat(40),
+      added: 1,
+      changed: 0,
+      dropped: 0,
+    })
+    expect(landed.ok).toBe(true)
+    expect(await db.sql`SELECT thread FROM factory.thread_plans`).toEqual([])
   })
 })
 
@@ -563,6 +653,14 @@ describe('FACTORY_THREADS=all', () => {
     await wired.check()
     // what is off under `all` is meant to be: no line
     expect(logged).toEqual([])
+  })
+
+  test('the standing chat is made under all, with an exception too', async () => {
+    for (const listed of [['all'], ['all', '-iris']]) {
+      await db.sql`DELETE FROM factory.threads`
+      expect(await everything(listed).stand()).toMatchObject({ ok: true })
+      expect([...(await db.sql`SELECT title FROM factory.threads WHERE standing`)]).toEqual([{ title: 'Just talk' }])
+    }
   })
 
   test('an exception is left out, and no chat is begun for it or for a work repo', async () => {
@@ -1337,6 +1435,7 @@ describe('Stop', () => {
       contextTokens: async () => ok(1_000),
       token: () => 'token',
       folder: async () => ok(undefined),
+      charter: async () => ok(undefined),
       self: 'software-factory',
       dataDir: '/data',
       spoolReplayed: () => true,

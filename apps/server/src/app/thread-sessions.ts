@@ -79,6 +79,8 @@ export interface ThreadSessionDeps {
   token(thread: number): string
   /** makes the folder of the chat's drafts */
   folder(path: string): Promise<Result<void>>
+  /** writes the charter of a start: the parts one after the other */
+  charter(parts: readonly string[], into: string): Promise<Result<void>>
   /** the factory's own repo: the charter's, and the seat of a chat over several products */
   self: string
   dataDir: string
@@ -232,8 +234,9 @@ export function threadSessions(deps: ThreadSessionDeps) {
     const { account: open, opensAt } = account.value
     if (open === null)
       return holdBack(chat, opensAt ? `no account until ${clockWords(opensAt, now)}` : 'no account is open')
-    const { member, ...seat } = threadSeat({
+    const { member, charterParts, ...seat } = threadSeat({
       thread: chat.thread,
+      standing: chat.standing,
       repos,
       checkout: checkout.value,
       factory: factory.value,
@@ -241,6 +244,8 @@ export function threadSessions(deps: ThreadSessionDeps) {
     })
     const folder = await deps.folder(seat.env.FACTORY_THREAD_DIR)
     if (!folder.ok) return folder
+    const written = await deps.charter(charterParts, member.charter)
+    if (!written.ok) return written
     const session = await claim(chat.thread, open, tries)
     if (!session.ok) return session
     if (session.value === null) return ok('a start was tried a moment ago')

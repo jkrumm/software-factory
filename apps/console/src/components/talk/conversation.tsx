@@ -7,6 +7,7 @@ import { Prose } from 'basalt-ui/page'
 import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
+import { OwnChat } from '@/components/talk/own-chat'
 import { format } from '@/lib/format'
 import { AskCard, type Asking } from '@/components/talk/ask-card'
 import { IssueCard, PlanCard } from '@/components/talk/plan-card'
@@ -96,6 +97,9 @@ function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: A
   })
 }
 
+/** Of the standing chat: its number and its newest answer, so that an answer can become its own chat. */
+type Splits = { thread: number; newest: number | null } | null
+
 function Turn({
   message,
   replies,
@@ -103,6 +107,7 @@ function Turn({
   asking,
   work,
   onRetry,
+  splits,
 }: {
   message: ChatMessage
   replies: ChatMessage[]
@@ -110,6 +115,7 @@ function Turn({
   work: ReadonlyMap<number, TurnWork>
   acted: Acted
   onRetry: () => void
+  splits: Splits
 }) {
   const own = work.get(message.n)
   const toAgent = message.state !== null
@@ -172,9 +178,28 @@ function Turn({
       </div>
       {own ? <TurnWorkView work={own} /> : null}
       <Acts acts={message.acts} acted={acted} cards={false} />
-      {replies.map((reply) => (
-        <Turn key={reply.id} message={reply} replies={[]} asking={asking} acted={acted} work={work} onRetry={onRetry} />
-      ))}
+      {replies.map((reply) => {
+        const turn = (
+          <Turn
+            key={reply.id}
+            message={reply}
+            replies={[]}
+            asking={asking}
+            acted={acted}
+            work={work}
+            onRetry={onRetry}
+            splits={null}
+          />
+        )
+        // what went on in a chat of its own already stays there
+        return splits && reply.kind === 'answer' && !message.passed ? (
+          <OwnChat key={reply.id} thread={splits.thread} n={message.n} newest={reply.n === splits.newest}>
+            {turn}
+          </OwnChat>
+        ) : (
+          turn
+        )
+      })}
       <Acts acts={message.acts} acted={acted} cards />
     </div>
   )
@@ -188,7 +213,9 @@ function Item({
   asking,
   onRetry,
   onDrop,
+  splits,
 }: {
+  splits: Splits
   item: TalkItem
   asking: Asking
   work: ReadonlyMap<number, TurnWork>
@@ -199,7 +226,15 @@ function Item({
 }) {
   if (item.kind === 'message')
     return (
-      <Turn message={item.message} replies={item.replies} asking={asking} acted={acted} work={work} onRetry={onRetry} />
+      <Turn
+        message={item.message}
+        replies={item.replies}
+        asking={asking}
+        acted={acted}
+        work={work}
+        onRetry={onRetry}
+        splits={splits}
+      />
     )
   if (item.kind === 'act') {
     // a later landing of a plan is a line under its card, and nothing here
@@ -245,10 +280,13 @@ export function Talk({
   linked,
   onRetry,
   onDrop,
+  standing,
 }: {
   asking: Asking
   /** the item to go to, set anew for each go */
   linked: string | undefined
+  /** the number of the standing chat; null for any other */
+  standing: number | null
   items: readonly TalkItem[]
   work: ReadonlyMap<number, TurnWork>
   acted: Acted
@@ -269,6 +307,10 @@ export function Talk({
       return [item.id, named ? day : null]
     }),
   )
+  const newest = items
+    .flatMap((item) => (item.kind === 'message' ? item.replies : []))
+    .findLast((reply) => reply.kind === 'answer')?.n
+  const splits = standing === null ? null : { thread: standing, newest: newest ?? null }
   return (
     <Conversation
       aria-label="Conversation"
@@ -280,7 +322,16 @@ export function Talk({
     >
       {(item) => (
         <div className="flex min-w-0 flex-col gap-3">
-          {days.get(item.id) ? <p className="text-center text-xs text-muted-foreground">{days.get(item.id)}</p> : null}
+          {days.get(item.id) ? (
+            <p
+              className={
+                splits ? 'border-t pt-2 text-xs text-muted-foreground' : 'text-center text-xs text-muted-foreground'
+              }
+              data-testid="talk-day"
+            >
+              {days.get(item.id)}
+            </p>
+          ) : null}
           <Item
             item={item}
             work={work}
@@ -289,6 +340,7 @@ export function Talk({
             asking={asking}
             onRetry={onRetry}
             onDrop={onDrop}
+            splits={splits}
           />
         </div>
       )}

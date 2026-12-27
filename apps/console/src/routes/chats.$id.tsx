@@ -46,8 +46,23 @@ export const Route = createFileRoute('/chats/$id')({
   component: ChatPage,
 })
 
+/** `/chats/talk`: the standing chat, so that a link or a shortcut needs no number. */
+function TalkPage() {
+  const threads = useThreads().data
+  if (!threads)
+    return (
+      <Page>
+        <PageBar title="Chat" />
+        <Skeleton height={160} width="100%" />
+      </Page>
+    )
+  const standing = threads.threads.find((chat) => chat.standing)
+  return standing ? <Chat key={standing.thread} thread={standing.thread} /> : <NoChat />
+}
+
 function ChatPage() {
   const { id } = Route.useParams()
+  if (id === 'talk') return <TalkPage />
   const thread = /^[1-9]\d{0,9}$/.test(id) ? Number(id) : null
   if (thread === null) return <NoChat />
   // another chat is another conversation: its draft, its place and what it still sends are its own
@@ -133,7 +148,9 @@ function Chat({ thread }: { thread: number }) {
   }
   // none fires inside a text field; under the Yours drawer the numbers are its own
   const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
-  const keys = { enabled: !drawn && (wide ? !folded : tab === 'talk') }
+  // the standing chat is the talk alone, whatever the address says of tabs and folds
+  const standing = data?.standing === true
+  const keys = { enabled: !drawn && (standing || (wide ? !folded : tab === 'talk')) }
   useHotkey('1', (event) => press(0, event), keys)
   useHotkey('2', (event) => press(1, event), keys)
   useHotkey('3', (event) => press(2, event), keys)
@@ -163,7 +180,7 @@ function Chat({ thread }: { thread: number }) {
       )
   }, [client, thread, newest])
 
-  useHotkey('Mod+.', toggleFold, { enabled: wide, meta: { name: 'Fold the talk away' } })
+  useHotkey('Mod+.', toggleFold, { enabled: wide && !standing, meta: { name: 'Fold the talk away' } })
 
   // the last read stays held when the chats go off: the list's empty answer is what says so
   if (names?.length === 0) return <NoChat />
@@ -196,9 +213,15 @@ function Chat({ thread }: { thread: number }) {
   const talk = () => (
     <TalkPane thread={thread}>
       {({ kept, at, draft, place }) => (
-        <div className="mx-auto flex h-full min-h-0 w-full max-w-prose flex-1 flex-col gap-2 px-3 pb-2">
-          <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
+        <div
+          className="mx-auto flex h-full min-h-0 w-full max-w-prose flex-1 flex-col gap-2 px-3 pb-2"
+          {...(data.standing ? { 'data-shot': 'talk' } : {})}
+        >
+          {data.standing ? null : (
+            <p className="border-b py-2 text-sm text-muted-foreground">{products.join(', ') || 'Several products'}</p>
+          )}
           <Talk
+            standing={data.standing ? thread : null}
             items={items}
             acted={{ thread, under }}
             work={work}
@@ -256,7 +279,7 @@ function Chat({ thread }: { thread: number }) {
           <WritingBox
             box={thread}
             aria-label="Message"
-            placeholder={`Write to ${data.title}`}
+            placeholder={data.standing ? 'Say anything' : `Write to ${data.title}`}
             defaultValue={kept}
             onDraftChange={(text) => draft.set(text)}
             onSend={(text, files) => {
@@ -314,7 +337,10 @@ function Chat({ thread }: { thread: number }) {
   return (
     <BasaltPage fill>
       <PageBar title={data.title} parent={CHATS} />
-      {!wide ? (
+      {data.standing ? (
+        // the standing chat is the talk alone: no plan stands beside it
+        <div className="flex h-full min-h-0 flex-col">{talk()}</div>
+      ) : !wide ? (
         <div className="flex h-full min-h-0 flex-col">
           <div className="border-b px-3 py-1">{tabRow(TALK_TABS, tab)}</div>
           {tab === 'talk' ? talk() : planPane()}

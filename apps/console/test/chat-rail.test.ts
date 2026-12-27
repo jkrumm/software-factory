@@ -19,6 +19,7 @@ const chat = (thread: number, product: string | null, over: Partial<ThreadListIt
   pinned: false,
   endWhy: null,
   shown: true,
+  standing: false,
   ...over,
 })
 
@@ -32,6 +33,7 @@ describe('the rail', () => {
       chat(5, 'draw', { shown: false }),
       chat(6, 'iris', { shown: false, state: 'ended' }),
       chat(1, null),
+      chat(7, null, { standing: true }),
     ],
   }
 
@@ -69,5 +71,7 @@ describe('the handover to Iris', () => {
     expect(isIPhone('Mozilla/5.0 (Linux; Android 15; Lenovo TB330FU)')).toBeFalse()
     expect(irisRecordUrl(chatOfPath('/chats/12'))).toBe('iris://record?to=factory&chat=12')
     expect(irisRecordUrl(chatOfPath('/chats'))).toBe('iris://record?to=factory')
+    // the standing chat is also at a name
+    expect(irisRecordUrl(chatOfPath('/chats/talk', 7))).toBe('iris://record?to=factory&chat=7')
   })
 })

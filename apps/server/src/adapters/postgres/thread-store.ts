@@ -32,6 +32,7 @@ const ThreadRow = z.object({
   products: z.array(z.string()),
   made_at: z.date(),
   ended_at: z.date().nullable(),
+  standing: z.boolean(),
 })
 
 function threadOf(raw: unknown): Thread {
@@ -43,6 +44,7 @@ function threadOf(raw: unknown): Thread {
     products: row.products,
     madeAt: row.made_at,
     endedAt: row.ended_at,
+    standing: row.standing,
   }
 }
 
@@ -206,6 +208,7 @@ const DueRow = z.object({
   thread: z.number().int(),
   product: z.string().nullable(),
   products: z.array(z.string()),
+  standing: z.boolean(),
   id: z.unknown(),
   open: z.array(
     z.object({
@@ -300,7 +303,7 @@ const MessageNumberRow = Row.pick({ n: true })
 
 export function postgresThreadStore(tx: SQL): ThreadStore {
   const select = () => tx`
-    SELECT t.thread, t.product, t.products, t.made_at, t.ended_at,
+    SELECT t.thread, t.product, t.products, t.standing, t.made_at, t.ended_at,
       COALESCE(t.title, (
         SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
         FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1
@@ -640,10 +643,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map((raw) => HeldRow.parse(raw))
     },
 
-    async open({ madeId, product, products, at, title }) {
+    async open({ madeId, product, products, at, title, standing = false }) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.threads (made_id, product, products, made_at, title)
-        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null})
+        INSERT INTO factory.threads (made_id, product, products, made_at, title, standing)
+        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null}, ${standing})
         ON CONFLICT (made_id) DO NOTHING
         RETURNING thread`
       return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
@@ -840,7 +843,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async due() {
       const rows: unknown[] = await tx`
-        SELECT t.thread, t.product, t.products, t.ended_at, t.end_why, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
+        SELECT t.thread, t.product, t.products, t.standing, t.ended_at, t.end_why, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
           s.last_hook_at, s.state_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
           s.resumed_at, COALESCE(o.open, '[]'::jsonb) AS open
         FROM factory.threads t

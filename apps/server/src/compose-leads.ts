@@ -10,7 +10,7 @@ import { HcTerminals } from './adapters/hc/terminals.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
 import { liveFiles } from './adapters/leads/live-files.ts'
-import { draftFolder, memberFolder } from './adapters/leads/member-folder.ts'
+import { composeCharter, draftFolder, memberFolder } from './adapters/leads/member-folder.ts'
 import { linewatchOnline } from './adapters/leads/linewatch.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
@@ -333,6 +333,7 @@ export function composeLeads(input: {
       contextTokens: (path) => tails.contextTokens(path),
       token: (thread) => threadToken(input.team.ownerToken, thread),
       folder: draftFolder,
+      charter: composeCharter,
       self: SELF_REPO,
       dataDir: input.team.dataDir,
       spoolReplayed: () => spoolReplayed,

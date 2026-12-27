@@ -146,6 +146,8 @@ const page = (
   cards: ReadonlyMap<string, ThreadPlanCard>,
 ): Response => {
   const actView = (act: ThreadPage['own'][number]) => {
+    // the standing chat shows no plan and no progress: what its agent did stays a line
+    if (thread.standing) return { ...act, state: null, at: act.at.toISOString() }
     const plan = cards.get(landedPlan(act) ?? '')
     return { ...act, at: act.at.toISOString(), ...(plan ? { plan } : {}) }
   }

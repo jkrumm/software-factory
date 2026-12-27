@@ -1,5 +1,5 @@
 import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
-import { MagnifyingGlassIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react'
+import { CoffeeIcon, MagnifyingGlassIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
@@ -76,8 +76,9 @@ function ChatRow({
   return (
     <Link
       to="/chats/$id"
-      params={{ id: String(chat.thread) }}
+      params={{ id: chat.standing ? 'talk' : String(chat.thread) }}
       data-chat={chat.thread}
+      data-shot={chat.standing ? 'talk-row' : undefined}
       data-rail-row
       aria-current={current ? 'page' : undefined}
       className={cn(
@@ -85,7 +86,11 @@ function ChatRow({
         large && 'min-h-11 py-2',
       )}
     >
-      <Ring chat={chat} />
+      {chat.standing ? (
+        <CoffeeIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+      ) : (
+        <Ring chat={chat} />
+      )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span
@@ -263,7 +268,8 @@ function useHeld(view: ThreadsView | undefined) {
 export function ChatList({ large = false }: { large?: boolean }) {
   const view = useThreads().data
   const down = useDownProducts()
-  const current = useLocation({ select: (location) => chatOfPath(location.pathname) })
+  const standing = view?.threads.find((chat) => chat.standing)?.thread ?? null
+  const current = useLocation({ select: (location) => chatOfPath(location.pathname, standing) })
   const { ref, groups, chats } = useHeld(view)
   const now = new Date(useNow(MINUTE_MS))
   if (!view) return null
@@ -276,6 +282,18 @@ export function ChatList({ large = false }: { large?: boolean }) {
       aria-label="Chats"
       className="flex min-w-0 flex-col gap-2"
     >
+      {view.threads
+        .filter((chat) => chat.standing)
+        .map((chat) => (
+          <ChatRow
+            key={chat.thread}
+            chat={chat}
+            current={chat.thread === current}
+            oneLine={oneLine}
+            large={large}
+            now={now}
+          />
+        ))}
       {groups.map((group) => (
         <ProductChats
           key={group.product ?? ''}

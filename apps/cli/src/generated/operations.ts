@@ -5616,6 +5616,8 @@ export const OPERATIONS: readonly Operation[] = [
     bodyFields: [
       { name: 'n', flag: 'n', kind: 'integer', repeatable: false, required: true, untyped: false },
       { name: 'id', flag: 'id', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'product', flag: 'product', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'products', flag: 'products', kind: 'string', repeatable: true, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'thread', 'console'],
