@@ -341,13 +341,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
   // a plan's state is the fold of its events, which the use case reads
   const readActs = (acts: unknown) => tx`
     SELECT a.act, a.target, a.message, a.detail, a.at,
-      COALESCE(i.title, p.title, r.title, c.title) AS title,
+      COALESCE(i.title, p.title, r.title, c.title, e.summary) AS title,
       i.state, i.wait_reason AS wait
     FROM (${acts}) a
     LEFT JOIN factory.issues i ON i.id = a.target
     LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)
     LEFT JOIN factory.artifacts r ON r.id = a.target
-    LEFT JOIN factory.artifact_collections c ON c.id = a.target`
+    LEFT JOIN factory.artifact_collections c ON c.id = a.target
+    LEFT JOIN factory.errands e ON e.id = a.target`
 
   return {
     async holdings(thread) {

@@ -549,6 +549,31 @@ describe('his hands', () => {
     expect((await errandRow(errand.id))?.closed_kind).toBeNull()
   })
 
+  test('two requests under one message are two acts, each with its id and title', async () => {
+    const message = await said('I need two things')
+    const ids: string[] = []
+    for (const [text, about] of [
+      ['Plug the sensor in', 'hall sensor'],
+      ['Restart the box', 'office box'],
+    ]) {
+      const response = await post(
+        '/v1/errands/requests',
+        { source: 'agent:poker', repo: 'poker', need: 'hands', text, about },
+        { message },
+      )
+      expect(response.status).toBe(200)
+      ids.push(((await response.json()) as { errand: { id: string } }).errand.id)
+    }
+    const view = await app.handle(
+      new Request(`http://localhost/v1/threads/${chat}`, { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+    )
+    const acts = ThreadView.parse(await view.json()).messages.find((m) => m.n === message)?.acts ?? []
+    expect(acts.map(({ target, title }) => ({ target, title }))).toEqual([
+      { target: ids[0] ?? '', title: 'Plug the sensor in' },
+      { target: ids[1] ?? '', title: 'Restart the box' },
+    ])
+  })
+
   test('done needs who confirmed it and is closed by the chat; an approval is refused', async () => {
     const made = await asked({ check: undefined })
     expect((await post(`/v1/errands/${made.id}/done`, {})).status).toBe(422)
