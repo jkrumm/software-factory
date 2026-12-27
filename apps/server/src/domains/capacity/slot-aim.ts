@@ -21,6 +21,8 @@ export const AIM_QUIET_MS = 5 * 60_000
  * reading taken a few ms early costs a third minute (NL97).
  */
 const AIM_BACK_QUIET_MS = 110_000
+/** One quiet minute between two climbs once `AIM_QUIET_MS` have passed since the last trouble (NL99): one sample, less its jitter. */
+const AIM_FAST_STEP_MS = 50_000
 /** How far over the slots held and the callers waiting the count may climb (NL97). */
 const AIM_MARGIN = 4
 /** Samples (one a minute, newest first) the swap in use is judged over. */
@@ -33,6 +35,8 @@ export interface AimState {
   target: number
   /** since when the host has been quiet (level 1, swap steady); null while it is not */
   quietSince: Date | null
+  /** the first quiet minute since the last trouble, which a climb does not restart; absent while the host is not quiet */
+  calmSince?: Date
   /**
    * the count the aim bound at before it was lowered (the slots held then, `aimStep`), kept until it is back there or `LEAD_MEMORY_QUIET_MS` pass with no
    * new lowering; absent otherwise
@@ -161,7 +165,8 @@ export function aimStep(state: AimState, signals: AimSignals): AimStep {
  * slots under twelve leads (NL68). One more slot is added after five quiet
  * minutes, two below the count the episode began at, and never past the slots held and waiting plus `AIM_MARGIN` (that
  * count excepted), at level 1 with a waiter in line (or a lead held until the count is back, `leadsHeld`) and the load tripwire clear (a peak over the ceiling adds nothing to the
- * count's caution; minutes on end over it do). There is no static ceiling: the tripwire and the slots in use are the
+ * count's caution; minutes on end over it do). From `AIM_QUIET_MS` after the first quiet minute on, the count climbs one slot
+ * each minute while a step waits, up to the same margin (NL99); any trouble starts that stretch again. There is no static ceiling: the tripwire and the slots in use are the
  * bounds. An unread pressure level holds the count and counts as not quiet.
  */
 function aimMove(
@@ -196,38 +201,45 @@ function aimMove(
   if (pressureLevel === null) return { state: { target, quietSince: null }, reason: 'pressure not read: held' }
 
   const quietSince = state.quietSince ?? at
+  const calmSince = state.calmSince ?? quietSince
   const quietMs = at.getTime() - quietSince.getTime()
+  const quiet = (to: number, since: Date, reason: string): AimStep => ({
+    state: { target: to, quietSince: since, calmSince },
+    reason,
+  })
   const { blip } = state
   // the load tripwire holds the return as it holds every climb
   if (blip?.back === false && quietMs >= AIM_BACK_QUIET_MS && signals.load !== null && !signals.loadTrip?.tripped) {
     const needed = signals.holders === undefined ? blip.from : signals.holders + signals.waiters + AIM_MARGIN
     const goal = Math.max(target, Math.min(blip.from, needed))
     return {
-      state: { target: goal, quietSince: goal > target ? at : quietSince, blip: { ...blip, back: true } },
+      state: { target: goal, quietSince: goal > target ? at : quietSince, calmSince, blip: { ...blip, back: true } },
       reason: `quiet 2 minutes after a level 2 alone: back from ${target} to ${goal}`,
     }
   }
   const back = pending !== undefined && target < pending
-  const minutes = back ? 2 : 5
-  if (quietMs < (back ? AIM_BACK_QUIET_MS : AIM_QUIET_MS))
-    return { state: { target, quietSince }, reason: `quiet, waiting out ${minutes} minutes` }
-  if (signals.waiters === 0 && !signals.leadsHeld)
-    return { state: { target, quietSince }, reason: 'quiet, nobody waits' }
-  if (!back && signals.holders !== undefined && target >= signals.holders + signals.waiters + AIM_MARGIN)
-    return {
-      state: { target, quietSince },
-      reason: `quiet, ${signals.holders} held and ${signals.waiters} waiting: no higher than ${AIM_MARGIN} over them`,
-    }
-  if (signals.load === null) return { state: { target, quietSince }, reason: 'quiet, load unread' }
+  const room = signals.holders === undefined || target < signals.holders + signals.waiters + AIM_MARGIN
+  // past the margin only the way back climbs, at its own pace
+  const fast = at.getTime() - calmSince.getTime() >= AIM_QUIET_MS && signals.waiters > 0 && (room || !back)
+  const minutes = fast ? 1 : back ? 2 : 5
+  const stepMs = fast ? AIM_FAST_STEP_MS : back ? AIM_BACK_QUIET_MS : AIM_QUIET_MS
+  if (quietMs < stepMs)
+    return quiet(target, quietSince, `quiet, waiting out ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`)
+  if (signals.waiters === 0 && !signals.leadsHeld) return quiet(target, quietSince, 'quiet, nobody waits')
+  if (!back && !room)
+    return quiet(
+      target,
+      quietSince,
+      `quiet, ${signals.holders} held and ${signals.waiters} waiting: no higher than ${AIM_MARGIN} over them`,
+    )
+  if (signals.load === null) return quiet(target, quietSince, 'quiet, load unread')
   if (signals.loadTrip?.tripped)
-    return {
-      state: { target, quietSince },
-      reason: `quiet, but ${describeTrip(signals.loadTrip, signals.loadCeiling)}`,
-    }
-  return {
-    state: { target: target + 1, quietSince: at },
-    reason: `quiet ${minutes} minutes with ${signals.waiters > 0 ? 'a waiter' : 'a lead waiting for the slots'}: ${target} to ${target + 1}`,
-  }
+    return quiet(target, quietSince, `quiet, but ${describeTrip(signals.loadTrip, signals.loadCeiling)}`)
+  return quiet(
+    target + 1,
+    at,
+    `quiet ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} with ${signals.waiters > 0 ? 'a waiter' : 'a lead waiting for the slots'}: ${target} to ${target + 1}`,
+  )
 }
 
 /** How long both signals stay clear before the lead aim adds a lead, and again after each one (a lead's burst shows within two samples). */
