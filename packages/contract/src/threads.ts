@@ -55,6 +55,9 @@ export const ThreadNumber = z.coerce.number().int().min(1).max(THREAD_NUMBER_MAX
 export const THREAD_NOTES_MAX = 8000
 /** How much of a chat's first message is the "What for" of its notes until someone writes them. */
 export const THREAD_NOTES_FIRST_CUT = 500
+/** The five headings of a chat's page of notes, in the order the page writes them. The server and the Console both read this list. */
+export const NOTE_HEADINGS = ['What for', 'Where it stands', 'Decided', 'Next', 'Not now'] as const
+export type NoteHeading = (typeof NOTE_HEADINGS)[number]
 export const THREAD_NOTE_AUTHORS = ['thread', 'owner', 'factory'] as const
 export type ThreadNoteAuthor = (typeof THREAD_NOTE_AUTHORS)[number]
 

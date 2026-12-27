@@ -1,11 +1,9 @@
-import { THREAD_NOTES_FIRST_CUT, THREAD_NOTES_MAX, THREAD_TITLE_CUT } from '@software-factory/contract'
+import { NOTE_HEADINGS, THREAD_NOTES_FIRST_CUT, THREAD_NOTES_MAX, THREAD_TITLE_CUT } from '@software-factory/contract'
 
 /**
  * The one page of a chat: Markdown under five headings. Code holds the frame (the headings, the length, who a decision
  * is said to be), the agent writes the words.
  */
-
-const NOTE_HEADINGS = ['What for', 'Where it stands', 'Decided', 'Next', 'Not now'] as const
 
 /** The one reading of a heading, for every check: the name a line heads with (in lower case), null when it is none. */
 function headingOf(line: string): string | null {
