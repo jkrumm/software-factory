@@ -102,7 +102,21 @@ function factory(fault: Fault = {}) {
       madeAt: iso(T0),
       endedAt: null,
       messages: messages.map((m) => ({ ...m, acts: [] })),
-      own: sent > 0 ? [{ act: 'issue.new', target: 'issue_1', title: null, state: null, detail: {}, at: iso(T0) }] : [],
+      own:
+        sent > 0
+          ? [
+              {
+                act: 'issue.new',
+                target: 'issue_1',
+                title: null,
+                state: null,
+                wait: null,
+                stops: false,
+                detail: {},
+                at: iso(T0),
+              },
+            ]
+          : [],
       renewals: [],
       rhythm: null,
       agent: null,
