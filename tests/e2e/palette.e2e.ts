@@ -2,6 +2,8 @@ import type { Frame, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { api } from './seed.ts'
+import { SQL } from 'bun'
+import { addMessage, makeChat } from './seed-thread.ts'
 
 /** The command palette of the Console: what it finds and what it shows on an empty query. */
 
@@ -234,6 +236,55 @@ test.describe('the palette', () => {
     await late.promise
     await expect(option(page, quickTitle)).toBeVisible()
     await expect(option(page, slowTitle)).toHaveCount(0)
+  })
+
+  test('finds a chat by a word said in it, and Enter stands at the message', async ({ page }) => {
+    const word = unique('quokka')
+    const said = `The ${word} was said long ago.`
+    const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+    const at = new Date(Date.now() - 200 * 60_000)
+    const thread = await (async () => {
+      try {
+        // ended, so it stands in no rail another test reads
+        const made = await makeChat(sql, unique('Zoo talk '), at, new Date())
+        await addMessage(sql, made, { id: `find-${word}`, kind: 'news', author: 'thread', text: said, at })
+        // two pages of talk after it: the chat reads back until it holds the message
+        await sql`
+          INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+          SELECT ${word} || '-' || i, ${made}, 'thread', 'news', 'Line ' || i, now() - (120 - i) * interval '1 minute'
+          FROM generate_series(1, 120) AS i`
+        await sql`
+          INSERT INTO factory.thread_notes (thread, version, text, author, at)
+          VALUES (${made}, 1, ${`Decided: the ${word}note stays.`}, 'thread', now())`
+        return made
+      } finally {
+        await sql.end()
+      }
+    })()
+    await page.goto('/needs-you')
+    await open(page, word)
+    const row = option(page, 'was said long ago').first()
+    await expect(row).toContainText('Zoo talk')
+    await expect(row).toHaveAttribute('data-highlighted', '')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/chats/${thread}$`))
+    await expect(page.getByRole('region', { name: 'Conversation' }).getByText(said)).toBeInViewport()
+
+    await open(page, `${word}note`)
+    await option(page, `${word}note stays`).click()
+    await expect(page).toHaveURL(new RegExp(`/chats/${thread}\\?tab=notes`))
+    await expect(page.getByTestId('talk-side').getByText(`${word}note stays`)).toBeVisible()
+
+    // the standing chat draws no plan pane: its notes open all the same
+    await page.route(
+      (url) => url.pathname === `/v1/threads/${thread}`,
+      async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...(await response.json()), standing: true } })
+      },
+    )
+    await page.reload()
+    await expect(page.getByTestId('talk-side').getByText(`${word}note stays`)).toBeVisible()
   })
 
   test('searches titles and says so while the text search is away', async ({ page, apiUrl }) => {

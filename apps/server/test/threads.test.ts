@@ -12,6 +12,7 @@ import {
   ThreadTakeView,
   threadTakeText,
   ThreadView,
+  ThreadFindView,
 } from '@software-factory/contract'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -1615,5 +1616,117 @@ describe('Stop', () => {
     core.status = 'idle'
     expect(await stop()).toMatchObject({ stopped: [], agent: 'idle' })
     expect([core.pressed, await states()]).toEqual([[], ['answered', null]])
+  })
+})
+
+describe('finding a chat by its words', () => {
+  const find = async (q: string, who: Who = 'console') => {
+    const response = await call(who, `/search?q=${encodeURIComponent(q)}`)
+    return ThreadFindView.parse(await response.json()).results
+  }
+  const found = async (q: string) => (await find(q)).map((hit) => [hit.thread, hit.where])
+
+  test('a word of his, a German one and a title, each with its passage and its message', async () => {
+    const his = await begun({ id: 'f-1', text: 'the Übergabeprotokoll of thread-store.ts stands' })
+    const n = his.messages[0]?.n ?? 0
+    await send(his.thread, { id: 'f-2', text: 'see lead-12107' })
+    expect(await found('12107')).toEqual([[his.thread, 'message']])
+    // a word is found from its start only
+    expect(await find('protokoll')).toEqual([])
+    expect(await find('Übergabe store')).toEqual([
+      {
+        thread: his.thread,
+        title: 'the Übergabeprotokoll of thread-store.ts stands',
+        product: null,
+        ended: false,
+        where: 'message',
+        n,
+        passage: 'the Übergabeprotokoll of thread-store.ts stands',
+        at: T0.toISOString(),
+      },
+    ])
+    await db.sql`UPDATE factory.threads SET title = 'Pulse view' WHERE thread = ${his.thread}`
+    expect(await find('puls vie')).toMatchObject([{ where: 'title', n: null, passage: '' }])
+    expect(await find('absent')).toEqual([])
+    expect(await find(' -- ')).toEqual([])
+  })
+
+  test('title first, then his words, then the agent’s; an open chat before an ended one', async () => {
+    const say = async (who: Who, text: string, id: string) => {
+      const chat = ThreadView.parse(await (await call(who, '', { id, text })).json())
+      return chat.thread
+    }
+    const agents = await say('owner', 'nothing', 'r-agent')
+    await db.sql`UPDATE factory.thread_messages SET author = 'thread', text = 'quokka' WHERE thread = ${agents}`
+    const his = await say('console', 'quokka of mine', 'r-his')
+    const ended = await say('console', 'quokka long ago', 'r-ended')
+    await db.sql`UPDATE factory.threads SET ended_at = ${T0}, end_why = 'Ended' WHERE thread = ${ended}`
+    const titled = await say('owner', 'nothing', 'r-title')
+    await db.sql`UPDATE factory.threads SET title = 'quokka' WHERE thread = ${titled}`
+    const noted = await say('owner', 'nothing', 'r-notes')
+    await db.sql`
+      INSERT INTO factory.thread_notes (thread, version, text, author, at)
+      VALUES (${noted}, 1, 'wombat', 'thread', ${T0}), (${noted}, 2, 'quokka in the notes', 'thread', ${T0})`
+    expect(await found('quokka')).toEqual([
+      [titled, 'title'],
+      [his, 'message'],
+      [ended, 'message'],
+      [noted, 'notes'],
+      [agents, 'message'],
+    ])
+    // only the newest notes are searched
+    expect(await found('wombat')).toEqual([])
+  })
+
+  test('a joined chat is found where it goes on; a probe never', async () => {
+    const from = await begun({ id: 'j-1', text: 'the narwhal is not answered' })
+    const into = await begun({ id: 'j-2', text: 'other' })
+    expect((await call('owner', `/${from.thread}/join`, { into: into.thread })).status).toBe(200)
+    expect(await found('narwhal')).toEqual([[into.thread, 'message']])
+    const probed = ThreadProbeView.parse(
+      await (await call('agent', '/probe', { id: 'run-1', product: 'planning-poker', case: 13 })).json(),
+    )
+    expect(probed.thread).toBeGreaterThan(0)
+    expect(await find('plan with me')).toEqual([])
+  })
+
+  test('the answer to a closing ask, which no page draws, is no hit', async () => {
+    const chat = await begun({ id: 'e-1', text: 'hello' })
+    await db.sql`
+      WITH ask AS (
+        INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+        VALUES (${`end:${chat.thread}:1`}, ${chat.thread}, 'factory', 'message', 'dugong?', ${T0}) RETURNING n)
+      INSERT INTO factory.thread_messages (id, thread, author, kind, to_n, text, stored_at)
+      SELECT 'e-answer', ${chat.thread}, 'thread', 'answer', ask.n, 'dugong closed', ${T0} FROM ask`
+    await db.sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES (${`end:${chat.thread}:lines:1`}, ${chat.thread}, 'thread', 'news', 'dugong closed', ${T0})`
+    expect(await find('dugong')).toEqual([])
+  })
+
+  test('a chat whose product is off is not found, and the read token is refused', async () => {
+    await begun({ id: 'o-1', text: 'an okapi', product: 'iris' })
+    expect(await find('okapi')).toHaveLength(1)
+    app = appOf(chatsOf(['planning-poker']))
+    expect(await find('okapi')).toEqual([])
+    expect((await call('read', '/search?q=okapi')).status).toBe(403)
+  })
+
+  test('20,000 messages are searched quickly', async () => {
+    const { thread } = await begun({ id: 'big', text: 'start' })
+    await db.sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      SELECT 'seed:' || i, ${thread}, CASE WHEN i % 3 = 0 THEN 'owner' ELSE 'thread' END, 'message',
+        repeat('the lead writes a plan and ships it with a check of word' || (i % 500) || ' ', 8), ${T0}
+      FROM generate_series(1, 20000) i`
+    await db.sql`ANALYZE factory.thread_messages`
+    for (const q of ['word42', 'the lead']) {
+      const from = performance.now()
+      expect(await find(q)).toHaveLength(1)
+      const ms = performance.now() - from
+      console.log(`find "${q}" over 20,000 messages: ${ms.toFixed(0)} ms`)
+      // the figure is 200 ms on an idle host; a loaded CI runner is given room
+      expect(ms).toBeLessThan(2000)
+    }
   })
 })

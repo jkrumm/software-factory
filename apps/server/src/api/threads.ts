@@ -5,6 +5,8 @@ import {
   ThreadFileBody,
   ThreadFileSha,
   ThreadFileView,
+  ThreadFindQuery,
+  ThreadFindView,
   ThreadJoinBody,
   ThreadJoinedView,
   ThreadMoveBody,
@@ -676,6 +678,37 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.split',
           summary: 'a new chat that begins with message n and a copy of the notes',
+        },
+      },
+    )
+    .get(
+      '/threads/search',
+      async ({ query }) => {
+        if (!threads) return unwired()
+        const done = await threads.find(query.q)
+        if (!done.ok) return refused(done.error)
+        return Response.json(
+          ThreadFindView.parse({
+            results: done.value.map(({ thread, title, product, endedAt, where, n, passage, at }) => ({
+              thread,
+              title,
+              product,
+              ended: endedAt !== null,
+              where,
+              n,
+              passage,
+              at: at.toISOString(),
+            })),
+          }),
+        )
+      },
+      {
+        query: ThreadFindQuery,
+        response: { 200: ThreadFindView, ...errorResponses(422, 503) },
+        detail: {
+          operationId: 'thread.find',
+          summary: 'the chats that hold these words: title first, then his words, then the agent’s',
+          'x-cli': { args: ['q'] },
         },
       },
     )

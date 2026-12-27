@@ -57,6 +57,7 @@ import {
   rhythmPlain,
   takePlain,
   threadListPlain,
+  threadFindPlain,
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
@@ -358,6 +359,11 @@ const signalKindHint =
 /** What a command says beyond its generated contract: help text, hints for a rejected field, hints per status. */
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
   'thread.list': { plain: threadListPlain },
+  'thread.find': {
+    words: true,
+    help: 'Every word must stand in one chat title, message or the newest notes, each matched from its start (a part of a word finds it). At most 30: title hits first, then his words, then the agent’s; open chats before ended.',
+    plain: threadFindPlain,
+  },
   'thread.take': { plain: takePlain },
   'thread.say': { plain: sayPlain },
   'thread.notes': { plain: notesPlain },

@@ -17,6 +17,8 @@ export const talkControls = defineControls({
   fields: {
     tab: field.enum(TALK_TABS, 'talk', { history: 'push' }),
     plan: field.string('', { history: 'push' }),
+    /** the message to go to, set by a link (a search hit) and dropped once the chat stands there */
+    at: field.string(''),
     fold: field.openMulti([], { history: 'push' }),
   },
 })

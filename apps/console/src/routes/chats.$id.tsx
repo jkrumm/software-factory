@@ -6,9 +6,10 @@ import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
 import { navTarget } from 'basalt-ui/router'
-import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
+import { Page as BasaltPage, PageBar, Prose, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
+import { Markdown } from 'basalt-ui/content'
 import { AgentLine } from '@/components/talk/agent-line'
 import { WritingBox } from '@/components/talk/box'
 import { Talk } from '@/components/talk/conversation'
@@ -27,8 +28,8 @@ import {
   plainLine,
   plansInOrder,
   refusalOf,
+  shownTabs,
   sideTabOf,
-  TALK_TABS,
   talkItems,
   type TalkTab,
   underOf,
@@ -36,8 +37,8 @@ import {
 import { turnsWork } from '@/lib/work-lines'
 import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
-import { threadKey, useOlder, useThread, useThreads } from '@/queries/threads'
-import { useEffect, useMemo, useState } from 'react'
+import { threadKey, useOlder, useThread, useThreadNotes, useThreads } from '@/queries/threads'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 /** One chat: the talk, and beside it what it is about. */
 export const Route = createFileRoute('/chats/$id')({
@@ -135,6 +136,7 @@ function Chat({ thread }: { thread: number }) {
   const [askedPlan, setAskedPlan] = useControl(talkControls.field.plan)
   const [folds, setFolds] = useControl(talkControls.field.fold)
   const side = sideTabOf(tab)
+  const [at, setAt] = useControl(talkControls.field.at)
   const folded = folds.includes(side)
   const toggleFold = () => setFolds(folded ? folds.filter((one) => one !== side) : [...folds, side])
   const pick = (to: number, answer: string) => {
@@ -179,6 +181,35 @@ function Chat({ thread }: { thread: number }) {
         () => undefined,
       )
   }, [client, thread, newest])
+
+  // a link to one message: the chat is read, older pages too, until it is held, then the chat stands at it
+  const readFor = useRef('')
+  useEffect(() => {
+    const n = Number(at)
+    if (!at) readFor.current = ''
+    // a cached chat is older than the link may be: the read under way decides
+    if (!at || !data || query.isFetching) return
+    const held = data.messages.some((m) => m.n === n)
+    const oldest = data.messages[0]?.n ?? 0
+    const behind = data.more && oldest > n
+    if (!held && (behind || n > (data.messages.at(-1)?.n ?? 0))) {
+      // each read is asked once: a failed one is not repeated, and the link stays
+      const read = behind ? `${at} before ${oldest}` : `${at} newest`
+      if (readFor.current !== read) {
+        readFor.current = read
+        if (behind) older()
+        else void query.refetch()
+        return
+      }
+      if (behind) return
+    }
+    // in a frame of its own: the chat is drawn first
+    const frame = requestAnimationFrame(() => {
+      if (held) goTo(n)
+      setAt('')
+    })
+    return () => cancelAnimationFrame(frame)
+  })
 
   useHotkey('Mod+.', toggleFold, { enabled: wide && !standing, meta: { name: 'Fold the talk away' } })
 
@@ -326,11 +357,11 @@ function Chat({ thread }: { thread: number }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b px-3 py-1">
         {tabRow(
-          TALK_TABS.filter((one) => one !== 'talk'),
+          shownTabs(tab).filter((one) => one !== 'talk'),
           side,
         )}
       </div>
-      {planPane()}
+      {side === 'notes' ? <NotesPane thread={thread} /> : planPane()}
     </div>
   )
 
@@ -338,12 +369,30 @@ function Chat({ thread }: { thread: number }) {
     <BasaltPage fill>
       <PageBar title={data.title} parent={CHATS} />
       {data.standing ? (
-        // the standing chat is the talk alone: no plan stands beside it
-        <div className="flex h-full min-h-0 flex-col">{talk()}</div>
+        // the standing chat is the talk alone: no plan stands beside it; a search hit may open its notes
+        <div className="flex h-full min-h-0 flex-col">
+          {tab === 'notes' ? (
+            <>
+              <div className="border-b px-3 py-1">
+                <TabRow
+                  tabs={['talk', 'notes']}
+                  tab={tab}
+                  onTab={setTab}
+                  plans={[]}
+                  plan={null}
+                  onPlan={setAskedPlan}
+                />
+              </div>
+              <NotesPane thread={thread} />
+            </>
+          ) : (
+            talk()
+          )}
+        </div>
       ) : !wide ? (
         <div className="flex h-full min-h-0 flex-col">
-          <div className="border-b px-3 py-1">{tabRow(TALK_TABS, tab)}</div>
-          {tab === 'talk' ? talk() : planPane()}
+          <div className="border-b px-3 py-1">{tabRow(shownTabs(tab), tab)}</div>
+          {tab === 'talk' ? talk() : tab === 'notes' ? <NotesPane thread={thread} /> : planPane()}
         </div>
       ) : folded ? (
         sidePane()
@@ -357,6 +406,24 @@ function Chat({ thread }: { thread: number }) {
         />
       )}
     </BasaltPage>
+  )
+}
+
+/** The chat's page of notes, to read. */
+function NotesPane({ thread }: { thread: number }) {
+  const notes = useThreadNotes(thread)
+  return (
+    <SideScroll>
+      {notes.data ? (
+        <Prose density="chat" measure={false} className="min-w-0 wrap-anywhere">
+          <Markdown contentTrust="untrusted">{notes.data.text}</Markdown>
+        </Prose>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {notes.isError ? 'The notes could not be read.' : 'Reading the notes.'}
+        </p>
+      )}
+    </SideScroll>
   )
 }
 

@@ -248,6 +248,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/marks/:id/crops/:which', SHARED),
   // the owner's chats: the read token never sees the words, as with his marks
   rule('GET', '/v1/threads', SHARED),
+  rule('GET', '/v1/threads/search', SHARED),
   rule('GET', '/v1/threads/:thread', SHARED),
   rule('GET', '/v1/threads/:thread/notes', SHARED),
   rule('GET', '/v1/threads/files/:sha', SHARED),

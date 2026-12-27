@@ -58,7 +58,9 @@ import {
   type HeldPlan,
   type MessageTravel,
   type ThreadEnding,
+  type FoundChat,
 } from '../domains/threads/thread.ts'
+import { FIND_MAX, findWords, passageOf } from '../domains/threads/find.ts'
 import { storeAnswer } from './thread-answer.ts'
 import type { Pressed } from './thread-sessions.ts'
 import { keepPicture, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
@@ -247,6 +249,8 @@ type Stores = Parameters<Parameters<ThreadsDeps['uow']['run']>[0]>[0]
 type OffOf = (chat: Pick<Thread, 'product' | 'products'>) => { product: string } | null
 
 /** An act as a page gives it: whether his Stop would be taken now. */
+export type Found = Omit<FoundChat, 'text'> & { passage: string }
+
 export type PageAct = ReadThreadAct & { stops: boolean }
 
 const withStops = (acts: ReadThreadAct[]): PageAct[] =>
@@ -1249,6 +1253,20 @@ export function threads(deps: ThreadsDeps) {
           )
         return ok({ on, used: [...new Set(newest)].slice(0, USED_MAX) })
       })
+    },
+
+    /** The chats that are on and hold the words of `query`, best first, at most `FIND_MAX`. */
+    find: async (query: string): Promise<Result<Found[], ThreadError | PortError>> => {
+      const words = findWords(query)
+      if (words.length === 0 || listed.length === 0) return ok([])
+      return run<Found[]>(async (store, offOf) =>
+        ok(
+          (await store.find(words))
+            .filter((chat) => !offOf(chat))
+            .slice(0, FIND_MAX)
+            .map(({ text, ...chat }) => ({ ...chat, passage: passageOf(text, words) })),
+        ),
+      )
     },
 
     /** every chat that is on, the open ones first; no probe is on a list */

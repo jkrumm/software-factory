@@ -102,6 +102,8 @@ const LABELS: Record<string, string> = {
   chat: 'Chat',
   thread: 'Chat',
   threads: 'Chats',
+  'thread-find': 'Search',
+  'thread-notes': 'Chat notes',
 }
 
 // the kept-marks read Needs you polls has no repo in its key: it is that screen's read, a project's marks tab is Marks

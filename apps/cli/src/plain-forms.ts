@@ -64,6 +64,7 @@ import type {
   ThreadNamedView,
   ThreadRhythmView,
   ThreadNotesView,
+  ThreadFindView,
   ThreadSaidView,
   ThreadsView,
   ThreadTakeView,
@@ -504,6 +505,24 @@ export function artifactSearchPlain(data: unknown): string {
         `  ${hit.passage}`,
         ...(comment ? [`  ${place}: ${comment.comment.replace(/\s+/g, ' ')}${answer}`] : []),
       ].join('\n')
+    })
+    .join('\n')
+}
+
+/** `thread find --format plain`: one line a chat, `#<chat>\t<product>\t<date>\t<state>\t<title>`, its passage under it. */
+export function threadFindPlain(data: unknown): string {
+  return (data as ThreadFindView).results
+    .map((hit) => {
+      const head = [
+        `#${hit.thread}`,
+        hit.product ?? '-',
+        hit.at.slice(0, 10),
+        hit.ended ? 'ended' : 'open',
+        hit.title,
+      ].join('\t')
+      if (hit.where === 'title') return head
+      const place = hit.where === 'notes' ? 'notes' : `message ${hit.n}`
+      return `${head}\n  ${place}: ${hit.passage}`
     })
     .join('\n')
 }

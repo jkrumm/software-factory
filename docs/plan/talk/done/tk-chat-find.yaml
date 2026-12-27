@@ -4,6 +4,8 @@ prio: 28
 seat: { role: lead, moveUp: true }
 needs:
   - tk-rail-chats
+issue: 12107
+outcome: done
 facts:
   why: |-
     After a month most chats are ended and none of them is in the rail. The council searched for the chat "Pulse view" and got seven repairs. Three quarters of what he looks for he said himself.

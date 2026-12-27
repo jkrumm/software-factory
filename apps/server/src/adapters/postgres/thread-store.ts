@@ -18,7 +18,7 @@ import type {
   ThreadStore,
 } from '../../domains/threads/thread.ts'
 import { END_IDS } from '../../kernel/end-ids.ts'
-import { ENDED_BY_AGENT, FILING_ACTS } from '../../domains/threads/thread.ts'
+import { ENDED_BY_AGENT, FILING_ACTS, FOUND_IN } from '../../domains/threads/thread.ts'
 import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
 import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
@@ -33,6 +33,13 @@ const ThreadRow = z.object({
   made_at: z.date(),
   ended_at: z.date().nullable(),
   standing: z.boolean(),
+})
+
+const FoundRow = z.object({
+  found_in: z.enum(FOUND_IN),
+  n: z.coerce.number().int().nullable(),
+  text: z.string(),
+  at: z.date(),
 })
 
 function threadOf(raw: unknown): Thread {
@@ -671,6 +678,48 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const rows: unknown[] = await tx`${select()}
         WHERE ${probes} OR NOT starts_with(t.made_id, ${PROBE_IDS}) ORDER BY t.ended_at IS NOT NULL, t.thread DESC`
       return rows.map(threadOf)
+    },
+
+    async find(words) {
+      // words are letters and digits only, so each is a lexeme with a prefix mark
+      const asked = words.map((word) => `${word}:*`).join(' & ')
+      const rows: unknown[] = await tx`
+        WITH asked AS (SELECT to_tsquery('simple', ${asked}::text) AS q),
+        hits AS (
+          SELECT m.thread, CASE WHEN m.author = 'owner' THEN 1 ELSE 2 END AS tier, 'message' AS hit, m.n, m.text,
+            m.stored_at AS at
+          FROM factory.thread_messages m, asked
+          WHERE factory.find_words(m.text) @@ asked.q AND m.author IN ('owner', 'host', 'thread')
+            -- the closing lines and the answer to the factory's closing ask: not talk, and the page draws one of them nowhere
+            AND NOT starts_with(m.id, ${END_IDS})
+            AND NOT EXISTS (SELECT 1 FROM factory.thread_messages a
+              WHERE a.n = m.to_n AND starts_with(a.id, ${END_IDS}))
+          UNION ALL
+          SELECT o.thread, CASE WHEN o.author = 'owner' THEN 1 ELSE 2 END, 'notes', NULL, o.text, o.at
+          FROM factory.thread_notes o, asked
+          WHERE factory.find_words(o.text) @@ asked.q AND NOT EXISTS (
+            SELECT 1 FROM factory.thread_notes newer WHERE newer.thread = o.thread AND newer.version > o.version)),
+        best AS (SELECT DISTINCT ON (thread) * FROM hits ORDER BY thread, tier, hit, n DESC),
+        titled AS (SELECT t.thread FROM factory.threads t, asked WHERE factory.find_words(t.title) @@ asked.q)
+        SELECT t.thread, t.product, t.products, t.standing, t.made_at, t.ended_at,
+          COALESCE(t.title, (
+            SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+            FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1), '') AS title,
+          CASE WHEN n.thread IS NOT NULL THEN 'title' ELSE b.hit END AS found_in,
+          CASE WHEN n.thread IS NOT NULL THEN NULL ELSE b.n END AS n,
+          CASE WHEN n.thread IS NOT NULL THEN '' ELSE b.text END AS text,
+          CASE WHEN n.thread IS NOT NULL THEN COALESCE(
+            (SELECT max(m.stored_at) FROM factory.thread_messages m WHERE m.thread = t.thread), t.made_at)
+            ELSE b.at END AS at
+        FROM factory.threads t
+        LEFT JOIN best b ON b.thread = t.thread
+        LEFT JOIN titled n ON n.thread = t.thread
+        WHERE (b.thread IS NOT NULL OR n.thread IS NOT NULL) AND NOT starts_with(t.made_id, ${PROBE_IDS})
+        ORDER BY CASE WHEN n.thread IS NOT NULL THEN 0 ELSE b.tier END, t.ended_at IS NOT NULL, at DESC, t.thread DESC`
+      return rows.map((raw) => {
+        const found = FoundRow.parse(raw)
+        return { ...threadOf(raw), where: found.found_in, n: found.n, text: found.text, at: found.at }
+      })
     },
 
     async writerOf(artifact) {

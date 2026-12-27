@@ -467,7 +467,25 @@ export interface StoredRhythm extends Rhythm {
   waiting: boolean
 }
 
+/** Where the words of a search stand in a chat. */
+export const FOUND_IN = ['title', 'message', 'notes'] as const
+
+/** One chat a search found, with its best hit: `text` is that of the message or the notes, empty for a title hit. */
+export interface FoundChat extends Thread {
+  where: (typeof FOUND_IN)[number]
+  n: number | null
+  text: string
+  /** when the hit was said; a title's is its chat's newest message */
+  at: Date
+}
+
 export interface ThreadStore {
+  /**
+   * Every chat that holds all of `words`, each read as the start of a word, in its title, one message or its newest
+   * notes; no probe, and nothing the factory wrote. A title hit first, then his own words, then the agent's; within
+   * each the open chats first, then the newest.
+   */
+  find(words: readonly string[]): Promise<FoundChat[]>
   /** what the record holds that keeps the chat open, and the newest ask to close it */
   endingFacts(
     thread: number,

@@ -156,6 +156,31 @@ export const ThreadListQuery = z.object({
   ended: z.coerce.number().int().min(1).max(365).optional(),
 })
 
+export const ThreadFindQuery = z.object({
+  /** the words to find, each from its start; all of them in one title, message or the notes */
+  q: z.string().max(200),
+})
+
+export const ThreadFindView = z
+  .object({
+    results: z.array(
+      z.object({
+        thread: z.number().int(),
+        title: z.string(),
+        product: z.string().nullable(),
+        ended: z.boolean(),
+        where: z.enum(['title', 'message', 'notes']),
+        /** the message with the hit; null for a hit in the title or the notes */
+        n: z.number().int().nullable(),
+        /** the text around the words; empty for a title hit */
+        passage: z.string(),
+        at: Iso,
+      }),
+    ),
+  })
+  .meta({ id: 'ThreadFindView' })
+export type ThreadFindView = z.infer<typeof ThreadFindView>
+
 export const ThreadListItemView = z
   .object({
     ...chatShape,

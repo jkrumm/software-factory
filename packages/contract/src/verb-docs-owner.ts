@@ -521,6 +521,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread show 12 --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'thread find': {
+    task: 'read',
+    line: 'the chats that hold these words, with the passage',
+    example: 'factory thread find pulse view --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'thread read': {
     task: 'steer',
     line: 'his read mark on a chat, forward only',
