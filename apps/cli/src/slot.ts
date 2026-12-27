@@ -255,7 +255,7 @@ type Asked =
  * server that comes back takes the line over. `--off-mini` takes no host-local slot: past the wait, and at once when the
  * server answered with something unusable, it ends with `EX_TEMPFAIL`.
  */
-async function acquire(input: {
+export async function acquire(input: {
   ask: () => Promise<Asked>
   io: Io
   waitMs: number
@@ -273,7 +273,8 @@ async function acquire(input: {
   const deadline = started + waitMs
   const seconds = Math.round(waitMs / 1000)
   let queued = false
-  let told: string | null = null
+  // The reasons said so far, their figures taken out: a load or memory figure that moves is still the same reason.
+  const said = new Set<string>()
   let awaySince: number | undefined
   let waitingForServer = false
   let waitingForLocal = false
@@ -321,17 +322,18 @@ async function acquire(input: {
       return 'granted'
     }
     const why = answer.slot.why
-    // The all-busy case keeps its wording; any other reason is said as the server gave it, and again when it changes.
+    // The all-busy case keeps its wording; any other reason is said as the server gave it, once per kind of reason.
     const reason = why === null || why.startsWith('all ') ? 'all busy' : why
+    const kind = reason.replace(/\d+(\.\d+)?/g, '')
     if (!queued) {
       queued = true
-      told = reason
+      said.add(kind)
       io.err(
         `factory: queued for a test slot (${reason}, ${answer.slot.ahead} waiting ahead); waiting up to ${Math.round(waitMs / 60_000)} min\n`,
       )
       io.err(`factory: ${QUICK_HINT}\n`)
-    } else if (reason !== told) {
-      told = reason
+    } else if (!said.has(kind)) {
+      said.add(kind)
       io.err(`factory: still queued for a test slot (${reason}, ${answer.slot.ahead} waiting ahead)\n`)
     }
     if (input.stopped()) return 'stopped'
