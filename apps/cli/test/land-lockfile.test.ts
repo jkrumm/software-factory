@@ -22,11 +22,14 @@ const installs = async (): Promise<string> => {
   const file = join(state, 'bun-calls')
   return existsSync(file) ? readFile(file, 'utf8') : ''
 }
+/** The test slots the land asked for, by the names it gave them. */
+const slots = async (): Promise<string[]> =>
+  (await readFile(join(state, 'calls'), 'utf8')).split('\n').filter((call) => call.startsWith('factory slot run'))
 const owedPath = async (): Promise<string> =>
   resolve(work, await git(work, 'rev-parse', '--git-path', 'factory-install-owed'))
 
 describe('factory land of a rebase that moves a lockfile', () => {
-  test('a rebase that moves the lockfile installs it before the check', async () => {
+  test('a rebase that moves the lockfile installs it before the check, in no test slot', async () => {
     await onMaster('name: app\nship:\n  - { via: push }\n')
     await fakeBun()
     // the default branch moves its lockfile after the branch was cut, so the land rebases over the bump
@@ -34,6 +37,7 @@ describe('factory land of a rebase that moves a lockfile', () => {
     const result = await land().done
     expect(result.code).toBe(0)
     expect(await installs()).toBe('bun install --frozen-lockfile\n')
+    expect((await slots()).filter((call) => call.includes('install'))).toEqual([])
     expect(existsSync(await owedPath())).toBe(false)
   })
 
