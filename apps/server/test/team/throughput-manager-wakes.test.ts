@@ -219,6 +219,25 @@ describe('at once', () => {
     expect(await w.pass()).toBe(0)
   })
 
+  test('a sweep read that fails holds back no failed-shift wake', async () => {
+    const w = world()
+    await w.store.append({
+      key: key('shift', MEMBER, '1', 'logged'),
+      member: MEMBER,
+      at: w.clock.now(),
+      kind: 'shift_logged',
+      payload: { shift: '1', endState: 'failed', line: 'hung', issues: [] },
+    })
+    const broken: TeamLoopDeps = {
+      ...w.deps,
+      throughputFacts: async () => {
+        throw new Error('the read timed out')
+      },
+    }
+    await expect(teamWakePass(broken, true)).rejects.toThrow('timed out')
+    expect(w.reasons()).toEqual(['its shift 1 failed'])
+  })
+
   test("an owner note and the Queue Manager's failed shift wake it not", async () => {
     const w = world()
     await w.store.append({

@@ -543,7 +543,7 @@ describe('the reads, on the database', () => {
       ['app test', null, ago(70), 600_000],
     ] as const) {
       await sql`INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split, host)
-        VALUES (${at}, ${name}, 'granted', ${ms}, '{}'::jsonb, ${host})`
+        VALUES (${at}, ${name}, 'granted', ${ms}, ${JSON.stringify({ slots: ms })}::text::jsonb, ${host})`
     }
     for (const [at, aim, waiters, classWaiters] of [
       [ago(5), 3, 2, 1],

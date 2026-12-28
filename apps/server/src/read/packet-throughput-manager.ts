@@ -247,20 +247,25 @@ const Step = z.object({
 const HostRun = z.object({ at: z.date(), host: z.string().nullable(), cpu_seconds: z.number().nullable() })
 const HostName = z.object({ host: z.string() })
 
-async function waitLines(sql: SQL, now: Date): Promise<string[]> {
+/** The step waits on the mini that ended in the `sinceMs` before `now`, the Apple slot apart: the wake counts them too. */
+export async function readMiniWaits(sql: SQL, now: Date, sinceMs: number) {
   const found = await rows(
     sql,
     Wait,
     (tx) => tx`
     SELECT at, name, split FROM factory.slot_waits
-    WHERE at > ${ago(now, 2 * DAY_MS)} AND at <= ${now} AND coalesce(host, 'mini') = 'mini'`,
+    WHERE at > ${ago(now, sinceMs)} AND at <= ${now} AND coalesce(host, 'mini') = 'mini'`,
   )
-  const waits = found
+  return found
     .filter((row) => !isAppleStep(row.name))
     .map((row) => ({
       at: row.at,
       split: Split.parse(typeof row.split === 'string' ? JSON.parse(row.split) : row.split),
     }))
+}
+
+async function waitLines(sql: SQL, now: Date): Promise<string[]> {
+  const waits = await readMiniWaits(sql, now, 2 * DAY_MS)
   const minutes = (from: number, to: number) => {
     const by = new Map<string, number>()
     for (const { split } of between(waits, now, from, to))
@@ -581,8 +586,8 @@ const Change = z.object({
 })
 const Before = z.object({ text: z.string() }).nullable()
 
-async function changeSection(sql: SQL, input: Input): Promise<string[]> {
-  const { now, repos } = input
+/** The changes due a judgement, oldest first: what the packet lists and the daily look is taken for. */
+export async function readDueChanges(sql: SQL, now: Date) {
   const found = await rows(
     sql,
     Change,
@@ -590,7 +595,12 @@ async function changeSection(sql: SQL, input: Input): Promise<string[]> {
     SELECT id, at, what, project, issue_id, figure, before, kind, verdict FROM factory.machine_changes
     WHERE verdict IS NULL AND at > ${ago(now, 30 * DAY_MS)} AND at <= ${now} ORDER BY at`,
   )
-  const due = found.filter((change) => changeDue(change, now))
+  return found.filter((change) => changeDue(change, now))
+}
+
+async function changeSection(sql: SQL, input: Input): Promise<string[]> {
+  const { now, repos } = input
+  const due = await readDueChanges(sql, now)
   if (due.length === 0) return ['- none']
   return [
     ...due.slice(0, MAX_CHANGES).map((c) => {

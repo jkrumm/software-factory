@@ -3,9 +3,9 @@ import * as z from 'zod'
 import { isCureLimit, pulseStateOf } from '@software-factory/contract'
 import type { FiledIssue } from '../domains/team/queue-manager-wakes.ts'
 import type { ThroughputFacts } from '../domains/team/throughput-manager-wakes.ts'
-import { isAppleStep, MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { readLimitKinds } from './limit-hours.ts'
+import { readDueChanges, readMiniWaits } from './packet-throughput-manager.ts'
 
 /** The reads of the team's wake check that no other read answers. Read-only SQL. */
 
@@ -57,7 +57,6 @@ export async function readLastReadyAt(sql: SQL, now: Date): Promise<Date | null>
     .reduce<Date | null>((last, row) => (last === null || row.until > last ? row.until : last), null)
 }
 
-const WaitRow = z.object({ name: z.string(), ms: z.coerce.number() })
 const RedRow = z.object({
   repo: z.string().nullable(),
   suite: z.string(),
@@ -75,12 +74,12 @@ export async function readStepAndTestFacts(
   marks: { lowAim: number; redBranches: number },
 ): Promise<Pick<ThroughputFacts, 'waitMinutes' | 'lowAimMinutes' | 'redTests'>> {
   const hourAgo = new Date(now.getTime() - HOUR_MS)
+  const waitMinutes =
+    (await readMiniWaits(sql, now, HOUR_MS))
+      .flatMap(({ split }) => Object.values(split))
+      .reduce((sum, ms) => sum + ms, 0) / 60_000
   const dayAgo = new Date(now.getTime() - 24 * HOUR_MS)
   return boundedRead(sql, TIMEOUT_MS, async (tx) => {
-    const waits: unknown[] = await tx`
-      SELECT name, sum(wait_ms) AS ms FROM factory.slot_waits
-      WHERE at > ${hourAgo} AND at <= ${now} AND coalesce(host, ${MINI}) = ${MINI}
-      GROUP BY name`
     // a waiter an exclusive group holds back waits for the group, not for a slot
     const [aimed] = (await tx`
       SELECT count(*)::int AS minutes FROM factory.slot_shadow
@@ -91,12 +90,8 @@ export async function readStepAndTestFacts(
       WHERE t.at > ${dayAgo} AND t.at <= ${now} AND t.test_case_result_status IN ('fail', 'flaky')
       GROUP BY 1, 2, 3 HAVING count(DISTINCT s.branch) >= ${marks.redBranches}
       ORDER BY 1, 2, 3`
-    const waitedMs = z
-      .array(WaitRow)
-      .parse(waits)
-      .reduce((sum, row) => (isAppleStep(row.name) ? sum : sum + row.ms), 0)
     return {
-      waitMinutes: waitedMs / 60_000,
+      waitMinutes,
       lowAimMinutes: z.object({ minutes: z.number().int() }).parse(aimed).minutes,
       redTests: z
         .array(RedRow)
@@ -106,21 +101,9 @@ export async function readStepAndTestFacts(
   })
 }
 
-/** A change made by hand is due from a day after it until it reads never measured (`kernel/machine-change.ts`). */
-const DUE_FROM_MS = 24 * HOUR_MS
-const DUE_TO_MS = 7 * 24 * HOUR_MS
-
 /** What the daily look is taken for: a change due a judgement, a limit named in the last 24 hours. */
 export async function readLookFacts(sql: SQL, now: Date): Promise<{ changeDue: boolean; limitNamed: boolean }> {
-  const [due] = (await boundedRead(
-    sql,
-    TIMEOUT_MS,
-    (tx) => tx`
-      SELECT EXISTS (
-        SELECT 1 FROM factory.machine_changes
-        WHERE kind = 'tuning' AND (verdict IS NULL OR verdict = 'waiting')
-          AND at <= ${new Date(now.getTime() - DUE_FROM_MS)} AND at > ${new Date(now.getTime() - DUE_TO_MS)}) AS due`,
-  )) as unknown[]
+  const due = await readDueChanges(sql, now)
   const kinds = await readLimitKinds(sql, new Date(now.getTime() - 24 * HOUR_MS), now)
-  return { changeDue: z.object({ due: z.boolean() }).parse(due).due, limitNamed: kinds.some(isCureLimit) }
+  return { changeDue: due.length > 0, limitNamed: kinds.some(isCureLimit) }
 }

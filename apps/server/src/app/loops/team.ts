@@ -96,16 +96,19 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
 async function throughputManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<number, PortError>> {
   await deps.checkBudget(THROUGHPUT_MANAGER)
   const now = deps.clock.now()
-  const facts = sweep ? await deps.throughputFacts(now) : null
-  const look = sweep && isLookTime(now) ? await deps.lookFacts(now) : null
+  // first and alone: a sweep read that fails never holds back what wakes at once
+  const atOnce = await deps.uow.run(async ({ team }) =>
+    ok(await queueAll(team, deps, THROUGHPUT_MANAGER, throughputEventWakes(await team.events(), now), now)),
+  )
+  if (!atOnce.ok || !sweep) return atOnce
+  const facts = await deps.throughputFacts(now)
+  const look = isLookTime(now) ? await deps.lookFacts(now) : null
   return deps.uow.run(async ({ team }) => {
-    const events = await team.events()
     const candidates = [
-      ...throughputEventWakes(events, now),
-      ...(facts ? throughputSweepWakes({ events, facts, now }) : []),
+      ...throughputSweepWakes({ events: await team.events(), facts, now }),
       ...(look ? lookWakes({ ...look, now }) : []),
     ]
-    return ok(await queueAll(team, deps, THROUGHPUT_MANAGER, candidates, now))
+    return ok(atOnce.value + (await queueAll(team, deps, THROUGHPUT_MANAGER, candidates, now)))
   })
 }
 
