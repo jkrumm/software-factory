@@ -42,7 +42,9 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   (`api/tailnet-peer.ts`). "Brought in" is the last address of `x-forwarded-for`: a tailnet address (100.64/10,
   fd7a:115c:a1e0::/48) that is not one of the host's own. The mini's tailnet door (dotfiles' Caddy) writes it and
   replaces what a client sent. A direct call has none, the local `factory.test` door says loopback and the tailnet door
-  called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. A local process
+  called from the mini says the mini: a browser on the mini reads the Console and cannot answer in it. Every answer to such a
+  request carries `x-factory-writes: none`, and the page then posts no visit mark (an agent's live check was refused 401 at
+  each touch, about 540 a week). A local process
   can forge the header; this keeps the record of who acted true and is no wall. Nor can the server know who holds the
   device.
 - The writes are `WRITES` (`api/console.ts`): every row of `policy.ts` that is no `GET` and names `console`; anything else is

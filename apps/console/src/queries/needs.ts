@@ -2,7 +2,15 @@ import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
 import { markingVisit } from '@/lib/away'
-import { fetchDecision, fetchErrand, fetchErrands, fetchIssueCards, fetchNeeds, markVisit } from '@/lib/api'
+import {
+  fetchDecision,
+  fetchErrand,
+  fetchErrands,
+  fetchIssueCards,
+  fetchNeeds,
+  markVisit,
+  writesRefused,
+} from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
 /** The first screen's list, shared by the hook and by the prefetch at boot. */
@@ -42,6 +50,8 @@ export function useVisitMark(): void {
     const mark = () => {
       const at = Date.now()
       if (document.visibilityState !== 'visible' || at - lastTouch > TOUCH_WINDOW_MS) return
+      // a page with no way to write (opened on the server's host) would be refused at every touch
+      if (writesRefused()) return
       // the letter's day is sent even within the gap of an earlier mark; every other call is a plain mark
       if (letterDay === undefined && lastMark !== null && at - lastMark < MARK_GAP_MS) return
       const letter = letterDay

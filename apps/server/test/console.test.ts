@@ -424,7 +424,7 @@ describe('the API forward', () => {
     })
     for (const method of ['GET', 'HEAD', 'POST']) {
       for (const peer of [false, true]) {
-        await forward(
+        const answer = await forward(
           new Request('http://console.test/v1/since/visit', {
             method,
             headers: { authorization: 'Bearer client-token', ...(peer ? { 'x-forwarded-for': PEER } : {}) },
@@ -434,6 +434,8 @@ describe('the API forward', () => {
         const token = method !== 'POST' || peer ? 'Bearer console-token' : 'Bearer client-token'
         expect([method, peer, seen?.headers.get('authorization')]).toEqual([method, peer, token])
         expect(seen?.headers.get('x-factory-no-visit')).toBeNull()
+        // a page that is no tailnet peer is told its writes get no token
+        expect([peer, answer.headers.get('x-factory-writes')]).toEqual([peer, peer ? null : 'none'])
       }
     }
   })

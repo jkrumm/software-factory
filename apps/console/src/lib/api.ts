@@ -211,10 +211,19 @@ export function failureNote(error: Error | null, restarting = false): string {
   return 'No data yet. The page fills in when the server answers.'
 }
 
+let tokenless = false
+
+/**
+ * True once an answer said this page's writes get no token (`x-factory-writes: none`, `api/console.ts`): the Console was
+ * opened on the server's own host, where a write is 401. What the page would send by itself is then not sent.
+ */
+export const writesRefused = (): boolean => tokenless
+
 /** `fetch` that tells the restart state whether the server answered at all (an HTTP status, even an error, is an answer). */
 async function fetchOrMark(path: string, init: RequestInit): Promise<Response> {
   try {
     const response = await fetch(path, init)
+    if (response.headers.get('x-factory-writes') === 'none') tokenless = true
     markRecovered()
     return response
   } catch (error) {
