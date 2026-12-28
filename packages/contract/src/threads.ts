@@ -733,6 +733,7 @@ export const THREAD_PROBES: readonly ThreadProbe[] = [
   { case: 21, name: 'ended after filing, before the answer', killedAfterFiling: true },
   { case: 22, name: 'its own question tool is refused' },
   { case: 23, name: 'a picture of a page, shown' },
+  { case: 24, name: 'how the night went, the known part first' },
 ]
 
 /** A message of a probe. It names a case and never words: what an agent is told to do is the server's fixed text. */

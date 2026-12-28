@@ -67,6 +67,7 @@ import type {
   ThreadNotesView,
   ThreadFindView,
   ThreadSaidView,
+  CiModel,
   ThreadsView,
   ThreadTakeView,
   ThroughputModel,
@@ -862,6 +863,34 @@ export function weekSpendPlain(data: unknown): string {
       ),
     ])
     .join('\n')
+}
+
+/**
+ * `read ci --format plain`: the window, per repo one line per window (the asked one first), then the notes.
+ */
+export function ciPlain(data: unknown): string {
+  const ci = data as CiModel
+  const minutes = (value: number | null) => (value === null ? '-' : `${value} min`)
+  return [
+    `${ci.from} to ${ci.to}`,
+    ...ci.repos.flatMap(({ repo, storedThrough, windows }) => [
+      `${repo}\tstored through ${storedThrough}`,
+      ...windows.map((w) => {
+        const { slowest, usualSlowestJob: usual } = w.greenPr
+        return [
+          `  ${w.from.slice(0, 16)}Z`,
+          `runs ${w.runs}, red ${w.red}, cancelled ${w.cancelled}; pr ${w.prRuns}, red ${w.prRed}`,
+          `runner ${w.runnerMinutes} min${w.runsWithoutJobs ? ` (${w.runsWithoutJobs} runs unread)` : ''}`,
+          `shipped ${w.shipped}, ${minutes(w.minutesPerShipped)} each`,
+          `green pr ${w.greenPr.runs}: median ${minutes(w.greenPr.medianMinutes)}, slowest ${minutes(slowest?.minutes ?? null)}${
+            slowest?.job ? ` (${slowest.job} ${minutes(slowest.jobMinutes)})` : ''
+          }`,
+          ...(usual ? [`usual longest job ${usual.name} ${usual.medianMinutes} min in ${usual.runs}`] : []),
+        ].join('\t')
+      }),
+    ]),
+    ...ci.notes.map((note) => `note\t${note}`),
+  ].join('\n')
 }
 
 /**

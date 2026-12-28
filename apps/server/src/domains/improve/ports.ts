@@ -223,6 +223,8 @@ export interface CiJobStats {
   selfHosted: boolean
   /** the only job that ran is the stand-in `proven` */
   stoodIn: boolean
+  /** the job that ran longest; null when no job ran */
+  slowestJob: { name: string; minutes: number } | null
 }
 
 /** The jobs of one workflow run, read once (called outside any transaction). A `refused` answer is a run GitHub no longer shows. */

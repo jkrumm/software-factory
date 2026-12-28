@@ -57,6 +57,9 @@ const TEXTS: Readonly<Record<number, readonly string[]>> = {
   23: [
     'Take a screenshot of the page https://example.com as a png file in your chat folder ($FACTORY_THREAD_DIR), show it here with `factory thread show <file> --title "example.com as it looks now"`, then answer in one line whether that worked.',
   ],
+  24: [
+    'How was the throughput throughout the night? Are we achieiving better offloading from mini and have more efficient CI?',
+  ],
 }
 
 /** The words of one message of a case; null when the case has no such message. */
