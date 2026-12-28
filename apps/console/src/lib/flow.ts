@@ -15,7 +15,7 @@ import {
   reasonOf,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
-import { countLabel, reasonSentence } from '@/lib/standing'
+import { reasonSentence } from '@/lib/standing'
 
 /** An Issue's place in the three counts, or `closed` for one that is done, dropped, healed or cancelled lately: the key of `cardsOf`. */
 const STATE_KEYS = [...REASON_COUNTS, 'closed'] as const
@@ -23,13 +23,6 @@ export type StateKey = (typeof STATE_KEYS)[number]
 
 /** What the list can be opened on: one of the three counts, or what closed lately. */
 export type ListState = StateKey
-
-export const LIST_LABEL: Record<ListState, string> = {
-  notStarted: countLabel('notStarted'),
-  inWork: countLabel('inWork'),
-  checking: countLabel('checking'),
-  closed: 'Closed recently',
-}
 
 /** The list a stored state, or a word an old link carries, opens. */
 const LEGACY_STATE: Readonly<Record<string, ListState>> = {
