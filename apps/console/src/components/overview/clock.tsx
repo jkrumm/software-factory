@@ -161,7 +161,8 @@ export function ClockChart({
   // beside a chat a narrow pane keeps the plot wide: the legend's column goes
   const pane = use(PaneContext)
   const beside = !compact && !phone && (pane === null || pane >= 700)
-  const gutter = beside ? NAME_WIDTH : GUTTER
+  // the rows under the clock take their name column as the gutter at any pane width, so a bar and a column meet
+  const gutter = compact || phone ? GUTTER : NAME_WIDTH
   const kept = at === '' ? null : pointAt(clock, at)
   const open = (point: ClockPoint | null | undefined) => setAt(point?.key ?? '')
   const navigate = useNavigate()
