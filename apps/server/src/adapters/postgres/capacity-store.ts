@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { PLACES_MERGES } from '../../domains/capacity/places.ts'
+import { PLACES_MERGES, TURN_MIN_MINUTES } from '../../domains/capacity/places.ts'
 import { AwayRecord, drainLapsed, isPaused } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
@@ -199,7 +199,12 @@ const PlacesRow = z.object({
   reason: z.string(),
   wanted_at: z.date().nullable(),
 })
-const FiguresRow = z.object({ merges: z.number(), hold: z.number().nullable(), wait: z.number().nullable() })
+const FiguresRow = z.object({
+  merges: z.number(),
+  hold: z.number().nullable(),
+  turn: z.number().nullable(),
+  wait: z.number().nullable(),
+})
 
 const AimRow = z.object({
   target: z.number().int(),
@@ -809,11 +814,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           FROM factory.merge_windows
           WHERE project = ${project} AND released_at >= ${since} AND exit_code = 0 AND acquired_at IS NOT NULL)
         SELECT count(*)::int AS merges, avg(held)::float8 AS hold,
+          avg(held) FILTER (WHERE held >= ${TURN_MIN_MINUTES})::float8 AS turn,
           (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY waited)::float8
             FROM (SELECT waited FROM merged ORDER BY released_at DESC, id DESC LIMIT ${PLACES_MERGES}) newest) AS wait
         FROM merged`
       const row = FiguresRow.parse(raw)
-      return { merges: row.merges, waitMinutes: row.wait, holdMinutes: row.hold }
+      return { merges: row.merges, waitMinutes: row.wait, holdMinutes: row.hold, turnMinutes: row.turn }
     },
 
     async recentRuns(name, limit, swapoutCeilingMb) {

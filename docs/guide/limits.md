@@ -59,7 +59,7 @@ Code: [`slots.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/s
 
 ## The repo
 
-- **Places.** `leads: N` in `project.yaml` caps the leads that build in the repo (one in its watch does not count), plus one place only a fix may use. Unset, the maximum (64) applies and the host decides. A repo that lands by pull request also has a places count under that cap: it starts at 2 and moves by at most one an hour with how long its merges wait.
+- **Places.** `leads: N` in `project.yaml` caps the leads that build in the repo (one in its watch does not count), plus one place only a fix may use. Unset, the maximum (64) applies and the host decides. A repo that lands by pull request also has a places count under that cap: it starts at 2 and is judged each hour against a turn, the mean hold of its merges that were held two minutes or longer: down by at most one an hour when a wait is over two turns, up by at most two when an Issue wants a place and the wait is short.
 - **Lanes** cap a class of work inside a repo (`lanes: {apple: 1}`), within `leads`.
 - **Owed first.** A lead that waits on a person, a clock or another Issue gives its claim back. When the wait ends it is served before any new lead. A stalled lead keeps its claim.
 

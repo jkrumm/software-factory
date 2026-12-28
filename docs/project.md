@@ -226,12 +226,11 @@ windows are slow: at least five merged windows in the last seven days and a mean
 24 hours. It starts at the leads it runs then (never under 2 or above `leads:`) and is dropped once that 24 hour mean is
 under 5 minutes, or no window merged in that time.
 
-A pull-request project's count starts at 2. Every count is judged once an hour on the merge windows of the last seven days: the median wait (request to
-acquire) of the last five merged windows against the mean hold of all merged ones (a hold takes seconds or a CI run, so
-a median would flip between the two).
+A pull-request project's count starts at 2. Every count is judged once an hour on the merge windows of the last seven days: the median wait (request to acquire) of the last five merged windows against a **turn**, the mean hold of the merged windows held 2 minutes or longer (a window entered green takes seconds, one that waits for a CI run takes longer, so a median would flip between the two). A repo with no such window in the seven days judges against the mean hold of all merged ones. The mean hold of all merges still reads a push project's slowness (`slowPush`, `pushStart`).
 
-- Waits under one hold, and since the last judgment the count kept a queued Issue out: one more.
-- Waits over two holds: one less.
+- Waits under a quarter of a turn, and since the last judgment the count kept a queued Issue out: two more.
+- Waits under one turn with that: one more.
+- Waits over two turns: one less.
 - Fewer than five merges in the seven days: never one less, one more when an Issue wants a place.
 - Never under 2 or above `leads:`. A fix keeps its one place beyond, and no running lead is touched.
 

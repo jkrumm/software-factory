@@ -1,8 +1,9 @@
 /**
  * The places of a repo: how many of its leads may work at once, following what its merge window clears. A pull-request
  * repo always has a count and starts at `PLACES_START`; a push repo has one only while its windows are slow
- * (`slowPush`) and starts at the leads it runs (`pushStart`). The count moves by one an hour on the merge-window
- * ledger: up while merges wait under one hold and an Issue wants a place, down while they wait over two. The file's
+ * (`slowPush`) and starts at the leads it runs (`pushStart`). The count is judged an hour at a time on the merge-window
+ * ledger against a turn, the mean hold of the windows held 2 minutes or longer: down one while merges wait over two
+ * turns; up one while an Issue wants a place and they wait under one turn, up two under a quarter of one. The file's
  * `leads:` stays the ceiling.
  */
 
@@ -12,6 +13,8 @@ export const PLACES_EVERY_MS = 3_600_000
 export const PLACES_WINDOW_MS = 7 * 86_400_000
 /** The newest merged windows whose median wait is judged; with fewer in the window nothing steps down. */
 export const PLACES_MERGES = 5
+/** A merged window held this many minutes or longer is a turn: one that waited for a run, not one entered green. */
+export const TURN_MIN_MINUTES = 2
 
 const min = (value: number) => `${Math.round(value * 10) / 10} min`
 
@@ -58,28 +61,38 @@ export interface MergeFigures {
    * ahead, which the mean measures.
    */
   holdMinutes: number | null
+  /**
+   * The mean hold of the merged windows held `TURN_MIN_MINUTES` or longer: a window that waited for a CI run, where a
+   * window entered green takes seconds. Null: no such window in the seven days.
+   */
+  turnMinutes: number | null
 }
 
 /**
  * One hour's judgment: the count to store and why, or null when it stays. `wanted`: since the last judgment the count
- * kept a queued Issue of the project out.
+ * kept a queued Issue of the project out. The wait is judged against a turn (`turnMinutes`), or against the mean hold
+ * where no window waited for a run.
  */
 export function placesStep(
   count: number,
   input: MergeFigures & { leads: number; wanted: boolean },
 ): { count: number; reason: string } | null {
-  const { merges, waitMinutes, holdMinutes, leads, wanted } = input
+  const { merges, waitMinutes, holdMinutes, turnMinutes, leads, wanted } = input
+  const base = turnMinutes ?? holdMinutes
   const ceiling = Math.max(PLACES_START, leads)
   const from = Math.min(count, ceiling)
-  const enough = merges >= PLACES_MERGES && waitMinutes !== null && holdMinutes !== null
+  const enough = merges >= PLACES_MERGES && waitMinutes !== null && base !== null
   const waited = enough
-    ? `the last ${PLACES_MERGES} merges waited ${min(waitMinutes)} in the median against a mean hold of ${min(holdMinutes)}`
+    ? `the last ${PLACES_MERGES} merges waited ${min(waitMinutes)} in the median against ${turnMinutes !== null ? `a turn of ${min(turnMinutes)}` : `a mean hold of ${min(base)}`}`
     : `${merges} merge(s) in 7 days, too few to judge a wait`
-  if (enough && waitMinutes > 2 * holdMinutes && from > PLACES_START) {
-    return { count: from - 1, reason: `one less, ${from} to ${from - 1}: ${waited}, over two holds` }
+  if (enough && waitMinutes > 2 * base && from > PLACES_START) {
+    const unit = turnMinutes !== null ? 'turns' : 'holds'
+    return { count: from - 1, reason: `one less, ${from} to ${from - 1}: ${waited}, over two ${unit}` }
   }
-  if (wanted && from < ceiling && (!enough || waitMinutes < holdMinutes)) {
-    return { count: from + 1, reason: `one more, ${from} to ${from + 1}: an Issue wants a place and ${waited}` }
+  if (wanted && from < ceiling && (!enough || waitMinutes < base)) {
+    const to = enough && waitMinutes < base / 4 ? Math.min(from + 2, ceiling) : from + 1
+    const word = to - from === 1 ? 'one' : 'two'
+    return { count: to, reason: `${word} more, ${from} to ${to}: an Issue wants a place and ${waited}` }
   }
   return from === count ? null : { count: from, reason: `${count} to ${from}: the file's \`leads:\` is ${leads}` }
 }
