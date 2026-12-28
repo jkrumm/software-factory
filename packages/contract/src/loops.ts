@@ -56,8 +56,7 @@ export const StewardErrand = z.object({
 export type StewardErrand = z.infer<typeof StewardErrand>
 
 export const StewardAnswer = z.object({
-  /** `raise_decision` is an older workflow's word, read as `backoff`; its form is dropped unread */
-  action: z.enum([...STEWARD_ACTIONS, 'raise_decision']),
+  action: z.enum(STEWARD_ACTIONS),
   note: z.string().max(4_000),
   reason: Line,
   /** with `errand` only */
@@ -281,7 +280,7 @@ export const TelemetryReviewAnswer = z
 
 // ---- factory-throughput ---------------------------------------------------------------------------------------------------
 
-export const THROUGHPUT_ITEM_KINDS = ['file', 'next-lever', 'revert-ask', 'mute-finder', 'owner-report'] as const
+export const THROUGHPUT_ITEM_KINDS = ['file', 'next-lever', 'revert-ask', 'mute-finder'] as const
 
 /** A repo, KPI or unit goes into the workflow's prompt and into comparisons: plain characters, no prose rides on it. */
 const PlainName = z
@@ -352,16 +351,6 @@ export const ThroughputReviewRequest = z.object({
     .array(z.object({ repo: PlainName, commit: PlainName, at: At, paths: z.array(ShortText).max(50) }))
     .max(50)
     .default([]),
-  /** the owner's own idle interactive sessions, for a report to him; the factory sends none yet */
-  owner: z
-    .object({
-      idleSessions: z
-        .array(z.object({ label: ShortText, ageDays: z.number().min(0), footprintMib: z.number().min(0) }))
-        .max(100),
-      leadFootprintMib: z.number().positive(),
-      classMib: z.number().min(0).optional(),
-    })
-    .optional(),
 })
 
 /** One item of the answer: the guard of the workflow kept it, so its figure is one of the packet and each cite holds. */
@@ -378,9 +367,8 @@ export const ThroughputReviewItem = z.object({
 /** At most five items, what the guard dropped and why, and one line of reason. */
 export const ThroughputReviewAnswer = z.object({
   items: z.array(ThroughputReviewItem).max(5),
-  dropped: z.array(
-    z.object({ kind: z.enum(THROUGHPUT_ITEM_KINDS), repo: z.string(), title: z.string(), why: z.string() }),
-  ),
+  /** `kind` is a plain string: a refused item may be of a kind the factory does not take */
+  dropped: z.array(z.object({ kind: z.string(), repo: z.string(), title: z.string(), why: z.string() })),
   reason: z.string(),
 })
 

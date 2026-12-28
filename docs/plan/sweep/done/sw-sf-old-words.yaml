@@ -4,6 +4,8 @@ prio: 0
 after:
   - sw-sf-loop-errors
   - sw-sf-digests
+issue: 12387
+outcome: done
 facts:
   why: |-
     The steward still accepts an answer (raise_decision) that no agw workflow has sent for weeks. The throughput review has a report to the owner that nothing asks for and nothing sends. About 100 lines.

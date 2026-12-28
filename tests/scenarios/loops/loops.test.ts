@@ -178,11 +178,9 @@ const untilOf = async (issue: string) => {
   return Date.parse((row.wait as { until: string }).until)
 }
 
-test('an older workflow’s raise_decision is a timed wait and no Decision; the ladder spent drops the Issue and keeps its work as one signal', async () => {
+test('a backoff is a timed wait and no Decision; the ladder spent drops the Issue and keeps its work as one signal', async () => {
   const issue = await blocked(lab, 'app', 'waits on the vendor release', 'the vendor release zxcvb is not out')
-  await script(stewardScript, [
-    { match: 'zxcvb', answer: answerOf('raise_decision', { decision: { question: 'Wait or drop?' } }) },
-  ])
+  await script(stewardScript, [{ match: 'zxcvb', answer: answerOf('backoff') }])
   const waits: number[] = []
   for (let rung = 0; rung < 3; rung++) {
     expect((await runLoop(lab, 'steward')).summary).toContain('deferred 1')
@@ -225,7 +223,7 @@ test('an older workflow’s raise_decision is a timed wait and no Decision; the 
     (judge) => judge.judge === 'steward',
   )
   const [stored] = await lab.world.db
-    .sql`SELECT count(*)::int AS n FROM factory.loop_calls WHERE loop = 'steward' AND outcome = 'answered' AND answer->>'action' = 'raise_decision'`
+    .sql`SELECT count(*)::int AS n FROM factory.loop_calls WHERE loop = 'steward' AND outcome = 'answered' AND answer->>'action' = 'backoff'`
   expect(stored.n).toBe(4)
   expect(steward?.answers).toBeGreaterThanOrEqual(4)
 })
