@@ -11,6 +11,8 @@ const RECORD_PATHS = [
   /(^|\/)(CHANGELOG|CHANGES|HISTORY|RELEASE[-_]NOTES)([-_.]v?\d[\w.-]*)?\.md$/i,
   // A dated file or directory is a snapshot of that day.
   /(^|\/)\d{4}-\d{2}-\d{2}[^/]*/,
+  // What a spike's harness wrote: its results and tables. The report beside them is living.
+  /(^|\/)docs\/spikes\/(.+\/)?(results\.md|evidence\/[^/]+\.table\.md)$/,
 ]
 
 /** What a document says about itself in its first lines. Narrow on purpose: "Historical record of a connection" is living. */
@@ -23,6 +25,19 @@ const RECORD_MARKERS = [
   // Frontmatter of an upstream copy: `source: owner/repo@sha`.
   /^source:\s*[\w.-]+\/[\w.-]+@[0-9a-f]{7,}\b/,
 ]
+/**
+ * Read under `docs/**\/evidence/` only, where the directory name alone says nothing (a budgets page lives there too): the
+ * first lines date the measurement or pin the commit it was read at.
+ */
+const EVIDENCE_PATH = /(^|\/)docs\/(.+\/)?evidence\//
+const EVIDENCE_MARKERS = [
+  /\b(Date|Dated|Audit|Audited|Measured|Read|Researched|Snapshot|as of)\b:?( on)? +\d{4}-\d{2}-\d{2}/i,
+  /^# .*[,(] ?\d{4}-\d{2}-\d{2}\b/,
+  /\bat (master|HEAD) `?[0-9a-f]{7,40}\b/,
+]
+/** Under `docs/**\/spikes/`: a result page names the harness that produced it. A report without that line stays living. */
+const SPIKE_PATH = /(^|\/)docs\/(.+\/)?spikes\//
+const SPIKE_MARKERS = [/^Harness: /]
 const HEAD_LINES = 12
 const HEAD_BYTES = 4096
 
@@ -38,7 +53,7 @@ function isVendoredCopy(root: string, path: string): boolean {
 
 /**
  * True when the tracked document at `path` (relative to `root`) does not describe the current code: release notes, a
- * dated or archived record, a vendored copy. Such a document cannot be stale. A symlink or a file that cannot be read is
+ * dated or archived record, a measurement, a vendored copy. Such a document cannot be stale. A symlink or a file that cannot be read is
  * not known to be a record.
  */
 export async function isRecord(root: string, path: string): Promise<boolean> {
@@ -48,7 +63,12 @@ export async function isRecord(root: string, path: string): Promise<boolean> {
   try {
     if (!(await lstat(file)).isFile()) return false
     const lines = (await Bun.file(file).slice(0, HEAD_BYTES).text()).split(/\r?\n/).slice(0, HEAD_LINES)
-    return lines.some((line) => RECORD_MARKERS.some((marker) => marker.test(line)))
+    const markers = [
+      ...RECORD_MARKERS,
+      ...(EVIDENCE_PATH.test(path) ? EVIDENCE_MARKERS : []),
+      ...(SPIKE_PATH.test(path) ? SPIKE_MARKERS : []),
+    ]
+    return lines.some((line) => markers.some((marker) => marker.test(line)))
   } catch {
     // One unreadable candidate must not fail the sweep of the others.
     return false
