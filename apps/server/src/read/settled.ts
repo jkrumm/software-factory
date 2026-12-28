@@ -17,6 +17,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { issueNumber, type IssueId } from '../kernel/ids.ts'
+import { CHECK_BROKEN_NOTE, STILL_NEEDED_NOTE } from '../kernel/run.ts'
 import { STATUS_AFTER, type PlanEventKind, PLAN_EVENT_KINDS } from '../kernel/plan-status.ts'
 import { boundedRead } from './bounded.ts'
 import { loadProjects } from './project-page.ts'
@@ -44,6 +45,12 @@ const proofOf = (...said: (string | null | undefined)[]): string | null => {
   }
   return null
 }
+
+/** A check's note from before the matter ended (it was still needed, or the check was broken): no proof that it ended. */
+const saysOpen = (note: string): boolean =>
+  note.startsWith(STILL_NEEDED_NOTE) ||
+  note.startsWith(CHECK_BROKEN_NOTE) ||
+  /^the check exited \d+: still needed/.test(note)
 
 /** Ends a sentence that has no end, so what follows it reads as its own. */
 const sentence = (words: string): string => (/[.!?…]$/.test(words) ? words : `${words}.`)
@@ -120,7 +127,12 @@ const matters: Source = async ({ tx, from, now, product }) => {
       issue: head.issue_id,
       at: head.done_at.toISOString(),
       words: group.length > 1 ? `${act} ${countWord(group.length)} requests closed.` : act,
-      proof: proofOf(...group.flatMap((row) => [row.check_note, row.done_note])),
+      proof: proofOf(
+        ...group.flatMap((row) => [
+          row.check_note !== null && saysOpen(row.check_note) ? null : row.check_note,
+          row.done_note,
+        ]),
+      ),
       by: closerWords(head.closed_by) ?? '',
       since: null,
       back: reopen.length === 0 ? null : { kind: 'reopen', errands: reopen.map((row) => row.id) },

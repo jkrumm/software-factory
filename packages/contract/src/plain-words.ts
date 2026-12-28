@@ -20,9 +20,6 @@ const KINDS = [
   ['the word "Errand"', ERRAND],
 ] as const
 
-/** What a step that holds a machine's words says on the page; the step itself reads under The whole text. */
-export const HIDDEN_STEP = 'This step reads under The whole text.'
-
 const URL_PATTERN = /\bhttps?:\/\/[^\s)>"'`]+/g
 
 /** `/login` behind "type" is a command of his, not a path. */
@@ -75,6 +72,19 @@ export function plainAct(title: string, product: string | null): string {
     .replace(/^[\s,;:.-]+|[\s,;:-]+$/g, '')
     .replace(/\uE000(\d+)\uE000/g, (_, n: string) => urls[Number(n)] ?? '')
   return cut === '' ? `One step for you${product === null ? '' : ` in ${product}`}` : cut
+}
+
+/** The web portals a request names by their own name, with no address to open. */
+const PORTALS =
+  /\b(?:App Store Connect|GitHub|Cloudflare|Shopify|Jira|Notion|Airtable|Hetzner|Tailscale|Google|Anthropic|OpenAI|Vercel|Sentry)\b/
+
+/** Where a step in a web portal is done, named: its address's host, else the portal the words name first. */
+export function portalPlace(texts: readonly string[]): string {
+  const words = texts.join('\n')
+  const host = /\bhttps?:\/\/([^/\s)>"'`?#]*[^/\s)>"'`?#.,;:])/.exec(words)?.[1]
+  if (host !== undefined) return `At ${host}`
+  const named = PORTALS.exec(words)?.[0]
+  return named === undefined ? 'In a web portal' : `In ${named}`
 }
 
 /** What the raiser of a request is told when the act or "if you leave it" holds a machine's words; never a refusal. */

@@ -95,13 +95,24 @@ test('a joined matter is where its command has to be run', async () => {
   await sql`UPDATE factory.errands SET need = 'approval' WHERE id = 'errand_2'`
   expect((await read()).matters[0]).toMatchObject({
     command: null,
-    steps: ['Open the lid', 'This step reads under The whole text.'],
+    steps: ['Open the lid', 'Run make --force'],
   })
   await sql`UPDATE factory.errands SET need = 'hands' WHERE id IN ('errand_1', 'errand_2')`
   // the named place outweighs a command that names none
   await sql`UPDATE factory.errands SET host = 'macbook', command = NULL WHERE id = 'errand_1'`
   await sql`UPDATE factory.errands SET host = 'any' WHERE id = 'errand_2'`
   expect((await read()).matters).toMatchObject([{ group: 'macbook', place: 'On the MacBook' }])
+})
+
+test('a step in a web portal names it, and a phone counts what waits at the MacBook', async () => {
+  await errand('errand_1', 'Create a token', { need: 'hands' })
+  await errand('errand_2', 'Restart it', { need: 'hands', command: 'make printer' })
+  await sql`UPDATE factory.errands SET host = 'portal', card = '{"steps":["On GitHub create a token"],"from":{}}'::jsonb WHERE id = 'errand_1'`
+  await sql`UPDATE factory.errands SET host = 'macbook' WHERE id = 'errand_2'`
+
+  const yours = await read()
+  expect(yours.matters.find((m) => m.id === 'errand_1')?.place).toBe('In GitHub')
+  expect(yours.head.here.sentence).toBe('One thing, one without a time, and one more at the MacBook')
 })
 
 test('no minutes is counted as unknown, and an end in 20 minutes comes first', async () => {
