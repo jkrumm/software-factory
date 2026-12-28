@@ -169,6 +169,7 @@ export async function readLeadSeats(
             hygieneKey: row.hygiene_key,
             unroutedMonitor: row.unrouted,
             movedUp: row.moved_up,
+            title: typeof fields.title === 'string' ? fields.title : '',
             text: `${typeof fields.title === 'string' ? fields.title : ''}\n${row.text ?? ''}`,
             amended: amended.get(id) ?? '',
             tripwire: gate,

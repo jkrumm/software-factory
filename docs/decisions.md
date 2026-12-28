@@ -940,3 +940,13 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   memory before the next one starts. The halving, the level 2 cut, the load gate and the lead aim are unchanged. Revert: the one
   commit (the column may stay). Count after a day: mini step wait for slots, and fast climbs followed by swap growth within 5 minutes.
 - **NL100 A pull-request repo's wait is judged against a turn (Issue 12428, 2026-12-28).** NL73 judged the median wait of the last five merges against the mean hold of every merged window. Since landings are proven in batches most windows are held for seconds, so software-factory's mean hold was 4.3 min against a turn of 9.2 min (the mean of the windows that waited for a run). A landing waiting for one batch run was then "over two holds": on 27 December the count went from 22 to 8 in a day, and a wait of up to 94 min took it further down. Now `mergeFigures` also returns `turnMinutes` (the mean hold of the windows held 2 minutes or longer in the seven days, null when there are none), and `placesStep` judges the wait against it, or against the mean hold where the turn is null. Over two turns: one less. Under one turn with an Issue that wants a place: one more. Under a quarter of a turn: two more, never above `leads:`. The step down stays one an hour with its rule of two units, the seven-day figures stay the base, and `slowPush` and `pushStart` keep the mean hold of all windows. Decided: two minutes separates the two kinds of hold (a window entered green takes seconds, one that waits for a run takes 4 minutes or more). Revert: the one commit; `placesStep` then judges the wait against `holdMinutes` alone, as NL73 did.
+
+- **NL101 Layout work and the telemetry-lint probe start on the lead row (Issue 12501, 2026-12-28).** It narrows NL38 and NL40.
+  Measured over 2,646 light first attempts of the 30 days to 2026-12-28, "blocked" being out of depth, a block, a stall or
+  a refused ship: 258 (9.8 %). On triage's `small` and the checklist, 446 of 2,161 name layout and ended blocked at 16.4 %
+  against 9.0 % for the rest; the telemetry-lint probe ended blocked 5 of 12 times. Without both, the same attempts read
+  180 of 2,188 (8.2 %). Not added, as the sample does not bear them out: several behaviours in `change` or `acceptance`
+  (7 % blocked against 12 % without), design words and investigation or telemetry words (no stable gap). The words were
+  picked on the figures they are reported on, so expect a smaller gain ahead. Cost: about 17 % of light attempts move to the
+  lead row, five in six of which light would have finished. Decided: layout is read from words (`layoutWork`, contract
+  package), not from paths: a `.tsx` path predicts less (13 % against 10 %). Revert: the one commit.

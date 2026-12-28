@@ -1,5 +1,6 @@
 import {
   hygieneFinder,
+  layoutWork,
   lightChecklist,
   type OpenWhen,
   outOfScope,
@@ -12,7 +13,8 @@ export { hygieneFinder, outOfScope, STRONG_ROLE }
 // starts on the cheap seat (the role table's
 // `light` row) instead of the `lead` row. modelpick's table of 2026-11-16 put haiku at high effort level with sonnet at
 // medium (29.9 against 30.8) at a fifth of its cost, and 12 points under sonnet at high: right for work a rule can name,
-// not as the default lead. A light lead that struggles is moved up once: the next lead starts on the lead row.
+// not as the default lead. Two things a rule can name the light seat does not carry (NL101): layout on a screen, and the
+// telemetry-lint probe, whose fix is read from live telemetry. A light lead that struggles is moved up once: the next lead starts on the lead row.
 
 /** The role table's rows a lead starts on. */
 export const LEAD_ROLE = 'lead'
@@ -62,6 +64,8 @@ export interface LightFacts {
   unroutedMonitor: boolean
   /** a light lead was moved up on it before: never light again */
   movedUp: number
+  /** the Issue's title alone, where some words say layout that in a body say something else */
+  title: string
   /** the Issue's title, then the text it was filed with (`key: value` lines): the words that keep a `small` off the light seat, and the facts the checklist reads */
   text: string
   /** the facts as the latest amend left them, empty while nobody amended: its keys replace those of `text`, never its words */
@@ -73,17 +77,20 @@ export interface LightFacts {
 /** Why the Issue starts light (the rule's name, shown on the Issue), or null when it starts on the lead row. */
 export function lightRule(facts: LightFacts): string | null {
   if (facts.movedUp > 0) return null
+  // The probe that reads live telemetry: 6 of 12 light leads on it were moved up (30 days to 2026-12-28).
+  if (facts.hygieneKey !== null && hygieneFinder(facts.hygieneKey) === 'telemetry-lint') return null
   // A hygiene finding comes from a probe, and the same probe turning green proves the fix: it starts light whatever size
   // triage gave it.
   if (facts.hygieneKey !== null) return `hygiene:${hygieneFinder(facts.hygieneKey)}`
   if (facts.kind === 'docs') return 'kind:docs'
   if (facts.unroutedMonitor) return 'alert:route'
   const risky = outOfScope(`${facts.text}\n${facts.amended}`)
-  if (facts.tripwire && facts.size === 'small' && !facts.gate && !risky) {
+  const layout = layoutWork(facts.title, `${facts.text}\n${facts.amended}`)
+  if (facts.tripwire && facts.size === 'small' && !facts.gate && !risky && !layout) {
     return 'triage:small'
   }
   // Any size but large, any channel: a filing whose facts pass the light checklist reads as one edit, behind the same tripwire.
-  if (facts.tripwire && !facts.gate && facts.kind !== 'incident' && facts.size !== 'large') {
+  if (facts.tripwire && !layout && !facts.gate && facts.kind !== 'incident' && facts.size !== 'large') {
     const filed = textFacts(facts.text)
     // `scope` also reads the filed facts as they were: an amend that replaces a key does not drop its word.
     const missed = lightChecklist({ ...filed, ...textFacts(facts.amended) })

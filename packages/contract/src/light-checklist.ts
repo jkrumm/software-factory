@@ -21,16 +21,31 @@ const OUT_OF_SCOPE =
 /** Whether the filing's words keep the Issue off the light seat. */
 export const outOfScope = (text: string): boolean => OUT_OF_SCOPE.test(text)
 
+/**
+ * Layout on a screen: a lead has to render and look, and the cheap seat ends blocked on it. Measured over 30 days to
+ * 2026-12-28 (2,161 light first attempts on triage's `small` and the checklist): 17 % ended blocked with these words
+ * against 9 % without (NL101).
+ */
+const LAYOUT = /\b(?:layout|viewport|phone|\d{3,4}\s?px|overflow\w*|clip(?:s|ped)?|squeez\w*|overlap\w*)\b/i
+/** Words that say layout in a title alone: in a body they also name a database row or a factory card. */
+const LAYOUT_TITLE =
+  /\b(?:px|wraps?|truncat\w*|ellips\w*|wide|narrow|row|card|button|chip|column|toolbar|sidebar|hidden|cuts?)\b/i
+
+/** Whether the filing is layout work: by its title, or by the words of what it was filed with. */
+export const layoutWork = (title: string, text: string): boolean =>
+  LAYOUT.test(`${title}\n${text}`) || LAYOUT_TITLE.test(title)
+
 /** A choice the lead is left to make. */
 const OPEN_CHOICE = /\b(?:either|whichever|tbd|to be decided|decide whether|choose between|up to the lead)\b/i
 /** A code span: the command or file a check names. */
 const CODE_SPAN = /`[^`\n]+`/
 
-export const LIGHT_ITEMS = ['paths', 'check', 'choice', 'not', 'scope'] as const
+export const LIGHT_ITEMS = ['paths', 'check', 'choice', 'not', 'scope', 'layout'] as const
 export type LightItem = (typeof LIGHT_ITEMS)[number]
 
 /** What to add for an item that misses, one sentence each. `scope` has nothing to add: it is a word to leave out. */
 export const LIGHT_ITEM_ADVICE: Readonly<Record<LightItem, string>> = {
+  layout: 'layout work on a screen keeps it on the lead row',
   paths: 'name one to five files in what or change',
   check: 'put a command in acceptance, in backticks',
   choice: 'settle the open choice in decided',
@@ -53,7 +68,7 @@ const factText = (value: unknown): string => {
 /**
  * The items a filing misses for the light seat, in list order; empty: it reads as one edit. `paths`: `what` and `change`
  * name no file, or more than five; a folder row's own `paths` field, when given, is counted instead. `check`: `acceptance` holds no code span. `choice`: `change` or `decided` leaves a choice
- * open. `not`: the `not` key is empty. `scope`: a word that keeps a small off the light seat, anywhere in the facts.
+ * open. `not`: the `not` key is empty. `scope`: a word that keeps a small off the light seat, anywhere in the facts. `layout`: a layout word anywhere in the facts.
  */
 export function lightChecklist(facts: Readonly<Record<string, unknown>>, paths?: readonly string[]): LightItem[] {
   const missed: LightItem[] = []
@@ -62,16 +77,18 @@ export function lightChecklist(facts: Readonly<Record<string, unknown>>, paths?:
   if (!CODE_SPAN.test(factText(facts.acceptance))) missed.push('check')
   if (OPEN_CHOICE.test(`${factText(facts.change)}\n${factText(facts.decided)}`)) missed.push('choice')
   if (!factText(facts.not)) missed.push('not')
-  if (outOfScope(Object.values(facts).map(factText).join('\n'))) missed.push('scope')
+  const all = Object.values(facts).map(factText).join('\n')
+  if (outOfScope(all)) missed.push('scope')
+  if (layoutWork('', all)) missed.push('layout')
   return missed
 }
 
 /**
- * The advice line for a filing one or two edits from the light seat, or null: three or more misses, or `scope` among them,
- * say nothing (the work is not one edit, or a word keeps it off).
+ * The advice line for a filing one or two edits from the light seat, or null: three or more misses, or `scope` or `layout` among
+ * them, say nothing (the work is not one edit, or a word keeps it off).
  */
 export function lightAdvice(facts: Readonly<Record<string, unknown>>): string | null {
   const missed = lightChecklist(facts)
-  if (missed.length === 0 || missed.length > 2 || missed.includes('scope')) return null
+  if (missed.length === 0 || missed.length > 2 || missed.includes('scope') || missed.includes('layout')) return null
   return `one edit from the light seat: ${missed.map((item) => LIGHT_ITEM_ADVICE[item]).join('; ')}`
 }

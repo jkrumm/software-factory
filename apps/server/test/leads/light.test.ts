@@ -26,6 +26,7 @@ const facts = (over: Partial<LightFacts> = {}): LightFacts => ({
   hygieneKey: null,
   unroutedMonitor: false,
   movedUp: 0,
+  title: 'tidy a log line',
   text: 'tidy a log line',
   amended: '',
   tripwire: false,
@@ -53,6 +54,15 @@ describe('lightRule', () => {
     const risky = open.replace('write it in pages.', 'add a migration.')
     expect(amendedRule('change: write it in pages.\ndecided: pages of 500.', risky)).toBeNull()
     expect(lightRule(facts({ tripwire: true, size: 'small', amended: 'decided: keep the password column' }))).toBeNull()
+  })
+
+  test('layout work and the telemetry probe stay off the light seat', () => {
+    const small = (over: Partial<LightFacts>) => lightRule(facts({ tripwire: true, size: 'small', ...over }))
+    expect(small({ title: 'A group row cuts its summary' })).toBeNull()
+    expect(small({ text: 'at 390 px the value is gone' })).toBeNull()
+    expect(small({ amended: 'change: the chart must not overflow' })).toBeNull()
+    expect(small({ text: 'the database row is read twice' })).toBe('triage:small')
+    expect(lightRule(facts({ hygieneKey: 'probe:telemetry-lint' }))).toBeNull()
   })
 
   test('every hygiene finding starts light, by probe, judgment kind or declared probe name, whatever its size', () => {
