@@ -51,6 +51,12 @@ describe('teamOf on the seeded week', () => {
     expect(member(model, 'basalt-maintainer').idle).toEqual({ shifts: 13, nothing: 3, share: 3 / 13, tooLoose: false })
   })
 
+  test('the Throughput Manager is listed only once FACTORY_TEAM names it', () => {
+    const names = (model: TeamModel) => model.members.map((m) => m.member)
+    expect(names(teamOf(facts({ running: ['queue-manager'] })))).not.toContain('throughput-manager')
+    expect(names(teamOf(facts({ running: ['throughput-manager'] })))).toContain('throughput-manager')
+  })
+
   test('half is not too loose, over half is', () => {
     const of = (n: number) => member(teamOf(facts({ events: [...seededWeek(), ...idle(n)] })), 'basalt-maintainer').idle
     expect(of(7)).toEqual({ shifts: 20, nothing: 10, share: 0.5, tooLoose: false })

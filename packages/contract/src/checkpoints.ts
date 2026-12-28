@@ -1206,6 +1206,7 @@ export const ErrandView = z
           'request',
           'team:queue-manager',
           'team:basalt-maintainer',
+          'team:throughput-manager',
         ]),
         /** `thread:<number>`: the agent of that chat */
         z.string().regex(/^thread:[0-9]+$/),

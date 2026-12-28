@@ -58,6 +58,7 @@ const ErrandRow = z.object({
         'request',
         'team:queue-manager',
         'team:basalt-maintainer',
+        'team:throughput-manager',
       ]),
       z.custom<ThreadActor>((value) => typeof value === 'string' && isThreadActor(value)),
     ])

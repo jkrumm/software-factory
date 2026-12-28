@@ -33,13 +33,14 @@ import type { UnitOfWork } from './unit-of-work.ts'
 export const MEMBER_TABS: Readonly<Record<MemberName, string>> = {
   'queue-manager': 'Queue Manager',
   'basalt-maintainer': 'Basalt Maintainer',
+  'throughput-manager': 'Throughput Manager',
 }
 
 /**
  * The shift members (row tm-bm-live): woken by a change, a few times a day at most, so the tab is closed once the shift's
  * line is written, its turn has ended and no shift is due. The others keep a standing tab.
  */
-const SHIFT_MEMBERS: ReadonlySet<MemberName> = new Set(['basalt-maintainer'])
+const SHIFT_MEMBERS: ReadonlySet<MemberName> = new Set(['basalt-maintainer', 'throughput-manager'])
 
 /**
  * What a member may not do with Claude Code's own tools: it reads and calls `factory`, it never edits a file. Its shell stays

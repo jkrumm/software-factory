@@ -84,6 +84,8 @@ export interface TeamFacts {
   cap: number | null
   /** what each member spent; null when the usage record cannot be read */
   spend: Record<MemberName, Spend> | null
+  /** the members `FACTORY_TEAM` names */
+  running?: readonly string[]
   /** the read token: a member's words may name a work repo, so none is shown */
   redact: boolean
 }
@@ -141,17 +143,27 @@ function memberView(facts: TeamFacts, fold: TeamFold, member: MemberName, figure
   }
 }
 
-/** Every member as the record and the log show it. Pure over its facts, so a seeded week answers it. */
+/** Listed only once `FACTORY_TEAM` names them or the record has a line of theirs: a member not switched on yet shows nowhere. */
+const LISTED_ONCE_ON: ReadonlySet<MemberName> = new Set(['throughput-manager'])
+
 /** Every member as the record and the log show it. Pure over its facts, so a seeded week answers it. */
 export function teamOf(facts: TeamFacts): TeamModel {
   const fold = foldTeam(facts.events, facts.now)
   const figures: Record<MemberName, TeamFigure | null> = {
     'queue-manager': facts.staleWaits && { kind: 'stale_waits', ...facts.staleWaits },
     [MAINTAINER]: facts.drift && basaltFigure(facts.drift.latest, facts.drift.history, facts.now),
+    // no read of the step waits yet (row thr-packet)
+    'throughput-manager': null,
   }
+  const listed = MEMBER_NAMES.filter(
+    (member) =>
+      !LISTED_ONCE_ON.has(member) ||
+      (facts.running?.includes(member) ?? false) ||
+      facts.events.some((event) => event.member === member),
+  )
   return {
     at: facts.now.toISOString(),
     cap: facts.cap,
-    members: MEMBER_NAMES.map((member) => memberView(facts, fold, member, figures[member])),
+    members: listed.map((member) => memberView(facts, fold, member, figures[member])),
   }
 }

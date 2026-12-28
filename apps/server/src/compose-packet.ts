@@ -135,8 +135,11 @@ export function packetReader(deps: PacketDeps): PacketRead {
   }
 
   return async ({ member, since, shift }) => {
-    if (!isMember(member))
-      return err({ kind: 'no_packet', detail: `no packet for ${member}: ${MEMBER_NAMES.join(' and ')} have one` })
+    // the Throughput Manager's reader is row thr-packet: until then it has none, never the Queue Manager's
+    if (!isMember(member) || member === 'throughput-manager') {
+      const have = MEMBER_NAMES.filter((name) => name !== 'throughput-manager').join(' and ')
+      return err({ kind: 'no_packet', detail: `no packet for ${member}: ${have} have one` })
+    }
     const now = deps.now()
     const queue = (await deps.queueReasons?.().catch(() => null)) ?? null
     const record = await readTeamFacts(deps.sql, { now, queue, redact: true })

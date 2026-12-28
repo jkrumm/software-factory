@@ -70,6 +70,14 @@ describe('team/basalt-maintainer.md', () => {
   })
 })
 
+describe('team/throughput-manager.md', () => {
+  const text = readFileSync(join(ROOT, 'team', 'throughput-manager.md'), 'utf8')
+
+  test('exits 0 on the file', () => {
+    expect(run('throughput-manager', text)).toEqual({ code: 0, output: 'charters ok: throughput-manager.md\n' })
+  })
+})
+
 describe('scripts/charters.ts on fixtures', () => {
   test('exits 1 on a missing heading', () => {
     const result = run('queue-manager', CHARTER.replace('## Kill rule\n', ''))

@@ -92,9 +92,16 @@ export function verbsOf(lines: readonly string[]): Verb[] {
   return verbs
 }
 
-/** Whether the member's policy row lets it call a command, or null when no operation of the CLI is that command. */
+/** The hand-written verbs a charter names, with the route that carries each: the CLI's own, so no operation is generated. */
+const HAND_WRITTEN_ROUTES: ReadonlyMap<string, { method: string; path: string }> = new Map([
+  ['queue next', { method: 'POST', path: '/v1/queue/next' }],
+  ['queue places', { method: 'PUT', path: '/v1/queue/places/{project}' }],
+  ['queue lend', { method: 'PUT', path: '/v1/queue/lend' }],
+])
+
+/** Whether the member's policy row lets it call a command, or null when the CLI has no such command. */
 function allowed(command: string, member: MemberName): boolean | null {
-  const operation = COMMANDS.get(command)
+  const operation = COMMANDS.get(command) ?? HAND_WRITTEN_ROUTES.get(command)
   if (!operation) return null
   const rule = ruleFor(operation.method, operation.path.replace(/\{(\w+)\}/g, ':$1'))
   return rule !== undefined && permits(rule, 'member', member)
