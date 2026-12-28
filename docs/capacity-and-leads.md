@@ -47,7 +47,7 @@ again spends nothing either. Where linewatch does not answer, the clock decides.
 
 **The lead's life**
 
-- **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>` (after a landing handover, the earlier attempt's), terminal, then the brief (`domains/leads/brief.ts`). A start the host
+- **Start** (`app/leads-start.ts`): claim, worktree `factory/<issue>-<attempt>` (after a landing handover, the earlier attempt's), terminal, then the brief (`domains/leads/brief.ts`). A first attempt's brief opens with "this may already be fixed" when GitHub proves a fix the finding names (`domains/leads/fixed.ts`, `adapters/github/fixed-before.ts`): a newer default-branch run of the linked failing run's workflow with the same jobs green, or a merged pull request or commit the text says fixed it. It tells and never closes; a read that fails proves nothing and is logged. A start the host
   fails is retried by the outbox at most 5 minutes apart, the attempt keeping its number and claim. Only a refusal is a lost lead.
   A worktree nests inside its checkout, so the setup installs that checkout's dependencies first when it holds a `package.json`
   and was never installed (`adapters/git/worktrees.ts`): a tool walking up from the worktree reads the checkout's `node_modules`,

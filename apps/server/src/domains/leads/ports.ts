@@ -1,3 +1,4 @@
+import type { FixedEvidence, FixRefs } from './fixed.ts'
 import { DEFAULT_PROGRAM, type Effort, type Tier } from '@software-factory/contract'
 import type { EventKind } from '@software-factory/contract/spool'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -606,7 +607,14 @@ export interface BriefSignal {
   text: string
   /** the alert's facts (the source's numbers), or null for a signal with none */
   facts: unknown
+  /** the source's address of what it found, read for a fix already made and never printed */
+  link?: string | null
   at: Date
+}
+
+/** What a finding's text names as its fix, looked up in the repo's `origin` (`fixed.ts`); a failed read proves nothing. */
+export interface FixedBefore {
+  look(repo: string, refs: FixRefs): Promise<readonly FixedEvidence[]>
 }
 
 /** The document a filer attached to an Issue (`issue new --spec`), as the brief names it: read-only, from the checkpoints' tables. */

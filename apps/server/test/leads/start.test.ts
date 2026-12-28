@@ -182,6 +182,23 @@ describe('start_lead', () => {
     expect(w.terminals.started[0]?.prompt).toContain('docs/rules.md')
   })
 
+  test('a fix proven for what the finding names is the first thing of the attempt in the brief', async () => {
+    const issue = await w.admitted(['fixed on master by #2431'])
+    let asked: unknown
+    w.deps.fixedBefore = {
+      look: async (_repo, refs) => {
+        asked = refs.pulls
+        return [{ kind: 'pull', number: 2431, branch: 'master', sha: 'c'.repeat(40) }]
+      },
+    }
+    await startLead(w.deps, effect(issue))
+    w.deps.fixedBefore = undefined
+    expect(asked).toEqual([2431])
+    const prompt = w.terminals.started[0]?.prompt ?? ''
+    expect(prompt.indexOf('## Check first')).toBeGreaterThan(-1)
+    expect(prompt.indexOf('## Check first')).toBeLessThan(prompt.indexOf('## As filed'))
+  })
+
   test('a replay finds the lead that runs: nothing is made or started twice, the fact is recorded once', async () => {
     const issue = await w.admitted()
     await startLead(w.deps, effect(issue))
