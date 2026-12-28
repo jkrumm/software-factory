@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { send } from '@software-factory/client'
 import { DEPLOY_LOCK_HOME_DIR, FIX_SHIFT_MS, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
+import { announceHolder, watchHolder } from './deploy-holder.ts'
 import { usage } from './exit.ts'
 import { DEFAULT_URL, type Io } from './operation.ts'
 import { callerCwd, EX_TEMPFAIL, exitCodeOf, signalGroup } from './slot.ts'
@@ -36,6 +37,8 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * same time. The exit code is the command's. A live holder is waited for (`FACTORY_DEPLOY_LOCK_WAIT_MS`, 30 min, polled
  * every `FACTORY_DEPLOY_LOCK_POLL_MS`, 2 s); past that, and whenever the lock cannot be created or read, it is one stderr
  * line and exit 75 without running the command. **Closed always:** there is no server call and no open-on-outage mode.
+ * While it waits it names the holder, and it exits 0 without running when the holder's deploy already holds its commit
+ * (`deploy-holder.ts`).
  * The lock is a symlink to the holder's pid and start time in `FACTORY_DEPLOY_LOCK_DIR` (default `~/.local/state/factory/deploy-locks`).
  * `kind: 'merge'` (`factory merge-lock`) is the same lock under `<project>.merge.lock`: the one merge window of a project,
  * so leads rebase, wait for CI and merge one at a time instead of rebasing against each other's merges forever. It waits
@@ -49,24 +52,31 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 async function deployLock(input: { project: string; command: string[]; kind?: LockKind }, io: Io): Promise<number> {
   const [program, ...args] = input.command
-  if (!program || !NAME.test(input.project)) throw usage((input.kind ?? 'deploy') === 'merge' ? MERGE_USAGE : USAGE)
-  return withLock({ project: input.project, kind: input.kind ?? 'deploy' }, io, async (held) => {
+  const kind = input.kind ?? 'deploy'
+  if (!program || !NAME.test(input.project)) throw usage(kind === 'merge' ? MERGE_USAGE : USAGE)
+  const at = { dir: lockDirOf(io.env), project: input.project }
+  const waiting =
+    kind === 'deploy' ? { whileWaiting: watchHolder(at, join(at.dir, `${input.project}.lock`), input.command, io) } : {}
+  return withLock({ project: input.project, kind, ...waiting }, io, async (held) => {
+    const announced = kind === 'deploy' ? announceHolder(at, input.command, io) : undefined
     let child: ReturnType<typeof Bun.spawn>
     try {
       child = Bun.spawn([program, ...args], {
         stdin: 'inherit',
         stdout: 'inherit',
         stderr: 'inherit',
-        env: io.env,
+        env: announced?.env ?? io.env,
         detached: true,
       })
     } catch (error) {
+      announced?.clear()
       io.err(`factory: cannot run ${program}: ${reason(error)}\n`)
       return 127
     }
     held.track(child)
     await child.exited
     held.track(undefined)
+    announced?.clear()
     return exitCodeOf(child)
   })
 }

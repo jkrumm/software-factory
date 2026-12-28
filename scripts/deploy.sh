@@ -513,6 +513,13 @@ already_live() { # $1 sha
   return 0
 }
 
+# Tells the calls waiting at `factory deploy-lock` what this deploy ships, so one whose commit it holds does not wait
+# (apps/cli/src/deploy-holder.ts). A branch being proved live says nothing. Best-effort: a failed write costs a wait.
+declare_commit() { # $1 sha
+  [[ -n "${FACTORY_DEPLOY_COMMIT_FILE:-}" && "$REF" == master ]] || return 0
+  printf '%s\n' "$1" > "$FACTORY_DEPLOY_COMMIT_FILE" || log "WARNING: cannot write $FACTORY_DEPLOY_COMMIT_FILE; a waiting deploy waits"
+}
+
 # Prints the commit $REF is at now when it is not $1 (and succeeds); fails when it is $1, when a fetch fails (a hiccup never
 # holds a deploy back) and under FACTORY_DEPLOY_FORCE (a redeploy of exactly what was asked).
 newer_on_ref() { # $1 sha
@@ -811,6 +818,7 @@ main() {
   else
     sha="$FACTORY_DEPLOY_SHA"
   fi
+  declare_commit "$sha"
   release="$RELEASES/$sha"
   log "building release ${sha:0:12}"
   build_release "$sha"

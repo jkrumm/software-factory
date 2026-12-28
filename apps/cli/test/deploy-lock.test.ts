@@ -74,6 +74,80 @@ async function deadPid(): Promise<number> {
   return proc.pid
 }
 
+describe('factory deploy-lock with a held lock', () => {
+  const git = async (cwd: string, ...args: string[]) => {
+    const proc = Bun.spawn(['git', '-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    expect(await proc.exited).toBe(0)
+    return (await new Response(proc.stdout).text()).trim()
+  }
+
+  /** A checkout with an origin, and a Makefile whose deploy declares `DECLARE`, then holds until `<dir>/go` exists. */
+  async function repo() {
+    const origin = join(dir, 'origin.git')
+    const work = join(dir, 'work')
+    await git(dir, 'init', '--quiet', '--bare', '-b', 'master', origin)
+    await git(dir, 'clone', '--quiet', origin, work)
+    const commit = async (name: string, text = name) => {
+      await writeFile(join(work, name), text)
+      await git(work, 'add', name)
+      await git(work, 'commit', '--quiet', '-m', name)
+      return git(work, 'rev-parse', 'HEAD')
+    }
+    const old = await commit('one')
+    const makefile = [
+      'deploy:',
+      '\t@echo ran >> $(MARKS)',
+      '\t@if [ -n "$$DECLARE" ]; then echo "$$DECLARE" > "$$FACTORY_DEPLOY_COMMIT_FILE"; fi',
+      '\t@echo ready >> $(MARKS)',
+      `\t@i=0; while [ ! -e ${dir}/go ] && [ $$i -lt 400 ]; do sleep 0.05; i=$$((i+1)); done`,
+      '',
+    ].join('\n')
+    const tip = await commit('Makefile', makefile)
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'remote', 'set-head', 'origin', 'master')
+    return { work, old, tip }
+  }
+
+  const deploy = (work: string, env: Record<string, string>) =>
+    start('app', ['make', '-C', work, 'deploy'], { MARKS: marks, ...env })
+
+  const held = async (holder: ReturnType<typeof start>) => {
+    while (!(await marksOf()).includes('ready')) {
+      if (holder.proc.exitCode !== null) throw new Error((await holder.done).err)
+      await Bun.sleep(20)
+    }
+  }
+
+  test('a covered commit returns at once, and the answer names the holder', async () => {
+    const { work, tip } = await repo()
+    const holder = deploy(work, { DECLARE: tip })
+    await held(holder)
+    const waiter = await deploy(work, {}).done
+    expect(waiter.code).toBe(0)
+    expect(waiter.err).toContain(`waiting for pid ${holder.proc.pid}: "make -C ${work} deploy"`)
+    expect(waiter.err).toContain(`is deploying ${tip.slice(0, 12)}, which holds ${tip.slice(0, 12)}; not running`)
+    expect((await marksOf()).filter((mark) => mark === 'ran')).toHaveLength(1)
+    await writeFile(join(dir, 'go'), '')
+    expect((await holder.done).code).toBe(0)
+    expect((await readdir(locks)).filter((name) => name.startsWith('app'))).toEqual([])
+  })
+
+  test.each(['older', 'undeclared'])('a holder whose commit is %s is named and waited for', async (kind) => {
+    const { work, old } = await repo()
+    const holder = deploy(work, kind === 'older' ? { DECLARE: old } : {})
+    await held(holder)
+    const waiter = await deploy(work, { FACTORY_DEPLOY_LOCK_WAIT_MS: '1500' }).done
+    expect(waiter.code).toBe(75)
+    expect(waiter.err).toContain(`waiting for pid ${holder.proc.pid}`)
+    expect((await marksOf()).filter((mark) => mark === 'ran')).toHaveLength(1)
+    await writeFile(join(dir, 'go'), '')
+    await holder.done
+  })
+})
+
 describe('factory deploy-lock', () => {
   test('runs the command and passes its exit code and output through', async () => {
     const ok = await start('app', ['sh', '-c', 'echo hello']).done
@@ -253,7 +327,8 @@ describe('factory deploy-lock', () => {
       const runs = Array.from({ length: 12 }, () => start('app', ['true'], { FACTORY_DEPLOY_LOCK_POLL_MS: '5' }))
       for (const run of runs) {
         const result = await run.done
-        expect({ code: result.code, err: result.err }).toEqual({ code: 0, err: '' })
+        expect(result.code).toBe(0)
+        expect(result.err).not.toContain('not running')
       }
     }
   })
