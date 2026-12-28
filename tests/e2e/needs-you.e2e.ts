@@ -528,6 +528,23 @@ test('the visit is marked only by his input: a focus alone posts nothing, a clic
   }
 })
 
+test.describe('opened on the server itself, past no proxy', () => {
+  test.use({ extraHTTPHeaders: {} })
+
+  test('a click posts no visit mark: the write would get no token', async ({ page }) => {
+    const marks: string[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/since/visit')
+        marks.push(request.url())
+    })
+    await page.goto('/needs-you')
+    await expect(page.getByTestId('needs-list')).toBeVisible()
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await focusAndFlush(page)
+    expect(marks).toHaveLength(0)
+  })
+})
+
 test('a deep link opens its item even where a filter hides its kind', async ({ page, apiUrl }) => {
   const need = await needNamed(apiUrl, 'Which logging library')
   await page.goto(`/needs-you?kind=review&item=${need.id}`)

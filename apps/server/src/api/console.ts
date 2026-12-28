@@ -89,6 +89,9 @@ function withoutIdentity(from: Headers): Headers {
   return headers
 }
 
+/** Set on every answer to a request the tailnet's proxy did not bring in: the page's writes would get no token, so it sends none unasked. */
+const NO_WRITES = 'x-factory-writes'
+
 /**
  * The `forward` of the Console listener: a fresh request to the same path and query on the API, never with the client's
  * `cookie` or a `tailscale-*` header, and the body of a write verbatim. A read, and a write the tailnet's proxy brought in
@@ -112,7 +115,7 @@ export function apiForward(options: {
       headers.set('authorization', `Bearer ${options.consoleToken}`)
     }
     const url = new URL(request.url)
-    return options.handle(
+    const response = await options.handle(
       new Request(`${options.origin}${url.pathname}${url.search}`, {
         method: request.method,
         headers,
@@ -120,6 +123,10 @@ export function apiForward(options: {
         signal: request.signal,
       }),
     )
+    if (peer) return response
+    const answered = new Headers(response.headers)
+    answered.set(NO_WRITES, 'none')
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers: answered })
   }
 }
 
