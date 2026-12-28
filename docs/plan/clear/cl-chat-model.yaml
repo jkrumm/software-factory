@@ -1,0 +1,15 @@
+title: "He chooses the model and effort a chat answers with, and sees which one it is"
+prio: 40
+facts:
+  why: |-
+    He asked for a model selector (28 December 2026). Every chat runs on one fixed row of config/roles.json (thread: opus, medium), no read says so, and there is no write.
+  what: |-
+    config/roles.json, apps/server/src/app/thread-sessions.ts lines 46 and 229, packages/contract/src/threads.ts, factory.threads (a migration), apps/server/src/api/policy.ts and the Console listener's WRITES in api/console.ts, apps/cli.
+  change: |-
+    A chat may hold a seat: a tier (haiku, sonnet, opus, fable) and an effort (low, medium, high), or none for the factory's own choice. `PUT /v1/threads/:thread/seat` and `factory thread seat <n> <tier> <effort>|--default`, allowed to him, the Console and the chat itself; `thread new` takes it too. It holds from his next message: switch the running session in place when Claude Code allows it without losing the talk, otherwise a fresh agent goes on with the notes as it does today; find out which by trying it, and say so in the ship. ThreadView, the list and the session row give the seat now and next with a readable name made by the server; the available tiers with one line each come from one read, a tier the accounts cannot serve now says why. A model id stands nowhere but where agw resolves it.
+  acceptance: |-
+    A probe chat answers on Haiku after the switch and on Opus after the way back, proven from the session's own record; the choice survives a fresh agent; policy and Console listener tests; the default marks itself.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there. He names models; the repo keeps tiers and turns them into names on the server.
+  not: |-
+    The menu in the box (cl-chat-box). A change's own seat: `factory issue seat` exists.

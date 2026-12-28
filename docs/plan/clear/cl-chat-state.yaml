@@ -1,0 +1,14 @@
+title: "A chat has one state and one line of its own that says where it stands"
+facts:
+  why: |-
+    The list shows a cut answer as a chat's second line and calls a chat quiet while its plan waits for his yes. T3 Code's captains write one status line; ours knows more and says less.
+  what: |-
+    apps/server/src/domains/threads, read of the chat list, packages/contract/src/threads.ts, config/thread/words.md (the prompt), apps/cli thread verbs.
+  change: |-
+    State is computed and one of: asks you, working, waits (with cause), came back (something new he has not seen), quiet. `factory thread status <n> "..."` lets the agent keep one line of at most 60 characters in his language ('Filter is built, right click is in review'); the prompt asks for it at the end of a turn and when its work changes. Facts beat the line when the chat asks, is stuck or stopped. Without a line the state's own words stand there, never a cut answer. A question he has to answer that the agent only wrote as prose: the prompt is changed so that it uses the question form, and a step that can be undone starts without a yes.
+  acceptance: |-
+    Chats 43 and 93 give a state and a line that are true on live data; the probe suite (factory thread doctor) gets a case where the agent needs a choice and one where it does not: the first ends in a question card, the second in an act; the line changes after the ordered work ends.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    The drawing of the list (cl-rail).

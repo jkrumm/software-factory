@@ -1,0 +1,14 @@
+title: "What he is offered to look at is new to a person, and equal version bumps are one entry"
+facts:
+  why: |-
+    Three of the five things on the Overview's 'Look at' are version bumps, and in all five the line repeats the title. He gets chores where he expects results.
+  what: |-
+    apps/server/src/read/look-at.ts (RANK ranks anything that can be opened first), apps/server/src/read/shipped.ts, their contract files and tests.
+  change: |-
+    The same dependency and version over many products is one entry ('basalt-ui 3.69.0 in 11 products') that carries its members, in look-at and in shipped alike. Ranking: what changes what a person sees comes first, then documents to read, upkeep and bumps last and never among the first five while anything else is there. The entry's line is the change's `forYou` or result when it has one (cl-name, cl-result), otherwise the line is empty instead of the title again.
+  acceptance: |-
+    On live data of the last days the first five contain no bump while other results exist; a test with eleven equal bumps gives one entry with eleven members; no entry has a line equal to its title.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    The page's drawing.

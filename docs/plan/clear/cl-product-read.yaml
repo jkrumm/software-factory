@@ -1,0 +1,14 @@
+title: "One read answers how a product stands"
+facts:
+  why: |-
+    A product page makes up to 27 different reads and 2.1 MB; a product is 'argo' in chats, 'Argo' in now and four repo names in projects, and its week counts 448 in one read and 359 in another.
+  what: |-
+    config/products.json, apps/server/src/read (now, products, project pages), api, packages/contract, apps/console/src/queries/products.ts and projects.ts.
+  change: |-
+    The key of config/products.json is a product's one id in every read, write and address; its name is only for the eye. `GET /v1/products/:key` gives the state sentence, its 24 hours, counts by the words of NOW_WORDS, open plans with progress, what came out last with pictures, chats, new documents, its parts (repos) with what is live, faults and health counts. `GET /v1/products` gives the same head for all in one answer for the table of products and the rail. Reads that know only a repo say so.
+  acceptance: |-
+    Both answer under 100 ms on live data and under 60 KB; Argo's figures equal those of now and of its page; every product of the config answers; an unknown key is a 404 with the nearest keys.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    The page (cl-product). Work repos keep their own short list.

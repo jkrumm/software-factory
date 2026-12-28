@@ -1,0 +1,15 @@
+title: "No page load waits three to six seconds for everything at once"
+kind: "bug"
+facts:
+  why: |-
+    On 6 of 26 page loads all requests waited 3 to 6 seconds together, down to reads that normally take 5 ms; pages then show grey blocks. plan-roadmap takes 1.6 to 2.4 s and stands in the first paint of the Overview and of every chat, week-spend 4.2 s cold.
+  what: |-
+    The server under apps/server (one process), its telemetry in ClickStack (agw otel, agw hdx), read/plan-roadmap*, read/week-spend*, the loops of GET /health.
+  change: |-
+    Find the cause from the traces of such moments first (a loop that blocks the event loop, the pool of connections, a lock) and end it at its root. plan-roadmap and week-spend answer from a kept reading that is renewed in the background, or leave the first paint.
+  acceptance: |-
+    A script loads the ten main pages 50 times over an hour: no load where all reads wait over 500 ms; route p95 on /health under 150 ms over a busy hour; the cause is named with its trace.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    New caches where the cause can be removed.

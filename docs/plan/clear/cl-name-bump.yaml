@@ -1,0 +1,16 @@
+title: "A version bump is called basalt-ui 3.70.0, not spelled out in words"
+repo: "basalt-ui"
+kind: "bug"
+facts:
+  why: |-
+    'Bump basalt-ui to 3.69.0 (three point six nine point zero)' stands on 11 of 39 queued changes, 9 of the 59 ships a person can see and 3 of the 5 things he is offered to look at. The version was spelled out because the factory's fingerprint of a title once dropped digits. Since 21 December 2026 it keeps versions (software-factory apps/server/src/domains/intake/rules.ts near line 164), so the workaround has no cause any more.
+  what: |-
+    scripts/bump-issues.ts near line 61, and its test.
+  change: |-
+    The title is `basalt-ui <version>`. Two versions still give two Issues: prove it against the factory's rule with a test, or one dry run of the script's own check. The facts stay as they are.
+  acceptance: |-
+    The script's test shows the new title; the next release files Issues with it; two versions do not join into one Issue.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    Folding equal bumps of many products into one row: cl-look-fold.

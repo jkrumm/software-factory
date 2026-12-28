@@ -1,0 +1,16 @@
+title: "A table's name column takes the free width instead of cutting titles at 40 characters"
+repo: "basalt-ui"
+kind: "bug"
+facts:
+  why: |-
+    In the Console's Work table titles are cut at 344 px while 666 px stand empty at the right.
+  what: |-
+    The column planner of the data table (plan.ts near line 156: `width: 'content'` is capped at 40 characters), its docs and tests.
+  change: |-
+    The cap yields while the table has free width: a content column grows to its longest text before free width is left over, one column may be named as the one that takes the rest, and the last column ends at the right edge.
+  acceptance: |-
+    A story with long titles at 1,550 px cuts nothing while width is free; at 700 px it cuts as today; no layout shift while rows load.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    Row heights and acts in rows.

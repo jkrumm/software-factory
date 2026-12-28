@@ -1,0 +1,14 @@
+title: "Ending, moving and naming a chat can be taken back or done from the Console"
+facts:
+  why: |-
+    Pin and join have an Undo, End, Move and 'Continue in its own chat' do not, and he cannot rename a chat from the page.
+  what: |-
+    apps/server/src/app/thread-moves.ts, api/threads*, api/policy.ts, api/console.ts WRITES, packages/contract, apps/cli.
+  change: |-
+    `POST /v1/threads/:thread/reopen` takes an end back without starting an agent. Move answers with what it replaced, a new product's name included, so it can be put back. The existing name route admits the Console. Taking back 'Continue in its own chat' joins it back with the messages in their old order; prove it.
+  acceptance: |-
+    Each act and its way back in a test and once live on a probe chat; policy tests for the new rows.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    The menus (cl-acts).

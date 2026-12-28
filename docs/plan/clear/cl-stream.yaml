@@ -1,0 +1,14 @@
+title: "The page trusts the stream: it hears its delay and polls only while it is late"
+facts:
+  why: |-
+    In 70 idle seconds the Overview sends 73 requests and a chat 58, because the stream can be held back by one long transaction (apps/console/src/queries/threads.ts line 22, apps/server/src/read/stream.ts line 22) and the page cannot know when. The stream also says nothing of queue, plan, machine or place.
+  what: |-
+    apps/server/src/read/stream.ts and its loop, packages/contract, apps/console/src/lib/live.ts, lib/live-status.ts and the refetch intervals in src/queries.
+  change: |-
+    The stream sends a heartbeat every 5 seconds with how late it is, and new kinds for queue, plan, place and agent. While it is on time no read polls; when it is more than 10 seconds late or silent the page polls as today and the status at the top right says so. Find what holds the stream back (the long transaction) and end that cause where it is ours.
+  acceptance: |-
+    An idle Overview sends under 6 requests a minute and a chat likewise; a change of station shows within 2 seconds; with the stream stopped in a test the page falls back and recovers; the load of the server before and after stands in the ship.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    What the pages show.

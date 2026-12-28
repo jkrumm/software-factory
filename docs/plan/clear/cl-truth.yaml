@@ -1,0 +1,14 @@
+title: "One fact has one answer: shipped, waits, running, time at a station and the verdict"
+facts:
+  why: |-
+    Read in the same ten seconds: shipped 233 and 234; waiting on another change 13 and 15; running 8 and 4; the same change '13 minutes' in Flow and '3 h' in At work, whose total says 29 minutes; the Overview says nothing is broken and has no work while Flow says 'It jams here'. He cannot trust a head that the next page contradicts.
+  what: |-
+    packages/contract/src/now.ts (NOW_WORDS), apps/server/src/read/now-head.ts line 130, read/now.ts, read/at-work.ts line 300 (sums all visits), read/flow*, read/overview*, read/pulse*, read/queue-list.ts, apps/console/src/lib/flow-room.ts line 136.
+  change: |-
+    Each of these figures and the verdict sentence is made by one function that all reads call. Time at a station is the time since it last arrived there, with the time it worked and waited apart; 'usually' beside it is of the same kind. A jam needs several changes over their usual time. An idle factory with work it may not start says so: 'Almost idle: 38 queued, none can start'. NOW_WORDS holds the one word for each state (queued, building, checking, reviewing, landing, going live, live, set aside, waits for your word) and a test fails when the Console or a read prints a synonym (cannot yet, held, aside, not started, stands).
+  acceptance: |-
+    A test compares every read that gives one of these figures on one seeded world; live, now, queue, flow, at-work and pulse agree within one second; the four pairs above are shown fixed on live data.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    Removing old reads: cl-end-reads.

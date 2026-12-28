@@ -1,0 +1,15 @@
+title: "A chat knows all work it ordered, inside a plan or not, with its state and result"
+prio: 50
+facts:
+  why: |-
+    Chat 93 ordered six changes, all shipped, one with a picture. Its right half says 'No plan yet', 'No agent is at work here'. The six exist only as acts inside a message. A chat is the captain of its work and must show it.
+  what: |-
+    apps/server/src/api/threads.ts, read/shipped.ts line 109 (chatIssues does the join for shipped lines alone), read/at-work.ts, packages/contract/src/threads.ts (ThreadView), apps/cli thread show.
+  change: |-
+    ThreadView carries `work[]`: every plan step and single change the chat ordered or holds, each with ref (short name), station, since, cause, seat (tier, effort and a readable name such as 'Sonnet, medium'), its open question, its outcome, result sentence and picture. Ordered: asks him, at work, waits, done newest first. Counts of the four stand beside it, also in the list of chats. The live stream tells the chat when one of them changes.
+  acceptance: |-
+    Chat 93 answers six done with their pictures, chat 41 its 17 steps; a change filed from a chat stands in its work within 2 seconds; `factory thread show 93` prints the list; a test with a plan, single changes, a question and a failed one.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    The drawing (cl-chat-side). Moving other work under a chat.

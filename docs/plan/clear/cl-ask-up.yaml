@@ -1,0 +1,15 @@
+title: "A question of an agent stands as one card in the chat that ordered it, in Yours and on the change"
+after: ["cl-chat-work"]
+facts:
+  why: |-
+    When an agent under a chat needs him, the chat's agent hears only 'one waits for him' (apps/server/src/domains/threads/orders.ts line 68), without the question; for a step of a plan no way exists. He has to find it in Yours, away from the talk that explains it.
+  what: |-
+    apps/server/src/domains/threads/orders.ts, the asks and decisions of leads, read/yours*, packages/contract, apps/console components/talk/ask-card.tsx and components/yours/matter.tsx.
+  change: |-
+    One question is one record with one shape: who asks, one to four matters, each with two to four answers or a short text, a proposed answer, what happens without an answer and when. It is given by the chat's read, by Yours and by the change's read; an answer in one place settles all and goes straight to the agent that asked. The chat's own agent may ask with the same shape (`factory thread say --kind question --form @file`), four matters in one card instead of four messages. The chat's agent is told question and answer.
+  acceptance: |-
+    A seeded question of a lead under a chat shows in the chat's read and in Yours, is answered in the chat, reaches the lead's terminal and leaves both places; the same for a plan step; a four matter form is answered as one message.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    New reasons to ask him: what may ask stays as it is.

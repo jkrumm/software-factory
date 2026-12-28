@@ -1,0 +1,14 @@
+title: "Find asks the server, and pages stop loading every Issue in advance"
+facts:
+  why: |-
+    Every page loads 12 to 13 reads and 1.42 MB of JSON, 96 percent of it five lists for the palette and the old Work page. And the palette still finds no chat by its words first, and ranks documents above rooms.
+  what: |-
+    apps/console/src/main.tsx line 71, components/shell.tsx line 42, components/palette.tsx, lib/palette.ts, queries/palette.ts, a new read in apps/server/src/read with its route and CLI verb.
+  change: |-
+    `GET /v1/find?q=` answers chats, changes, plans, products, documents (with the place in the text) and agents at work, ranked, at most eight a kind, with ref, state and time; `factory find <q>` prints the same. The palette ranks places and acts first, then these. The prefetch of all Issues, artifacts, chain and flow goes from every page that does not show them.
+  acceptance: |-
+    A quiet page loads under 150 KB of JSON (network log before and after in the ship); find answers under 80 ms at the 95th percentile on live data; 'bottleneck', 'flow' and 'queue' bring the place first; a chat is found by a word he wrote.
+  decided: |-
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
+  not: |-
+    The palette's acts (cl-acts).
