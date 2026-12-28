@@ -672,7 +672,14 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
   and no other batch is declared while it still waits, so the release gets the window.
 - **Left out** (the stack is built without it): a conflict with the change ahead, a status check required on the merged sha (a
   ruleset or classic protection; GitHub would refuse the merge), `--allow-red`, `--no-ci`, a plan-only range, `merge: person`.
-- A member that leaves the line, restacks or finds another tree on the default branch (a push by hand) ends the batch from
+- **A move of the plan folder alone keeps the proof.** A push of plan files takes no window (the hygiene pass's closed rows, a
+  plan file a session pushed). Where the default branch moved under a batch or a stacked head by plan-folder files alone
+  (`isPlanFolderOnly`), the lands behind stay on their stack, and a land in the window rebases, runs its plan checks and merges
+  on the proof it had, if the new head differs from the proven tree by the same paths and blobs as the move. A plan file the
+  land changed itself that the move changed too is another blob: it runs. On the default branch such a member, the top too,
+  stands on the top's run (`scripts/ci-proven.ts`): both may differ from it in plan files, the member in none its pull request
+  changes.
+- A member that leaves the line, restacks or finds another tree on the default branch (any other push by hand) ends the batch from
   there: the rest goes on as any moved head, stacked and run again. A land that leaves between two merges can leave on the
   default branch a tree no run saw; the next head is tested on it.
 - A land that ends without its merge puts its pull request's branch back on the head it had before; after a kill the next land

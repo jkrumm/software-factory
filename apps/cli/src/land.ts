@@ -1600,6 +1600,36 @@ class Lander {
     return this.sh.read(['git', 'rev-parse', '-q', '--verify', `${rev}^{tree}`])
   }
 
+  /**
+   * The `git diff-tree` lines from one tree to another, modes and blobs included, when every path of them is a plan-folder
+   * file; empty for the same tree. Undefined otherwise, and where the trees cannot be read.
+   */
+  private async planMove(from: string, to: string): Promise<string | undefined> {
+    const raw = await this.sh.read(['git', 'diff-tree', '-r', '--no-renames', from, to])
+    if (raw === null) return undefined
+    const paths = raw
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.slice(line.indexOf('\t') + 1))
+    return paths.length === 0 || isPlanFolderOnly(paths) ? raw : undefined
+  }
+
+  /**
+   * The tree this land last published, when `tree` is that tree plus what moved the base under it and nothing else: plan
+   * files alone, the same paths and blobs on both sides. A proof of the published tree then stands for `tree`.
+   */
+  private async carriedProof(
+    before: ReturnType<Line['headOf']>,
+    tree: string,
+    base: string | undefined,
+  ): Promise<string | undefined> {
+    if (typeof before !== 'object' || before.base !== this.repo.base || before.tree === tree) return undefined
+    if (!before.under || !base) return undefined
+    const moved = await this.planMove(before.under, base)
+    if (!moved) return undefined
+    return (await this.planMove(before.tree, tree)) === moved ? before.tree : undefined
+  }
+
   /** Why the proof on top of the land ahead is worth nothing any more; undefined while it holds. */
   private async standsNoMore(standing: Standing): Promise<string | undefined> {
     const { on, base } = standing
@@ -1607,7 +1637,8 @@ class Lander {
     if (this.treeOfEntry(on) === base.tree) return undefined
     try {
       // it has no head any more: landed, or gone
-      if ((await this.treeOf(await this.fetch('wait'))) === base.tree) return undefined
+      const now = await this.treeOf(await this.fetch('wait'))
+      if (now !== null && (await this.planMove(base.tree, now)) !== undefined) return undefined
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       return undefined
@@ -1915,7 +1946,8 @@ class Lander {
   private async takeStanding(): Promise<Standing | undefined> {
     const { standing } = this
     if (!standing) return undefined
-    if ((await this.treeOf(await this.fetch('rebase'))) !== standing.base.tree) {
+    const now = await this.treeOf(await this.fetch('rebase'))
+    if (now === null || (await this.planMove(standing.base.tree, now)) === undefined) {
       this.out(
         `ahead: ${this.origin} is not the tree ${short(standing.base.head)} had: what was stacked on it is dropped`,
       )
@@ -1930,8 +1962,8 @@ class Lander {
   }
 
   /** The run this land began as the top, still going in its window: waited for where it can still count, else stopped. */
-  private async ownRun(run: Run, standing: Standing, head: string): Promise<void> {
-    if ((await this.treeOf(head)) !== standing.tree) {
+  private async ownRun(run: Run, standing: Standing, head: string, tree: string | null): Promise<void> {
+    if (tree !== standing.tree) {
       this.out(`ahead: ${short(head)} is not the tree ${short(standing.head)} proved: it runs again`)
     } else if (this.proven === null || !(await this.disjointOnce(this.proven, head))) {
       this.out(`ahead: ${short(head)} has the tree of ${short(standing.head)}: waiting for that run`)
@@ -2071,13 +2103,12 @@ class Lander {
   }
 
   /**
-   * In the window, after its rebase: whether a run on top of this land has proven the tree it is about to merge into the
-   * default branch with those behind it. Waits for the lands behind to stack and for the top's run. False: this land's own
+   * In the window, after its rebase: whether a run on top of this land has proven `tree`, the one it is about to merge into
+   * the default branch (or that tree before a move of the plan folder, `carriedProof`), with those behind it. Waits for the lands behind to stack and for the top's run. False: this land's own
    * run proves it.
    */
-  private async batchProof(line: Line, head: string): Promise<boolean> {
-    const tree = await this.treeOf(head)
-    if (!tree || !(await this.joins())) return false
+  private async batchProof(line: Line, tree: string, head: string): Promise<boolean> {
+    if (!(await this.joins())) return false
     const asked = Date.now()
     let said = false
     // the rule reads git and gh, so it is asked once; every pass after the first sleeps, whatever brought it round
@@ -3888,14 +3919,25 @@ class Lander {
       )
     // from here the land behind can stand on this head
     const tree = await this.treeOf(head)
-    if (tree) line?.publish({ base: this.repo.base, head, tree, under: (await this.treeOf(base)) ?? undefined })
+    const under = (await this.treeOf(base)) ?? undefined
+    const publish = () => {
+      if (tree) line?.publish({ base: this.repo.base, head, tree, under })
+    }
+    // a move of the plan folder alone keeps what was published, and with it the stack and the batch built on it
+    const carried = line && tree ? await this.carriedProof(line.headOf(line.entry), tree, under) : undefined
+    if (carried)
+      this.out(`ahead: only plan files moved ${this.origin}: a proof of ${short(carried)} stands for ${short(head)}`)
+    else publish()
+    const proofTree = carried ?? tree
     // the run this land made as the top of a batch, before it was its turn
     const taken = standing?.run
     if (taken && taken.green === undefined)
-      await this.gatheringNext(line, tree, () => this.ownRun(taken, standing, head))
-    const proven = line !== undefined && tree !== null && (await this.batchProof(line, head))
+      await this.gatheringNext(line, proofTree, () => this.ownRun(taken, standing, head, proofTree))
+    const proven = line !== undefined && proofTree !== null && (await this.batchProof(line, proofTree, head))
     const signalled = this.stopped()
     if (signalled !== null) return signalled
+    // unproven, the run here is of the tree this head has, which the lands behind stand on
+    if (carried && !proven && this.repo.mode === 'push') publish()
     if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gathering(line, tree, () => this.gatePush(proven))
     else if (this.options.noCi && this.proven !== head) await this.check('--no-ci', 'window')
     const pushedHere = await this.push(head)
@@ -3922,6 +3964,7 @@ class Lander {
       without = 'step-hosts'
     } else if (!this.options.noCi && (await this.disjoint(pr, head))) without = 'skipped-disjoint'
     if (!this.options.noCi && !without) {
+      if (carried) publish()
       const stopped = await this.gathering(line, tree, () => this.ci(pr, head, this.proven === head))
       if (stopped !== null) return stopped
       if (await this.provenOnHosts(head)) {

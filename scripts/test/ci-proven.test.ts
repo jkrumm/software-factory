@@ -40,6 +40,8 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     commitsOf: () => [],
     history: () => [],
     sleep: () => {},
+    entries: () => null,
+    pullFiles: () => [],
     jobsOf: () => [
       { name: 'static', conclusion: 'success' },
       { name: 'unit (2/2)', conclusion: 'success' },
@@ -222,6 +224,56 @@ describe('judge on a batch member', () => {
   test('a head built after the land, which holds the commit itself, does not stand', () => {
     const commitsOf = () => [...stacked, { sha: SHA, tree: 'T' }]
     expect(judge({ ports: member({ commitsOf }), sha: SHA })).toMatchObject({ stands: false })
+  })
+
+  /** Trees as entries: `N` is `T` plus one plan row master took; `TOP2` is the top's head plus the same. */
+  const entry = (path: string, sha: string, type = 'blob') => ({
+    path,
+    sha,
+    type,
+    mode: type === 'tree' ? '040000' : '100644',
+  })
+  const trees: Record<string, ReturnType<typeof entry>[]> = {}
+  for (const [root, code, plan] of [
+    ['T', 'c1', 'p1'],
+    ['N', 'c1', 'p2'],
+    ['TOP', 'c3', 'p1'],
+    ['TOP2', 'c3', 'p2'],
+    ['CODE', 'c2', 'p2'],
+  ] as const) {
+    trees[root] = [entry('src', code, 'tree'), entry('docs', `docs-${plan}`, 'tree')]
+    trees[`docs-${plan}`] = [entry('plan', plan, 'tree')]
+  }
+  trees.p1 = []
+  trees.p2 = [entry('row.yaml', 'r')]
+  /** Plan files moved master under the batch: the member merged as `N`, the top as `TOP2`. */
+  const moved = (over: Partial<ProvenPorts> = {}, pushed = 'N') =>
+    member({
+      commit: (sha) => ({ tree: sha === PARENT ? 'P' : pushed, parents: [PARENT] }),
+      entries: (sha) => trees[sha] ?? null,
+      history: () => [
+        { sha: MERGED, tree: 'TOP2' },
+        { sha: SHA, tree: pushed },
+      ],
+      ...over,
+    })
+
+  test('a member merged after a plan move stands on the top of its batch', () => {
+    expect(judge({ ports: moved(), sha: SHA })).toEqual({
+      stands: true,
+      run: top,
+      head: TOP_HEAD,
+      pull: 7,
+      top: MERGED,
+    })
+  })
+
+  test('a move outside the plan folder, or of a plan file the pull request changes itself, runs the full gate', () => {
+    expect(judge({ ports: moved({}, 'CODE'), sha: SHA })).toMatchObject({ stands: false })
+    const pullFiles = () => ['docs/plan/row.yaml']
+    expect(judge({ ports: moved({ pullFiles }), sha: SHA })).toMatchObject({ stands: false })
+    expect(judge({ ports: moved({ pullFiles: () => null }), sha: SHA })).toMatchObject({ stands: false })
+    expect(judge({ ports: moved({ entries: () => null }), sha: SHA })).toMatchObject({ stands: false })
   })
 
   test('a red master runs the full gate', () => {
