@@ -285,6 +285,35 @@ describe('placement of a step the project left undeclared', () => {
     expect(value(await step('p unit', { id: 'proven' })).host).toBe('vps')
   })
 
+  test('a proven step waiting that cannot leave the mini does not keep a trial step waiting', async () => {
+    await fillMini()
+    // the caller says its command cannot leave, though its name is a declared step
+    const own = value(await step('p unit', { id: 'proven', remote: false, stays: 'the command names /bin/zsh' }))
+    expect(own.granted).toBe(false)
+    expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'vps' })
+  })
+
+  test('a proven step that has lost its hosts since its last refusal holds no trial step back', async () => {
+    await fillMini()
+    probed = null
+    expect(value(await step('p unit', { id: 'proven' })).granted).toBe(false)
+    await disagreed('p unit', -30 * 60_000)
+    expect(value(await step('p unit', { id: 'proven' })).granted).toBe(false)
+    probed = answer(AT)
+    expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'vps' })
+  })
+
+  test('a proven step no host would finish sooner does not keep a trial step waiting', async () => {
+    await fillMini()
+    // the declared step's runs of the week are far slower on the VPS: it stays in the mini line
+    for (let i = 0; i < 5; i++) await green('p unit', 'vps', 4_000_000, (i + 1) * 3_600_000)
+    await green('p unit', 'mini', 100_000)
+    await world.db.sql`UPDATE factory.step_costs SET host = NULL WHERE host = 'mini'`
+    const own = value(await step('p unit', { id: 'proven' }))
+    expect(own.why).toContain('would not finish it sooner')
+    expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'vps' })
+  })
+
   test('a proven step the host would not take does not keep a trial step waiting', async () => {
     await fillMini()
     // the declared step waits (the VPS is silent) and is benched on the VPS for an hour
