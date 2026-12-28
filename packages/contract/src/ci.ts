@@ -47,7 +47,7 @@ export const CiWindowFigures = z.strictObject({
   cancelled: count,
   prRuns: count,
   prRed: count,
-  /** minutes of the jobs that ran, in sum; a run whose jobs were not read adds nothing (`runsWithoutJobs`) */
+  /** minutes of the jobs that ran, in sum; a run with none stored adds nothing (`runsWithoutJobs`) */
   runnerMinutes: z.number(),
   runsWithoutJobs: count,
   /** Issues closed done or healed in the window */
