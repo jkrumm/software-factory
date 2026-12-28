@@ -9,7 +9,7 @@ import {
 } from '@software-factory/contract'
 
 export { hygieneFinder, outOfScope, STRONG_ROLE }
-// The light seat: mechanical, well-specified work with a check that proves it (every hygiene finding, whatever its size)
+// The light seat: mechanical, well-specified work with a check that proves it (every hygiene finding but telemetry-lint, whatever its size)
 // starts on the cheap seat (the role table's
 // `light` row) instead of the `lead` row. modelpick's table of 2026-11-16 put haiku at high effort level with sonnet at
 // medium (29.9 against 30.8) at a fifth of its cost, and 12 points under sonnet at high: right for work a rule can name,
@@ -77,7 +77,7 @@ export interface LightFacts {
 /** Why the Issue starts light (the rule's name, shown on the Issue), or null when it starts on the lead row. */
 export function lightRule(facts: LightFacts): string | null {
   if (facts.movedUp > 0) return null
-  // The probe that reads live telemetry: 6 of 12 light leads on it were moved up (30 days to 2026-12-28).
+  // The probe that reads live telemetry: 5 of 12 light leads on it ended blocked (30 days to 2026-12-28, NL101).
   if (facts.hygieneKey !== null && hygieneFinder(facts.hygieneKey) === 'telemetry-lint') return null
   // A hygiene finding comes from a probe, and the same probe turning green proves the fix: it starts light whatever size
   // triage gave it.

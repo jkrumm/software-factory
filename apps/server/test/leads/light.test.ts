@@ -65,7 +65,7 @@ describe('lightRule', () => {
     expect(lightRule(facts({ hygieneKey: 'probe:telemetry-lint' }))).toBeNull()
   })
 
-  test('every hygiene finding starts light, by probe, judgment kind or declared probe name, whatever its size', () => {
+  test('every other hygiene finding starts light, by probe, judgment kind or declared probe name, whatever its size', () => {
     expect(lightRule(facts({ hygieneKey: 'links:docs/guide.md' }))).toBe('hygiene:links')
     expect(lightRule(facts({ hygieneKey: 'judgment:stale:docs/x.md' }))).toBe('hygiene:stale')
     expect(lightRule(facts({ hygieneKey: 'probe:readme' }))).toBe('hygiene:readme')
