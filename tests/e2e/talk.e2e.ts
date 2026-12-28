@@ -1229,6 +1229,32 @@ test.describe('the results of a chat', () => {
     await expect(page.getByTestId('result-tried')).toHaveText('Tested, not tried live')
   })
 
+  test('only a result whose picture is kept asks for it', async ({ page }) => {
+    const { thread } = await seed(8181)
+    // issue 8182's ship names a picture this host does not hold
+    await withSql(
+      async (sql) => sql`
+        UPDATE factory.issue_events SET payload = jsonb_set(payload, '{picture}', to_jsonb(${`${'0'.repeat(64)}.png`}::text))
+        WHERE issue_id = 'issue_8182' AND kind = 'shipped'`,
+    )
+    const asked: string[] = []
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (path.endsWith('/picture')) asked.push(path)
+    })
+
+    await page.goto(`/chats/${thread}?tab=result&issue=8182`)
+    await expect(page.getByTestId('result-gone')).toBeVisible()
+    // and one whose ship named none
+    await page.goto(`/chats/${thread}?tab=result&issue=8183`)
+    await expect(page.getByTestId('result-address')).toBeVisible()
+    expect(asked).toEqual([])
+
+    await page.goto(`/chats/${thread}?tab=result&issue=8181`)
+    await expect(page.getByTestId('result-picture')).toBeVisible()
+    expect(asked).toContain('/v1/issues/8181/picture')
+  })
+
   test('a batch of marks reads in the talk and at its result, and an answer arrives by itself', async ({ page }) => {
     const { thread, marks } = await seed(8111)
     await page.goto(`/chats/${thread}?tab=result`)
