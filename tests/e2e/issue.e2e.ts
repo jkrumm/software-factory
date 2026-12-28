@@ -652,11 +652,13 @@ test('an unknown Issue says so', async ({ page }) => {
 
 test('a note filed through the API appears without a reload', async ({ page, apiUrl }) => {
   const { working } = seeded()
+  // the server outlives this test and its retries: a note an earlier run left on this Issue is not this run's, so the text is unique
+  const text = `Keep the change small, ${Date.now()}.`
   await open(page, working, 'checkpoints')
-  await expect(section(page, 'Notes you sent').getByText('You sent no note.')).toBeVisible()
+  await expect(section(page, 'Notes you sent')).toBeVisible()
   await page.evaluate('window.__kept = true')
-  await api(apiUrl, `/issues/${working}/note`, { text: 'Keep the change small.' })
-  await expect(section(page, 'Notes you sent').getByText('Keep the change small.')).toBeVisible()
+  await api(apiUrl, `/issues/${working}/note`, { text })
+  await expect(section(page, 'Notes you sent').getByText(text)).toBeVisible()
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
