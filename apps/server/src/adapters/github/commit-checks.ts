@@ -185,7 +185,9 @@ export function commitChecks(deps: CommitChecksDeps) {
     async atOrAfter(repo: string, later: string, sha: string): Promise<boolean> {
       if (later === sha) return true
       const url = `${api}/repos/${repo}/compare/${encodeURIComponent(sha)}...${encodeURIComponent(later)}?per_page=1`
-      return (await read(url, Compared)).status === 'ahead'
+      const { status } = await read(url, Compared)
+      // identical: `later` is a name (a branch) or a short sha of `sha` itself
+      return status === 'ahead' || status === 'identical'
     },
 
     /** The commit's check runs, or its Actions jobs where the token may not read them. `at` names the step being read. */

@@ -3,6 +3,7 @@ import type { FixedEvidence, FixRefs } from '../../domains/leads/fixed.ts'
 import type { FixedBefore } from '../../domains/leads/ports.ts'
 import { conclusionVerdict } from '../../kernel/checks.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
+import { commitChecks } from './commit-checks.ts'
 import { githubReader, type GithubReaderOptions } from './reader.ts'
 
 /** A lead's start never waits longer than this on the lookups; what was proven by then is told. */
@@ -26,7 +27,8 @@ const Pull = z.looseObject({
   merge_commit_sha: z.string().nullable(),
   base: z.looseObject({ ref: z.string() }),
 })
-const Compared = z.looseObject({ status: z.string() })
+/** a full page may hide a red job: no answer */
+const JOBS_PAGE = 100
 
 export type FixedBeforeOptions = Omit<GithubReaderOptions, 'locate'> & {
   log?: (line: string) => void
@@ -38,7 +40,8 @@ export type FixedBeforeOptions = Omit<GithubReaderOptions, 'locate'> & {
  * the lead starts as it would without it.
  */
 export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
-  const { api, read, slugOf } = githubReader(options)
+  const { api, read, readOrThrow, asResult, slugOf } = githubReader(options)
+  const commits = commitChecks({ api, read: readOrThrow })
   const log = options.log ?? ((line: string) => reportLine('warn', line, 'leads.fixed_before_unread'))
   const now = options.now ?? Date.now
 
@@ -71,8 +74,10 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
       async function greenAfter(id: number): Promise<FixedEvidence | null> {
         const failed = await ask(`/actions/runs/${id}`, Run)
         if (!failed || failed.head_branch !== branch || conclusionVerdict(failed.conclusion) !== 'red') return null
-        const jobsOf = async (run: number) =>
-          (await ask(`/actions/runs/${run}/jobs?filter=latest&per_page=100`, Jobs))?.jobs ?? null
+        const jobsOf = async (run: number) => {
+          const listed = await ask(`/actions/runs/${run}/jobs?filter=latest&per_page=${JOBS_PAGE}`, Jobs)
+          return listed && listed.jobs.length < JOBS_PAGE ? listed.jobs : null
+        }
         const red = (await jobsOf(id))?.filter((job) => conclusionVerdict(job.conclusion) === 'red')
         if (!red || red.length === 0) return null
         const listed = await ask(
@@ -111,9 +116,12 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
           found.push({ kind: 'pull', number, branch, sha: pull.merge_commit_sha })
       }
       for (const sha of refs.commits) {
-        const compared = await ask(`/compare/${sha}...${encodeURIComponent(branch)}?per_page=1`, Compared)
-        if (compared?.status === 'ahead' || compared?.status === 'identical')
-          found.push({ kind: 'commit', branch, sha })
+        if (now() >= deadline) break
+        // a sha this repo does not have answers 404
+        const held = await asResult(() => commits.atOrAfter(slug.value, branch, sha))
+        if (held.ok && held.value) found.push({ kind: 'commit', branch, sha })
+        else if (!held.ok && !held.error.detail.startsWith('github 404'))
+          log(`fixed-before: ${slug.value} ${held.error.detail}`)
       }
       return found
     },

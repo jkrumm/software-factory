@@ -46,6 +46,7 @@ function github(later: readonly { id: number; e2e: string }[], seen: string[] = 
       return { workflow_runs: [...later.map((r) => run(r.id, 'success')), run(100, 'failure')] }
     if (path === '/pulls/9')
       return { merged_at: '2026-01-01T00:00:00Z', merge_commit_sha: 'b'.repeat(40), base: { ref: 'master' } }
+    if (path === `/compare/${'c'.repeat(9)}...master?per_page=1`) return { status: 'identical' }
     return undefined
   }
   return githubFixedBefore({
@@ -93,5 +94,8 @@ describe('githubFixedBefore', () => {
     expect(await gh.look('.', { runs: [], pulls: [9, 10], commits: [] })).toMatchObject([{ kind: 'pull', number: 9 }])
     expect(await gh.look('.', { runs: [{ slug: 'other/repo', id: 100 }], pulls: [], commits: [] })).toEqual([])
     expect(seen).not.toContain('/actions/runs/100')
+    expect(await gh.look('.', { runs: [], pulls: [], commits: ['c'.repeat(9), 'd'.repeat(9)] })).toMatchObject([
+      { kind: 'commit', sha: 'c'.repeat(9) },
+    ])
   })
 })
