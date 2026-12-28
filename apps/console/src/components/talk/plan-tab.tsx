@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { ChainView } from 'basalt-ui/cards'
 import { DividedItem, DividedList, Heading, QueryState } from 'basalt-ui/page'
-import { Button } from 'basalt-ui/ui/button'
+import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { Progress } from 'basalt-ui/ui/progress'
 import { useMemo, type ReactNode } from 'react'
@@ -67,13 +67,16 @@ function PlanRows({
           const figures = planFigures(roadmap, plan.plan)
           return (
             <DividedItem key={plan.plan} className="flex min-w-0 flex-col gap-1">
-              <div className="flex min-w-0 flex-col gap-1" data-testid="plan-row">
-                <Button variant="ghost" className="self-start" onClick={() => onPick(plan.plan)}>
-                  {plan.name}
-                </Button>
-                {/* the bar starts where the name does: under the ghost button's own padding */}
-                <div className="px-2">
-                  <Bar name={plan.name} figures={figures} end={planEnd(figures, now)} />
+              {/* the whole row is the button, laid over its words: a bar is no content of a button */}
+              <div
+                className="relative flex min-w-0 flex-col gap-1 rounded-ctrl px-2 py-1 hover:bg-accent"
+                data-testid="plan-row"
+                data-shot="plan-row"
+              >
+                <p className="min-w-0 text-sm font-medium wrap-anywhere">{plan.name}</p>
+                <Bar name={plan.name} figures={figures} end={planEnd(figures, now)} />
+                <div className="absolute inset-0">
+                  <Pressable size="fill" aria-label={plan.name} onClick={() => onPick(plan.plan)} />
                 </div>
               </div>
             </DividedItem>

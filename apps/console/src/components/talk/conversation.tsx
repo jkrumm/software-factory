@@ -499,39 +499,50 @@ export function Talk({
     .findLast((reply) => reply.kind === 'answer')?.n
   const splits = standing === null ? null : { thread: standing, newest: newest ?? null }
   return (
-    <Conversation
-      aria-label="Conversation"
-      items={items}
-      defaultPlace={place}
-      {...(linked === undefined ? {} : { linkedId: linked })}
-      onPlaceChange={onPlace}
-      className="min-h-0 flex-1"
-    >
-      {(item) => (
-        <div className="flex min-w-0 flex-col gap-3">
-          {days.get(item.id) ? (
-            <p
-              className={
-                splits ? 'border-t pt-2 text-xs text-muted-foreground' : 'text-center text-xs text-muted-foreground'
-              }
-              data-testid="talk-day"
-            >
-              {days.get(item.id)}
-            </p>
-          ) : null}
-          <Item
-            documents={documents}
-            item={item}
-            work={work}
-            acted={acted}
-            refused={refused}
-            asking={asking}
-            onRetry={onRetry}
-            onDrop={onDrop}
-            splits={splits}
-          />
-        </div>
-      )}
-    </Conversation>
+    // the line of an empty chat lies over the scroller, which stays mounted: a first message arrives in it as new
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {items.length === 0 && !more ? (
+        <p
+          className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"
+          data-testid="talk-empty"
+        >
+          Nothing said yet
+        </p>
+      ) : null}
+      <Conversation
+        aria-label="Conversation"
+        items={items}
+        defaultPlace={place}
+        {...(linked === undefined ? {} : { linkedId: linked })}
+        onPlaceChange={onPlace}
+        className="min-h-0 flex-1"
+      >
+        {(item) => (
+          <div className="flex min-w-0 flex-col gap-3">
+            {days.get(item.id) ? (
+              <p
+                className={
+                  splits ? 'border-t pt-2 text-xs text-muted-foreground' : 'text-center text-xs text-muted-foreground'
+                }
+                data-testid="talk-day"
+              >
+                {days.get(item.id)}
+              </p>
+            ) : null}
+            <Item
+              documents={documents}
+              item={item}
+              work={work}
+              acted={acted}
+              refused={refused}
+              asking={asking}
+              onRetry={onRetry}
+              onDrop={onDrop}
+              splits={splits}
+            />
+          </div>
+        )}
+      </Conversation>
+    </div>
   )
 }

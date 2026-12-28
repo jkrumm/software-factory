@@ -813,6 +813,29 @@ test('a click on words he said pages back to a message older than the page read'
   await expect(said(page, 'Only one thumb, please.')).toBeInViewport()
 })
 
+test('a plan row opens its plan by a click anywhere on it', async ({ page }) => {
+  const thread = await chatOf('Seven plans')
+  await withSql(async (sql) => {
+    for (let i = 1; i <= 7; i++) {
+      await storePlan(sql, 'argo', `row-${i}`, `Row plan ${i}`, 1)
+      await sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', ${`row-${i}`}, now())`
+    }
+  })
+  await page.goto(`/chats/${thread}?tab=plan`)
+  const row = page.getByTestId('plan-row').filter({ hasText: 'Row plan 3' })
+  const box = await row.boundingBox()
+  // near the row's foot, where its bar stands and not its name
+  await row.click({ position: { x: 20, y: (box?.height ?? 20) - 6 } })
+  await expect(page.getByTestId('plan-rows')).toBeHidden()
+  await expect(page).toHaveURL(/plan=argo(%2F|\/)row-3/)
+})
+
+test('a chat with no message says so in the talk', async ({ page }) => {
+  const thread = await chatOf('Nothing in it yet')
+  await page.goto(`/chats/${thread}`)
+  await expect(page.getByTestId('talk-empty')).toHaveText('Nothing said yet')
+})
+
 test('an Issue the chat filed is a card of one line, with Stop only while a lead has it', async ({ page }) => {
   const thread = await chatOf('One step')
   await withSql(async (sql) => {
@@ -840,6 +863,12 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   const queued = page.getByTestId('talk-issue').filter({ hasText: 'Show the sender' })
   await expect(running).toContainText('In work')
   await expect(queued).toContainText('Not started')
+  // on a phone a long title is cut to the one line of its card
+  await page.setViewportSize({ width: 390, height: 844 })
+  const title = queued.getByRole('link')
+  await expect(title).toHaveCSS('text-overflow', 'ellipsis')
+  expect((await title.boundingBox())?.height).toBeLessThan(30)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await expect(queued.getByRole('button')).toHaveCount(0)
   await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()
   await running.getByRole('button', { name: 'Stop' }).click()
