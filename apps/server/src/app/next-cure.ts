@@ -1,6 +1,7 @@
 import {
   CURE_OTHERS,
   type CureLimit,
+  curesLimit,
   isCureLimit,
   LIMIT_NOW_STALE_MS,
   type LimitNowReply,
@@ -11,7 +12,6 @@ import {
   chooseCure,
   type Cure,
   type CureIssue,
-  curesLimit,
   findingCure,
   JUDGED_HOURS,
   shownCure,
@@ -34,6 +34,14 @@ const curesOf = ({ said, found }: CureRows): Cure[] => [
     return cure ? [{ issue, ...cure }] : []
   }),
 ]
+
+/** What the open Issues cure, as said or as their finding's figure says. */
+export async function openCures(sql: SQL, now: Date): Promise<CureLimit[]> {
+  const cures = curesOf(await readCureFacts(sql, 0))
+  // nothing shipped after `now`: only the open ones come back
+  const open = new Set((await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)).map((r) => r.id))
+  return cures.flatMap(({ issue, kind, project }) => (open.has(issue) ? [{ kind, project }] : []))
+}
 
 export interface NextCureDeps extends PlanningDeps {
   sql: SQL

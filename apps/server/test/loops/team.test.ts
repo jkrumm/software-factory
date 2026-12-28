@@ -9,7 +9,8 @@ import { wakesToday } from '../../src/domains/team/record.ts'
 import { beginShift } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
-import { readFiledSince, readLastReadyAt } from '../../src/read/team-wake-facts.ts'
+import { openCures } from '../../src/app/next-cure.ts'
+import { readFiledSince, readLastReadyAt, readLookFacts, readStepAndTestFacts } from '../../src/read/team-wake-facts.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
 
@@ -75,6 +76,11 @@ function world() {
     matters: 0,
   }
   const deps: TeamLoopDeps = {
+    members: ['queue-manager'],
+    throughputFacts: async () => {
+      throw new Error('the Queue Manager alone reads no throughput facts')
+    },
+    lookFacts: async () => ({ changeDue: true, limitNamed: true }),
     handedBack: async () => [],
     uow: {
       run: async (work) =>
@@ -523,6 +529,65 @@ describe('the reads, on the database', () => {
     expect(await readFiledSince(cluster.sql, local(7, 0))).toEqual([
       { issue: 'issue_2', repo: 'app', finder: 'hygiene:probe', plan: null, at: local(7, 1) },
     ])
+  })
+
+  test('the step waits, low-aim minutes, red tests and what the daily look reads', async () => {
+    const { sql } = cluster
+    const now = local(7, 12)
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE)
+    for (const [name, host, at, ms] of [
+      ['app test', null, ago(10), 90_000],
+      ['app test', 'mini', ago(20), 30_000],
+      ['app-apple', null, ago(10), 600_000],
+      ['app test', 'vps', ago(10), 600_000],
+      ['app test', null, ago(70), 600_000],
+    ] as const) {
+      await sql`INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split, host)
+        VALUES (${at}, ${name}, 'granted', ${ms}, ${JSON.stringify({ slots: ms })}::text::jsonb, ${host})`
+    }
+    for (const [at, aim, waiters, classWaiters] of [
+      [ago(5), 3, 2, 1],
+      [ago(6), 3, 1, 1],
+      [ago(7), 4, 2, 0],
+      [ago(65), 1, 2, 0],
+    ] as const) {
+      await sql`INSERT INTO factory.slot_shadow (at, live_slots, live_max, aim_slots, holders, waiters, class_waiters,
+          swap_growing, reason) VALUES (${at}, 4, 6, ${aim}, 1, ${waiters}, ${classWaiters}, false, 'x')`
+    }
+    for (let branch = 1; branch <= 5; branch += 1) {
+      const [step] = await sql`INSERT INTO factory.step_costs (at, name, duration_ms, wait_ms, branch)
+        VALUES (${ago(60 * branch)}, 'app test', 1, 0, ${`factory/${branch}`}) RETURNING id`
+      for (const [test, status] of [
+        ['adds', 'fail'],
+        ['subtracts', branch === 5 ? 'pass' : 'flaky'],
+      ] as const) {
+        await sql`INSERT INTO factory.test_results (step_cost_id, at, repo, test_suite_name, test_case_name,
+            test_case_result_status, duration_ms) VALUES (${step.id}, ${ago(60 * branch)}, 'app', 'unit', ${test}, ${status}, 1)`
+      }
+    }
+    expect(await readStepAndTestFacts(sql, now, { lowAim: 3, redBranches: 5 })).toEqual({
+      waitMinutes: 2,
+      lowAimMinutes: 1,
+      redTests: [{ repo: 'app', suite: 'unit', name: 'adds', branches: 5 }],
+    })
+
+    expect(await readLookFacts(sql, now)).toEqual({ changeDue: false, limitNamed: false })
+    await sql`INSERT INTO factory.machine_changes (key, at, what, by, figure)
+      VALUES ('c1', ${ago(23 * 60)}, 'w', 'agent', 'f')`
+    expect((await readLookFacts(sql, now)).changeDue).toBe(false)
+    await sql`UPDATE factory.machine_changes SET at = ${ago(25 * 60)}`
+    await sql`INSERT INTO factory.limit_hours (hour, kind, rule_version) VALUES (${ago(120)}, 'memory', 2)`
+    expect(await readLookFacts(sql, now)).toEqual({ changeDue: true, limitNamed: true })
+  })
+
+  test('only an open Issue counts as a cure', async () => {
+    await issue('issue_1', local(6, 1))
+    await issue('issue_2', local(6, 1))
+    await cluster.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', closed_at = ${local(6, 2)}
+      WHERE id = 'issue_2'`
+    await cluster.sql`INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
+      VALUES ('issue_1', 'memory', '', 'owner', ${local(6, 3)}), ('issue_2', 'ci', '', 'owner', ${local(6, 3)})`
+    expect(await openCures(cluster.sql, local(7, 12))).toEqual([{ kind: 'memory', project: null }])
   })
 
   test('the last ready instant skips held kinds, and is now while one waits for capacity', async () => {

@@ -1,6 +1,6 @@
 import { localDay } from '../../kernel/clock.ts'
 import type { TeamEvent } from './record.ts'
-import { BURST_PREFIX, shiftWakes } from './wakes.ts'
+import { BURST_PREFIX, failedShiftWakes, RECENT_MS, type WakeCandidate } from './wakes.ts'
 
 /**
  * When the Queue Manager is woken (row tm-wake-qm-conditions), as rules over what is stored: no model and no clock of its
@@ -18,13 +18,6 @@ const BURST_MIN = 3
 export const BURST_MS = 30 * 60_000
 /** Nothing ready for this long, while an account and the host have room, is the queue running dry. */
 const READY_ZERO_MS = 60 * 60_000
-/** How far back an owner note or a failed shift still wakes: a first run does not wake on the whole record. */
-const RECENT_MS = 24 * 3_600_000
-
-export interface WakeCandidate {
-  wake: string
-  reason: string
-}
 
 /** One Issue as it was filed. */
 export interface FiledIssue {
@@ -46,7 +39,6 @@ interface RaisedErrand {
 
 const ERRAND_PREFIX = 'errand-again:'
 const HANDED_BACK_PREFIX = 'handed-back:'
-const FAILED_PREFIX = 'failed:'
 
 /**
  * `repeats`: per need raised more than once within `ERRAND_AGAIN_MS`, its Errands. One wake per time the need came: keyed
@@ -131,22 +123,13 @@ function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], 
   return wakes
 }
 
-/**
- * The owner's notes, and the member's failed shifts. A shift that only a failed shift had woken wakes nothing when it
- * fails too: one try again, never a chain of failing shifts up to the day's cap.
- */
-function recordWakes(events: readonly TeamEvent[], now: Date): WakeCandidate[] {
-  return events.flatMap((event) => {
-    if (now.getTime() - event.at.getTime() > RECENT_MS) return []
-    if (event.kind === 'noted' && event.member === 'owner')
-      return [{ wake: event.key, reason: 'a note from the owner' }]
-    if (event.kind !== 'shift_logged' || event.member !== QUEUE_MANAGER || event.payload.endState !== 'failed')
-      return []
-    const { shift } = event.payload
-    const took = shiftWakes(events, QUEUE_MANAGER, shift)
-    if (took.length > 0 && took.every((wake) => wake.key.startsWith(FAILED_PREFIX))) return []
-    return [{ wake: `${FAILED_PREFIX}${shift}`, reason: `its shift ${shift} failed` }]
-  })
+/** The owner's notes: they wake the Queue Manager alone. */
+function noteWakes(events: readonly TeamEvent[], now: Date): WakeCandidate[] {
+  return events.flatMap((event) =>
+    event.kind === 'noted' && event.member === 'owner' && now.getTime() - event.at.getTime() <= RECENT_MS
+      ? [{ wake: event.key, reason: 'a note from the owner' }]
+      : [],
+  )
 }
 
 const MATTERS_PREFIX = 'matters:'
@@ -194,7 +177,8 @@ export function eventWakes(input: {
     })),
     ...errandWakes(input.repeats, input.episodeGapMs),
     ...burstWakes(input.events, input.filed, input.now),
-    ...recordWakes(input.events, input.now),
+    ...noteWakes(input.events, input.now),
+    ...failedShiftWakes(input.events, QUEUE_MANAGER, input.now),
   ]
 }
 

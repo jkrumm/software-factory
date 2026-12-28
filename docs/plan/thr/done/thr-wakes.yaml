@@ -1,6 +1,8 @@
 title: "The Throughput Manager is woken by what limits the factory, not by a clock every hour"
 kind: feature
-needs: [thr-member]
+needs: [ thr-member ]
+issue: 12570
+outcome: done
 facts:
   why: "The hand-run session is woken 24 times a day, and most rounds find nothing to do. Counted on 23 to 28 December, the hours with a real limit were 1 to 10 a day."
   what: "apps/server/src/domains/team/throughput-manager-wakes.ts (new) and its test, apps/server/src/app/loops/team.ts, apps/server/src/compose-loops.ts, apps/server/src/read/team-wake-facts.ts. Precedent: apps/server/src/domains/team/queue-manager-wakes.ts."
