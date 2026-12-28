@@ -15,6 +15,11 @@ words are `docs/language.md`'s; what the Console may do is `AGENTS.md` "The Cons
   deleted, the palette found commands but not Issues.
 - The page went stale: Needs you stayed empty until a hard reload.
 
+## Where it goes
+
+`docs/design/clear.md` (29 December 2026) is the target: five laws, the frame, the grammar, the acts, a chat as captain, the pages and their order.
+Where this file, a page plan in `docs/design/` and that page disagree, that page wins; a ship that builds a part of it changes this file with it.
+
 ## Direction
 
 Set here once, so no lead stops to ask for it.
