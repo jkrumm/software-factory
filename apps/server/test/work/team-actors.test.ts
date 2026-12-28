@@ -7,7 +7,11 @@ import type { Issue } from '../../src/domains/work/issue.ts'
 import { apply } from '../../src/domains/work/machine.ts'
 
 const NOW = new Date('2026-03-01T12:00:00Z')
-const MEMBERS = ['team:queue-manager', 'team:basalt-maintainer', 'team:throughput-manager'] as const satisfies readonly Actor[]
+const MEMBERS = [
+  'team:queue-manager',
+  'team:basalt-maintainer',
+  'team:throughput-manager',
+] as const satisfies readonly Actor[]
 
 const ev = <K extends EventKind>(kind: K, payload: IssueEvent<K>['payload'], actor: Actor) =>
   ({ kind, payload, actor }) as AnyIssueEvent

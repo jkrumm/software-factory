@@ -880,7 +880,9 @@ export const readModelRoutes = (
         const queue = await deps.queueReasons?.().catch(() => null)
         const redact = caller(request) === 'read'
         const facts = await readTeamFacts(deps.sql, { now: now(), queue, redact })
-        return Response.json(TeamModel.parse(teamOf({ ...facts, cap: deps.teamCap ?? null, running: deps.teamMembers ?? [], redact })))
+        return Response.json(
+          TeamModel.parse(teamOf({ ...facts, cap: deps.teamCap ?? null, running: deps.teamMembers ?? [], redact })),
+        )
       },
       {
         response: { 200: TeamModel, ...errorResponses(503) },

@@ -230,6 +230,7 @@ describe('the weekly budget', () => {
     expect(await readTeamSpend(handle().sql, NOW)).toEqual({
       'queue-manager': { week: 7, today: 6 },
       'basalt-maintainer': { week: 0.5, today: 0 },
+      'throughput-manager': { week: 0, today: 0 },
     })
   })
 
