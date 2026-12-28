@@ -58,6 +58,7 @@ type Call = Omit<SpanStart, 'parent'> & SpanEnd
 /** The attribute names a record may carry; any other is dropped. Ids, names, kinds, counts and durations only. */
 const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'loop',
+  'problem',
   'issue',
   'ref',
   'port',

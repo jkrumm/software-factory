@@ -1,8 +1,10 @@
 import { isSyncCommand, needOf } from '../domains/errands/need.ts'
 import type { SyncPort } from '../domains/errands/ports.ts'
+import { SSH_UNREACHED } from '../domains/errands/request.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { outputNote } from '../kernel/run.ts'
 import { type CheckpointDeps, finishErrand } from './checkpoints.ts'
+import type { Problem } from './loops/runner.ts'
 
 /** Open Errands read in one pass. */
 const READ_LIMIT = 500
@@ -13,7 +15,7 @@ export interface SyncPass {
   looked: number
   /** closed through their done: the verb answered 0 (an Errand's own check still decides) */
   synced: number
-  problems: string[]
+  problems: Problem[]
 }
 
 /**
@@ -50,7 +52,9 @@ export async function syncPlaceErrands(deps: CheckpointDeps, port: SyncPort): Pr
   const { exit, output } = answer.value
   if (exit !== 0) {
     const head = outputNote(output).replace(/\s+/g, ' ').trim().slice(0, 200)
-    pass.problems.push(`dotfiles-sync exited ${exit}${head === '' ? '' : `: ${head}`}`)
+    const line = `dotfiles-sync exited ${exit}${head === '' ? '' : `: ${head}`}`
+    // ssh that never reached the MacBook waits for it; every other answer is a fault
+    pass.problems.push(exit === SSH_UNREACHED ? { level: 'warn', code: 'desk_macbook_unreachable', line } : line)
     return ok(pass)
   }
   for (const errand of open) {

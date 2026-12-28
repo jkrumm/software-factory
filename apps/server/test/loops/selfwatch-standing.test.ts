@@ -10,6 +10,7 @@ import type { LineFact, LoopFact } from '../../src/domains/improve/selfwatch-mod
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { MainCheckoutLines } from '../../src/app/loops/checkout-lines.ts'
 import { noteMainCheckouts } from '../../src/app/loops/steward.ts'
+import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { alreadyOwned, doorLineId } from '../../src/read/lines.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -289,7 +290,7 @@ test('a steward pass tells the health lines which checkouts it read clean, not t
           : ok({ branch: state.branch, defaultBranch: 'main', dirty: [] }),
     },
   } as unknown as Parameters<typeof noteMainCheckouts>[0]
-  const pass = { problems: [] as string[] } as Parameters<typeof noteMainCheckouts>[1]
+  const pass = { problems: [] } as unknown as Parameters<typeof noteMainCheckouts>[1]
   await noteMainCheckouts(deps, pass)
   expect(held.current().map((found) => found.repo)).toEqual(['gated'])
   expect(held.clean()).toEqual([])
@@ -297,6 +298,22 @@ test('a steward pass tells the health lines which checkouts it read clean, not t
   await noteMainCheckouts(deps, pass)
   expect(held.current()).toEqual([])
   expect(held.clean()).toEqual(['gated'])
+})
+
+test("a git read the server's stop ended is no problem of the pass: the pass is cut", async () => {
+  const stop = new AbortController()
+  const deps = {
+    uow: { run: async () => ok([{ repo: 'gated', issues: [] }]) },
+    checkouts: {
+      look: async () => {
+        stop.abort()
+        return err(portError('unreadable', 'git exit 143'))
+      },
+    },
+  } as unknown as Parameters<typeof noteMainCheckouts>[0]
+  const pass = { problems: [] } as unknown as Parameters<typeof noteMainCheckouts>[1]
+  await expect(withPassStop(stop.signal, () => noteMainCheckouts(deps, pass))).rejects.toThrow(PassStopped)
+  expect(pass.problems).toEqual([])
 })
 
 describe('doctor_red', () => {

@@ -98,6 +98,9 @@ import { THREADS_LOOP, threadsLoop } from './app/loops/threads.ts'
 import {
   THROUGHPUT_LOOP,
   projectBudgets as readProjectBudgets,
+  filableProjects,
+  filingProblem,
+  ledgerRepos,
   type ThroughputDeps,
   throughputLoop,
   throughputReview,
@@ -242,12 +245,7 @@ export function composeLoops(ctx: LoopContext) {
     ...writes,
     tenants: { project: planningEnv.tenantProject, budgetMib: planningEnv.tenantBudgetMib },
     epoch: ctx.epoch,
-    projects: async () =>
-      (await projectBudgets()).map((b) => ({
-        project: b.project,
-        repo: b.repo,
-        peakMib: b.peakMib,
-      })),
+    projects: async () => filableProjects(await projectBudgets()),
     facts: (window, options) => readWindowFacts(sql, { ...window, ...options, epoch: ctx.epoch }),
     fates: (ids) => readIssueFates(sql, ids),
     file,
@@ -477,7 +475,7 @@ export function composeLoops(ctx: LoopContext) {
     }),
     ciLedgerLoop(wiring(CI_LEDGER_LOOP), {
       ...writes,
-      projects: async () => (await projectBudgets()).map((b) => b.repo),
+      projects: async () => ledgerRepos(await projectBudgets()),
       always: [SELFWATCH_REPO],
       refused: new Map<string, number>(),
       ledger: githubCiLedger({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
@@ -706,7 +704,7 @@ export function composeLoops(ctx: LoopContext) {
     try {
       const rolled = await throughputReview(throughputDeps, 'rollout')
       const problems = rolled.ok
-        ? [...rolled.value.notes, ...rolled.value.failed.map((f) => `${f.key}: ${f.reason}`)]
+        ? [...rolled.value.notes, ...rolled.value.failed.map(filingProblem)]
         : [`${rolled.error.kind}: ${rolled.error.detail}`]
       said('throughput-rollout', problems)
     } catch (error) {

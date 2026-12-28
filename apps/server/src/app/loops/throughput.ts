@@ -8,6 +8,7 @@ import { readGate } from './gate.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { budgetsOf } from '@software-factory/contract/project'
 import { repoTextOf } from '../../domains/planning/sync.ts'
+import { isWork } from '../../domains/planning/signals.ts'
 import {
   type Candidate,
   alreadyAtTarget,
@@ -62,7 +63,7 @@ import { scrub } from '../../kernel/scrub.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring, type Problem } from './runner.ts'
 
 /** A project the loop works for: its name, the repo text intake files on, and its peak budget (null: the default). */
 export interface ThroughputProject {
@@ -136,14 +137,32 @@ export interface ThroughputPass {
   notes: string[]
 }
 
+/** A stored project's budgets and whose it is, as each of the two filters below reads it. */
+export type BudgetedProject = ProjectBudgets & {
+  /** its project.yaml says `work: true`: its repo is not the factory's token to read */
+  work: boolean
+  /** intake drops a machine's finding for it (`isWork`): `work: true`, or no project.yaml */
+  workToIntake: boolean
+}
+
+/** The repos the CI ledger reads: not a work one by its file. A project on default settings is read. */
+export const ledgerRepos = (projects: readonly BudgetedProject[]): string[] =>
+  projects.filter((p) => !p.work).map((p) => p.repo)
+
+/** The projects the throughput packets hold: only those intake takes a finding for. */
+export const filableProjects = (projects: readonly BudgetedProject[]): ThroughputProject[] =>
+  projects.filter((p) => !p.workToIntake).map(({ project, repo, peakMib }) => ({ project, repo, peakMib }))
+
 /** Every stored project with its budgets (`budgets:` in project.yaml) and the repo text intake files its signals on. */
-export async function projectBudgets(uow: UnitOfWork<{ planning: PlanningStore }>): Promise<ProjectBudgets[]> {
+export async function projectBudgets(uow: UnitOfWork<{ planning: PlanningStore }>): Promise<BudgetedProject[]> {
   const stored = await uow.run(async ({ planning }) => ok(await planning.projects()))
   if (!stored.ok) throw new Error(`projects not read: ${stored.error.kind}`)
   return stored.value.map((p) => ({
     project: p.name,
     repo: repoTextOf(p),
     ...budgetsOf(p.project),
+    work: p.project.work,
+    workToIntake: isWork(p),
   }))
 }
 
@@ -710,6 +729,12 @@ export const throughputSummary = (pass: ThroughputPass): string =>
     .filter(Boolean)
     .join('; ')
 
+export const filingProblem = (failed: { key: string; reason: string }): Problem => ({
+  level: 'error',
+  code: 'throughput_filing',
+  line: `${failed.key}: ${failed.reason}`,
+})
+
 /** The throughput loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const THROUGHPUT_LOOP = declareLoop({
   name: 'throughput',
@@ -725,10 +750,6 @@ export const throughputLoop = (wiring: LoopWiring, deps: ThroughputDeps): LoopSp
   passLoop(wiring, {
     loop: THROUGHPUT_LOOP,
     pass: () => throughputRun(deps),
-    problems: (pass) => [
-      ...pass.notes,
-      ...pass.failed.map((f) => `${f.key}: ${f.reason}`),
-      ...(pass.review?.failed.map((f) => `${f.key}: ${f.reason}`) ?? []),
-    ],
+    problems: (pass) => [...pass.notes, ...[...pass.failed, ...(pass.review?.failed ?? [])].map(filingProblem)],
     summary: throughputSummary,
   })

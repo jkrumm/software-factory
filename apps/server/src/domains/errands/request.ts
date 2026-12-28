@@ -161,7 +161,7 @@ export interface CheckRun {
 }
 
 /** `ssh`'s own exit when it never got as far as the remote command. */
-const SSH_UNREACHED = 255
+export const SSH_UNREACHED = 255
 
 /** A command whose only effect is to answer: what a probe may ask a host to run. */
 const NOTHING = `(?:true|:|exit(?: 0)?|echo (?:ok|'ok'|"ok"))`

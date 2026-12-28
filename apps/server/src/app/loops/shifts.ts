@@ -1,7 +1,7 @@
 import { MEMBER_NAMES, type MemberName } from '../../kernel/events.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { ShiftPass } from '../team-shifts.ts'
-import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, type LoopSpec, type LoopWiring, type Problem } from './runner.ts'
 
 /**
  * The shift runner's beat: a pause ends a running shift on its next pass, so it never waits longer than this. One pass per
@@ -48,7 +48,17 @@ export function shiftsLoop(wiring: LoopWiring, deps: ShiftsLoopDeps): LoopSpec {
     },
     active: (done) => done.some(({ pass }) => pass.did !== 'idle' && pass.did !== 'running'),
     problems: (done) =>
-      done.flatMap(({ member, pass }) => (pass.did === 'waiting' ? [`${member} waits: ${pass.why}`] : [])),
+      done.flatMap(({ member, pass }): Problem[] =>
+        pass.did !== 'waiting'
+          ? []
+          : [
+              {
+                level: pass.failed ? 'error' : 'warn',
+                code: pass.failed ? 'shift_session' : 'shift_waiting',
+                line: `${member} waits: ${pass.why}`,
+              },
+            ],
+      ),
     summary: (done) => done.map(wordOf).join(', '),
   })
 }

@@ -1192,7 +1192,13 @@ describe('the desk pass', () => {
     expect(pushed).toEqual([queued])
     // a dialog that never appeared is not counted as pushed, and the pass says why
     expect(away.pushed).toEqual([])
-    expect(away.problems[0]).toContain('the MacBook did not answer')
+    expect(away.problems).toEqual([
+      expect.objectContaining({
+        level: 'warn',
+        code: 'desk_macbook_unreachable',
+        line: expect.stringContaining('the MacBook did not answer'),
+      }),
+    ])
     expect(probes).toBe(0)
 
     // still down: the probe says so, nothing is due
@@ -1336,7 +1342,9 @@ describe('a place Errand that is the dotfiles sync', () => {
       syncAnswer = ok({ exit, output: 'dirty tree' })
       const pass = value(await syncPlaceErrands(deps, port))
       expect(pass.synced).toBe(0)
-      expect(pass.problems[0]).toContain(`exited ${exit}`)
+      // ssh's 255 never reached the MacBook: a wait, not a fault
+      const line = expect.stringContaining(`exited ${exit}`)
+      expect(pass.problems[0]).toEqual(exit === 255 ? { level: 'warn', code: 'desk_macbook_unreachable', line } : line)
     }
     syncAnswer = err(portError('gone', 'ssh could not start'))
     expect(value(await syncPlaceErrands(deps, port)).problems[0]).toContain('ssh could not start')

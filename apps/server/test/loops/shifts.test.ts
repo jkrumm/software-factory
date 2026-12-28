@@ -5,6 +5,27 @@ import type { MemberName } from '../../src/kernel/events.ts'
 import { ok, type PortError, type Result } from '../../src/kernel/result.ts'
 
 describe('the shifts loop', () => {
+  test('a wait for the member is a warning, a session that could not be started an error', async () => {
+    const problems: unknown[] = []
+    const loop = shiftsLoop(
+      { intervalMs: 10_000, said: (_, said) => problems.push(...said) },
+      {
+        members: ['queue-manager', 'basalt-maintainer'],
+        pass: async (member) =>
+          ok<ShiftPass>(
+            member === 'queue-manager'
+              ? { did: 'waiting', shift: '1', why: 'not at its prompt' }
+              : { did: 'waiting', shift: null, why: 'no charter', failed: true },
+          ),
+      },
+    )
+    await loop.run()
+    expect(problems).toEqual([
+      { level: 'warn', code: 'shift_waiting', line: 'queue-manager waits: not at its prompt' },
+      { level: 'error', code: 'shift_session', line: 'basalt-maintainer waits: no charter' },
+    ])
+  })
+
   test('its declaration lets the next beat start beside a held one', () => {
     expect(SHIFTS_LOOP.maxPasses).toBeGreaterThan(1)
   })

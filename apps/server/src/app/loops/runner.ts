@@ -46,31 +46,62 @@ export interface Watchdog {
 /** How often the watchdog looks; sooner where a limit is shorter than four of these. */
 const WATCHDOG_EVERY_MS = 30_000
 
-/** A problem a loop says: a bare string is an error; a warning is one nothing here has to fix. */
-export type Problem = string | { level: 'warn'; line: string }
+/** The causes a problem is told apart by in telemetry, fixed words: its own words stay in the local line. */
+export type ProblemCode =
+  | 'other'
+  | 'ci_ledger_read'
+  | 'ci_ledger_refused'
+  | 'claim_stall'
+  | 'desk_macbook_unreachable'
+  | 'desk_push_failed'
+  | 'errand_check_broken'
+  | 'errand_check_unrunnable'
+  | 'main_checkout_read'
+  | 'shift_session'
+  | 'shift_waiting'
+  | 'throughput_filing'
 
-/** Says a problem that stands once, not on every pass: `said(loop, problems)` logs the lines when they differ from the last time. */
+/**
+ * A problem a loop says. A bare string is an error of the code `other`; a warning is one nothing here has to fix, such as a
+ * wait for the owner's machine or a lead.
+ */
+export type Problem = string | { level: 'warn' | 'error'; code: ProblemCode; line: string }
+
+/** A problem's words, for a summary that joins them. */
+export const problemText = (problem: Problem): string => (typeof problem === 'string' ? problem : problem.line)
+
+/**
+ * Says a problem that stands once, not on every pass: `said(loop, problems)` logs one record per level and code, when its
+ * lines differ from the last time.
+ */
 export type Said = (loop: string, problems: readonly Problem[]) => void
 
 export function createSaid(log?: (message: string, level: 'warn' | 'error') => void): Said {
-  const lines = new Map<string, string>()
+  /** per loop, the text last logged under each level and code */
+  const stands = new Map<string, ReadonlyMap<string, string>>()
   return (loop, problems) => {
-    // each level stands for itself: a warning that comes or goes never says a standing error again
-    for (const level of ['error', 'warn'] as const) {
-      const text = problems
-        .flatMap((problem) => {
-          if (typeof problem === 'string') return level === 'error' ? [problem] : []
-          return level === problem.level ? [problem.line] : []
-        })
-        .join('\n')
-      const stands = `${loop} ${level}`
-      if (text && text !== lines.get(stands)) {
-        const line = `${loop} loop: ${text}`
-        if (log) log(line, level)
-        else reportLine(level, line, 'loops.problem', { loop })
-      }
-      lines.set(stands, text)
+    // each level and code stands for itself: a problem that comes or goes never says another one again
+    const groups = new Map<string, { level: 'warn' | 'error'; code: ProblemCode; lines: string[] }>()
+    for (const problem of problems) {
+      const { level, code, line } =
+        typeof problem === 'string' ? { level: 'error' as const, code: 'other' as const, line: problem } : problem
+      const at = `${level} ${code}`
+      const group = groups.get(at) ?? { level, code, lines: [] }
+      group.lines.push(line)
+      groups.set(at, group)
     }
+    const before = stands.get(loop)
+    const now = new Map<string, string>()
+    for (const [at, { level, code, lines }] of groups) {
+      const text = lines.join('\n')
+      now.set(at, text)
+      if (text === before?.get(at)) continue
+      const line = `${loop} loop: ${text}`
+      if (log) log(line, level)
+      // an attribute is one word: `desk sync` would be dropped from the record
+      else reportLine(level, line, 'loops.problem', { loop: loop.replaceAll(' ', '-'), problem: code })
+    }
+    stands.set(loop, now)
   }
 }
 

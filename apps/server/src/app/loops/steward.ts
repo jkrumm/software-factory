@@ -60,7 +60,8 @@ import { recordIn, type WriteDeps } from '../issues.ts'
 import type { PlanningDeps } from '../planning-deps.ts'
 import { type DeferStores, recordDeferral, settleIssue } from '../planning-chain.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { throwIfStopping } from '../../kernel/pass-stop.ts'
+import { declareLoop, passLoop, problemText, type Problem, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export type StewardStores = DeferStores & { loops: LoopStore; loopReads: LoopReads; leads: LeadStore }
 
@@ -130,7 +131,7 @@ export interface StewardPass {
   deferred: number
   /** notes refused for a claim too long while the repo had one free */
   claimStalls: number
-  problems: string[]
+  problems: Problem[]
 }
 
 /** Stalled Issues looked at per pass: wide, because those the rules leave waiting (a closed wall, backoff) keep their place. */
@@ -1118,7 +1119,13 @@ export async function noteMainCheckouts(deps: StewardDeps, pass: StewardPass): P
 async function findMainCheckout(deps: StewardDeps, pass: StewardPass, repo: string) {
   const looked = await deps.checkouts.look(repo)
   if (!looked.ok) {
-    pass.problems.push(`main checkout ${repo}: ${looked.error.detail}`)
+    // a deploy's SIGTERM ends the git child too: that pass is cut, and the next boot reads again
+    throwIfStopping()
+    pass.problems.push({
+      level: 'error',
+      code: 'main_checkout_read',
+      line: `main checkout ${repo}: ${looked.error.detail}`,
+    })
     return undefined
   }
   return looked.value ? judgeMainCheckout(looked.value) : undefined
@@ -1231,9 +1238,11 @@ export async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Pro
     if (now - freeSince < 2 * WAKE_RETRY_MS) continue
     const on = accountOf.get(stall.issue) ?? 'no account on file'
     pass.claimStalls++
-    pass.problems.push(
-      `Issue ${issueNumber(stall.issue)}: refused for a claim ${stall.refusals} times since ${stall.since.toISOString()} while a claim in ${stall.repo} is free for it (resumes on ${on})`,
-    )
+    pass.problems.push({
+      level: 'error',
+      code: 'claim_stall',
+      line: `Issue ${issueNumber(stall.issue)}: refused for a claim ${stall.refusals} times since ${stall.since.toISOString()} while a claim in ${stall.repo} is free for it (resumes on ${on})`,
+    })
     const text = `A note to this lead has been refused for a claim ${stall.refusals} times since ${stall.since.toISOString()}, and a claim in ${stall.repo} is free for it: a stall of the resume order, not a full repo (it resumes on ${on}, which never holds a resume back).`
     await noteOnce(
       deps,
@@ -1301,7 +1310,7 @@ async function stewardPass(deps: StewardDeps): Out<StewardPass> {
 }
 
 const stewardSummary = (pass: StewardPass): string =>
-  `looked at ${pass.looked} stalled and ${pass.quiet} quiet; woken ${pass.woken}, requeued ${pass.requeued}, asked ${pass.asked}, Errands ${pass.errands}, dropped ${pass.dropped}, settled ${pass.settled}, noted ${pass.noted}, deferred ${pass.deferred}, claim stalls ${pass.claimStalls}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).join(' | ')}` : ''}`
+  `looked at ${pass.looked} stalled and ${pass.quiet} quiet; woken ${pass.woken}, requeued ${pass.requeued}, asked ${pass.asked}, Errands ${pass.errands}, dropped ${pass.dropped}, settled ${pass.settled}, noted ${pass.noted}, deferred ${pass.deferred}, claim stalls ${pass.claimStalls}${pass.problems.length ? `; ${pass.problems.length} problem(s): ${pass.problems.slice(0, 3).map(problemText).join(' | ')}` : ''}`
 
 /** The steward loop: its cadence, whether a change kicks it, and its limit for one pass. */
 export const STEWARD_LOOP = declareLoop({
