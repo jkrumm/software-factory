@@ -1,14 +1,14 @@
-title: "Every change has a short name and one sentence of what it changes for him"
+title: "Every change has a short name"
 facts:
   why: |-
     Pages print or cut work orders: of 178 titles shipped in a day 127 are over 60 characters, 58 over 80; the server cuts all of them at 80, so dots stand where a thousand pixels are free. Nobody is asked for a short name, and nobody says what a change is for. This is the root of much of what he calls not clean.
   what: |-
     packages/contract/src/issues.ts (title up to 512), packages/contract/src/plan-folder.ts and plan-file.ts (row title up to 200), apps/cli/src/filing.ts, apps/server/src/read/issues.ts lines 44 and 254 (the cut), apps/server/src/read/short-name.ts (plans have a short name already), the filers in code: alert, hygiene, throughput and telemetry intake.
   change: |-
-    An Issue has two more fields. `name`: at most 60 characters, a thing or an effect, no path, list, repo prefix or spelled-out version. `forYou`: one sentence of at most 140 characters saying what changes for him, 'Nothing you see' is allowed. Both can be given at `factory issue new`, `factory signal file`, in a plan row and later by `factory issue name <id> "..." [--for-you "..."]`. Never a refusal: a missing name is made by code from the title (its first clause, cut at a word) and the CLI says so in a notice. Every read that gives a title gives the name beside it as `short`; the 80 character cut goes. Filers in code build their names in code. The skill text, the lead brief and docs/plan.md ask for both fields with one good and one bad example.
+    An Issue has one more field, `name`: at most 60 characters, a thing or an effect, no path, list, repo prefix or spelled-out version. It can be given at `factory issue new`, `factory signal file`, in a plan row, and later by `factory issue name <id> "..."`. Never a refusal: a missing name is made by code from the title (its first clause, cut at a word) and the CLI says so in a notice. Every read that gives a title gives the name beside it as `short`; the 80 character cut goes. Filers in code build their names in code. The Issue's read also gives the first sentence of `facts.why` as `why`, for the page to show. The skill text, the lead brief and docs/plan.md ask for a name with one good and one bad example.
   acceptance: |-
-    A new Issue with and without a name; a plan row with both; an old Issue read through every list has a `short` of at most 60 characters that ends at a word; no read cuts a title; `factory issue name` changes it and the event is replayed (make issue-rows-check).
+    A new Issue with and without a name; a plan row with one; an old Issue read through every list has a `short` of at most 60 characters that ends at a word; no read cuts a title; `factory issue name` changes it and the event is replayed (make issue-rows-check).
   decided: |-
-    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there. Fields with a fallback, never a wall.
+    This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there. A field with a fallback, never a wall. No second sentence per change is asked of a filer: the stored why is shown instead.
   not: |-
     The pages that print the name (rows of this plan for each page). No model writes a name in the server.

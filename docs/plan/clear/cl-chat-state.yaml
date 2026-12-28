@@ -1,13 +1,13 @@
-title: "A chat has one state and one line of its own that says where it stands"
+title: "A chat has one state and one line that says where it stands, made from facts"
 facts:
   why: |-
-    The list shows a cut answer as a chat's second line and calls a chat quiet while its plan waits for his yes. T3 Code's captains write one status line; ours knows more and says less.
+    The list shows a cut answer as a chat's second line and calls a chat quiet while its plan waits for his yes.
   what: |-
-    apps/server/src/domains/threads, read of the chat list, packages/contract/src/threads.ts, config/thread/words.md (the prompt), apps/cli thread verbs.
+    apps/server/src/domains/threads, the read of the chat list and of a chat, packages/contract/src/threads.ts, config/thread/words.md (the prompt), apps/cli thread list and show.
   change: |-
-    State is computed and one of: asks you, working, waits (with cause), came back (something new he has not seen), quiet. `factory thread status <n> "..."` lets the agent keep one line of at most 60 characters in his language ('Filter is built, right click is in review'); the prompt asks for it at the end of a turn and when its work changes. Facts beat the line when the chat asks, is stuck or stopped. Without a line the state's own words stand there, never a cut answer. A question he has to answer that the agent only wrote as prose: the prompt is changed so that it uses the question form, and a step that can be undone starts without a yes.
+    State is computed and one of: asks you, working, waits (with cause), came back (something new he has not seen), quiet. One line of at most 60 characters is made by the server from facts, in this order: the open question; '3 at work, 2 wait'; '6 done, 1 for you'; what it waits for and until when; else when he last wrote. Never a cut answer, and no line that an agent has to keep up to date. The prompt changes in two points: a choice he must make is asked with the question verb (it exists, with answers), never as prose at the end of an answer; and a step that can be undone starts without a yes and is told.
   acceptance: |-
-    Chats 43 and 93 give a state and a line that are true on live data; the probe suite (factory thread doctor) gets a case where the agent needs a choice and one where it does not: the first ends in a question card, the second in an act; the line changes after the ordered work ends.
+    Chats 43 and 93 give a state and a line that are true on live data; the probe suite (factory thread doctor) gets a case where the agent needs a choice and one where the step can be undone: the first ends in a question with answers, the second in the act; the line changes when ordered work ends.
   decided: |-
     This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
   not: |-

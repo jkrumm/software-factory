@@ -5,7 +5,7 @@ facts:
   what: |-
     `factory issue ship` (contract, CLI, the ship event), apps/server/src/read/describe.ts line 185, read/issues.ts, read/shipped.ts, read/look-at.ts, the lead brief apps/server/src/domains/leads/brief.ts.
   change: |-
-    Ship takes `--result "..."`: one plain sentence of at most 140 characters, what he or another user has now, in the present tense. The brief asks for it with one good and one bad example. Missing is a notice, never a refusal; reads then fall back to `forYou`, then to the name. The Issue's summary for a done change is this sentence; shipped and look-at carry it as `line`.
+    Ship takes `--result "..."`: one plain sentence of at most 140 characters, what he or another user has now, in the present tense. The brief asks for it with one good and one bad example. Missing is a notice, never a refusal; reads then fall back to the name. The Issue's summary for a done change is this sentence; shipped and look-at carry it as `line`.
   acceptance: |-
     A ship with and without the sentence; describe.ts no longer answers 'Closed as done.' for a done change that has a result; the event replays; the first real ships after the deploy carry one (looked at).
   decided: |-
