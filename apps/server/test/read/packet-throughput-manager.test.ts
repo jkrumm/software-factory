@@ -79,11 +79,11 @@ async function seed(): Promise<void> {
       VALUES (${ago(hours)}, ${name}, 'granted', ${ms}, ${{ slots: ms }}, 'mini')`
 
   await step(1, 'alpha', 'factory-1-1 check', { wait: 300_000, cpu: 3600 })
-  await step(1.1, 'alpha', 'e2e', { cpu: 3600, host: 'iumac' })
+  await step(1.1, 'alpha', 'e2e', { cpu: 3600, host: 'away-host' })
   await step(DAY + 1, 'alpha', 'check', { wait: 60_000, cpu: 7200 })
   await step(1, 'work-repo-1', 'SECRET step', { wait: 900_000, cpu: 100 })
   await step(1, 'nowhere', 'stray', { wait: 1000 })
-  await sql`INSERT INTO factory.step_host_samples (host, at, answered, offering) VALUES ('iumac', ${ago(1)}, true, true)`
+  await sql`INSERT INTO factory.step_host_samples (host, at, answered, offering) VALUES ('away-host', ${ago(1)}, true, true)`
 
   for (const [branch, repo, name] of [
     ['a', 'alpha', 'flaky one'],
@@ -170,7 +170,7 @@ describe("the Throughput Manager's packet", () => {
       4,
       'wait on the mini 24 h: 10 min (slots 10); before: 20 min',
       'step CPU off the mini 24 h: ',
-      'iumac 23 (24)',
+      'away-host 23 (24)',
       'alpha check 5 (1)',
     )
     has(5, 'idle 40%', 'the hour before: idle 70%', 'lead 2 (1)', 'com.apple.Virtualization [system] 4 (3)')
