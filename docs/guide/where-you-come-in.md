@@ -20,7 +20,7 @@ One lead owns the Issue from root cause to verified production, on its own branc
 A review is the lead's own check of its change, run once per ship range through `agw`, standard or deep. No person reads the diff.
 
 - **The lead runs it, the factory never does.** `factory land` refuses a range no review covers. The ship records the status, and an unreviewed ship counts as friction.
-- **One thread per range.** `agw` refuses a fourth fix round on a thread. The way on is a redesign: take the contested part out and review the range on a new thread.
+- **One thread per range.** `agw` allows three rounds in a row with a finding, then one verify round once the findings are fixed. When that does not hold, the way on is a redesign: take the contested part out and review the range on a new thread.
 - **A held review is a wait.** When `agw` holds a deep review at its cap, the lead defers until the cap resets. It never ships without the review.
 
 Code: [`brief.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/brief.ts), [`land.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/cli/src/land.ts).
