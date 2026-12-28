@@ -9,6 +9,8 @@ const RECORD_PATHS = [
   // `livingDocs` drops these at the root for every probe; a nested one, and `docs/audits`, is only no stale candidate.
   new RegExp(`(^|/)(${[...ARCHIVE_DIRS, 'docs/audits'].join('|')})/`),
   /(^|\/)(CHANGELOG|CHANGES|HISTORY|RELEASE[-_]NOTES)([-_.]v?\d[\w.-]*)?\.md$/i,
+  // A test's input or copy, edited with its test and never to follow the code; a README there explains them.
+  /(^|\/)(__fixtures__|tests?\/fixtures)\/(?!(.*\/)?README\.md$)/,
   // A dated file or directory is a snapshot of that day.
   /(^|\/)\d{4}-\d{2}-\d{2}[^/]*/,
   // What a spike's harness wrote: its results and tables. The report beside them is living.
@@ -22,6 +24,8 @@ const RECORD_MARKERS = [
   /^>?\s*\**Status\**\s*:\**\s*(historical|superseded|archived)\b/i,
   /^Snapshot (for|before|of|\d{4}-\d{2}-\d{2})\b/,
   /^type:\s*Snapshot\s*$/,
+  // A report of one `agw research` run, by date or by run id.
+  /^Research run (of |[0-9a-f-]{36}, )\d{4}-\d{2}-\d{2}\b/,
   // Frontmatter of an upstream copy: `source: owner/repo@sha`.
   /^source:\s*[\w.-]+\/[\w.-]+@[0-9a-f]{7,}\b/,
 ]

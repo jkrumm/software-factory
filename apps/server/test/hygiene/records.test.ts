@@ -44,12 +44,18 @@ const RECORDS: Record<string, string> = {
   'docs/v3/evidence/consumer.md': '# Consumer audit\n\nAudited 2026-11-09, read-only.\n',
   'docs/v3/evidence/bakeoff.md': '# Bake-off (built and measured, 2026-11-09)\n',
   'docs/v3/evidence/self-audit.md': '# Self audit\n\nScope: `src` at master `6f1007a8`.\n',
+  'packages/a/test/fixtures/consumer/AGENTS.md': '# Host\n',
+  'packages/a/__fixtures__/page.md': '# Page\n',
+  'docs/v9/research/r01-engines.md': '# Engines\n\nResearch run of 2026-11-18 (`agw research`, depth deep).\n',
+  'docs/v9/research/r28-landing.md': '# Landing\n\nResearch run 01a25c19-607a-7468-863b-6e1fb0881c8b, 2026-12-09.\n',
 }
 // Living documents that share a directory or a date with the records above.
 const KEPT: Record<string, string> = {
   'docs/evidence/budgets.md': '# Budgets\n\nThe limits that fail a pull request.\n',
   'docs/spikes/s1/REPORT.md': '# Spike\n\nDate: 2026-10-27.\n',
   'docs/upkeep.md': '# Upkeep\n\nMeasured 2026-11-09.\n\nHarness: none.\n',
+  'docs/v9/research/README.md': '# Research\n',
+  'packages/a/test/fixtures/README.md': '# Fixtures\n',
 }
 // Sorted after every record above, so without the filter they fall below the cut.
 const LIVING = Array.from({ length: 5 }, (_, i) => `zz/guide-${i}.md`)
@@ -57,7 +63,7 @@ const LIVING = Array.from({ length: 5 }, (_, i) => `zz/guide-${i}.md`)
 describe('stale candidates', () => {
   test('records leave their places to living documents before the cut', async () => {
     git(['init', '-q', '-b', 'master'])
-    const filler = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`yy/page-${i}.md`, '# Page\n']))
+    const filler = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`yy/page-${i}.md`, '# Page\n']))
     put({ ...RECORDS, ...KEPT, ...filler, ...Object.fromEntries(LIVING.map((file) => [file, '# Guide\n'])) })
     git(['commit', '-q', '-m', 'docs'], '2024-01-01T00:00:00Z')
     for (let i = 0; i < 20; i++) {
