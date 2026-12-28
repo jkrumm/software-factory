@@ -9,7 +9,7 @@ const NAMES = { out: 'What came out', waits: 'What waits', yours: 'Left for you'
 
 const RESULT = `${LINK} text-foreground underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3`
 
-function Part({ part }: { part: EndingPart }) {
+export function Part({ part }: { part: EndingPart }) {
   if (part.link === null) return part.text
   if (part.link.to === 'issue')
     return (

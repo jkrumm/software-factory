@@ -63,6 +63,7 @@ import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../ap
 import { offerNow } from '../app/thread-traces.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
+import { toldLine } from '../domains/threads/told.ts'
 import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
 import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
@@ -177,6 +178,7 @@ const page = (
       ...chat(thread),
       messages: messages.map((m) => ({
         ...view(m),
+        told: toldLine(m),
         trace: traces.get(m.n),
         acts: m.acts.map(actView),
         ...(m.card && shown.has(m.card) ? { shown: shown.get(m.card) } : {}),
