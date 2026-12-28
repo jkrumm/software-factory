@@ -63,7 +63,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `errands/:id/approve` (his yes on an `approval` Errand: the server runs its command on the mini)
   - `errands/:id/turn-back` (an Errand wait ends: not done, the lead hears the note)
   - `errands/:id/return` (a matter that closed itself comes back to his list, "Still needed" under Settled without you; a handed-back or answered Errand goes back to him as the same matter, with what was tried)
-  - `POST /signals/:id/promote` (files an Issue from a held signal)
+  - `POST /signals/:id/promote` (files an Issue from a quarantined signal)
   - `POST /signals/:id/dismiss` (files nothing)
   - `matters/:id/later` ("not now": a matter leaves his list until a time or until the MacBook is in use, `--now` takes it back; it starts nothing, and the lead of its Issue hears it once as a note without a wake)
   - `insights/:id/not-useful` (ends one insight until its figure is half as bad again; starts and changes nothing else)
