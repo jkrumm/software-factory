@@ -26,7 +26,7 @@ import {
   WAIT_SUBJECTS,
   waitSubjectOf,
 } from '../kernel/throughput-limits.ts'
-import { MINI, stayReason, stepRuleOf } from '../kernel/step-hosts.ts'
+import { MINI, stayReason, stepRuleOf, type StepRule } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { readDeclaredSteps } from './declared-steps.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
@@ -241,9 +241,28 @@ const KeptRow = z.object({
 const needsMini = (why: string): boolean => miniCause('stays', why) === 'needs_mini'
 
 /**
+ * Whether one host's clause of a stored reason is one the step's `remote: true` of today overrides
+ * (`app/capacity-slots.ts`, `miniOnlyWhy`): a `make` called by its path, files written off the mini, and, with
+ * `needs: [network]` too, the network wanted there.
+ */
+const overridden = (clause: string, step: StepRule): boolean =>
+  step.remote === true &&
+  (clause.includes('is not declared remote: true') ||
+    clause.includes('it wrote files off the mini') ||
+    (clause.includes('it needed the network off the mini') && step.needs.includes('network')))
+
+/** A stored reason without the hosts' clauses (`not on <host>: …`) today's rule overrides; empty when none is left. */
+const stillHolding = (why: string, step: StepRule): string =>
+  why
+    .split(/; (?=not on )/)
+    .filter((clause) => !overridden(clause, step))
+    .join('; ')
+
+/**
  * The mini runs of `[from, to)` with a removable reason, per repo, step and stored reason, and what they queued. A stored
  * reason is as old as its run: a step that needs the mini by today's rule, or by the newest run that was never weighed for
- * a host (`stays`), is left out whole, its older rows too.
+ * a host (`stays`), is left out whole, its older rows too. What today's `remote: true` overrides is taken out of a
+ * reason (`stillHolding`), and a row with nothing left is left out.
  */
 async function readKeptHome(tx: SQL, from: Date, to: Date): Promise<KeptHomeFact[]> {
   const rows: unknown[] = await tx`
@@ -255,8 +274,11 @@ async function readKeptHome(tx: SQL, from: Date, to: Date): Promise<KeptHomeFact
     GROUP BY 1, 2, 3, 4`
   const parsed = rows.map((raw) => KeptRow.parse(raw))
   const { stepsOf, defaultsOf } = await readDeclaredSteps(tx)
-  const homeToday = ({ repo, name }: z.infer<typeof KeptRow>): boolean => {
-    const step = stepRuleOf(repo, stepsOf(repo), name, false, defaultsOf.get(repo))
+  const ruleOf = ({ repo, name }: z.infer<typeof KeptRow>) =>
+    stepRuleOf(repo, stepsOf(repo), name, false, defaultsOf.get(repo))
+  const homeToday = (row: z.infer<typeof KeptRow>): boolean => {
+    const { name } = row
+    const step = ruleOf(row)
     if (!step) return false
     const why = stayReason({ key: name, kind: targetOf(name), step, pinnedHere: false })
     return why !== null && needsMini(why)
@@ -277,7 +299,12 @@ async function readKeptHome(tx: SQL, from: Date, to: Date): Promise<KeptHomeFact
         !needsMini(newest.get(keyOf(row)) ?? '') &&
         !homeToday(row),
     )
-    .map((row) => ({ project: row.repo, step: row.name, why: row.why, runs: row.runs, minutes: row.wait_ms / 60_000 }))
+    .flatMap((row) => {
+      const step = ruleOf(row)
+      const why = step ? stillHolding(row.why, step) : row.why
+      if (why === '') return []
+      return [{ project: row.repo, step: row.name, why, runs: row.runs, minutes: row.wait_ms / 60_000 }]
+    })
 }
 
 /** The ships a cause cost the most, as a finding lists them. */
