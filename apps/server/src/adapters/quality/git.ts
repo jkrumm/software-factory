@@ -807,7 +807,7 @@ export class GitCommits implements Commits {
    * of an earlier onto and what was made on the branch. A merge of the default branch into the branch, or a
    * fast-forward to it, and what it brought in, is theirs too, as is what a branch reset to the base by name then held:
    * a worktree is cut from the default branch, so a lead of another base resets to it and takes in its whole history.
-   * A reflog that cannot be read, or neither a rebase nor such a reset in it, leaves the whole range.
+   * A reflog that cannot be read, or one that shows no rebase and nothing taken in, leaves the whole range.
    */
   private async branchCommits(repo: string, branch: string, cut: string, onto?: string): Promise<string[]> {
     const ref = `refs/heads/${branch}`
@@ -837,9 +837,10 @@ export class GitCommits implements Commits {
     const reset = pointed
       .filter(({ tip, to }) => (to === base || to === base?.replace(/^origin\//, '')) && tip !== cut)
       .map(({ tip }) => tip)
-    if (rebased.length === 0 && reset.length === 0) return undefined
     const merged = await this.defaultMergedIn(repo, ref, cut, [...forwarded, ...reset], onto)
     if (!merged) return undefined
+    // nothing says the branch took anything in: the whole range counts
+    if (rebased.length === 0 && merged.tips.length === 0) return undefined
     const theirs = await gitIn(
       repo,
       ['rev-list', `${cut}..${ref}`, '--not', ...rebased.map((step) => step.onto), ...merged.tips],

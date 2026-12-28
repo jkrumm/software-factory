@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'bun:test'
 import { type GitRepo, startGitRepo } from '@software-factory/tests/git-repo'
 import { deployedHolds, GitCommits, readMainCheckout, syncCheckout } from '../../src/adapters/quality/git.ts'
+import { AgwReview } from '../../src/adapters/quality/review.ts'
 import type { CommitRead } from '../../src/domains/quality/evidence.ts'
 import type { Result } from '../../src/kernel/result.ts'
 
@@ -441,6 +442,37 @@ test('landed: the default branch fast-forwarded into the branch is not the leadâ
   await repo.git('checkout', '-q', 'master')
   const squashed = await squash(repo, 'factory/1-1')
   expect(value(await landed(repo, branches)).commits).toEqual([squashed])
+})
+
+test('read: a branch only fast-forwarded to a newer default branch before its commit owns that commit alone', async () => {
+  const repo = await fresh()
+  const cut = await repo.git('rev-parse', 'HEAD')
+  await repo.git('branch', 'factory/1-1')
+  const other = await repo.other()
+  await other.commit('theirs.ts', 'x\n', 'feat: theirs')
+  const newer = await other.commit('theirs2.ts', 'x\n', 'feat: theirs too')
+  await repo.git('pull', '-q', '--ff-only', 'origin', 'master')
+  await repo.git('checkout', '-q', 'factory/1-1')
+  await repo.git('merge', '-q', '--ff-only', 'master')
+  const own = await repo.commit('src/a.ts', 'a\n', 'feat: a')
+  await repo.git('push', '-q', 'origin', 'factory/1-1:master')
+  const got = value(await read(repo, [own], { branch: 'factory/1-1', cut }))
+  expect(got.commits).toEqual([own])
+  expect(got.paths).toEqual(['src/a.ts'])
+  expect(got.reviewRanges).toEqual([{ base: newer, head: own }])
+  expect(got.landedRange).toEqual({ base: newer, head: own })
+  // agw's ledger holds the one review of the landed commit, and the ship asks for no other range
+  const review = new AgwReview({
+    bin: 'agw',
+    run: async (cmd) => {
+      const covered = cmd.includes(`${newer}..${own}`)
+      const answer =
+        cmd[2] === 'route' ? { tier: 'standard' } : { covered, commits: [], uncovered: covered ? [] : [own] }
+      return { exitCode: 0, stdout: JSON.stringify(answer) }
+    },
+  })
+  const reviewed = value(await review.read({ repo: repo.path, ranges: got.reviewRanges }))
+  expect(reviewed).toMatchObject({ covered: true, uncovered: [] })
 })
 
 test('landed: what every attempt landed counts, the newest attempt first', async () => {
