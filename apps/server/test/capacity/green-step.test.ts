@@ -64,6 +64,31 @@ describe('a step already green on the same tree', () => {
     expect(await asked('p unit')).toBeNull()
   })
 
+  test('a red answers with its failed tests, unless its code or its host says it judged nothing', async () => {
+    const red = async (name: string, exitCode: number, host?: 'vps', redTrusted?: boolean, failing = 'x') => {
+      await recordStepCost(world.deps, {
+        name,
+        cwd: '/src/p',
+        peakRssMib: 1,
+        cpuSeconds: 1,
+        durationMs: 1,
+        waitMs: 0,
+        exitCode,
+        tree: TREE,
+        commandKey: KEY,
+        host,
+        redTrusted,
+        tests: failing ? [{ suite: 'a', name: failing, status: 'fail', durationMs: 1 }] : [],
+      })
+      return value(await greenStep(world.deps, { name, cwd: '/src/p', tree: TREE, commandKey: KEY })).red
+    }
+    expect(await red('p a', 1)).toMatchObject({ exitCode: 1, failures: 1, failed: [{ suite: 'a', name: 'x' }] })
+    expect(await red('p trusted', 2, 'vps', true)).toMatchObject({ exitCode: 2, host: 'vps' })
+    expect(await red('p unconfirmed', 1, 'vps')).toBeNull()
+    expect(await red('p silent', 1, undefined, undefined, '')).toBeNull()
+    for (const code of [75, 124, 137]) expect(await red(`p ${code}`, code)).toBeNull()
+  })
+
   test('a later run on another tree, or one with no command recorded, ends the answering', async () => {
     for (const [name, later] of [
       ['p unit', { tree: 'c'.repeat(40), commandKey: KEY }],

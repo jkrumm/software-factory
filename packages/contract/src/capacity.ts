@@ -852,7 +852,7 @@ export const StepCost = z
   .meta({ id: 'StepCost' })
 export type StepCost = z.infer<typeof StepCost>
 
-/** `POST /slots/green`: is the call already proven, asked before any slot. */
+/** `POST /slots/green`: is the call already answered by an earlier run (green or red), asked before any slot. */
 export const GreenStepBody = z
   .object({
     name: z.string().min(1).max(200),
@@ -864,7 +864,7 @@ export const GreenStepBody = z
   .meta({ id: 'GreenStepBody' })
 export type GreenStepBody = z.infer<typeof GreenStepBody>
 
-/** The run that answers the call, or null: it runs. `returns`: the step's files, which must still be there. */
+/** The run that answers the call; both null: it runs. `returns`: a green step's files, which must still be there. */
 export const GreenStep = z
   .object({
     green: z
@@ -875,11 +875,27 @@ export const GreenStep = z
         returns: z.array(z.string()),
       })
       .nullable(),
+    /**
+     * the newest run was red on the same tree and command, with failed tests stored: its exit code is the answer.
+     * Absent from a server that does not say.
+     */
+    red: z
+      .object({
+        run: z.number().int().positive(),
+        at: z.iso.datetime(),
+        host: StepHost.nullable(),
+        exitCode: z.number().int().min(1).max(255),
+        failures: z.number().int().positive(),
+        /** the first of them */
+        failed: z.array(z.object({ suite: z.string(), name: z.string(), file: z.string().optional() })),
+      })
+      .nullable()
+      .optional(),
   })
   .meta({ id: 'GreenStep' })
 export type GreenStep = z.infer<typeof GreenStep>
 
-/** `POST /slots/answered`: the call was answered by run `run` and nothing ran. */
+/** `POST /slots/answered`: the call was answered by run `run`, green or red, and nothing ran. */
 export const StepAnswerBody = z.object({ run: z.number().int().positive() }).meta({ id: 'StepAnswerBody' })
 
 /**

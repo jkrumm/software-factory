@@ -483,7 +483,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   (`packages/accounts` history); what the weights do not explain is `not known`, weights that say more than the account used are scaled down and say so.
 - **One change on a clock** (`GET /v1/issues/:id/spans`, `read/issue-spans.ts`, not the read token's): each attempt's spans from the stored rows and, for an open
   change, the live merge line (asked outside the transaction, 2 s), then where it stands now. Spans overlap; `split` makes them exclusive per kind (`splitOf`) and
-  `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red its agent had not heard of yet, the same red again (a commit with uncommitted files names none), a green nobody
+  `lost` marks the stretches that were for nothing, one cause each (`domains/improve/lost.ts`: a red its agent had not heard of yet, the same red again (on the same commit, the same step, workflow or window refusal, or a failed test in common; a confirming run on another host is none; a commit with uncommitted files names none), a green nobody
   read for lack of GitHub reads, a check in line beside a free step host) with the newest repair Issue. The host loop writes a `factory.way_time` row per closed
   Issue (50 a pass, 14 days back); the throughput loop files a cause with three ships or 30 minutes in seven days on software-factory. A kind with no
   source is listed under `unknown` (a running CI run or review is not stored). `usual` is the repo's median of those rows over seven days (`usualOf`, none

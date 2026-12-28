@@ -260,7 +260,10 @@ a hook, and they beat `git -C`, so a test run by a pre-push hook would commit in
 
 `make check` (and `make test`, `make e2e` alone) runs its test steps through `factory slot run` when `factory` is installed: one lease on
 the host's test slots for them (`make check` runs `check-static` first, outside any slot), "queued for a test slot" on stderr while it waits, a wait past 45 min exits 75
-without running. A run of a few test files does not stand in that line: `factory slot run --quick -- <command>` takes the
+without running. A call the newest run of its step already answers takes no slot (`apps/cli/src/green.ts`): the same command,
+directory and tree within a day, green, or red with failed tests stored, which it names before exiting with that run's code.
+A red of a lost host, a stop, a limit or a memory kill, or off the mini and unconfirmed, answers nobody, and `--again` or
+`FACTORY_SLOT_AGAIN=1` runs any call. A run of a few test files does not stand in that line: `factory slot run --quick -- <command>` takes the
 quick lane's one place instead (a lock file beside the host-local slots, so no server is asked), is stopped after 2 min
 (exit 124, `FACTORY_SLOT_RUN_MS` only lowers it; an Apple step takes no quick lane and queues), and records its cost as the step `<name> quick`; a caller that queues is
 told the flag. `--mac` says the command needs macOS (an Apple build in an ordinary slot): it is never offered a step host, takes no `apple` class, stores "it needs macOS (--mac)" as its reason and is left out of `kept_home_minutes`. That figure also leaves out a step that needs the mini by today's `project.yaml` rule or by its newest `stays` row, however old its other rows are. A `slot run` under a held slot takes none and is placed nowhere: where its step is declared `remote: true`, one stderr line says it stays on this host and why.

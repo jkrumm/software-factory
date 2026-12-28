@@ -19,6 +19,9 @@ const run = (from: string, to: string, red: boolean, head = 'abc'): LostRun => (
   window: false,
   step: false,
   red,
+  what: 'ci:CI',
+  host: null,
+  failed: [],
 })
 const held = (from: string, to: string, head: string): LostRun => ({ ...run(from, to, true, head), window: true })
 const passed = (at: string, workflow = 'CI') => ({ head: 'def', workflow, at: t(at), passed: true })
@@ -119,6 +122,27 @@ describe('lostOf', () => {
   test('a red before the line, then a land again in the same turn, was acted on', () => {
     const open = [span('agent', '10:00:00', '12:00:00'), span('merge_line', '10:30:00', '10:50:00')]
     expect(lostOf(open, facts({ runs: [run('10:00:00', '10:10:00', true)] }))).toEqual([])
+  })
+
+  test('on one commit only the same step or the same failed test is a repeat', () => {
+    const step = (from: string, to: string, what: string, over: Partial<LostRun> = {}): LostRun => ({
+      ...run(from, to, true),
+      cause: null,
+      step: true,
+      what,
+      ...over,
+    })
+    const same = (runs: LostRun[]) => lostSeconds(lostOf([], facts({ runs }))).same_red
+    const lint = step('10:00:00', '10:01:00', 'step:lint')
+    expect(same([lint, step('10:02:00', '10:05:00', 'step:e2e')])).toBeUndefined()
+    expect(same([lint, step('10:02:00', '10:03:00', 'step:lint')])).toBe(60)
+    const unit = step('10:00:00', '10:01:00', 'step:unit', { failed: ['a x'] })
+    expect(same([unit, step('10:02:00', '10:03:00', 'step:e2e', { failed: ['a x'] })])).toBe(60)
+    // the confirming run of a red off the mini, then a real repeat on the mini
+    const away = step('10:00:00', '10:01:00', 'step:unit', { host: 'vps' })
+    const confirm = step('10:02:00', '10:03:00', 'step:unit')
+    expect(same([away, confirm])).toBeUndefined()
+    expect(same([away, confirm, step('10:04:00', '10:05:00', 'step:unit')])).toBe(60)
   })
 
   test('two windows that only waited for CI are not the same red', () => {
