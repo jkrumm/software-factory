@@ -575,7 +575,8 @@ export async function touchSlot(
     }
     const projectSteps = new Map<string, Map<string, number | null>>()
     const sizeOf = async (name: string, cwd: string | null | undefined) => {
-      const owner = ownerIn(projects, cwd ?? undefined)
+      // the owner the cost ledger stores the run under (`recordStepCost`), so the key read is the key written
+      const owner = stepOwnerIn(projects, name, cwd)
       const declared = declaredFor(projects, name, cwd)
       const key = stepNameOf(name, cwd, owner?.name, declared)
       const loose = looseStepName(name, cwd, owner?.name, declared)

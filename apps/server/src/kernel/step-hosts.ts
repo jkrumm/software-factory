@@ -165,7 +165,8 @@ export function stepRuleOf(
 ): (ProjectFile['steps'][string] & Pick<StepRule, 'mixedImages'> & { unnamed?: true }) | undefined {
   if (!key.startsWith(`${project} `)) return undefined
   const words = key.slice(project.length + 1)
-  if (!words.includes(' ')) {
+  // the words as `stepNameOf` splits them
+  if (!/[\s+]/.test(words)) {
     const entry = steps[words]
     if (entry === undefined) return unnamedStep(steps, defaults)
     if (!typed || entry.remote !== true) return entry
@@ -176,7 +177,7 @@ export function stepRuleOf(
   const entries = Object.entries(steps)
   const running = (word: string) =>
     entries.filter(([name, step]) => (step.make ?? name) === word || (targets === null && name === word))
-  const rules = (targets ?? words.split(' ')).flatMap((word) => {
+  const rules = (targets ?? words.split(/[\s+]+/)).flatMap((word) => {
     const found = running(word).map(([, step]) => step)
     // a word of a label that names no step says nothing; a make target that no entry runs is a step of its own
     return found.length === 0 && targets !== null ? [unnamedStep(steps, defaults)] : found

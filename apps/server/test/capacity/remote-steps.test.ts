@@ -611,6 +611,21 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       ])
     })
 
+    test('a label that joins steps with + takes what each of them says', async () => {
+      await fillMini()
+      // `lint` is remote: false, so the line holding it stays
+      expect(value(await step('unit+lint', { id: 'joined' })).granted).toBe(false)
+      expect(await why()).toEqual([])
+    })
+
+    test('another project\'s directory step is sized and stored under one name', async () => {
+      await world.db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('other', '/src/other', 'file', ${JSON.stringify({ ...PROJECT, name: 'other', steps: {} })}::text::jsonb)`
+      await step('other make check', { id: 'other' })
+      expect((await why()).map((row: { name: string }) => row.name)).toEqual(['other make check'])
+    })
+
     test('a run its caller keeps home, or one with a need only the mini has, says which', async () => {
       await step('p unit', { id: 'a', remote: undefined, stays: 'the command names /opt/x, outside the worktree' })
       await giveSlotBack(world.deps, 'a')
