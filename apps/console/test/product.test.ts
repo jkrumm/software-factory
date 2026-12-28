@@ -3,6 +3,8 @@ import type { RepoLive, ShippedLine } from '@software-factory/contract'
 import {
   behindWords,
   headSentence,
+  nearestProducts,
+  productAt,
   productChats,
   productDocuments,
   seenLines,
@@ -107,4 +109,14 @@ test("a product's chats and documents", () => {
   const documents = (n: number) => ({ documents: Array.from({ length: n }, (_, i) => ({ id: String(i) })) })
   const shown = productDocuments({ current: [documents(6), documents(6)], past: { count: 11 } } as never)
   expect([shown.groups.map((one) => one.documents.length), shown.total]).toEqual([[6, 2], 23])
+})
+
+test('a product is found by its key or its name in any case, and the nearest keys are named when none is', () => {
+  const products = [{ product: 'Argo' }, { product: 'Planning Poker' }, { product: 'Iris' }]
+  expect(productAt(products, 'argo')?.product).toBe('Argo')
+  expect(productAt(products, 'Argo')?.product).toBe('Argo')
+  expect(productAt(products, 'planning-poker')?.product).toBe('Planning Poker')
+  expect(productAt(products, 'Planning Poker')?.product).toBe('Planning Poker')
+  expect(productAt(products, 'arg')).toBeUndefined()
+  expect(nearestProducts(products, 'argu', 2).map((one) => one.product)).toEqual(['Argo', 'Iris'])
 })

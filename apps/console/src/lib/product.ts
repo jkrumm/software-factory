@@ -7,6 +7,7 @@ import type {
   ThreadListItemView,
   ThreadsView,
 } from '@software-factory/contract'
+import { distance } from '@software-factory/contract'
 import { format } from './format.ts'
 
 /** The words and picks of a product's page (`routes/products.$name.tsx`); the reads are `queries/products.ts`. Pure. */
@@ -20,7 +21,28 @@ export const CAN_START_SHOWN = 5
 export const PLANS_SHOWN = 5
 
 /** The server's slug of a product (`productSlug` of `domains/threads`): what a chat of it is stored under. */
-const slugOfProduct = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
+/** A product's key: the lower-case form its chats and agents are stored under, and the one address the Console links to. */
+export const slugOfProduct = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
+
+/** The product an address names: its key, or its name in any case; undefined when none is. */
+export function productAt<T extends { product: string }>(products: readonly T[], address: string): T | undefined {
+  const typed = address.toLowerCase()
+  return products.find((one) => one.product.toLowerCase() === typed || slugOfProduct(one.product) === typed)
+}
+
+/** The products whose keys are nearest an address that names none, nearest first. */
+export function nearestProducts<T extends { product: string }>(
+  products: readonly T[],
+  address: string,
+  count = 5,
+): T[] {
+  const typed = slugOfProduct(address)
+  return products
+    .map((one) => ({ one, far: distance(typed, slugOfProduct(one.product)) }))
+    .toSorted((a, b) => a.far - b.far || a.one.product.localeCompare(b.one.product))
+    .slice(0, count)
+    .map((entry) => entry.one)
+}
 
 /** The product a repo is one of; null: none the read lists, which is a work repo or an unknown one. */
 export const productOfRepo = (model: ProductsLiveModel, repo: string): string | null =>

@@ -17,6 +17,8 @@ import { shellReady } from './shell-support.ts'
  * overlay, which the server reads on every request, and taken away after: no other file of the suite sees it.
  */
 const TRIO = 'Trio'
+// the page's one address is the key: the name in any case redirects to it
+const TRIO_KEY = 'trio'
 const TRIO_REPOS = ['orion', 'pearl', 'delta']
 const OUT = join(import.meta.dir, 'out', 'products')
 
@@ -87,7 +89,7 @@ test("a product of three repos: its repos' live changes, its counts and each rep
   await expect(page).toHaveURL(/\/projects\/orion\/setup$/)
   // the repo's own page leads back to its product
   await page.getByRole('link', { name: TRIO, exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/products/${TRIO}$`))
+  await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
 })
 
 test('the busy product: the clock, what moves, its chats and documents', async ({ page }) => {
@@ -156,7 +158,7 @@ test('a product with no chats copies the command instead', async ({ page }) => {
 
 test('the old address of a repo leads to its product; a work repo shows Checks and Setup alone', async ({ page }) => {
   await page.goto('/projects/pearl')
-  await expect(page).toHaveURL(new RegExp(`/products/${TRIO}$`))
+  await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
   await page.goto(`/projects/${PROJECT}`)
   await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}$`))
   await page.goto('/projects/chat')

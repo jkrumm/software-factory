@@ -2,7 +2,7 @@ import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { EmptyState } from '@/components/page'
 import { ProjectTabSkeleton } from '@/components/skeletons'
 import { failureNote } from '@/lib/api'
-import { productOfRepo } from '@/lib/product'
+import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { warm } from '@/queries/client'
 import { productsLiveQuery, useProductsLive } from '@/queries/products'
 import { useProjectPage } from '@/queries/projects'
@@ -22,7 +22,7 @@ function ToProduct() {
     return product === null ? (
       <Navigate to="/projects/$name/health" params={{ name: page.data.name }} replace />
     ) : (
-      <Navigate to="/products/$name" params={{ name: product }} replace />
+      <Navigate to="/products/$name" params={{ name: slugOfProduct(product) }} replace />
     )
   }
   if (!live.isError) return <ProjectTabSkeleton />

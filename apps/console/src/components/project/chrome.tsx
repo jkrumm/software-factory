@@ -8,7 +8,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { PageBar } from 'basalt-ui/page'
 import { openCount } from '@/lib/marks'
-import { productOfRepo } from '@/lib/product'
+import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { useProductsLive } from '@/queries/products'
 import { projectSwitchWords } from '@/lib/project'
 import { useProjectMarks } from '@/queries/marks'
@@ -125,7 +125,7 @@ export function ProjectChrome({ page }: { page: ProjectPageModel }) {
     <div className="grid gap-4 pb-6">
       <PageBar title={page.name} identity={{ tags: <ProjectSwitcher name={page.name} /> }} />
       {product === null ? null : (
-        <Link to="/products/$name" params={{ name: product }} className={`${LINK} self-start text-sm`}>
+        <Link to="/products/$name" params={{ name: slugOfProduct(product) }} className={`${LINK} self-start text-sm`}>
           {product}
         </Link>
       )}
