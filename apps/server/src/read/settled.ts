@@ -17,6 +17,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { issueNumber, type IssueId } from '../kernel/ids.ts'
+import { saysOpenNote } from '../kernel/run.ts'
 import { STATUS_AFTER, type PlanEventKind, PLAN_EVENT_KINDS } from '../kernel/plan-status.ts'
 import { boundedRead } from './bounded.ts'
 import { loadProjects } from './project-page.ts'
@@ -120,7 +121,13 @@ const matters: Source = async ({ tx, from, now, product }) => {
       issue: head.issue_id,
       at: head.done_at.toISOString(),
       words: group.length > 1 ? `${act} ${countWord(group.length)} requests closed.` : act,
-      proof: proofOf(...group.flatMap((row) => [row.check_note, row.done_note])),
+      proof: proofOf(
+        ...group.flatMap((row) => [
+          // a note from before the matter ended is no proof that it ended
+          row.check_note !== null && saysOpenNote(row.check_note) ? null : row.check_note,
+          row.done_note,
+        ]),
+      ),
       by: closerWords(head.closed_by) ?? '',
       since: null,
       back: reopen.length === 0 ? null : { kind: 'reopen', errands: reopen.map((row) => row.id) },

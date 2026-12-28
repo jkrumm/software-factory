@@ -16,7 +16,7 @@ import {
   NEEDED_PER_PASS,
   probeOf,
 } from '../../domains/errands/request.ts'
-import { exitedNote, STILL_NEEDED_NOTE } from '../../kernel/run.ts'
+import { exitedNeededNote, exitedNote, STILL_NEEDED_NOTE } from '../../kernel/run.ts'
 import { MONITOR_NOTICE_SOURCE } from '../../kernel/hands.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { AgwPort } from '../../kernel/agw.ts'
@@ -127,9 +127,7 @@ export async function runCheck(
   if (verdict === 'needed') {
     pass.kept++
     // an owner's done that the check overruled keeps saying so until the Errand closes
-    const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE)
-      ? errand.checkNote
-      : `the check exited ${run.exit}: still needed`
+    const kept = errand.checkNote?.startsWith(STILL_NEEDED_NOTE) ? errand.checkNote : exitedNeededNote(run.exit)
     await noteCheck(deps, errand, kept, 0, true)
     deps.stillNeeded?.(errand, run)
     return

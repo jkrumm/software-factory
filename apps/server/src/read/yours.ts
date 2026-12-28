@@ -3,10 +3,9 @@ import * as z from 'zod'
 import {
   ARTIFACT_FORMATS,
   type Matter,
-  machineWords,
   plainAct,
   plainText,
-  HIDDEN_STEP,
+  portalPlace,
   YOURS_GROUPS,
   YOURS_KINDS,
   type YoursGroup,
@@ -116,7 +115,7 @@ function matterOf(
   const product = first(members, (one) => one.product)
   const carded = members.find((one) => one.card?.steps)
   const atEnd = plainText(end?.what ?? null)
-  // every word on the page is one he can read: a machine's stays under "The whole text" (`plain-words.ts`)
+  // the sentences around the steps are ones he can read: a machine's stay under "The whole text" (`plain-words.ts`)
   const said = members
     .flatMap((one) => one.exchange ?? [])
     .toSorted((a, b) => a.at.localeCompare(b.at))
@@ -139,12 +138,15 @@ function matterOf(
     said,
     minutes: minutesOf(members, words),
     group: groupOf(placed),
-    place: placed.doThis.where,
+    place:
+      placed.doThis.machine === 'portal'
+        ? portalPlace([...(carded?.card?.steps ?? []), ...members.map((one) => one.title)])
+        : placed.doThis.where,
     whyYou: plainText(item.kind === 'errand' ? first(members, (one) => one.card?.whyHim) : item.judge),
     ifYouLeave: plainText(first(members, ifLeft)),
     // a card's own steps only: the general sentences of `read needs` name buttons this page does not have
-    // a step is never left out: one that holds a machine's words keeps its number and points to the whole text
-    steps: (carded?.card?.steps ?? []).map((step) => (machineWords(step).length === 0 ? step : HIDDEN_STEP)),
+    // a step is what he does: it is shown as written, an address, a path or a command in it included
+    steps: carded?.card?.steps ?? [],
     stepsWritten: carded?.card?.from.steps === 'screen',
     doneMeans: plainText(first(members, (one) => one.card?.doneWhen)),
     checks: checks.includes('doneWhen') ? 'doneWhen' : checks.includes('check') ? 'check' : 'none',
@@ -187,13 +189,15 @@ const tally = (matters: readonly Matter[]): { minutes: number; unknown: number }
   unknown: matters.filter((matter) => matter.minutes === null).length,
 })
 
-/** What a phone says above its list: what needs the MacBook is counted apart. */
+/** What a phone says above its list: what needs the MacBook stands closed below and is counted after it. */
 function hereOf(matters: readonly Matter[]): YoursModel['head']['here'] {
   const here = matters.filter((matter) => matter.group !== 'macbook')
   const { minutes, unknown } = tally(here)
+  const rest = matters.length - here.length
+  const sentence = here.length === 0 ? 'Nothing more here' : sentenceOf(here.length, minutes, unknown)
   return {
     count: here.length,
-    sentence: here.length === 0 ? 'Nothing more here' : sentenceOf(here.length, minutes, unknown),
+    sentence: rest === 0 ? sentence : `${sentence}, and ${numberWord(rest)} more at the MacBook`,
   }
 }
 

@@ -6,9 +6,10 @@ import { Facts, Heading } from 'basalt-ui/page'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { useState } from 'react'
 import { Fold } from '@/components/kit'
+import { Skeleton } from '@/components/kit/skeleton'
 import { useFillHeight } from '@/lib/fill-height'
 import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
-import { useDecision, useErrands } from '@/queries/needs'
+import { useDecision, useErrands, useNeeds } from '@/queries/needs'
 import { Reply } from './reply.tsx'
 import { RunCommand } from './run.tsx'
 import { Steps } from './steps.tsx'
@@ -35,6 +36,14 @@ export function MatterView({
 }) {
   const f = useFormat()
   const { data } = useErrands()
+  // the reply is drawn from the matter's items, a second read: its place is held until they are here
+  const needs = useNeeds()
+  // only until the reply was first drawn: a later refetch must not unmount one he is using
+  const missing = items.length === 0 && !needs.isError && (needs.data === undefined || needs.isFetching)
+  const [drawn, setDrawn] = useState(false)
+  if (!missing && !drawn) setDrawn(true)
+  const awaited = missing && !drawn
+  const unread = items.length === 0 && !awaited && needs.isError
   const [printed, setPrinted] = useState('')
   const [fill, height] = useFillHeight(phone)
   const effort = effortWords(matter)
@@ -47,7 +56,13 @@ export function MatterView({
     phone || matter.group !== 'macbook' || matter.command === null
       ? undefined
       : items.find((item) => item.kind === 'errand' && item.command === matter.command)?.id
-  const reply = (
+  const reply = awaited ? (
+    <div data-testid="reply-loading">
+      <Skeleton height={84} />
+    </div>
+  ) : unread ? (
+    <p className="text-sm text-muted-foreground">Your answers could not be read.</p>
+  ) : (
     <Reply
       key={matter.id}
       matter={matter}

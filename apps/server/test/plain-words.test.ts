@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { machineWords, plainAct, plainText, wordsNotice } from '@software-factory/contract'
+import { machineWords, plainAct, plainText, portalPlace, wordsNotice } from '@software-factory/contract'
 
 const BUILD =
   "Build d7486a0 of WalkingPad is not installed in your MacBook's ~/Applications, connected to the host or relaunched by this Errand"
@@ -47,4 +47,10 @@ describe('machine words', () => {
     expect(wordsNotice({ act: BUILD })).toContain('a commit hash')
     expect(wordsNotice({ act: 'Plug it in', ifLeft: 'ok=0 stays' })).toContain('what he loses')
   })
+})
+
+test('a web portal is named by its address, else by the name the words give', () => {
+  expect(portalPlace(['Open https://example.com/settings.'])).toBe('At example.com')
+  expect(portalPlace(['On GitHub create a token', 'Save it in Cloudflare'])).toBe('In GitHub')
+  expect(portalPlace(['Press Approve'])).toBe('In a web portal')
 })

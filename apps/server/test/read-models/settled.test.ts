@@ -92,6 +92,12 @@ test('a matter its check, its lead or the Queue Manager ended counts, with the c
   ])
 })
 
+test('a note that still said needed is no proof of a matter that has ended', async () => {
+  await errand('errand_1', 'check', { note: 'No longer needed: its check exited 0' })
+  await sql`UPDATE factory.errands SET check_note = 'the check exited 3: still needed' WHERE id = 'errand_1'`
+  expect((await entries())[0]?.proof).toBe('No longer needed: its check exited 0')
+})
+
 test('what he answered, what never reached him and what ran out count nowhere', async () => {
   await errand('errand_1', 'owner', { kind: 'done' })
   await errand('errand_2', 'loop', { kind: 'expired' })

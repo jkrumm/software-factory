@@ -489,4 +489,4 @@ export {
   TeamResumeBody,
   TeamTakeBody,
 } from './team.ts'
-export { HIDDEN_STEP, machineWords, plainAct, plainText, wordsNotice } from './plain-words.ts'
+export { machineWords, plainAct, plainText, portalPlace, wordsNotice } from './plain-words.ts'
