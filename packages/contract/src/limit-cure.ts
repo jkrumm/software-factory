@@ -12,6 +12,10 @@ export interface CureLimit {
 
 export const isCureLimit = (kind: string): kind is CureLimitKind => (CURE_LIMITS as readonly string[]).includes(kind)
 
+/** A cure of one project says nothing about another's limit; a limit of no project takes every cure of its kind. */
+export const curesLimit = (cure: CureLimit, limit: CureLimit): boolean =>
+  cure.kind === limit.kind && (cure.project === null || limit.project === null || cure.project === limit.project)
+
 /** `<limit>[:<project>]` as `--cures` takes it; null: not one. */
 export function parseCure(text: string): CureLimit | null {
   const [kind = '', project, ...more] = text.trim().split(':')

@@ -18,7 +18,11 @@ Minutes that steps waited on the mini in the last 24 hours, the Apple slot apart
 
 The server wakes it; no clock starts a shift.
 
-- A referral to it, from another member, a planning session or the owner.
+- Steps wait: 240+ minutes of step wait on the mini in the last hour (Apple slot apart), or a slot aim of 3 or less with a step waiting in 10 of the last 60 minutes. At most once in six hours.
+- A limit without a repair: one limit named three hours running and no open Issue cures it. Once daily per limit and project.
+- One test red on five or more branches within 24 hours. Once in three days for each test.
+- The daily 08:00 look, only when a change is due a judgement or a limit was named within 24 hours.
+- A referral from another member, a planning session or the owner.
 - A failed shift of its own.
 
 ## Shift

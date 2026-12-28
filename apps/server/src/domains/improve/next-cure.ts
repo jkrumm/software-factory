@@ -3,7 +3,13 @@
  * loop cures, which limit has stood long enough, which Issue gets the place, and which one `GET /v1/limit` shows. Pure.
  */
 
-import { type CureLimit, isCureLimit, LIMIT_NOW_STALE_MS, type LimitCureState } from '@software-factory/contract'
+import {
+  type CureLimit,
+  curesLimit,
+  isCureLimit,
+  LIMIT_NOW_STALE_MS,
+  type LimitCureState,
+} from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 
 const HOUR_MS = 3_600_000
@@ -84,10 +90,6 @@ export function standingLimits(input: {
 export interface Cure extends CureLimit {
   issue: IssueId
 }
-
-/** A cure of one project says nothing about another's limit; a limit of no project takes every cure of its kind. */
-export const curesLimit = (cure: CureLimit, limit: CureLimit): boolean =>
-  cure.kind === limit.kind && (cure.project === null || limit.project === null || cure.project === limit.project)
 
 const byNumber = (a: IssueId, b: IssueId): number => issueNumber(a) - issueNumber(b)
 

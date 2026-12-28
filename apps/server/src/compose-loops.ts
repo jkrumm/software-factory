@@ -91,7 +91,7 @@ import { readCommentAsks } from './read/comment-asks.ts'
 import { restingIds } from './app/matters-later.ts'
 import { readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
-import { returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
+import { readThroughputFacts, returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
 import { gitBlobText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import { THREADS_LOOP, threadsLoop } from './app/loops/threads.ts'
@@ -134,7 +134,7 @@ import { readReachedErrands } from './read/errand-repeats.ts'
 import type { QueueReasons } from './read/flow.ts'
 import { countYours } from './read/needs.ts'
 import { readStaleWaits } from './read/stale-waits.ts'
-import { readFiledSince, readLastReadyAt } from './read/team-wake-facts.ts'
+import { readFiledSince, readLastReadyAt, readLookFacts } from './read/team-wake-facts.ts'
 import { readFriction, readFrictionRefusalNewest } from './read/friction.ts'
 import { readJudgments } from './read/judgments.ts'
 import { kpisOfWindow } from './read/kpis.ts'
@@ -643,6 +643,7 @@ export function composeLoops(ctx: LoopContext) {
   // a function: `teamSpecs` is called above, before a `const` here would exist
   function teamWakeDeps(): TeamLoopDeps {
     return {
+      members: ctx.team.members,
       uow,
       clock: ctx.clock,
       wakesPerDay: ctx.team.wakesPerDay,
@@ -654,15 +655,18 @@ export function composeLoops(ctx: LoopContext) {
       staleWaits: async (now) =>
         (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,
       openMatters: () => countYours(sql),
+      throughputFacts: (now) => readThroughputFacts(sql, now),
+      lookFacts: (now) => readLookFacts(sql, now),
     }
   }
 
-  // The team is off until `FACTORY_TEAM` names a member: no loop, so no wake and no tab. The wake check is the Queue Manager's.
+  // The team is off until `FACTORY_TEAM` names a member: no loop, so no wake and no tab. The wake check covers the Queue
+  // and the Throughput Manager.
   function teamSpecs(): LoopSpec[] {
     const { members } = ctx.team
     if (members.length === 0) return []
     const shifts = shiftsLoop(wiring(SHIFTS_LOOP), { members, pass: (member) => leads.team.pass(member) })
-    if (!members.includes('queue-manager')) return [shifts]
+    if (!members.includes('queue-manager') && !members.includes('throughput-manager')) return [shifts]
     const wakeCheck = teamLoop(wiring(TEAM_LOOP), teamWakeDeps())
     return [wakeCheck, shifts]
   }

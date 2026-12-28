@@ -1,3 +1,4 @@
+import type { SQL } from 'bun'
 import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { isFresh, isSpent, type AccountReading } from '../../domains/capacity/accounts.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
@@ -11,18 +12,34 @@ import {
   isMorningLook,
   mattersWakes,
   QUEUE_MANAGER,
-  type WakeCandidate,
   sweepWakes,
 } from '../../domains/team/queue-manager-wakes.ts'
+import {
+  isLookTime,
+  LIMIT_HOURS_RUNNING,
+  LOW_AIM,
+  RED_BRANCHES,
+  lookWakes,
+  THROUGHPUT_MANAGER,
+  type ThroughputFacts,
+  throughputEventWakes,
+  throughputSweepWakes,
+} from '../../domains/team/throughput-manager-wakes.ts'
+import type { WakeCandidate } from '../../domains/team/wakes.ts'
+import { readCureFacts } from '../../read/limit-cure.ts'
+import { readStepAndTestFacts } from '../../read/team-wake-facts.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { openCures } from '../next-cure.ts'
 import { queueWake } from '../team-wakes.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 export interface TeamLoopDeps {
+  /** the members this server runs (`FACTORY_TEAM`): only theirs are checked */
+  members: readonly MemberName[]
   uow: UnitOfWork<{ team: TeamStore; capacity: Pick<CapacityStore, 'latestReadings' | 'claims' | 'leadAim'> }>
   clock: Clock
   /** `config/team.json`: shifts a member may begin in a host-local day */
@@ -40,6 +57,9 @@ export interface TeamLoopDeps {
   staleWaits(now: Date): Promise<{ issue: string; hours: number }[]>
   /** what is open with the owner (`read/needs.ts` `countYours`) */
   openMatters(): Promise<number>
+  /** the Throughput Manager's facts (`read/team-wake-facts.ts`, `app/next-cure.ts`) */
+  throughputFacts(now: Date): Promise<ThroughputFacts>
+  lookFacts(now: Date): Promise<{ changeDue: boolean; limitNamed: boolean }>
 }
 
 export interface TeamPass {
@@ -52,10 +72,44 @@ const hasRoom = (reading: AccountReading, now: Date): boolean =>
   reading.enabled && reading.authOk && reading.open && isFresh(reading, now) && !isSpent(reading, now)
 
 /**
- * One look at the Queue Manager's wake conditions: the events every time, the stale waits and the dry queue when
- * `sweep`. The facts are read first, then every wake is written in one transaction, so a shift takes them together.
+ * One look at the wake conditions of each member that runs: the events every time, the rest when `sweep`. The facts are
+ * read first, then a member's wakes are written in one transaction, so a shift takes them together.
  */
 export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<TeamPass, PortError>> {
+  const passes = [
+    [QUEUE_MANAGER, queueManagerPass],
+    [THROUGHPUT_MANAGER, throughputManagerPass],
+  ] as const
+  // one member's failed read never costs the other its look: both run to their end, then the first failure counts
+  const settled = await Promise.allSettled(
+    passes.filter(([member]) => deps.members.includes(member)).map(([, pass]) => pass(deps, sweep)),
+  )
+  let woke = 0
+  for (const one of settled) {
+    if (one.status === 'rejected') throw one.reason
+    if (!one.value.ok) return one.value
+    woke += one.value.value
+  }
+  return ok({ swept: sweep, woke })
+}
+
+async function throughputManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<number, PortError>> {
+  await deps.checkBudget(THROUGHPUT_MANAGER)
+  const now = deps.clock.now()
+  const facts = sweep ? await deps.throughputFacts(now) : null
+  const look = sweep && isLookTime(now) ? await deps.lookFacts(now) : null
+  return deps.uow.run(async ({ team }) => {
+    const events = await team.events()
+    const candidates = [
+      ...throughputEventWakes(events, now),
+      ...(facts ? throughputSweepWakes({ events, facts, now }) : []),
+      ...(look ? lookWakes({ ...look, now }) : []),
+    ]
+    return ok(await queueAll(team, deps, THROUGHPUT_MANAGER, candidates, now))
+  })
+}
+
+async function queueManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Result<number, PortError>> {
   await deps.checkBudget(QUEUE_MANAGER)
   const now = deps.clock.now()
   const raisedLately = oneRaisePerRequest(await deps.errands(now)).filter(
@@ -80,13 +134,14 @@ export async function teamWakePass(deps: TeamLoopDeps, sweep: boolean): Promise<
       const hostHasRoom = aim === null || (await capacity.claims()).length < aim.target
       candidates.push(...sweepWakes({ ...swept, accountHasRoom, hostHasRoom, now }))
     }
-    return ok({ swept: swept !== null, woke: await queueAll(team, deps, candidates, now) })
+    return ok(await queueAll(team, deps, QUEUE_MANAGER, candidates, now))
   })
 }
 
 async function queueAll(
   team: TeamStore,
   deps: Pick<TeamLoopDeps, 'wakesPerDay'>,
+  member: MemberName,
   candidates: readonly WakeCandidate[],
   now: Date,
 ): Promise<number> {
@@ -94,7 +149,7 @@ async function queueAll(
   for (const candidate of candidates) {
     const outcome = await queueWake(team, {
       ...candidate,
-      member: QUEUE_MANAGER,
+      member,
       now,
       cap: deps.wakesPerDay,
       ownerTyping: false,
@@ -109,10 +164,21 @@ export async function returnWakePass(deps: TeamLoopDeps): Promise<Result<number,
   await deps.checkBudget(QUEUE_MANAGER)
   const now = deps.clock.now()
   const open = await deps.openMatters()
-  return deps.uow.run(async ({ team }) => ok(await queueAll(team, deps, mattersWakes({ now, open, back: true }), now)))
+  return deps.uow.run(async ({ team }) =>
+    ok(await queueAll(team, deps, QUEUE_MANAGER, mattersWakes({ now, open, back: true }), now)),
+  )
 }
 
-/** The Queue Manager's wake check: events within a minute (the shift loop's beat included), the sweep every `SWEEP_MS`. */
+/** What the Throughput Manager's sweep looks at, from stored rows. */
+export async function readThroughputFacts(sql: SQL, now: Date): Promise<ThroughputFacts> {
+  return {
+    ...(await readStepAndTestFacts(sql, now, { lowAim: LOW_AIM, redBranches: RED_BRANCHES })),
+    hours: (await readCureFacts(sql, LIMIT_HOURS_RUNNING)).hours,
+    cures: await openCures(sql, now),
+  }
+}
+
+/** The team's wake check: events within a minute (the shift loop's beat included), the sweep every `SWEEP_MS`. */
 export const TEAM_LOOP = declareLoop({ name: 'team', leastMs: 45_000 })
 
 const SWEEP_MS = 45 * 60_000

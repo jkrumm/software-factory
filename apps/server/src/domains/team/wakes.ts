@@ -40,6 +40,17 @@ export const BURST_PREFIX = 'burst:'
 const heldForDay = (wake: string, now: Date): boolean =>
   wake.startsWith(BURST_PREFIX) && now.getHours() < OWNER_DAY_HOUR
 
+/** A wake a rule asks for. */
+export interface WakeCandidate {
+  wake: string
+  reason: string
+}
+
+/** How far back the record still wakes: a first run does not wake on the whole of it. */
+export const RECENT_MS = 24 * 3_600_000
+
+const FAILED_PREFIX = 'failed:'
+
 /** A wake that is waiting for a shift. */
 export interface Wake {
   key: string
@@ -233,4 +244,19 @@ export function beginShift(
     payload: { shift: input.shift, wakes: wakes.map((wake) => wake.key) },
   }
   return { event, wakes }
+}
+
+/**
+ * The member's failed shifts. A shift that only a failed shift had woken wakes nothing when it fails too: one try again,
+ * never a chain of failing shifts up to the day's cap.
+ */
+export function failedShiftWakes(events: readonly TeamEvent[], member: string, now: Date): WakeCandidate[] {
+  return events.flatMap((event) => {
+    if (now.getTime() - event.at.getTime() > RECENT_MS) return []
+    if (event.kind !== 'shift_logged' || event.member !== member || event.payload.endState !== 'failed') return []
+    const { shift } = event.payload
+    const took = shiftWakes(events, member, shift)
+    if (took.length > 0 && took.every((wake) => wake.key.startsWith(FAILED_PREFIX))) return []
+    return [{ wake: `${FAILED_PREFIX}${shift}`, reason: `its shift ${shift} failed` }]
+  })
 }
