@@ -163,7 +163,8 @@ function Picture({
   draft?: { thread: number; onSend: SendPoints; below: ReactNode }
 }) {
   const issue = Number(issueNumber(line))
-  const picture = useQuery(shipPictureQuery(issue, line.at))
+  // the line already says the file is gone: asking would only be refused
+  const picture = useQuery({ ...shipPictureQuery(issue, line.at), enabled: !line.pictureGone })
   const [failed, setFailed] = useState(false)
   const gone = line.pictureGone || failed || (picture.error instanceof ApiError && picture.error.status === 404)
   if (gone || !picture.data)
