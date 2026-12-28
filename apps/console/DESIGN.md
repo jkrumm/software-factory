@@ -478,7 +478,7 @@ never on the page. The one exception is the legend of the Pulse's Timeline view,
 ## Done means
 
 1. Playwright's default viewport is 1800×1200; the screenshot suite shoots 1800×1200 dark and light, 1280×800 and
-   800×1280 (both by touch) and 390×844 for every screen it touches, into the Issue's evidence. `tests/e2e/phone-fit.e2e.ts` proves the fit at
+   800×1280 (both by touch) and 390×844 for every screen it touches, into the Issue's evidence. `tests/e2e/phone-fit-*.e2e.ts` (a file per width) prove the fit at
    390, 900 and 1800 wide: no element of `main` ends past the viewport, against live-length content (a bare `grid` has an `auto` column that grows
    to its widest child, so `index.css` gives every `.grid` a `minmax(0, 1fr)` column; a `grid-cols-*` still wins).
 2. The lead looks at each screenshot next to the owner's reference images (outside the repo, under `design-refs/console`

@@ -20,12 +20,13 @@ import { api } from './seed.ts'
  * while this file passed. So the tests also run against content as long as the live data (see `liveShaped`).
  */
 const PHONE = 390
-const VIEWPORTS = [
-  { width: PHONE, height: 844 },
-  { width: 900, height: 1200 },
-  { width: 1800, height: 1200 },
-  ...TABLETS.map((tablet) => ({ ...tablet, touch: true })),
-]
+const VIEWPORTS = {
+  phone: { width: PHONE, height: 844 },
+  narrow: { width: 900, height: 1200 },
+  desk: { width: 1800, height: 1200 },
+  'tablet-lying': { ...TABLETS[0], touch: true },
+  'tablet-standing': { ...TABLETS[1], touch: true },
+}
 
 /** Every element of `root` (default `main`) that reaches past the viewport's right edge, and the root if it scrolls sideways; empty when all fit. */
 const overhang = (page: Page, root = 'main'): Promise<string[]> =>
@@ -160,7 +161,12 @@ const PATHS = [
   '/projects/argo/setup',
 ]
 
-for (const { touch, ...viewport } of VIEWPORTS as { width: number; height: number; touch?: boolean }[]) {
+/**
+ * One width. Each width is its own `phone-fit-<name>.e2e.ts`, so the CI shards can share them out and run them beside each
+ * other: as one file they were 390 s in one worker, and every pull request waited for that shard.
+ */
+export function phoneFitSuite(name: keyof typeof VIEWPORTS) {
+  const { touch, ...viewport } = VIEWPORTS[name] as { width: number; height: number; touch?: boolean }
   test.describe(`${viewport.width} wide${touch ? ' by touch' : ''}`, () => {
     test.use({ viewport, ...(touch ? TOUCH : {}) })
 
@@ -268,7 +274,8 @@ const places = () => {
   ]
 }
 
-for (const viewport of TABLETS) {
+/** What a thumb reaches on the tablet, lying or standing. */
+export function tabletTouchSuite(viewport: (typeof TABLETS)[number]) {
   test(`every control of the places that stay is 44 px for a thumb, ${viewport.width} wide`, async ({
     browser,
     consoleUrl,
@@ -291,45 +298,49 @@ for (const viewport of TABLETS) {
   })
 }
 
-test('standing, an open document has the page alone', async ({ browser, consoleUrl }) => {
-  const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
-  const context = await browser.newContext({ viewport: TABLETS[1] ?? null, ...TOUCH, baseURL: consoleUrl })
-  const page = await context.newPage()
-  watchNetwork(page)
-  await page.goto(`/artifacts/${shotSpec}`)
-  await settle(page)
-  await expect(page.locator('.artifact-prose').first()).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Artifacts and collections' })).toBeHidden()
-  await context.close()
-})
-
-test.describe('a wide table on the phone', () => {
-  test.use({ viewport: { width: PHONE, height: 844 } })
-
-  test('a Markdown artifact with a wide table stays inside the phone and the table scrolls inside its wrapper', async ({
-    page,
-  }) => {
-    const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { spec: string }
-    const cell = 'unbreakable_identifier_that_keeps_its_width'
-    const wide = [
-      '| Layer | Owns | Reads | Writes |',
-      '|-|-|-|-|',
-      ...[1, 2, 3].map(() => `| ${cell} | ${cell} | ${cell} | ${cell} |`),
-    ]
-    await page.route(`**/v1/artifacts/${spec}**`, async (route) => {
-      const response = await route.fetch()
-      const body = (await response.json()) as { content?: unknown }
-      if (typeof body.content === 'string') body.content = `${body.content}\n\n${wide.join('\n')}\n`
-      await route.fulfill({ response, json: body })
-    })
-    await page.goto(`/artifacts/${spec}`)
-    const table = page.locator('.artifact-prose table').last()
-    await expect(table).toBeVisible()
-    await networkQuiet(page)
-    expect(await overhang(page)).toEqual([])
-    const prose = await page.locator('.artifact-prose').first().boundingBox()
-    expect(prose?.width).toBeLessThanOrEqual(PHONE)
-    const wrapper = table.locator('xpath=ancestor::*[@data-slot="scroll-area"][1]')
-    expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+export function standingDocumentSuite() {
+  test('standing, an open document has the page alone', async ({ browser, consoleUrl }) => {
+    const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
+    const context = await browser.newContext({ viewport: TABLETS[1] ?? null, ...TOUCH, baseURL: consoleUrl })
+    const page = await context.newPage()
+    watchNetwork(page)
+    await page.goto(`/artifacts/${shotSpec}`)
+    await settle(page)
+    await expect(page.locator('.artifact-prose').first()).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Artifacts and collections' })).toBeHidden()
+    await context.close()
   })
-})
+}
+
+export function wideTableSuite() {
+  test.describe('a wide table on the phone', () => {
+    test.use({ viewport: { width: PHONE, height: 844 } })
+
+    test('a Markdown artifact with a wide table stays inside the phone and the table scrolls inside its wrapper', async ({
+      page,
+    }) => {
+      const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { spec: string }
+      const cell = 'unbreakable_identifier_that_keeps_its_width'
+      const wide = [
+        '| Layer | Owns | Reads | Writes |',
+        '|-|-|-|-|',
+        ...[1, 2, 3].map(() => `| ${cell} | ${cell} | ${cell} | ${cell} |`),
+      ]
+      await page.route(`**/v1/artifacts/${spec}**`, async (route) => {
+        const response = await route.fetch()
+        const body = (await response.json()) as { content?: unknown }
+        if (typeof body.content === 'string') body.content = `${body.content}\n\n${wide.join('\n')}\n`
+        await route.fulfill({ response, json: body })
+      })
+      await page.goto(`/artifacts/${spec}`)
+      const table = page.locator('.artifact-prose table').last()
+      await expect(table).toBeVisible()
+      await networkQuiet(page)
+      expect(await overhang(page)).toEqual([])
+      const prose = await page.locator('.artifact-prose').first().boundingBox()
+      expect(prose?.width).toBeLessThanOrEqual(PHONE)
+      const wrapper = table.locator('xpath=ancestor::*[@data-slot="scroll-area"][1]')
+      expect(await wrapper.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    })
+  })
+}
