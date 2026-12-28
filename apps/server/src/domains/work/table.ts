@@ -138,6 +138,16 @@ const fromTimer =
   (ctx: C): Cell =>
     ctx.issue.wait?.reason === 'timer' ? cell(ctx) : refuse(waitHint(ctx.issue, ctx.event))
 
+/** Whether the lead's own \`defer\` set this wait: not a steward's, an Errand's review or an owner's pause. */
+const ownDefer = (wait: Wait | null): boolean =>
+  (wait?.reason === 'dependency' || wait?.reason === 'external') && wait.own === true
+
+/** \`ship\` and \`close\` say the work is over, so they withdraw the lead's own wait too; no other verb does. */
+const fromOwnWait =
+  <C extends { issue: Issue; event: { kind: EventKind; payload?: unknown } }>(cell: (ctx: C) => Cell) =>
+  (ctx: C): Cell =>
+    ownDefer(ctx.issue.wait) ? cell(ctx) : fromTimer(cell)(ctx)
+
 const noLeadYet = refused(
   ({ issue }) => `no lead works it yet: a lead's verbs are taken once one starts; ${show(issue)} says where it stands`,
 )
@@ -304,10 +314,12 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
     const dated = payload.dated ? { dated: true as const } : {}
     return { to: 'waiting', wait: { reason: 'timer', until: payload.until, ...asked, ...dated, ...why }, effects: [] }
   }
+  // the steward's defer is not the lead's to withdraw
+  const own = ctx.event.actor === 'lead' ? { own: true as const } : {}
   if ('review' in payload) {
     return {
       to: 'waiting',
-      wait: { reason: 'external', holds: { id: payload.review, summary: `the review of ${payload.review}` } },
+      wait: { reason: 'external', holds: { id: payload.review, summary: `the review of ${payload.review}` }, ...own },
       effects: [],
     }
   }
@@ -317,7 +329,11 @@ const defer = byLead((ctx: Ctx<'deferred'>): Cell => {
     )
   }
   const gates = payload.gates === undefined ? {} : { gates: [...new Set(payload.gates)] }
-  return { to: 'waiting', wait: { reason: 'dependency', after: [...new Set(payload.after)], ...gates }, effects: [] }
+  return {
+    to: 'waiting',
+    wait: { reason: 'dependency', after: [...new Set(payload.after)], ...gates, ...own },
+    effects: [],
+  }
 })
 
 /** The steward defers a holder behind an Issue that waits for the claim it keeps: only `after`, only for the attempt there is. */
@@ -892,12 +908,12 @@ export const TABLE: Table = {
     moved_up: moveUp,
     handed_over: handOver,
     woken: wake,
-    shipped: fromTimer(ship),
+    shipped: fromOwnWait(ship),
     watch_passed: said('it is not watching'),
     regressed: said('it is not watching'),
     reopened: notClosed,
     cancelled: cancel,
-    closed: orSteward<Ctx<'closed'>>('drops', stewardDrop)(fromTimer(closeByLead)),
+    closed: orSteward<Ctx<'closed'>>('drops', stewardDrop)(fromOwnWait(closeByLead)),
   },
   watching: {
     filed: said('it is filed already'),

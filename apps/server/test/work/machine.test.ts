@@ -128,6 +128,39 @@ describe('the paths', () => {
     expect(refused).toContain("steward's to end")
   })
 
+  test('ship and close withdraw the wait the lead set with its own defer', () => {
+    const after = ['issue_445'] as IssueId[]
+    for (const wait of [
+      ev('deferred', { attempt: 1, after }, 'lead'),
+      ev('deferred', { attempt: 1, review: '#12' }, 'lead'),
+    ]) {
+      const { issue } = drive([...settledAndWorking, wait])
+      expect(drive([ev('shipped', { attempt: 1 }, 'lead')], issue).issue).toMatchObject({
+        state: 'watching',
+        wait: null,
+      })
+      const closed = ev('closed', { attempt: 1, outcome: 'done', reason: 'nothing to deploy' }, 'lead')
+      expect(drive([closed], issue).issue).toMatchObject({ state: 'closed', wait: null })
+    }
+  })
+
+  test('a wait someone else set is not withdrawn by the lead', () => {
+    const byOthers = [
+      [ev('deferred', { attempt: 1, after: ['issue_445'] as IssueId[], why: 'a claim' }, 'steward')],
+      [
+        ev('errand_raised', { attempt: 1, errand: { id: 'errand_1', summary: 'Approve PR #91' } }, 'lead'),
+        ev('errand_done', { errand: 'errand_1', turnedAway: 'wait', awaits: { review: '#91' } }, 'factory'),
+      ],
+      [ev('paused', { reason: 'wait for me' }, 'owner')],
+    ]
+    for (const events of byOthers) {
+      const { issue } = drive([...settledAndWorking, ...events])
+      expect(apply(issue, ev('shipped', { attempt: 1 }, 'lead'), { now: NOW }).result).toBe('refused')
+      const closed = ev('closed', { attempt: 1, outcome: 'done', reason: 'x' }, 'lead')
+      expect(apply(issue, closed, { now: NOW }).result).toBe('refused')
+    }
+  })
+
   describe('what the steward may do to a stall', () => {
     const until = '2026-03-01T13:00:00Z'
     const errand = { id: 'errand_1', summary: 'renew the certificate' }

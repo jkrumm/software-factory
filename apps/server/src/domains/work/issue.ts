@@ -71,7 +71,8 @@ export type WaitSpec =
   /** `detail`: why the lead waits, when it said (`issue defer --reason`); `asked`: the later time its `until` was cut from */
   | { reason: 'timer'; until: string; detail?: string; asked?: string; dated?: true }
   /** `watching`: the steward deferred a shipped Issue, so the wake goes back to the watch, not to the lead's work */
-  | { reason: 'dependency'; after: IssueId[]; gates?: string[]; watching?: true }
+  /** `own`: the lead's own `defer` set it, so its `ship` or `close` withdraws it */
+  | { reason: 'dependency'; after: IssueId[]; gates?: string[]; watching?: true; own?: true }
   | { reason: StallCause; detail: string }
   | { reason: Exclude<PersonReason, 'review' | 'paused'>; holds: Checkpoint }
   /**
@@ -81,7 +82,7 @@ export type WaitSpec =
    */
   | { reason: 'paused'; detail: string; until?: string; by?: ThreadActor; stops?: true }
   /** a pull request waits on a review by someone else: `holds.id` names it (a URL or `#<number>`), the poll wakes the wait */
-  | { reason: 'external'; holds: Checkpoint }
+  | { reason: 'external'; holds: Checkpoint; own?: true }
   /**
    * `holds` is the artifact. The lead may raise Decisions about it while it is reviewed: `decisions` are the ones still
    * open, `verdictGiven` is set once the verdict came first. The wait ends when the verdict is given and none is open.
