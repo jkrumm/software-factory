@@ -225,8 +225,6 @@ function runLimitMs(
 export interface SlotDeps extends PlanningDeps {
   /** `FACTORY_SLOTS`: how many commands run their tests at once on this host */
   slots: number
-  /** `FACTORY_SLOT_EXTRA_LOAD`: no longer read (the load ceiling decides a step beyond the base slots); the setting is still accepted */
-  slotExtraLoad: number
   host: HostReader
   /** who holds a merge window now (NL85); absent: nobody can tell */
   mergeWindows?: MergeWindowProjects | undefined
@@ -1296,7 +1294,7 @@ function declaredRemoteStep(input: {
   if (exclusiveStepOf(key) === 'apple') return APPLE_STAYS
   if (!owner) return 'the step belongs to no project'
   if (!host.projects.includes(owner.name))
-    return `${owner.name} is not admitted to ${hostLabel(name)} (FACTORY_STEP_HOSTS, or FACTORY_STEP_REMOTE_PROJECTS)`
+    return `${owner.name} is not admitted to ${hostLabel(name)} (FACTORY_STEP_HOSTS)`
   const kind = stepKindOf(key)
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
   const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed, owner.project.stepDefaults)

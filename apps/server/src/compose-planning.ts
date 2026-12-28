@@ -190,7 +190,6 @@ export function composePlanning(input: {
   const slots = {
     ...writes,
     slots: settings.slots,
-    slotExtraLoad: settings.slotExtraLoad,
     slotPassMs: settings.slotPassMs,
     swapoutCeilingMb: settings.memoryCeilings.swapoutMbPer300s,
     cores: settings.cores,

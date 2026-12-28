@@ -33,7 +33,6 @@ const EPOCH = t('11-12T00:00')
 const constants = {
   loadCeiling: 8,
   slots: 2,
-  slotExtraLoad: 12,
   reaperGraceMs: 300_000,
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,

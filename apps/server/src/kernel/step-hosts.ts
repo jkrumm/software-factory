@@ -3,7 +3,7 @@ import { MINI_ONLY_NEEDS, type ProjectFile, sizeMib } from '@software-factory/co
 
 /**
  * A step host: a machine beside the mini that runs declared steps (docs/architecture.md "Steps off the mini"). The list is
- * the owner's setting (`FACTORY_STEP_HOSTS`, else the one entry `FACTORY_STEP_REMOTE_TARGET` and `FACTORY_STEP_REMOTE_PROJECTS` make).
+ * the owner's setting (`FACTORY_STEP_HOSTS`).
  */
 export interface StepHostConfig {
   /** the host's key in every row, reading and view */

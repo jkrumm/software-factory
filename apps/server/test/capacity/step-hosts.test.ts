@@ -73,7 +73,7 @@ describe('a list of step hosts', () => {
       VALUES (${AT}, 5, 1000, 400, 300, 0, 1)`
   })
 
-  const deps = () => ({ ...world.deps, slots: 1, slotExtraLoad: 12, cores: 12, loadCeiling: 36, remote: hosts })
+  const deps = () => ({ ...world.deps, slots: 1, cores: 12, loadCeiling: 36, remote: hosts })
   const fillMini = async () =>
     expect(value(await touchSlot(deps(), { id: 'held', name: 'q check' })).granted).toBe(true)
   const step = (extra: Partial<Parameters<typeof touchSlot>[1]> = {}) =>
@@ -523,14 +523,12 @@ describe('the ranking while queued Issues wait for the mini', () => {
 describe('the setting', () => {
   const settings = (env: Record<string, string>) => planningSettings({ HOME: '/home/x', ...env }).stepHosts
 
-  test('the two older settings make the one entry vps', () => {
-    expect(settings({ FACTORY_STEP_REMOTE_TARGET: 'box', FACTORY_STEP_REMOTE_PROJECTS: 'a, b' })).toEqual([
-      { name: 'vps', target: 'box', platforms: [], slowdown: 1.7, projects: ['a', 'b'], docker: null, kind: 'server' },
-    ])
+  test('unset or empty: no step host', () => {
     expect(settings({})).toEqual([])
+    expect(settings({ FACTORY_STEP_HOSTS: ' ' })).toEqual([])
   })
 
-  test('a list replaces them', () => {
+  test('a list makes its hosts, the defaults filled in', () => {
     const list = [
       { name: 'vps', target: 'box', projects: ['a'] },
       {
@@ -543,7 +541,7 @@ describe('the setting', () => {
       },
       { name: 'one', target: 'one', platform: 'linux/amd64', projects: [] },
     ]
-    expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list), FACTORY_STEP_REMOTE_TARGET: 'old' })).toEqual([
+    expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list) })).toEqual([
       { name: 'vps', target: 'box', platforms: [], slowdown: 1.7, projects: ['a'], docker: null, kind: 'server' },
       {
         name: 'mb',
