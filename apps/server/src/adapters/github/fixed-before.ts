@@ -24,8 +24,6 @@ const Pull = z.looseObject({
   merge_commit_sha: z.string().nullable(),
   base: z.looseObject({ ref: z.string() }),
 })
-/** a full page may hide a red job: no answer */
-const JOBS_PAGE = 100
 
 export type FixedBeforeOptions = Omit<GithubReaderOptions, 'locate'> & {
   log?: (line: string) => void
@@ -80,10 +78,7 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
       async function greenAfter(id: number): Promise<FixedEvidence | null> {
         const failed = await ask(`/actions/runs/${id}`, Run)
         if (!failed || failed.head_branch !== branch || conclusionVerdict(failed.conclusion) !== 'red') return null
-        const jobsOf = async (run: number) => {
-          const jobs = await askChecks(() => commits.jobsOf(name, run))
-          return jobs && jobs.length < JOBS_PAGE ? jobs : null
-        }
+        const jobsOf = (run: number) => askChecks(() => commits.wholeJobsOf(name, run))
         const red = (await jobsOf(id))?.filter((job) => conclusionVerdict(job.conclusion) === 'red')
         if (!red || red.length === 0) return null
         const listed = await askChecks(() => commits.workflowRuns(name, failed.workflow_id, branch, 'completed'))

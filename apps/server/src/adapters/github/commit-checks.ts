@@ -119,7 +119,11 @@ export function commitChecks(deps: CommitChecksDeps) {
   const branchJobs = new Map<string, Map<string, CheckRunItem[]>>()
 
   return {
-    jobsOf,
+    /** A run's jobs when one page holds them all; null for a full page, which may hide a red one. */
+    async wholeJobsOf(repo: string, runId: number): Promise<CheckRunItem[] | null> {
+      const jobs = await jobsOf(repo, runId)
+      return jobs.length < CHECKS_PAGE_SIZE ? jobs : null
+    },
     workflowRuns,
 
     /**
