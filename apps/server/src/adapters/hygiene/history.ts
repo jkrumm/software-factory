@@ -1,5 +1,6 @@
 import type { HygieneCandidate } from '@software-factory/contract'
 import { gitOut, type Tools } from './git.ts'
+import { isRecord } from './records.ts'
 
 const DAY_MS = 86_400_000
 const STALE_DAYS = 14
@@ -66,7 +67,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 
 /**
  * Documents to read, picked without a model: `stale` have not been edited for two weeks while 20 or more commits
- * changed the code, `slop` were edited a lot lately.
+ * changed the code and are no record (`isRecord`), `slop` were edited a lot lately.
  */
 export async function candidates(
   tools: Tools,
@@ -88,11 +89,19 @@ export async function candidates(
     ]).catch(() => '0')
     return { file, h, since: Number.parseInt(count, 10) || 0 }
   })
-  const stale = counted
+  const ranked = counted
     .filter((c) => c.since >= STALE_COMMITS)
     .sort((a, b) => b.since - a.since || a.file.localeCompare(b.file))
-    .slice(0, STALE_TOP)
-    .map((c) => ({ path: c.file, why: `last edited ${day(c.h.lastAt)}; ${c.since} commits to code since` }))
+  // Records are left out before the cut: they are never edited, so they would hold the top places for good.
+  const living: typeof ranked = []
+  for (const c of ranked) {
+    if (living.length === STALE_TOP) break
+    if (!(await isRecord(path, c.file))) living.push(c)
+  }
+  const stale = living.map((c) => ({
+    path: c.file,
+    why: `last edited ${day(c.h.lastAt)}; ${c.since} commits to code since`,
+  }))
   const slop = [...history]
     .filter(([, h]) => h.recentLines >= SLOP_LINES)
     .sort(([a, x], [b, y]) => y.lastAt.getTime() - x.lastAt.getTime() || a.localeCompare(b))
