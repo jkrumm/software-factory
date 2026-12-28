@@ -550,6 +550,14 @@ describe('start_lead seats', () => {
     expect((await events(first, 'lead_started'))[0]?.payload).not.toHaveProperty('reviewer')
   })
 
+  test('a batch that holds a telemetry-lint finding starts on the lead row, wherever its key sorts', async () => {
+    const issue = await w.admitted()
+    await w.db
+      .sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key) VALUES (${issue}, 'hygiene', 'example', 'unused', 'deps'), (${issue}, 'hygiene', 'example', 'telemetry-lint', 'probe:telemetry-lint:environment.x')`
+    expect((await startLead(w.deps, effect(issue))).ok).toBe(true)
+    expect(w.terminals.started[0]).toMatchObject({ tier: 'sonnet' })
+  })
+
   test('a hygiene finding with no size starts light', async () => {
     const issue = await w.admitted()
     await w.db

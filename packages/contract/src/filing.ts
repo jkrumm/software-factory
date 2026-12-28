@@ -107,7 +107,7 @@ export const FILING = {
   },
   seat: {
     shape:
-      'optional, and omitted is the default: file no seat. One JSON object, one of two forms, {"tier", "effort"} or {"role"}, either with "moveUp": true and "why": "<one sentence>". Omitted, the lead starts on the role table\'s light row when the light rule names the Issue (a hygiene finding, kind docs, an unrouted monitor alert, or triage\'s size small with no `gate` and none of the words that keep it off), else on the lead row',
+      'optional, and omitted is the default: file no seat. One JSON object, one of two forms, {"tier", "effort"} or {"role"}, either with "moveUp": true and "why": "<one sentence>". Omitted, the lead starts on the role table\'s light row when the light rule names the Issue (a hygiene finding but telemetry-lint, kind docs, an unrouted monitor alert, or triage\'s size small with no `gate` and no migration, security, public-surface or layout word), else on the lead row',
     tiers: BARE_TIERS,
     efforts: EFFORTS,
     notes: [

@@ -573,6 +573,7 @@ export async function seatOf(
     hygieneKey: origin.hygieneKey,
     unroutedMonitor: origin.unroutedMonitor,
     movedUp: issue.movedUp,
+    title: issue.title,
     text: `${issue.title}\n${origin.text}`,
     amended: origin.amended,
     tripwire: await (deps.lightGate?.().catch(() => false) ?? false),

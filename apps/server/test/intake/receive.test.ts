@@ -2918,6 +2918,7 @@ describe('the token decides the trust, the claimed from only lowers it', () => {
       unroutedMonitor: false,
       gate: false,
       tripwire: true,
+      title: '',
       text: origin.value.text,
       amended: origin.value.amended,
     }

@@ -17,6 +17,12 @@ const good = {
 }
 
 describe('lightChecklist', () => {
+  test('a layout word keeps the facts off the light seat and gets no advice', () => {
+    const layout = { ...good, why: 'the value is gone at 390 px' }
+    expect(lightChecklist(layout)).toEqual(['layout'])
+    expect(lightAdvice(layout)).toBeNull()
+  })
+
   test('a filing that meets every item misses none', () => {
     expect(lightChecklist(good)).toEqual([])
     expect(lightChecklist(FACTS_EXAMPLE)).toEqual([])
