@@ -37,6 +37,11 @@ export function wordOfAct(act: { verdict: ChangeWord | null; at: Date; kind?: Ac
   return now.getTime() - act.at.getTime() < UNJUDGED_DAYS * DAY_MS ? 'waiting' : 'never measured'
 }
 
+/** A change of the Throughput Manager's to judge: a day old, so its figure has a day to move. An order has no figure. */
+export function changeDue(act: { verdict: string | null; at: Date; kind?: string }, now: Date): boolean {
+  return act.verdict === null && act.kind !== 'order' && now.getTime() - act.at.getTime() >= DAY_MS
+}
+
 const PLAIN_NUMBER = /^(-?\d+(?:\.\d+)?)\s*(%|[A-Za-z]+(?:\/[A-Za-z]+)?)?$/
 
 /** A written figure with its number and unit, when the whole text is one. */

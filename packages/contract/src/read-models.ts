@@ -3643,6 +3643,7 @@ export const LetterQuery = z.object({
 export const PACKET_TOKEN_CAP = 8_300
 /** The Basalt Maintainer's is smaller: its subject is narrower. */
 export const BASALT_PACKET_TOKEN_CAP = 6_000
+export const THROUGHPUT_PACKET_TOKEN_CAP = 6_000
 
 export const PacketSectionInfo = z
   .strictObject({

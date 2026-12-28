@@ -1,9 +1,15 @@
-import { BASALT_PACKET_TOKEN_CAP, PacketModel, PACKET_TOKEN_CAP } from '@software-factory/contract'
+import {
+  BASALT_PACKET_TOKEN_CAP,
+  PacketModel,
+  PACKET_TOKEN_CAP,
+  THROUGHPUT_PACKET_TOKEN_CAP,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { driftRunAt } from './adapters/postgres/basalt-store.ts'
 import { basaltPacketFacts, LIBRARIES, libraryProject, MAINTAINER, type UnreleasedSource } from './app/basalt-packet.ts'
 import type { CapacityState } from './app/capacity-view.ts'
 import { packetTeamFacts } from './app/team-packet.ts'
+import { cureLines } from './app/next-cure.ts'
 import { MEMBER_TABS, type ShiftPacket } from './app/team-shifts.ts'
 import { groupKeyOf } from './domains/errands/match.ts'
 import { MEMBER_NAMES, type MemberName } from './kernel/events.ts'
@@ -13,6 +19,7 @@ import type { PacketTeamFacts } from './read/packet-team.ts'
 import type { StepHostReading } from './read/machines.ts'
 import { readBasaltMaintainerPacket, type Unreleased } from './read/packet-basalt-maintainer.ts'
 import { type PacketCapacity, readQueueManagerPacket } from './read/packet-queue-manager.ts'
+import { readThroughputManagerPacket } from './read/packet-throughput-manager.ts'
 import { renderPacket } from './read/packet.ts'
 import type { PulseHost, SlotsReading } from './read/pulse.ts'
 import type { SeatTable } from './read/seats.ts'
@@ -47,6 +54,8 @@ export interface PacketDeps {
   /** git in the libraries' repos, for the asks closed and not released; absent: the packet leaves them out */
   unreleased?: UnreleasedSource['unreleased']
 }
+
+const THROUGHPUT: MemberName = 'throughput-manager'
 
 type TeamRecord = Awaited<ReturnType<typeof readTeamFacts>>
 
@@ -135,13 +144,11 @@ export function packetReader(deps: PacketDeps): PacketRead {
   }
 
   return async ({ member, since, shift }) => {
-    // the Throughput Manager's reader is row thr-packet: until then it has none, never the Queue Manager's
-    if (!isMember(member) || member === 'throughput-manager') {
-      const have = MEMBER_NAMES.filter((name) => name !== 'throughput-manager').join(' and ')
-      return err({ kind: 'no_packet', detail: `no packet for ${member}: ${have} have one` })
-    }
+    if (!isMember(member))
+      return err({ kind: 'no_packet', detail: `no packet for ${member}: ${MEMBER_NAMES.join(', ')} have one` })
     const now = deps.now()
-    const queue = (await deps.queueReasons?.().catch(() => null)) ?? null
+    // the Throughput Manager reads stored rows only: the running process is not asked
+    const queue = member === THROUGHPUT ? null : ((await deps.queueReasons?.().catch(() => null)) ?? null)
     const record = await readTeamFacts(deps.sql, { now, queue, redact: true })
     const week = record.spend?.[member].week
     const of = deps.weeklyBudgetUsd?.[member]
@@ -173,7 +180,16 @@ export function packetReader(deps: PacketDeps): PacketRead {
               epoch: deps.epoch,
             }),
           ]
-        : [PACKET_TOKEN_CAP, await queueManager(now, record, team.value, queue)]
+        : member === THROUGHPUT
+          ? [
+              THROUGHPUT_PACKET_TOKEN_CAP,
+              await readThroughputManagerPacket(deps.sql, {
+                now,
+                team: team.value,
+                cures: () => cureLines(deps.sql, now),
+              }),
+            ]
+          : [PACKET_TOKEN_CAP, await queueManager(now, record, team.value, queue)]
     const rendered = renderPacket({
       head: `# ${MEMBER_TABS[member]} packet: shift ${team.value.shift}\n\nAs of ${now.toISOString()}, since ${team.value.since.toISOString()}. Facts only.`,
       cap,

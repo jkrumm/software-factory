@@ -20,6 +20,7 @@ import {
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { type CureIssueRow, type CureRows, readCureFacts, readCureIssues } from '../read/limit-cure.ts'
+import type { CureLines } from '../read/packet-throughput-manager.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { putNext } from './queue-next.ts'
 
@@ -44,6 +45,23 @@ export interface NextCureDeps extends PlanningDeps {
 export async function cureIssuesOf(sql: SQL, limit: CureLimit): Promise<ReadonlySet<IssueId>> {
   const facts = await readCureFacts(sql, JUDGED_HOURS)
   return new Set(curesOf(facts).flatMap((cure) => (curesLimit(cure, limit) ? [cure.issue] : [])))
+}
+
+/** What cures each limit: the open Issues a person tied to it or whose finding says so. */
+export async function cureLines(sql: SQL, now: Date): Promise<CureLines> {
+  const facts = await readCureFacts(sql, JUDGED_HOURS)
+  const cures = curesOf(facts)
+  const open = new Map(
+    (await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)).map((row) => [row.id, row.state]),
+  )
+  return ({ kind, project }) => {
+    if (kind === 'quiet' || kind === 'idle') return ''
+    if (!isCureLimit(kind)) return ', no repair'
+    const limit: CureLimit = { kind, project }
+    const found = [...new Set(cures.filter((c) => curesLimit(c, limit) && open.has(c.issue)).map((c) => c.issue))]
+    if (found.length === 0) return ', no repair'
+    return `, cured by ${found.map((id) => `${id} (${open.get(id)})`).join(', ')}`
+  }
 }
 
 /** One look for the cure of a standing limit; its line says which Issue it put first, empty when none. */

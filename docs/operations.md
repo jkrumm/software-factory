@@ -1002,8 +1002,8 @@ Its packet marks each consumer whose basalt diff is not empty `explore`, and the
 ## The Throughput Manager
 
 The third member (charter `team/throughput-manager.md`), a shift in a tab, on Opus at medium; its budget is `config/team.json`.
-It is not switched on: it has no packet (row thr-packet) and no wake conditions of its own (row thr-wakes), so `FACTORY_TEAM`
-does not name it until row thr-live, and `factory read team` lists it only then. Stop it and take it off as the Queue Manager,
+It is not switched on: it has no wake conditions of its own (row thr-wakes), so `FACTORY_TEAM`
+does not name it until row thr-live, and `factory read team` lists it only then. `factory read packet throughput-manager` is what a shift reads. Stop it and take it off as the Queue Manager,
 with `--member throughput-manager`.
 
 ## A verdict taken in a sitting

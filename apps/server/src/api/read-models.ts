@@ -910,7 +910,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.packet',
           summary:
-            "a team member's packet for one shift: a Markdown text of capped sections (queue-manager: thirteen, 8,300 tokens; basalt-maintainer: nine, 6,000) built in code from the factory's reads; a work repo contributes counts and no words",
+            "a team member's packet for one shift: a Markdown text of capped sections (queue-manager: thirteen, 8,300 tokens; basalt-maintainer and throughput-manager: nine, 6,000 each) built in code from the factory's reads; a work repo contributes counts and no words",
         },
       },
     )
