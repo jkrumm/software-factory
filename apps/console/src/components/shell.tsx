@@ -110,11 +110,14 @@ const cardBlock = (signal: CardSignal, current: boolean): RailBlock => {
 }
 
 /**
- * The phone has no rail: the first place carries a dot while the card is amber, red or could not read, and its label says
- * which. Grey is normal and draws none. The dot has no amber or red of its own yet (plan row ov-bui-dot).
+ * The phone has no rail: the first place carries a dot while the card is amber, red or could not read, in the card's
+ * colour, and its label says which. Grey is normal and draws none.
  */
-const cardBadge = ({ tone, words }: CardSignal) =>
-  tone === 'calm' || tone === 'loading' ? null : ({ dot: true, label: words } as const)
+const cardBadge = ({ tone, words }: CardSignal) => {
+  if (tone === 'calm' || tone === 'loading') return null
+  const hue = TONE_DOT[tone]
+  return { dot: true, label: words, ...(hue ? { tone: hue } : {}) } as const
+}
 
 const chatsBlock = (onFind: () => void): RailBlock => ({
   kind: 'custom',

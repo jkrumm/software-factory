@@ -84,12 +84,8 @@ export default function ChainGraph({
     }
     if (item.node.repo) void navigate({ to: '/projects/$name', params: { name: item.node.repo } })
   }
-  // ChainView cuts its names and its "Also waits on" line to one line and takes no prop to wrap them
   return (
-    <div
-      className="min-w-0"
-      data-shot-cut="the chain's rows are one line each; a tap opens the Issue, which says it whole"
-    >
+    <div className="min-w-0">
       <ChainView
         label="Dependency chain"
         nodes={items}
