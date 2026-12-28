@@ -270,3 +270,40 @@ export function bodyJsonSchema(op: Operation): Json {
     ...(isJson($defs) ? { $defs } : {}),
   }
 }
+
+/**
+ * A line over `max` characters is split at its spaces into lines that fit. A word longer than `max` stays whole, so its line
+ * is still too long and the limit refuses it. A line that fits is kept as written.
+ */
+function wrapLine(line: string, max: number): string[] {
+  if (line.length <= max) return [line]
+  const parts = line.split(/\s+/).filter((word) => word !== '')
+  const lines: string[] = []
+  let current = ''
+  for (const part of parts) {
+    if (current === '') current = part
+    else if (current.length + 1 + part.length <= max) current += ` ${part}`
+    else {
+      lines.push(current)
+      current = part
+    }
+  }
+  if (current !== '') lines.push(current)
+  return lines
+}
+
+/** The string fields a command wraps (`OperationExtension.wrapLines`): wrapped before the limits, so a long line is split, not refused. */
+export function wrapBody(op: Operation, body: unknown): unknown {
+  const wraps = OPERATION_EXTENSIONS[op.operationId]?.wrapLines
+  if (!wraps || !isJson(body)) return body
+  const out: Json = { ...body }
+  for (const [name, max] of Object.entries(wraps)) {
+    const value = out[name]
+    if (typeof value === 'string')
+      out[name] = value
+        .split(/\r?\n/)
+        .flatMap((line) => wrapLine(line, max))
+        .join('\n')
+  }
+  return out
+}

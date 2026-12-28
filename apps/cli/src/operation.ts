@@ -8,7 +8,7 @@ import { restartPatience } from './restart-wait.ts'
 import { repoNameOfCheckout } from './checkout.ts'
 import { FactoryError, kindForStatus, noticeLine, usage } from './exit.ts'
 import { OPERATION_EXTENSIONS } from './filing.ts'
-import { issueIdOf, normalizeBody, unknownBodyKeys, validateBody } from './body-schema.ts'
+import { issueIdOf, normalizeBody, unknownBodyKeys, validateBody, wrapBody } from './body-schema.ts'
 import { commandLine } from './fix.ts'
 import { capPlain, type Format, plain, render } from './output.ts'
 
@@ -126,6 +126,8 @@ export interface OperationExtension {
   hint?: (context: FixContext) => string
   /** size limits the server's own check names but the route schema does not: checked after `bodySchema`, before anything is sent (exit 2) */
   limits?: z.ZodType
+  /** string body fields whose lines over this many characters are split at spaces into lines that fit, before the limits are checked: a long line is wrapped, not refused */
+  wrapLines?: Readonly<Record<string, number>>
   /** what a body field that the contract refuses is for, by name: appended to the usage error that names it */
   fieldHints?: Readonly<Record<string, string>>
   /** the hint of a failing answer, by status; wins over the default */
@@ -538,7 +540,7 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
   }
   // The contract's own limits, checked before anything is sent: Issue ids are normalised, then every issue is named.
   if (op.body) {
-    body = normalizeBody(op, body)
+    body = wrapBody(op, normalizeBody(op, body))
     validateBody(op, body)
     const dropped = unknownBodyKeys(op, body)
     if (dropped.length) {
