@@ -5,6 +5,7 @@ import type { Checkout } from '../../domains/hygiene/hygiene-model.ts'
 import { stopping } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
+import { forgetWorktree, forgetWorktreesUnder } from '../worktree-record.ts'
 import { exec, gitOut, gitTry, ProcessFailed, type Tools } from './git.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
@@ -37,8 +38,8 @@ async function resolve(tools: Tools, repo: string, ref: string | null): Promise<
 
 async function discard(tools: Tools, repo: string, path: string): Promise<void> {
   await gitTry(tools, repo, ['worktree', 'remove', '--force', path])
-  await gitTry(tools, repo, ['worktree', 'prune'])
   await rm(path, { recursive: true, force: true }).catch(() => {})
+  await forgetWorktree(repo, path, { git: tools.git })
 }
 
 /** Best effort: removes what a killed process left under `hygieneDir`, never what a running sweep may use. */
@@ -55,7 +56,7 @@ async function removeStale(tools: Tools, repo: string, hygieneDir: string): Prom
   } catch {
     // the next pass tries again
   }
-  await gitTry(tools, repo, ['worktree', 'prune'])
+  await forgetWorktreesUnder(repo, hygieneDir, { git: tools.git })
 }
 
 async function removeLinks(dir: string): Promise<void> {
@@ -104,7 +105,7 @@ export async function exportTree(
  * At boot, before any pass of this process: the throwaway checkouts under `<workDir>/hygiene/` belong to a pass that a restart or a
  * drain past its grace killed (its `finally` never ran), and no pass is alive yet. The snapshot of the names is taken now, so a
  * checkout made later is never among them; the removal runs in the background. A killed checkout's registration in its source
- * repo goes at that repo's next checkout (`removeStale` prunes). Returns the number of entries it removes.
+ * repo goes at that repo's next checkout (`removeStale` removes it). Returns the number of entries it removes.
  */
 export function reapHygieneDir(workDir: string): Promise<number> {
   const hygieneDir = join(workDir, 'hygiene')

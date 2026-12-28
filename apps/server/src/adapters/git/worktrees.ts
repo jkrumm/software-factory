@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { appendFile, cp, lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Worktree, WorktreeRemoval, WorktreeRemovalInput, Worktrees } from '../../domains/leads/ports.ts'
@@ -14,6 +14,7 @@ import {
   type Run,
   runProcess,
 } from '../process.ts'
+import { forgetWorktree, realTreePath } from '../worktree-record.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
 const GIT_TIMEOUT_MS = 30_000
@@ -175,7 +176,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   /** Whether git sees the directory as a tree of its own: a plain directory under a repo answers `rev-parse` with the repo's. */
   async function isTop(path: string): Promise<boolean> {
     const top = await gitIn(path, 'rev-parse', '--show-toplevel')
-    return top !== undefined && real(top) === real(path)
+    return top !== undefined && realTreePath(top) === realTreePath(path)
   }
 
   /**
@@ -214,6 +215,11 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
 
   const originDefault = (repo: string) => originDefaultOf(gitIn, repo)
 
+  /** Removes the records of these trees where the tree is gone, and no other record. */
+  async function forget(repo: string, ...paths: (string | null | undefined)[]): Promise<void> {
+    for (const path of new Set(paths)) if (path) await forgetWorktree(repo, path, { git, run: options.run })
+  }
+
   /** The path `git worktree list --porcelain` gives for a branch, if any worktree has it checked out. */
   async function listed(repo: string, branch: string): Promise<string | undefined> {
     const listing = await run([git, '-C', repo, 'worktree', 'list', '--porcelain'], GIT_TIMEOUT_MS, 'git worktree list')
@@ -246,7 +252,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     }
     const path = await listed(repo, branch).catch(() => undefined)
     if (path) await attempt(REMOVE_TIMEOUT_MS, ['worktree', 'remove', '--force', '--force', path])
-    await gitIn(repo, 'worktree', 'prune')
+    await forget(repo, path)
     if ((await gitIn(repo, 'for-each-ref', `refs/heads/${branch}`)) === '') return undefined
     await attempt(GIT_TIMEOUT_MS, ['branch', '-D', branch])
     if ((await gitIn(repo, 'for-each-ref', `refs/heads/${branch}`)) === '') return undefined
@@ -365,14 +371,6 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     })
   }
 
-  const real = (path: string): string => {
-    try {
-      return realpathSync(path)
-    } catch {
-      return path
-    }
-  }
-
   /**
    * The attempt's worktree: by the path it was made at (a lead may detach HEAD or rename its branch, which leaves the
    * branch name pointing at nothing), else by the branch. None means git no longer knows one.
@@ -380,8 +378,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   async function find(repo: string, branch: string, path: string | null): Promise<string | null> {
     const all = await entries(repo)
     if (path) {
-      const wanted = real(path)
-      const byPath = all.find((entry) => entry.path === path || real(entry.path) === wanted)
+      const wanted = realTreePath(path)
+      const byPath = all.find((entry) => entry.path === path || realTreePath(entry.path) === wanted)
       if (byPath) return byPath.path
     }
     return all.find((entry) => entry.branch === branch)?.path ?? null
@@ -436,7 +434,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
 
   async function remove(input: WorktreeRemovalInput): Promise<WorktreeRemoval> {
     const { repo, branch, shipped } = input
-    await gitIn(repo, 'worktree', 'prune')
+    // A record of a tree that is gone would be taken for the attempt's worktree, or keep its branch checked out.
+    await forget(repo, input.path, await find(repo, branch, input.path))
     const path = await find(repo, branch, input.path)
     if (path === null && input.path !== null && existsSync(input.path)) {
       if (!(await isTop(input.path))) {
@@ -503,7 +502,9 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     return listing.split('\n\n').some((block) => {
       const lines = block.split('\n')
       const at = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length)
-      return !!at && (at === path || real(at) === real(path)) && lines.includes(`locked ${HALF_MADE_LOCK}`)
+      return (
+        !!at && (at === path || realTreePath(at) === realTreePath(path)) && lines.includes(`locked ${HALF_MADE_LOCK}`)
+      )
     })
   }
 
@@ -517,7 +518,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       throw new Failed(`the half-made worktree at ${path} could not be cleared (${String(cause)})`)
     })
     await gitIn(repo, 'worktree', 'unlock', path)
-    await gitIn(repo, 'worktree', 'prune')
+    await forget(repo, path)
   }
 
   /**
@@ -531,7 +532,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     const { repo, branch, path } = input
     if (await isHalfMade(repo, path)) await clearTree(repo, path)
     else if (existsSync(path) && (await isTop(path))) return { restored: false }
-    await gitIn(repo, 'worktree', 'prune')
+    // git refuses an add at a recorded path, or of a branch a record still has checked out
+    await forget(repo, path, await find(repo, branch, null))
     if (existsSync(path)) throw new Failed(`${path} exists and is no worktree: it is left as it is`, 'refused')
     const local = Boolean(await gitIn(repo, 'rev-parse', '-q', '--verify', `refs/heads/${branch}`))
     // A branch that is here needs no network. One that is gone looks at the remote's copy, and a remote that cannot be read
@@ -558,7 +560,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       await gitIn(repo, 'branch', '--unset-upstream', branch)
     }
     // The session resumes by the path it ran in: a tree anywhere else is no use to it.
-    if (real(made) !== real(path)) {
+    if (realTreePath(made) !== realTreePath(path)) {
       await removeTree(repo, '--force', made)
       throw new Failed(`the worktree came back at ${made}, not at ${path}`)
     }

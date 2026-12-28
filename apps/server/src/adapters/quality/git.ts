@@ -7,6 +7,7 @@ import type { BranchCut, Commits, LandedRead } from '../../domains/quality/ports
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import { CannotExecute, type GitOptions, GitTimeout, gitIn, type Run } from '../process.ts'
+import { forgetWorktree } from '../worktree-record.ts'
 
 const FETCH_TIMEOUT_MS = 30_000
 
@@ -995,8 +996,9 @@ export async function inScratchWorktree<T>(
     return await work(path)
   } finally {
     await gitIn(repo, ['worktree', 'remove', '--force', path], options).catch(() => undefined)
-    await gitIn(repo, ['worktree', 'prune'], options).catch(() => undefined)
     await rm(base, { recursive: true, force: true })
+    // a tree git refused to remove leaves its record
+    await forgetWorktree(repo, path, options)
   }
 }
 

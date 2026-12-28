@@ -1,5 +1,6 @@
 import { EXIT_TIMEOUT, withStderr } from '../../process.ts'
 import type { Checkout, FixEntry } from '../../../domains/hygiene/hygiene-model.ts'
+import { forgetWorktree } from '../../worktree-record.ts'
 import { exec, type Tools } from '../git.ts'
 import { leadBranchIssue } from '../../../kernel/ids.ts'
 import { closedUnmergedAt, scanStale, type StaleBranch } from '../probes/stale.ts'
@@ -102,11 +103,11 @@ export async function fixStale(tools: Tools, checkout: Checkout, keys: ReadonlyS
   if (keys.has('stale:worktrees')) {
     const targets = scan.worktrees.filter(({ why }) => why === 'prunable' || why === 'merged')
     if (targets.length) {
-      await exec(withStderr([tools.git, 'worktree', 'prune']), GIT_TIMEOUT_MS, checkout.path)
       let removed = 0
       const refused: string[] = []
       for (const { worktree, why } of targets) {
         if (why === 'prunable') {
+          await forgetWorktree(checkout.path, worktree.path, { git: tools.git })
           removed++
           continue
         }
