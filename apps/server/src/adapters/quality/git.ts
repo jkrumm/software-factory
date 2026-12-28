@@ -439,6 +439,7 @@ export class GitCommits implements Commits {
     branch,
     cut,
     since,
+    branches = [],
     reported,
     base: onto,
     notBefore,
@@ -526,6 +527,11 @@ export class GitCommits implements Commits {
     const from = issueCut ?? (await this.parentOfOldest(repo, full))
     const reviewRanges = landedAt && from ? await this.rangesOf(repo, from, landedAt, commits, onBranch) : []
     const mergedSha = landedAt && from ? await this.mergedCommit(repo, from, landedAt, full) : null
+    // the deploy must hold the Issue's own newest land, which may be above the commits named: never another's
+    const made = new Set(branch && cut ? await this.madeSince(repo, branch, cut) : [])
+    const own = [...full, ...onBranch.filter((sha) => made.has(sha))]
+    if (base) own.push(...(await this.landedBefore(repo, branches, base)))
+    const deployAt = landedAt && from ? await this.mergedCommit(repo, from, landedAt, own) : null
     const landedRange =
       mergedSha && from
         ? await this.rangeAdded(repo, { from, head: mergedSha, named: full, branch, cut }).catch(() => null)
@@ -533,6 +539,7 @@ export class GitCommits implements Commits {
     return {
       landedAt,
       mergedSha,
+      deployAt,
       ...(landedRange ? { landedRange } : {}),
       commits: landedCommits,
       ...(branchCommits.length > 0 ? { branchCommits } : {}),

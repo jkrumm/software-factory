@@ -3,8 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
 import { filePictures } from '../../src/adapters/blobs/pictures.ts'
+import { deployedHolds, GitCommits } from '../../src/adapters/quality/git.ts'
 import { createApp } from '../../src/api/app.ts'
 import { until } from 'basalt-server/test'
+import { startGitRepo } from '@software-factory/tests/git-repo'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
@@ -1732,7 +1734,7 @@ describe('the watch', () => {
       expect(refused.detail).toContain('wait for the deploy run of the landed commit')
       expect(inside).toEqual([])
       expect(proofInputs).toEqual([
-        { repo: '/repo/example', makeVerify: false, probes: [], version: { landedAt: 'f'.repeat(40) } },
+        { repo: '/repo/example', makeVerify: false, probes: [], version: { landedAt: 'e'.repeat(40) } },
       ])
       expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
       proofAnswer = () => ok([{ name: 'deployed version', ok: true, detail: 'deployed holds' }])
@@ -1751,6 +1753,62 @@ describe('the watch', () => {
       landedAnswer = ok({ commits: [SHA], held: true, base: 'origin/master' })
       expect(value(await ship(await working(), 'call-1', 1, [])).result).toBe('applied')
       expect(proofInputs).toMatchObject([{ version: { landedAt: 'e'.repeat(40) } }])
+    })
+
+    test('a stacked land ships the first Issue while the deploy between them lacks only the second', async () => {
+      const repo = await startGitRepo()
+      try {
+        const cut = await repo.git('rev-parse', 'HEAD')
+        const squashed = async (branch: string, file: string) => {
+          await repo.git('checkout', '-q', '-b', branch, cut)
+          await repo.commit(file, 'x\n', `wip ${file}`)
+          await repo.git('checkout', '-q', 'master')
+          await repo.git('merge', '-q', '--squash', branch)
+          await repo.git('commit', '-q', '-m', `feat: ${file}`)
+          await repo.git('push', '-q', 'origin', 'master')
+          return repo.git('rev-parse', 'HEAD')
+        }
+        const mine = await squashed('factory/1-1', 'mine.ts')
+        await squashed('factory/2-1', 'theirs.ts')
+        checkoutAnswer = ok({
+          repo: repo.path,
+          branch: 'factory/1-1',
+          cut,
+          issueCut: cut,
+          branches: [{ branch: 'factory/1-1', cut }],
+        })
+        project = { ...project, deployMode: 'make' }
+        // the deploy ran between the two merges
+        const deployed: Proof = {
+          run: async (input) => {
+            if (!input.version || 'problem' in input.version) return ok([])
+            const held = await deployedHolds(repo.path, mine, input.version.landedAt)
+            return ok([{ name: 'deployed version', ...held }])
+          },
+        }
+        const answer = value(
+          await shipIssue(
+            { ...deps(), commits: new GitCommits(), proof: deployed },
+            {
+              issueId: await working(),
+              attempt: 1,
+              call: 'call-1',
+              commits: [mine],
+              acceptance: { statements: [] },
+            },
+          ),
+        )
+        expect(answer).toMatchObject({ result: 'applied', detail: null })
+      } finally {
+        await repo.stop()
+      }
+    })
+
+    test('a ship that names its commit is held to the newest land git found of the Issue', async () => {
+      project = { ...project, deployMode: 'make' }
+      commitAnswer = ok(landed({ deployAt: 'd'.repeat(40) }))
+      value(await ship(await working(), 'call-1'))
+      expect(proofInputs).toMatchObject([{ version: { landedAt: 'd'.repeat(40) } }])
     })
 
     test('a ship that names its commit asks for the tip where git found no merge commit too', async () => {

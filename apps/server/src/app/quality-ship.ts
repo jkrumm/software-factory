@@ -513,6 +513,7 @@ async function judge(
     branch: elsewhere ? null : checkout.value.branch,
     cut: elsewhere ? null : checkout.value.cut,
     since: elsewhere ? null : checkout.value.issueCut,
+    ...(!elsewhere && checkout.value.branches.length > 0 ? { branches: checkout.value.branches } : {}),
     ...(elsewhere && context.filedAt ? { notBefore: context.filedAt } : {}),
     reported,
     ...(input.base ? { base: input.base } : {}),
@@ -570,10 +571,10 @@ async function judge(
   }
   // The Watch would fail on a landed commit the deployed version lacks: say so now, with the missing step. Only a version
   // that is readable and lacks the commit refuses; one that cannot be read is the Watch's to report, never the ship's.
-  // A lead that named no commit is held to its own merge, which another lead's later merge does not move. Named commits
-  // keep the tip: their merge can be older than a later land of the same lead.
+  // The lead is held to the Issue's own newest land, which another lead's later merge does not move; the tip only where
+  // git found none on the default branch's line.
   const deployedAt =
-    input.commits.length === 0 ? (verdict.commits.mergedSha ?? verdict.commits.landedAt) : verdict.commits.landedAt
+    (commits.ok ? commits.value.deployAt : null) ?? verdict.commits.mergedSha ?? verdict.commits.landedAt
   let seenLive: string | undefined
   if (deployedAt && verdict.commits.deploys && project.ok && project.value.deployMode === 'make') {
     const ran = await deps.proof.run(

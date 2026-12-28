@@ -880,3 +880,48 @@ test('syncCheckout follows the base it is given', async () => {
   expect(await syncCheckout(repo.path, { base: 'v1' })).toMatchObject({ state: 'advanced' })
   expect(await syncCheckout(repo.path, { base: 'v1' })).toMatchObject({ state: 'current' })
 })
+
+test('deployAt holds a later land of the Issue’s own that the ship did not name, and no other lead’s', async () => {
+  const repo = await fresh()
+  const { cut, sha } = await branchWith(repo, 'factory/1-1', 'src/a.ts')
+  const first = await squash(repo, 'factory/1-1')
+  const theirs = await branchWith(repo, 'factory/2-1', 'src/b.ts')
+  await squash(repo, 'factory/2-1')
+  const branches = [{ branch: 'factory/1-1', cut }]
+  const ask = () =>
+    new GitCommits().read({
+      repo: repo.path,
+      branch: 'factory/1-1',
+      cut,
+      since: cut,
+      branches,
+      reported: [first],
+    })
+  expect(value(await ask()).deployAt).toBe(first)
+
+  await repo.git('checkout', '-q', '-B', 'factory/1-1', 'master')
+  await Bun.write(`${repo.path}/src/c.ts`, 'c\n')
+  await repo.git('add', '-A')
+  await repo.git('commit', '-q', '-m', 'wip c')
+  const later = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '-q', 'master')
+  const second = await squash(repo, 'factory/1-1')
+  await (await repo.other()).commit('theirs-too.ts', 'x\n')
+  await repo.git('pull', '-q', '--ff-only', 'origin', 'master')
+  await Bun.write(`${repo.path}/.git/factory-landed/1`, `${sha}\n${later}\n`)
+  expect(theirs.sha).not.toBe(second)
+  expect(value(await ask()).deployAt).toBe(second)
+})
+
+test('deployAt ignores what a branch only took in from the default branch by a fast-forward', async () => {
+  const repo = await fresh()
+  const { cut, sha } = await branchWith(repo, 'factory/1-1', 'src/a.ts')
+  await repo.git('merge', '-q', '--ff-only', 'factory/1-1')
+  await repo.git('push', '-q', 'origin', 'master')
+  await (await repo.other()).commit('theirs.ts', 'x\n')
+  await repo.git('pull', '-q', '--ff-only', 'origin', 'master')
+  await repo.git('checkout', '-q', 'factory/1-1')
+  await repo.git('merge', '-q', '--ff-only', 'master')
+  await repo.git('checkout', '-q', 'master')
+  expect(value(await read(repo, [sha], { branch: 'factory/1-1', cut })).deployAt).toBe(sha)
+})

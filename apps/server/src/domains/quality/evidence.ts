@@ -13,9 +13,8 @@ export interface ReviewRange {
 export interface CommitRead {
   /**
    * `origin/<default>` as it stood when the commits were proven landed: one sha that holds every commit named, whatever a
-   * squash or a rebase did to the branch's own commits. What a deployed version must hold for a ship that named its
-   * commits; a ship that named none, and the Watch, ask it for `mergedSha`, and for this only where that is null. Null
-   * when nothing was proven landed.
+   * squash or a rebase did to the branch's own commits. The ship asks a deployed version for `deployAt` and the Watch for
+   * `mergedSha`, each for this only where that is null. Null when nothing was proven landed.
    */
   landedAt: string | null
   /**
@@ -24,6 +23,12 @@ export interface CommitRead {
    * landed after it is not it. Null where the line could not say, and CI is then read at `landedAt`.
    */
   mergedSha: string | null
+  /**
+   * What a deployed version must hold at the ship: as `mergedSha`, over the commits named, what the lead made on its
+   * branch and what `factory land` recorded for the Issue, so a later land of its own counts and another lead's never does.
+   * Null where the line holds none of them.
+   */
+  deployAt?: string | null
   /**
    * What the change added to its base branch: the commit before it as `base`, its last commit there (`mergedSha`) as
    * `head`. What a later fix of the same lines is traced back through. Absent where git could not say.
