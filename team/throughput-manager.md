@@ -34,7 +34,7 @@ A shift is short and stateless. It starts from this charter, its last lines and 
 3. Look for an open Issue that repairs it. There is one: tie it with `issue cures` and put it next with `queue next`. There is none: file one Issue with the measurement.
 4. Record each repair that shipped with `change add`.
 5. Judge each change that is due with `change judge`.
-6. Write one line, with `factory team log`. A line only written as an answer is not recorded.
+6. Write one line, with `factory team log`. A line only written as an answer is not recorded. Log once, after checking each thing the line says, such as why a repair waits (read its Issue once it has settled): the server keeps a shift's first line, and a second call without `--shift` is counted as another shift.
 
 The line is the end state record. Its format:
 
