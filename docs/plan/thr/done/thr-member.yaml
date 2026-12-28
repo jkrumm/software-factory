@@ -1,5 +1,7 @@
 title: "The Throughput Manager is a team member: its name, charter, seat and budget"
 kind: feature
+issue: 12566
+outcome: done
 facts:
   why: "One hand-run session finds what limits the factory and repairs it. The owner wants that work to be a member like the Queue Manager (24 December). A member starts with a name in the code and a charter the code checks."
   what: "team/throughput-manager.md (new), apps/server/src/kernel/events.ts, a new migration beside apps/server/migrations/1126_production_analyst_actor.sql, apps/server/src/domains/team/letter.ts, apps/server/src/app/team-shifts.ts, config/roles.json, config/team.json, packages/contract/src/checkpoints.ts, apps/server/src/adapters/postgres/errand-store.ts, docs/operations.md."

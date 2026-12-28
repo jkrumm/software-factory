@@ -19,6 +19,7 @@ export const ACTORS = [
   'team:queue-manager',
   'team:basalt-maintainer',
   'team:production-analyst',
+  'team:throughput-manager',
 ] as const
 
 /** The agent of a chat (`factory.threads`) acting on the factory: `thread:<number>`, never the owner's act. */
@@ -58,7 +59,7 @@ export type OwnerActor = Extract<Actor, 'owner' | 'orchestrator' | 'owner:hermes
  * The members of the teams, by name. Each acts as `team:<name>` and calls the API with a token derived for it
  * (`kernel/member-token.ts`); a name not in ACTORS fails `memberActor` at compile time.
  */
-export const MEMBER_NAMES = ['queue-manager', 'basalt-maintainer'] as const
+export const MEMBER_NAMES = ['queue-manager', 'basalt-maintainer', 'throughput-manager'] as const
 export type MemberName = (typeof MEMBER_NAMES)[number]
 export type MemberActor = Extract<Actor, `team:${MemberName}`>
 export const memberActor = (name: MemberName): MemberActor => `team:${name}` as const

@@ -23,6 +23,7 @@ const NEWS_MS = 24 * 3_600_000
 const NAMES: Record<MemberName, string> = {
   'queue-manager': 'Queue Manager',
   'basalt-maintainer': 'Basalt Maintainer',
+  'throughput-manager': 'Throughput Manager',
 }
 const nameOf = (member: string): string => (member === ALL ? 'the team' : (NAMES[member as MemberName] ?? member))
 

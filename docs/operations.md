@@ -999,6 +999,13 @@ Its packet marks each consumer whose basalt diff is not empty `explore`, and the
 - **Read the tab:** `Basalt Maintainer` (`team-basalt-maintainer`) exists only while a shift runs; it is closed once the line is written and nothing is due. `factory read team` and `factory read packet basalt-maintainer` are the record.
 - **Stop it and take it off:** as for the Queue Manager, with `--member basalt-maintainer`; its weekly budget and day allowance are `config/team.json`.
 
+## The Throughput Manager
+
+The third member (charter `team/throughput-manager.md`), a shift in a tab, on Opus at medium; its budget is `config/team.json`.
+It is not switched on: it has no packet (row thr-packet) and no wake conditions of its own (row thr-wakes), so `FACTORY_TEAM`
+does not name it until row thr-live, and `factory read team` lists it only then. Stop it and take it off as the Queue Manager,
+with `--member throughput-manager`.
+
 ## A verdict taken in a sitting
 
 A sitting (a planning session, or any chat with the owner) that takes his word on an open owner gate or Spec records it
