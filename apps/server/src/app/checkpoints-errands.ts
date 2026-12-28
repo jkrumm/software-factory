@@ -274,7 +274,10 @@ async function screenErrand(deps: CheckpointLoopDeps, id: ErrandId): Step<Errand
   }
 
   const { request, errand } = first.value
-  const answer = await deps.agw.run('errandScreen', request, WORKFLOWS.errandScreen.key(id, errand.screenTries + 1))
+  // a try a restart cut off is asked again under its key, and its case file may have moved since
+  const answer = await deps.agw.run('errandScreen', request, WORKFLOWS.errandScreen.key(id, errand.screenTries + 1), {
+    rejoin: true,
+  })
   let verdict: Verdict
   if (!answer.ok) verdict = { kind: 'failed', why: `${answer.error.kind}: ${answer.error.detail}` }
   else {
@@ -453,7 +456,9 @@ export async function rescreenErrand(deps: CheckpointLoopDeps, id: ErrandId): St
   const answer = await deps.agw.run(
     'errandScreen',
     first.value.request,
+    // one judgment an hour: a later look in it takes that answer, though the case file has moved
     WORKFLOWS.errandScreen.key(id, 'desk', Math.floor(deps.clock.now().getTime() / 3_600_000)),
+    { rejoin: true },
   )
   if (!answer.ok) return ok('kept')
   const checked = checkErrandScreen(answer.value)

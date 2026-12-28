@@ -139,9 +139,9 @@ function withCase<N extends WorkflowName>(name: N, request: WorkflowRequest<N>, 
  */
 export function casedAgw(inner: AgwPort, files: CaseFiles): AgwPort {
   return {
-    async run(name, request, key) {
+    async run(name, request, key, options) {
       const subject = subjectOf(name, request)
-      if (!subject) return inner.run(name, request, key)
+      if (!subject) return inner.run(name, request, key, options)
       const own = (request as { case?: JudgeCase }).case
       const built = await buildCase(files, subject, own).catch((error: unknown) => {
         reportLine(
@@ -152,7 +152,7 @@ export function casedAgw(inner: AgwPort, files: CaseFiles): AgwPort {
         )
         return null
       })
-      return inner.run(name, built ? withCase(name, request, built) : request, key)
+      return inner.run(name, built ? withCase(name, request, built) : request, key, options)
     },
   }
 }

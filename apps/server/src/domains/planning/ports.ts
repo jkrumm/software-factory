@@ -329,7 +329,11 @@ export interface CallStore {
   ): Promise<boolean>
   /** takes a call whose lease lapsed back for this pass; false when another pass did first */
   retakeCall(key: string, claimedAt: Date, leaseUntil: Date): Promise<boolean>
-  /** at boot: no call of an earlier process is still running, so every open call's lease lapses now */
+  /** appends what a send of the call carries, before it is sent: a retake adds its own and keeps the earlier ones */
+  recordSent(key: string, sent: unknown): Promise<void>
+  /** what each send of the call carried, oldest first */
+  sentWith(key: string): Promise<unknown[]>
+  /** at boot: no call of an earlier process is still running, so every open call's lease lapses now. The count holds the calls an earlier boot lapsed that nothing has retaken yet, up to a lease ago */
   lapseOpen(now: Date): Promise<number>
   finishCall(
     key: string,

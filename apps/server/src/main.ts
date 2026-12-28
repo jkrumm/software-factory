@@ -296,7 +296,7 @@ async function serve(booted: Booted): Promise<void> {
       'boot.test_clock',
     )
   const writes = { uow, clock, ids: systemIds }
-  // No call of an earlier process is running: an open call to agw is taken up again under its own key (agw hands back its run).
+  // No call of an earlier process is running: an open call to agw is taken up again under its own key (a run agw started is joined).
   const lapsed = await uow.run(async ({ loops }) => ok(await loops.lapseOpen(new Date())))
   if (lapsed.ok && lapsed.value > 0)
     console.log(`loops: ${lapsed.value} agw call(s) of an earlier process will be taken up again`)
@@ -426,8 +426,9 @@ async function serve(booted: Booted): Promise<void> {
   const checkout = leadCheckoutOf(uow)
   const repos = rootedRepos(leadSettings.repoRoots, leadSettings.repoAllow)
   const mainCheckoutLines = new MainCheckoutLines()
-  // the checkouts a killed pass left: no pass of this process exists yet, so they go (in the background)
-  void reapHygieneDir(factoryDataDir(env, { home: leadSettings.home }))
+  // The checkouts a killed pass left: no pass of this process exists yet, so they go (in the background), bar the ones a run
+  // that is taken up again may still read (a lapse that could not be read counts as one).
+  void reapHygieneDir(factoryDataDir(env, { home: leadSettings.home }), { openCalls: !lapsed.ok || lapsed.value > 0 })
   const projects = projectFileProjects({
     uow,
     branchFiles: gitProjectSource({ roots: [], timeoutMs: planningEnv.gitTimeoutMs }),

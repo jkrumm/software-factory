@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CallLoop, CallRow } from '../../domains/planning/calls.ts'
 import type { CallStore } from '../../domains/planning/ports.ts'
+import { AGW_CALL_LEASE_MS } from '../../kernel/agw.ts'
 
 const Row = z.object({
   key: z.string(),
@@ -16,6 +17,8 @@ const Row = z.object({
   detail: z.string().nullable(),
   finished_at: z.date().nullable(),
 })
+
+const Sent = z.object({ sent: z.array(z.unknown()) })
 
 const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
@@ -51,7 +54,8 @@ export function postgresCallStore(tx: SQL): CallStore {
   return {
     async calls(loop: CallLoop, scope, subject) {
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.loop_calls
+        SELECT key, loop, scope, subject, round, claimed_at, lease_until, outcome, answer, detail, finished_at
+        FROM factory.loop_calls
         WHERE loop = ${loop} AND scope = ${scope} AND (${subject ?? null}::text IS NULL OR subject = ${subject ?? null})
         ORDER BY round, claimed_at`
       return rows.map(callOf)
@@ -73,10 +77,21 @@ export function postgresCallStore(tx: SQL): CallStore {
       return taken.length === 1
     },
 
+    async recordSent(key, sent) {
+      await tx`
+        UPDATE factory.loop_calls SET sent = sent || jsonb_build_array(${JSON.stringify(sent)}::text::jsonb) WHERE key = ${key}`
+    },
+
+    async sentWith(key) {
+      const rows: unknown[] = await tx`SELECT sent FROM factory.loop_calls WHERE key = ${key}`
+      return rows.flatMap((row) => Sent.parse(row).sent)
+    },
+
     async lapseOpen(now) {
-      const lapsed: unknown[] = await tx`
-        UPDATE factory.loop_calls SET lease_until = ${now} WHERE outcome IS NULL AND lease_until > ${now} RETURNING key`
-      return lapsed.length
+      const open: unknown[] = await tx`
+        UPDATE factory.loop_calls SET lease_until = LEAST(lease_until, ${now}::timestamptz)
+        WHERE outcome IS NULL AND lease_until > ${new Date(now.getTime() - AGW_CALL_LEASE_MS)} RETURNING key`
+      return open.length
     },
 
     async finishCall(key, result) {

@@ -38,7 +38,7 @@ import {
   rolloutOf,
   subjectOf,
 } from '../../src/domains/improve/throughput-review.ts'
-import type { AgwPort } from '../../src/kernel/agw.ts'
+import type { AgwPort, AgwResult } from '../../src/kernel/agw.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import type { WorkflowRequest } from '../../src/kernel/workflows.ts'
 import { readBudgetFacts, readIssueFates, readWindowFacts } from '../../src/read/throughput-loop.ts'
@@ -1504,6 +1504,58 @@ describe('the Throughput Engineer review', () => {
     const run = await throughputReview(deps, 'rollout')
     expect(runs).toBe(1)
     expect(run.ok && run.value.failed.map((f) => f.reason)).toEqual(['gone: Error: agw fell over'])
+  })
+
+  /** A review cut off by a restart after its call was sent: the pass never comes back, the boot lapses its claim, a new run changes the figure. */
+  async function cutOff(repo: string) {
+    for (let i = 0; i < 5; i++) await step({ repo, at: ago((i + 1) * 12 * HOUR), ms: 10 * 60_000, peak: 4096 })
+    const deploys = [{ commit: `${repo}-c0ffee12`, at: ago(HOUR), paths: [BRIEF] }]
+    const sent: { packet: Packet; rejoin: boolean | undefined }[] = []
+    const review = (answer: (packet: Packet, first: Packet) => AgwResult<'throughputReview'> | Promise<never>) => {
+      const agw: AgwPort = {
+        run: async (_name, request, _key, options) => {
+          sent.push({ packet: request as Packet, rejoin: options?.rejoin })
+          return (await answer(request as Packet, sent[0]?.packet as Packet)) as never
+        },
+      }
+      return throughputReview(reviewDeps(agw, { projects: [repo], deploys }), 'rollout')
+    }
+    const reached = Promise.withResolvers<void>()
+    void review(() => {
+      reached.resolve()
+      return new Promise<never>(() => {})
+    })
+    await reached.promise
+    now = new Date(now.getTime() + 60_000)
+    await postgresLoopStore(db.sql).lapseOpen(now)
+    for (let i = 0; i < 5; i++) await step({ repo, at: ago((i + 1) * 11 * HOUR), ms: 10 * 60_000, peak: 5000 })
+    return { review, sent }
+  }
+  const reviewOf = (packet: Packet, repo: string) =>
+    ({ items: [itemOf(packet, 'file', repo)], dropped: [], reason: 'read the packet' }) as never
+  const figuresOf = async (repo: string): Promise<number[]> =>
+    (
+      await db.sql`SELECT figure::float8 AS before FROM factory.loop_findings WHERE loop = 'throughput' AND repo = ${repo}`
+    ).map((row: { before: number }) => row.before)
+
+  test('a retake that joins the run of the first send files its items on the figures of that send', async () => {
+    now = new Date(T0.getTime() + 2 * DAY)
+    const { review, sent } = await cutOff('rev-d')
+    const run = await review((_packet, first) => ({ ok: true, value: reviewOf(first, 'rev-d'), joined: true }))
+    expect(sent.map((send) => send.rejoin)).toEqual([false, true])
+    // the figure moved in between: the new packet alone could not place the item
+    expect(sent.map((send) => send.packet.candidates[0]?.figure.value)).toEqual([4096, 5000])
+    expect(run.ok && [run.value.filed.map((f) => f.project), run.value.notes]).toEqual([['rev-d'], []])
+    expect(await figuresOf('rev-d')).toEqual([4096])
+    expect(await calls()).toContainEqual({ subject: 'rollout:rev-d-c0ffee', outcome: 'answered' })
+  })
+
+  test('a retake whose first send never reached agw files the items of its own run on the new figures', async () => {
+    now = new Date(T0.getTime() + 2 * DAY)
+    const { review } = await cutOff('rev-e')
+    const run = await review((packet) => ({ ok: true, value: reviewOf(packet, 'rev-e') }))
+    expect(run.ok && [run.value.filed.map((f) => f.project), run.value.notes]).toEqual([['rev-e'], []])
+    expect(await figuresOf('rev-e')).toEqual([5000])
   })
 
   test('twelve calls claimed today are the most: the thirteenth is not asked', async () => {

@@ -282,11 +282,12 @@ A loop is a named tick (`app/loops/runner.ts`: `LoopSpec`, `passLoop`) with a tr
 changed), a budget and single-flight passes; `factory loop list` shows each loop's interval, kicks and passes. Its
 deterministic part runs in the server; its judgment is a dedicated agw workflow with its own prompt, tools and skills
 (`agent-workflows`), called through the agw port with an idle watchdog (`AGW_IDLE_MS`, 10 minutes; `kernel/agw.ts`). A call is
-recorded in `loop_calls` under its key, so the next boot takes it up again. The clock runs from the loop's last pass
+recorded in `loop_calls` under its key, so the next boot takes it up again: the retake builds its input anew, so it says `rejoin`, and the
+port waits for the run that holds the key and marks the answer `joined` (any other refused key is a failure). The clock runs from the loop's last pass
 (`loop_passes`), not from boot.
 
 Every workflow is one entry of `WORKFLOWS` (`kernel/workflows.ts`): its agw name, request and answer schemas, its idempotency
-key prefix and its retry rule. A caller asks `agw.run(name, request, key)`; the agw port (`adapters/agw/port.ts`) is the only
+key prefix and its retry rule. A caller asks `agw.run(name, request, key, options)`; the agw port (`adapters/agw/port.ts`) is the only
 code that knows `agw`. An entry marked `failsWhenUnavailable` answers a failed model run with a neutral result whose reason
 starts "<name> unavailable:"; the port turns that into a failed call (`gone`), so the retry runs and nothing is recorded as
 asked, settled or paged on it. Each entry has an example in `packages/contract/fixtures/loops.json`, parsed by

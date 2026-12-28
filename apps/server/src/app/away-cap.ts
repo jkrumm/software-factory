@@ -20,13 +20,13 @@ export interface AwayCapSources {
  */
 export function awayCappedAgw(inner: AgwPort, sources: AwayCapSources): AgwPort {
   return {
-    run: async (name, request, key) => {
+    run: async (name, request, key, options) => {
       const now = sources.now()
       const away = await sources.away()
       if (!away.ok) return away
-      if (away.value?.creditCapUsd == null) return inner.run(name, request, key)
+      if (away.value?.creditCapUsd == null) return inner.run(name, request, key, options)
       const hold = creditHold(away.value, now, await sources.spend(now))
-      if (hold === null) return inner.run(name, request, key)
+      if (hold === null) return inner.run(name, request, key, options)
       return err({ ...portError('refused', hold.detail), retryAfterMs: hold.retryAfterMs })
     },
   }

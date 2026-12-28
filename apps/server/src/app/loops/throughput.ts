@@ -49,6 +49,8 @@ import {
   reviewsToday,
   type ReviewTrigger,
   rolloutOf,
+  type SentFigures,
+  sentFiguresOf,
   subjectOf,
 } from '../../domains/improve/throughput-review.ts'
 import { AGW_CALL_LEASE_MS, type AgwPort } from '../../kernel/agw.ts'
@@ -463,22 +465,25 @@ export async function throughputReview(
     return ok(pass)
   }
 
-  const claimed = await deps.uow.run(async (stores) =>
-    ok(
-      await claimRound(stores, {
-        loop: 'throughput-review',
-        scope: REVIEW_SCOPE,
-        subject,
-        now,
-        policy: {
-          maxRounds: WORKFLOWS.throughputReview.retry.tries,
-          retryMs: review.retryMs,
-          leaseMs: AGW_CALL_LEASE_MS,
-        },
-        keyFor: (round) => WORKFLOWS.throughputReview.key(subject, round),
-      }),
-    ),
-  )
+  const claimed = await deps.uow.run(async (stores) => {
+    const plan = await claimRound(stores, {
+      loop: 'throughput-review',
+      scope: REVIEW_SCOPE,
+      subject,
+      now,
+      policy: {
+        maxRounds: WORKFLOWS.throughputReview.retry.tries,
+        retryMs: review.retryMs,
+        leaseMs: AGW_CALL_LEASE_MS,
+      },
+      keyFor: (round) => WORKFLOWS.throughputReview.key(subject, round),
+    })
+    // kept with the claim: an item names its figure by value, and a retake that joins this send's run has new values
+    if (plan.kind === 'claimed') {
+      await stores.loops.recordSent(plan.key, { figures: content.figures } satisfies SentFigures)
+    }
+    return ok(plan)
+  })
   if (!claimed.ok) return claimed
   const plan = claimed.value
   if (plan.kind === 'exhausted') pass.notes.push(`${subject}: no answer after ${plan.rounds} rounds`)
@@ -490,7 +495,7 @@ export async function throughputReview(
   const asked = await unlessStopped(
     withCheckouts(review.checker, wanted, async (paths) => {
       const packet = packetOf({ content, now, since, checkouts: paths })
-      return packet === null ? null : review.agw.run('throughputReview', packet, plan.key)
+      return packet === null ? null : review.agw.run('throughputReview', packet, plan.key, { rejoin: plan.retaken })
     }),
   )
   const answered = asked.ok ? asked.value : asked
@@ -509,7 +514,13 @@ export async function throughputReview(
   pass.dropped = answer.dropped.length
   // Filed before the call is finished: a pass that stops in between is retaken under the same key and files the rest, and
   // intake folds what it filed before into the Issue it opened.
-  const sent = await fileReviewItems(deps, { content, answer, trigger, byProject, pass })
+  let figures: SentFigures = content
+  if (answered.joined) {
+    const sends = await deps.uow.run(async ({ loops }) => ok(await loops.sentWith(plan.key)))
+    if (!sends.ok) return sends
+    figures = sentFiguresOf(sends.value, answer.items)
+  }
+  const sent = await fileReviewItems(deps, { figures, answer, trigger, byProject, pass })
   if (!sent.ok) return sent
   return deps.uow.run(async ({ loops }) => {
     await loops.finishCall(plan.key, {
@@ -525,14 +536,15 @@ export async function throughputReview(
 async function fileReviewItems(
   deps: ThroughputDeps,
   input: {
-    content: ReviewContent
+    /** the figures of the packet the answer was given on */
+    figures: SentFigures
     answer: ReviewAnswer
     trigger: ReviewTrigger
     byProject: ReadonlyMap<string, ThroughputProject>
     pass: ThroughputReviewPass
   },
 ): Promise<Result<void, PortError>> {
-  const { content, answer, trigger, byProject, pass } = input
+  const { figures, answer, trigger, byProject, pass } = input
   const now = deps.clock.now()
   const stored = await deps.uow.run(async ({ loops }) => ok(await loops.throughputFindings()))
   if (!stored.ok) return stored
@@ -547,7 +559,7 @@ async function fileReviewItems(
       pass.notes.push(`${item.title.slice(0, 120)}: left for a later call, over the pass's signal budget`)
       continue
     }
-    const figure = subjectOf(content, item)
+    const figure = subjectOf(figures, item)
     const target = byProject.get(item.repo)
     if (!figure || !target) {
       pass.notes.push(`${item.title.slice(0, 120)}: not filed, its figure or repo is not in the packet`)

@@ -27,14 +27,21 @@ test('a claimed call is in flight; after a restart (lapseOpen) it is retaken und
   const ask = (at: Date) =>
     claimRound({ loops }, { loop: 'steward', scope: issue, subject: 'wait:9', now: at, policy, keyFor })
 
-  expect(await ask(now)).toEqual({ kind: 'claimed', round: 1, key: keyFor(1) })
+  expect(await ask(now)).toEqual({ kind: 'claimed', round: 1, key: keyFor(1), retaken: false })
+  await loops.recordSent(keyFor(1), { figures: [1] })
   // another pass inside the lease leaves it alone
   expect(await ask(new Date(now.getTime() + 1_000))).toEqual({ kind: 'in_flight' })
 
   // the server restarts: no call of the old process is running, so every open lease lapses now
   const later = new Date(now.getTime() + 5_000)
   expect(await loops.lapseOpen(later)).toBe(1)
-  expect(await ask(later)).toEqual({ kind: 'claimed', round: 1, key: keyFor(1) })
+  // a second restart before the retake still counts it; one left behind longer than a lease ago is no running call
+  expect(await loops.lapseOpen(new Date(later.getTime() + 500))).toBe(1)
+  expect(await loops.lapseOpen(new Date(later.getTime() + policy.leaseMs + 1))).toBe(0)
+  expect(await ask(later)).toEqual({ kind: 'claimed', round: 1, key: keyFor(1), retaken: true })
+  // what the retake sends stands beside what the first send carried
+  await loops.recordSent(keyFor(1), { figures: [2] })
+  expect(await loops.sentWith(keyFor(1))).toEqual([{ figures: [1] }, { figures: [2] }])
   // taken once: the retaken call holds a new lease
   expect(await ask(new Date(later.getTime() + 1_000))).toEqual({ kind: 'in_flight' })
   expect((await loops.calls('steward', issue, 'wait:9')).map((row) => [row.round, row.outcome])).toEqual([[1, null]])

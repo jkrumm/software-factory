@@ -321,7 +321,7 @@ async function askProduct(
   })
   const asked = await unlessStopped(
     deps.checker.withCheckout(project.repo, null, (checkout) =>
-      deps.agw.run('telemetryReview', request(checkout), plan.key),
+      deps.agw.run('telemetryReview', request(checkout), plan.key, { rejoin: plan.retaken }),
     ),
   )
   const answer = asked.ok ? asked.value : asked

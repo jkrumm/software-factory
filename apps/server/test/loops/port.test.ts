@@ -1,8 +1,10 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { agwPort } from '../../src/adapters/agw/port.ts'
+import type { AgwCallOptions } from '../../src/kernel/agw.ts'
 import { key } from '../../src/kernel/keys.ts'
+import { keyedAgw } from '../support/agw.ts'
 
 /** The agw port against a shell script standing in for the `agw` CLI: exit codes, the pending loop, the hang guard. */
 let dir: string
@@ -62,6 +64,48 @@ test('the child holds none of the server’s secrets, keeps the ordinary environ
   expect(await readFile(seen, 'utf8')).toBe(
     ['', '', '', '', process.env.HOME, process.env.PATH, 'software-factory.factory-errand-needed'].join('|'),
   )
+})
+
+describe('a key agw holds for a different input', () => {
+  const send = (bin: string, question: string, options?: AgwCallOptions) =>
+    agwPort({ bin }).run('errandNeeded', { question } as never, callKey, options)
+
+  test('a retake takes the answer of the run that holds it, finished or still running, and says so', async () => {
+    for (const pendingWaits of [0, 2]) {
+      const keyed = await keyedAgw({ answer: said('the first run'), pendingWaits })
+      expect(await send(keyed.bin, 'q')).toEqual({ ok: true, value: said('the first run') })
+      expect(await send(keyed.bin, 'q, rebuilt', { rejoin: true })).toEqual({
+        ok: true,
+        value: said('the first run'),
+        joined: true,
+      })
+      expect(await keyed.runs()).toHaveLength(1)
+      expect(await keyed.waits()).toEqual(Array(pendingWaits + 1).fill('run-1'))
+    }
+  })
+
+  test('a retake agw never saw starts a run, and its answer is not an earlier one', async () => {
+    const keyed = await keyedAgw({ answer: said('fresh') })
+    const result = await send(keyed.bin, 'q', { rejoin: true })
+    expect(result).toEqual({ ok: true, value: said('fresh') })
+    expect(result).not.toHaveProperty('joined')
+    expect(await keyed.runs()).toHaveLength(1)
+  })
+
+  test('without the mark the refusal stays a failure, and so does a marked refusal that names no run', async () => {
+    const keyed = await keyedAgw({ answer: said('the first run') })
+    await send(keyed.bin, 'q')
+    expect(await send(keyed.bin, 'q, rebuilt')).toMatchObject({
+      ok: false,
+      error: { kind: 'gone', detail: expect.stringContaining('exited 5') },
+    })
+    expect(await keyed.waits()).toEqual([])
+    const nameless = await agw(
+      'nameless-conflict',
+      `echo '{"error":{"kind":"conflict","code":null,"message":"two commands share a name","hint":"","details":{}}}' >&2; exit 5`,
+    )
+    expect(await send(nameless, 'q', { rejoin: true })).toMatchObject({ ok: false, error: { kind: 'gone' } })
+  })
 })
 
 test('exit 10 is pending: the run id in the envelope is waited for with `agw run wait` until it ends', async () => {
