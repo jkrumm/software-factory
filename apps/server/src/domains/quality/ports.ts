@@ -14,6 +14,8 @@ export interface Commits {
     /** the lead's branch and where its worktree was cut, when known: what else the branch holds counts too */
     branch: string | null
     cut: string | null
+    /** every attempt's branch: what `factory land` recorded for them counts for `deployAt` */
+    branches?: readonly BranchCut[]
     /** the Issue's cut (its first attempt's): a commit the default branch held before it proves nothing; null: the attempt's cut */
     since: string | null
     /** the commits the ship names, as the lead wrote them, or as `landed` found them */
