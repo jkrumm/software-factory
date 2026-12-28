@@ -8,7 +8,7 @@ import { PinButton } from '@/components/reading/pin-button'
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState } from '@/components/page'
 import { ageWords } from '@/lib/age'
-import { markCollectionRead } from '@/lib/api'
+import { markCollectionRead, writesRefused } from '@/lib/api'
 import { type CollectionEntry, type Hidden, HIDDEN_WORDS, type Older } from '@/lib/artifacts'
 import { ARTIFACT_KIND_LABEL, refreshOwnerReads } from '@/lib/needs'
 import { queryClient } from '@/queries/client'
@@ -45,7 +45,7 @@ export function CollectionPane({
       texts: entry.collection.changedSinceSeen.changes.flatMap((c) => (c.kind === 'new' ? [] : [c.text])),
     })
   useEffect(() => {
-    if (glance || id === undefined) return
+    if (glance || id === undefined || writesRefused()) return
     void markCollectionRead(id)
       .then(() => refreshOwnerReads(queryClient, 'artifact-collections'))
       .catch(() => undefined)
