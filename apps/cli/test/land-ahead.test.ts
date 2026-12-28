@@ -2,7 +2,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { lineOf } from '../src/merge-heads.ts'
 import {
   BIN,
@@ -60,6 +60,8 @@ async function lead(issue: number, file: string, text = `${file}\n`, pushed = fa
   const own = join(dir, `state-${issue}`)
   await git(work, 'worktree', 'add', '--quiet', '-b', branch, tree, 'master')
   await writeFile(join(tree, file), text)
+  // plan files alone would be a plan-only land, which proves nothing
+  if (file.startsWith('docs/plan/')) await writeFile(join(tree, 'one.txt'), 'one.txt\n')
   await git(tree, 'add', '.')
   await git(tree, 'commit', '--quiet', '-m', `feat: ${file}`)
   // unpushed, the head was never green, so it is proven before the line
@@ -519,10 +521,16 @@ describe('factory land on top of the land ahead', () => {
    * Four lands, green before, wait for a window that another process holds; master then moves by hand, so none of the
    * four has a green run of the tree it will merge.
    */
-  async function four(breaks?: string, hangTop = false, count = 4, jobLog?: string, queueTop = false) {
+  async function four(
+    breaks?: string,
+    hangTop = false,
+    count = 4,
+    jobLog?: string,
+    queueTop = false,
+    changes: [string, string?][] = [['one.txt'], ['two.txt'], ['three.txt'], ['four.txt']],
+  ) {
     const leads: Lead[] = []
-    for (const [at, file] of ['one.txt', 'two.txt', 'three.txt', 'four.txt'].slice(0, count).entries())
-      leads.push(await lead(8 + at, file))
+    for (const [at, [file, text]] of changes.slice(0, count).entries()) leads.push(await lead(8 + at, file, text))
     for (const each of leads) await each.set('squash', '')
     const holder = Bun.spawn(['sleep', HELD])
     sleepers.push(holder)
@@ -573,6 +581,83 @@ describe('factory land on top of the land ahead', () => {
     expect(await git(origin, 'rev-parse', 'master^{tree}')).toBe(
       await git(leads[3]?.tree as string, 'rev-parse', `${top}^{tree}`),
     )
+  })
+
+  const ROWS = 'docs/plan/p/a.yaml'
+  const rows = (first: string, last: string) =>
+    [first, 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', last, ''].join('\n')
+
+  /** A commit pushed straight to master beside the line, as the hygiene pass pushes its plan files. */
+  async function pushed(files: Record<string, string>): Promise<void> {
+    const other = join(dir, 'other')
+    await git(other, 'pull', '--quiet', '--rebase', 'origin', 'master')
+    for (const [file, text] of Object.entries(files)) {
+      await mkdir(dirname(join(other, file)), { recursive: true })
+      await writeFile(join(other, file), text)
+    }
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore(plan): move closed rows to done/')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+  }
+
+  /** Four lands whose top still runs; master takes `move` while the first holds the window on their batch. */
+  async function movedUnderTheWindow(move: Record<string, string>, changes?: [string, string?][]) {
+    const made = await four(undefined, true, 4, undefined, false, changes)
+    await (made.runs[0] as Run).says('waits for the run on the top of 4 lands')
+    await pushed(move)
+    await (made.leads[3] as Lead).ci(GREEN)
+    return made
+  }
+
+  test('a plan-only push under the window keeps a green batch of four', async () => {
+    const { leads, runs, reports } = await movedUnderTheWindow({ 'docs/plan/p/done/b.yaml': 'b\n' })
+    for (const run of runs) expect((await run.done).code).toBe(0)
+    expect(runs[0]?.said()).toContain('moved under the window')
+    expect(batches(runs)).toEqual([4])
+    expect(reports.bodies.map((body) => body.ci)).toEqual(['batch-tree', 'batch-tree', 'batch-tree', 'proven-tree'])
+    // one green run each, before the line: the top's run is the only other
+    expect(runs.map((run) => greens(run.said()))).toEqual([1, 1, 1, 2])
+    const top = /ahead: top of 4 lands: ([0-9a-f]+)/.exec(runs[3]?.said() ?? '')?.[1] as string
+    expect(
+      await git(origin, 'diff', '--name-only', await git(leads[3]?.tree as string, 'rev-parse', top), 'master'),
+    ).toBe('docs/plan/p/done/b.yaml')
+  })
+
+  test('a push that also touches a file outside the plan folder drops the proof', async () => {
+    const { runs } = await movedUnderTheWindow({ 'docs/plan/p/done/b.yaml': 'b\n', 'outside-2.txt': 'o\n' })
+    for (const run of runs) expect((await run.done).code).toBe(0)
+    expect(runs[0]?.said()).not.toContain('only plan files moved')
+    // the lands behind stand on the new head and run again
+    expect(batches(runs).length).toBeGreaterThan(1)
+  })
+
+  /** `ROWS` on master before any lead is cut. */
+  async function withRows() {
+    await git(work, 'checkout', '--quiet', 'master')
+    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
+    await mkdir(dirname(join(work, ROWS)), { recursive: true })
+    await writeFile(join(work, ROWS), rows('a', 'k'))
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'chore: rows')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(join(dir, 'other'), 'pull', '--quiet', '--rebase', 'origin', 'master')
+  }
+  const OWN_ROWS: [string, string?][] = [[ROWS, rows('A', 'k')], ['two.txt'], ['three.txt'], ['four.txt']]
+
+  test('a plan file both the land and the move changed is a differing blob: the proof is dropped', async () => {
+    await withRows()
+    const { runs } = await movedUnderTheWindow({ [ROWS]: rows('a', 'K') }, OWN_ROWS)
+    for (const run of runs) expect((await run.done).code).toBe(0)
+    expect(runs[0]?.said()).not.toContain('only plan files moved')
+    expect(batches(runs).length).toBeGreaterThan(1)
+  })
+
+  test('a plan move that conflicts with a land refuses as a conflict', async () => {
+    await withRows()
+    const { runs } = await movedUnderTheWindow({ [ROWS]: rows('Z', 'k') }, OWN_ROWS)
+    const result = await (runs[0] as Run).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: rebase: refused: the rebase onto origin/master stopped on a conflict')
   })
 
   test('a batch whose top is proven on the step hosts reports step-hosts for every member', async () => {

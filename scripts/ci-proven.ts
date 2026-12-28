@@ -19,7 +19,8 @@
  * judged run of its own head or tree exists, a green whole-matrix `pull_request` run of this repo has a head that
  * carries a commit of exactly the pushed tree and not the pushed commit itself (a head built after the land has that
  * too), and a later commit of master has exactly that head's tree. The top merges last, so the job asks for that commit
- * again for a few minutes.
+ * again for a few minutes. Where plan files moved master under the batch, both comparisons allow plan-folder files to
+ * differ (`planPaths`), the member's none that its pull request changes; the top then stands on its own batch's run.
  * Any doubt, a lookup that failed included, runs the full gate. The script never fails the run: it prints the run it
  * stands on to `$GITHUB_OUTPUT` as `run=<id>` (empty: run the matrix) and the reason to the job summary.
  *
@@ -75,8 +76,19 @@ export interface ProvenPorts {
   history(): { sha: string; tree: string }[] | null
   /** blocks the job while the top of a batch is on its way */
   sleep(ms: number): void
+  /** the entries of a tree object, one level deep (a commit sha reads as its tree); null when they cannot be read */
+  entries(sha: string): TreeEntry[] | null
+  /** the paths a pull request changes, a rename's old path too; null when they cannot be read or the list may be cut */
+  pullFiles(pull: number): string[] | null
   /** the jobs of a run with their conclusions (`skipped` where the run did not start one); null when they cannot be read */
   jobsOf(runId: number): JobRun[] | null
+}
+
+export interface TreeEntry {
+  path: string
+  sha: string
+  mode: string
+  type: string
 }
 
 export interface JobRun {
@@ -168,6 +180,43 @@ const HEADS_READ = 30
 const TOP_ASKS = 18
 const TOP_ASK_MS = 10_000
 
+/** How many of the newest green heads, and of each one's newest commits, are compared modulo the plan folder. */
+const MOVED_HEADS = 6
+const MOVED_COMMITS = 8
+
+/**
+ * The paths that differ between two trees when all of them are plan-folder files, empty for the same tree; null when
+ * anything else differs or a tree cannot be read. It descends into `docs/plan` alone, so a pair that differs elsewhere
+ * costs two reads.
+ */
+export function planPaths({ ports, from, to }: { ports: ProvenPorts; from: string; to: string }): string[] | null {
+  const walk = (a: string | undefined, b: string | undefined, at: string): string[] | null => {
+    if (a === b) return []
+    const [left, right] = [a, b].map((sha) => (sha === undefined ? [] : ports.entries(sha)))
+    if (!left || !right) return null
+    const byPath = (entries: TreeEntry[]) => new Map(entries.map((entry) => [entry.path, entry]))
+    const [before, after] = [byPath(left), byPath(right)]
+    const paths: string[] = []
+    for (const name of new Set([...before.keys(), ...after.keys()])) {
+      const [was, is] = [before.get(name), after.get(name)]
+      if (was?.sha === is?.sha && was?.mode === is?.mode) continue
+      const path = `${at}${name}`
+      // only the way down to docs/plan, and what is inside it, may differ
+      const onTheWay = path === 'docs' || path === 'docs/plan' || path.startsWith('docs/plan/')
+      if (!onTheWay) return null
+      if (was?.type === 'tree' || is?.type === 'tree') {
+        if ((was && was.type !== 'tree') || (is && is.type !== 'tree')) return null
+        const below = walk(was?.sha, is?.sha, `${path}/`)
+        if (below === null) return null
+        paths.push(...below)
+      } else paths.push(path)
+    }
+    return paths
+  }
+  const paths = walk(from, to, '')
+  return paths && (paths.length === 0 || isPlanFolderOnly(paths)) ? paths : null
+}
+
 /** Whether the pushed commit is a member of a batch whose top is green and on master: the run of the top, else why not. */
 function batchMember({
   ports,
@@ -187,12 +236,38 @@ function batchMember({
   const green = [...newest.values()].filter((run) => run.conclusion === 'success').slice(0, HEADS_READ)
 
   const tops: TreeRun[] = []
+  const histories = new Map<string, { sha: string; tree: string }[]>()
   for (const run of green) {
     const commits = ports.commitsOf(run.headSha)
     if (commits === null) return full(`the commits of ${run.headSha} cannot be read`)
-    if (commits.some((commit) => commit.sha === sha) || !commits.some((commit) => commit.tree === tree)) continue
+    // a head built after the land has its tree too
+    if (commits.some((commit) => commit.sha === sha)) continue
+    histories.set(run.headSha, commits)
+    if (!commits.some((commit) => commit.tree === tree)) continue
     const verdict = standing({ ports, run, head: run.headSha, pull })
     if (verdict.stands) tops.push(run)
+  }
+  // none carries the exact tree: plan files may have moved master under the batch (`factory land` merges on the proof)
+  const moved = tops.length === 0
+  if (moved) {
+    const own = ports.pullFiles(pull)
+    if (own === null) return full(`the files of #${pull} cannot be read`)
+    const theMoveAlone = (from: string): boolean => {
+      const paths = planPaths({ ports, from, to: tree })
+      // a path the pull request changes itself and that differs from what was tested was never proven
+      return paths !== null && !paths.some((path) => own.includes(path))
+    }
+    for (const run of green.slice(0, MOVED_HEADS)) {
+      if (
+        !histories
+          .get(run.headSha)
+          ?.slice(0, MOVED_COMMITS)
+          .some((commit) => theMoveAlone(commit.tree))
+      )
+        continue
+      const verdict = standing({ ports, run, head: run.headSha, pull })
+      if (verdict.stands) tops.push(run)
+    }
   }
   if (tops.length === 0) return full('no green head of a whole run carries it')
 
@@ -202,9 +277,12 @@ function batchMember({
     if (history === null) return full("the branch's commits cannot be read")
     const own = history.findIndex((commit) => commit.sha === sha)
     if (own === -1) return full("the commit is not among the branch's newest commits")
-    const later = history.slice(0, own)
+    // after a plan move the top itself is the pushed commit, and no commit of master has its head's exact tree
+    const later = history.slice(0, moved ? own + 1 : own)
     for (const run of tops) {
-      const top = later.find((commit) => commit.tree === run.tree)
+      const top = later.find((commit) =>
+        moved ? planPaths({ ports, from: run.tree, to: commit.tree }) !== null : commit.tree === run.tree,
+      )
       if (top) return { stands: true, run, head: run.headSha, pull, top: top.sha }
     }
   }
@@ -444,6 +522,20 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
       return isStrings(paths) ? paths : null
     },
     commitsOf: (head) => newestCommits(head, 30),
+    entries: (sha) => {
+      const found = gh(['api', `repos/${repo}/git/trees/${sha}`]) as { tree?: TreeEntry[]; truncated?: boolean } | null
+      return found && !found.truncated && Array.isArray(found.tree) ? found.tree : null
+    },
+    pullFiles: (pull) => {
+      // one page of the most the API gives: a full page may be cut
+      const paths = gh([
+        'api',
+        `repos/${repo}/pulls/${pull}/files?per_page=100`,
+        '--jq',
+        '[.[] | (.filename, .previous_filename) | select(. != null)]',
+      ])
+      return isStrings(paths) && paths.length < 100 ? paths : null
+    },
     history: () => newestCommits(ref, 50),
     sleep: (ms) => Bun.sleepSync(ms),
     jobsOf: (runId) => {
