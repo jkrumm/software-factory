@@ -68,6 +68,19 @@ describe('deploy.sh take_lock', () => {
     expect(present(lock)).toBe(false)
   })
 
+  test.each([
+    ['master', `${'a'.repeat(40)}\n`],
+    ['some-branch', ''],
+  ])('a deploy of %s declares its commit for master only', async (ref, declared) => {
+    const file = join(root, 'declared')
+    await writeFile(file, '')
+    const proc = Bun.spawn(['bash', '-c', `source "${DEPLOY}"; declare_commit ${'a'.repeat(40)}`], {
+      env: { ...process.env, FACTORY_ROOT: root, HOME: root, FACTORY_REF: ref, FACTORY_DEPLOY_COMMIT_FILE: file },
+    })
+    expect(await proc.exited).toBe(0)
+    expect(await Bun.file(file).text()).toBe(declared)
+  })
+
   test('a deploy writes its start and its end to deploys.log, with the exit code', async () => {
     const proc = Bun.spawn(['bash', '-c', `source "${DEPLOY}"; take_lock; exit 3`], {
       env: { ...process.env, FACTORY_ROOT: root, HOME: root },
