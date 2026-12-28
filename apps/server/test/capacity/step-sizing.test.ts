@@ -16,15 +16,15 @@ const AT = new Date('2026-11-14T12:00:00Z')
 const WORKTREE = '/src/p/.claude/worktrees/factory-1-1'
 
 describe('the name a step is learned under', () => {
-  test('a worktree word becomes the project, anything else stays', () => {
+  test('a worktree word becomes the project, any other label keeps its words behind it', () => {
     expect(stepNameOf('factory-1-1 unit', WORKTREE, 'p')).toBe('p unit')
     expect(stepNameOf('make check', '/src/p', 'p')).toBe('p make check')
     expect(stepNameOf('make check', '/src/p', undefined)).toBe('make check')
     expect(stepNameOf('factory-1-1 unit', `${WORKTREE}/apps/server`, 'p')).toBe('p unit')
-    expect(stepNameOf('factory-1-1', WORKTREE, 'p')).toBe('p')
+    expect(stepNameOf('factory-1-1', WORKTREE, 'p')).toBe('p p')
     expect(stepNameOf('p unit', WORKTREE, 'p')).toBe('p unit')
-    expect(stepNameOf('factory-2-1 unit', WORKTREE, 'p')).toBe('factory-2-1 unit')
-    expect(stepNameOf('factory-1-1 unit', '/src/p', 'p')).toBe('factory-1-1 unit')
+    expect(stepNameOf('factory-2-1 unit', WORKTREE, 'p')).toBe('p factory-2-1 unit')
+    expect(stepNameOf('factory-1-1 unit', '/src/p', 'p')).toBe('p factory-1-1 unit')
     expect(stepNameOf('factory-1-1 unit', WORKTREE, undefined)).toBe('factory-1-1 unit')
     expect(stepNameOf('factory-1-1 unit', undefined, 'p')).toBe('factory-1-1 unit')
   })
@@ -41,12 +41,12 @@ describe('the name a step is learned under', () => {
     expect(declaredMakeStep('red', WORKTREE, 'p', declared, make('e2e-beta'))).toBeUndefined()
   })
 
-  test('a bare name the project declares becomes <project> <step>, its quick run too; an undeclared one stays', () => {
+  test('a bare name the project declares becomes <project> <step>, its quick run too; an undeclared one too', () => {
     const declared = { 'check-fast': {} }
     expect(stepNameOf('check-fast', WORKTREE, 'p', declared)).toBe('p check-fast')
     expect(stepNameOf('check-fast quick', WORKTREE, 'p', declared)).toBe('p check-fast quick')
-    expect(stepNameOf('red', WORKTREE, 'p', declared)).toBe('red')
-    expect(stepNameOf('check-fast', '/src/p', 'p')).toBe('check-fast')
+    expect(stepNameOf('red', WORKTREE, 'p', declared)).toBe('p red')
+    expect(stepNameOf('check-fast', '/src/p', 'p')).toBe('p check-fast')
   })
 
   test('the one declared step named among the words of a label is the step, whatever the other words say', () => {
@@ -67,10 +67,12 @@ describe('the name a step is learned under', () => {
       expect(looseStepName(label, WORKTREE, 'p', declared)).toBe(true)
     }
     // two names, none, or several typed targets: as before
-    for (const label of ['fpp unit check', 'fpp red', 'p make lint+test']) expect(name(label)).toBe(label)
+    for (const label of ['fpp unit check', 'fpp red']) expect(name(label)).toBe(`p ${label}`)
+    expect(name('p make lint+test')).toBe('p make lint+test')
     expect(name('make lint+test')).toBe('p make lint+test')
-    for (const label of ['p unit', 'check-fast', 'factory-1-1 unit'])
-      expect(looseStepName(label, WORKTREE, 'p', declared)).toBe(false)
+    // no label of the caller's project is left without its name in front, or no rule would be found for it
+    expect(name('bun make lint+test now')).toBe('p bun make lint+test now')
+    for (const label of ['p unit', 'check-fast']) expect(looseStepName(label, WORKTREE, 'p', declared)).toBe(false)
   })
 
   test('a hook name of a run made in another directory names its project; any other name does not', () => {

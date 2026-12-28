@@ -586,38 +586,48 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
           .sql`SELECT name, host, reason, why FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`
       ).map((r: { name: string; host: string; reason: string; why: string }) => ({ ...r }))
 
-    test('a run under a name the project does not declare writes a placement row with its reason', async () => {
-      expect(value(await step('p-app-e2e')).host).toBe('mini')
+    test("a label of no declared step is the project's unnamed step, tried off the mini when the mini makes it wait", async () => {
+      expect(value(await step('p-app-e2e', { id: 'free' })).host).toBe('mini')
+      await giveSlotBack(world.deps, 'free')
+      await fillMini()
+      // one word and several alike; each is learned under its own words
+      expect(value(await step('console shots', { id: 'words' })).host).toBe('vps')
+      await giveSlotBack(world.deps, 'words')
       expect(await why()).toMatchObject([
-        {
-          name: 'p-app-e2e',
-          host: 'mini',
-          reason: 'stays',
-          why: 'the label "p-app-e2e" is not named `p <step>`, so it matches no step',
-        },
+        { name: 'p p-app-e2e', host: 'mini', reason: 'free' },
+        { name: 'p console shots', host: 'vps', reason: 'vps' },
       ])
     })
 
-    test('a label no step matches says so at the grant', async () => {
-      expect(value(await step('p api tests')).why).toBe(
-        'the label "p api tests" is not named `p <step>`, so it matches no step; it runs on the mini',
-      )
-    })
-
-    test('a bare name the project declares is placed as <project> <step>; an undeclared one stays home', async () => {
-      expect(value(await step('red', { id: 'red' })).host).toBe('mini')
-      await giveSlotBack(world.deps, 'red')
+    test('a bare name the project declares is placed as <project> <step>, a bare one it does not as its own', async () => {
       await fillMini()
       expect(value(await step('unit', { id: 'bare' })).host).toBe('vps')
       await giveSlotBack(world.deps, 'bare')
+      expect(value(await step('red', { id: 'red' })).host).toBe('vps')
+      await giveSlotBack(world.deps, 'red')
+      expect(await why()).toMatchObject([
+        { name: 'p unit', host: 'vps', reason: 'vps' },
+        { name: 'p red', host: 'vps', reason: 'vps' },
+      ])
+    })
+
+    test('a label that joins steps with + takes what each of them says', async () => {
+      await fillMini()
+      // `lint` is remote: false, so the line holding it stays
+      expect(value(await step('unit+lint', { id: 'joined' })).granted).toBe(false)
+      expect(await why()).toEqual([])
+    })
+
+    test("another project's directory step is sized and stored under one name", async () => {
+      await world.db.sql`
+      INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES ('other', '/src/other', 'file', ${JSON.stringify({ ...PROJECT, name: 'other', steps: {} })}::text::jsonb)`
+      await step('other make check', { id: 'other' })
       expect(await why()).toMatchObject([
         {
-          name: 'red',
-          host: 'mini',
-          reason: 'stays',
-          why: 'the label "red" is not named `p <step>`, so it matches no step',
+          name: 'other make check',
+          why: 'the step "other make check" runs in another project\'s directory, not in the caller\'s tree',
         },
-        { name: 'p unit', host: 'vps', reason: 'vps' },
       ])
     })
 

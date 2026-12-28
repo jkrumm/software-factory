@@ -139,8 +139,10 @@ export const DEFAULT_PRIOR_MIB = 2048
  * the project's name too, the name the declared step is stored and placed under.
  *
  * Any other label is read for one declared step: where exactly one step of the project of `cwd` is named among its words, by
- * its name or its make target (`sf unit`, `p check-fast rerun`), that is the step, whatever the other words say. Two found,
- * none, or a typed run of several make targets: the name stays. `looseStepName` says whether a name was found this way.
+ * its name or its make target (`sf unit`, `p check-fast rerun`), that is the step, whatever the other words say. Two found
+ * or none: the label keeps its words behind the project's name (`bun` is `p bun`), so it is learned and placed as the
+ * project's own step (`stepRuleOf`). A typed run of several make targets stays as it is. `looseStepName` says whether the
+ * name differs from what its words say.
  */
 export function stepNameOf(
   name: string,
@@ -157,12 +159,15 @@ export function stepNameOf(
     return exact
   const words = bare.split(/[\s+]+/)
   const make = words.indexOf('make')
-  if (make !== -1 && words.length - make > 2 && bare.includes('+')) return exact
-  const found = Object.entries(declared).filter(
-    ([step, entry]) => words.includes(step) || words.includes(entry.make ?? step),
-  )
+  // several typed make targets are no one step, whatever step one of them names
+  const several = make !== -1 && words.length - make > 2 && bare.includes('+')
+  const found = several
+    ? []
+    : Object.entries(declared).filter(([step, entry]) => words.includes(step) || words.includes(entry.make ?? step))
   const [only, ...others] = found
-  return only === undefined || others.length > 0 ? exact : `${project} ${only[0]}${quick}`
+  if (only !== undefined && others.length === 0) return `${project} ${only[0]}${quick}`
+  // a label of no declared step is the project's unnamed step under its own words, so a step host can try it
+  return exact.startsWith(`${project} `) ? exact : `${project} ${exact}`
 }
 
 /**

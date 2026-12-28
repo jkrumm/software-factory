@@ -519,7 +519,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   absolute path does. A shell by its path as a word of its own (`/bin/zsh -c`, how the test-slot hook wraps a typed command) travels as `bash`, and `<project> make <target>`, the name that hook gives, goes on trial like an unnamed step (`stepRuleOf`).
   Any other label is read for one declared step of the project holding the caller's directory, by the step's name or make target among
   its words (`stepNameOf`): that run is stored, sized and benched as `<project> <step>`, and takes its needs and `remote: false`, never
-  `remote: true`. Two steps named, or none: the label stays. The recorded reason names every host that was asked. make by its path on the mini (`$(MAKE)`) travels as `make`, and only for a step declared `remote: true`: a
+  `remote: true`. Two steps named, or none: the label keeps its words behind the project's name (`bun` is
+  `<project> bun`) and is learned as the project's own step, which takes the needs and `remote: false` of the entries its
+  words name. The recorded reason names every host that was asked. make by its path on the mini (`$(MAKE)`) travels as `make`, and only for a step declared `remote: true`: a
   Makefile wraps targets that write files that way, and nothing comes back from a host. One that could not start there (126, 127, make's `Error 126` or `Error 127` for a recipe, as for a tool the step's image has not, or all it said is that dash cannot open a script) runs on the mini; that row has
   `placement_fault`, never `disagreed`.
 - **Trial** (`kernel/remote-bench.ts` `standingOf`, issue 4653): a step of an admitted project (named in `project.yaml` or not: a step it does not name has no declared need, except `mac` and `browser` where another of its steps has one and `steps.defaults` is unset: it stays on the mini, since the factory's image has no browser and a Linux run of a Mac project's command can pass by skipping what only a Mac builds) whose needs hold none of `mac`, `apple`,
