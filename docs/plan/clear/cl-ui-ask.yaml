@@ -1,0 +1,16 @@
+title: "A question card: who asks, one matter, answers with one proposed"
+repo: "basalt-ui"
+facts:
+  why: |-
+    ApprovalCard knows approve and deny only. The Console built its own ask-card and draws questions in three forms.
+  what: |-
+    ai/approval-card.tsx as the model; RadioGroup, ChoiceCard.
+  change: |-
+    QuestionCard: who asks and '1 of 2', one matter in one sentence, one line of why, two to four answers with the proposed one marked and chosen, his own words, a line saying what happens without an answer, Not now and Answer. It can stand docked over a composer and leaves a thin line in the talk when answered.
+  acceptance: |-
+    Stories: two answers, four with long texts, own words, an error on answering, answered; keys 1 to 4 and Enter; screen reader names; 1800 and 390 px. The part is drawn in ~/.local/state/factory-design/clear/index.html#kit on the mini (kit.css and kit.js beside it, KIT.md names each part).
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Several matters at once: they are stepped through. No change of look for any other consumer unless this text says so.

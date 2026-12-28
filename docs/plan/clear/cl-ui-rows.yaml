@@ -1,0 +1,16 @@
+title: "One flat row in three heights, for lists, faults and loading"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The Console has 52 divided lists, 9 tables and 39 row functions of its own in a dozen heights, because RowList always draws a card, wants a title and has rows of 40 or 48.
+  what: |-
+    cards/row-list.tsx 190 to 209, DividedList, the row skeletons, page/empty-state.tsx.
+  change: |-
+    RowList without a card, title optional, size 32, 48 or 72. A row: a sign, name with one line beside it (32) or under it (48), a picture (72), fixed columns at the right (place, seat, time), acts through the same action list as the table (menu, '...' on hover and focus). Group heads with count and fold. A tone with one button for a fault. Loading draws rows of the same size. EmptyState tier 'line': one faint line of 13 px, 32 high, left.
+  acceptance: |-
+    Stories with 3, 60 and 600 rows; no shift from loading to loaded; long names cut only when no width is free; keys J, K and arrows and a menu on right click and long press. The part is drawn in ~/.local/state/factory-design/clear/index.html#kit on the mini (kit.css and kit.js beside it, KIT.md names each part).
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    DataTable. No change of look for any other consumer unless this text says so.

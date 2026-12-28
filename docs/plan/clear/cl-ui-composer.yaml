@@ -1,0 +1,16 @@
+title: "The writing box rests on one line and has places for product and model"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The box is always two rows high and has one model slot, so the Console cannot show 'For' and the effort, nor a line saying what the chat waits for.
+  what: |-
+    ai/composer.tsx 611 to 623, ModelPicker.
+  change: |-
+    A resting height of 48 px on one line that opens on focus or text; a slot for pickers at the foot (For, model with effort); a line over the box ('Waits for 2 builds, 14 min') with one act; ModelPicker shows per choice a name, one line and a mark for the proposed one, with the effort beside and a note at the foot.
+  acceptance: |-
+    Stories resting, open, running, with a line over it, with files, model menu open; no loss of text when it folds; 390 px with the keyboard open. The part is drawn in ~/.local/state/factory-design/clear/index.html#kit on the mini (kit.css and kit.js beside it, KIT.md names each part).
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Voice. No change of look for any other consumer unless this text says so.

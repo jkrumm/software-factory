@@ -1,0 +1,16 @@
+title: "An app can choose bright surfaces, so frame, page and well stand apart"
+repo: "basalt-ui"
+facts:
+  why: |-
+    In the Console frame, page and card differ by 1.03 to 1.06 in contrast, so nothing separates and lines and boxes were added to help. An app cannot change a surface token itself.
+  what: |-
+    tokens/derive.ts (SURFACE_TONE, INSET_STEP_V3), emit.ts, cli/tokens-css.ts, the manifest, gates and docs.
+  change: |-
+    A flag of tokens:css, recorded in .basalt/manifest.json, '--surfaces bright': light page #fcfcff, well #f1f1f5, raised #ffffff; dark well #2a2a2d. Default stays as it is. Fields keep their ground on the new page (an input must stay visible on it).
+  acceptance: |-
+    With the flag: page against frame at least 1.12, well against page at least 1.10, in light and dark; the contrast gates pass; without the flag every generated sheet is byte for byte as before.
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Accent and series colours. No change of look for any other consumer unless this text says so.

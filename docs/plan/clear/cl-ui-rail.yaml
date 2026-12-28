@@ -1,0 +1,16 @@
+title: "The rail can list things: a sign with a number, two lines, a menu"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The Console draws its chat list and its factory card as custom blocks, so spacing, icons, keys and the narrow rail differ from the rest of the rail.
+  what: |-
+    shell/contract.ts 47, router/nav/types.ts 162, shell/parts/rail-rows.tsx.
+  change: |-
+    RailBlock kind 'list': groups with a head row (name, sign, number) and under it rows of one or two lines with a time or word at the right, bold when new, menu on right click and '...', a head link ('All 18'). NavBadge: a green lamp with a number, a blue number with a text, a red text. In the narrow rail a list becomes one icon with its sign.
+  acceptance: |-
+    A story with 3 and 40 rows, long names, new, at work and broken; keys move through it; nothing jumps when a sign changes. The part is drawn in ~/.local/state/factory-design/clear/index.html#overview-busy on the mini (kit.css and kit.js beside it, KIT.md names each part).
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The Console's own data. No change of look for any other consumer unless this text says so.

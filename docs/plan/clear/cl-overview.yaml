@@ -1,0 +1,17 @@
+title: "The Overview says each fact once, its clock at full width"
+repo: "software-factory"
+prio: 50
+after: ["cl-ui-head","cl-ui-lanes","cl-ui-belt","cl-colors","cl-truth","cl-look-fold"]
+facts:
+  why: |-
+    The Overview shows 901 words and 123 controls; '38 queued' stands five times, the clock's 24 hours fill a third of their card, and its sentence disagrees with Flow. The owner on 29 December 2026: "the console diagram and charting goes into a good direction already but still imrpveoemtns possible of course I like the effective overview of all data to be achieved".
+  what: |-
+    apps/console/src/components/overview/ (overview, clock, band, products, points, faults, belt, counts, loads, cure-line, yours, look-at), docs/design/overview.md, tests/e2e.
+  change: |-
+    Build scene #overview-busy and #overview-quiet of ~/.local/state/factory-design/clear/index.html (shots in shots/overview-*; decisions in NOTES.md) with basalt-ui's parts. Order: the answer with one line of facts; faults only while open; Yours beside Look at; the belt; the one stuck thing and four meters; the clock with changes, shipped, held back by, at work and queued on one axis; products on the same hours; the writing box at the foot. Every series of today stays. An hour opens its results, a drag sums a stretch, a mark opens its change. The week shows after three days away.
+  acceptance: |-
+    At 1800 by 1200 on a normal day no scrolling, at most 450 words and 60 controls (count by script, put both numbers in the pull request beside the old ones). No figure stands twice. A table in the pull request says for each thing that left the page where it is now. Shots at 1800, 1280, 800 and 390, light and dark, busy and quiet, beside the drawing. Pointer, press and keys tried on the live page. The page draws within a second.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The rail and the path (cl-frame). Other pages.

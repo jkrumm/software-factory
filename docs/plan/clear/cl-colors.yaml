@@ -1,0 +1,16 @@
+title: "The Console's surfaces and chart colours are few and stand apart"
+repo: "software-factory"
+after: ["cl-ui-surface"]
+facts:
+  why: |-
+    Frame, page and card look alike and charts use many hues, so nothing leads the eye.
+  what: |-
+    apps/console/src/basalt.tokens.ts 31 to 58, .basalt/manifest.json, DESIGN.md (Series and surfaces), vite.config.ts 12 to 24 (the app's theme colour).
+  change: |-
+    Take the basalt-ui release with bright surfaces and set the flag. Bars are grey (light #909096, dark #828287); each limit has one colour, the same in light and dark and on every page, words on it in #1c1c1f; a green lamp and an amber mark as series. limitQuiet goes.
+  acceptance: |-
+    Shots of Overview, a chat, Limits and Work in light and dark before and after; frame, page and well differ by at least 1.10; one limit has one colour on Overview and Limits. Values: ~/.local/state/factory-design/clear/TOKENS.md.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Layout.

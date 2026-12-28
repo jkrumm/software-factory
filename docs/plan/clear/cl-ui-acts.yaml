@@ -1,0 +1,16 @@
+title: "An act that cannot be done now stays and says why"
+repo: "basalt-ui"
+facts:
+  why: |-
+    Action.enabled is yes or no, so an act vanishes or is grey without a reason.
+  what: |-
+    core/action.ts 12, the menus, the panel's foot, the palette groups, ui/menu.tsx 44.
+  change: |-
+    enabled may return a reason; every place that draws an action shows the line grey with the reason under it or in its tip, also for the keyboard and a screen reader. Menu width 224. One list of actions can be given to a row's menu, a panel's foot and the palette without being written twice; 'More' holds what is beyond seven.
+  acceptance: |-
+    Stories in menu, panel and palette with one shared list, one act grey with its reason; tests for keys.
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    New acts. No change of look for any other consumer unless this text says so.

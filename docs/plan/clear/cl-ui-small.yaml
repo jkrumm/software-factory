@@ -1,0 +1,16 @@
+title: "Toast in the middle, chips that filter, live sign with acts"
+repo: "basalt-ui"
+facts:
+  why: |-
+    Three small gaps the Console works around.
+  what: |-
+    ToastHost and ui/toast.tsx, Segmented or FilterSet, ConnectionIndicator.
+  change: |-
+    ToastHost position 'bottom-center'. Loose toggle chips with a count each, one or several chosen, wrapping. ConnectionIndicator takes acts (Read again, Load the page again) in its menu.
+  acceptance: |-
+    One story each; the toast covers neither a composer at the foot nor the phone's bar.
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Anything else. No change of look for any other consumer unless this text says so.

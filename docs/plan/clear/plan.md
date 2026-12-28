@@ -18,6 +18,7 @@ chunks:
   Ground: [truth, look, product, find, stream, stall]
   Chat as captain: [chat, ask]
   Acts: [acts]
+  Look: [colors, overview]
   Library: [ui]
 ---
 
