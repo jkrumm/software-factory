@@ -1294,8 +1294,9 @@ function declaredRemoteStep(input: {
   const kind = stepKindOf(key)
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
   const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed, owner.project.stepDefaults)
-  // a key `stepNameOf` gave has the project in front, so it has a rule
-  if (!step) return 'the step belongs to no project'
+  // only another project's directory step (`stepOwnerIn`) has a key without the caller's project in front: it runs
+  // elsewhere than the tree that would travel
+  if (!step) return `the step "${key}" runs in another project's directory, not in the caller's tree`
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
   if (stays !== null) return stays
   if (input.input.installs === true && !input.box)
