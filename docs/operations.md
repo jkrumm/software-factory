@@ -326,7 +326,7 @@ Both suites run the files `scripts/shard.ts` plans for that shard from the secon
 `tests/e2e/shard-weights.json` and `tests/scenarios/shard-weights.json`, because bun's and Playwright's own `--shard`
 balance file or test count, not time (a scenarios shard of three ran 265 s against 167). A file with no weight counts as
 the suite's median, so a new test file touches nothing; `make check` fails only on a weight naming a deleted file; the
-weights are refreshed from a CI log now and then. A screenshot variant is its own e2e file for the same reason.
+weights are refreshed from a CI log now and then. A screenshot variant and a width of `phone-fit` are each their own e2e file for the same reason: one file runs in one worker.
 
 Bun's packages are not cached: restoring the cache took longer than a cold install (if the registry stalls often, a retry
 around the install is the cure, not the cache). The Playwright cache (`.github/actions/setup`) is restored by the `e2e` jobs

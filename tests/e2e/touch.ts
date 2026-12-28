@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 export const TABLETS = [
   { width: 1280, height: 800 },
   { width: 800, height: 1280 },
-]
+] as const
 
 /** What makes a Chromium page a tablet: a coarse pointer and no hover. */
 export const TOUCH = { hasTouch: true, isMobile: true }

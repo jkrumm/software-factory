@@ -2,7 +2,7 @@
 
 **Who and question.** The owner on a Lenovo Tab M11, by touch: does every page work lying (1280x800) and standing (800x1280) under a thumb? The size and the places are `apps/console/DESIGN.md` "Tablet".
 
-**What holds it.** `tests/e2e/phone-fit.e2e.ts`: at both sizes, on a coarse pointer, nothing reaches past the right edge, and every control of the places that stay answers over 44 px and is never drawn only on hover. `tests/e2e/talk.e2e.ts`: turning keeps the chat, the place read and the words typed. The check of a control is `tests/e2e/touch.ts`.
+**What holds it.** `tests/e2e/phone-fit-tablet-lying.e2e.ts` and `phone-fit-tablet-standing.e2e.ts`: at both sizes, on a coarse pointer, nothing reaches past the right edge, and every control of the places that stay answers over 44 px and is never drawn only on hover. `tests/e2e/talk.e2e.ts`: turning keeps the chat, the place read and the words typed. The check of a control is `tests/e2e/touch.ts`.
 
 **Lying** (the desk's frame): the open rail, talk and side panel beside each other. **Standing** (the phone's frame): the section bar, one column, Talk and Plan as tabs. The screen keyboard shrinks the layout (`interactive-widget=resizes-content`), so the writing box stands above it on Android.
 
