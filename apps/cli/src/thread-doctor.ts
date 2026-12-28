@@ -72,6 +72,8 @@ const ANSWER_MS = 30 * 60_000
 const QUIET_MS = 80 * 60_000
 /** A second answer would come at the end of a turn that follows at once. */
 const SETTLE_MS = 10_000
+/** The news of an ended order is due within two minutes; a run that waits longer says so. */
+const TOLD_MS = 5 * 60_000
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const agentOf = (thread: number): string => `thread-${thread}`
@@ -149,6 +151,22 @@ function probes(context: ThreadDoctorContext) {
     return earliest([...stored, ...spoken].filter((at) => Date.parse(at) >= Date.parse(taken)))
   }
 
+  /** Waits for what the factory says once everything the chat filed has ended, and the agent's answer to it. */
+  async function told(spec: ThreadProbe, thread: number): Promise<void> {
+    const news = (chat: ThreadView) =>
+      chat.messages.find(
+        (one) => one.author === 'factory' && /^order:\d+:over:/.test(one.id) && one.answeredAt !== null,
+      )
+    if (!(await until(thread, TOLD_MS, (chat) => news(chat) !== undefined)))
+      return miss(`case ${spec.case}: the chat was not told and answered within ${TOLD_MS / 60_000} minutes`)
+    const chat = await read(thread)
+    const asked = news(chat)
+    const answer = chat.messages.find((one) => one.to === asked?.n && one.kind === 'answer')
+    context.tell(
+      `case ${spec.case}: told at ${asked?.storedAt}, answered at ${answer?.storedAt}: ${answer?.text ?? 'no words'}`,
+    )
+  }
+
   /** Sends the messages of one case and waits for their answers. A new chat is made where none is given. */
   async function runCase(spec: ThreadProbe, warmIn: number | null): Promise<{ thread: number; asked: Asked[] }> {
     const asked: Asked[] = []
@@ -184,6 +202,7 @@ function probes(context: ThreadDoctorContext) {
       await until(thread, ANSWER_MS, has(one.n, 'answeredAt'))
       one.firstWord = await firstWordOf(thread, one.n)
     }
+    if (spec.told) await told(spec, thread)
     return { thread, asked }
   }
 

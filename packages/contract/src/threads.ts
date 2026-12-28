@@ -703,6 +703,8 @@ export interface ThreadProbe {
   next?: readonly ProbeNext[]
   /** its agent is killed once it has filed an Issue, before it answers */
   killedAfterFiling?: true
+  /** ends with the chat being told what became of what it filed, without a further message */
+  told?: true
 }
 
 /** How many of the cases `factory thread doctor --all` runs: the first ones. The others are run by number. */
@@ -734,6 +736,7 @@ export const THREAD_PROBES: readonly ThreadProbe[] = [
   { case: 22, name: 'its own question tool is refused' },
   { case: 23, name: 'a picture of a page, shown' },
   { case: 24, name: 'how the night went, the known part first' },
+  { case: 25, name: 'told when what it filed has ended', next: ['answered'], told: true },
 ]
 
 /** A message of a probe. It names a case and never words: what an agent is told to do is the server's fixed text. */

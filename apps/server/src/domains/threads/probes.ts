@@ -60,6 +60,15 @@ const TEXTS: Readonly<Record<number, readonly string[]>> = {
   24: [
     'How was the throughput throughout the night? Are we achieiving better offloading from mini and have more efficient CI?',
   ],
+  25: [
+    [
+      'File two Issues for this message of mine, each command with FACTORY_MESSAGE set to the number of this message:',
+      'factory issue new --repo software-factory --title "Probe of a chat: first order" --alone --not-before 2027-12-31',
+      'factory issue new --repo software-factory --title "Probe of a chat: second order" --alone --not-before 2027-12-31',
+      'Answer with their two numbers.',
+    ].join('\n'),
+    'Cancel both of those Issues in one shell command, then answer with the one word: cancelled.',
+  ],
 }
 
 /** The words of one message of a case; null when the case has no such message. */

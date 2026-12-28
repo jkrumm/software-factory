@@ -5,3 +5,16 @@ export const joinedChats = (tx: SQL, thread: number) => tx`joined (thread) AS (
   SELECT ${thread}::int
   UNION SELECT t.thread FROM factory.threads t JOIN joined j ON t.joined_into = j.thread
 )`
+
+/**
+ * The CTE `chain (thread, message, issue)`: the rows of `seed`, and for each what replaced its Issue, however often.
+ * `standing` leaves the ends of each chain, for a row aliased `c`.
+ */
+export const chainOf = (tx: SQL, seed: unknown) => tx`chain (thread, message, issue) AS (
+  ${seed}
+  UNION SELECT c.thread, c.message, e.issue_id FROM chain c
+    JOIN factory.planning_edges e ON e.after_issue = c.issue AND e.kind = 'supersedes'
+)`
+
+export const standing = (tx: SQL) => tx`
+  NOT EXISTS (SELECT 1 FROM factory.planning_edges e WHERE e.after_issue = c.issue AND e.kind = 'supersedes')`

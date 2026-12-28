@@ -355,6 +355,17 @@ describe('a chat that ends by itself', () => {
     expect(await asks(c)).toEqual([])
   })
 
+  test('what replaced an Issue it filed holds it', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version)
+      VALUES ('issue_1', 'argo', 'closed', 'dropped', 1)`
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_2', 'argo', 'queued', 1)`
+    await db.sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+      VALUES ('issue_2', 'issue_1', 'supersedes', ${now})`
+    value(await chats().record(thread, { act: 'issue.new', target: 'issue_1', message: null }))
+    expect(await woken(3 * DAY)).toEqual([])
+  })
+
   test('an open Issue it filed holds it, a closed one does not', async () => {
     const thread = await answered()
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'argo', 'queued', 1)`
@@ -362,5 +373,85 @@ describe('a chat that ends by itself', () => {
     expect(await woken(3 * DAY)).toEqual([])
     await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = 'issue_1'`
     expect(await woken()).toEqual([thread])
+  })
+})
+
+describe('what a chat ordered', () => {
+  const END = new Date('2026-12-29T09:00:00Z')
+  /** a chat whose answered message of his filed these Issues */
+  const ordered = async (...issues: string[]) => {
+    const chat = await begun()
+    for (const id of issues) {
+      await db.sql`INSERT INTO factory.issues (id, repo, state, title, version) VALUES (${id}, 'argo', 'queued', ${id}, 1)`
+    }
+    await db.sql`UPDATE factory.thread_messages SET author = 'owner' WHERE n = ${chat.n}`
+    for (const id of issues) value(await chats().record(chat.thread, { act: 'issue.new', target: id, message: chat.n }))
+    await answer(chat.thread, chat.n)
+    return chat
+  }
+  const close = async (id: string, outcome = 'done', at = END) => {
+    await db.sql`UPDATE factory.issues SET state = 'closed', wait_reason = NULL, outcome = ${outcome}, closed_at = ${at}
+      WHERE id = ${id}`
+  }
+  const told = async (thread: number) =>
+    (await rows(thread)).filter((r) => r.id.startsWith('order:')).map((r) => r.text)
+
+  test('three Issues of one message are one wake when the third closes, and never a second', async () => {
+    const { thread, n } = await ordered('issue_1', 'issue_2', 'issue_3')
+    await close('issue_1')
+    await close('issue_2', 'healed')
+    await woken()
+    expect(await told(thread)).toEqual([])
+    await close('issue_3')
+    expect(await woken()).toEqual([thread])
+    await woken()
+    expect(await told(thread)).toEqual([
+      `Everything you filed on message #${n} has ended:\n- done: issue_1 (issue_1)\n- done: issue_2 (issue_2)\n- done: issue_3 (issue_3)`,
+    ])
+  })
+
+  test('one closed without its result, or waiting for him, is told at once and once', async () => {
+    const { thread } = await ordered('issue_1', 'issue_2', 'issue_3')
+    await close('issue_1', 'dropped')
+    await db.sql`UPDATE factory.issues SET state = 'waiting', wait_reason = 'decision' WHERE id = 'issue_2'`
+    await woken()
+    await woken()
+    const news = await told(thread)
+    expect(news).toHaveLength(2)
+    expect(news[0]).toContain('not done: issue_1')
+    expect(news[1]).toContain('waits for him')
+  })
+
+  test('a replaced Issue does not end the set, and its replacement does', async () => {
+    const { thread } = await ordered('issue_1')
+    await db.sql`INSERT INTO factory.issues (id, repo, state, title, version) VALUES ('issue_2', 'argo', 'queued', 'again', 1)`
+    await db.sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+      VALUES ('issue_2', 'issue_1', 'supersedes', ${now})`
+    await close('issue_1', 'dropped')
+    await woken()
+    expect(await told(thread)).toEqual([])
+    await close('issue_2', 'cancelled')
+    await woken()
+    expect(await told(thread)).toEqual([expect.stringContaining('taken back: again (issue_2)')])
+  })
+
+  test('a set waits for the answer to its message, and an ended chat stays ended', async () => {
+    const chat = await ordered('issue_1')
+    await db.sql`UPDATE factory.thread_messages SET answered_at = NULL WHERE n = ${chat.n}`
+    await close('issue_1')
+    await woken()
+    expect(await told(chat.thread)).toEqual([])
+    await db.sql`UPDATE factory.thread_messages SET answered_at = ${now} WHERE n = ${chat.n}`
+    value(await chats().end(chat.thread, { agent: false }))
+    expect(await woken()).toEqual([])
+    expect(await told(chat.thread)).toEqual([])
+    expect((await chatRow(chat.thread))?.ended_at).not.toBeNull()
+  })
+
+  test('what ended before the news began is not told', async () => {
+    const { thread } = await ordered('issue_1')
+    await close('issue_1', 'done', new Date('2026-12-27T09:00:00Z'))
+    await woken()
+    expect(await told(thread)).toEqual([])
   })
 })
