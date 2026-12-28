@@ -1,4 +1,6 @@
-import { joinedChats } from './joined-chats.ts'
+import { chainOf, joinedChats, standing } from './joined-chats.ts'
+import type { Order } from '../../domains/threads/orders.ts'
+import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
 import {
   RHYTHM_IDS,
   THREAD_AUTHORS,
@@ -321,6 +323,16 @@ function rhythmRow(raw: unknown): StoredRhythm {
 
 const first = (rows: unknown[]): ThreadMessage | null => (rows[0] === undefined ? null : messageOf(rows[0]))
 
+const OrderedRow = z.object({
+  thread: z.number().int(),
+  message: z.coerce.number().int(),
+  id: z.string(),
+  title: z.string(),
+  outcome: z.string().nullable(),
+  state: z.string(),
+  wait_reason: z.string().nullable(),
+  closed_at: z.date().nullable(),
+})
 const PlanSeenRow = z.object({ project: z.string(), plan: z.string(), seen: z.string().nullable() })
 const ThreadLookRow = z.object({ thread: z.number().int(), look: z.string() })
 const ThreadWaitRow = z.object({
@@ -364,6 +376,47 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     LEFT JOIN factory.errands e ON e.id = a.target`
 
   return {
+    async orders() {
+      // `went` follows joins; `chain` follows what replaced an Issue
+      const filed = tx`
+        SELECT a.thread, a.message, a.target FROM factory.thread_acts a
+        JOIN factory.thread_messages m ON m.n = a.message
+        WHERE a.act IN ${tx([...FILING_ACTS])}
+          AND (m.answered_at IS NOT NULL OR (m.stopped_at IS NOT NULL AND m.gone_on_at IS NULL))`
+      const rows: unknown[] = await tx`
+        WITH RECURSIVE went (origin, at) AS (
+          SELECT thread, thread FROM factory.threads
+          UNION SELECT w.origin, t.joined_into FROM went w
+            JOIN factory.threads t ON t.thread = w.at WHERE t.joined_into IS NOT NULL
+        ), ${chainOf(tx, filed)}
+        SELECT DISTINCT w.at AS thread, c.message, i.id, i.state, i.wait_reason, i.outcome, i.closed_at,
+          COALESCE(i.title, i.id) AS title
+        FROM chain c
+        JOIN went w ON w.origin = c.thread
+        JOIN factory.threads t ON t.thread = w.at AND t.joined_into IS NULL
+        JOIN factory.issues i ON i.id = c.issue
+        WHERE ${standing(tx)}
+        ORDER BY c.message, i.id`
+      const read = rows.map((raw) => OrderedRow.parse(raw))
+      const asking = await askingOf(
+        tx,
+        read.filter((row) => row.state !== 'closed').map((row) => row.id),
+      )
+      const orders = new Map<number, Order & { issues: Order['issues'][number][] }>()
+      for (const row of read) {
+        const order = orders.get(row.message) ?? { thread: row.thread, message: row.message, issues: [] }
+        order.issues.push({
+          issue: row.id,
+          title: row.title,
+          outcome: row.outcome,
+          closedAt: row.closed_at,
+          waits: waitsOnOwner({ state: row.state, waitReason: row.wait_reason, asking: asking.has(row.id) }),
+        })
+        orders.set(row.message, order)
+      }
+      return [...orders.values()]
+    },
+
     async holdings(thread) {
       const narrow = thread === undefined ? tx`` : tx`AND thread = ${thread}`
       const rows: unknown[] = await tx`
@@ -407,14 +460,15 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             WHERE m.thread = t.thread AND m.kind = 'answer' AND NOT (${answerToAsk})
             ORDER BY m.n DESC LIMIT 1) AS answer
         FROM factory.threads t WHERE t.thread = ${thread}`) as unknown[]
+      const acted = tx`SELECT a.thread, a.message, a.target FROM factory.thread_acts a
+        WHERE a.thread IN (SELECT thread FROM joined) AND a.act IN ${tx([...FILING_ACTS])}`
       const filed: unknown[] = await tx`
-        WITH RECURSIVE ${joinedChats(tx, thread)}
+        WITH RECURSIVE ${joinedChats(tx, thread)}, ${chainOf(tx, acted)}
         SELECT i.id, i.state <> 'closed' AS open, i.outcome IN ('done', 'healed') AS result,
           COALESCE((SELECT f.payload->>'title' FROM factory.issue_events f
             WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.result = 'applied' LIMIT 1), i.id) AS title
         FROM factory.issues i
-        WHERE i.id IN (SELECT a.target FROM factory.thread_acts a
-          WHERE a.thread IN (SELECT thread FROM joined) AND a.act IN ${tx([...FILING_ACTS])})
+        WHERE i.id IN (SELECT c.issue FROM chain c WHERE ${standing(tx)})
         ORDER BY i.id`
       const documents: unknown[] = await tx`
         WITH RECURSIVE ${joinedChats(tx, thread)}

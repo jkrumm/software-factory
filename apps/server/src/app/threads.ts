@@ -100,6 +100,7 @@ import {
 import { agentLines, codeLines, type Lines } from '../domains/threads/ending.ts'
 import { type AgentNow, agentNow } from '../domains/threads/keep.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
+import { ORDER_IDS } from '../domains/threads/orders.ts'
 import { PROBE_IDS, probeText } from '../domains/threads/probes.ts'
 import { PLAN_IDS, type PlanLook } from '../domains/threads/news.ts'
 import { everyWords, nextLook, type RhythmInput, rhythmOf } from '../domains/threads/rhythm.ts'
@@ -367,7 +368,18 @@ async function rhythmRead(store: ThreadStore, thread: number, now: Date): Promis
 }
 
 /** The starts of the ids only the server makes. */
-const SERVER_IDS = [OWN_IDS, MARKS_IDS, PLAN_IDS, RHYTHM_IDS, END_IDS, PROBE_IDS, TRACE_IDS, 'annotation:', 'verdict:']
+const SERVER_IDS = [
+  OWN_IDS,
+  MARKS_IDS,
+  PLAN_IDS,
+  RHYTHM_IDS,
+  END_IDS,
+  PROBE_IDS,
+  TRACE_IDS,
+  ORDER_IDS,
+  'annotation:',
+  'verdict:',
+]
 
 const idRefusal = (id: string): string | null => {
   const start = SERVER_IDS.find((own) => id.startsWith(own))
@@ -536,7 +548,8 @@ const TALK_ID = `${OWN_IDS}talk`
 async function followed(store: ThreadStore, thread: number, given: number | null) {
   if (given === null) return { message: null, wrong: null }
   const message = await store.get(given)
-  return message?.thread === thread && message.author === 'owner'
+  // a probe's message stands for his, so a probe can see what a chat is told about what it filed
+  return message?.thread === thread && (message.author === 'owner' || message.author === 'probe')
     ? { message: given, wrong: null }
     : { message: null, wrong: given }
 }

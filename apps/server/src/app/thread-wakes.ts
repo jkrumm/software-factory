@@ -1,4 +1,5 @@
 import { hostTimeZone } from '../domains/capacity/away.ts'
+import { type Order, ORDERS_SINCE, orderNews } from '../domains/threads/orders.ts'
 import { type PlanLook, planNewsId, planNewsText } from '../domains/threads/news.ts'
 import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads/rhythm.ts'
 import type { PlanHolding, StoredRhythm, Thread, ThreadStore } from '../domains/threads/thread.ts'
@@ -10,13 +11,15 @@ import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { ThreadUow } from './thread-hooks.ts'
 
 /**
- * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, the clock it
- * set, and nothing being open any more, which asks it to close the chat (`thread-ending.ts`). Both are a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
+ * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, what it
+ * filed on a message of his ends or waits for him, the clock it set, and nothing being open any more, which asks it to close the chat (`thread-ending.ts`). Each is a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
  * looked at is stored with the message, so a pass that runs twice, or again after a restart, stores one.
  */
 
 /** How often the plans are read: the read is the roadmap's, too dear for every beat. */
 const PLANS_EVERY_MS = 60_000
+/** How often what the chats ordered is read: its news is due within two minutes of the last close. */
+const ORDERS_EVERY_MS = 10_000
 
 export interface ThreadWakesDeps {
   clock: Clock
@@ -32,6 +35,7 @@ export type Woken = number[]
 
 export function threadWakes(deps: ThreadWakesDeps) {
   let plansAt = 0
+  let ordersAt = 0
   let running = false
 
   /** A message of the factory in a chat, once by its id. */
@@ -90,6 +94,31 @@ export function threadWakes(deps: ThreadWakesDeps) {
   }
 
   /**
+   * What the news of one set comes to; true when a message was stored. An ended chat is not opened again, and one
+   * opened again is not told what ended before that. The standing chat gets no news.
+   */
+  async function orderOf(chat: Thread, order: Order): Promise<Result<boolean>> {
+    if (chat.endedAt !== null || chat.standing) return ok(false)
+    return deps.uow.run(async ({ threads }) => {
+      await threads.lock(chat.thread)
+      if ((await threads.thread(chat.thread))?.endedAt !== null) return ok(false)
+      const { reopenedAt } = await threads.ending(chat.thread)
+      const since = reopenedAt && reopenedAt > ORDERS_SINCE ? reopenedAt : ORDERS_SINCE
+      let stored = false
+      for (const news of orderNews(order, since)) {
+        const added = await say(threads, {
+          ...news,
+          thread: chat.thread,
+          plan: null,
+          at: deps.clock.now(),
+        })
+        stored ||= added !== null
+      }
+      return ok(stored)
+    })
+  }
+
+  /**
    * A ship of the chat's own plan that has a picture makes its card, once. The chat's agent is told nothing: the card is
    * for him, so it wakes nobody.
    */
@@ -123,6 +152,19 @@ export function threadWakes(deps: ThreadWakesDeps) {
       if (stored.value) woken.push(chat.thread)
     }
     const at = deps.clock.now().getTime()
+    // before the ending below: a set that just ended is told before its chat may be asked to close
+    if (at - ordersAt >= ORDERS_EVERY_MS || at - plansAt >= PLANS_EVERY_MS) {
+      ordersAt = at
+      const orders = await deps.uow.run(async ({ threads }) => ok(await threads.orders()))
+      if (!orders.ok) return orders
+      for (const order of orders.value) {
+        const chat = byNumber.get(order.thread)
+        if (!chat) continue
+        const stored = await orderOf(chat, order)
+        if (!stored.ok) return stored
+        if (stored.value) woken.push(chat.thread)
+      }
+    }
     const holdings = read.value.holdings.filter((holding) => byNumber.has(holding.thread))
     if (at - plansAt < PLANS_EVERY_MS) return ok(woken)
     plansAt = at

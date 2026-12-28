@@ -20,6 +20,7 @@ import {
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
 import type { JoinMoved } from './moves.ts'
+import type { Order } from './orders.ts'
 import type { Rhythm } from './rhythm.ts'
 import type { Trace } from './traces.ts'
 
@@ -728,4 +729,6 @@ export interface ThreadStore {
   tellWrong(thread: number, at: Date): Promise<number[]>
   /** the chat holds the plan from now, unless a chat already does */
   holdPlan(input: { thread: number; project: string; plan: string; at: Date }): Promise<void>
+  /** what every chat filed on an answered (or stopped) message of his, one set a message */
+  orders(): Promise<Order[]>
 }
