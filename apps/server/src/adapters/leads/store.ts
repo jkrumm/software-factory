@@ -169,7 +169,7 @@ export function postgresLeadStore(tx: SQL): LeadStore {
     async originOf(issue) {
       const [raw] = await tx`
         SELECT
-          (SELECT key FROM factory.loop_findings WHERE issue_id = ${issue} AND loop = 'hygiene' ORDER BY split_part(key, ':', 2) = 'telemetry-lint' DESC, key LIMIT 1) AS hygiene_key,
+          (SELECT key FROM factory.loop_findings WHERE issue_id = ${issue} AND loop = 'hygiene' ORDER BY key ~ '^probe:telemetry-lint(:|$)' DESC, key LIMIT 1) AS hygiene_key,
           EXISTS (SELECT 1 FROM factory.intake_door_unrouted WHERE filed_issue = ${issue}) AS unrouted,
           concat_ws(chr(10),
             (SELECT string_agg(s.title || chr(10) || s.text, chr(10) ORDER BY s.received_at, s.id)

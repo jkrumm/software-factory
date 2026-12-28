@@ -23,7 +23,7 @@ export const outOfScope = (text: string): boolean => OUT_OF_SCOPE.test(text)
 
 /**
  * Layout on a screen: a lead has to render and look, and the cheap seat ends blocked on it. Measured over 30 days to
- * 2026-12-28 (2,161 light first attempts on triage's `small` and the checklist): 17 % ended blocked with these words
+ * 2026-12-28 (2,161 light first attempts on triage's `small` and the checklist): 16 % ended blocked with these words
  * against 9 % without (NL101).
  */
 const LAYOUT = /\b(?:layout|viewport|phone|\d{3,4}\s?px|overflow\w*|clip(?:s|ped)?|squeez\w*|overlap\w*)\b/i
