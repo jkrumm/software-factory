@@ -1959,7 +1959,7 @@ describe('the minutes ships lost', () => {
   const T2 = new Date('2027-03-10T03:00:00Z')
   const filed: { title: string; text: string; repo: string; from: string }[] = []
   const file = async (body: { title: string; text: string; repo?: string; from: string }) => {
-    const issue = `issue_${1900 + filed.length}`
+    const issue = `issue_${19000 + filed.length}`
     filed.push({ title: body.title, text: body.text, repo: body.repo ?? '', from: body.from })
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${issue}, ${body.repo ?? ''}, 'queued', 1)`
     return ok({
@@ -2013,5 +2013,23 @@ describe('the minutes ships lost', () => {
     expect(filed.at(-1)?.text).toContain('alpha (2, 4 min), beta (1, 2 min)')
     await ship(4, 'alpha')
     expect(await lostFiled()).toEqual([])
+  })
+
+  test('a cause the newest days left behind files nothing; one still over its target there is filed', async () => {
+    const lose = async (n: number, cause: 'same_red' | 'beside_free', daysAgo: number) =>
+      uow.run(async ({ loops }) =>
+        ok(
+          await loops.recordWayTime({
+            issue: `issue_${n}`,
+            project: 'alpha',
+            closedAt: new Date(T2.getTime() - daysAgo * DAY),
+            seconds: { ci: 3600 },
+            lost: { [cause]: 1800 },
+          }),
+        ),
+      )
+    for (const n of [1, 2, 3]) await lose(2100 + n, 'same_red', 4)
+    for (const n of [1, 2, 3]) await lose(2200 + n, 'beside_free', 1)
+    expect((await lostFiled()).map((f) => f.subject)).toEqual(['beside_free'])
   })
 })

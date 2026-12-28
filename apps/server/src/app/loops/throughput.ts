@@ -272,7 +272,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     const own = candidate.kpi === 'lost_minutes'
     if (!own && (top.has(candidate.project) || pass.held.includes(candidate.project))) continue
     // a cost the newest days already left behind (fixed, or a burst that ended) is not asked for again
-    if (!own && alreadyAtTarget(recent, candidate)) continue
+    if (alreadyAtTarget(recent, candidate)) continue
     if (!gate.allows(`${candidate.kpi}:${candidate.subject}`, candidate.project)) continue
     if (own) lost.push(candidate)
     else top.set(candidate.project, candidate)
