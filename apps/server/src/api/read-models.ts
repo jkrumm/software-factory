@@ -8,6 +8,11 @@ import {
   AGENTS_DEFAULT_DAYS,
   AgentsModel,
   CapacityLoopModel,
+  CI_BEFORE_DEFAULT,
+  CI_WINDOW_DEFAULT_HOURS,
+  CI_WINDOW_MAX_HOURS,
+  CiModel,
+  CiQuery,
   DaysQuery,
   DEFAULT_DAYS,
   DEFAULT_HOURS,
@@ -141,6 +146,7 @@ import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
+import { readCi } from '../read/ci-window.ts'
 import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
 import { readPlaces } from '../read/places.ts'
@@ -1687,6 +1693,42 @@ export const readModelRoutes = (
           operationId: 'read.fix-follow',
           summary:
             "of the Issues shipped in the last days (1 to 90, default 14), per repo and in all, those another Issue's fix followed (changed their lines) within 72 hours and within 7 days, with the share of those old enough; also by product, by first seat and by files touched; `pairs`: up to 100 followed changes, each with the fix that came first; ships without a landed range counted apart; alerts: each shipped Issue an alert filed, and whether its fault came back by day 3 and day 7 after the close",
+        },
+      },
+    )
+    .get(
+      '/ci',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const at = now()
+        const to = query.to === undefined ? at : new Date(query.to)
+        const from = query.from === undefined ? undefined : new Date(query.from)
+        const hours = from === undefined ? CI_WINDOW_DEFAULT_HOURS : (to.getTime() - from.getTime()) / 3_600_000
+        if (!(hours > 0 && hours <= CI_WINDOW_MAX_HOURS))
+          return Response.json(
+            ErrorBody.parse({
+              error: `from is before to and at most ${CI_WINDOW_MAX_HOURS} hours from it`,
+              code: 'invalid_window',
+            }),
+            { status: 422 },
+          )
+        const model = await readCi(deps.sql, {
+          now: at,
+          from,
+          to,
+          before: query.before === undefined ? CI_BEFORE_DEFAULT : Number(query.before),
+          repo: query.repo,
+          open: seesWorkNames(caller(request)) ? null : await loadOpenProjects(deps.sql),
+        })
+        return Response.json(CiModel.parse(model))
+      },
+      {
+        query: CiQuery,
+        response: { 200: CiModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.ci',
+          summary:
+            'CI from the stored runs, per repo, for a window (default the last 12 hours) and the same hours of the days before: runs, reds, runner minutes, minutes a shipped change, the median and slowest green pull request run and its longest job',
         },
       },
     )

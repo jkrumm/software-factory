@@ -41,6 +41,7 @@ const noJobs: CiJobs = async () =>
     longestWaitSeconds: null,
     selfHosted: false,
     stoodIn: false,
+    slowestJob: null,
   })
 
 const github = (runs: unknown[], calls: string[] = []) =>
@@ -359,6 +360,7 @@ describe('githubCiJobs', () => {
         longestWaitSeconds: 9 * 60,
         selfHosted: false,
         stoodIn: false,
+        slowestJob: { name: 'a', minutes: 5 },
       }),
     )
     expect(calls[0]).toContain('/repos/o/app/actions/runs/77/jobs?filter=latest')
@@ -395,6 +397,7 @@ describe('githubCiJobs', () => {
         longestWaitSeconds: null,
         selfHosted: false,
         stoodIn: false,
+        slowestJob: null,
       }),
     )
     const gone = await githubJobs(() => new Response('{}', { status: 404 }))('app', 4)
@@ -411,6 +414,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
     longestWaitSeconds: 540,
     selfHosted: false,
     stoodIn: false,
+    slowestJob: null,
   }
   const rows = () =>
     db.sql`SELECT run_id::int AS id, job_count, job_minutes, runner_wait_seconds, jobs_read_at IS NOT NULL AS read
@@ -463,6 +467,7 @@ describe('a rerun of a run whose jobs were read', () => {
       longestWaitSeconds: 30,
       selfHosted: false,
       stoodIn: false,
+      slowestJob: null,
     }
     const asked: number[] = []
     const jobs: CiJobs = async (_repo, id) => {
@@ -509,6 +514,7 @@ describe('the job spans the store keeps', () => {
     longestWaitSeconds: 30,
     selfHosted: false,
     stoodIn: false,
+    slowestJob: null,
   }
   const stored = () =>
     db.sql`SELECT job_count, job_spans FROM factory.ci_runs WHERE repo = 'spans-app' ORDER BY run_attempt`

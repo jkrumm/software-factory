@@ -886,6 +886,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read agents --days 14 --format plain',
     index: ['read', 'hermes'],
   },
+  'read ci': {
+    task: 'read',
+    line: 'CI minutes, reds and green times, window against days before',
+    example: 'factory read ci --from 2026-12-27T21:00:00Z --to 2026-12-28T07:00:00Z --format plain',
+    index: ['read', 'hermes'],
+  },
   'read ship-split': {
     task: 'read',
     line: 'planned and upkeep ships per project and day',
