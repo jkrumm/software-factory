@@ -61,11 +61,12 @@ case "$1 $2" in
     [ -f "$S/gh-fail" ] && { echo "GraphQL: Could not resolve to a Repository with the name 'o/app'." >&2; exit 1; }
     head=$(git --git-dir="$LAND_ORIGIN" rev-parse "refs/heads/$LAND_BRANCH" 2>/dev/null)
     number=$(cat "$S/number" 2>/dev/null || echo 7)
+    title=$(cat "$S/pr-title" 2>/dev/null || echo 'feat: the feature')
     if [ -f "$S/merged" ]; then
       # a merged pull request keeps the head it merged, whatever the branch does next
-      printf '{"number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"},"mergedAt":"%s"}' "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")" "$(cat "$S/merged-at" 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
+      printf '{"title":"%s","number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"},"mergedAt":"%s"}' "$title" "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")" "$(cat "$S/merged-at" 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
     else
-      printf '{"number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$number" "$number" "$head" "\${LAND_BASE:-master}"
+      printf '{"title":"%s","number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$title" "$number" "$number" "$head" "\${LAND_BASE:-master}"
     fi ;;
   "pr checks") [ -f "$S/breaks" ] && git cat-file -e "HEAD:$(cat "$S/breaks")" 2>/dev/null && { cat "$S/red"; exit 0; }; [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; for n in 3 4; do [ -f "$S/on-checks-$n" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = "$n" ] && { sh "$S/on-checks-$n" >/dev/null 2>&1; rm -f "$S/on-checks-$n"; }; done; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
   "pr merge")
@@ -100,6 +101,9 @@ case "$1 $2" in
     case " $* " in *" --head $LAND_BRANCH "*) ;; *) echo "aborted: you must first push the current branch to a remote, or use the --head flag" >&2; exit 1 ;; esac
     [ -f "$S/create-fails" ] && { echo "GraphQL: something went wrong" >&2; exit 1; }
     [ -f "$S/merged" ] && { rm "$S/merged"; echo 8 > "$S/number"; }
+    t=""; prev=""; for a in "$@"; do [ "$prev" = "--title" ] && t="$a"; prev="$a"; done
+    [ -n "$t" ] || t=$(git --git-dir="$LAND_ORIGIN" log -1 --format=%s "refs/heads/$LAND_BRANCH")
+    echo "$t" > "$S/pr-title"
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
   "api -i") printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
   "api "*)
@@ -130,7 +134,7 @@ const FAKE_FACTORY = `#!/bin/sh
 echo "factory $*" >> "$LAND_STATE/calls"
 case "$*" in "plan show"*) [ -f "$LAND_STATE/plan-show" ] && cat "$LAND_STATE/plan-show" ;; esac
 case "$*" in "issue hand-over"*) [ -f "$LAND_STATE/hand-over" ] && cat "$LAND_STATE/hand-over" ;; esac
-case "$*" in "issue show"*) [ -f "$LAND_STATE/issue-show" ] && cat "$LAND_STATE/issue-show" ;; esac
+case "$*" in "issue show"*) [ -f "$LAND_STATE/issue-show-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }; [ -f "$LAND_STATE/issue-show" ] && cat "$LAND_STATE/issue-show" ;; esac
 case "$*" in "plan check"*) [ -f "$LAND_STATE/plan-check-fails" ] && { echo "$3:3:1: the row has no id" >&2; exit 1; } ;; esac
 case "$*" in "slot run --off-mini"*) [ -f "$LAND_STATE/off-mini" ] && exec sh "$LAND_STATE/off-mini" "$@"; exit 0 ;; esac
 case "$*" in "slot run"*) while [ "$1" != "--" ]; do shift; done; shift; exec "$@" ;; esac

@@ -243,6 +243,64 @@ exec "$LAND_REAL_GIT" "$@"
     )
   })
 
+  test('one placeholder commit is titled by the Issue, not by its subject, and the squash takes that title', async () => {
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ filedTitle: 'Land: titled by the Issue' }))
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'x')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).toContain('land: pr: "x" is no title: the Issue\'s title takes it')
+    const log = await calls()
+    expect(log).toContain('gh pr create --title Land: titled by the Issue --body')
+    expect(log).toContain('--subject Land: titled by the Issue (#7)')
+  })
+
+  test('one commit with a typed subject keeps it as the pull request title and the squash subject', async () => {
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'fix(cli): keep the commit subject')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(result.err).not.toContain('is no title')
+    const log = await calls()
+    expect(log).toContain('gh pr create --fill --base master --head factory/7-1')
+    expect(log).toContain('--subject fix(cli): keep the commit subject (#7)')
+  })
+
+  test('an existing pull request titled as a placeholder squashes under the Issue title', async () => {
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ filedTitle: 'Land: titled by the Issue' }))
+    await writeFile(join(state, 'pr-title'), 'x')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('--subject Land: titled by the Issue (#7)')
+  })
+
+  test('a placeholder commit whose Issue read fails is refused, never landed as its own subject', async () => {
+    await writeFile(join(state, 'issue-show-fails'), '')
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'x')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('factory issue show 7 failed: factory: no such Issue')
+    expect(await calls()).not.toContain('gh pr create')
+  })
+
+  test('a placeholder commit with no Issue title lands under its own subject', async () => {
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ filedTitle: '' }))
+    await git(work, 'commit', '--quiet', '--amend', '-m', 'x')
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.err).not.toContain('refused')
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('--subject x (#7)')
+  })
+
+  test('a squash takes the pull request title as it stands at the merge, an edit during the CI wait included', async () => {
+    await writeFile(join(state, 'on-checks'), `echo 'docs: the edited title' > ${join(state, 'pr-title')}\n`)
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('--subject docs: the edited title (#7)')
+  })
+
   test('without the Issue title, several authored commits are titled by the first feat or fix subject', async () => {
     await commitFile('second.txt', 'refactor: the second')
     await git(work, 'push', '--quiet', 'origin', BRANCH)

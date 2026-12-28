@@ -133,6 +133,10 @@ export function releaseSubject(subjects: readonly string[]): string | undefined 
   return of(/^[^:]*!:/) ?? of(/^feat\b/) ?? of(/^(fix|perf)\b/) ?? typed[0]
 }
 
+/** A subject that names no change: no `type: subject` and under ten characters (`x`, `wip`). A pull request of one such commit takes the Issue's title. */
+export const isPlaceholderSubject = (subject: string): boolean =>
+  !TYPED_SUBJECT.test(subject) && subject.trim().length < 10
+
 /** A CI workflow file name in `.github/workflows` (`project.yaml` `ciWorkflow`, `MERGE_GUARD_WORKFLOW`), as land, the guard and the schema all read it. */
 export const CI_WORKFLOW = /^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/
 

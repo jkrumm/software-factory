@@ -112,7 +112,7 @@ describe("factory land follows the project's merge setting", () => {
     const result = await land().done
     expect(result.code).toBe(0)
     expect(result.err).toContain('merging as admin (merge: factory)')
-    expect(await calls()).toMatch(/gh pr merge 7 --squash --match-head-commit \S+ --admin/)
+    expect(await calls()).toMatch(/gh pr merge 7 --squash --match-head-commit \S+ --subject .+ \(#7\) --admin/)
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
 
