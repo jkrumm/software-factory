@@ -3,13 +3,15 @@ import { run } from '../src/run.ts'
 
 let server: ReturnType<typeof Bun.serve>
 let requests = 0
+let sent = ''
 
 beforeAll(() => {
   server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch: () => {
+    fetch: async (req) => {
       requests++
+      sent = await req.text()
       return Response.json({ decision: null, yours: true, say: 'yours' })
     },
   })
@@ -50,13 +52,37 @@ async function ask(json: string) {
   return { code, out, err }
 }
 
-test('a checked line over 160 characters exits 2 with a fix that names it, and sends nothing', async () => {
+test('a checked line of 200 characters is wrapped into lines of at most 160 and filed', async () => {
   requests = 0
-  const result = await ask(body({ checked: 'a'.repeat(356) }))
+  const line = Array.from({ length: 40 }, () => 'word').join(' ')
+  expect(line.length).toBe(199)
+  const result = await ask(body({ checked: line }))
+  expect(result.code).toBe(0)
+  expect(requests).toBe(1)
+  const checked = (JSON.parse(sent) as { checked: string }).checked.split('\n')
+  expect(checked.length).toBe(2)
+  for (const part of checked) expect(part.length).toBeLessThanOrEqual(160)
+  expect(checked.join(' ')).toBe(line)
+})
+
+test('a checked line that wraps past three lines is refused by its count', async () => {
+  requests = 0
+  const checked = Array.from({ length: 4 }, () => 'x'.repeat(100)).join(' ')
+  const result = await ask(body({ checked }))
   const error = JSON.parse(result.err).error
   expect(result.code).toBe(2)
   expect(requests).toBe(0)
-  expect(error.message).toContain('checked line 1 (356 characters: at most 160)')
+  expect(error.message).toContain('checked (4 lines: at most 3)')
+  expect(error.fix).toBe('factory issue ask 8697 --schema # cut checked to at most 3 lines')
+})
+
+test('a single word over 160 characters is not cut: its line is refused', async () => {
+  requests = 0
+  const result = await ask(body({ checked: 'a'.repeat(170) }))
+  const error = JSON.parse(result.err).error
+  expect(result.code).toBe(2)
+  expect(requests).toBe(0)
+  expect(error.message).toContain('checked line 1 (170 characters: at most 160)')
   expect(error.fix).toBe('factory issue ask 8697 --schema # cut checked line 1 to at most 160 characters')
 })
 
@@ -77,11 +103,13 @@ test('every over-long field is named at once, the first in the fix', async () =>
   expect(error.fix).toBe('factory issue ask 8697 --schema # cut checked to at most 3 lines')
 })
 
-test('a checked line is counted as written, as the server counts it', async () => {
+test('a checked line that fits is sent as written', async () => {
   requests = 0
-  const result = await ask(body({ checked: `${'a'.repeat(159)}  \nsecond` }))
-  expect(requests).toBe(0)
-  expect(JSON.parse(result.err).error.message).toContain('checked line 1 (161 characters: at most 160)')
+  const fits = `${'a'.repeat(158)}  \nsecond`
+  expect(fits.split('\n')[0]?.length).toBe(160)
+  const result = await ask(body({ checked: fits }))
+  expect(result.code).toBe(0)
+  expect((JSON.parse(sent) as { checked: string }).checked).toBe(fits)
 })
 
 test("another verb's refusal keeps its field name", async () => {

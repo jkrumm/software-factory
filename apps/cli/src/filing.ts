@@ -1,5 +1,6 @@
 import {
   AskLimits,
+  DECISION_LIMITS,
   FILING,
   type AwayLetterView,
   type LetterModel,
@@ -276,7 +277,7 @@ const decisionHelp = [
   '  --question is one sentence of at most 200 characters that ends in a question mark: he answers it in ten seconds. "Is this plan right?" is not a question.',
   '  --options is a JSON array of 2 to 4 objects {"label","leadsTo","cost","reversible"}: label at most 80, leadsTo what gets built if it is chosen (at most 160), cost what changing it later costs (at most 160), reversible true or false; every label different.',
   '  --recommendation is the label of one option (case ignored), not a sentence about it.',
-  '  --checked is what you looked at before asking: at most three lines of 160 characters.',
+  '  --checked is what you looked at before asking: at most three lines of 160 characters. A longer line is wrapped at a space onto the next line, so a line of 200 characters is two.',
   '  --no-answer is {"consequence","default","waitMinutes"}: the default is the label of a reversible option and needs waitMinutes (1 or more; over 1440 is read as 1440). A Decision with a default is listed for him, pages no one and takes the default after the wait; with neither, he is paged and it waits for his answer.',
   '  --artifact is the Spec this question belongs to (its id): the card shows its Build and Decided under the question.',
   '  --exhibit is one optional JSON object that shows the change where prose would narrate it; prose is not an exhibit. A visual choice takes pictures, a flow or a structure a diagram, a trade-off a table, spend numbers:',
@@ -605,6 +606,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     jsonArrayFields: { options: 'a JSON array of 2 to 4 {label, leadsTo, cost, reversible}' },
     fix: askFixOf,
     limits: AskLimits,
+    wrapLines: { checked: DECISION_LIMITS.checkedLine },
   },
   'errand.raise': {
     rules: [
