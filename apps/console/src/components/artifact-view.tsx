@@ -42,7 +42,7 @@ import { useNow } from 'basalt-ui'
 import { useScreen } from '@/lib/screen'
 import { refreshOwnerReads } from '@/lib/needs'
 import { issueNumber } from '@/lib/policy'
-import { markArtifactRead } from '@/lib/api'
+import { markArtifactRead, writesRefused } from '@/lib/api'
 import { queryClient } from '@/queries/client'
 import { rereadLookAt } from '@/queries/look-at'
 import { AskAbout } from '@/components/talk/ask-about'
@@ -256,7 +256,8 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   // opening an artifact is the owner's look at it (a peek and a pre-chosen item are a glance): the revision shown is marked seen, and the lists refresh
   const shown = peek || glance ? undefined : primary.data?.revision
   useEffect(() => {
-    if (shown === undefined) return
+    // a page with no way to write (opened on the server's host) is refused: it reads without the mark
+    if (shown === undefined || writesRefused()) return
     void markArtifactRead(id, { revision: shown, opened: true })
       .then(() =>
         Promise.all([

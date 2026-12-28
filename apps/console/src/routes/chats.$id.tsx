@@ -23,7 +23,15 @@ import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab, SentPoints } from '@/components/talk/result-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
 import { lastChat } from '@/lib/about'
-import { ApiError, markThreadRead, retryThread, sendThreadMessage, stopRhythm, stopThread } from '@/lib/api'
+import {
+  ApiError,
+  markThreadRead,
+  retryThread,
+  sendThreadMessage,
+  stopRhythm,
+  stopThread,
+  writesRefused,
+} from '@/lib/api'
 import { besideRoom } from '@/lib/beside'
 import { talkControls } from '@/lib/filters'
 import {
@@ -328,8 +336,8 @@ function Chat({ thread }: { thread: number }) {
     if (there) lastChat.set(thread)
   }, [there, thread])
   useEffect(() => {
-    // his read mark; on the mini itself it is refused, which changes nothing here
-    if (newest !== undefined)
+    // his read mark; a page with no way to write (opened on the server's host) sends none
+    if (newest !== undefined && !writesRefused())
       markThreadRead(thread, newest).then(
         () => client.invalidateQueries({ queryKey: ['threads'] }),
         () => undefined,
