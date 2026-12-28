@@ -189,11 +189,12 @@ function checksSection({ fast, full, ci, ownSlots }: CheckTiers): string {
     ? `The complete gate (\`${full}\`) runs in CI on the pull request head; in a repo that pushes, after the push. Where the order "Land" says "the fast gate", it is \`${fast}\`: run it once before the first review and once on the head you hand to \`factory land\` (a red one adds a run), at no other point, and rely on CI for the rest (run \`${full}\` locally only for a change to the test layout, the Makefile or CI itself): in a pull request repo, \`factory land\` still demands a finished green CI run on the exact head. Rerun a heavy suite only to reproduce a CI failure, never the whole gate.`
     : `Where the order "Land" says "the fast gate", it is \`${fast}\`: run it once before the first review and once on the head you hand to \`factory land\` (a red one adds a run), at no other point, and run \`${full}\` once before the first land and after a change that touches what \`${fast}\` does not run.`
   const chained = [fast, full].some((command) => command.includes(' && '))
-    ? ' A command with `&&` is several steps: run each under its own `factory slot run`.'
+    ? ' A command with `&&` is several steps: run each test step under its own `factory slot run`, and a static check in it bare.'
     : ''
+  const staticChecks = ' Lint, format and type checks are not wrapped in `factory slot run` by hand.'
   return `## Checks in this repo
 
-This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${bare}${chained} Load the \`review\` skill in the same script that runs \`${fast}\` before your first review.\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked dependencies with no slot, which takes seconds (the repo's Makefile or AGENTS.md names the command).`
+This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${bare}${staticChecks}${chained} Load the \`review\` skill in the same script that runs \`${fast}\` before your first review.\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked dependencies with no slot, which takes seconds (the repo's Makefile or AGENTS.md names the command).`
 }
 
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */

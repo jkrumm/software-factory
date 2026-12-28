@@ -960,8 +960,8 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'slot run': {
     task: 'land',
-    line: 'run a check in a host test slot',
-    example: 'factory slot run --name "repo tsc" -- bunx tsc',
+    line: 'run a test command in a host test slot',
+    example: 'factory slot run --name "repo test" -- bun test',
     callers: ['agent', 'owner', 'orchestrator'],
     index: ['agent'],
   },
