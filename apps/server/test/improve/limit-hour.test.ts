@@ -4,7 +4,8 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { limitHours } from '../../src/app/limit-hours.ts'
 import { composeUow } from '../../src/compose-store.ts'
-import { type HourInput, judgeHour, type SampleSet } from '../../src/domains/improve/limit-hour.ts'
+import { type HourInput, judgeHour, liveWindows, type SampleSet } from '../../src/domains/improve/limit-hour.ts'
+import type { ProjectLine } from '../../src/domains/improve/limit-now.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const MINUTE = 60_000
@@ -287,5 +288,38 @@ describe('the stored hours', () => {
     for (const kind of LIMIT_KINDS) expect(text).toContain(kind)
     expect((await call('owner', '/2026-12-25T12/correct', { kind: 'ci', why: 'x' })).status).toBe(422)
     expect((await call('read', '')).status).toBe(403)
+  })
+})
+
+describe('the live merge line counts into the running hour once', () => {
+  const merged = (windows: HourInput['windows']) => judgeHour(input({ windows })).parts.merge
+
+  test('a held window with a waiter and no finished row gives its minutes', () => {
+    const line: ProjectLine = { project: 'app', holder: { pid: 1, since: at(20) }, inLine: 1, oldestAt: at(5) }
+    expect(merged(liveWindows([line], at(40)))).toEqual({ project: 'app', minutes: 20 })
+  })
+
+  test('a finished window and the live one are not counted twice', () => {
+    const finished = { project: 'app', requestedAt: at(5), acquiredAt: at(10), releasedAt: at(30) }
+    const line: ProjectLine = { project: 'app', holder: { pid: 2, since: at(30) }, inLine: 1, oldestAt: at(25) }
+    expect(merged([finished, ...liveWindows([line], at(40))])).toEqual({ project: 'app', minutes: 15 })
+  })
+
+  test('a land that waited, took the window, and holds it with nobody behind is counted from its ask', () => {
+    // A held the window from 10:00 to 10:30; B asked at 10:05, took it at 10:30 and holds it now
+    const finished = { project: 'app', requestedAt: at(-5), acquiredAt: at(0), releasedAt: at(30) }
+    const line: ProjectLine = {
+      project: 'app',
+      holder: { pid: 2, since: at(30), askedAt: at(5) },
+      inLine: 0,
+      oldestAt: null,
+    }
+    expect(merged([finished, ...liveWindows([line], at(40))])).toEqual({ project: 'app', minutes: 25 })
+  })
+
+  test('an empty line in a running hour holds no window and no waiter', () => {
+    const line: ProjectLine = { project: 'app', holder: null, inLine: 0, oldestAt: null }
+    expect(liveWindows([line], at(40))).toEqual([])
+    expect(merged(liveWindows([line], at(40)))).toBeNull()
   })
 })

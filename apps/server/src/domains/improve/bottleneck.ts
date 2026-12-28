@@ -21,9 +21,21 @@ const WAITING_KINDS: Partial<Record<CureLimitKind, readonly string[]>> = {
 
 const issues = (n: number): string => (n === 1 ? '1 Issue in line' : `${n} Issues in line`)
 
-function figureOf(kind: CureLimitKind, parts: LimitParts): string {
-  if (kind === 'merge')
-    return parts.merge ? `held ${Math.round(parts.merge.minutes)} min of the hour while others waited` : 'never full'
+/** How the merge line of the hour is read: `running` counts the live lines into it, `unread` could not read them, `over` is an hour that is over. */
+export type MergeReading = 'over' | 'running' | 'unread'
+
+/** "never" is said only of an hour that is over; a running hour says what it measured, and a failed read is not known. */
+function mergeFigure(parts: LimitParts, reading: MergeReading): string {
+  if (reading === 'unread')
+    return parts.merge
+      ? `at least ${Math.round(parts.merge.minutes)} min of the hour while others waited`
+      : 'not known: the merge lines did not answer'
+  if (parts.merge) return `held ${Math.round(parts.merge.minutes)} min of the hour while others waited`
+  return reading === 'running' ? 'nobody waited so far this hour' : 'never full'
+}
+
+function figureOf(kind: CureLimitKind, parts: LimitParts, reading: MergeReading): string {
+  if (kind === 'merge') return mergeFigure(parts, reading)
   if (kind === 'ci')
     return parts.ci.minutesAtCap > 0
       ? `${Math.round(parts.ci.minutesAtCap)} min at its ${parts.ci.cap} jobs`
@@ -35,12 +47,16 @@ function figureOf(kind: CureLimitKind, parts: LimitParts): string {
 }
 
 /** Each limit but `own` with its figure of the hour. */
-export function restOf(own: LimitKind, parts: LimitParts): { kind: CureLimitKind; words: string; figure: string }[] {
+export function restOf(
+  own: LimitKind,
+  parts: LimitParts,
+  reading: MergeReading = 'over',
+): { kind: CureLimitKind; words: string; figure: string }[] {
   if (parts.sets === 0) return []
   return CURE_LIMITS.filter((kind) => kind !== own).map((kind) => ({
     kind,
     words: limitNowWords(kind),
-    figure: figureOf(kind, parts),
+    figure: figureOf(kind, parts, reading),
   }))
 }
 

@@ -11,8 +11,9 @@ import {
   isCureLimit,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
-import { heldTotals, triedAgainst, restOf } from '../domains/improve/bottleneck.ts'
-import { judgeHour, placesOfProject, type SampleSet } from '../domains/improve/limit-hour.ts'
+import { heldTotals, type MergeReading, triedAgainst, restOf } from '../domains/improve/bottleneck.ts'
+import { judgeHour, liveWindows, placesOfProject, type SampleSet } from '../domains/improve/limit-hour.ts'
+import type { MergeLines } from '../domains/improve/ports.ts'
 import { placesProject } from '../domains/improve/limit-now.ts'
 import { readCiSpans, readClasses, readLend, readMergeFigures, readPlaces } from '../read/bottleneck.ts'
 import { readHourInput, readLimitHour, readLimitHours } from '../read/limit-hours.ts'
@@ -32,6 +33,8 @@ export interface BottleneckDeps {
   sql: SQL
   rows: Awaited<ReturnType<typeof readProductRows>>
   ciCap: number
+  /** the host's merge lines now; absent, the running hour says its merge line is not known */
+  mergeLines?: MergeLines
 }
 
 /** The limit the room is about: of this minute, or of one hour with what was corrected. */
@@ -52,6 +55,8 @@ interface Subject {
   from: Date
   to: Date
   parts: LimitParts | null
+  /** how the merge line of `parts` is read: the running hour counts its live lines, an hour that is over says `never` */
+  merge: MergeReading
   /** of a past places hour: the Issues in line for the project's places, the mean of its looks; null: none are kept */
   waited: number | null
 }
@@ -69,17 +74,26 @@ function placesOfHour(sets: readonly SampleSet[]): { project: string; waited: nu
   return top && top.held > 0 ? { project: top.project, waited: Math.round(top.held / sets.length) } : null
 }
 
-/** The parts of the hour that is running; the hour before while this one has no sample yet. */
-async function runningParts(deps: BottleneckDeps, now: Date): Promise<LimitParts> {
-  const judged = async (hour: Date) => judgeHour(await readHourInput(deps.sql, hour, deps.ciCap)).parts
+/**
+ * The parts of the hour that is running, its live merge lines counted in. While this hour has no sample yet, the other
+ * figures are the hour before's, but its merge line is still this hour's: only an hour that is over may say "never".
+ */
+async function runningParts(deps: BottleneckDeps, now: Date): Promise<{ parts: LimitParts; merge: MergeReading }> {
   const hour = startOfHour(now)
-  const parts = await judged(hour)
-  return parts.sets > 0 ? parts : judged(new Date(hour.getTime() - HOUR_MS))
+  const input = await readHourInput(deps.sql, hour, deps.ciCap)
+  const lines = deps.mergeLines ? await deps.mergeLines.lines() : null
+  const live = lines?.ok ? liveWindows(lines.value, now) : []
+  const merge: MergeReading = lines?.ok ? 'running' : 'unread'
+  const parts = judgeHour({ ...input, windows: [...input.windows, ...live] }).parts
+  if (input.sets.length > 0) return { parts, merge }
+  const before = judgeHour(await readHourInput(deps.sql, new Date(hour.getTime() - HOUR_MS), deps.ciCap)).parts
+  return { parts: { ...before, merge: parts.merge }, merge }
 }
 
 async function present(deps: BottleneckDeps, now: Date): Promise<Subject> {
   const limit = await readLimitNow(deps.sql, now, { productOf: (project) => productOf(deps, project) })
   const kind = (limit?.kind ?? 'unknown') as LimitKind
+  const running = kind === 'unknown' ? null : await runningParts(deps, now)
   return {
     kind,
     project: limit?.project ?? null,
@@ -91,7 +105,8 @@ async function present(deps: BottleneckDeps, now: Date): Promise<Subject> {
     words: limit?.words ?? limitNowWords('unknown'),
     from: new Date(now.getTime() - NOW_MS),
     to: now,
-    parts: kind === 'unknown' ? null : await runningParts(deps, now),
+    parts: running?.parts ?? null,
+    merge: running?.merge ?? 'over',
     waited: null,
   }
 }
@@ -126,6 +141,7 @@ async function past(deps: BottleneckDeps, hour: Date): Promise<Subject> {
     project: productOf(deps, project) === null ? null : project,
     stored: project,
     past: true,
+    merge: 'over',
     since: view.since,
     proof: view.corrected ? [] : proofOfHour(view),
     words: word(kind),
@@ -244,7 +260,7 @@ export async function bottleneck(deps: BottleneckDeps, now: Date, hour: Date | n
     proof: subject.proof,
     corrected: subject.corrected,
     uses,
-    rest: parts ? restOf(kind, parts) : [],
+    rest: parts ? restOf(kind, parts, subject.merge) : [],
     held: { hours: held.toReversed(), totals: heldTotals(held.map((one) => one.kind)) },
     tried,
     ...cure,

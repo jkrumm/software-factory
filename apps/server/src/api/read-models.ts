@@ -109,7 +109,7 @@ import { teamOf } from '../app/team-read.ts'
 import type { PacketRead } from '../compose-packet.ts'
 import { registerVisit, type VisitStore } from '../app/visit.ts'
 import { postgresLetterStore } from '../adapters/postgres/letter-store.ts'
-import type { CiTimes, MergeStanding, MergeStandings } from '../domains/improve/ports.ts'
+import type { CiTimes, MergeLines, MergeStanding, MergeStandings } from '../domains/improve/ports.ts'
 import { finders } from '../app/loops/finders.ts'
 import { type FaultSources, readFaults } from '../read/faults.ts'
 import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.ts'
@@ -244,6 +244,8 @@ export interface ReadModelDeps {
   mergeLine?: MergeStanding
   /** the same line asked for every worktree at once (`GET /v1/at-work`); absent, the read says it did not answer */
   mergeStandings?: MergeStandings
+  /** the host's merge lines now, read for the running hour of `GET /v1/bottleneck`; absent, that hour's merge line is not known */
+  mergeLines?: MergeLines
   /** `FACTORY_STEP_BOX_PROJECTS` */
   boxProjects?: readonly string[]
   /** the settings in force the capacity loop tunes; absent, `GET /v1/capacity-loop` is 503 */

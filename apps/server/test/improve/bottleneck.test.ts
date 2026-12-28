@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { LimitParts } from '@software-factory/contract'
-import { heldTotals, restOf, triedAgainst } from '../../src/domains/improve/bottleneck.ts'
+import { heldTotals, type MergeReading, restOf, triedAgainst } from '../../src/domains/improve/bottleneck.ts'
 
 const parts = (patch: Partial<LimitParts> = {}): LimitParts => ({
   sets: 10,
@@ -53,4 +53,19 @@ test('a change was tried against a limit by its cure Issue, or by the kind and p
   expect(triedAgainst(change('memory'), { kind: 'processor', project: null }, cures)).toBe(false)
   expect(triedAgainst(change(null), merge, cures)).toBe(false)
   expect(triedAgainst({ ...change(null, 'factory', 'issue_7'), figure: '' }, merge, cures)).toBe(false)
+})
+
+test('the merge line of a running hour says what it measured, and "never" only of an hour that is over', () => {
+  const merge = (reading: MergeReading, p: LimitParts) =>
+    restOf('processor', p, reading).find((one) => one.kind === 'merge')?.figure
+  const quiet = parts({ merge: null })
+  expect(merge('running', quiet)).toBe('nobody waited so far this hour')
+  expect(merge('over', quiet)).toBe('never full')
+  expect(merge('running', parts())).toBe('held 12 min of the hour while others waited')
+})
+
+test('a merge line that could not be read is not known, and never "never full"', () => {
+  const merge = (p: LimitParts) => restOf('processor', p, 'unread').find((one) => one.kind === 'merge')?.figure
+  expect(merge(parts({ merge: null }))).toBe('not known: the merge lines did not answer')
+  expect(merge(parts())).toBe('at least 12 min of the hour while others waited')
 })
