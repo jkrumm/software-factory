@@ -280,6 +280,7 @@ const NO_RENUMBER_RULE = /No rule to make target|No targets specified and no mak
 interface PullRequest {
   number: number
   title: string
+  body?: string
   state: string
   url: string
   headRefOid: string
@@ -986,7 +987,14 @@ const NO_CHECKS = /no checks reported/i
 
 /** The pull request, or null when gh read the repo and found none; any other gh failure refuses with gh's own words. */
 async function pullRequest(sh: Shell, ref: string, polled = false): Promise<PullRequest | null> {
-  const view = ['gh', 'pr', 'view', ref, '--json', 'number,title,state,url,headRefOid,baseRefName,mergeCommit,mergedAt']
+  const view = [
+    'gh',
+    'pr',
+    'view',
+    ref,
+    '--json',
+    'number,title,body,state,url,headRefOid,baseRefName,mergeCommit,mergedAt',
+  ]
   const ran = await (polled ? sh.run(view) : sh.gh(view))
   if (ran.code === 0) return json<PullRequest>(ran.out)
   const said = ran.err.trim() || ran.out.trim()
@@ -1101,6 +1109,11 @@ async function ciRunsNamedBy(
 /** The gap before the next CI read: the base for the first reads, growing by a quarter of it per read up to `POLL_CAP` times it; the cap at once when this round's failed reads (`said`) name a rate limit. */
 export function pollGap(base: number, polls: number, said: string): number {
   return RATE_LIMITED.test(said) ? base * POLL_CAP : Math.min(base * POLL_CAP, base * (1 + polls / 4))
+}
+
+interface Commit {
+  subject: string
+  body: string
 }
 
 class Lander {
@@ -1297,6 +1310,7 @@ class Lander {
         `line: on the green run ${green.run} of ${short(green.head)}: ${short(head)} is that change on ${this.origin} with no edit, so it is not pushed now and the window proves it`,
       )
       this.proven = green.head
+      await this.refreshPullRequestText(found, head)
       // the repo's guard reads CI on the exact head, which has none: of its rules only the red default branch is read early
       if (!(await this.heldForFix())) await this.defaultBranchNotRed()
       return found
@@ -1308,6 +1322,7 @@ class Lander {
       return this.beforeLock(found, rebased.base, rebased.head)
     }
     await this.push(head)
+    if (found) await this.refreshPullRequestText(found, head)
     const pr = found ?? (await this.openPullRequest())
     if (this.options.noCi) {
       this.proven = head
@@ -1448,6 +1463,65 @@ class Lander {
     await this.guard(true, (await this.provenOnHosts('HEAD')) ? (this.stepProven ?? undefined) : undefined)
   }
 
+  /**
+  /**
+   * The text of a pull request land opened from one authored commit: when a later land pushes an amended single commit, a title
+   * and body that still equal the commit the pull request was opened from take the new commit's. A text a person or a lead
+   * edited is kept. Land's regenerate and row-move commits are not authored and do not count.
+   */
+  private async refreshPullRequestText(pr: PullRequest, head: string): Promise<void> {
+    if (pr.headRefOid === head) return
+    const now = await this.commitsOf(`${this.origin}..HEAD`)
+    if (now?.authored.length !== 1) return
+    const opened = await this.commitsOf(`${this.origin}..${pr.headRefOid}`)
+    if (!opened) {
+      this.out(`pr: #${pr.number} keeps its text: ${short(pr.headRefOid)} cannot be read`)
+      return
+    }
+    const replaced = opened.authored[0]
+    if (opened.authored.length !== 1 || !replaced) return
+    if (pr.title !== replaced.subject || (pr.body ?? '').trim() !== replaced.body) return
+    const text = await this.pullRequestText()
+    const next =
+      text[0] === '--title' ? { title: text[1] ?? '', body: (text[3] ?? '').trim() } : await this.commitText('HEAD')
+    if (!next || (next.title === pr.title && next.body === (pr.body ?? '').trim())) return
+    const ran = await this.sh.run(['gh', 'pr', 'edit', String(pr.number), '--title', next.title, '--body', next.body])
+    if (ran.code !== 0)
+      throw await ghRefused(
+        this.sh,
+        'pr',
+        `gh pr edit ${pr.number} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+        nextAfter(ran.err || ran.out, 'fix what it names, then factory land again'),
+      )
+    this.out(`pr: #${pr.number} takes the title and body of ${short(head)}`)
+  }
+
+  /** The subject and trimmed body of a commit, or null when git cannot read it. */
+  private async commitText(ref: string): Promise<{ title: string; body: string } | null> {
+    const read = await this.sh.read(['git', 'log', '-1', '--format=%s%x1f%b', ref])
+    if (read === null) return null
+    const [title = '', body = ''] = read.split('\x1f')
+    return { title, body: body.trim() }
+  }
+
+  /** The commits of a range, oldest first: `all`, and `authored` without land's regenerate and row-move commits. Null when git cannot read the range. */
+  private async commitsOf(range: string): Promise<{ all: Commit[]; authored: Commit[] } | null> {
+    const listed = await this.sh.read(['git', 'log', '--reverse', '--format=%s%x1f%b%x1e', range])
+    if (listed === null) return null
+    const all = listed
+      .split('\x1e')
+      .map((record) => record.trim())
+      .filter((record) => record !== '')
+      .map((record) => {
+        const [subject = '', body = ''] = record.split('\x1f')
+        return { subject, body: body.trim() }
+      })
+    return {
+      all,
+      authored: all.filter((commit) => commit.subject !== REGENERATE_SUBJECT && !isRowMove(commit.subject)),
+    }
+  }
+
   /** `gh pr create` for the pushed branch, titled by `pullRequestText` (the title and body are `pullRequestText`'s), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
   private async openPullRequest(): Promise<PullRequest> {
     const text = await this.pullRequestText()
@@ -1483,16 +1557,7 @@ class Lander {
    * single commit keeps gh's `--fill`, which names the pull request by that commit.
    */
   private async pullRequestText(): Promise<string[]> {
-    const listed = await this.sh.read(['git', 'log', '--reverse', '--format=%s%x1f%b%x1e', `${this.origin}..HEAD`])
-    const commits = (listed ?? '')
-      .split('\x1e')
-      .map((record) => record.trim())
-      .filter((record) => record !== '')
-      .map((record) => {
-        const [subject = '', body = ''] = record.split('\x1f')
-        return { subject, body: body.trim() }
-      })
-    const authored = commits.filter((commit) => commit.subject !== REGENERATE_SUBJECT && !isRowMove(commit.subject))
+    const { all: commits, authored } = (await this.commitsOf(`${this.origin}..HEAD`)) ?? { all: [], authored: [] }
     const only = authored.length === 1 ? authored[0] : undefined
     if (only) {
       const title = await this.titleFor(only.subject)

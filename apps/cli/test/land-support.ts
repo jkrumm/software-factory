@@ -66,9 +66,13 @@ case "$1 $2" in
       # a merged pull request keeps the head it merged, whatever the branch does next
       printf '{"title":"%s","number":%s,"state":"MERGED","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":{"oid":"%s"},"mergedAt":"%s"}' "$title" "$number" "$number" "$(cat "$S/merged-head")" "\${LAND_BASE:-master}" "$(cat "$S/merged")" "$(cat "$S/merged-at" 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)"
     else
-      printf '{"title":"%s","number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null}' "$title" "$number" "$number" "$head" "\${LAND_BASE:-master}"
+      printf '{"title":"%s","number":%s,"state":"OPEN","url":"https://github.com/o/app/pull/%s","headRefOid":"%s","baseRefName":"%s","mergeCommit":null,"body":"%s"}' "$title" "$number" "$number" "$head" "\${LAND_BASE:-master}" "$(cat "$S/pr-body" 2>/dev/null)"
     fi ;;
   "pr checks") [ -f "$S/breaks" ] && git cat-file -e "HEAD:$(cat "$S/breaks")" 2>/dev/null && { cat "$S/red"; exit 0; }; [ -f "$S/on-checks" ] && { sh "$S/on-checks" >/dev/null 2>&1; rm -f "$S/on-checks"; }; for n in 3 4; do [ -f "$S/on-checks-$n" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = "$n" ] && { sh "$S/on-checks-$n" >/dev/null 2>&1; rm -f "$S/on-checks-$n"; }; done; [ -f "$S/checks-none" ] && { echo "no checks reported on the 'factory/7-1' branch" >&2; exit 1; }; [ -f "$S/checks-none-out" ] && { echo "no checks reported on the 'factory/7-1' branch"; exit 1; }; [ -f "$S/checks-blip" ] && [ "$(grep -c '^gh pr checks' "$S/calls")" = 2 ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; cat "$S/checks" ;;
+  "pr edit")
+    t=""; b=""; prev=""
+    for a in "$@"; do case "$prev" in --title) t="$a" ;; --body) b="$a" ;; esac; prev="$a"; done
+    printf '%s' "$t" > "$S/pr-title"; printf '%s' "$b" > "$S/pr-body"; exit 0 ;;
   "pr merge")
     [ -f "$S/merge-blip" ] && [ "$(grep -c '^gh pr merge' "$S/calls")" = 1 ] && { echo "HTTP 502: Bad Gateway (https://api.github.com/graphql)" >&2; exit 1; }
     [ -f "$S/merge-refused" ] && ! { [ -f "$S/admin-ok" ] && case " $* " in *" --admin "*) true ;; *) false ;; esac; } && { echo "X Pull request o/app#7 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1; }
