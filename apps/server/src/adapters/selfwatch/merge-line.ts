@@ -227,9 +227,11 @@ export function hostMergeLine(options: {
             const holder = own.find((caller) => caller.holds)
             // the holder keeps its entry until it gives the window back: it does not stand in line
             const waiting = own.filter((caller) => !caller.holds && caller.pid !== holder?.pid)
+            // the holder's entry in the line is its ask: its wait counts until the window is given back
+            const askedAt = own.find((caller) => !caller.holds && caller.pid === holder?.pid)?.at
             return {
               project,
-              holder: holder?.at ? { pid: holder.pid, since: holder.at } : null,
+              holder: holder?.at ? { pid: holder.pid, since: holder.at, askedAt: askedAt ?? null } : null,
               inLine: waiting.length,
               oldestAt: earliest(waiting),
             }

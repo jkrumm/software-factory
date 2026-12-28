@@ -55,6 +55,7 @@ export const readNowRoutes = (
         | 'loops'
         | 'stepHostReadings'
         | 'ciCapJobs'
+        | 'mergeLines'
       >
     | undefined,
 ) => {
@@ -106,7 +107,9 @@ export const readNowRoutes = (
       const rows = await readProductRows(deps.sql, deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
       const hour = query.at === undefined ? null : hourOfKey(LimitHourKey.parse(query.at))
       const ciCap = deps.ciCapJobs ?? DEFAULT_CI_CAP_JOBS
-      return Response.json(BottleneckModel.parse(await bottleneck({ sql: deps.sql, rows, ciCap }, now, hour)))
+      return Response.json(
+        BottleneckModel.parse(await bottleneck({ sql: deps.sql, rows, ciCap, mergeLines: deps.mergeLines }, now, hour)),
+      )
     },
     {
       query: BottleneckQuery.extend({ at: LimitHourKey.optional() }),

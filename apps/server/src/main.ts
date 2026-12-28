@@ -1103,6 +1103,7 @@ async function serve(booted: Booted): Promise<void> {
       blobs: fileBlobStore(checkpointSettings.blobDir),
       mergeLine: mergeWindow,
       mergeStandings: mergeWindow,
+      mergeLines: mergeWindow,
       dataDir,
       archiveDir: leadSettings.archiveDir,
       epoch,

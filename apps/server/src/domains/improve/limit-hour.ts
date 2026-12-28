@@ -5,6 +5,7 @@
  */
 
 import type { LimitKind, LimitParts } from '@software-factory/contract'
+import type { ProjectLine } from './limit-now.ts'
 
 const RULE_VERSION = 2
 const HOUR_MS = 3_600_000
@@ -135,6 +136,29 @@ function mergeHeld(input: HourInput): { project: string; ms: number; since: numb
     if (ms > 0 && ms > (longest?.ms ?? 0)) longest = { project, ms, since: spans[0]?.[0] ?? start }
   }
   return longest
+}
+
+/**
+ * The live merge line as the windows it stands for, ending now: the holder's window is held since it took it, and its wait
+ * counts from when it asked; the lands in line wait since the oldest of them asked. `mergeHeld` counts their minutes
+ * beside the finished windows, once each.
+ */
+export function liveWindows(lines: readonly ProjectLine[], now: Date): MergeSpan[] {
+  return lines.flatMap((line) => [
+    ...(line.holder
+      ? [
+          {
+            project: line.project,
+            requestedAt: line.holder.askedAt ?? line.holder.since,
+            acquiredAt: line.holder.since,
+            releasedAt: now,
+          },
+        ]
+      : []),
+    ...(line.inLine > 0 && line.oldestAt
+      ? [{ project: line.project, requestedAt: line.oldestAt, acquiredAt: null, releasedAt: now }]
+      : []),
+  ])
 }
 
 const medianOf = (values: readonly number[]): number => {

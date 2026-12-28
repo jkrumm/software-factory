@@ -21,7 +21,8 @@ export const STRETCH_KEEP_MS = 90 * 86_400_000
 /** A project's merge line as it stands: the call that holds the window, and the lands that wait behind it. */
 export interface ProjectLine {
   project: string
-  holder: { pid: number; since: Date } | null
+  /** since: when it took the window; askedAt: when it asked for it, absent or null where that is not known */
+  holder: { pid: number; since: Date; askedAt?: Date | null } | null
   inLine: number
   oldestAt: Date | null
 }
