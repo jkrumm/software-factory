@@ -207,7 +207,8 @@ describe('the procedure the finding carries', () => {
     for (const part of [
       'npm run deps:align-vite-plus',
       'npm run validate',
-      'factory land --pr <n>',
+      'Bump everything on the lead branch in one change',
+      'list the open Dependabot pull requests again',
       'gh label create escalated --force',
       'gh pr edit <n> --add-label escalated',
       'git diff origin/main -- package-lock.json',
