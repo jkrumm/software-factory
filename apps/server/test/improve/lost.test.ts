@@ -124,6 +124,17 @@ describe('lostOf', () => {
     expect(lostOf(open, facts({ runs: [run('10:00:00', '10:10:00', true)] }))).toEqual([])
   })
 
+  test('a red the change merged past before its agent acted was not waiting for it', () => {
+    const inLine = [span('merge_line', '10:00:00', '11:00:00'), span('merge_window', '11:00:00', '11:12:00')]
+    const landed = { ...held('11:00:00', '11:12:00', 'rebased'), red: false }
+    const red = run('10:20:00', '10:30:00', true, 'stacked')
+    const after = span('agent', '11:13:00', '11:15:00')
+    expect(lostOf([...inLine, after], facts({ runs: [red, landed] }))).toEqual([])
+    // a turn before the merge did hear it: the wait up to it still counts
+    const before = span('agent', '10:45:00', '10:50:00')
+    expect(lostSeconds(lostOf([...inLine, before], facts({ runs: [red, landed] })))).toEqual({ known_red: 15 * 60 })
+  })
+
   test('on one commit only the same step or the same failed test is a repeat', () => {
     const step = (from: string, to: string, what: string, over: Partial<LostRun> = {}): LostRun => ({
       ...run(from, to, true),
