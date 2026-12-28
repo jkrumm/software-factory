@@ -199,7 +199,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Attempt** | Lead number *n* of an Issue | |
 | **Session state** | What a lead's session is, derived from its hook events: `starting` (no hook yet), `working` (a turn is running), `idle` (its last turn ended), `compacted` (its context was just compacted, no turn since), `walled` (its account hit a limit), `gone` (its session ended or its terminal is gone) | |
 | **Delivery** | What was typed into a lead: its brief, or a note. Keyed, so a replay types nothing twice | |
-| **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close (`--after`, each an `after` edge of the chain) and a release or pull request has passed (`--gate`, each a gate on the Issue; both are the `dependency` wait), or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`; `--dated` with a `--reason` naming the event, for a filed Issue that waits on it, allows 30 days), and `--reason` says why, shown as the wait's words. The event is `deferred` | The old verb `wait` |
+| **Defer** | The lead's verb for a wait it can name: until a time, until other Issues close (`--after`, each an `after` edge of the chain) and a release or pull request has passed (`--gate`, each a gate on the Issue; both are the `dependency` wait), or on the review of its pull request (`--review`, which is the `external` wait) (`factory issue defer`). An `--until` more than 24 hours ahead is taken as 24 hours (longer is dated work, a plan row's `not_before`; `--dated` with a `--reason` naming the event, for a filed Issue that waits on it, allows 30 days), and `--reason` says why, shown as the wait's words. The lead's own `ship` or `close` withdraws the dependency or review wait its `defer` set; a wait someone else set (the steward's defer, a screened Errand's review, a pause) stays. The event is `deferred` | The old verb `wait` |
 | **Program** | The agent program a lead runs in its terminal. Claude Code and OpenCode are the two profiles | |
 | **Steward** | The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision | "Never a model" |
 | **Judge** | The agw workflow that decides a quarantined signal at its first look (Screen). No model answers a Decision: stored answers of `judge` are from when one did | Ask judge |
@@ -418,8 +418,8 @@ Generated from `TABLE` (`apps/server/src/domains/work/table.ts`) and the wait ta
 | `working` | `cancelled`, `closed` | `closed` |
 | `waiting` | `woken` (lead_gone) | `queued` |
 | `waiting` | `noted` (external), `answered` (decision, review), `verdict_given` (review), `errand_done` (errand), `errand_turned_back` (errand), `woken` (timer, dependency, wall, unreported, blocked, regressed, external, paused) | `working` |
-| `waiting` | `woken` (dependency), `shipped` (timer) | `watching` |
-| `waiting` | `cancelled`, `closed` (timer, wall, unreported, blocked, regressed) | `closed` |
+| `waiting` | `woken` (dependency), `shipped` (timer, dependency, external) | `watching` |
+| `waiting` | `cancelled`, `closed` (timer, dependency, wall, unreported, blocked, regressed, external) | `closed` |
 | `watching` | `regressed` | `working` |
 | `watching` | `deferred` (dependency), `regressed` (regressed) | `waiting` |
 | `watching` | `watch_passed`, `cancelled` | `closed` |
