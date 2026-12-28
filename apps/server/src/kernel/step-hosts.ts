@@ -152,7 +152,9 @@ export const typedTargets = (project: string, key: string): string[] | null =>
  * `remote: false` of every entry whose make target it runs, never a `remote: true`, so a run that wrote files is noticed.
  * A run of several targets merges their needs and what they carry, and stays on the mini when they name different images.
  * A step found among the words of a typed label (`typed`, `looseStepName`) is taken the same way: never a `remote: true`.
- * Undefined: another name, which no host is asked for. Placement, the cost ledger and the capacity-loop read ask this one rule.
+ * A label of several words (`<project> thread tests`) takes the same from every entry its words name, and with none named
+ * is an unnamed step.
+ * Undefined: a name without the project's in front, which no host is asked for. Placement, the cost ledger and the capacity-loop read ask this one rule.
  */
 export function stepRuleOf(
   project: string,
@@ -171,11 +173,13 @@ export function stepRuleOf(
     return undeclared
   }
   const targets = typedTargets(project, key)
-  if (targets === null) return undefined
   const entries = Object.entries(steps)
-  const rules = targets.flatMap((target) => {
-    const running = entries.filter(([name, step]) => (step.make ?? name) === target).map(([, step]) => step)
-    return running.length === 0 ? [unnamedStep(steps, defaults)] : running
+  const running = (word: string) =>
+    entries.filter(([name, step]) => (step.make ?? name) === word || (targets === null && name === word))
+  const rules = (targets ?? words.split(' ')).flatMap((word) => {
+    const found = running(word).map(([, step]) => step)
+    // a word of a label that names no step says nothing; a make target that no entry runs is a step of its own
+    return found.length === 0 && targets !== null ? [unnamedStep(steps, defaults)] : found
   })
   const [first = unnamedStep(steps, defaults)] = rules
   const images = new Set(rules.map((r) => r.dockerfile))
