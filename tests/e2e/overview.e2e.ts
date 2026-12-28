@@ -482,6 +482,8 @@ for (const width of [390, 800])
     await page.goto('/work')
     const first = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Factory/ })
     await expect(first).toHaveAccessibleName(/2 broken: argo, basalt-ui/)
+    // red like the card, not the brand dot of something new
+    await expect(first.locator('.bg-bad')).toBeVisible()
     await expect(card(page)).toBeHidden()
   })
 
