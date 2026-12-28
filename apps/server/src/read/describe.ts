@@ -55,7 +55,7 @@ export function describeEvent(kind: string, payload: unknown, actor?: string): s
       return seat ? `The lead seat was set to ${seat}.` : 'The lead seat was set.'
     }
     case 'noted':
-      return after('A note reached the lead', field(payload, 'text'))
+      return after('A note for the lead was recorded', field(payload, 'text'))
     case 'amended':
       return after('The facts were amended', field(payload, 'reason'))
     case 'ask_refused':

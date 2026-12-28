@@ -84,7 +84,7 @@
     {
       "at": "2026-12-06T10:33:05.489Z",
       "kind": "noted",
-      "text": "A note reached the lead: Plan row fx-trace-factory. not: agw's side (fx-trace-agw); lead sessions' traces; the Elysia 2 request span. why: The factory sends no…",
+      "text": "A note for the lead was recorded: Plan row fx-trace-factory. not: agw's side (fx-trace-agw); lead sessions' traces; the Elysia 2 request span. why: The factory sends no…",
       "session": null
     },
     {
