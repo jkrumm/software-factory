@@ -33,7 +33,7 @@ test('the outcome of checks: any blocked check blocks, any failed check is red, 
   expect(outcomeOf([red, blocked])).toBe('blocked')
 })
 
-test('the first check is at the end of the window; after a red it waits 1, 2, then 4 retry delays', () => {
+test('the first check is at the end of the window; after a red it waits 1, 2, then 10 retry delays', () => {
   const watch = { startedAt: at(0), windowMs: 30 * 60_000 }
   expect(nextCheckAt(watch, [], timing)).toEqual(at(30))
   const reds: Ran[] = []
@@ -42,7 +42,7 @@ test('the first check is at the end of the window; after a red it waits 1, 2, th
     reds.push({ at: at(30 + n * 10), outcome: 'red' })
     due.push(nextCheckAt(watch, reds, timing))
   }
-  expect(due).toEqual([at(31), at(30 + 10 + 2), at(30 + 20 + 4)])
+  expect(due).toEqual([at(31), at(30 + 10 + 2), at(30 + 20 + 10)])
 })
 
 test('a blocked checkout is looked at again after the recheck delay and counts as no red', () => {
@@ -160,6 +160,34 @@ test('a red on the same failing check as the parent’s is inherited and the wat
     null,
   ])
     expect(ciCheck(red, { ...when(minutesAfter(1)), parent }).inherited).toBeUndefined()
+})
+
+test('a red is inherited only where every failing check was red on the parent; one still running there is waited for', () => {
+  const state = (...lines: ReturnType<typeof line>[]) => ciStateOf(lines)
+  const of = (parent: ReturnType<typeof state>, minutes = 1) =>
+    ciCheck(state(line('a', 'completed', 'failure'), line('b', 'completed', 'failure')), {
+      ...when(minutesAfter(minutes)),
+      parent,
+    })
+  // the parent names another red first: it is the whole set that is compared
+  const both = state(line('b', 'completed', 'failure'), line('a', 'completed', 'failure'))
+  expect(of(both)).toMatchObject({ inherited: true })
+  const one = of(state(line('a', 'completed', 'failure'), line('b', 'completed', 'success')))
+  expect(one.inherited).toBeUndefined()
+  expect(one.detail).toContain('not red on the commit before it: b')
+  // every red is the parent's, but a job of the commit's own has not ended: it may yet fail through the change
+  const open = (minutes: number) =>
+    ciCheck(state(line('a', 'completed', 'failure'), line('e2e', 'in_progress')), {
+      ...when(minutesAfter(minutes)),
+      parent: both,
+    })
+  expect(open(1)).toMatchObject({ ok: false, blocked: true })
+  expect(open(241)).toMatchObject({ ok: false })
+  expect(open(241).inherited).toBeUndefined()
+  expect(open(241).blocked).toBeUndefined()
+  const pending = state(line('a', 'completed', 'failure'), line('b', 'in_progress'))
+  expect(of(pending)).toMatchObject({ ok: false, blocked: true })
+  expect(of(pending, 61).blocked).toBeUndefined()
 })
 
 test('CI still running is blocked (neither a pass nor a regression) until an hour after the merge, then red', () => {

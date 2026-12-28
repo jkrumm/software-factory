@@ -332,6 +332,7 @@ export function composeLoops(ctx: LoopContext) {
           checkout,
           repos,
           proof: new MakeAndProbes({ ci }),
+          deploys: mergeLine,
           timing: { ...DEFAULT_TIMING, retryMs: settings.quality.retryMs, recheckMs: settings.quality.recheckMs },
           checksFrom: new Date(ctx.startedAt.getTime() + settings.quality.graceMs),
           signal: ctx.draining,

@@ -1,5 +1,5 @@
 import type { IssueId } from '../../kernel/ids.ts'
-import type { Result } from '../../kernel/result.ts'
+import type { PortError, Result } from '../../kernel/result.ts'
 import type { CiRead, CiState, CommitRead, LedgerThread, ReviewRange, ReviewRead } from './evidence.ts'
 import type { WorkflowRun } from './workflows.ts'
 import type { Check, ProjectChecks } from './watch.ts'
@@ -129,6 +129,12 @@ export interface Proof {
 }
 
 /** The ships' pictures, files on this host (`adapters/blobs/pictures.ts`). */
+/** The host's deploy locks (`factory deploy-lock`). */
+export interface DeployLock {
+  /** whether a live caller holds the project's deploy lock; an error where the locks could not be read */
+  deploying(project: string): Promise<Result<boolean, PortError>>
+}
+
 export interface Pictures {
   /** a picture already there is kept and its time renewed */
   put(picture: { name: string; bytes: Uint8Array }): Promise<Result<void>>

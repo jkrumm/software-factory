@@ -295,6 +295,10 @@ export type CiState = {
   reason: string | null
   /** set on a `running` state whose unfinished checks all only wait for a runner: every one is queued */
   queued?: boolean
+  /** every red check by name, on a `red` state read from the checks themselves */
+  failed?: string[]
+  /** every check that has not finished, by name */
+  unfinished?: string[]
   /** set where the commit was read against a green head of the same tree (`standingOnHead`) */
   byHead?: {
     /** how many of the commit's checks count as green by the head's run */
@@ -337,13 +341,18 @@ export interface CiLine {
 
 /** Any red is red (the first failing check named), then any unfinished is running, then at least one success is green. */
 export function ciStateOf(lines: readonly CiLine[]): CiState {
-  const red = lines.find((line) => line.status === 'completed' && conclusionVerdict(line.conclusion) === 'red')
-  if (red) return { status: 'red', url: red.url, reason: `${red.name} ${red.conclusion}` }
+  const namesOf = (some: readonly CiLine[]) => [...new Set(some.map((line) => line.name))]
+  const reds = lines.filter((line) => line.status === 'completed' && conclusionVerdict(line.conclusion) === 'red')
+  const unfinished = namesOf(lines.filter((line) => line.status !== 'completed'))
+  const open = unfinished.length > 0 ? { unfinished } : {}
+  const [red] = reds
+  if (red)
+    return { status: 'red', url: red.url, reason: `${red.name} ${red.conclusion}`, failed: namesOf(reds), ...open }
   const running = lines.find((line) => line.status !== 'completed')
   if (running) {
     const queued = lines.filter((line) => line.status !== 'completed').every((line) => line.status === 'queued')
     const reason = queued ? `${running.name} is queued for a runner` : `${running.name} is still running`
-    return { status: 'running', url: running.url, reason, ...(queued ? { queued } : {}) }
+    return { status: 'running', url: running.url, reason, ...(queued ? { queued } : {}), ...open }
   }
   if (lines.some((line) => conclusionVerdict(line.conclusion) === 'green'))
     return { status: 'green', url: null, reason: null }
