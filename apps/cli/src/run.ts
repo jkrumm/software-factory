@@ -32,6 +32,7 @@ import { awayCheckVerb } from './away-check.ts'
 import { planVerb } from './plan.ts'
 import { projectVerb } from './project.ts'
 import { mergeBlocksVerb } from './merge-blocks.ts'
+import { RELEASE_BIN } from './release-bin.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { planTidyVerb } from './plan-tidy.ts'
@@ -386,9 +387,6 @@ function clauseOf(summary: string): string {
   return `${(at > 0 ? fit.slice(0, at) : fit).trimEnd()}${ELLIPSIS}`
 }
 
-/** The commit of the release a deployed executable runs: releases/<sha>/bin/factory (scripts/deploy.sh); undefined anywhere else. */
-const RELEASE_BIN = /\/([0-9a-f]{40})\/bin\/factory$/
-
 function realPath(path: string): string {
   try {
     return realpathSync(path)
@@ -397,6 +395,7 @@ function realPath(path: string): string {
   }
 }
 
+/** The commit of the release a deployed executable runs; undefined anywhere else. */
 function releaseOf(execPath: string): string | undefined {
   return RELEASE_BIN.exec(realPath(execPath))?.[1]
 }

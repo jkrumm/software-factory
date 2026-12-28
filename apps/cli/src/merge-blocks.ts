@@ -3,19 +3,28 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { blockBodies, withBlockBodies } from '@software-factory/contract'
 import { usage } from './exit.ts'
+import { RELEASE_BIN } from './release-bin.ts'
 
 const quoted = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
-/** This CLI again, never the `factory` on PATH: the compiled release is its own entry, a source checkout names it to bun. */
-const self = Bun.main.startsWith('/$bunfs')
-  ? [process.execPath]
-  : [process.execPath, join(import.meta.dir, '..', 'bin', 'factory.ts')]
+/**
+ * The path of a release's executable that outlives a deploy: a land waits longer than its release is kept, so
+ * `<root>/releases/<sha>/bin/factory` is named as `<root>/current/bin/factory`. Any other path is itself.
+ */
+const lasting = (executable: string): string => executable.replace(RELEASE_BIN, '/current/bin/factory')
 
-/** What `git rebase` is told so a generated block never stops it. */
-export const BLOCKS_DRIVER = [
+/** What `git rebase` is told so a generated block never stops it; takes the words this CLI is run with. */
+export const blocksDriver = ([executable = '', ...rest]: readonly string[]): string[] => [
   '-c',
-  `merge.generated-blocks.driver=${self.map(quoted).join(' ')} plan merge-blocks %O %A %B %L`,
+  `merge.generated-blocks.driver=${[lasting(executable), ...rest].map(quoted).join(' ')} plan merge-blocks %O %A %B %L`,
 ]
+
+/** This CLI again, never the `factory` on PATH: the compiled release is its own entry, a source checkout names it to bun. */
+export const BLOCKS_DRIVER = blocksDriver(
+  Bun.main.startsWith('/$bunfs')
+    ? [process.execPath]
+    : [process.execPath, join(import.meta.dir, '..', 'bin', 'factory.ts')],
+)
 
 /**
  * `factory plan merge-blocks <base> <ours> <theirs> <marker-size>`: the git merge driver of a file marked
