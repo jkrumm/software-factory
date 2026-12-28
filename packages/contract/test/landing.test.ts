@@ -3,6 +3,7 @@ import {
   METHOD_FIELDS,
   allowedMethod,
   releaseSubject,
+  isPlaceholderSubject,
   ciRunsReadById,
   ciWorkflowAmong,
   lastJudgedRun,
@@ -180,6 +181,14 @@ test('a red run that never ran is passed over for the run before it', async () =
   expect(await red([run(1, 'failure'), run(2, 'success')])).toBeUndefined()
   expect(passed).toEqual(['https://github.com/o/r/actions/runs/1'])
   expect((await red([run(1, 'failure'), run(3, 'failure')]))?.url).toBe(run(3, 'failure').url)
+})
+
+test('a subject that names no change is one with no type and under ten characters', () => {
+  expect(isPlaceholderSubject('x')).toBe(true)
+  expect(isPlaceholderSubject('wip')).toBe(true)
+  expect(isPlaceholderSubject('fix: y')).toBe(false)
+  expect(isPlaceholderSubject('feat(cli): a long subject')).toBe(false)
+  expect(isPlaceholderSubject('Dependabot pull requests are open')).toBe(false)
 })
 
 test('a squash is named by the typed subject that releases the most', () => {

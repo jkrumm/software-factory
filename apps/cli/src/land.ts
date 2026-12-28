@@ -38,6 +38,7 @@ import {
   LANDED_HEADS_DIR,
   MERGE_METHODS,
   RELEASE_CONFIGS,
+  isPlaceholderSubject,
   releaseSubject,
   REVIEWED_TIP_DIR,
   REGENERATE_SUBJECT,
@@ -278,6 +279,7 @@ const NO_RENUMBER_RULE = /No rule to make target|No targets specified and no mak
 
 interface PullRequest {
   number: number
+  title: string
   state: string
   url: string
   headRefOid: string
@@ -984,7 +986,7 @@ const NO_CHECKS = /no checks reported/i
 
 /** The pull request, or null when gh read the repo and found none; any other gh failure refuses with gh's own words. */
 async function pullRequest(sh: Shell, ref: string, polled = false): Promise<PullRequest | null> {
-  const view = ['gh', 'pr', 'view', ref, '--json', 'number,state,url,headRefOid,baseRefName,mergeCommit,mergedAt']
+  const view = ['gh', 'pr', 'view', ref, '--json', 'number,title,state,url,headRefOid,baseRefName,mergeCommit,mergedAt']
   const ran = await (polled ? sh.run(view) : sh.gh(view))
   if (ran.code === 0) return json<PullRequest>(ran.out)
   const said = ran.err.trim() || ran.out.trim()
@@ -1446,7 +1448,7 @@ class Lander {
     await this.guard(true, (await this.provenOnHosts('HEAD')) ? (this.stepProven ?? undefined) : undefined)
   }
 
-  /** `gh pr create` for the pushed branch, titled by `pullRequestText` (the Issue's title for several commits, see `pullRequestText`; a single commit keeps `--fill`), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
+  /** `gh pr create` for the pushed branch, titled by `pullRequestText` (the title and body are `pullRequestText`'s), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
   private async openPullRequest(): Promise<PullRequest> {
     const text = await this.pullRequestText()
     const ran = await this.sh.run(['gh', 'pr', 'create', ...text, '--base', this.repo.base, '--head', this.repo.branch])
@@ -1475,9 +1477,10 @@ class Lander {
 
   /**
    * The title and body of the pull request. One authored commit beside land's regenerate or row-move commits gives that commit's
-   * title and body. A branch of several commits is never named by the branch: its title is the Issue's filed title, else the first
-   * feat or fix subject, else the first subject, and its body lists the authored subjects. A single commit keeps gh's `--fill`,
-   * which names the pull request by that commit.
+   * title and body, unless its subject is a placeholder (`isPlaceholderSubject`): then the filed Issue title is the title, and the
+   * commit's own subject when none is filed. A branch of several commits is never named by the branch: its title is the Issue's
+   * filed title, else the first feat or fix subject, else the first subject, and its body lists the authored subjects. Any other
+   * single commit keeps gh's `--fill`, which names the pull request by that commit.
    */
   private async pullRequestText(): Promise<string[]> {
     const listed = await this.sh.read(['git', 'log', '--reverse', '--format=%s%x1f%b%x1e', `${this.origin}..HEAD`])
@@ -1490,29 +1493,52 @@ class Lander {
         return { subject, body: body.trim() }
       })
     const authored = commits.filter((commit) => commit.subject !== REGENERATE_SUBJECT && !isRowMove(commit.subject))
-    const only = authored.length === 1 && commits.length > authored.length ? authored[0] : undefined
-    if (only) return ['--title', only.subject, '--body', only.body]
+    const only = authored.length === 1 ? authored[0] : undefined
+    if (only) {
+      const title = await this.titleFor(only.subject)
+      if (title !== only.subject) return ['--title', title, '--body', only.body]
+    }
+    if (only && commits.length > authored.length) return ['--title', only.subject, '--body', only.body]
     if (commits.length <= 1) return ['--fill']
     const listing = authored.length > 0 ? authored : commits
     const feature = listing.find((commit) => /^(feat|fix)[(:!]/.test(commit.subject)) ?? listing[0]
-    const title = (await this.filedTitle()) ?? feature?.subject ?? ''
+    const title = (await this.filedTitle()).title ?? feature?.subject ?? ''
     return ['--title', title, '--body', listing.map((commit) => `- ${commit.subject}`).join('\n')]
   }
 
-  /** The Issue's title as it was filed, read through `factory issue show`; undefined when the branch names no Issue or the read fails. */
-  private async filedTitle(): Promise<string | undefined> {
+  /**
+   * The title a placeholder subject takes: the filed Issue title, named on stderr, or the subject itself where no title is filed.
+   * A placeholder whose Issue cannot be read is refused: it must not land as its own subject.
+   */
+  private async titleFor(subject: string): Promise<string> {
+    if (!isPlaceholderSubject(subject)) return subject
+    const filed = await this.filedTitle()
+    if (filed.unread) throw new Refused('pr', `${filed.unread}: "${subject}" is no title`, 'factory land again')
+    if (!filed.title) return subject
+    this.out(`pr: "${subject}" is no title: the Issue's title takes it`)
+    return filed.title
+  }
+
+  /**
+   * The Issue's title as it was filed, read through `factory issue show`. `unread` names a read that failed or answered another
+   * shape: a placeholder commit refuses on it, since it cannot be titled and must not land as its own subject. `title` is undefined
+   * when the branch names no Issue or the Issue is filed without a title.
+   */
+  private async filedTitle(): Promise<{ title?: string; unread?: string }> {
     const issue = issueOfBranch(this.repo.branch)
-    if (!issue) return undefined
+    if (!issue) return {}
     const ran = await this.sh.run(['factory', 'issue', 'show', issue, '--format', 'json'])
-    const shown = ran.code === 0 ? json<unknown>(ran.out) : null
-    if (shown === null) return undefined
+    if (ran.code !== 0)
+      return { unread: `factory issue show ${issue} failed: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}` }
+    const shown = json<unknown>(ran.out)
+    if (shown === null) return { unread: `factory issue show ${issue} printed no JSON` }
     const parsed = ReadIssueCard.pick({ filedTitle: true }).safeParse(shown)
     if (!parsed.success) {
       this.sh.io.err(shapeRefused('factory issue show'))
-      return undefined
+      return { unread: 'factory issue show answered a shape this CLI does not read' }
     }
     const title = parsed.data.filedTitle.trim()
-    return title === '' ? undefined : title
+    return title === '' ? {} : { title }
   }
 
   /** What the window report says about this land, read after the body ended. */
@@ -3549,8 +3575,16 @@ class Lander {
     }
   }
 
-  /** GitHub would name the squash by the pull request's title, which may carry no type and then releases nothing. */
+  /**
+   * The squash's subject: the pull request's title, numbered as GitHub numbers a squash. A repo that releases from commit subjects
+   * keeps the typed subject of its commits instead: a title may carry no type, and then the release would read nothing.
+   */
   private async squashSubject(pr: PullRequest): Promise<string> {
+    if (!this.releases()) {
+      // read again: a title edited during the CI wait is the one the squash takes
+      const now = await pullRequest(this.sh, String(pr.number), true)
+      return `${await this.titleFor((now ?? pr).title)} (#${pr.number})`
+    }
     const listed = (await this.sh.read(['git', 'log', '--reverse', '--format=%s', `${this.origin}..HEAD`])) ?? ''
     const authored = listed.split('\n').filter((line) => line !== REGENERATE_SUBJECT && !isRowMove(line))
     const subject = releaseSubject(authored)
@@ -3566,7 +3600,7 @@ class Lander {
   private async merge(pr: PullRequest, head: string): Promise<void> {
     const method = await this.method()
     const merge = ['gh', 'pr', 'merge', String(pr.number), `--${method}`, '--match-head-commit', head]
-    if (method === 'squash' && this.releases()) merge.push('--subject', await this.squashSubject(pr))
+    if (method === 'squash') merge.push('--subject', await this.squashSubject(pr))
     let ran = await this.sh.run(merge)
     if (ran.code !== 0) {
       let text = lastLines(ran.err || ran.out)
