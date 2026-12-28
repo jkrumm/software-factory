@@ -21,7 +21,9 @@ import {
 } from '@/lib/api'
 import { errorWords, issueNumber, OWNER_ROOTS } from '@/lib/needs'
 import { TONE_TEXT } from '@/components/kit/tone'
-import { BACK_LABEL, lineTime, proofWords } from '@/lib/settled'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
+import { agoWords } from '@/lib/issue'
+import { BACK_LABEL, proofWords } from '@/lib/settled'
 
 /** What a press did, and the entry as it was: a line stays until the page is left, also when the read drops it. */
 export interface Done {
@@ -143,9 +145,11 @@ function SettledRow({
         {act.error ? <span className="text-muted-foreground">{act.error}</span> : null}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {lineTime(new Date(entry.at), new Date(now), f)}
-        </span>
+        <Tooltip label={f.dateTime(new Date(entry.at), 'long')}>
+          <time dateTime={entry.at} data-shot-tooltip="" className="text-xs text-muted-foreground tabular-nums">
+            {agoWords(entry.at, now)}
+          </time>
+        </Tooltip>
         {back === null ? null : (
           <BackButton back={back} open={open} pending={act.pending} send={act.send} toggle={() => setOpen(!open)} />
         )}
