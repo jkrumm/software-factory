@@ -581,6 +581,21 @@ describe('git worktrees', () => {
     expect(readFileSync(exclude, 'utf8')).toBe('**/.claude/worktrees/\n')
   })
 
+  test('after a create, the maintenance a commit starts leaves a half-made worktree record alone', async () => {
+    const work = await repo()
+    // in the foreground, so it has run when the commit returns
+    await git(work, 'config', 'maintenance.auto', 'true')
+    await git(work, 'config', 'maintenance.autoDetach', 'false')
+    await value(trees.create({ repo: work, branch: 'factory/13-1' }))
+    // what `git worktree add` has on disk before its lock and gitdir are written
+    const half = join(work, '.git', 'worktrees', 'half')
+    mkdirSync(half)
+
+    await git(work, 'commit', '-q', '--allow-empty', '-m', 'an ordinary commit')
+
+    expect(existsSync(half)).toBe(true)
+  })
+
   test('the install is chosen by the lockfile, and never rewrites it', () => {
     expect(installCommandOf(['a.txt'])).toBeUndefined()
     expect(installCommandOf(['package.json'])).toEqual(['bun', 'install', '--no-save'])

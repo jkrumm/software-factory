@@ -279,6 +279,17 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   }
 
   /**
+   * git's own maintenance, which an ordinary commit or fetch starts, runs `worktree prune`, and that deletes the record
+   * an add is still making (no lock, no `gitdir` yet), whatever its age. This stops the task in the repo; the factory
+   * prunes by its own calls. A `git gc` that does run (`maintenance.strategy=gc`, not git's default since 2.5x) still
+   * prunes, and no setting stops that. Best effort, as above.
+   */
+  async function keepRecords(repo: string): Promise<void> {
+    const key = 'maintenance.worktree-prune.auto'
+    if ((await gitIn(repo, 'config', '--get', key)) !== '0') await gitIn(repo, 'config', '--local', key, '0')
+  }
+
+  /**
    * Installs the checkout's dependencies when it was never installed. A worktree nests inside the checkout, so a tool
    * that walks up from it (Vite reading a `tsconfig.json` whose `extends` names a package) reads the checkout's
    * `node_modules`: one never installed fails the worktree's build where the same tree outside the checkout builds
@@ -307,6 +318,7 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     // Plain git would skip the repo's setup hooks (dependencies, env files): a lead in such a tree is worse than none.
     if (wantsWtp && !wtp) throw new Failed(`${repo} has a .wtp.yml and wtp is not on PATH: install wtp`, 'refused')
     await excludeWorktrees(repo)
+    await keepRecords(repo)
     // Before the tree is made: one that cannot be installed is no tree this setup leaves behind.
     await installCheckout(repo)
     let path: string
