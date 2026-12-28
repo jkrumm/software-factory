@@ -576,6 +576,8 @@ export const ThreadView = z
     messages: z.array(
       ThreadMessageView.extend({
         acts: z.array(ThreadActView),
+        /** of a message of the factory to the agent: the sentence drawn for it, its `text` folded under it */
+        told: z.string().optional(),
         /** of a line of the factory: what it is about */
         trace: ThreadTraceView.optional(),
         /** of a message with a `card`: what it shows */

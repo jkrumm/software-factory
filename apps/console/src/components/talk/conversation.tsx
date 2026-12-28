@@ -32,7 +32,7 @@ import {
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
 import { PictureCard, ShownCard } from './shown-card.tsx'
-import { Thin } from './thin-line.tsx'
+import { Thin, Told } from './thin-line.tsx'
 import { PointsThumb } from './point-layer.tsx'
 import { TurnWorkView } from './turn-work.tsx'
 
@@ -178,6 +178,8 @@ function Turn({
   splits: Splits
 }) {
   const own = work.get(message.n)
+  // what the factory told the agent is not his message: a line across the middle, no bubble
+  const { told } = message
   if (message.kind === 'note')
     return (
       <div data-testid="talk-message" data-n={message.n} data-shot="talk-message-note">
@@ -200,55 +202,68 @@ function Turn({
       data-n={message.n}
       data-shot={`talk-message-${message.state}`}
     >
-      {card ?? (
-        <Message from={toAgent ? 'user' : 'assistant'}>
-          {message.options ? (
-            <AskCard message={message} asking={asking} />
-          ) : message.kind === 'question' || message.kind === 'news' ? (
-            <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
-              {message.kind === 'question' ? 'Question' : 'News'}
-            </Badge>
-          ) : null}
-          {message.options ? null : message.kind === 'marks' ? (
-            <MarksMessage
-              message={message.n}
-              state={message.state}
-              subject={acted.marked}
-              fallback={<Folded message={message} />}
-            />
-          ) : folded ? (
-            <Folded message={message} />
-          ) : rows ? (
-            <EndingLines rows={rows} />
-          ) : (
-            <div className="flex min-w-0 flex-col gap-2">
-              <AboutChips about={message.about} />
-              {message.points ? (
-                <>
-                  <p className="text-sm font-medium wrap-anywhere">{acted.titleOf(message.points.issue)}</p>
-                  <PointsThumb of={message.points} onOpen={acted.pointed ? () => acted.pointed?.(message.n) : null} />
-                </>
-              ) : null}
-              <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
-              <PictureRow files={message.files} />
-            </div>
-          )}
-        </Message>
+      {told !== undefined ? (
+        <Told line={told} time={clock(Date.parse(message.storedAt))} text={message.text} />
+      ) : (
+        (card ?? (
+          <Message from={toAgent ? 'user' : 'assistant'}>
+            {message.options ? (
+              <AskCard message={message} asking={asking} />
+            ) : message.kind === 'question' || message.kind === 'news' ? (
+              <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
+                {message.kind === 'question' ? 'Question' : 'News'}
+              </Badge>
+            ) : null}
+            {message.options ? null : message.kind === 'marks' ? (
+              <MarksMessage
+                message={message.n}
+                state={message.state}
+                subject={acted.marked}
+                fallback={<Folded message={message} />}
+              />
+            ) : folded ? (
+              <Folded message={message} />
+            ) : rows ? (
+              <EndingLines rows={rows} />
+            ) : (
+              <div className="flex min-w-0 flex-col gap-2">
+                <AboutChips about={message.about} />
+                {message.points ? (
+                  <>
+                    <p className="text-sm font-medium wrap-anywhere">{acted.titleOf(message.points.issue)}</p>
+                    <PointsThumb of={message.points} onOpen={acted.pointed ? () => acted.pointed?.(message.n) : null} />
+                  </>
+                ) : null}
+                <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
+                <PictureRow files={message.files} />
+              </div>
+            )}
+          </Message>
+        ))
       )}
-      <div className={`flex flex-col gap-1 ${toAgent ? 'items-end text-right' : 'items-start'}`}>
-        <div className="flex items-center gap-1">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {[SAID_BY[message.author], clock(Date.parse(message.storedAt)), stateWords(message)]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {splits === null && canSplit(message) ? (
-            // room around the button: the column's edge would cut its touch area
-            <span className="flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:pr-3">
-              <OwnChatMenu thread={acted.thread} n={message.n} />
-            </span>
-          ) : null}
-        </div>
+      <div
+        className={`flex flex-col gap-1 empty:hidden ${told !== undefined ? 'items-center text-center' : toAgent ? 'items-end text-right' : 'items-start'}`}
+      >
+        {told !== undefined ? (
+          // the line says when; only what still waits is said under it
+          message.state !== 'answered' && stateWords(message) ? (
+            <p className="text-xs text-muted-foreground">{stateWords(message)}</p>
+          ) : null
+        ) : (
+          <div className="flex items-center gap-1">
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {[SAID_BY[message.author], clock(Date.parse(message.storedAt)), stateWords(message)]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            {splits === null && canSplit(message) ? (
+              // room around the button: the column's edge would cut its touch area
+              <span className="flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:pr-3">
+                <OwnChatMenu thread={acted.thread} n={message.n} />
+              </span>
+            ) : null}
+          </div>
+        )}
         {message.heldWhy && message.state !== 'answered' ? (
           <p className="text-sm text-muted-foreground" data-testid="talk-held">
             {heldWords(message.heldWhy)}

@@ -22,6 +22,7 @@ import {
   underOf,
   endingLines,
   endingParts,
+  toldParts,
 } from '../src/lib/talk.ts'
 import { format } from '../src/lib/format.ts'
 
@@ -421,5 +422,37 @@ describe('an answer to a follow-up message', () => {
     expect(
       items.map((item) => (item.kind === 'message' ? item.replies.map((reply) => reply.text) : item.kind)),
     ).toEqual([['edited', 'First answer', 'Edit answer']])
+  })
+})
+
+describe('what the agent was told', () => {
+  const linked = (text: string) => toldParts(text).filter((part) => part.link !== null)
+
+  test('names each Issue by its title, as a link, without its id', () => {
+    const text = [
+      'Everything you filed on message #436 has ended:',
+      '- done: The line (the thin one) (issue_12544)',
+      '- still open beside it: issue_12 The walk',
+      '- open errand of issue_7: plug it in',
+    ].join('\n')
+    expect(linked(text).map((part) => [part.text, part.link?.id])).toEqual([
+      ['The line (the thin one)', '12544'],
+      ['The walk', '12'],
+      ['this Issue', '7'],
+    ])
+    expect(
+      toldParts(text)
+        .map((part) => part.text)
+        .join(''),
+    ).not.toContain('issue_')
+  })
+
+  test('keeps a text without them whole', () => {
+    const text = 'Rhythm: every 1h until 2026-12-31. Look now: the queue\nIf there is nothing to tell, say so.'
+    expect(
+      toldParts(text)
+        .map((part) => part.text)
+        .join(''),
+    ).toBe(text)
   })
 })

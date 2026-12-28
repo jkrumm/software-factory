@@ -389,6 +389,28 @@ export function endingParts(value: string): EndingPart[] {
   })
 }
 
+/** The lines of the factory's messages that name an Issue: by its title, or, on an open item of a plan's card, not at all. */
+const NAMED_ISSUE = [
+  /^(?<before>- (?:(?:done|taken back|not done): )?)(?<title>.+) \((?<issue>issue_\d+)\)(?<after>)$/,
+  /^(?<before>- still open beside it: )(?<issue>issue_\d+) (?<title>.+)(?<after>)$/,
+  /^(?<before>- open \w+ of )(?<issue>issue_\d+)(?<after>: .*)$/,
+]
+
+/** What the agent was told, whole, with each Issue's name as its link in place of its id. */
+export function toldParts(text: string): EndingPart[] {
+  return text.split('\n').flatMap((line, index): EndingPart[] => {
+    const head = index === 0 ? '' : '\n'
+    const found = NAMED_ISSUE.map((pattern) => pattern.exec(line)).find((one) => one !== null)?.groups
+    if (!found) return [{ text: `${head}${line}`, link: null }]
+    const { before = '', title = 'this Issue', issue = '', after = '' } = found
+    return [
+      { text: `${head}${before}`, link: null },
+      { text: title, link: { to: 'issue', id: issue.replace('issue_', '') } },
+      { text: after, link: null },
+    ]
+  })
+}
+
 type Renewal = ThreadView['renewals'][number]
 
 /** A line between the messages: a change of agent, a tidied memory, or the empty looks of a rhythm as one. */

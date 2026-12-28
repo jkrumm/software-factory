@@ -1,0 +1,94 @@
+import { describe, expect, test } from 'bun:test'
+import { askId, ASK_TEXT } from '../src/domains/threads/ending.ts'
+import { joinText } from '../src/domains/threads/moves.ts'
+import { type PlanLook, planNewsId, planNewsText } from '../src/domains/threads/news.ts'
+import { type Ordered, orderNews } from '../src/domains/threads/orders.ts'
+import { endId, endText, lookId, lookText, type Rhythm } from '../src/domains/threads/rhythm.ts'
+import { OWN_IDS } from '../src/domains/threads/thread.ts'
+import { toldLine } from '../src/domains/threads/told.ts'
+
+const at = new Date('2026-12-28T15:07:00Z')
+const since = new Date('2026-12-28T13:00:00Z')
+const said = (id: string, text: string) => toldLine({ author: 'factory', kind: 'message', id, text })
+
+const one = (n: number, over: Partial<Ordered> = {}): Ordered => ({
+  issue: `issue_${n}`,
+  title: `Thing ${n}`,
+  outcome: 'done',
+  closedAt: at,
+  waits: false,
+  ...over,
+})
+const news = (...issues: Ordered[]) =>
+  orderNews({ thread: 93, message: 436, issues }, since).map(({ id, text }) => said(id, text))
+
+const look = (state: 'over' | 'stopped'): PlanLook => ({
+  ref: 'software-factory/talk',
+  name: 'Talk (the chats)',
+  state,
+  holds: false,
+  until: null,
+  since: null,
+  rows: [],
+  card: null,
+})
+
+const rhythm: Rhythm = {
+  thread: 93,
+  every: 60,
+  until: '2026-12-31',
+  from: null,
+  to: null,
+  what: 'the queue',
+  madeAt: at,
+  lastSlot: null,
+}
+
+describe('the sentence of what the factory tells an agent', () => {
+  test('what was ordered has ended', () => {
+    expect(news(one(1), one(2), one(3), one(4), one(5), one(6))).toEqual(['6 of the 6 things ordered here are live'])
+    expect(news(one(1), one(2, { outcome: 'cancelled' }))).toEqual(['1 of the 2 things ordered here is live'])
+    expect(news(one(1, { outcome: 'dropped' }), one(2, { outcome: 'dropped' }))).toEqual([
+      'None of the 2 things ordered here is live',
+    ])
+    expect(news(one(1))).toEqual(['The thing ordered here is live'])
+  })
+
+  test('one of it ended without its result', () => {
+    const open = one(2, { outcome: null, closedAt: null })
+    expect(news(one(1, { outcome: 'dropped' }), open)).toEqual(['One thing ordered here ended without its result'])
+    expect(news(one(1, { outcome: 'cancelled' }), open)).toEqual(['One thing ordered here was taken back'])
+  })
+
+  test('one of it waits for him', () => {
+    expect(news(one(1, { outcome: null, closedAt: null, waits: true }))).toEqual([
+      'One thing ordered here waits for you',
+    ])
+  })
+
+  test('its plan is over, or stopped', () => {
+    const over = look('over')
+    expect(said(planNewsId(over, at), planNewsText(over))).toBe('The plan Talk (the chats) is built')
+    const stopped = look('stopped')
+    expect(said(planNewsId(stopped, at), planNewsText(stopped))).toBe('The plan Talk (the chats) has stopped')
+  })
+
+  test('its rhythm looks, or ends', () => {
+    expect(said(lookId(93, at), lookText(rhythm))).toBe('Time for its regular look')
+    expect(said(endId(rhythm), endText(rhythm))).toBe('Its regular look has ended')
+  })
+
+  test('it is asked to close', () => {
+    expect(said(askId(93, at), ASK_TEXT)).toBe('Nothing is open, so it was asked to close the chat')
+  })
+
+  test('a chat was joined into it', () => {
+    const text = joinText({ from: 12, title: 'The walk', theirs: '', ours: '' })
+    expect(said(`${OWN_IDS}join:12:${at.toISOString()}`, text)).toBe('The chat “The walk” was joined into this one')
+  })
+
+  test('no other message has one', () => {
+    expect(toldLine({ author: 'owner', kind: 'message', id: 'order:1:over:x', text: '' })).toBeUndefined()
+    expect(toldLine({ author: 'factory', kind: 'news', id: `${OWN_IDS}pace:93`, text: '' })).toBeUndefined()
+  })
+})
