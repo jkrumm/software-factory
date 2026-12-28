@@ -54,6 +54,9 @@ export { isWorkRepo, REDACTED_SUMMARY, REDACTED_TITLE }
 /** An owner gate's id as every surface names it. */
 const gateIdOf = (row: number): string => `gate_${row}`
 
+/** The longest summary a request is raised with (`packages/contract/src/checkpoints.ts`): a row says it whole. */
+const ERRAND_SUMMARY_MAX = 200
+
 /** Waiting longer than this is stale. */
 const STALE_MS = 24 * 3_600_000
 
@@ -640,7 +643,7 @@ export async function readNeeds(
         id: row.id,
         issue: row.issue_id,
         repo: row.repo,
-        title: plain(row.summary, 120),
+        title: plain(row.summary, ERRAND_SUMMARY_MAX),
         summary: plain(row.detail ?? row.summary, 200),
         defaultAt: null,
         judge: row.screen_note === null ? null : plain(row.screen_note, 300),
