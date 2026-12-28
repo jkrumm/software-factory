@@ -73,6 +73,8 @@ export interface TeamFacts {
   /** every write of an act's field in the last 24 hours */
   writes: readonly FieldWrite[]
   staleWaits: { count: number; queueRead: boolean } | null
+  /** step minutes waited on the mini in the last 24 hours and the 24 before, the Apple slot apart */
+  stepWaits: { minutes: number | null; before: number | null } | null
   /** the drift job's newest run and the libraries of the stored ones, newest first; null before its first run */
   drift: {
     latest: DriftRecord
@@ -152,8 +154,7 @@ export function teamOf(facts: TeamFacts): TeamModel {
   const figures: Record<MemberName, TeamFigure | null> = {
     'queue-manager': facts.staleWaits && { kind: 'stale_waits', ...facts.staleWaits },
     [MAINTAINER]: facts.drift && basaltFigure(facts.drift.latest, facts.drift.history, facts.now),
-    // no read of the step waits yet (row thr-packet)
-    'throughput-manager': null,
+    'throughput-manager': facts.stepWaits && { kind: 'step_waits', ...facts.stepWaits },
   }
   const listed = MEMBER_NAMES.filter(
     (member) =>

@@ -264,13 +264,27 @@ export async function readMiniWaits(sql: SQL, now: Date, sinceMs: number) {
     }))
 }
 
+/** The minutes of the waits that ended `from` to `to` ms before `now`, by reason and in all. */
+function waitMinutes(waits: Awaited<ReturnType<typeof readMiniWaits>>, now: Date, from: number, to: number) {
+  const by = new Map<string, number>()
+  for (const { split } of between(waits, now, from, to))
+    for (const [reason, ms] of Object.entries(split)) by.set(reason, (by.get(reason) ?? 0) + ms / 60_000)
+  return { by, total: [...by.values()].reduce((a, b) => a + b, 0) }
+}
+
+/** The Throughput Manager's figure (team/throughput-manager.md): the packet's 24 h and the 24 h before, as it prints them. */
+export async function readMiniWaitFigure(sql: SQL, now: Date): Promise<{ minutes: number; before: number }> {
+  const waits = await readMiniWaits(sql, now, 2 * DAY_MS)
+  return {
+    minutes: Math.round(waitMinutes(waits, now, 0, DAY_MS).total),
+    before: Math.round(waitMinutes(waits, now, DAY_MS, 2 * DAY_MS).total),
+  }
+}
+
 async function waitLines(sql: SQL, now: Date): Promise<string[]> {
   const waits = await readMiniWaits(sql, now, 2 * DAY_MS)
   const minutes = (from: number, to: number) => {
-    const by = new Map<string, number>()
-    for (const { split } of between(waits, now, from, to))
-      for (const [reason, ms] of Object.entries(split)) by.set(reason, (by.get(reason) ?? 0) + ms / 60_000)
-    const total = [...by.values()].reduce((a, b) => a + b, 0)
+    const { by, total } = waitMinutes(waits, now, from, to)
     const named = [...by]
       .filter(([, m]) => m >= 0.5)
       .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))

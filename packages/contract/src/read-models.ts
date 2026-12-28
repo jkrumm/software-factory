@@ -3569,6 +3569,13 @@ export const TeamFigure = z
       libraries: z.array(TeamLibraryLag),
       waiversWithoutUpstream: z.number().int().min(0),
     }),
+    z.strictObject({
+      kind: z.literal('step_waits'),
+      /** minutes steps waited on the mini in the last 24 hours, the Apple slot apart; null: unread */
+      minutes: z.number().int().min(0).nullable(),
+      /** the same of the 24 hours before */
+      before: z.number().int().min(0).nullable(),
+    }),
   ])
   .meta({ id: 'TeamFigure' })
 export type TeamFigure = z.infer<typeof TeamFigure>
