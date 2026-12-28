@@ -128,7 +128,14 @@ export interface CapacityStore {
     host: StepHost | null
     tree: string | null
     commandKey: string | null
+    /** a red off the mini that the grant's record makes the answer */
+    redTrusted: boolean
   } | null>
+  /** the tests the run `run` stored as failed: how many, and the first `limit` */
+  failedTests(
+    run: number,
+    limit: number,
+  ): Promise<{ failures: number; failed: { suite: string; name: string; file?: string | undefined }[] }>
   /** appends one call answered by the run `run` instead of running; false: no such run */
   recordStepAnswer(run: number, at: Date): Promise<boolean>
   /** appends one finished wait for a slot */

@@ -44,7 +44,7 @@ import {
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { declaredRemote, ownSlotsCheck } from './own-slots.ts'
-import { answeredByGreen, commandKeyOf } from './green.ts'
+import { answeredByRun, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
 
@@ -627,10 +627,12 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
  * **A lead's check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
  * placed on its own.
- * **A step already green on the same tree answers at once:** the same step, command, environment and directory on the
- * same tree as the newest run of that step in that directory, if it was green in the last day (its environment as `green.ts`
- * keys it: session variables and the PATH links of fnm and rm-guard aside), prints one line naming that
- * run and exits 0 with no slot. `--again` runs it.
+ * **A step already run on the same tree answers at once:** the same step, command, environment and directory on the
+ * same tree as the newest run of that step in that directory, within the last day (its environment as `green.ts`
+ * keys it: session variables and the PATH links of fnm and rm-guard aside). A green one prints one line naming that
+ * run and exits 0 with no slot. A red one with stored failed tests prints them and exits with its code; a red of a lost
+ * host, a stop, a limit or a memory kill, or one off the mini that nothing confirmed, answers nobody.
+ * `--again` (`FACTORY_SLOT_AGAIN=1`, for a call inside a Makefile) runs it.
  * **A red off the mini is confirmed** on another step host that takes the step at once (red again is the answer), else on
  * the mini, which also judges when the two hosts disagree, unless the grant says the step's reds on that host have proven true
  * (`redCounts`): `--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway.
@@ -777,21 +779,22 @@ async function slotRun(
     !APPLE_STEP.test(name)
   const commandKey = answerable ? commandKeyOf(command, io.env) : undefined
   const treeNowOf = async (): Promise<string | null> => (answerable ? treeOf(cwd, [], [], io.env) : null)
-  if (commandKey !== undefined && !input.again && cwd !== undefined && repoRoot !== null) {
+  const again = input.again || forceConfirm || io.env.FACTORY_SLOT_AGAIN === '1'
+  if (commandKey !== undefined && !again && cwd !== undefined && repoRoot !== null) {
     const tree = await treeNowOf()
     const answered =
       tree === null
         ? null
-        : await answeredByGreen({ base, token, name: recordedName, make, cwd, root: repoRoot, tree, commandKey })
+        : await answeredByRun({ base, token, name: recordedName, make, cwd, root: repoRoot, tree, commandKey })
     if (answered !== null) {
-      io.err(answered)
-      return 0
+      io.err(answered.lines)
+      return answered.exitCode
     }
   }
-  /** what a finished run records to answer by: a red stops the answering, a green answers only if it left the tree as it was */
-  const provedBy = async (tree: string | null, exitCode: number): Promise<{ tree?: string; commandKey?: string }> => {
+  /** what a finished run records to answer by: only a run that left the tree as it was answers a later call */
+  const provedBy = async (tree: string | null): Promise<{ tree?: string; commandKey?: string }> => {
     if (tree === null || commandKey === undefined) return {}
-    return exitCode === 0 && (await treeNowOf()) !== tree ? { tree } : { tree, commandKey }
+    return (await treeNowOf()) !== tree ? { tree } : { tree, commandKey }
   }
   const slotBody = () => ({
     name,
@@ -1065,7 +1068,7 @@ async function slotRun(
       const unproven = exitCode === 0 && input.grant.learned === true && (result.wrote ?? []).length > 0
       // a green second host settles nothing until the mini has judged: it answers no later call
       const disputed = confirms !== null && exitCode === 0
-      const proved = unproven || disputed ? {} : await provedBy(result.tree, exitCode)
+      const proved = unproven || disputed ? {} : await provedBy(result.tree)
       const hostsRed = looksLikeHostsRed({ ...result, exitCode })
       // the grant's word that a red here is the answer; a limit's kill, a stop and the host's own fault are no red of the step
       const trusted =
@@ -1502,7 +1505,7 @@ async function slotRun(
       const confirmed = exitCode === 0 ? sameTree : null
       // red on the mini too: the record that lets a later red of this step there be the answer
       const agreed = exitCode !== 0 && !limited && overMib === undefined && !stopped && sameTree?.red.judged === true
-      const proved = await provedBy(ranTree, exitCode)
+      const proved = await provedBy(ranTree)
       const cut = cutShort && !cancelled && !limited && overMib === undefined && exitCode !== 0
       await reportCost({
         base,

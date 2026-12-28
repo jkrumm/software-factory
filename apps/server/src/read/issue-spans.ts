@@ -45,6 +45,8 @@ export const StepRow = z.object({
   cwd: text,
   head: text,
   placement: text,
+  /** the tests a red run stored as failed */
+  failed: z.array(z.string()),
 })
 const SlotRow = z.object({
   name: z.string(),
@@ -139,8 +141,10 @@ async function readRows(tx: SQL, issue: string, now: Date) {
     steps: since
       ? parse(
           StepRow,
-          await tx`SELECT c.at, c.name, c.duration_ms, c.wait_ms, c.exit_code, c.host, c.cwd, c.head, p.reason AS placement
-            FROM (SELECT r.at, r.name, r.duration_ms, r.wait_ms, r.exit_code, r.host, r.cwd,
+          await tx`SELECT c.at, c.name, c.duration_ms, c.wait_ms, c.exit_code, c.host, c.cwd, c.head, p.reason AS placement,
+              coalesce((SELECT json_agg(t.test_suite_name || ' ' || t.test_case_name) FROM factory.test_results t
+                WHERE c.exit_code <> 0 AND t.step_cost_id = c.id AND t.test_case_result_status = 'fail'), '[]') AS failed
+            FROM (SELECT r.id, r.at, r.name, r.duration_ms, r.wait_ms, r.exit_code, r.host, r.cwd,
               -- uncommitted files make the commit say nothing: a rerun after an edit is another tree
               CASE WHEN r.dirty = false THEN r.vcs_ref_head_revision END AS head
               FROM factory.step_costs r WHERE r.at >= ${since} AND (r.name LIKE ${named} OR ${inWorktree})) c
@@ -474,6 +478,9 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
               window: false,
               step: true,
               red: step.exit_code !== 0,
+              what: `step:${step.name}`,
+              host: step.host === 'mini' ? null : step.host,
+              failed: step.failed,
             },
           ],
     ),
@@ -486,6 +493,9 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
       window: false,
       step: false,
       red: conclusionVerdict(run.conclusion) === 'red',
+      what: `ci:${run.workflow}`,
+      host: null,
+      failed: [],
     })),
     ...rows.windows.flatMap((window): LostRun[] =>
       window.acquired_at && window.exit_code !== null
@@ -498,6 +508,9 @@ function lostFacts(rows: Rows, now: Date): LostFacts {
               window: true,
               step: false,
               red: window.exit_code !== 0,
+              what: `window:${window.step}`,
+              host: null,
+              failed: [],
             },
           ]
         : [],

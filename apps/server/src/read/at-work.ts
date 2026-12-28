@@ -151,7 +151,7 @@ async function readRows(tx: SQL) {
   const firsts = parsedAttempts.filter((a) => working.includes(a.issue_id)).map((a) => a.first_try_at.getTime())
   const since = firsts.length === 0 ? null : new Date(Math.min(...firsts))
   const steps: unknown[] = since
-    ? await tx`SELECT at, name, duration_ms, wait_ms, exit_code, host, cwd, NULL::text AS head, NULL::text AS placement FROM factory.step_costs r
+    ? await tx`SELECT at, name, duration_ms, wait_ms, exit_code, host, cwd, NULL::text AS head, NULL::text AS placement, '[]'::json AS failed FROM factory.step_costs r
         WHERE r.at >= ${since} AND (r.cwd LIKE ${WORKTREES} OR r.name LIKE 'factory-%')`
     : []
   const windows: unknown[] = since

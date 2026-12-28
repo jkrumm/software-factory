@@ -29,6 +29,12 @@ export interface LostRun {
   /** a test-slot step the agent ran: outside a land, an open turn has its result when it returns */
   step: boolean
   red: boolean
+  /** what ran: the step's name, the CI workflow or the window's refusal step; only the same one on one head is a repeat */
+  what: string
+  /** the step host of a test-slot step run off the mini; null: the mini, or no step */
+  host: string | null
+  /** the tests it failed, where stored */
+  failed: readonly string[]
 }
 
 export interface LostFacts {
@@ -61,9 +67,19 @@ function nextTurn(spans: readonly LostSpan[], at: number): number | null {
   return later.length > 0 ? Math.min(...later) : null
 }
 
-/** The same red: the head of an earlier red, or, for a held window, a red CI both times (the one name a land refuses a red CI with is `ci`). */
+/** A red off the mini that runs elsewhere next is the factory's own second opinion (`operations.md` "Confirming a red"). */
+const isConfirmation = (earlier: LostRun, run: LostRun): boolean => earlier.host !== null && run.host !== earlier.host
+
+/**
+ * The same red: on the head of an earlier red the same step, or a test it failed too; or, for a held window, a red CI both
+ * times (the one name a land refuses a red CI with is `ci`). Two different steps red on one commit are two reds.
+ */
 const sameRed = (earlier: LostRun, run: LostRun): boolean =>
-  (run.head !== null && run.head === earlier.head) || (run.window && run.cause === 'ci' && earlier.cause === 'ci')
+  (run.head !== null &&
+    run.head === earlier.head &&
+    !isConfirmation(earlier, run) &&
+    (run.what === earlier.what || run.failed.some((test) => earlier.failed.includes(test)))) ||
+  (run.window && run.cause === 'ci' && earlier.cause === 'ci')
 
 function sameRedRanges(runs: readonly LostRun[]): Range[] {
   const reds = runs.filter((r) => r.red).toSorted((a, b) => a.to.getTime() - b.to.getTime())

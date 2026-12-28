@@ -171,15 +171,31 @@ export function ownerIn<P extends { repo: string }>(projects: readonly P[], cwd:
     .sort((a, b) => b.repo.length - a.repo.length)[0]
 }
 
-/** How long a green run answers for the same command on the same tree. */
-const GREEN_ANSWERS_MS = 24 * 3_600_000
+/** How long a run answers for the same command on the same tree. */
+const RUN_ANSWERS_MS = 24 * 3_600_000
+
+/** From here on an exit code says the step did not run to its end: a run limit, no program, a signal, the memory ceiling. */
+const FIRST_NO_VERDICT_EXIT = 124
+/** No slot (`EX_TEMPFAIL`): the command judged nothing. */
+const NO_SLOT_EXIT = 75
+/** The failed tests an answered red names. */
+const ANSWERED_TESTS_NAMED = 10
+
+/** A red that judged the code: its command ran to its end, and on the mini or where a red is the answer. */
+const isVerdictRed = (run: { exitCode: number | null; host: StepHost | null; redTrusted: boolean }): boolean =>
+  run.exitCode !== null &&
+  run.exitCode > 0 &&
+  run.exitCode < FIRST_NO_VERDICT_EXIT &&
+  run.exitCode !== NO_SLOT_EXIT &&
+  (run.host === null || run.host === 'mini' || run.redTrusted)
 
 /** What a step reads that no tree holds: a run of it says nothing about the next one. */
 const OUTSIDE_THE_TREE: readonly string[] = ['mac', 'apple', 'secrets', 'services', 'network', 'git']
 
 /**
- * The run that already proved this call: the newest of that step from that directory within a day, if it was green on the
- * same command and tree. Null for a step that reads more than the tree (a need above, a git-ignored path it carries).
+ * The run that already answers this call: the newest of that step from that directory within a day, on the same command and
+ * tree, green, or red with failed tests stored (a red with none, a lint or a missing install, says nothing to read, and runs
+ * again). Neither for a step that reads more than the tree (a need above, a git-ignored path it carries).
  */
 export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promise<Result<GreenStep, PortError>> {
   const projects = await projectsOf(deps)
@@ -188,19 +204,22 @@ export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promi
   const name = stepNameOf(label, cwd, owner?.name, declaredFor(projects, label, cwd))
   const rule =
     owner && stepRuleOf(owner.name, owner.project.steps, name.replace(/ quick$/, ''), false, owner.project.stepDefaults)
+  const none: GreenStep = { green: null, red: null }
   if (cwd === undefined || isAppleStep(name) || rule?.needs.some((need) => OUTSIDE_THE_TREE.includes(need)))
-    return ok({ green: null })
-  if (rule?.carry.length) return ok({ green: null })
+    return ok(none)
+  if (rule?.carry.length) return ok(none)
   const returns = rule?.returns ?? []
   return deps.uow.run(async ({ capacity }) => {
-    const since = new Date(deps.clock.now().getTime() - GREEN_ANSWERS_MS)
+    const since = new Date(deps.clock.now().getTime() - RUN_ANSWERS_MS)
     const run = await capacity.latestRun({ name, cwd, since })
-    // only the newest run answers: any later one (another tree, another command, a red) may have rewritten what it left
-    const proven = run?.exitCode === 0 && run.tree === input.tree && run.commandKey === input.commandKey
-    const answer: GreenStep = {
-      green: proven ? { run: run.id, at: run.at.toISOString(), host: run.host, returns } : null,
-    }
-    return ok(answer)
+    // only the newest run answers: any later one (another tree, another command) may have rewritten what it left
+    if (run === null || run.tree !== input.tree || run.commandKey !== input.commandKey) return ok(none)
+    const found = { run: run.id, at: run.at.toISOString(), host: run.host }
+    if (run.exitCode === 0) return ok<GreenStep>({ green: { ...found, returns }, red: null })
+    if (run.exitCode === null || !isVerdictRed(run)) return ok(none)
+    const tests = await capacity.failedTests(run.id, ANSWERED_TESTS_NAMED)
+    if (tests.failures === 0) return ok(none)
+    return ok<GreenStep>({ green: null, red: { ...found, exitCode: run.exitCode, ...tests } })
   })
 }
 

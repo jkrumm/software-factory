@@ -15,6 +15,7 @@ let repo: string
 let costs: StepCost[]
 let slotsAsked: number
 let answered: number[]
+let namesRed: boolean
 let server: ReturnType<typeof Bun.serve>
 
 const GIT_ENV = {
@@ -39,6 +40,7 @@ beforeEach(() => {
   git('commit', '-qm', 'base')
   costs = []
   answered = []
+  namesRed = false
   slotsAsked = 0
   server = Bun.serve({
     hostname: '127.0.0.1',
@@ -54,7 +56,18 @@ beforeEach(() => {
           last?.exitCode === 0 && last.tree === body.tree && last.commandKey === body.commandKey
             ? { run: at + 1, at: '2026-12-23T09:00:00.000Z', host: null, returns: [] }
             : null
-        return Response.json({ green })
+        const red =
+          namesRed && last && last.exitCode !== 0 && last.tree === body.tree && last.commandKey === body.commandKey
+            ? {
+                run: at + 1,
+                at: '2026-12-23T09:00:00.000Z',
+                host: null,
+                exitCode: last.exitCode,
+                failures: 2,
+                failed: [{ suite: 'a', name: 'adds', file: 'a.test.ts' }],
+              }
+            : null
+        return Response.json({ green, red })
       }
       if (path === '/slots/answered') {
         answered.push(((await request.json()) as { run: number }).run)
@@ -124,7 +137,22 @@ describe('factory slot run on a tree already green', () => {
     expect(runs()).toBe(2)
   })
 
-  test('after a red it runs', async () => {
+  test('an answered red names the failed tests, exits with its code, and --again or the variable runs it', async () => {
+    namesRed = true
+    await slotRun(undefined, [], { STEP_EXIT: '3' })
+    const again = await slotRun(undefined, [], { STEP_EXIT: '3' })
+    expect(again.exitCode).toBe(3)
+    expect(again.stderr).toContain('already ran red on this tree (run 1')
+    expect(again.stderr).toContain('a.test.ts: adds')
+    expect(again.stderr).toContain('and 1 more')
+    expect(runs()).toBe(1)
+    expect(answered).toEqual([1])
+    await slotRun(undefined, ['--again'], { STEP_EXIT: '3' })
+    await slotRun(undefined, [], { STEP_EXIT: '3', FACTORY_SLOT_AGAIN: '1' })
+    expect(runs()).toBe(3)
+  })
+
+  test('a red with nothing to name runs again', async () => {
     expect((await slotRun(undefined, [], { STEP_EXIT: '1' })).exitCode).toBe(1)
     expect((await slotRun(undefined, [], { STEP_EXIT: '1' })).exitCode).toBe(1)
     expect(runs()).toBe(2)
@@ -142,7 +170,7 @@ describe('factory slot run on a tree already green', () => {
     expect(answered).toEqual([])
   })
 
-  test('a green run that changed the tree answers nobody', async () => {
+  test('a run that changed the tree, red or green, answers nobody', async () => {
     writeFileSync(join(repo, 'step.sh'), 'echo ran >> ../runs; date +%s%N >> out.txt\n')
     await slotRun()
     expect(costs[0]?.commandKey).toBeUndefined()

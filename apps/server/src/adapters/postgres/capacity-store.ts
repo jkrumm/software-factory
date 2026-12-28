@@ -138,6 +138,12 @@ const SlotHoldDbRow = z.object({
   released_at: z.date().nullable(),
 })
 
+const FailedTestRow = z.object({
+  suite: z.string(),
+  name: z.string(),
+  file: z.string().nullable(),
+  failures: z.coerce.number(),
+})
 const RunRow = z.object({
   at: z.date(),
   peak_rss_mib: z.number().int().nullable(),
@@ -733,7 +739,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async latestRun({ name, cwd, since }) {
       const [row] = await tx`
-        SELECT id, at, exit_code, host, tree, command_key FROM factory.step_costs
+        SELECT id, at, exit_code, host, tree, command_key, red_trusted FROM factory.step_costs
         WHERE name = ${name} AND at >= ${since} AND cwd = ${cwd}
         ORDER BY at DESC, id DESC
         LIMIT 1`
@@ -746,10 +752,25 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           host: z.string().nullable(),
           tree: z.string().nullable(),
           command_key: z.string().nullable(),
+          red_trusted: z.boolean().nullable(),
         })
         .parse(row)
       const { id, at, host, tree } = found
-      return { id, at, exitCode: found.exit_code, host, tree, commandKey: found.command_key }
+      const redTrusted = found.red_trusted === true
+      return { id, at, exitCode: found.exit_code, host, tree, commandKey: found.command_key, redTrusted }
+    },
+
+    async failedTests(run, limit) {
+      const rows: unknown[] = await tx`
+        SELECT test_suite_name AS suite, test_case_name AS name, test_case_file AS file, count(*) OVER () AS failures
+        FROM factory.test_results
+        WHERE step_cost_id = ${run} AND test_case_result_status = 'fail'
+        ORDER BY id LIMIT ${limit}`
+      const found = rows.map((row) => FailedTestRow.parse(row))
+      return {
+        failures: found[0]?.failures ?? 0,
+        failed: found.map(({ suite, name, file }) => ({ suite, name, file: file ?? undefined })),
+      }
     },
 
     async recordStepAnswer(run, at) {

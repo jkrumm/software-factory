@@ -45,11 +45,17 @@ export function commandKeyOf(command: readonly string[], env: Readonly<Record<st
   return new Bun.CryptoHasher('sha256').update(JSON.stringify([command, seen])).digest('hex')
 }
 
+/** The answer of an earlier run: the lines for stderr and the exit code. */
+export interface Answered {
+  lines: string
+  exitCode: number
+}
+
 /**
- * Whether an earlier green run already proved this call. The line that says so, having counted the answer; null: it runs
- * (no such run, a file the step returns is gone, or a server that does not say).
+ * Whether an earlier run already answers this call, having counted the answer; null: it runs (no such run, a file a green
+ * step returns is gone, or a server that does not say).
  */
-export async function answeredByGreen(input: {
+export async function answeredByRun(input: {
   base: string
   token: string | undefined
   name: string
@@ -58,7 +64,7 @@ export async function answeredByGreen(input: {
   root: string
   tree: string
   commandKey: string
-}): Promise<string | null> {
+}): Promise<Answered | null> {
   const { base, token, root, name } = input
   const answer = await send({
     base,
@@ -68,8 +74,20 @@ export async function answeredByGreen(input: {
     token,
   })
   if (!answer.reached || answer.status !== 200) return null
-  const green = GreenStep.safeParse(answer.json).data?.green
-  if (!green || !green.returns.every((path) => existsSync(join(root, path)))) return null
-  await send({ base, method: 'POST', path: '/slots/answered', body: { run: green.run }, token })
-  return `factory: "${name}" already ran green on this tree (run ${green.run}, ${green.at}, on ${green.host ?? 'mini'}); not run again, \`--again\` runs it\n`
+  const found = GreenStep.safeParse(answer.json).data
+  const green = found?.green
+  const red = found?.red
+  const run = green?.run ?? red?.run
+  if (run === undefined || (green && !green.returns.every((path) => existsSync(join(root, path))))) return null
+  await send({ base, method: 'POST', path: '/slots/answered', body: { run }, token })
+  const ran = (colour: string, at: string, host: string | null): string =>
+    `factory: "${name}" already ran ${colour} on this tree (run ${run}, ${at}, on ${host ?? 'mini'}); not run again`
+  if (green) return { lines: `${ran('green', green.at, green.host)}, \`--again\` runs it\n`, exitCode: 0 }
+  if (!red) return null
+  const failed = red.failed.map((test) => `  ${test.file ?? test.suite}: ${test.name}\n`).join('')
+  const rest = red.failures > red.failed.length ? `  and ${red.failures - red.failed.length} more\n` : ''
+  return {
+    lines: `${ran('red', red.at, red.host)} (exit ${red.exitCode}). Failed tests:\n${failed}${rest}factory: change the code, or run it again with \`--again\` or FACTORY_SLOT_AGAIN=1 (a flaky test, something outside the tree such as a missing install)\n`,
+    exitCode: red.exitCode,
+  }
 }
