@@ -98,7 +98,8 @@ export async function readTeamFacts(sql: SQL, options: { now: Date; queue?: Queu
     readStaleWaits(sql, { now, queue: options.queue, redact: options.redact }),
     readDrift(sql),
     readTeamSpend(sql, now),
-    readMiniWaitFigure(sql, now),
+    // only the Throughput Manager's figure: unread, the other members still read
+    readMiniWaitFigure(sql, now).catch(() => ({ minutes: null, before: null })),
   ])
   return {
     now,

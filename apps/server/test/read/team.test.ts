@@ -322,6 +322,12 @@ describe('the team over the database', () => {
     )
   })
 
+  test('step waits that cannot be read are unread, and the other members still read', async () => {
+    await db.sql`INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split)
+      VALUES (${ago(1)}, 'check', 'granted', 1, '{"slots":"x"}')`
+    expect((await readTeamFacts(db.sql, { now: NOW })).stepWaits).toEqual({ minutes: null, before: null })
+  })
+
   test('before any drift run the Basalt Maintainer has no figure', async () => {
     const model = await readTeam(null)
     expect(member(model, 'basalt-maintainer').figure).toBeNull()
