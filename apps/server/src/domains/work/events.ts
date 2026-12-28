@@ -132,7 +132,7 @@ export const PAYLOADS = {
     moveUp: z.literal(true).optional(),
     why: text.max(SEAT_WHY_MAX).optional(),
   }),
-  /** an amend or a note reaches the lead */
+  /** an amend or a note is recorded for the lead */
   /** `back`: on stored events only, a note of the Judge that sent a Decision back to its lead */
   noted: z.object({
     text,
