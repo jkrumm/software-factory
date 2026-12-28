@@ -1,5 +1,4 @@
 import type { SettledBack, SettledEntry } from '@software-factory/contract'
-import { whenWords } from './yours.ts'
 
 /** The page shows this many lines before "n more"; the Overview's block fewer. */
 export const PAGE_LINES = 6
@@ -17,16 +16,6 @@ export const sinceYesterday = (entries: readonly SettledEntry[], now: Date): Set
 export function proofWords(entry: SettledEntry, time: (at: Date) => string): string {
   if (entry.proof === null) return `Closed by ${entry.by}.`
   return entry.since === null ? entry.proof : `${entry.proof}, since ${time(new Date(entry.since))}.`
-}
-
-/** The time alone today, else the day too. */
-export function lineTime(
-  at: Date,
-  now: Date,
-  f: { date: (at: Date, style: 'long') => string; time: (at: Date) => string },
-): string {
-  const [day = '', time = ''] = whenWords(at, now, f).split(/, (?=[^,]*$)/)
-  return day === 'today' ? time : `${day}, ${time}`
 }
 
 export const BACK_LABEL: Record<SettledBack['kind'], string> = {
