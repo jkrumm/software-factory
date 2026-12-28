@@ -175,7 +175,7 @@ function shipFixOf({ invocation, status, message }: FixContext): string {
 function shipHintOf({ status, message }: FixContext): string {
   if (status !== 409) return ''
   if (isDeployRefusal(message) || message.includes('Deploy first ('))
-    return 'deploy from the main checkout of the repo that landed, then ship again'
+    return 'deploy from the main checkout of the repo that landed (where CI deploys, wait for its run), then ship again'
   if (message.startsWith('it shipped: the watch is on'))
     return 'already shipped, the Watch ends by itself: end the turn'
   if (message.startsWith('ship refused: an alert regressed'))

@@ -562,7 +562,9 @@ describe('the command line of a generated command', () => {
         expect(fix).toBe(
           'factory deploy-lock --project demo -- make -B -C "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" deploy && factory issue ship issue_7 --attempt 1 --call ship-1 --met a',
         )
-        expect(hint).toBe('deploy from the main checkout of the repo that landed, then ship again')
+        expect(hint).toBe(
+          'deploy from the main checkout of the repo that landed (where CI deploys, wait for its run), then ship again',
+        )
       })
 
       test('a ship of another repo (--repo) gets the hint and no fix: its checkout is not this one', async () => {

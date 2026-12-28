@@ -1729,6 +1729,7 @@ describe('the watch', () => {
       expect(refused.detail).toContain('does not hold')
       expect(refused.detail).toContain('make deploy')
       expect(refused.detail).toContain('factory deploy-lock --project example')
+      expect(refused.detail).toContain('wait for the deploy run of the landed commit')
       expect(inside).toEqual([])
       expect(proofInputs).toEqual([
         { repo: '/repo/example', makeVerify: false, probes: [], version: { landedAt: 'f'.repeat(40) } },
