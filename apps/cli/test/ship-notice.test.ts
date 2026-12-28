@@ -38,7 +38,7 @@ describe('shipNotice', () => {
       ),
     )
     expect(notice).toContain(`${SHA.slice(0, 12)} needs deep`)
-    expect(notice).toContain(`Run /review on ${BASE.slice(0, 12)}..${SHA.slice(0, 12)}`)
+    expect(notice).toContain(`Run /review on ${BASE.slice(0, 12)}..${SHA.slice(0, 12)} --min standard`)
   })
 
   test('an unread review names why, and an answer with no review line says nothing', () => {
