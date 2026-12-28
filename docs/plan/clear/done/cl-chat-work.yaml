@@ -1,5 +1,7 @@
 title: "A chat knows all work it ordered, inside a plan or not, with its state and result"
 prio: 50
+issue: 12618
+outcome: done
 facts:
   why: |-
     Chat 93 ordered six changes, all shipped, one with a picture. Its right half says 'No plan yet', 'No agent is at work here'. The six exist only as acts inside a message. A chat is the captain of its work and must show it.
