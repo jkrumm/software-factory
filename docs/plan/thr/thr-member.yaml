@@ -1,0 +1,21 @@
+title: "The Throughput Manager is a team member: its name, charter, seat and budget"
+kind: feature
+facts:
+  why: "One hand-run session finds what limits the factory and repairs it. The owner wants that work to be a member like the Queue Manager (24 December). A member starts with a name in the code and a charter the code checks."
+  what: "team/throughput-manager.md (new), apps/server/src/kernel/events.ts, a new migration beside apps/server/migrations/1126_production_analyst_actor.sql, apps/server/src/domains/team/letter.ts, apps/server/src/app/team-shifts.ts, config/roles.json, config/team.json, packages/contract/src/checkpoints.ts, apps/server/src/adapters/postgres/errand-store.ts, docs/operations.md."
+  change: |-
+    Add throughput-manager to ACTORS and MEMBER_NAMES, with the migration that re-adds the actor check. Follow every place that lists basalt-maintainer.
+    Write the charter with the eight headings of docs/architecture.md "A team member":
+    - Mandate: the factory always knows what limits it now, and someone is repairing that. It judges what a repair did.
+    - Figure: minutes that steps waited on the mini in the last 24 hours, the Apple slot apart; beside it, Issues closed and step CPU hours for each closed Issue.
+    - Shift: read the packet; name one limit with its figure; look for an open Issue that repairs it and tie it with `issue cures`, put it next with `queue next`, or file one Issue with the measurement; record each repair that shipped with `change add`; judge each change that is due with `change judge`; one closing line with `team log`.
+    - Verbs: issue cures, queue next, issue prio, issue new, issue note, issue amend, signal file, change add, change judge, team refer, team take, team decline, team note, team log.
+    - Refuses: queue places, queue lend, queue set, queue prio, issue pause, errand approve.
+    - Lessons, inside Shift: check the reader before the finding (a cut log, a total that does not add up); compare what a check costs with what it catches; one test red on several branches is a flaky test, not a bad host; a mechanism counts from the first run that used it, not from its ship; test a gain before naming it.
+    - Kill rule: stop after 14 days if fewer than three of its repairs were judged worked, or a quarter of its acts were reversed.
+  acceptance: "bun scripts/charters.ts passes with the new charter; apps/server/test/team/charters.test.ts and apps/server/test/policy.test.ts pass; factory read team lists no new member while FACTORY_TEAM does not name it; make check passes in CI."
+  decided: |-
+    The name Throughput Manager: the owner's word.
+    A shift member like the Basalt Maintainer (SHIFT_MEMBERS): its tab closes after the line. This plan's.
+    Seat: opus at medium, as the Queue Manager. Budget: 20 list dollars a week, 4 a day. This plan's.
+  not: "The packet (row thr-packet), the wake conditions (row thr-wakes), switching it on (row thr-live). A new right in policy.ts: none is needed."

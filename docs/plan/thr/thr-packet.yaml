@@ -1,0 +1,21 @@
+title: "The Throughput Manager reads one packet: every figure of a round beside the one before"
+kind: feature
+needs: [thr-member]
+facts:
+  why: "The hand-run round reads about thirty figures from the database, the factory's reads and GitHub. A member's shift starts from a packet built in code, so the figures must come from there."
+  what: "apps/server/src/read/packet-throughput-manager.ts (new) and its test in apps/server/test/read/, apps/server/src/compose-packet.ts, apps/server/src/api/read-models.ts. Precedent: apps/server/src/read/packet-basalt-maintainer.ts. The queries of the hand-run round, with their column names: ~/.local/state/plan/throughput/tools/round.py on the mini."
+  change: |-
+    Build the packet in capped sections, about 6,000 tokens in all:
+    1. Wakes, and what the member wrote last.
+    2. The limit now and in each of the last 24 hours, from the reads behind `factory read limit` and `factory read limits`, each with the open Issue that cures it or the words "no repair".
+    3. Flow: closed and done in each of the last 4 hours and in 24 hours against the 24 before; leads running against the lead aim; queued by reason; step CPU hours for each closed Issue.
+    4. Steps: wait on the mini by reason, 1 and 24 hours; the share of step CPU off the mini; the five steps with the most wait and the most CPU; hours in which a step host ran nothing.
+    5. The mini: idle, load, minutes of memory pressure, swap, the largest processes with their class. A virtual machine counts as class system: say so in the line.
+    6. Tests red on three or more branches in 24 hours: name, runs, branches, last seen.
+    7. CI by repo, from the read behind `factory read ci`: runs, job minutes, runner wait, the slowest job against seven days before.
+    8. Changes that are due a judgement, with their figure before.
+    9. Team lines and its own acts.
+    A source that cannot be read prints "unread" in its place, never 0.
+  acceptance: "A test on seeded rows gives each section its figure and the one before; a failing source prints unread and leaves the other sections whole; factory read packet throughput-manager --all answers in under 5 s on the mini; make check passes in CI."
+  decided: "Figures come from stored rows only: no call to GitHub or to a step host while the packet is built. This plan's."
+  not: "A new table or a new sampler. A figure nothing stores yet is left out and named in the pull request."

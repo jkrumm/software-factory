@@ -1,0 +1,17 @@
+title: "The Throughput Manager is woken by what limits the factory, not by a clock every hour"
+kind: feature
+needs: [thr-member]
+facts:
+  why: "The hand-run session is woken 24 times a day, and most rounds find nothing to do. Counted on 23 to 28 December, the hours with a real limit were 1 to 10 a day."
+  what: "apps/server/src/domains/team/throughput-manager-wakes.ts (new) and its test, apps/server/src/app/loops/team.ts, apps/server/src/compose-loops.ts, apps/server/src/read/team-wake-facts.ts. Precedent: apps/server/src/domains/team/queue-manager-wakes.ts."
+  change: |-
+    Wake it, checked by the sweep of the team loop:
+    - Steps wait: over 240 minutes of step wait on the mini in the last 60 minutes, the Apple slot left out, or a slot aim of 3 or less with a step waiting in 10 of the last 60 minutes. One wake in six hours.
+    - A limit without a repair: the same limit named in three hours running with no open Issue that cures it. One wake a day for each limit and project.
+    - One test red on five or more branches within 24 hours. One wake for each test in three days.
+    - The daily look at 08:00, taken until 10:00, only when a change is due a judgement or a limit was named in the last 24 hours.
+    At once, as for the Queue Manager: a referral to it, and a failed shift of its own (one try again).
+    The loop runs its checks when FACTORY_TEAM names throughput-manager, also without the Queue Manager.
+  acceptance: "A test for each condition: just under it wakes nothing, at it wakes once, a second pass adds nothing. With only throughput-manager in FACTORY_TEAM the team loop runs, and with only queue-manager it wakes exactly what it wakes today. A test over hourly figures holds a day like 26 December, with ten hours over the line, at six wakes or fewer. make check passes in CI."
+  decided: "The thresholds are this plan's, counted on the record of 23 to 28 December; row thr-read looks at them again. An owner note keeps waking the Queue Manager alone."
+  not: "A wake for a step host that stands still: the step-host line of factory read health has it. A wake for a dry queue: the Queue Manager's."
