@@ -5,7 +5,7 @@
  */
 
 import { LIMIT_NOW_STALE_MS, type LimitKind } from '@software-factory/contract'
-import { placesTop, type SampleSet, setFits } from './limit-hour.ts'
+import { placesTop, type SampleSet, setFits, waitingOf } from './limit-hour.ts'
 
 const MINUTE_MS = 60_000
 /** Another kind takes over when it fits in two looks this far apart. */
@@ -109,7 +109,12 @@ export function limitNow({ now, sets, lastSample, lines, places }: NowInput): Lo
     return { fits: [plain('unknown', proof)], unknownSince: lastSample ?? now }
   }
   const { before, after } = setFits(sets, MEMORY_SETS)
-  const waiting: ProofLine = { words: 'Issues waiting for room', value: sets.at(-1)?.total ?? 0, unit: 'Issues' }
+  const lastSet = sets.at(-1)
+  const waiting: ProofLine = {
+    words: 'Issues waiting for room',
+    value: lastSet ? waitingOf(lastSet) : 0,
+    unit: 'Issues',
+  }
   const unread: ProofLine[] = lines ? [] : [{ words: 'merge lines not read in this look', value: 1, unit: 'looks' }]
   const bySets = (fit: (typeof before)[number]): Judged => {
     const proof = [
