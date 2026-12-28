@@ -1,0 +1,15 @@
+title: "One list says how many places each product has, uses and lends"
+repo: "software-factory"
+facts:
+  why: |-
+    Limits shall show places of all products beside what holds the factory back; today they come repo by repo.
+  what: |-
+    apps/server/src/app/bottleneck, limit-cure, policy.ts 318, a new read with its verb.
+  change: |-
+    GET /v1/places/repos (verb 'factory read slots' or a better word): for every repo with work its product, places, in use, lent, set by whom and until when, hours it held work back in 24 hours. A product with several repos lists them.
+  acceptance: |-
+    The sum of 'in use' equals the agents at work; the list agrees with the cure on Limits; under 100 ms.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Changing how places are given.

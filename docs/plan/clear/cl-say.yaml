@@ -1,0 +1,16 @@
+title: "Every agent at work says in one line what it does now"
+repo: "software-factory"
+prio: 50
+facts:
+  why: |-
+    Work, a chat's side, plans and products show who is at work, but not what they do; the busiest list has an empty second column. The agent's page has these sentences already.
+  what: |-
+    packages/contract/src/at-work.ts 19, ThreadWorkView in threads.ts 280, the session's story (sessions/:id/story), plan and product reads.
+  change: |-
+    'say' {words, at} on every agent at work, in at-work and in a chat's work: the last sentence the agent wrote itself, first sentence only, at most 90 characters, without markdown; else what its open step is, in the words of the station ('Browser tests, 3 of 5'). Also the usual minutes at this station.
+  acceptance: |-
+    factory read at-work prints a line for every agent; none is older than its last turn; the read stays under 100 ms with 40 agents; a private work repo's words follow the rules of read/surface.ts.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    A model that shortens. A sentence written for this purpose.

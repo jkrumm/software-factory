@@ -1,0 +1,15 @@
+title: "A plan says when it will end and how much work is left"
+repo: "software-factory"
+facts:
+  why: |-
+    A plan's page and the list of plans show no end; the owner has to guess it from the steps.
+  what: |-
+    apps/server/src/read (plan-roadmap, runway, project plan), packages/contract.
+  change: |-
+    endsAt, hoursLeft and 'by' (its pace, a date, the longest chain, nothing known yet) from the plan's own steps: usual minutes by size, the longest chain, dates it waits for, places of its repos; null with a reason when it cannot say. The same rule for every page. The steps that decide the end are marked.
+  acceptance: |-
+    For ten finished plans the end said halfway is compared with the true one and the error written into the pull request; a plan that waits for a date never ends before it.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    A promise to anyone; a date in plan.md.

@@ -1,0 +1,15 @@
+title: "The setup of a product says how each setting is edited"
+repo: "software-factory"
+facts:
+  why: |-
+    The setup is a raw list. A form needs to know the kind of each field; hard coded in a page it breaks with the next key.
+  what: |-
+    packages/contract/src/project-page.ts 367, the project.yaml schema.
+  change: |-
+    Each field carries from the schema: kind (yes or no, choice, number, time, text, list), its choices with a short label each, unit, a label of at most four words, a group. Changing it stays an order: one written sentence with all changed values to the product's chat, which an agent lands.
+  acceptance: |-
+    All fields of five products are answered; a new key without a label falls back to its name with a notice in the check, never a failure; one change sent from the Console lands in a test product.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Writing project.yaml from the server.

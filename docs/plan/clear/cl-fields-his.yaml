@@ -1,0 +1,15 @@
+title: "What he marks can be taken back, and his lists know what they hold"
+repo: "software-factory"
+facts:
+  why: |-
+    Some marks have no way back, and some lists give a bare count where he should see rows.
+  what: |-
+    packages/contract/src/read-models.ts 362 and YoursModel.intake, policy.ts 318 to 325, library, chats' read marks.
+  change: |-
+    (1) a document and a chat can be marked unread again. (2) 'Not useful' for a result, with Undo, also for an insight. (3) 'This hour was judged wrong' from the Console, with his words and Undo. (4) a pin of a product or chat in the rail is one row of his, the same on every device. (5) a settled entry says whether he may see it differently or whether it is technical, by who notices the change. (6) held signals as rows with title, source and id. (7) the agents' own documents behind a filter, outside the count of new.
+  acceptance: |-
+    Each act and its Undo tried live through the Console listener; the listener's list and policy rows say why each is a row of his own; tests for each.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Pages.

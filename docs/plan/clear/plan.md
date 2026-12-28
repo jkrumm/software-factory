@@ -15,7 +15,7 @@ decided:
     words: "Again clean backend and CLI and apis are needed for this to build on top! LETS GO lens, plan, queue on your own LFG"
 chunks:
   Texts: [name, result, cause]
-  Ground: [truth, look, product, find, stream, stall]
+  Ground: [truth, look, product, find, stream, stall, say, fields, places, setup, plan]
   Chat as captain: [chat, ask]
   Acts: [acts]
   Look: [colors, overview]
