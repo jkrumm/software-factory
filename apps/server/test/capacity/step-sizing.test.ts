@@ -131,7 +131,6 @@ describe('a step is sized from its project', () => {
   const deps = () => ({
     ...world.deps,
     slots: 2,
-    slotExtraLoad: 12,
     cores: 12,
     loadCeiling: 36,
   })

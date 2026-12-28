@@ -22,7 +22,6 @@ const t = (iso: string): Date => new Date(`2026-${iso}:00Z`)
 const constants = {
   loadCeiling: 8,
   slots: 2,
-  slotExtraLoad: 12,
   reaperGraceMs: 300_000,
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,

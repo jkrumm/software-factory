@@ -17,7 +17,6 @@ const ago = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000)
 const constants = {
   loadCeiling: 8,
   slots: 2,
-  slotExtraLoad: 12,
   reaperGraceMs: 300_000,
   swapoutCeilingMb: 2048,
   swapCeilingPct: 80,

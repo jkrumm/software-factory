@@ -537,7 +537,7 @@ describe('the aim pass and the grant', () => {
       await world.db.sql`
         INSERT INTO factory.step_costs (at, name, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
         VALUES (${AT}, ${`s${n}`}, 1, 1, 1000, 0, 0)`
-    const slotDeps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 360 }
+    const slotDeps = { ...world.deps, slots: 2, cores: 12, loadCeiling: 360 }
     for (let n = 0; n < 7; n++)
       expect(value(await touchSlot(slotDeps, { id: `s${n}`, name: `s${n}` })).granted).toBe(true)
     await sample(0.5, { level: 2 })
@@ -662,7 +662,7 @@ describe('the aim pass and the grant', () => {
         INSERT INTO factory.step_costs (at, name, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code)
         VALUES (${AT}, ${`s${n}`}, 100, 1, 1000, 0, 0)`
     // a ceiling the fresh grants of one instant do not reach: this is about the count
-    const deps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 360 }
+    const deps = { ...world.deps, slots: 2, cores: 12, loadCeiling: 360 }
     const grants: boolean[] = []
     for (let n = 0; n < 11; n++) grants.push(value(await touchSlot(deps, { id: `s${n}`, name: `s${n}` })).granted)
     expect(grants).toEqual([...Array<boolean>(10).fill(true), false])
@@ -674,7 +674,6 @@ describe('the aim pass and the grant', () => {
     const slotDeps = {
       ...world.deps,
       slots: 2,
-      slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
     }
@@ -689,7 +688,6 @@ describe('the aim pass and the grant', () => {
     const deps = {
       ...world.deps,
       slots: 2,
-      slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
     }
@@ -716,7 +714,6 @@ describe('the aim pass and the grant', () => {
     const deps = {
       ...world.deps,
       slots: 2,
-      slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
     }
@@ -728,7 +725,7 @@ describe('the aim pass and the grant', () => {
   })
 
   test('while the tripwire holds, a long step does not keep the line: one more starts every 5 minutes, up to the base', async () => {
-    const slotDeps = { ...world.deps, slots: 2, slotExtraLoad: 12, cores: 12, loadCeiling: 36 }
+    const slotDeps = { ...world.deps, slots: 2, cores: 12, loadCeiling: 36 }
     const minute = async (at: number) => {
       for (let i = at - 4; i <= at; i++) await sample(i, { load: 60 })
       world.clock.set(new Date(AT.getTime() + at * 60_000))
@@ -752,7 +749,6 @@ describe('the aim pass and the grant', () => {
     const slotDeps = {
       ...world.deps,
       slots: 2,
-      slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
     }

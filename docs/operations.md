@@ -354,7 +354,7 @@ runs it); to reproduce one CI failure, run that suite alone inside a slot.
 
 A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04, `remote: false` that it never leaves the mini, and a step that says neither is learned (see "Trial" below). The step hosts are
 the owner's list ([settings](settings.md) `FACTORY_STEP_HOSTS`, one entry per host: `name`, `target`, `projects`, and optionally `platform`,
-`slowdown`, `docker`, `kind`; unset, `FACTORY_STEP_REMOTE_TARGET` and `FACTORY_STEP_REMOTE_PROJECTS` make the one entry `vps`). Every reading, bench, slot
+`slowdown`, `docker`, `kind`; unset, every step runs on the mini). Every reading, bench, slot
 number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
 
 - **Typed labels**: the CLI says when a call is exactly `make <target>` with assignments at most (`makeCallOf`). Such a call

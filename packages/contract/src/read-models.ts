@@ -2307,7 +2307,6 @@ export const CapacityLoopModel = z
     constants: z.strictObject({
       loadCeiling: z.number(),
       slots: z.number(),
-      slotExtraLoad: z.number(),
       reaperGraceMs: z.number(),
       /** the memory gate: swapouts MiB per 300 s, and swap in use as a share of RAM, above which no lead is admitted */
       swapoutCeilingMb: z.number(),
@@ -2675,7 +2674,7 @@ export const ThroughputModel = z
       remote: z.strictObject({
         /**
          * Every project that declares a step remote in its `project.yaml` or that the owner admitted to the step host
-         * (`FACTORY_STEP_HOSTS`, or `FACTORY_STEP_REMOTE_PROJECTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
+         * (`FACTORY_STEP_HOSTS`), by name: whether it is admitted (a step of one that is not never leaves the mini),
          * the steps it declares `remote: true`, and the placements of its steps in the window on the step host and on the mini.
          */
         projects: z.array(

@@ -188,7 +188,6 @@ export function constantRows(
   return [
     { key: 'loadCeiling', label: 'Load ceiling', value: String(constants.loadCeiling) },
     { key: 'slots', label: 'Test slots', value: String(constants.slots) },
-    { key: 'slotExtraLoad', label: 'Extra slot below load', value: String(constants.slotExtraLoad) },
     { key: 'swapoutCeilingMb', label: 'Swapout ceiling', value: `${constants.swapoutCeilingMb} MiB per 5 min` },
     { key: 'swapCeilingPct', label: 'Swap in use ceiling', value: `${constants.swapCeilingPct} % of RAM` },
     { key: 'reaperGraceMs', label: 'Reaper grace', value: msWords(constants.reaperGraceMs) },

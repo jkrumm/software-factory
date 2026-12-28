@@ -79,7 +79,6 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     const deps = (projects: string[] = ['p']) => ({
       ...world.deps,
       slots: 1,
-      slotExtraLoad: 12,
       cores: 12,
       loadCeiling: 36,
       remote: { target: 'step-host', projects, probe: { latest: () => probed } },
@@ -974,7 +973,6 @@ describe("a step host's red that needs no second run", () => {
   const deps = () => ({
     ...world.deps,
     slots: 1,
-    slotExtraLoad: 12,
     cores: 12,
     loadCeiling: 36,
     remote: { target: 'step-host', projects: ['p'], probe: { latest: () => answer() } },

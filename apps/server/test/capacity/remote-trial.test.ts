@@ -203,7 +203,6 @@ describe('placement of a step the project left undeclared', () => {
   const deps = () => ({
     ...world.deps,
     slots: 1,
-    slotExtraLoad: 12,
     cores: 12,
     loadCeiling: 36,
     remote: { target: 'step-host', projects: ['p'], probe: { latest: () => probed } },

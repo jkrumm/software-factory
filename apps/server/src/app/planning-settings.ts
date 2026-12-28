@@ -5,7 +5,7 @@ import * as z from 'zod'
 import { LEAD_PACE_STARTS } from '../domains/capacity/admission.ts'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
-import { DEFAULT_SLOWDOWN, LEGACY_HOST, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
+import { DEFAULT_SLOWDOWN, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
 import {
   DEFAULT_LOAD_PER_CORE,
   loadCeilingOf,
@@ -25,18 +25,9 @@ const Env = z.object({
   FACTORY_LEAD_PACE: whole(0, 64).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
-  /** accepted for compatibility and no longer read: the load ceiling decides whether a step beyond the base slots runs */
-  FACTORY_SLOT_EXTRA_LOAD: whole(1, 100_000).optional(),
-  /** the ssh target of the VPS that runs steps off the mini (an alias of the owner's ssh config); unset, and FACTORY_STEP_HOSTS too: every step runs on the mini */
-  FACTORY_STEP_REMOTE_TARGET: z
-    .string()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9@._-]{0,99}$/, 'an ssh host alias or user@host')
-    .optional(),
-  /** the projects whose declared steps may run off the mini, space- or comma-separated (the owner's admission) */
-  FACTORY_STEP_REMOTE_PROJECTS: z.string().optional(),
   /** the hosted CI jobs at once the GitHub account's plan allows; GitHub's API does not say it */
   FACTORY_CI_CAP_JOBS: whole(1, 1000).optional(),
-  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}; set, FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are not read */
+  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}; unset: every step runs on the mini */
   FACTORY_STEP_HOSTS: z.string().optional(),
   /** the projects whose steps off the mini run in the worktree's warm box, space- or comma-separated; unset: none */
   FACTORY_STEP_BOX_PROJECTS: z.string().optional(),
@@ -92,7 +83,6 @@ export interface PlanningSettings {
   memoryCeilings: MemoryCeilings
   leadPace: number
   slots: number
-  slotExtraLoad: number
   slotPassMs: number
   /** the hosts that run steps off the mini, with the projects admitted to each; empty: every step runs on the mini */
   stepHosts: readonly StepHostConfig[]
@@ -136,25 +126,9 @@ const StepHosts = z
     'two hosts of one target and docker endpoint',
   )
 
-/**
- * The step hosts: `FACTORY_STEP_HOSTS` when set, else the one entry `vps` of `FACTORY_STEP_REMOTE_TARGET` and
- * `FACTORY_STEP_REMOTE_PROJECTS`, else none. A list the server cannot read refuses the start.
- */
+/** The step hosts of `FACTORY_STEP_HOSTS`; unset or empty: none. A list the server cannot read refuses the start. */
 function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
-  if (e.FACTORY_STEP_HOSTS === undefined || e.FACTORY_STEP_HOSTS.trim() === '') {
-    if (e.FACTORY_STEP_REMOTE_TARGET === undefined) return []
-    return [
-      {
-        name: LEGACY_HOST,
-        target: e.FACTORY_STEP_REMOTE_TARGET,
-        platforms: [],
-        slowdown: DEFAULT_SLOWDOWN,
-        projects: (e.FACTORY_STEP_REMOTE_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
-        docker: null,
-        kind: 'server',
-      },
-    ]
-  }
+  if (e.FACTORY_STEP_HOSTS === undefined || e.FACTORY_STEP_HOSTS.trim() === '') return []
   let json: unknown
   try {
     json = JSON.parse(e.FACTORY_STEP_HOSTS)
@@ -219,7 +193,6 @@ export function planningSettings(
     },
     leadPace: e.FACTORY_LEAD_PACE ?? LEAD_PACE_STARTS,
     slots: e.FACTORY_SLOTS ?? 2,
-    slotExtraLoad: e.FACTORY_SLOT_EXTRA_LOAD ?? 12,
     slotPassMs: 10 * 60_000,
     stepHosts: stepHostsOf(e),
     ciCapJobs: e.FACTORY_CI_CAP_JOBS ?? DEFAULT_CI_CAP_JOBS,

@@ -206,7 +206,7 @@ const REMOVALS: readonly { words: string; by: Remover; pattern: string; fix: str
     words: 'is not admitted to',
     by: 'factory',
     pattern: 'Admit the repo to a step host',
-    fix: 'add the repo to the step hosts it may use (FACTORY_STEP_HOSTS, FACTORY_STEP_REMOTE_PROJECTS)',
+    fix: 'add the repo to the step hosts it may use (FACTORY_STEP_HOSTS)',
   },
   {
     words: 'outside the worktree',

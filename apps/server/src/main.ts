@@ -771,7 +771,6 @@ async function serve(booted: Booted): Promise<void> {
     loadPerCore: planningEnv.loadPerCore,
     cores: planningEnv.cores,
     slots: planningEnv.slots,
-    slotExtraLoad: planningEnv.slotExtraLoad,
     reaperGraceMs: loopSettings.reaperGraceMs,
     swapoutCeilingMb: planningEnv.memoryCeilings.swapoutMbPer300s,
     swapCeilingPct: planningEnv.memoryCeilings.swapUsedPct,
