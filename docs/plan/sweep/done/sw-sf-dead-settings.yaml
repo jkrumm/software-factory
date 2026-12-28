@@ -5,6 +5,8 @@ after:
   - sw-sf-slot-held
   - sw-sf-digests
   - sw-sf-log-noise
+issue: 12386
+outcome: done
 facts:
   why: |-
     FACTORY_SLOT_EXTRA_LOAD is read by nothing since 20 November, yet the Console states "Extra slot below load 12" as a rule in force. FACTORY_STEP_REMOTE_TARGET and FACTORY_STEP_REMOTE_PROJECTS are the old form of FACTORY_STEP_HOSTS, which the live file sets, so they are ignored.
