@@ -20,7 +20,7 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
 .loop-head { fill: #306495 }
 </style>
   <title id="t">The map</title>
-  <desc id="d">Five bands from you down: you hold sittings; a sitting (packet, beyond, rounds, slice, page) lands rows; plans in each repo make Issues joined by edges and gates; the core takes them through triage, admission, leads, land and ship and watch, with loops under it and three members of the team beside it acting by verbs; it deploys to the libraries and the apps. A letter, the Pulse and Errands go back up to you.</desc>
+  <desc id="d">Five bands from you down: you hold sittings; a sitting (packet, beyond, rounds, slice, page) lands rows; plans in each repo make Issues joined by edges and gates; the core takes them through triage, admission, leads, land and ship and watch, with loops under it and four members of the team beside it acting by verbs; it deploys to the libraries and the apps. A letter, the Pulse and Errands go back up to you.</desc>
   <defs>
     <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
     <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
@@ -120,18 +120,22 @@ text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
   <path class="flow" d="M596 411 H607" marker-end="url(#flow-head)"/>
   <rect class="card" x="160" y="458" width="548" height="40" rx="8"/>
   <text class="sub" x="434" y="483" text-anchor="middle">loops: timers and events that move work, ask, find waste and repair</text>
-  <rect class="card" x="768" y="356" width="165" height="44" rx="8"/>
-  <text class="name" x="850.5" y="373" text-anchor="middle">Queue Manager</text>
-  <text class="sub" x="850.5" y="391" text-anchor="middle">amend · seat · cancel</text>
-  <path class="loop" d="M766 378 H712" marker-end="url(#loop-head)"/>
-  <rect class="card" x="768" y="408" width="165" height="44" rx="8"/>
-  <text class="name" x="850.5" y="425" text-anchor="middle">Basalt Maintainer</text>
-  <text class="sub" x="850.5" y="443" text-anchor="middle">releases · asks · order</text>
-  <path class="loop" d="M766 430 H712" marker-end="url(#loop-head)"/>
-  <rect class="card" x="768" y="460" width="165" height="44" rx="8"/>
-  <text class="name" x="850.5" y="477" text-anchor="middle">Production Analyst</text>
-  <text class="sub" x="850.5" y="495" text-anchor="middle">files faults</text>
-  <path class="loop" d="M766 482 H712" marker-end="url(#loop-head)"/>
+  <rect class="card" x="768" y="353" width="165" height="37" rx="8"/>
+  <text class="name" x="850.5" y="369" text-anchor="middle">Queue Manager</text>
+  <text class="sub" x="850.5" y="384" text-anchor="middle">amend · seat · cancel</text>
+  <path class="loop" d="M766 371 H712" marker-end="url(#loop-head)"/>
+  <rect class="card" x="768" y="393" width="165" height="37" rx="8"/>
+  <text class="name" x="850.5" y="409" text-anchor="middle">Basalt Maintainer</text>
+  <text class="sub" x="850.5" y="424" text-anchor="middle">releases · asks · order</text>
+  <path class="loop" d="M766 411 H712" marker-end="url(#loop-head)"/>
+  <rect class="card" x="768" y="433" width="165" height="37" rx="8"/>
+  <text class="name" x="850.5" y="449" text-anchor="middle">Production Analyst</text>
+  <text class="sub" x="850.5" y="464" text-anchor="middle">files faults</text>
+  <path class="loop" d="M766 451 H712" marker-end="url(#loop-head)"/>
+  <rect class="card" x="768" y="473" width="165" height="37" rx="8"/>
+  <text class="name" x="850.5" y="489" text-anchor="middle">Throughput Manager</text>
+  <text class="sub" x="850.5" y="504" text-anchor="middle">repairs what limits</text>
+  <path class="loop" d="M766 491 H712" marker-end="url(#loop-head)"/>
   <rect class="edge" x="160" y="564" width="108" height="40" rx="8"/>
   <text class="name on-accent" x="214" y="588" text-anchor="middle">basalt-ui</text>
   <rect class="edge" x="280" y="564" width="108" height="40" rx="8"/>
