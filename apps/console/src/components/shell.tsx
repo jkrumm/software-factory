@@ -16,10 +16,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { endsTheHead, leftTheHead } from '@/lib/away'
 import { useVisitMark } from '@/queries/needs'
 import { createPortal } from 'react-dom'
-import { HeaderConnection } from '@/components/header/connection'
+import { HeaderStatus } from '@/components/header/status'
 import { YoursCount } from '@/components/header/yours-count'
 import { Logo } from '@/components/logo'
-import { Notices } from '@/components/notices'
 import { FactoryCard } from '@/components/overview/card'
 import { ConsolePalette } from '@/components/palette'
 import { PeekHost } from '@/components/peek/host'
@@ -168,10 +167,10 @@ function useMobileBar(path: string): MobileBar {
   }
 }
 
-/** The header: the page's name (the shell's breadcrumb), what waits on the owner when anything does, and the connection when it is not live. */
+/** The header: the page's name (the shell's breadcrumb), what waits on the owner when anything does, and how live the screen is. */
 const HEADER_ACTIONS: readonly GlobalAction[] = [
   { id: 'yours', label: 'Yours', kind: 'custom', mobile: 'hidden', render: () => <YoursCount /> },
-  { id: 'connection', label: 'Connection', kind: 'custom', render: () => <HeaderConnection /> },
+  { id: 'status', label: 'Live status', kind: 'custom', render: () => <HeaderStatus /> },
 ]
 
 const BRAND = { name: 'Factory', logo: Logo }
@@ -217,7 +216,6 @@ export function Shell() {
       titleCount={count > 0 ? count : undefined}
     >
       <CardWatch onChange={setCard} />
-      <Notices />
       <Outlet />
       <PeekSurface />
       <YoursDrawer />

@@ -1,15 +1,14 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect } from './fixtures.ts'
 
-/** The header's connection indicator: its screen-reader word. */
-export const chip = (page: Page) =>
-  page.locator('[data-slot="connection-indicator"]').getByRole('status').filter({ hasText: /./ })
+/** The words of the header's status: "Live 09:42", "Polling 09:42", "Old, 6 min", "Offline". */
+export const chip = (page: Page) => page.getByTestId('live-words')
 
-/** The stream is live: the header draws its connection only when it is not. */
+/** The stream is live, as the header says it. */
 export const expectLive = (page: Page, timeout?: number) =>
-  expect(chip(page)).toHaveCount(0, timeout === undefined ? {} : { timeout })
+  expect(chip(page)).toHaveText(/^Live\b/, timeout === undefined ? {} : { timeout })
 
-/** The shell is on screen and its stream is live (the header draws a connection only when it is not). */
+/** The shell is on screen and its stream is live. */
 export async function shellReady(page: Page): Promise<void> {
   await expect(nav(page)).toBeVisible()
   await expectLive(page)

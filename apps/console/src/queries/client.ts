@@ -3,6 +3,7 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 import { createQueryClient, type Freshness } from 'basalt-ui/data'
 import { ApiError, ShapeError, onNewerServer } from '@/lib/api'
 import { POLL_MS } from '@/lib/policy'
+import { SNAPSHOT_KEY, snapshotStorage } from '@/lib/snapshot-storage'
 import { retryDelay, retryNetworkError } from '@/lib/restart'
 import { checkForUpdate } from '@/lib/update'
 
@@ -30,7 +31,7 @@ export const queryClient = createQueryClient({
   },
 })
 
-export const persister = createSyncStoragePersister({ storage: window.localStorage, key: 'console-snapshot' })
+export const persister = createSyncStoragePersister({ storage: snapshotStorage, key: SNAPSHOT_KEY })
 
 /** An unknown project, Issue or host route (404) is not retried: its page says so. */
 export const retryUnlessMissing = (count: number, error: Error) =>

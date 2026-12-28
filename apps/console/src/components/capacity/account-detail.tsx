@@ -10,7 +10,7 @@ import { Select } from 'basalt-ui/ui/select'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Status } from 'basalt-ui/ui/status'
 import { Lozenge } from '@/components/kit'
-import { PageStamp, Part } from '@/components/overview/part'
+import { Part, ReadAt } from '@/components/overview/part'
 import { meterPercent, meterTone, TONE_TEXT, type Tone } from '@/components/kit/tone'
 import {
   defaultHoldModel,
@@ -294,7 +294,11 @@ export function AccountSheet({ reading, now }: { reading: Reading<AccountsView>;
   return (
     <Sheet state={subscriptionFilters.field.account}>
       <SheetContent title={id === '' ? 'Account' : id}>
-        {reading.state === 'old' ? <PageStamp reading={reading} way="Live" /> : null}
+        {reading.state === 'old' && reading.readAt ? (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Old, <ReadAt at={reading.readAt} />
+          </p>
+        ) : null}
         <Part name="account" reading={reading} height={480} stamp={false}>
           {(view, { old }) => {
             const account = view.accounts.find((a) => a.id === id)

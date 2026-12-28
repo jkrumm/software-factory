@@ -23,7 +23,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 
 | Region | Desk | 800 wide | Phone |
 |-|-|-|-|
-| Rooms: the names from `lib/rooms.ts`, this one's sentence under them, and when the page was read | top | top | top |
+| Rooms: one line, the names from `lib/rooms.ts` (each sentence a tooltip), Window and Beside a chat | top | top | top |
 | Sentence, and one line under it: what the factory does about the limit, with Undo and Why | left, 8 of 12 | 1 | 1 |
 | Belt of stations (under the sentence) | left | 4 | 4, a line per station |
 | Counts: Queued (can start, cannot yet), At work (and proving, and the window's average), Shipped in the window | right, on top | 2 | 3 |
@@ -163,5 +163,6 @@ stretch, "Back to now" and Back end it, and a room opened from here keeps it.
 
 ## Shot rounds
 
+- 2026-12-28 seeded: detect 80 (P0 0, P1 2); reviewer findings (P1 0)
 - 2026-12-27 seeded: detect 10 (P0 0, P1 9); reviewer findings (P1 0)
 - 2026-12-27 seeded: detect on the seeded world P0 10, P1 11, none on a part of this change once the chip's radius was fixed; basalt-design-reviewer, three rounds, stop: yes, no P1 open (kept: a product row's button lies over the end of a long name while pointed at)

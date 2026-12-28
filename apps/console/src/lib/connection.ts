@@ -66,6 +66,8 @@ export interface Connection {
   newestDataAt: number
   /** the clock the ages are measured against, refreshed every 30 s */
   now: number
+  /** epoch ms of the oldest data a polled read holds; 0 when none */
+  oldestPolledAt: number
   /** the polled reads whose data is older than their poll interval; none while the tab is hidden (a hidden tab does not poll) */
   stale: StaleRead[]
 }
@@ -124,7 +126,10 @@ export function useConnection(): Connection {
     const id = setInterval(() => setNow(Date.now()), AGE_REFRESH_MS)
     return () => clearInterval(id)
   }, [])
-  const stale = document.visibilityState === 'hidden' ? [] : staleReads(polledReads(), now)
+  const polled = polledReads()
+  const landed = polled.flatMap((read) => (read.updatedAt > 0 ? [read.updatedAt] : []))
+  const oldestPolledAt = landed.length > 0 ? Math.min(...landed) : 0
+  const stale = document.visibilityState === 'hidden' ? [] : staleReads(polled, now)
 
   if (restarting) {
     return {
@@ -135,6 +140,7 @@ export function useConnection(): Connection {
       lastEventAt,
       newestDataAt: newest,
       now,
+      oldestPolledAt,
       stale,
     }
   }
@@ -148,6 +154,7 @@ export function useConnection(): Connection {
       lastEventAt,
       newestDataAt: newest,
       now,
+      oldestPolledAt,
       stale,
     }
   }
@@ -159,6 +166,7 @@ export function useConnection(): Connection {
     lastEventAt,
     newestDataAt: newest,
     now,
+    oldestPolledAt,
     stale,
   }
 }

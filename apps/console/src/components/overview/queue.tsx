@@ -6,11 +6,10 @@ import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { BuildNext } from '@/components/overview/build-next'
-import { PageStamp, Part } from '@/components/overview/part'
-import { RoomsEdge } from '@/components/overview/rooms'
-import { Page, PageHeader } from '@/components/page'
+import { Part } from '@/components/overview/part'
+import { RoomHead } from '@/components/overview/rooms'
+import { Page } from '@/components/page'
 import { useRoomPhone, useRoomSize } from '@/lib/pane'
-import { useConnection } from '@/lib/connection'
 import { queueFilters } from '@/lib/filters'
 import { endsWords, firstRows, nextWords, otherWords, type QueueGroup, queueViewOf, ROWS_SHOWN } from '@/lib/queue'
 import { ROOMS } from '@/lib/rooms'
@@ -189,7 +188,6 @@ function Lists({ model, old }: { model: QueueListModel; old: boolean }) {
 export function QueueRoom() {
   const { reading, unread, note, products, reasons } = useQueueReading()
   const lasts = useLastsReading()
-  const { label } = useConnection()
   const controls = filters([
     filter(queueFilters.field.product, 'Product', {
       options: [{ value: '', label: 'All' }, ...products.map((name) => ({ value: name, label: name }))],
@@ -200,34 +198,31 @@ export function QueueRoom() {
   ])
   return (
     <Page fluid>
-      <PageHeader title={ROOM.name} {...(note ? { note } : {})} controls={controls} />
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-          <RoomsEdge here={ROOM} />
-          <PageStamp reading={reading} way={label} />
+      <RoomHead here={ROOM} reading={reading} controls={controls} {...(note ? { note } : {})}>
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex min-w-0 flex-col">
+            <Part name="queued" reading={reading} height={36} stamp={false}>
+              {(model) => (
+                <span data-testid="queue-number" className="text-display font-semibold tabular-nums">
+                  {model.counts?.queued ?? 0}
+                </span>
+              )}
+            </Part>
+            <Part name="lasts" reading={lasts} height={20}>
+              {(words) => <p className="text-sm text-muted-foreground tabular-nums">{words}</p>}
+            </Part>
+          </div>
+          {unread ? (
+            <p data-testid="queue-unread" className="text-sm text-muted-foreground">
+              Nothing to show since the restart. The list returns when the factory looks again.
+            </p>
+          ) : (
+            <Part name="list" reading={reading} height={480}>
+              {(model, { old }) => <Lists model={model} old={old} />}
+            </Part>
+          )}
         </div>
-        <div className="flex min-w-0 flex-col">
-          <Part name="queued" reading={reading} height={36} stamp={false}>
-            {(model) => (
-              <span data-testid="queue-number" className="text-display font-semibold tabular-nums">
-                {model.counts?.queued ?? 0}
-              </span>
-            )}
-          </Part>
-          <Part name="lasts" reading={lasts} height={20}>
-            {(words) => <p className="text-sm text-muted-foreground tabular-nums">{words}</p>}
-          </Part>
-        </div>
-        {unread ? (
-          <p data-testid="queue-unread" className="text-sm text-muted-foreground">
-            Nothing to show since the restart. The list returns when the factory looks again.
-          </p>
-        ) : (
-          <Part name="list" reading={reading} height={480}>
-            {(model, { old }) => <Lists model={model} old={old} />}
-          </Part>
-        )}
-      </div>
+      </RoomHead>
     </Page>
   )
 }

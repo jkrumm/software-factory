@@ -5,11 +5,11 @@ import type { Page } from '@playwright/test'
 import { patient } from '../scenarios/patience.ts'
 import { serveBuild } from './build-swap.ts'
 import { expect, test } from './fixtures.ts'
-import { nav } from './shell-support.ts'
+import { chip, nav } from './shell-support.ts'
 
 /**
  * The Console is current without a hard reload (Issue 1800): a build swapped under an open page takes over by itself, an
- * update that cannot be applied says so with one button, and data older than its poll interval is said to be old.
+ * update that cannot be applied is said in the header's status, and so is data older than its poll interval.
  * The clock is the page's: a minute of "waiting" passes in a fast-forward, the worker's install takes real time.
  */
 const buildOf = (page: Page): Promise<string | null> =>
@@ -77,7 +77,7 @@ for (const { name, staysWaiting } of takeovers) {
           })
         })
       await expect(nav(page)).toBeVisible()
-      await expect(page.getByTestId('update-notice')).toHaveCount(0)
+      await expect(page.getByTestId('live-new-version')).toHaveCount(0)
     } finally {
       await site.stop()
       await rm(dir, { recursive: true, force: true })
@@ -85,7 +85,7 @@ for (const { name, staysWaiting } of takeovers) {
   })
 }
 
-test('an update that cannot be applied for two minutes says so, and its button loads the new build', async ({
+test('an update that cannot be applied for two minutes is said in the status, and its menu loads the new build', async ({
   page,
   consoleUrl,
 }, info) => {
@@ -106,15 +106,16 @@ test('an update that cannot be applied for two minutes says so, and its button l
       .poll(
         async () => {
           await page.clock.fastForward(20_000)
-          return page.getByTestId('update-notice').count()
+          return page.getByTestId('live-new-version').count()
         },
         { timeout: patient(60_000), intervals: [500] },
       )
       .toBe(1)
     expect(await buildOf(page)).toBe(before)
-    await page.getByRole('button', { name: 'Update now' }).click()
+    await page.getByTestId('live-status').click()
+    await page.getByRole('menuitem', { name: 'Update now' }).click()
     await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).toBe(after)
-    await expect(page.getByTestId('update-notice')).toHaveCount(0)
+    await expect(page.getByTestId('live-new-version')).toHaveCount(0)
   } finally {
     await site.stop()
     await rm(dir, { recursive: true, force: true })
@@ -125,7 +126,9 @@ test('an update that cannot be applied for two minutes says so, and its button l
 test.describe('old data', () => {
   test.use({ serviceWorkers: 'block' })
 
-  test('data older than its poll interval is said to be old, and the notice says which reads', async ({ page }) => {
+  test('data older than its poll interval is said to be old, and the status menu says which reads', async ({
+    page,
+  }) => {
     await page.clock.install()
     // the screen's own read lands first and every other one after it, so it is the oldest whatever else the shell reads.
     // One handler for all of them: the shell's reads wait until the clock has moved, then land fresh, and the screen's
@@ -144,12 +147,15 @@ test.describe('old data', () => {
     await page.goto('/needs-you')
     await expect(nav(page)).toBeVisible()
     await expect(page.locator('article').first()).toBeVisible()
-    await expect(page.getByTestId('stale-notice')).toHaveCount(0)
+    // the stream is held with the shell's reads, so the screen polls
+    await expect(chip(page)).toHaveText(/^(Live|Polling) \d/)
     failScreen = true
     await page.clock.fastForward(150_000)
     release()
     await Promise.all(held)
-    await expect(page.getByTestId('stale-notice')).toContainText('Needs you')
+    await expect(chip(page)).toHaveText(/^Old, \d+ min$/)
+    await page.getByTestId('live-status').click()
+    await expect(page.getByTestId('live-detail')).toContainText('Needs you')
     await expect(page.getByTestId('build-age')).toHaveCount(0)
   })
 })
