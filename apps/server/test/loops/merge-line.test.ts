@@ -237,6 +237,29 @@ describe('a lead in the merge line is waiting, not idle', () => {
   })
 })
 
+describe('the deploy lock of a project', () => {
+  test('held while its caller lives; a merge window or a dead caller is no deploy; an unreadable lock is an error', async () => {
+    const lock = join(locks, 'app.lock')
+    const window = join(locks, 'app.merge.lock')
+    symlinkSync(`${LAND}@${STARTED}`, window)
+    try {
+      expect(await hostLine().deploying('app')).toEqual(ok(false))
+      symlinkSync(`${LAND}@${STARTED}`, lock)
+      expect(await hostLine().deploying('app')).toEqual(ok(true))
+      expect(await hostLine().deploying('other')).toEqual(ok(false))
+      rmSync(lock)
+      symlinkSync(`${GONE}@${STARTED}`, lock)
+      expect(await hostLine().deploying('app')).toEqual(ok(false))
+      rmSync(lock)
+      writeFileSync(lock, 'not a symlink')
+      expect((await hostLine().deploying('app')).ok).toBe(false)
+    } finally {
+      rmSync(lock, { force: true })
+      rmSync(window, { force: true })
+    }
+  })
+})
+
 describe('who holds the merge window', () => {
   const holding = (name: string) => hostLine().holding([worktree(name)])
 

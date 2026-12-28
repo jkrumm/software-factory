@@ -289,6 +289,7 @@ test('CI is red with any failure, running with any unfinished check, green with 
     status: 'red',
     url: 'https://x/b',
     reason: 'b failure',
+    failed: ['b'],
   })
   // a failure beats a run still going
   expect(ciStateOf([line('a', 'in_progress', null), line('b', 'completed', 'timed_out')]).status).toBe('red')

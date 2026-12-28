@@ -345,7 +345,14 @@ test('github CI: the merged pull request of the named commits and the conclusion
   const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch })
   expect(await ci.ofShip({ repo: repo.path, commits: ['c1', 'c2', 'c3'] })).toEqual({
     ok: true,
-    value: { status: 'red', pr: 9, headSha: 'h9', url: 'https://github.com/o/app/runs/2', reason: 'test failure' },
+    value: {
+      status: 'red',
+      pr: 9,
+      headSha: 'h9',
+      url: 'https://github.com/o/app/runs/2',
+      reason: 'test failure',
+      failed: ['test'],
+    },
   })
   expect(seen.some((path) => path.includes('c3'))).toBe(false)
 })
@@ -497,7 +504,7 @@ test('github CI: a check run with a conclusion and a completed_at is finished, w
   })
   expect(await ofCommit(run('in_progress', null))).toEqual({
     ok: true,
-    value: { status: 'running', url: null, reason: 'warm is still running' },
+    value: { status: 'running', url: null, reason: 'warm is still running', unfinished: ['warm'] },
   })
 })
 
@@ -516,7 +523,7 @@ test('github CI: a commit status counts beside the check runs; a head with a pen
     await githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch }).ofCommit({ repo: repo.path, sha: 's1' }),
   ).toEqual({
     ok: true,
-    value: { status: 'running', url: 'https://x/lint', reason: 'lint is still running' },
+    value: { status: 'running', url: 'https://x/lint', reason: 'lint is still running', unfinished: ['lint'] },
   })
 })
 
@@ -741,6 +748,42 @@ test('the ci check: a red already on the first parent with the same failing chec
   expect(asked).toEqual([])
 })
 
+test('github CI: a finished job still listed in_progress is read by its steps; one with a step to come stays running', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const job = (id: number) => ({
+    name: `job${id}`,
+    head_sha: 's',
+    status: 'in_progress',
+    conclusion: null,
+    html_url: `https://github.com/o/app/actions/runs/1/job/${id}`,
+  })
+  const step = (name: string, conclusion: string | null) => ({
+    name,
+    status: conclusion ? 'completed' : 'in_progress',
+    conclusion,
+  })
+  const ciOfJobs = (second: unknown) =>
+    githubCi({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      fetch: github({
+        '/repos/o/app/commits/s/check-runs': { check_runs: [job(1), job(2)] },
+        '/repos/o/app/commits/s/status': { sha: 's', statuses: [] },
+        '/repos/o/app/actions/jobs/1': {
+          status: 'in_progress',
+          steps: [step('test', 'success'), step('Complete job', 'success')],
+        },
+        '/repos/o/app/actions/jobs/2': second,
+      }),
+    }).ofCommit({ repo: repo.path, sha: 's' })
+  const ended = { status: 'in_progress', steps: [step('test', 'success'), step('Complete job', 'success')] }
+  expect(await ciOfJobs(ended)).toMatchObject({ ok: true, value: { status: 'green' } })
+  const failed = { status: 'in_progress', steps: [step('test', 'failure'), step('Complete job', 'success')] }
+  expect(await ciOfJobs(failed)).toMatchObject({ ok: true, value: { status: 'red', reason: 'job2 failure' } })
+  const running = { status: 'in_progress', steps: [step('setup', 'success'), step('test', null)] }
+  expect(await ciOfJobs(running)).toMatchObject({ ok: true, value: { status: 'running' } })
+})
+
 test('github CI: the parent is the first parent of the commit; a commit with none is an error', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const fetch = github({
@@ -756,7 +799,7 @@ test('github CI: the parent is the first parent of the commit; a commit with non
   const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch })
   expect(await ci.ofParent({ repo: repo.path, sha: 's1' })).toEqual({
     ok: true,
-    value: { status: 'red', url: 'https://x/b', reason: 'build failure' },
+    value: { status: 'red', url: 'https://x/b', reason: 'build failure', failed: ['build'] },
   })
   expect(await ci.ofParent({ repo: repo.path, sha: 'root' })).toMatchObject({ ok: false })
   expect(await ci.ofParent({ repo: repo.path, sha: 'gone' })).toMatchObject({

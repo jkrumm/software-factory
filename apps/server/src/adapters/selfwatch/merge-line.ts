@@ -111,11 +111,15 @@ async function startTimes(psBin: string, pids: readonly number[]): Promise<Map<n
  * by the lock's own rule: a dead one that nobody behind it removed yet, or whose pid the system has since given to another
  * process (another start time), counts for nobody.
  */
-export function hostMergeLine(options: {
-  dir: string
-  lsofBin: string
-  psBin: string
-}): MergeLine & MergeLines & MergeWindowHolder & MergeWindowProjects & MergeStanding & MergeStandings {
+export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: string }): MergeLine &
+  MergeLines &
+  MergeWindowHolder &
+  MergeWindowProjects &
+  MergeStanding &
+  MergeStandings & {
+    /** whether a live caller holds the project's deploy lock (`factory deploy-lock`), for the Watch */
+    deploying(project: string): Promise<Result<boolean, PortError>>
+  } {
   /** The callers that still live: the pid runs, and it is the process that wrote the entry. */
   async function alive<C extends Caller>(callers: readonly C[]): Promise<Result<C[], PortError>> {
     if (callers.length === 0) return ok([])
@@ -239,6 +243,15 @@ export function hostMergeLine(options: {
         )
       } catch (error) {
         return err(portError('unreadable', `the merge lines could not be read: ${String(error)}`))
+      }
+    },
+    deploying: async (project) => {
+      try {
+        const held = await callersHolding(options.dir, DEPLOY_LOCK_SUFFIX)
+        const living = await alive(held.filter((caller) => caller.project === project))
+        return living.ok ? ok(living.value.length > 0) : living
+      } catch (error) {
+        return err(portError('unreadable', `the deploy locks could not be read: ${String(error)}`))
       }
     },
     heldProjects: async () => {

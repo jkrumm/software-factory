@@ -30,6 +30,29 @@ const CLEARANCE_MS = 20_000
 /** How many of the newest green runs of a failed check's workflow are asked, beside the later commits' window. */
 const PROVING_ASKED = 3
 
+/** How many of a commit's unfinished jobs are asked for their steps. */
+const MAX_JOBS_ASKED = 10
+const JOB_URL = /\/actions\/runs\/\d+\/job\/(\d+)/
+
+const Job = z.looseObject({
+  status: z.string(),
+  conclusion: z.string().nullish(),
+  steps: z.array(z.looseObject({ name: z.string(), status: z.string(), conclusion: z.string().nullish() })).nullish(),
+})
+
+/**
+ * The conclusion of a job GitHub still calls unfinished: its own, else what its steps say once every one has ended, the
+ * closing "Complete job" among them. Null while a step runs or is to come.
+ */
+function endedJob({ status, conclusion, steps }: z.output<typeof Job>): string | null {
+  if (status === 'completed') return conclusion ?? null
+  if (conclusion) return conclusion
+  if (!steps?.some((step) => step.name === 'Complete job') || steps.some((step) => step.status !== 'completed'))
+    return null
+  if (steps.some((step) => conclusionVerdict(step.conclusion) === 'red')) return 'failure'
+  return steps.some((step) => step.conclusion === 'cancelled') ? 'cancelled' : 'success'
+}
+
 const RunWorkflow = z.looseObject({ workflow_id: z.number().int(), event: z.string().optional() })
 
 const Repository = z.looseObject({ default_branch: z.string().min(1) })
@@ -115,7 +138,28 @@ export function githubCi(options: GithubCiOptions): Ci {
         }
       }),
     ]
-    return ok({ lines, fromActions: checks.fromActions })
+    return ok({ lines: await byJobSteps(slug, lines), fromActions: checks.fromActions })
+  }
+
+  /**
+   * GitHub lags on a finished job and lists it `in_progress`, at times for an hour: such a job's steps say how it ended.
+   * A job that cannot be read stays unfinished.
+   */
+  async function byJobSteps(slug: string, lines: CiLine[]): Promise<CiLine[]> {
+    let asked = 0
+    return Promise.all(
+      lines.map(async (line) => {
+        const id = line.status === 'in_progress' ? line.url?.match(JOB_URL)?.[1] : undefined
+        if (!id || asked++ >= MAX_JOBS_ASKED) return line
+        const job = await read(`${api}/repos/${slug}/actions/jobs/${id}`, Job)
+        if (!job.ok) {
+          log(`github ci: ${slug} job ${id} was not read: ${job.error.detail}`)
+          return line
+        }
+        const conclusion = endedJob(job.value)
+        return conclusion ? { ...line, status: 'completed', conclusion } : line
+      }),
+    )
   }
 
   async function stateOf(slug: string, sha: string, head?: string): Promise<Result<CiState, PortError>> {

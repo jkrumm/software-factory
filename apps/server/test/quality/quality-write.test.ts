@@ -152,6 +152,7 @@ const ci: Ci = {
   coveredBy: async () => ok(null),
 }
 let alertsDownNow: string[] = []
+let deployingNow = false
 /** Every repo name sits under one root; `/repo/<name>` is its directory. */
 const repos: ShipDeps['repos'] = {
   locate: async (repo) =>
@@ -191,6 +192,7 @@ const watchDeps = (extra: Partial<WatchDeps> = {}): WatchDeps => ({
   projects: watch(),
   checkout,
   proof,
+  deploys: { deploying: async () => ok(deployingNow) },
   timing: { retryMs: 60_000, recheckMs: 300_000 },
   checksFrom: new Date(0),
   signal: new AbortController().signal,
@@ -198,6 +200,7 @@ const watchDeps = (extra: Partial<WatchDeps> = {}): WatchDeps => ({
 })
 
 beforeEach(async () => {
+  deployingNow = false
   await resetMigrated(db.sql)
   clock.set(new Date('2026-03-01T12:00:00Z'))
   ids = sequentialIds()
@@ -1021,6 +1024,38 @@ describe('a ship of commits that landed in another repo', () => {
     expect(commitReads).toBe(0)
   })
 
+  test('a check waits while the project’s deploy lock is held: nothing runs, nothing regresses, then it goes on', async () => {
+    let runs = 0
+    let lockedDuringRun = false
+    const failing: Proof = {
+      run: async () => {
+        runs++
+        if (lockedDuringRun) deployingNow = true
+        return ok([{ name: 'make verify', ok: false, detail: 'exit 1: half deployed' }])
+      },
+    }
+    const issueId = await working()
+    value(await ship(issueId))
+    await runEffects()
+    clock.advance(30 * 60_000)
+    const pass = () => checkWatches(watchDeps({ proof: failing }))
+    deployingNow = true
+    for (let n = 0; n < 6; n++) {
+      expect(value(await pass())).toEqual({ checked: 0, passed: 0, regressed: 0 })
+      clock.advance(10 * 60_000)
+    }
+    expect(runs).toBe(0)
+    // a deploy that starts while the checks run: their red counts for nothing
+    deployingNow = false
+    lockedDuringRun = true
+    expect(value(await pass())).toEqual({ checked: 0, passed: 0, regressed: 0 })
+    expect(runs).toBe(1)
+    expect((await stateOf(issueId)).state).toBe('watching')
+    deployingNow = false
+    lockedDuringRun = false
+    expect(value(await pass())).toEqual({ checked: 1, passed: 0, regressed: 0 })
+  })
+
   test('the watch of a ship in another repo gives no baseline; a later one in the Issue’s repo does', async () => {
     proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'red' }])
     const issueId = await working()
@@ -1410,18 +1445,18 @@ describe('the watch', () => {
     expect(value(await checkWatches(watchDeps({ checksFrom }))).checked).toBe(1)
   })
 
-  test('a red check is retried 1, 2 and 4 minutes later; the red after the last retry regresses to the lead', async () => {
+  test('a red check is retried 1, 2 and 10 minutes later; the red after the last retry regresses to the lead', async () => {
     const issueId = await watching()
     proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'exit 1: boom' }])
     clock.advance(30 * 60_000)
     const times: number[] = []
-    for (let minutes = 0; minutes <= 8; minutes++) {
+    for (let minutes = 0; minutes <= 14; minutes++) {
       const pass = value(await checkWatches(watchDeps()))
       if (pass.checked > 0) times.push(minutes)
       if (pass.regressed > 0) break
       clock.advance(60_000)
     }
-    expect(times).toEqual([0, 1, 3, 7])
+    expect(times).toEqual([0, 1, 3, 13])
     expect(await stateOf(issueId)).toMatchObject({ state: 'working', outcome: null })
     const [regressed] = await db.sql`SELECT payload FROM factory.issue_events WHERE kind = 'regressed'`
     expect(regressed?.payload).toEqual({ watch: 1, detail: 'make verify failed: exit 1: boom' })
@@ -1441,14 +1476,14 @@ describe('the watch', () => {
       const issueId = await watching()
       clock.advance(30 * MIN)
       const times: number[] = []
-      for (let minutes = 0; minutes <= 8; minutes++) {
+      for (let minutes = 0; minutes <= 14; minutes++) {
         const pass = value(await checkWatches(watchDeps({ alerts: alertAt(null) })))
         if (pass.checked > 0) times.push(minutes)
         if (pass.regressed > 0) break
         expect(await stateOf(issueId)).toMatchObject({ state: 'watching' })
         clock.advance(MIN)
       }
-      expect(times).toEqual([0, 1, 3, 7])
+      expect(times).toEqual([0, 1, 3, 13])
       expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
       const [regressed] = await db.sql`SELECT payload FROM factory.issue_events WHERE kind = 'regressed'`
       expect(regressed?.payload).toEqual({ watch: 1, detail: `alert failed: still down: ${subject}` })
@@ -1577,7 +1612,7 @@ describe('the watch', () => {
       proofAnswer = () => ok(now)
       clock.advance(30 * 60_000)
       let regressed = 0
-      for (let minutes = 0; minutes <= 8; minutes++) {
+      for (let minutes = 0; minutes <= 14; minutes++) {
         regressed += value(await checkWatches(watchDeps())).regressed
         clock.advance(60_000)
       }
@@ -1633,7 +1668,7 @@ describe('the watch', () => {
       proofAnswer = () => ok([verifyRed(7)])
       clock.advance(30 * 60_000)
       let regressed = 0
-      for (let minutes = 0; minutes <= 8; minutes++) {
+      for (let minutes = 0; minutes <= 14; minutes++) {
         regressed += value(await checkWatches(watchDeps())).regressed
         clock.advance(60_000)
       }
@@ -1669,7 +1704,7 @@ describe('the watch', () => {
       proofAnswer = () => ok([verifyRed(7)])
       clock.advance(30 * 60_000)
       let regressed = 0
-      for (let minutes = 0; minutes <= 8; minutes++) {
+      for (let minutes = 0; minutes <= 14; minutes++) {
         regressed += value(await checkWatches(watchDeps())).regressed
         clock.advance(60_000)
       }
@@ -1687,7 +1722,7 @@ describe('the watch', () => {
         await runEffects()
         proofAnswer = () => ok([verifyRed(n)])
         clock.advance(30 * 60_000)
-        for (let minutes = 0; minutes <= 8; minutes++) {
+        for (let minutes = 0; minutes <= 14; minutes++) {
           regressed += value(await checkWatches(watchDeps())).regressed
           clock.advance(60_000)
         }
@@ -1704,7 +1739,7 @@ describe('the watch', () => {
       value(await ship(issueId, `call-${round}`, 1, [SHA]))
       await runEffects()
       clock.advance(30 * 60_000)
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 20; i++) {
         if (value(await checkWatches(watchDeps())).regressed > 0) break
         clock.advance(60_000)
       }
@@ -1878,7 +1913,7 @@ describe('the watch', () => {
       value(await ship(issueId, 'call-1'))
       await runEffects()
       clock.advance(30 * 60_000)
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 20; i++) {
         const pass = value(
           await checkWatches(
             watchDeps({ alerts: async () => [{ subject: 'Infra load5 per core', upAt: null, windowMs: 300_000 }] }),
@@ -1902,7 +1937,7 @@ describe('the watch', () => {
       await runEffects()
       proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'exit 1: boom' }])
       clock.advance(30 * 60_000)
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 20; i++) {
         if (value(await checkWatches(watchDeps())).regressed > 0) break
         clock.advance(60_000)
       }
@@ -1966,7 +2001,7 @@ describe('the watch', () => {
       await runEffects()
       proofAnswer = () => ok([{ name, ok: false, detail: 'exit 1: boom' }])
       clock.advance(30 * 60_000)
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 20; i++) {
         if (value(await checkWatches(watchDeps())).regressed > 0) break
         clock.advance(60_000)
       }

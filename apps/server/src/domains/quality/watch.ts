@@ -134,6 +134,8 @@ export interface Timing {
 
 /** A red check is retried this many times before it is a regression: a flaky probe or a deploy settling is no fault. */
 export const MAX_RETRIES = 3
+/** The last of those retries waits this many retry delays: a new hostname or a deploy still building takes minutes. */
+const LAST_RETRY_DELAYS = 10
 
 export const DEFAULT_RETRY_MS = 60_000
 export const DEFAULT_RECHECK_MS = 5 * 60_000
@@ -155,11 +157,11 @@ const CI_QUEUED_MAX_MS = 4 * 60 * 60_000
 /** The failing check's name: `CiState.reason` is "<name> <conclusion>", the conclusion being one word. */
 const failingCheck = (state: CiState): string | null => state.reason?.replace(/\s+\S+$/, '') || null
 
-/** Whether `parent` was red on the same first failing check as `state`. A parent running, missing or unread is not. */
-function redBefore(state: CiState, parent: CiState | null): boolean {
-  if (parent?.status !== 'red') return false
-  const name = failingCheck(state)
-  return name !== null && name === failingCheck(parent)
+/** Every check red on a commit; a state that names only its first gives that one. */
+function failedChecks(state: CiState | null): readonly string[] {
+  if (state?.status !== 'red') return []
+  const first = failingCheck(state)
+  return state.failed ?? (first ? [first] : [])
 }
 
 /**
@@ -168,10 +170,10 @@ function redBefore(state: CiState, parent: CiState | null): boolean {
  * regression); one still going after an hour is red, and none after ten minutes passes `unread` (the repo may have no CI), unless
  * a later commit that contains it (`coveredBy`) has a green run, which then stands in. Checks that only wait for a runner
  * (`queued`) stay `blocked` until four hours after the merge, then red. With
- * no merge time the commit is taken as old enough for both. A red whose first failing check was red the same way in
- * `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the change, so the
- * watch passes on it. A parent that is not red, or not read (null), leaves the red the change's. Only the first failing
- * check of each is compared, so a second, new red behind an inherited first one is not told apart. A red that a later
+ * no merge time the commit is taken as old enough for both. A red whose every failing check was also red, under the
+ * same name, in `parent` (CI of the default branch before the commit landed) is `inherited`: it was there before the
+ * change, so the watch passes on it. One check red here and not there makes the red the change's, as does a parent not
+ * read (null); while that check is still running on the parent the answer is `blocked`. A red that a later
  * commit containing this one has cleared (`clearedBy`, its sha) is a pass: the default branch no longer has it.
  * Where the pull request's head has the commit's tree and is green (`head`, `state.byHead`), the detail of a pass names
  * it, and a commit that shows no check yet passes at once unless a workflow runs on push alone (`head.pushOnly`).
@@ -204,21 +206,44 @@ export function ciCheck(
         detail: `CI green for ${short}: same tree as the green head ${input.head.sha.slice(0, 7)}${counted}`,
       }
     }
-    case 'red':
+    case 'red': {
       if (input.clearedBy)
         return {
           name,
           ok: true,
           detail: `${state.reason ?? 'a check failed'} for ${short}${link}, cleared by ${input.clearedBy.slice(0, 7)}, a later commit that contains it`,
         }
-      if (redBefore(state, input.parent ?? null))
+      const parent = input.parent ?? null
+      const before = failedChecks(parent)
+      const failed = failedChecks(state)
+      const fresh = failed.filter((one) => !before.includes(one))
+      if (failed.length > 0 && fresh.length === 0) {
+        // The commit's own checks have yet to end: one of them may be red through this change.
+        const open = state.unfinished ?? []
+        if (open.length > 0) {
+          const detail = `${open.join(', ')} has not finished for ${short}${link}, beside a red the commit before it has too`
+          if (age <= CI_QUEUED_MAX_MS) return { name, ok: false, blocked: true, detail }
+          return { name, ok: false, detail: `CI did not finish: ${detail}` }
+        }
         return {
           name,
           ok: false,
           inherited: true,
           detail: `${state.reason ?? 'a check failed'} for ${short}${link}, already red on the commit before it`,
         }
-      return { name, ok: false, detail: `${state.reason ?? 'a check failed'} for ${short}${link}` }
+      }
+      // The same job still running on the parent may yet fail there too: looked at again, for as long as CI may run.
+      const awaited = fresh.filter((one) => parent?.unfinished?.includes(one))
+      if (awaited.length > 0 && age <= CI_RUNNING_MAX_MS)
+        return {
+          name,
+          ok: false,
+          blocked: true,
+          detail: `${state.reason ?? 'a check failed'} for ${short}${link}, and ${awaited.join(', ')} has not finished on the commit before it`,
+        }
+      const only = fresh.length < failed.length ? `; not red on the commit before it: ${fresh.join(', ')}` : ''
+      return { name, ok: false, detail: `${state.reason ?? 'a check failed'} for ${short}${link}${only}` }
+    }
     case 'running':
       if (state.queued) {
         if (age > CI_QUEUED_MAX_MS)
@@ -467,15 +492,16 @@ export interface Ran {
 }
 
 /**
- * When the watch looks next: the end of its window, then, after a red, the retry delay (doubling), after a blocked
- * checkout the recheck delay. Read from the checks already made, so nothing is kept.
+ * When the watch looks next: the end of its window, then, after a red, the retry delay (doubling; the last retry waits
+ * `LAST_RETRY_DELAYS`), after a blocked checkout the recheck delay. Read from the checks already made, so nothing is kept.
  */
 export function nextCheckAt(watch: { startedAt: Date; windowMs: number }, ran: readonly Ran[], timing: Timing): Date {
   const last = ran.at(-1)
   if (!last) return new Date(watch.startedAt.getTime() + watch.windowMs)
   if (last.outcome === 'blocked') return new Date(last.at.getTime() + timing.recheckMs)
   const reds = ran.filter((one) => one.outcome === 'red').length
-  return new Date(last.at.getTime() + timing.retryMs * 2 ** Math.max(0, reds - 1))
+  const delays = reds >= MAX_RETRIES ? LAST_RETRY_DELAYS : 2 ** Math.max(0, reds - 1)
+  return new Date(last.at.getTime() + timing.retryMs * delays)
 }
 
 /** What a run of verify means for the watch, given the runs before it. */

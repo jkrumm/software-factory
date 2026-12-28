@@ -1,6 +1,6 @@
 import type { Repos } from '../domains/leads/ports.ts'
 import type { CommitsEvidence } from '../domains/quality/evidence.ts'
-import type { LeadCheckout, Proof, ProofInput, Projects } from '../domains/quality/ports.ts'
+import type { DeployLock, LeadCheckout, Proof, ProofInput, Projects } from '../domains/quality/ports.ts'
 import {
   type AlertState,
   alertCheck,
@@ -26,6 +26,7 @@ import type { Clock } from '../kernel/clock.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { passMoved } from '../kernel/pass-time.ts'
+import { repoNameOf } from '../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import { moveUpIfDue } from './move-up.ts'
@@ -90,6 +91,8 @@ export function startWatchPort(deps: OpenDeps): EffectPorts['start_watch'] {
 export interface WatchDeps extends OpenDeps {
   ids: IdSource
   proof: Proof
+  /** a check of a project waits while its deploy lock is held: it would read a deploy half done */
+  deploys: DeployLock
   timing: Timing
   /** no check before this: a restart is a deploy, and a check that ran in it would read the deploy as a regression */
   checksFrom: Date
@@ -262,13 +265,20 @@ async function checkOne(
     const baseline = before || owned.length > 0 ? [...(before ?? []), ...owned] : null
     // Under deploy mode `make` alone is this read: a push that deploys by itself (`auto`) may carry a document live.
     const reaches = reachesRuntime((await quality.view(watch.issueId)).ships)
-    return ok({ ship, baseline, reaches, head: await headProof(quality, issue, ship?.commits, now) })
+    const deployProject = repoNameOf(ship?.commits?.repo ?? issue.repo)
+    return ok({ ship, baseline, reaches, deployProject, head: await headProof(quality, issue, ship?.commits, now) })
   })
   if (!claimed.ok) return claimed
   if (!claimed.value) return ok(undefined)
-  const { ship, baseline, reaches, head } = claimed.value
+  const { ship, baseline, reaches, head, deployProject } = claimed.value
   if (!where.ok) return releaseThen(release, where)
   const repo = where.value
+  // Held, not red: nothing is run or recorded while the project deploys, up to the ceiling an outage is waited on too.
+  const holdUntil = watch.startedAt.getTime() + watch.windowMs + REACHABILITY_MAX_MS
+  const deploying = async (): Promise<Result<boolean, PortError>> =>
+    now.getTime() < holdUntil ? deps.deploys.deploying(deployProject) : ok(false)
+  const before = await deploying()
+  if (!before.ok || before.value) return releaseThen(release, before)
 
   const project = await deps.projects.checksOf(repo, ship?.commits?.base)
   if (!project.ok) return releaseThen(release, project)
@@ -306,6 +316,11 @@ async function checkOne(
     baseline,
   )
   const checks = markUnreached(watch.ran, read, project.value.deployMode !== 'make' || reaches)
+  // A deploy that began while the checks ran: a red they saw may be its own, so it counts for nothing.
+  if (outcomeOf(checks) !== 'green') {
+    const since = await deploying()
+    if (!since.ok || since.value) return releaseThen(release, since)
+  }
 
   const recorded = await deps.uow.run(async ({ work, quality }) => {
     const at = deps.clock.now()
