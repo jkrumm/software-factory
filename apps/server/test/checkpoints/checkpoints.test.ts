@@ -2136,6 +2136,20 @@ describe('errands', () => {
     expect(await effectsOf(issueId, 'note_lead')).toBe(1)
   })
 
+  /** waits until `n` backends wait on a lock, or `work` has settled: the state the race needs, not a time */
+  const untilWaiting = async (n: number, work: Promise<unknown>): Promise<void> => {
+    let settled = false
+    const mark = () => {
+      settled = true
+    }
+    work.then(mark, mark)
+    for (;;) {
+      const [row] = await db.sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock'`
+      if (settled || (row as { n: number }).n >= n) return
+      await Bun.sleep(10)
+    }
+  }
+
   test('a raise that meets an Errand closing under it does not wait on the closed one', async () => {
     const first = await workingIssue()
     const second = await workingIssue()
@@ -2143,9 +2157,9 @@ describe('errands', () => {
     const racing = await db.sql.begin(async (tx) => {
       await tx`SELECT 1 FROM factory.errands WHERE id = ${open.errand.id} FOR UPDATE`
       const close = finishErrand(deps, { errandId: open.errand.id, note: null })
-      await Bun.sleep(200)
+      await untilWaiting(1, close)
       const join = raiseErrand(deps, { issueId: second, attempt: 1, raw: APPROVE })
-      await Bun.sleep(200)
+      await untilWaiting(2, join)
       return { close, join }
     })
     expect(value(await racing.close).result).toBe('applied')
