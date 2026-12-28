@@ -107,7 +107,7 @@ cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `do
   and the Judge never see it), a lead's `block`, `defer`, `ask`, `ship` and `close` are refused with the pause named,
   and the repo claim is free. It ends with `woken` from the owner or orchestrator (`factory issue note <id> "..."
   --wake`) or once `until` has passed (the planning pass); the steward's wake is refused.
-- **A lead's own wait.** `ship` and `close` are taken from a timed wait, and from the dependency or review wait the lead's own `defer` set (`wait.own`), which they withdraw; the pass then takes its edges and gates back. A steward's defer, a screened Errand's review and a pause stay.
+- **A lead's own wait.** `ship` and `close` are taken from a timed wait, and from the dependency or review wait the lead's own `defer` set (`wait.own`), which they withdraw; after a `ship` the pass takes its edges and gates back (a closed Issue's rows hold nothing). A steward's defer, a screened Errand's review and a pause stay.
 - **A watch holds no place.** A repo's `leads: N` and a lane's cap count leads that build: the claim of an Issue in `watching`
   stays (memory, load, disk, account and lead-aim counts read it while its session runs) but admission skips it
   (`buildingClaims`, `app/capacity-admit.ts`). A failed watch or a note that gives the lead work counts it again at once; it
