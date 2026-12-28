@@ -1,5 +1,5 @@
 import type { IssueId } from '../../kernel/ids.ts'
-import type { BriefReport, BriefSignal, CheckTiers, MergePolicy } from './ports.ts'
+import type { BasaltSkill, BriefReport, BriefSignal, CheckTiers, MergePolicy } from './ports.ts'
 
 /**
  * What every lead is told, word for word: a constant, so a brief opens with the same text every time and the prompt
@@ -75,6 +75,8 @@ export interface BriefInput {
   checks?: CheckTiers | null
   /** whether the worktree's Makefile has a `merge-guard` target; null or absent: not known, the brief says nothing */
   mergeGuard?: boolean | null
+  /** the design skill the worktree's basalt-ui hook names: the brief says to load it before the first UI edit; null or absent: it says nothing */
+  basaltSkill?: BasaltSkill | null
   /** who merges the project's changes and where its rules are; null or absent: the project states neither, the brief says nothing */
   merge?: MergePolicy | null
   /** the signals the Issue was filed from (an alert's title, text and facts), oldest first */
@@ -197,6 +199,15 @@ function checksSection({ fast, full, ci, ownSlots }: CheckTiers): string {
 This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${bare}${staticChecks}${chained} Load the \`review\` skill in the same script that runs \`${fast}\` before your first review.\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked dependencies with no slot, which takes seconds (the repo's Makefile or AGENTS.md names the command).`
 }
 
+/** A repo with basalt-ui: the lead loads the skill its hook names before the first UI edit, which the hook refuses without it. */
+function basaltSection(skill: BasaltSkill): string {
+  return [
+    '## Basalt UI in this repo',
+    '',
+    `This repo has basalt-ui (\`.basalt/hook.mjs\`). Before your first edit to a UI file (\`.tsx\`, \`.jsx\`, \`.astro\` or \`.css\`), load the \`${skill}\` skill. The basalt hook refuses that first UI edit once, so the skill is read first: load it, then make the same edit again. \`DESIGN.md\` settles the design. A change that edits no UI file needs no skill.`,
+  ].join('\n')
+}
+
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */
 function mergeGuardSection(has: boolean): string {
   return `## Merge guard in this repo
@@ -304,6 +315,7 @@ This Issue was filed with a document: Report \`${artifact}\`, ${JSON.stringify(t
 This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (its form: \`factory artifact submit --help --full\`) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's verdict ends the wait (given by him, or relayed by the orchestrator on his word), the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)
   }
   if (input.measures) parts.push(measuredSection(issue.id))
+  if (input.basaltSkill) parts.push(basaltSection(input.basaltSkill))
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))
   if (input.merge) parts.push(mergeSection(input.merge))

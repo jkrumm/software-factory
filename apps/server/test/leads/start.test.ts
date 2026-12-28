@@ -157,6 +157,18 @@ describe('start_lead', () => {
     expect(w.terminals.started[0]?.prompt).toContain('has a `make merge-guard` target')
   })
 
+  test('the brief of a repo with basalt-ui names the design skill; one without does not', async () => {
+    const plain = await w.admitted()
+    await startLead(w.deps, effect(plain))
+    expect(w.terminals.started[0]?.prompt).not.toContain('## Basalt UI in this repo')
+
+    await w.reset()
+    w.basaltSkill = 'basalt-design'
+    const basalt = await w.admitted()
+    await startLead(w.deps, effect(basalt))
+    expect(w.terminals.started[0]?.prompt).toContain('load the `basalt-design` skill')
+  })
+
   test('the brief names who merges and the rules paths where the project states them, and says nothing where it does not', async () => {
     const none = await w.admitted()
     await startLead(w.deps, effect(none))

@@ -375,6 +375,14 @@ export interface MergeGuard {
   has(worktree: string): Promise<boolean | null>
 }
 
+/** The design skill a basalt-ui install names to its lead: `basalt-site` for a site-only install, else `basalt-design`. */
+export type BasaltSkill = 'basalt-design' | 'basalt-site'
+
+/** The skill the worktree's basalt-ui hook names for a UI edit; null: no basalt-ui hook there, or its install record does not read (the brief says nothing). */
+export interface BasaltUi {
+  skill(worktree: string): Promise<BasaltSkill | null>
+}
+
 /** The role table, as it is when asked: the `lead` row when a lead starts, any row when an Issue is filed with a seat. */
 export interface Roles {
   lead(): Promise<Result<{ tier: Tier; effort: Effort; program?: string }>>

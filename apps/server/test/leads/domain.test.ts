@@ -589,6 +589,16 @@ describe('the brief', () => {
     expect(brief).toContain('Never load the host; no `taskpolicy -b` (10x slower).')
   })
 
+  test('the basalt-ui section names the design skill only where basalt-ui is installed', () => {
+    const withIt = buildBrief({ ...input, basaltSkill: 'basalt-design' })
+    expect(headings(withIt)).toContain('## Basalt UI in this repo')
+    expect(withIt).toContain('load the `basalt-design` skill. The basalt hook refuses')
+    expect(buildBrief({ ...input, basaltSkill: 'basalt-site' })).toContain(
+      'load the `basalt-site` skill. The basalt hook refuses',
+    )
+    expect(buildBrief(input)).not.toContain('basalt-design')
+  })
+
   test('the merge guard section differs by whether the target exists; unknown says nothing', () => {
     const without = buildBrief({ ...input, mergeGuard: false })
     const withIt = buildBrief({ ...input, mergeGuard: true })
