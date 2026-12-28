@@ -23,6 +23,7 @@ import { deriveSession } from '../../src/domains/leads/session.ts'
 import { issueDetail } from '../../src/read/issues.ts'
 import { tookRecommendation } from '../../src/read/kpis.ts'
 import { readNeeds } from '../../src/read/needs.ts'
+import { readSettled } from '../../src/read/settled.ts'
 import { readYours } from '../../src/read/yours.ts'
 import { fakeAgw } from '../support/agw.ts'
 import { startWorld, type World } from '../planning/support.ts'
@@ -201,14 +202,13 @@ describe('the ask that need not wait', () => {
     expect(again.say).toContain('Go on with pino')
   })
 
-  test('the same question with another case is a new Decision, and only it stands in Yours', async () => {
+  test('the same question with another case is a new Decision', async () => {
     const issueId = await workingIssue()
     const first = await ask(issueId)
     world.clock.set(new Date(world.clock.now().getTime() + 1000))
     const second = await ask(issueId, { recommendation: 'winston' })
     expect(second.decision.id).not.toBe(first.decision.id)
     expect(second.decision.answer).toBe('winston')
-    expect((await yours()).matters.map((matter) => matter.id)).toEqual([second.decision.id])
   })
 
   test('a question that waited before and after an at-once answer still raises a wait', async () => {
@@ -279,26 +279,14 @@ describe('the ask that need not wait', () => {
 const yours = async () =>
   YoursModel.parse(await readYours(world.db.sql, await readNeeds(world.db.sql, world.clock.now()), undefined))
 
-describe('a direction question stays his', () => {
-  test('it stands in Yours holding nothing, one minute, until he confirms it', async () => {
+describe('a question that went on without him is not his to do', () => {
+  test.each(['direction', 'irreversible'] as const)('%s: not in Yours, and settled with its way back', async (cls) => {
     const issueId = await workingIssue()
-    const { decision } = await ask(issueId)
-    const [matter] = (await yours()).matters
-    expect(matter).toMatchObject({
-      id: decision.id,
-      minutes: 1,
-      ifYouLeave: 'It goes on with pino. Change it if you want.',
-      holds: { issues: [], rows: 0 },
-      endsAt: null,
-    })
-    const [item] = (await readNeeds(world.db.sql, world.clock.now())).items
-    expect(item?.doThis.command).toBe(`factory decision change ${decision.id} 'pino'`)
-
-    const confirmed = value(await change(decision.id, 'pino'))
-    expect(confirmed.say).toContain('nobody is told')
-    expect(confirmed.decision).toMatchObject({ changedTo: 'pino', changes: 0, answer: 'pino' })
-    expect(await notesOf(issueId)).toEqual([])
+    const { decision } = await ask(issueId, { class: cls })
     expect((await yours()).matters).toEqual([])
+    expect((await readNeeds(world.db.sql, world.clock.now())).items).toEqual([])
+    const settled = await readSettled(world.db.sql, { now: world.clock.now(), days: 7, productsFile: undefined })
+    expect(settled.entries.map((entry) => [entry.id, entry.back?.kind])).toEqual([[decision.id, 'change']])
   })
 
   test('pressing an option as an answer changes it', async () => {
@@ -307,27 +295,6 @@ describe('a direction question stays his', () => {
     const answered = value(await checkpointUses(deps).answer({ decisionId: decision.id, answer: 'winston' }))
     expect(answered.decision).toMatchObject({ answer: 'pino', changedTo: 'winston' })
     expect(await notesOf(issueId)).toHaveLength(1)
-    expect((await yours()).matters).toEqual([])
-  })
-
-  test('it leaves after seven days, or when its Issue closes', async () => {
-    const issueId = await workingIssue()
-    await ask(issueId)
-    const at = world.clock.now().getTime()
-    world.clock.set(new Date(at + 7 * 24 * 3_600_000 - 60_000))
-    expect((await yours()).matters).toHaveLength(1)
-    world.clock.set(new Date(at + 7 * 24 * 3_600_000 + 60_000))
-    expect((await yours()).matters).toEqual([])
-    world.clock.set(new Date(at))
-    expect((await yours()).matters).toHaveLength(1)
-    await close(issueId)
-    expect((await yours()).matters).toEqual([])
-  })
-
-  test('an irreversible question with a step that can be undone is not in Yours', async () => {
-    const issueId = await workingIssue()
-    await ask(issueId, { class: 'irreversible' })
-    expect((await yours()).matters).toEqual([])
   })
 })
 

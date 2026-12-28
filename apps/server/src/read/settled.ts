@@ -3,6 +3,7 @@
 // repeats that were joined and Issues filed count nowhere. Owner-facing only: the policy keeps the read token off.
 
 import {
+  DECISION_LIMITS,
   GateOption,
   isCureLimit,
   limitNowWords,
@@ -175,7 +176,7 @@ const decisions: Source = async ({ tx, from, product }) => {
       plan: row.plan,
       issue: row.issue_id,
       at: row.answered_at.toISOString(),
-      words: `${sentence(plain(row.question, 160))} ${row.changed_to === null ? 'Taken' : 'Changed to'}: ${sentence(plain(held, 80))}`,
+      words: `${sentence(plain(row.question, DECISION_LIMITS.question))} ${row.changed_to === null ? 'Taken' : 'Changed to'}: ${sentence(plain(held, 80))}`,
       proof: proofOf(row.checked),
       by: DECIDED_BY[row.settled_by] ?? row.settled_by,
       since: null,
@@ -213,7 +214,7 @@ const gates: Source = async ({ tx, from, product }) => {
       plan: row.plan,
       issue: row.issue_id,
       at: row.defaulted_at.toISOString(),
-      words: `${sentence(plain(row.ref, 160))} Taken: ${sentence(plain(row.outcome, 80))}`,
+      words: `${sentence(plain(row.ref, DECISION_LIMITS.question))} Taken: ${sentence(plain(row.outcome, 80))}`,
       proof: null,
       by: 'the default, unanswered',
       since: null,

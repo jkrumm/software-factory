@@ -17,8 +17,9 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. The waits are in `d
 - **Going on without him** (`settlesAtOnce`): class `direction` or `irreversible` with a recommended option that is reversible is stored
   answered in the ask's own transaction (`settled_by` `default`, source `at once: it can be taken back`): no `asked` event, no wait, the lead
   keeps its place. `issue ask --hold <why>` waits instead, and so does a question he answered or changed otherwise before (`decidedOtherwise`, which also drops its default); spend, people, security and a recommendation that cannot be taken back always
-  wait. An open Decision amended into such a choice is answered then; a hold on it stays. A `direction` one stays in Yours, holding nothing
-  (`decisionOpenToTurn`), until he answers, its Issue closes or seven days pass.
+  wait. An open Decision amended into such a choice is answered then; a hold on it stays. It is nothing he has to do, so no list or count
+  of what waits on him holds it (`decisionAtOwner`): `read settled` says what was taken, for seven days, with the other
+  options to change it to.
 - **He changes any answer** (`app/checkpoints-change.ts`, `factory decision change`): the answer stays stored, `changed_to`, `changed_at`,
   `changed_note` and `changed_by` hold what holds now (the last change); the option that holds already is a confirmation, told to nobody.
   An open Issue's lead hears it in one note (a sleeping one is woken as by `issue note --wake`). A shipped Issue still in its watch is told nothing, since its lead cannot ship again. A closed Issue gets one new Issue per
