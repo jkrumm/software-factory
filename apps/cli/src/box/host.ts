@@ -168,14 +168,19 @@ const boxGrant = (grant: RemoteGrant, name: string): RemoteGrant => ({
 
 const header = (grant: RemoteGrant): string[] => ['cd "$HOME" || exit 125', ...dockerHost(grant)]
 
-/** The grant's ceilings on a container that is up: a run's limits are its own grant's, not the start's. */
+/**
+ * The grant's memory ceiling on a container that is up: a run's limits are its own grant's, not the start's. No cpu cap, as
+ * on a step's own container: the lowest cpu priority lets production win, and `grant.cores` is what the step is told
+ * (`FACTORY_STEP_CORES`). Held to the idle cores, a suite of 4 workers was throttled for a whole run and ran into timeouts.
+ * A box capped before is set back to all the daemon's cores.
+ */
 const limitLine = (grant: RemoteGrant, name: string): string => {
   // asked of docker only where they differ from the last run's: the call costs a warm run its time
   const file = `${shq(grant.dir)}.run/limits`
-  const limits = shq(`${grant.cores} ${grant.memoryMib}`)
+  const limits = shq(`all ${grant.memoryMib}`)
   return (
     `[ "$(cat ${file} 2>/dev/null)" = ${limits} ] || { ` +
-    `docker update --cpus "$(n=$(nproc 2>/dev/null || sysctl -n hw.ncpu); [ ${grant.cores} -lt $n ] && echo ${grant.cores} || echo $n)" ` +
+    `docker update --cpus "$(docker info --format '{{.NCPU}}')" ` +
     `--memory ${grant.memoryMib}m --memory-swap ${grant.memoryMib}m ${name} >/dev/null && echo ${limits} > ${file} || exit 125; }`
   )
 }

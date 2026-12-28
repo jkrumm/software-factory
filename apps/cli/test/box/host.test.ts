@@ -26,6 +26,7 @@ import { collector, sh } from './support.ts'
 const DOCKER = `#!/bin/sh
 echo "$*" >> "$HOME/asked"
 case "$1" in
+  info) echo 10 ;;
   inspect) [ -f "$HOME/up" ] && echo true || exit 1 ;;
   run) [ ! -f "$HOME/no-bun" ] || case "$*" in *"--entrypoint bun"*) echo 'exec: "bun": not found' >&2; exit 127 ;; esac
     case "$*" in *"run -d"*) touch "$HOME/up" ;; *"--entrypoint cat"*) echo 'root:x:0:0::/root:/bin/sh' ;; esac ;;
@@ -177,7 +178,7 @@ describe('openBox', () => {
       asked()
         .filter((line) => line.startsWith('update '))
         .at(-1),
-    ).toContain('--memory 2048m')
+    ).toContain('update --cpus 10 --memory 2048m') // all the daemon's cores, not the grant's 2
     expect(existsSync(join(home, `${grant.dir.replace('/1', `/${first.name.slice('factory-'.length)}`)}.lock`))).toBe(
       false,
     )
