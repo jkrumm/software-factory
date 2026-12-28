@@ -20,20 +20,22 @@ async function run(input: {
   attempt?: number
   jobs?: number | null
   slowest?: [string, number]
+  /** its jobs are to be read once more: the minutes stored stay */
+  unmarked?: boolean
 }) {
   const jobs = input.jobs === undefined ? input.minutes * 2 : input.jobs
   const end = new Date(input.at.getTime() + input.minutes * 60_000)
   await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at,
       started_at, finished_at, conclusion, jobs_read_at, job_minutes, slowest_job, slowest_job_minutes)
     VALUES ('app', ${input.id}, 'ci', ${input.event ?? 'pull_request'}, 'b', 's', ${input.attempt ?? 1}, ${input.at},
-      ${input.at}, ${end}, ${input.conclusion ?? 'success'}, ${jobs === null ? null : end}, ${jobs},
+      ${input.at}, ${end}, ${input.conclusion ?? 'success'}, ${jobs === null || input.unmarked ? null : end}, ${jobs},
       ${input.slowest?.[0] ?? null}, ${input.slowest?.[1] ?? null})`
 }
 
 beforeAll(async () => {
   db = await startMigratedCluster()
   const night = (hours: number) => new Date(FROM.getTime() + hours * HOUR)
-  await run({ id: 1, at: night(1), minutes: 6, slowest: ['e2e', 5] })
+  await run({ id: 1, at: night(1), minutes: 6, slowest: ['e2e', 5], unmarked: true })
   await run({ id: 2, at: night(2), minutes: 10, slowest: ['e2e', 9] })
   await run({ id: 3, at: night(3), minutes: 4, event: 'push', jobs: null })
   await run({ id: 4, at: night(4), minutes: 3, conclusion: 'failure', jobs: null })
@@ -64,7 +66,7 @@ test('the asked window and the same hours of the day before', async () => {
     usualSlowestJob: { name: 'e2e', runs: 2, medianMinutes: 7 },
   })
   expect(before).toMatchObject({ from: '2026-12-26T21:00:00.000Z', runs: 1, cancelled: 1, runnerMinutes: 16 })
-  expect(model.notes.join(' ')).toContain('1 run(s) are not read yet')
+  expect(model.notes.join(' ')).toContain('the job minutes of 1 run(s)')
 })
 
 test('a run rerun later stays in the window it was created in', async () => {

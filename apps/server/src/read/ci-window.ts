@@ -26,7 +26,7 @@ const Run = z.object({
   minutes: num,
   newest: z.boolean(),
   job_minutes: num.nullable(),
-  jobs_read: z.boolean(),
+  has_minutes: z.boolean(),
   stood_in: z.boolean(),
   slowest_job: z.string().nullable(),
   slowest_job_minutes: num.nullable(),
@@ -90,7 +90,7 @@ function figuresOf(window: Window, runs: readonly Run[], shipped: number): CiWin
     prRuns: counted.filter((run) => isPr(run.event)).length,
     prRed: failed.filter((run) => isPr(run.event)).length,
     runnerMinutes: round(minutes),
-    runsWithoutJobs: counted.filter((run) => !run.jobs_read).length,
+    runsWithoutJobs: counted.filter((run) => !run.has_minutes).length,
     shipped,
     minutesPerShipped: shipped > 0 ? round(minutes / shipped) : null,
     greenPr: greenPrOf(own),
@@ -130,7 +130,7 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
           coalesce((SELECT f.queued_at FROM factory.ci_runs f
             WHERE f.repo = ci_runs.repo AND f.run_id = ci_runs.run_id AND f.run_attempt = 1), queued_at) AS created_at,
           extract(epoch FROM finished_at - started_at)::float8 / 60 AS minutes, ${tx.unsafe(newestAttempt('ci_runs'))} AS newest,
-          job_minutes, jobs_read_at IS NOT NULL AS jobs_read, coalesce(stood_in, false) AS stood_in, slowest_job, slowest_job_minutes
+          job_minutes, job_minutes IS NOT NULL AS has_minutes, coalesce(stood_in, false) AS stood_in, slowest_job, slowest_job_minutes
         FROM factory.ci_runs
         WHERE finished_at >= ${first} AND queued_at >= ${first}`
       const stored: unknown[] = await tx`
@@ -183,7 +183,9 @@ function notesOf(
             : `no run of ${input.repo} is stored for these windows`,
         ]
       : []),
-    ...(unread > 0 ? [`the jobs of ${unread} run(s) are not read yet: their minutes are missing`] : []),
+    ...(unread > 0
+      ? [`the job minutes of ${unread} run(s) are not stored (not read yet, or GitHub no longer shows them)`]
+      : []),
     ...(unnamed ? ['the longest job of some runs is not stored'] : []),
     ...(earliest === null || oldest < earliest
       ? [

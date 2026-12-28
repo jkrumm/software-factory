@@ -870,10 +870,12 @@ export function weekSpendPlain(data: unknown): string {
  */
 export function ciPlain(data: unknown): string {
   const ci = data as CiModel
+  const ran = ci.repos.filter(({ windows }) => windows[0]?.runs)
+  const idle = ci.repos.filter((repo) => !ran.includes(repo))
   const minutes = (value: number | null) => (value === null ? '-' : `${value} min`)
   return [
     `${ci.from} to ${ci.to}`,
-    ...ci.repos.flatMap(({ repo, storedThrough, windows }) => [
+    ...ran.flatMap(({ repo, storedThrough, windows }) => [
       `${repo}\tstored through ${storedThrough}`,
       ...windows.map((w) => {
         const { slowest, usualSlowestJob: usual } = w.greenPr
@@ -889,6 +891,7 @@ export function ciPlain(data: unknown): string {
         ].join('\t')
       }),
     ]),
+    ...(idle.length ? [`no run in the asked window\t${idle.map(({ repo }) => repo).join(', ')}`] : []),
     ...ci.notes.map((note) => `note\t${note}`),
   ].join('\n')
 }
