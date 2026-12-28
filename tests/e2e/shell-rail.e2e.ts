@@ -194,7 +194,6 @@ test.describe('on a phone', () => {
     test('hands the middle place to Iris with the open chat', async ({ page }) => {
       const chat = await seed({ title: 'Rail iris', unread: 'Say more.' })
       await page.addInitScript(() => {
-        localStorage.setItem('basalt:talk:iris', JSON.stringify({ v: 1, value: true }))
         document.addEventListener(
           'click',
           (event) => {

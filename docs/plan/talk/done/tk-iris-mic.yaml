@@ -5,6 +5,8 @@ seat: { role: lead }
 needs:
   - tk-rail-chats
   - tk-iris-talk
+issue: 12109
+outcome: done
 facts:
   why: |-
     The bar's middle place is New chat until Iris takes a recording for a chat. The handover is built and tested; it is off.
