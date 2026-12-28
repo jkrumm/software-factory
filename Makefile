@@ -185,10 +185,13 @@ JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_
 
 test: test-unit test-scenarios
 
-# UNIT_SHARD=1/2 runs the first of two shards (CI: `static` runs the first beside the checks, `unit (2/2)` the second); unset, all of them.
+# UNIT_SHARD=1/2 runs the files scripts/shard.ts plans for the first of two shards (CI: `static` runs the first beside the checks,
+# `unit (2/2)` the second; seconds per file in scripts/unit-shard-weights.json). Bun's own --shard cuts by file count, and one half
+# held the slow factory land tests. Unset, all of them.
 test-unit:
-	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), --shard=$(UNIT_SHARD)))"
-	@$(SLOT_UNIT) bun test $(LOCAL_BAIL) $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),--shard=$(UNIT_SHARD)) ./apps ./packages ./scripts ./integrations
+	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), shard $(UNIT_SHARD)))"
+	@$(if $(UNIT_SHARD),files=$$(bun scripts/shard.ts unit $(UNIT_SHARD)) || exit 1;) \
+	  $(SLOT_UNIT) bun test $(LOCAL_BAIL) $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),$$files,./apps ./packages ./scripts ./integrations)
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
 # changes against the merge base with origin/master). CHECK_FAST_ALL=1 (CI's `static` job) runs every unit test.
@@ -221,7 +224,7 @@ marks-bar:
 	@bun run --cwd packages/marks-bar build
 
 # The Console is built first (the global setup serves apps/console/dist); `bun test` never collects tests/e2e (*.e2e.ts). Playwright runs under Bun.
-# E2E_SHARD=2/3 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json). A lead names the
+# E2E_SHARD=2/4 runs the files scripts/shard.ts plans for that shard (seconds per file in tests/e2e/shard-weights.json). A lead names the
 # files of what it touched, E2E_FILES="work phone-fit": CI runs them all. Neither set, all of them. The names are anchored at
 # tests/e2e/, as Playwright matches a filter against the absolute path and a bare "work" matches every file under .claude/worktrees.
 # Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than that.

@@ -318,15 +318,17 @@ nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a fr
 the tree as just formatted (`step_placements`, the Factory page's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
-- `static`: `make check-fast guide-check` with `CHECK_FAST_ALL=1 UNIT_SHARD=1/2`, the checks, the first half of the unit
-  tests and the guide.
+- `static`: `make check-fast guide-check` with `CHECK_FAST_ALL=1 UNIT_SHARD=1/2`, the checks, the first unit shard and the guide.
 - `unit (2/2)`: `make test-unit UNIT_SHARD=2/2`.
 - `scenarios`: `make test-scenarios`, `SHARD=i/3`.
-- `e2e`: `make e2e`, `E2E_SHARD=i/3`.
+- `e2e`: `make e2e`, `E2E_SHARD=i/4`.
 
-Both suites run the files `scripts/shard.ts` plans for that shard from the seconds per file in
-`tests/e2e/shard-weights.json` and `tests/scenarios/shard-weights.json`, because bun's and Playwright's own `--shard`
-balance file or test count, not time (a scenarios shard of three ran 265 s against 167). A file with no weight counts as
+The three suites run the files `scripts/shard.ts` plans for that shard from the seconds per file in
+`scripts/unit-shard-weights.json` (unit), `tests/e2e/shard-weights.json` and `tests/scenarios/shard-weights.json`, because
+bun's and Playwright's own `--shard` balance file or test count, not time (a scenarios shard of three ran 265 s against 167).
+The unit weights are the file seconds of one full run on the mini (28 December 2026, four workers), and the first unit shard
+carries `head: 180` in the same seconds: the 45 s of checks in `static` at the four workers' pace. Every suite's shards name
+each of its files once (`scripts/test/shard.test.ts`). A file with no weight counts as
 the suite's median, so a new test file touches nothing; `make check` fails only on a weight naming a deleted file; the
 weights are refreshed from a CI log now and then. A screenshot variant and a width of `phone-fit` are each their own e2e file for the same reason: one file runs in one worker.
 
@@ -379,7 +381,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `linux/amd64` (emulated) second takes every step, and runs the factory's image natively; a slot copy's `node_modules` is dropped when its platform changes. A step with `minMemory` goes to no host whose RAM plus swap (the probe's `MemTotal` and `SwapTotal`) is below it, pinned or not: it waits for the mini. On a host that takes it, `minMemory` is also the floor of the container's memory ceiling.
 - **This repo's suites** (`project.yaml` `steps.scenarios` and `steps.e2e`, Issue 9896): `factory slot run --name
   "software-factory scenarios" -- make test-scenarios SHARD=1/3` and `factory slot run --name "software-factory e2e" --
-  make e2e E2E_SHARD=1/3` may run on a step host. `make test-scenarios` and `make e2e` called by themselves take the slot
+  make e2e E2E_SHARD=1/4` may run on a step host. `make test-scenarios` and `make e2e` called by themselves take the slot
   `test` and stay on the mini, except a lead's `make e2e E2E_FILES=…` (outside CI, a shard and a slot), which runs as the step
   `e2e-files` (Issue 11952): a step host when placement finds one sooner, else the mini in its own slot. `e2e` has its own image (`tests/e2e/step.Dockerfile`: the pinned Playwright image, its tag
   held to `@playwright/test` by `scripts/e2e-image.test.ts`; two workers) and `needs: [network]`, since Chromium in a
