@@ -26,3 +26,12 @@ test('part 3c is absent outside the first week of a month', () => {
     expect(text).not.toContain('at most two ideas')
   }
 })
+
+test('part 4 files the findings of one kind in one file as one Issue', () => {
+  const text = textTo('2026-12-28T00:00:00.000Z')
+  expect(text).toContain('in the same file and of the same kind')
+  expect(text).toContain('one Issue that lists each sentence with its evidence')
+  expect(text).toContain('Findings with separate code paths stay separate')
+  expect(text).toContain('findings on different repos are never merged')
+  for (const issue of [12499, 12505, 12518, 12514, 12515, 12516]) expect(text).toContain(String(issue))
+})
