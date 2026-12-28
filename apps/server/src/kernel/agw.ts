@@ -7,12 +7,30 @@ import type { WorkflowAnswer, WorkflowName, WorkflowRequest } from './workflows.
  * a workflow does. An agent run takes as long as it takes: there is no wall-clock ceiling, only an idle watchdog
  * (`AGW_IDLE_MS`). Never called inside a transaction.
  */
-/** What a call of `WORKFLOWS[name]` returns. */
-export type AgwResult<N extends WorkflowName> = Result<WorkflowAnswer<N>, PortError>
+/** What a call of `WORKFLOWS[name]` returns. `joined`: the answer is an earlier run's, to an input other than the one sent (`rejoin`). */
+export type AgwResult<N extends WorkflowName> =
+  | { ok: true; value: WorkflowAnswer<N>; joined?: true }
+  | Extract<Result<never, PortError>, { ok: false }>
+
+export interface AgwCallOptions {
+  /**
+   * The key may name a run already started from another input: a call taken up again after a restart, or a key that holds
+   * for a time window. That run is then waited for and its answer returned with `joined`. Without it the refusal is a failure.
+   */
+  rejoin?: boolean
+}
 
 export interface AgwPort {
-  /** Runs the workflow of `WORKFLOWS[name]`; the same key is the same run, so a replayed call finds the run it started. */
-  run<N extends WorkflowName>(name: N, request: WorkflowRequest<N>, key: Key): Promise<AgwResult<N>>
+  /**
+   * Runs the workflow of `WORKFLOWS[name]`. A key is one run: the same key with the same input finds the run it started,
+   * and with another input agw refuses it, unless the caller says `rejoin`.
+   */
+  run<N extends WorkflowName>(
+    name: N,
+    request: WorkflowRequest<N>,
+    key: Key,
+    options?: AgwCallOptions,
+  ): Promise<AgwResult<N>>
 }
 
 /**
@@ -24,7 +42,7 @@ export const AGW_IDLE_MS = 10 * 60_000
 
 /**
  * How long a claimed agw call is left before another pass may take the claim over. It is a lease, not a limit on the run:
- * a retaken call carries the same idempotency key, so agw hands back the run it already started and a long run is joined,
- * never doubled.
+ * a retaken call carries the same idempotency key and says `rejoin`, because its input is built anew (the time, the checkout
+ * paths, the case file): a run agw already started is joined, never doubled, and one it never started starts now.
  */
 export const AGW_CALL_LEASE_MS = 35 * 60_000

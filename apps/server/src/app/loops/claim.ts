@@ -2,8 +2,13 @@ import { type CallLoop, type CallPlan, type CallPolicy, planCall } from '../../d
 import type { LoopStore } from './stores.ts'
 import type { Key } from '../../kernel/keys.ts'
 
-/** What a loop does about one subject: the stored answer, a wait, or a call this pass now owns (`claimed`, a retaken one included). */
-export type Claimed = Exclude<CallPlan, { kind: 'claim' | 'retake' }> | { kind: 'claimed'; round: number; key: Key }
+/**
+ * What a loop does about one subject: the stored answer, a wait, or a call this pass now owns (`claimed`). `retaken`: an
+ * earlier pass may have sent it already, so the caller passes it on as the call's `rejoin`.
+ */
+export type Claimed =
+  | Exclude<CallPlan, { kind: 'claim' | 'retake' }>
+  | { kind: 'claimed'; round: number; key: Key; retaken: boolean }
 
 /**
  * Claim and commit: reads the rounds of the subject, plans from them alone, and when a new round is due stores its claim
@@ -28,7 +33,9 @@ export async function claimRound(
       input.now,
       new Date(input.now.getTime() + input.policy.leaseMs),
     )
-    return taken ? { kind: 'claimed', round: plan.row.round, key: plan.row.key as Key } : { kind: 'in_flight' }
+    return taken
+      ? { kind: 'claimed', round: plan.row.round, key: plan.row.key as Key, retaken: true }
+      : { kind: 'in_flight' }
   }
   if (plan.kind !== 'claim') return plan
   const key = input.keyFor(plan.round)
@@ -41,5 +48,5 @@ export async function claimRound(
     claimedAt: input.now,
     leaseUntil: new Date(input.now.getTime() + input.policy.leaseMs),
   })
-  return won ? { kind: 'claimed', round: plan.round, key } : { kind: 'in_flight' }
+  return won ? { kind: 'claimed', round: plan.round, key, retaken: false } : { kind: 'in_flight' }
 }

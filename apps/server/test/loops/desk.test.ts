@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { ErrandScreenAnswer } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
-import { fakeAgw } from '../support/agw.ts'
+import { fakeAgw, keyedAgw } from '../support/agw.ts'
+import { agwPort } from '../../src/adapters/agw/port.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
 import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
@@ -13,12 +14,14 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresVisitStore } from '../../src/adapters/postgres/visit-store.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { prReview } from '../../src/adapters/reviews/pr.ts'
+import { awayCappedAgw } from '../../src/app/away-cap.ts'
+import { casedAgw } from '../../src/app/case-agw.ts'
 import { noteIssue } from '../../src/app/issue-owner.ts'
 import { finishErrand, raiseErrand, requestErrand, turnBackErrand } from '../../src/app/checkpoints.ts'
 import { syncPlaceErrands } from '../../src/app/checkpoints-sync.ts'
 import { approveErrand } from '../../src/app/checkpoints-approve.ts'
 import { checkErrandNow } from '../../src/app/checkpoints-check.ts'
-import { screenErrands, endRequest } from '../../src/app/checkpoints-errands.ts'
+import { screenErrands, endRequest, rescreenErrand } from '../../src/app/checkpoints-errands.ts'
 import type { CheckpointLoopDeps } from '../../src/app/checkpoints-loop.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
 import { deskLoop, deskPass } from '../../src/app/loops/desk.ts'
@@ -433,6 +436,44 @@ describe('the desk pass', () => {
     value(await registerVisit(deps.uow as never, clock.now()))
     later(1_000)
   }
+
+  test('a second look within the hour takes the first one’s answer, though the case file moved: no second model run', async () => {
+    const raised = await raise(await workingIssue(), { summary: 'Press the button on the router' })
+    value(await screenErrands(deps))
+    expect((await errandRow(raised.errand.id)).reached_owner_at).not.toBeNull()
+
+    const agw = await keyedAgw({ answer: { verdict: 'turn_away', reason: 'The lead can do it over ssh.' } })
+    let reads = 0
+    // as `main.ts` composes them: the away cap, the case file, the port
+    const composed = awayCappedAgw(
+      casedAgw(agwPort({ bin: agw.bin }), {
+        read: async () => ({
+          repo: 'work-repo-1',
+          checkout: null,
+          worktree: null,
+          transcript: null,
+          case: { plan: `the case as read ${++reads}` },
+        }),
+        agents: async () => ok(''),
+        directoryThere: async () => false,
+      }),
+      { away: async () => ok(null), spend: async () => null, now: () => clock.now() },
+    )
+    // the first look was cut off by a restart after agw had the call, so its answer was never recorded
+    let cut = true
+    const agwOf: typeof composed = {
+      run: async (...call) => {
+        const answer = await composed.run(...call)
+        if (!cut) return answer
+        cut = false
+        return err(portError('gone', 'the server stopped'))
+      },
+    }
+    expect(value(await rescreenErrand({ ...deps, agw: agwOf }, raised.errand.id))).toBe('kept')
+    later(10 * 60_000)
+    expect(value(await rescreenErrand({ ...deps, agw: agwOf }, raised.errand.id))).toBe('turned_away')
+    expect([reads, (await agw.runs()).length, (await agw.waits()).length]).toEqual([2, 1, 1])
+  })
 
   test('no command opens a dialog by itself: at his return one notice, at most once in six hours', async () => {
     for (const [n, cmd] of ['make keys', 'make secrets-seed', 'make relogin'].entries())

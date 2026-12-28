@@ -4,6 +4,7 @@
  * rollout of the lead brief, a program or a hook, how many calls a day may be made, and the signal an item of the answer files.
  * `app/loops/throughput.ts` reads, calls and files.
  */
+import * as z from 'zod'
 import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 import {
   figureKey,
@@ -16,6 +17,7 @@ import {
   type ThroughputKpi,
   type WindowFacts,
   RANK_DAYS,
+  THROUGHPUT_KPIS,
 } from './throughput.ts'
 
 export type ReviewPacket = WorkflowRequest<'throughputReview'>
@@ -338,13 +340,47 @@ export function packetOf(input: {
  * workflow only checks that the figure is one of the packet, so an item whose repo holds no such figure (the figure was another
  * repo's) has no subject the ledger could read again, and is filed as nothing.
  */
-export function subjectOf(content: ReviewContent, item: ReviewItem): FigureSubject | null {
+export function subjectOf(content: Pick<ReviewContent, 'figures'>, item: ReviewItem): FigureSubject | null {
   const { kpi, unit, before } = item.figure
   return (
     content.figures.find(
       (f) => f.project === item.repo && f.kpi === kpi && plain(f.unit) === unit && f.value === before,
     ) ?? null
   )
+}
+
+/** What the review's call stores of each send (`CallStore.recordSent`): the figures its packet held. */
+export type SentFigures = Pick<ReviewContent, 'figures'>
+const SentFiguresShape = z.object({
+  figures: z.array(
+    z.object({
+      project: z.string(),
+      kpi: z.enum(THROUGHPUT_KPIS),
+      subject: z.string(),
+      unit: z.string(),
+      value: z.number(),
+      costMinutes: z.number(),
+    }),
+  ),
+})
+
+/**
+ * The figures a joined answer was given on: of the sends of its call, the one most of its items name, the earliest when
+ * several do (a call is sent again because the first send's run was left behind). A send this release cannot read names none.
+ */
+export function sentFiguresOf(sends: readonly unknown[], items: readonly ReviewItem[]): SentFigures {
+  let best: SentFigures = { figures: [] }
+  let most = 0
+  for (const send of sends) {
+    const read = SentFiguresShape.safeParse(send)
+    if (!read.success) continue
+    const named = items.filter((item) => subjectOf(read.data, item) !== null).length
+    if (named > most) {
+      best = read.data
+      most = named
+    }
+  }
+  return best
 }
 
 const LEAD: Record<ReviewItem['kind'], string | null> = {

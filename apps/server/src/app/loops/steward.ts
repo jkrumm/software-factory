@@ -233,7 +233,7 @@ function factsOf(issue: Issue, history: readonly AppliedRecord[]): StallFacts | 
 const policyOf = (deps: StewardDeps): CallPolicy => ({
   maxRounds: MAX_ROUNDS,
   retryMs: deps.retryMs,
-  // A second pass takes the claim over after the lease; its call carries the same key, so agw joins the run the first one started.
+  // A second pass takes the claim over after the lease; its call carries the same key as a retake, so it joins the run the first one started.
   leaseMs: AGW_CALL_LEASE_MS,
 })
 
@@ -596,7 +596,9 @@ async function ask(deps: StewardDeps, facts: StallFacts): Out<Asking> {
       break
   }
 
-  const answered = await deps.agw.run('steward', stallRequest(facts, now, scrub), plan.key)
+  const answered = await deps.agw.run('steward', stallRequest(facts, now, scrub), plan.key, {
+    rejoin: plan.retaken,
+  })
   const verdict = answered.ok ? judgeAnswer(facts, answered.value, deps.checkpoints.macbookSsh ?? null) : null
   const recorded = await deps.uow.run(async ({ loops }) => {
     const at = deps.clock.now()

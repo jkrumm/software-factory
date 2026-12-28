@@ -25,7 +25,7 @@ export interface CallPolicy {
   maxRounds: number
   /** how long after a round that came to nothing the next one may start */
   retryMs: number
-  /** a claimed call is held this long, then another pass may take it over; the retaken call has the same key, so agw joins the run instead of starting a second */
+  /** a claimed call is held this long, then another pass may take it over; the retaken call has the same key and says so (`rejoin`), so a run agw started is joined instead of doubled */
   leaseMs: number
 }
 
@@ -36,7 +36,7 @@ export type CallTiming = Pick<CallRow, 'key' | 'outcome' | 'leaseUntil' | 'finis
 export type CallPlan<R extends CallTiming = CallRow> =
   | { kind: 'answered'; row: R }
   | { kind: 'in_flight' }
-  /** a call whose lease lapsed (the server stopped under it): asked again under its own key, which agw answers from the run it has */
+  /** a call whose lease lapsed (the server stopped under it): asked again under its own key, as a retake (`rejoin`): agw refuses the key with a rebuilt input otherwise */
   | { kind: 'retake'; row: R }
   | { kind: 'backoff'; until: Date }
   | { kind: 'exhausted'; rounds: number }
@@ -51,8 +51,8 @@ export function planCall<R extends CallTiming>(rows: readonly R[], now: Date, po
   const answered = rows.find((row) => row.outcome === 'answered')
   if (answered) return { kind: 'answered', row: answered }
   if (rows.some((row) => row.outcome === null && row.leaseUntil > now)) return { kind: 'in_flight' }
-  // A lapsed lease is a call that never came back (a restart): it is asked again under the same key, so agw hands back the run
-  // it started instead of starting another.
+  // A lapsed lease is a call that never came back (a restart): it is asked again under the same key as a retake, so a run agw
+  // started is joined; one it never started starts now.
   const lapsed = rows.find((row) => row.outcome === null)
   if (lapsed) return { kind: 'retake', row: lapsed }
   const spent = rows.length

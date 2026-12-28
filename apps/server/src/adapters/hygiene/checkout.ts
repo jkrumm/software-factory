@@ -1,7 +1,8 @@
-import { readdirSync, existsSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, realpath, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Checkout } from '../../domains/hygiene/hygiene-model.ts'
+import { AGW_CALL_LEASE_MS } from '../../kernel/agw.ts'
 import { stopping } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
@@ -105,14 +106,18 @@ export async function exportTree(
  * At boot, before any pass of this process: the throwaway checkouts under `<workDir>/hygiene/` belong to a pass that a restart or a
  * drain past its grace killed (its `finally` never ran), and no pass is alive yet. The snapshot of the names is taken now, so a
  * checkout made later is never among them; the removal runs in the background. A killed checkout's registration in its source
- * repo goes at that repo's next checkout (`removeStale` removes it). Returns the number of entries it removes.
+ * repo goes at that repo's next checkout (`removeStale` removes it). With `openCalls` an agw run of the stopped process may still
+ * read its checkout, and the retake joins that run: what is younger than a call's lease stays, for `removeStale` to take
+ * later. Returns the number of entries it removes.
  */
-export function reapHygieneDir(workDir: string): Promise<number> {
+export async function reapHygieneDir(workDir: string, { openCalls }: { openCalls: boolean }): Promise<number> {
   const hygieneDir = join(workDir, 'hygiene')
-  const entries = existsSync(hygieneDir) ? readdirSync(hygieneDir) : []
-  return Promise.all(
-    entries.map((entry) => rm(join(hygieneDir, entry), { recursive: true, force: true }).catch(() => {})),
-  ).then(() => entries.length)
+  const paths = (existsSync(hygieneDir) ? readdirSync(hygieneDir) : []).map((entry) => join(hygieneDir, entry))
+  const keptSince = Date.now() - AGW_CALL_LEASE_MS
+  const young = (path: string) => (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0) >= keptSince
+  const reaped = openCalls ? paths.filter((path) => !young(path)) : paths
+  await Promise.all(reaped.map((path) => rm(path, { recursive: true, force: true }).catch(() => {})))
+  return reaped.length
 }
 
 /**

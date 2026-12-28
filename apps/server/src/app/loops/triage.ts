@@ -118,7 +118,7 @@ async function askTriage(deps: TriageDeps, row: SettlingRow, pass: TriagePass): 
   if (plan.kind !== 'claimed') return
 
   pass.asked++
-  const answered = await deps.agw.run('settle', settleRequest(row, [], scrub), plan.key)
+  const answered = await deps.agw.run('settle', settleRequest(row, [], scrub), plan.key, { rejoin: plan.retaken })
   const checked = answered.ok ? checkSettle(row, answered.value) : null
   const recorded = await deps.uow.run(async ({ loops }) => {
     const at = deps.clock.now()

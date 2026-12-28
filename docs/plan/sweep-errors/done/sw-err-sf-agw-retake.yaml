@@ -21,6 +21,8 @@ paths:
   - "apps/server/src/adapters/postgres/call-store.ts"
   - "apps/server/migrations"
   - "apps/server/test/loops"
+issue: 12435
+outcome: done
 facts:
   why: |-
     After a restart the factory sends an open agw call again with the same key, but it builds the input anew (time, checkout paths, case file), so agw answers 409 "already used for a different input". Two throughput reviews were paid (0.32 and 1.53 USD), finished, and thrown away (20 and 23 December). The desk's hourly recheck meets the same refusal: 16 times in two days, because the case file inside the request had moved.
