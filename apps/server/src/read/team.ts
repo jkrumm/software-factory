@@ -5,6 +5,7 @@ import { postgresDriftStore } from '../adapters/postgres/basalt-store.ts'
 import { postgresTeamStore } from '../adapters/postgres/team-store.ts'
 import type { FieldWrite } from '../domains/team/acts.ts'
 import type { QueueReasons } from './flow.ts'
+import { readMiniWaitFigure } from './packet-throughput-manager.ts'
 import { readStaleWaits } from './stale-waits.ts'
 import { readTeamSpend } from './team-spend.ts'
 
@@ -87,16 +88,26 @@ async function readDrift(sql: SQL) {
 
 /**
  * The facts of `GET /v1/team` from the database (`app/team-read.ts` makes the model of them): the record, the last
- * day's writes, the stale waits, the drift job's runs and what the usage record says each member spent. Read-only SQL.
+ * day's writes, the stale waits, the step waits on the mini, the drift job's runs and what the usage record says each member spent. Read-only SQL.
  */
 export async function readTeamFacts(sql: SQL, options: { now: Date; queue?: QueueReasons | null; redact?: boolean }) {
   const { now } = options
-  const [events, writes, stale, drift, spend] = await Promise.all([
+  const [events, writes, stale, drift, spend, stepWaits] = await Promise.all([
     postgresTeamStore(sql).events(),
     readWrites(sql, new Date(now.getTime() - TEAM_ACT_WINDOW_MS)),
     readStaleWaits(sql, { now, queue: options.queue, redact: options.redact }),
     readDrift(sql),
     readTeamSpend(sql, now),
+    readMiniWaitFigure(sql, now),
   ])
-  return { now, events, writes, drift, spend, stale, staleWaits: { count: stale.count, queueRead: stale.queueRead } }
+  return {
+    now,
+    events,
+    writes,
+    drift,
+    spend,
+    stepWaits,
+    stale,
+    staleWaits: { count: stale.count, queueRead: stale.queueRead },
+  }
 }

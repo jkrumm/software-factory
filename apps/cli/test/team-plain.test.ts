@@ -37,6 +37,12 @@ test('one line per member', () => {
     'acted: folded 3 issues',
   ])
   expect(lines[1]).toContain('no shift yet\tfigure -')
+  const waited = teamPlain({
+    at: '2026-12-06T12:00:00Z',
+    cap: 12,
+    members: [{ ...member, figure: { kind: 'step_waits', minutes: 900, before: 400 } }],
+  })
+  expect(waited).toContain('\tstep wait on the mini 24 h 900 min (before 400)\t')
   const capped = teamPlain({
     at: '2026-12-06T12:00:00Z',
     cap: 12,

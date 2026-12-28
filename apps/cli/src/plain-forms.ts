@@ -142,6 +142,7 @@ export function staleWaitsPlain(data: unknown): string {
 const teamFigure = (figure: TeamFigure | null): string => {
   if (!figure) return 'figure -'
   if (figure.kind === 'stale_waits') return `stale waits ${figure.count}${figure.queueRead ? '' : ' (held unread)'}`
+  if (figure.kind === 'step_waits') return `step wait on the mini 24 h ${figure.minutes} min (before ${figure.before})`
   const lag = figure.libraries.map((library) => `${library.library} ${library.lagDays}d`).join(', ')
   return `release lag ${lag || '-'}; waivers without upstream ${figure.waiversWithoutUpstream}`
 }

@@ -8,6 +8,7 @@ import type { TeamEvent } from '../../src/domains/team/record.ts'
 import { localDay } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { teamOf, type TeamFacts } from '../../src/app/team-read.ts'
+import { readThroughputManagerPacket } from '../../src/read/packet-throughput-manager.ts'
 import { readTeamFacts } from '../../src/read/team.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { hours, NOW, seededWeek, WEEK_START } from '../support/team-week.ts'
@@ -20,6 +21,7 @@ const facts = (over: Partial<TeamFacts> = {}): TeamFacts => ({
   events: seededWeek(),
   writes: [],
   staleWaits: null,
+  stepWaits: null,
   drift: null,
   cap: 12,
   spend: null,
@@ -280,6 +282,44 @@ describe('the team over the database', () => {
       diff: { first: false, changes: [], reasons: [] },
     })
     expect(member(await readTeam(12), 'basalt-maintainer').figure).toMatchObject({ libraries: [{ lagDays: 0 }] })
+  })
+
+  test("the Throughput Manager's figure is the packet's for the same instant, the day before beside it", async () => {
+    const wait = (name: string, h: number, minutes: number, host: string | null = null) =>
+      db.sql`INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split, host)
+        VALUES (${ago(h)}, ${name}, 'granted', ${minutes * 60_000},
+          ${JSON.stringify({ slots: minutes * 60_000 })}::text::jsonb, ${host})`
+    await wait('check', 1, 30.4)
+    await wait('e2e', 23, 15, 'mini')
+    await wait('check', 30, 7)
+    await wait('build apple', 1, 500)
+    await wait('check', 1, 500, 'other')
+    await wait('check', 49, 500)
+    const figure = (await readTeamFacts(db.sql, { now: NOW })).stepWaits
+    expect(figure).toEqual({ minutes: 45, before: 7 })
+    const packet = await readThroughputManagerPacket(db.sql, {
+      now: NOW,
+      team: {
+        shift: '1',
+        since: ago(24),
+        wakes: [],
+        shiftsToday: 0,
+        cap: 12,
+        wakesToday: { queued: 0, folded: 0, capped: 0 },
+        budget: null,
+        day: null,
+        park: null,
+        own: [],
+        referrals: [],
+        others: [],
+        acts: [],
+        notes: [],
+      },
+      cures: async () => () => '',
+    })
+    expect(packet.flatMap((section) => section.entries)).toContain(
+      '- wait on the mini 24 h: 45 min (slots 45); before: 7 min (slots 7)',
+    )
   })
 
   test('before any drift run the Basalt Maintainer has no figure', async () => {
