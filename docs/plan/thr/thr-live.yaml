@@ -5,7 +5,7 @@ facts:
   why: "A member is off until FACTORY_TEAM names it."
   what: "~/.config/factory/env on the mini (FACTORY_TEAM), docs/operations.md, docs/architecture.md, docs/throughput-loop.md."
   change: |-
-    Add throughput-manager to FACTORY_TEAM and deploy. Wake it once with a referral that asks for the limit of the last 24 hours. Read its packet, its acts and its line against the figures of `factory read limits`, and repair what the first shift got wrong in the charter.
+    Add throughput-manager to FACTORY_TEAM and deploy. A lead's token may neither refer to a member nor read its packet (403 in policy.ts): the first shift comes from the wake conditions, at the latest the look at 08:00, so defer until then. Read the packet as the shift got it from the transcript of its session, then its acts and its line against the figures of `factory read limits`, and repair what the first shift got wrong in the charter.
     Tell the hand-run session with `agent-note mini:<terminal>` (its terminal is named software-factory-throughput in `hc ls`): from then on it looks once a day at what the member did and files nothing the member could file.
   acceptance: "factory read team shows a closed shift of throughput-manager that ended acted or nothing, whose line names a limit and its figure; the figure matches factory read limits for that hour; docs/operations.md has its section."
   decided: "The hand-run session stays until row thr-read, once a day, as the second pair of eyes. This plan's."
