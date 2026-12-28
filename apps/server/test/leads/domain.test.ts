@@ -383,6 +383,7 @@ describe('the brief', () => {
     expect(decide).toContain(
       'Marks Issue: make each clear detail within the look that exists; answer every mark with `factory mark reply`; defer a new page, screen or direction.',
     )
+    expect(decide).toContain('An Errand or ask opens with the plain thing, names no rule, percentage or code name.')
     expect(find).toContain("its `not` and its plan's no-gos are out of scope")
     expect(find).toContain('Nothing beside the row')
     const sources = [
