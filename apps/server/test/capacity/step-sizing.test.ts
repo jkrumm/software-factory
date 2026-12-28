@@ -21,7 +21,7 @@ describe('the name a step is learned under', () => {
     expect(stepNameOf('make check', '/src/p', 'p')).toBe('p make check')
     expect(stepNameOf('make check', '/src/p', undefined)).toBe('make check')
     expect(stepNameOf('factory-1-1 unit', `${WORKTREE}/apps/server`, 'p')).toBe('p unit')
-    expect(stepNameOf('factory-1-1', WORKTREE, 'p')).toBe('p')
+    expect(stepNameOf('factory-1-1', WORKTREE, 'p')).toBe('p p')
     expect(stepNameOf('p unit', WORKTREE, 'p')).toBe('p unit')
     expect(stepNameOf('factory-2-1 unit', WORKTREE, 'p')).toBe('p factory-2-1 unit')
     expect(stepNameOf('factory-1-1 unit', '/src/p', 'p')).toBe('p factory-1-1 unit')

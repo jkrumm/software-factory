@@ -167,7 +167,7 @@ export function stepNameOf(
   const [only, ...others] = found
   if (only !== undefined && others.length === 0) return `${project} ${only[0]}${quick}`
   // a label of no declared step is the project's unnamed step under its own words, so a step host can try it
-  return exact === project || exact.startsWith(`${project} `) ? exact : `${project} ${exact}`
+  return exact.startsWith(`${project} `) ? exact : `${project} ${exact}`
 }
 
 /**

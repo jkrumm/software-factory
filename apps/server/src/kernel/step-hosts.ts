@@ -182,7 +182,9 @@ export function stepRuleOf(
     // a word of a label that names no step says nothing; a make target that no entry runs is a step of its own
     return found.length === 0 && targets !== null ? [unnamedStep(steps, defaults)] : found
   })
-  const [first = unnamedStep(steps, defaults)] = rules
+  // a label whose words name no step: the unnamed step whole, with the needs it takes from the others
+  const [first] = rules
+  if (first === undefined) return unnamedStep(steps, defaults)
   const images = new Set(rules.map((r) => r.dockerfile))
   // a line of several targets is several steps in one: it runs whole
   const { remote: _, split: __, ...rule } = first

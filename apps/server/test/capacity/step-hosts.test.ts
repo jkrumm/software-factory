@@ -625,6 +625,8 @@ test('a step the file does not name stays on the mini beside a mac step when no 
   expect(
     rule && stayReason({ key: 'p make check-fast', kind: 'make check-fast', step: rule, pinnedHere: false }),
   ).toContain('needs mac, which only the mini has')
+  // a label of several words that names no step keeps those needs too
+  expect(stepRuleOf('p', steps, 'p thread tests')?.needs).toEqual(['mac'])
   const declared = stepRuleOf('p', steps, 'p core')
   expect(declared && stayReason({ key: 'p core', kind: 'core', step: declared, pinnedHere: false })).toBeNull()
 })
