@@ -136,7 +136,7 @@ describe('the weekly budget', () => {
     expect(w.written()).toEqual(['budget_warned', 'budget_parked'])
     expect(pausedBy(pauseState(w.store.rows, w.clock.now()), MEMBER)).toMatchObject({
       by: 'budget',
-      reason: 'weekly budget spent: 40 of 40 list dollars; parked until 2026-12-14 00:00',
+      reason: `weekly budget spent: 40 of 40 list dollars; parked until Mon 14 Dec, 00:00`,
     })
     w.clock.set(local(13, 23, 59))
     expect(await w.wake()).toBe('refused')

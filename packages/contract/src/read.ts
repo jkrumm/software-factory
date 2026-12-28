@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { Filer } from './filer.ts'
 import { ShipShown } from './quality.ts'
+import { WaitCause } from './wait-cause.ts'
 import { LeadSeat } from './roles.ts'
 import { SEEN_BY } from './seen-by.ts'
 import { ISSUE_STATES } from './vocab.ts'
@@ -150,6 +151,8 @@ export const ReadIssueCard = z
     lane: z.string().nullable(),
     /** the loop or team member that filed it (a finder loop's name, or the member's); null for the owner, a plan row, a lead or an alert */
     filedBy: z.string().nullable().default(null),
+    /** what a queued Issue's wait for a time waits for, so a client can write `summary` in its own zone; absent: no such wait */
+    waitCause: WaitCause.optional(),
   })
   .meta({ id: 'ReadIssueCard' })
 export type ReadIssueCard = z.infer<typeof ReadIssueCard>

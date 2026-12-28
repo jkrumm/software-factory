@@ -1488,7 +1488,7 @@ describe('a paused product', () => {
     expect(held.admitted.map((a) => a.issue)).toEqual([security])
     expect(reasons(held)).toEqual({ [incident]: 'drain', [upkeep]: 'drain', [row]: 'drain' })
     expect(held.queue.find((e) => e.issue === row)?.reason?.message).toMatch(
-      /^app is paused since \d{4}-\d\d-\d\d, by the owner\. Nothing starts there but security fixes\./,
+      /^app is paused since \w{3} \d{1,2} \w{3}(?: \d{4})?, by the owner\. Nothing starts there but security fixes\./,
     )
     value(await setQueueState(world.deps, { project: 'app', state: 'run', by: 'owner' }))
     nextStart()

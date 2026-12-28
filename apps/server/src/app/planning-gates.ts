@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import {
   checkDue,
   type GatePort,
@@ -76,7 +77,7 @@ const effectOf = (gate: PlanningGate, answer: string | null): string[] =>
 /** What the lead reads of a default taken for the owner. */
 const defaultedText = (gate: PlanningGate): string =>
   [
-    `The owner did not answer ${gateRef(gate.id)} by ${gate.due?.toISOString().slice(0, 16).replace('T', ' ')} UTC, so the factory took its default for the owner.`,
+    `The owner did not answer ${gateRef(gate.id)} by ${gate.due ? whenWords(gate.due) : 'its date'}, so the factory took its default for the owner.`,
     `Question: ${gate.ref}`,
     `Answer: ${gate.defaultAnswer}`,
     ...effectOf(gate, gate.defaultAnswer),

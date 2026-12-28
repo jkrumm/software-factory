@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { FrictionCount, FrictionModel, SpecSource } from '@software-factory/contract'
@@ -190,7 +191,7 @@ async function countsOf(
     add(
       'api_transient',
       `api_transient:${edge.firstAt.toISOString()}`,
-      `${edge.leads} leads${edge.plans > 0 ? ` and ${edge.plans} plan sessions (not resumed)` : ''} hit transient API errors within ${minutes} min of ${edge.firstAt.toISOString()}`,
+      `${edge.leads} leads${edge.plans > 0 ? ` and ${edge.plans} plan sessions (not resumed)` : ''} hit transient API errors within ${minutes} min of ${whenWords(edge.firstAt)}`,
       edge.leads,
     )
   }

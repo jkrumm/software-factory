@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { DoMachine, DoThis, ErrandCard, NeedKind, SetByYou } from '@software-factory/contract'
 import type { Host } from '../kernel/hands.ts'
 
@@ -7,7 +8,6 @@ import type { Host } from '../kernel/hands.ts'
  */
 
 /** A time as the owner's list words it everywhere: UTC to the minute. */
-const utc = (at: Date | string): string => `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 
 /** `text` as one shell word. */
 const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
@@ -71,7 +71,7 @@ export interface DoThisFacts {
 }
 
 const takenAt = (at: Date, now: Date): string =>
-  at.getTime() > now.getTime() ? `on ${utc(at)}` : `at its next pass (due since ${utc(at)})`
+  at.getTime() > now.getTime() ? `on ${whenWords(at)}` : `at its next pass (due since ${whenWords(at)})`
 
 function errandPlan(facts: DoThisFacts): Plan {
   if (facts.need === 'approval')
@@ -158,8 +158,8 @@ function planOf(facts: DoThisFacts): Plan {
         command: null,
         ends: facts.defaultAt
           ? facts.defaultAt.getTime() > facts.now.getTime()
-            ? `Its author may take its defaults from ${utc(facts.defaultAt)}; opening the page clears this line.`
-            : `Its author may have taken its defaults since ${utc(facts.defaultAt)}; your comment still counts.`
+            ? `Its author may take its defaults from ${whenWords(facts.defaultAt)}; opening the page clears this line.`
+            : `Its author may have taken its defaults since ${whenWords(facts.defaultAt)}; your comment still counts.`
           : null,
       }
     case 'gate':
@@ -191,7 +191,7 @@ function planOf(facts: DoThisFacts): Plan {
         machine: 'mini',
         command: facts.issue ? `factory issue show ${number(facts.issue)} --format plain` : null,
         ends: facts.wait
-          ? `The planning pass wakes it once its time (${utc(facts.wait.until)}) has passed; ${facts.wait.held} open Issue${facts.wait.held === 1 ? '' : 's'} wait behind it.`
+          ? `The planning pass wakes it once its time (${whenWords(facts.wait.until)}) has passed; ${facts.wait.held} open Issue${facts.wait.held === 1 ? '' : 's'} wait behind it.`
           : null,
       }
   }
@@ -229,7 +229,7 @@ function liftPlan(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'> &
       ],
       machine: 'mini',
       command: setting.repo === null ? 'factory queue set run' : `factory queue set run --project ${setting.repo}`,
-      ends: setting.until === null ? null : over ? null : `The drain ends by itself on ${utc(setting.until)}.`,
+      ends: setting.until === null ? null : over ? null : `The drain ends by itself on ${whenWords(setting.until)}.`,
     }
   }
   if (setting.kind === 'setting') {
@@ -237,13 +237,13 @@ function liftPlan(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'> &
       steps: ['To end it sooner, change the line in ~/.config/factory/env on the mini and deploy the factory again.'],
       machine: 'mini',
       command: null,
-      ends: setting.until === null ? null : `The setting ends by itself on ${utc(setting.until)}.`,
+      ends: setting.until === null ? null : `The setting ends by itself on ${whenWords(setting.until)}.`,
     }
   }
   return {
     steps: ['Run the command on the mini to wake it; put a word for its lead in place of "go on".'],
     machine: 'mini',
     command: setting.issue ? `factory issue note ${number(setting.issue)} ${quoted('go on')} --wake` : null,
-    ends: setting.until === null ? null : `It wakes by itself on ${utc(setting.until)}.`,
+    ends: setting.until === null ? null : `It wakes by itself on ${whenWords(setting.until)}.`,
   }
 }

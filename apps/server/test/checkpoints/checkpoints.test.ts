@@ -7,6 +7,7 @@ import {
   type ErrandScreenAnswer,
   type ErrandScreenRequest,
   srcHash,
+  dayWords,
 } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import { checkpointUses } from '../../src/app/checkpoints-uses.ts'
@@ -2330,7 +2331,7 @@ describe('errands', () => {
     // the same attempt's repeat is a replay; another Issue's raise of the same sentence is refused with his words
     expect(await raise(issueId)).toMatchObject({ result: 'replayed' })
     const again = await raiseErrand(deps, { issueId: await workingIssue(), attempt: 1, raw: APPROVE })
-    expect(JSON.stringify(errorOf(again))).toContain('answered at')
+    expect(JSON.stringify(errorOf(again))).toContain('answered on')
     expect(JSON.stringify(errorOf(again))).toContain('Which build do you mean?')
     expect(await rows('errands')).toBe(1)
   })
@@ -2740,7 +2741,7 @@ describe('errands', () => {
         const again = await requestErrand(deps, { raw: bunAgent })
         expect(again).toMatchObject({ ok: false, error: { kind: 'invalid' } })
         expect(JSON.stringify(again)).toContain(first.errand.id)
-        expect(JSON.stringify(again)).toContain('2026-03-01 12:01 UTC by owner')
+        expect(JSON.stringify(again)).toContain(`${dayWords('2026-03-01')}, 12:01 by owner`)
         expect(await refusalCount('recently_done')).toBe(1)
         clock.advance(49 * 3_600_000)
         expect(value(await requestErrand(deps, { raw: bunAgent })).result).toBe('applied')

@@ -13,6 +13,7 @@ import {
   REASON_COUNTS,
   type WorkCounts,
   reasonOf,
+  waitCauseWords,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import { reasonSentence } from '@/lib/standing'
@@ -130,7 +131,9 @@ export function cardsOf(data: FlowModel, filters: FlowFilters = {}): Cards {
         word: row.word,
         reason:
           row.count === 'notStarted'
-            ? (issue.queue?.message ?? reasonSentence({ state, queueKind: issue.queue?.kind ?? null }))
+            ? issue.queue?.cause
+              ? waitCauseWords(issue.queue.cause)
+              : (issue.queue?.message ?? reasonSentence({ state, queueKind: issue.queue?.kind ?? null }))
             : row.count === 'inWork' && row.kind !== 'working'
               ? reasonSentence({ state, waitReason: issue.waitReason })
               : null,

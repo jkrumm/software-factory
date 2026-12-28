@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ResolvedSeat } from '@software-factory/contract'
 import { handOverLanding } from '../../src/app/landing-handover.ts'
@@ -123,7 +124,7 @@ describe('the first entry into the merge window', () => {
       {
         kind: 'setting',
         id: 'setting:FACTORY_LANDING_HANDOVER',
-        title: 'Every lead lands its own work until 2027-01-04 00:00 UTC',
+        title: `Every lead lands its own work until ${dayWords('2027-01-04')}, 00:00`,
         since: null,
         until: '2027-01-04T00:00:00.000Z',
       },

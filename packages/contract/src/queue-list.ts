@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { IssueRef } from './planning.ts'
 import { REASON_ENDERS } from './reasons.ts'
+import { WaitCause } from './wait-cause.ts'
 
 /**
  * What stands in line (`GET /v1/queue`, `factory read queue`): the entries of admission's newest look in its order, each
@@ -31,6 +32,8 @@ export const QueueListReason = z.strictObject({
   message: z.string(),
   /** when a reading says it may end */
   opensAt: at.nullable(),
+  /** what a wait for a time waits for, as fields (`waitCauseWords`); absent: `message` is all there is */
+  cause: WaitCause.optional(),
 })
 export type QueueListReason = z.infer<typeof QueueListReason>
 

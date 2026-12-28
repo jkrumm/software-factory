@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { UnroutedRow } from './ports.ts'
 
 const MESSAGE_MAX = 600
@@ -6,7 +7,7 @@ const NAME_MAX = 120
 /** What the owner reads, once per outage, about a monitor that is down with no route and no repo to put it in. */
 export function monitorNotice(row: UnroutedRow, downSince: Date): { summary: string; detail: string } {
   const name = row.monitor.slice(0, NAME_MAX)
-  const at = `${downSince.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+  const at = whenWords(downSince)
   return {
     summary: `Monitor down with no repo, you must act: ${name}`,
     detail: [

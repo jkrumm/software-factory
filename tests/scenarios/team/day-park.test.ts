@@ -103,7 +103,7 @@ describe('the day allowance', () => {
     expect(w.kinds()).toEqual(['day_parked'])
     expect(w.pause()).toMatchObject({
       by: 'budget',
-      reason: 'day allowance spent: 3.62 of 2 list dollars; parked until 2026-12-08 07:00',
+      reason: 'day allowance spent: 3.62 of 2 list dollars; parked until Tue 8 Dec, 07:00',
     })
     w.clock.set(local(8, 6, 59))
     expect(await w.wake()).toBe('refused')
@@ -127,7 +127,7 @@ describe('the day allowance', () => {
     w.spend(2.42)
     expect(await w.wake()).toBe('refused')
     expect(w.kinds()).toEqual(['day_parked', 'budget_warned', 'day_parked', 'budget_parked', 'day_parked'])
-    expect(w.pause()?.reason).toBe('weekly budget spent: 10.44 of 10 list dollars; parked until 2026-12-14 00:00')
+    expect(w.pause()?.reason).toBe('weekly budget spent: 10.44 of 10 list dollars; parked until Mon 14 Dec, 00:00')
     w.clock.set(local(13, 23))
     expect(await w.wake()).toBe('refused')
     w.clock.set(local(14, 7))

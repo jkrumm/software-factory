@@ -1,4 +1,11 @@
-import { PLAN_LIMITS, PLAN_SHIPPED_OUTCOMES, pulseStateOf, type RowStands } from '@software-factory/contract'
+import {
+  PLAN_LIMITS,
+  PLAN_SHIPPED_OUTCOMES,
+  pulseStateOf,
+  type RowStands,
+  whenWords,
+  dayWords,
+} from '@software-factory/contract'
 import type { PlanStatus } from './slate.ts'
 import { findCycle, notBeforeMs, type PlanFile, type PlanRow } from '@software-factory/contract/plan'
 import { type IssueId, issueId, issueNumber } from '../../kernel/ids.ts'
@@ -247,10 +254,10 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
     ) {
       const closed = latestClose(row, project)
       releaseAt = new Date(afterDaysEnd(closed, row.after_days))
-      reason = `after_days ${row.after_days}: closed ${new Date(closed).toISOString()}, until ${releaseAt.toISOString()}`
+      reason = `after_days ${row.after_days}: closed ${whenWords(new Date(closed))}, until ${whenWords(releaseAt)}`
     } else if (row.not_before !== undefined && facts.now.getTime() < notBeforeMs(row.not_before)) {
       releaseAt = new Date(notBeforeMs(row.not_before))
-      reason = `not before ${row.not_before}`
+      reason = `not before ${row.not_before.length === 10 ? dayWords(row.not_before) : whenWords(releaseAt)}`
     } else if (!known) {
       reason = `unknown project ${target}`
     }

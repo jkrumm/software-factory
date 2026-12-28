@@ -6,6 +6,8 @@ import {
   ISSUE_KINDS,
   ISSUE_OUTCOMES,
   type IssueKind,
+  lowerFirst,
+  waitCauseWords,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import type { Tone } from '@/components/kit/tone'
@@ -453,9 +455,14 @@ export function milestones(
 const SAYS_NOTHING = new Set(['Running: a lead is on it.'])
 
 /** The summary under the title; null where the chips or the strip already say it. */
-export function headerSummary(issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'asks' | 'atOwner'>): string | null {
+export function headerSummary(
+  issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'asks' | 'atOwner' | 'waitCause'>,
+): string | null {
   if (!issue.summary || SAYS_NOTHING.has(issue.summary) || waitingOnYou(issue)) return null
-  return issue.summary
+  if (!issue.waitCause) return issue.summary
+  // the server's sentence is in its own zone: the count and reason it opens with stay, the wait is written again in the reader's
+  const lead = issue.summary.slice(0, issue.summary.indexOf(': ') + 2)
+  return `${lead}${lowerFirst(waitCauseWords(issue.waitCause))}.`
 }
 
 /**

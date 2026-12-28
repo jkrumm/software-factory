@@ -4,7 +4,7 @@
  * as bad again. No rule acts by itself and no model is asked. In every insight a higher figure is worse.
  */
 
-import { type InsightEnd, type InsightRule, REDONE_DAYS } from '@software-factory/contract'
+import { type InsightEnd, type InsightRule, REDONE_DAYS, dayWords } from '@software-factory/contract'
 
 const DAY_MS = 86_400_000
 
@@ -106,12 +106,12 @@ function pausedChanging(facts: WorthFacts, next: string): Candidate[] {
       claim: `${one.product} is paused and ${one.changed} ${one.changed === 1 ? 'change' : 'changes'} shipped there since.`,
       figure: one.changed,
       unit: 'changes',
-      window: `since ${day(one.since)}`,
+      window: `since ${dayWords(one.since)}`,
       counted: 'Issues of the paused product that shipped a commit after the pause, security fixes aside.',
       couldBeWrong: 'Work already under way when the pause began finishes by design.',
       act: 'Stop all work there.',
       nextReading: next,
-      done: `Held since ${day(one.since)}: nothing but security fixes starts there.`,
+      done: `Held since ${dayWords(one.since)}: nothing but security fixes starts there.`,
     }))
 }
 
@@ -221,7 +221,7 @@ function finderNoise(facts: WorthFacts, next: string): Candidate[] {
         couldBeWrong: `An unmeasured Issue counts as not moved.${noisy.length > 1 ? ` ${noisy.length - 1} more finders there are as bad.` : ''}`,
         act: `Mute ${top.finder}.`,
         nextReading: next,
-        done: top.mutedUntil ? `Muted until ${day(top.mutedUntil)} by its own rule.` : null,
+        done: top.mutedUntil ? `Muted until ${dayWords(top.mutedUntil)} by its own rule.` : null,
       },
     ]
   })

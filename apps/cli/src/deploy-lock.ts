@@ -2,7 +2,13 @@ import { mkdirSync } from 'node:fs'
 import { constants, homedir } from 'node:os'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
-import { DEPLOY_LOCK_HOME_DIR, FIX_SHIFT_MS, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX } from '@software-factory/contract'
+import {
+  DEPLOY_LOCK_HOME_DIR,
+  FIX_SHIFT_MS,
+  MERGE_LOCK_SUFFIX,
+  MERGE_QUEUE_SUFFIX,
+  whenWords,
+} from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
 import { announceHolder, watchHolder } from './deploy-holder.ts'
 import { usage } from './exit.ts'
@@ -277,7 +283,7 @@ async function holdAndRun(
           if (place !== 0) {
             const waited = Math.round((timing.acquiredAt.getTime() - (timing.requestedAt?.getTime() ?? 0)) / 1000)
             io.err(
-              `factory: ${kind} lock for ${input.project}: got the window at ${timing.acquiredAt.toISOString()} after ${waited}s in line\n`,
+              `factory: ${kind} lock for ${input.project}: got the window at ${whenWords(timing.acquiredAt)} after ${waited}s in line\n`,
             )
           }
           break

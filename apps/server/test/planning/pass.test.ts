@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { noteIssue } from '../../src/app/issue-owner.ts'
 import { chainEdges, planningPass } from '../../src/app/planning-pass.ts'
@@ -349,7 +350,7 @@ describe('the plan files its rows', () => {
     expect(value(await planningPass(world.deps)).filed).toEqual([])
     const [waiting] = await states()
     expect(waiting?.plan?.rows.find((r) => r.key === 'second')?.reason).toBe(
-      'after_days 7: closed 2026-11-07T12:00:00.000Z, until 2026-11-14T12:00:00.000Z',
+      `after_days 7: closed ${dayWords('2026-11-07')}, 12:00, until ${dayWords('2026-11-14')}, 12:00`,
     )
     world.clock.set(new Date('2026-11-14T11:59:59Z'))
     expect(value(await planningPass(world.deps)).filed).toEqual([])
@@ -758,7 +759,7 @@ describe('the chain', () => {
       expect(value(await planningPass(world.deps)).satisfied).toBe(0)
       const held = await world.deps.uow.run(async (stores) => ok(await chainEdges(stores))).then(value)
       expect(orderQueue({ open: [open(later)], edges: held, prio: new Map() })[0]?.reason?.message).toBe(
-        `Issue ${issueNumber(blocker)} closed; its hold of 7 days ends 2026-11-14 12:00 UTC`,
+        `Starts ${dayWords('2026-11-14')}, 12:00, seven days after Issue ${issueNumber(blocker)} closed`,
       )
       world.clock.advance(6 * 86_400_000)
       expect(value(await planningPass(world.deps)).satisfied).toBe(0)

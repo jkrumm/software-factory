@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { lockJam, STEP_HOST_IDLE_MS, STEP_HOST_STATE_FRESH_MS, stepHostLineText } from '../kernel/host-lines.ts'
@@ -56,7 +57,7 @@ export async function readCapacityLockLines(sql: SQL, now: Date): Promise<HostLi
       id: 'capacity-lock',
       kind: 'capacity-lock',
       since: jam.since.toISOString(),
-      text: `${jam.waiters} connections wait on the capacity lock, 3 or more in every minute since ${jam.since.toISOString().slice(0, 16)}Z`,
+      text: `${jam.waiters} connections wait on the capacity lock, 3 or more in every minute since ${whenWords(jam.since)}`,
     },
   ]
 }

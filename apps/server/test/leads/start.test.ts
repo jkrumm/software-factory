@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -276,7 +277,7 @@ describe('start_lead', () => {
       const failing = await detail(issue)
       expect(failing?.state).toBe('working')
       expect(failing?.summary).toContain(
-        `the start fails on the host after ${runs.length} tries, next try at 2026-11-07 `,
+        `the start fails on the host after ${runs.length} tries, next try at ${dayWords('2026-11-07')}, `,
       )
       expect(failing?.summary).toContain('Git fetch origin failed (exit 128): fatal: unable to access')
 

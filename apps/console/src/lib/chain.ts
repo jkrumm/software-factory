@@ -1,3 +1,4 @@
+import { lowerFirst } from '@software-factory/contract'
 import { format } from './format.ts'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
@@ -55,8 +56,6 @@ const PLANNED_WORD: Record<string, string> = {
   date: 'Not before a set date',
 }
 
-const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
-
 /** A node's place as the word the owner reads: an Issue's count (Not started, In work, Checking) or Running, a plan row's Planned with why. */
 export function stateWord(node: Pick<ChainNode, 'state' | 'stands' | 'planned'>): string {
   if (node.planned) return `Planned, ${lowerFirst(PLANNED_WORD[node.planned] ?? node.planned)}`
@@ -89,9 +88,6 @@ export function dateWords(iso: string, now: number = Date.now()): string {
   // part by part: one call with a weekday and a year puts a comma after the weekday in one engine and none in another
   return `${format.date(at, 'weekday')} ${format.date(at, 'day')}${named}, ${format.time(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`
 }
-
-/** The absolute instant, in UTC, for a hover. */
-export const utcWords = (iso: string): string => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 
 /** The distance to a later instant: "in 40 min", "in 5 h", "in 6 days", "in 3 years"; at or before now: "due". */
 export function untilWords(ms: number): string {

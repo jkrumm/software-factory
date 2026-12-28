@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import type { ErrandNeededAnswer } from '@software-factory/contract'
 import type { CardlessErrand, CheckRunner, ErrandRecord, ErrandStore } from '../../domains/errands/ports.ts'
 import { fieldsOf, missingOf, withScreenCard } from '../../kernel/errand-card.ts'
@@ -325,15 +326,7 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
   let looks = 0
   for (const errand of open) {
     if (errand.expiresAt !== null && errand.expiresAt.getTime() <= now.getTime()) {
-      if (
-        await close(
-          deps,
-          errand,
-          'expired',
-          'loop',
-          `it ran past ${errand.expiresAt.toISOString().slice(0, 10)} unanswered`,
-        )
-      ) {
+      if (await close(deps, errand, 'expired', 'loop', `it ran past ${dayWords(errand.expiresAt)} unanswered`)) {
         pass.expired++
       }
       continue

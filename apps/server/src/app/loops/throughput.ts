@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { SignalRequest } from '@software-factory/contract'
 import type { HygieneChecker } from '../../domains/hygiene/hygiene-model.ts'
 import type { LoopFinding, Triaged } from '../../domains/intake/model.ts'
@@ -259,7 +260,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   }
   if (facts.days < MIN_RANK_DAYS) {
     pass.notes.push(
-      `ranking waits: counting since ${epoch?.toISOString() ?? 'the epoch'}, under ${MIN_RANK_DAYS} day so far`,
+      `ranking waits: counting since ${epoch ? whenWords(epoch) : 'the epoch'}, under ${MIN_RANK_DAYS} day so far`,
     )
     return ok(pass)
   }
@@ -450,7 +451,7 @@ export async function throughputReview(
     )
     if (facts.days < MIN_RANK_DAYS) {
       pass.notes.push(
-        `not asked: counting since ${deps.epoch?.toISOString() ?? 'the epoch'}, under ${MIN_RANK_DAYS} day so far`,
+        `not asked: counting since ${deps.epoch ? whenWords(deps.epoch) : 'the epoch'}, under ${MIN_RANK_DAYS} day so far`,
       )
       return ok(pass)
     }

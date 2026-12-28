@@ -1,5 +1,7 @@
 import * as z from 'zod'
 import { IssueRef } from './planning.ts'
+import { WaitCause } from './wait-cause.ts'
+import { dayWords } from './when.ts'
 
 /** The docker platforms a step host builds and runs a step's image for. */
 export const STEP_PLATFORMS = ['linux/amd64', 'linux/arm64'] as const
@@ -72,6 +74,8 @@ export const QueueReason = z.object({
   message: z.string(),
   /** when a reading says the reason may end */
   opensAt: z.string().nullable(),
+  /** what a wait for a time waits for, as fields, for the client's own sentence; absent: `message` is all there is */
+  cause: WaitCause.optional(),
 })
 
 /** One queued Issue in queue order. */
@@ -157,7 +161,7 @@ export const QueueSwitch = z
 export type QueueSwitch = z.infer<typeof QueueSwitch>
 
 /**
- * A switch in words, wherever one is shown: "since <date>, set by <who>, until <date>: <reason>". The dates are the UTC day;
+ * A switch in words, wherever one is shown: "since <date>, set by <who>, until <date>: <reason>". The dates are days in words;
  * the end is left out when none was given and says `(passed)` once it has. A reason's own closing punctuation goes, so a
  * sentence can run on.
  */
@@ -169,8 +173,8 @@ export const queueSwitchWords = ({
   lapsed,
 }: Pick<QueueSwitch, 'setAt' | 'setBy' | 'reason'> & Partial<Pick<QueueSwitch, 'until' | 'lapsed'>>): string => {
   const who = setBy ? `set by the ${setBy}` : 'setter not recorded'
-  const end = until ? `, until ${until.slice(0, 10)}${lapsed ? ' (passed)' : ''}` : ''
-  return `since ${setAt.slice(0, 10)}, ${who}${end}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
+  const end = until ? `, until ${dayWords(until)}${lapsed ? ' (passed)' : ''}` : ''
+  return `since ${dayWords(setAt)}, ${who}${end}: ${reason?.replace(/[\s.;]+$/, '') || 'no reason given'}`
 }
 
 /** Whether a stored drain's end has passed at `now`: it holds nothing, and nothing is written for that. */
@@ -196,7 +200,7 @@ export const pauseWords = (input: {
 }): string => {
   const { project, since, by, waiting } = input
   const count = waiting === undefined ? '' : ` ${waiting} ${waiting === 1 ? 'Issue waits' : 'Issues wait'}.`
-  return `${project} is paused since ${since.slice(0, 10)}, by ${by ? PAUSED_BY[by] : 'nobody recorded'}. Nothing starts there but security fixes.${count}`
+  return `${project} is paused since ${dayWords(since)}, by ${by ? PAUSED_BY[by] : 'nobody recorded'}. Nothing starts there but security fixes.${count}`
 }
 
 export const QueueStatesView = z

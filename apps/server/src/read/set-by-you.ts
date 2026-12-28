@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { hisHold, PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
 import type { TimedSetting } from '../kernel/until.ts'
-import { drainLapsed, queueSwitchWords, type SetByYou } from '@software-factory/contract'
+import { drainLapsed, queueSwitchWords, type SetByYou, whenWords } from '@software-factory/contract'
 import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
@@ -163,8 +163,11 @@ export async function readSetByYou(
           repo: null,
           issue: null,
           state: null,
-          title: plain(`${setting.holds} until ${until.slice(0, 16).replace('T', ' ')} UTC`, 120),
-          summary: plain(`${setting.name}=${setting.value} until ${until}, from the factory's env file.`, 240),
+          title: plain(`${setting.holds} until ${whenWords(until)}`, 120),
+          summary: plain(
+            `${setting.name}=${setting.value} until ${whenWords(until)}, from the factory's env file.`,
+            240,
+          ),
           since: null,
           until,
           doThis: liftOf({ kind: 'setting', repo: null, issue: null, until }, false),

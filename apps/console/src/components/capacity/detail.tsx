@@ -1,4 +1,4 @@
-import { type CapacityLoopModel, limitName, type ThroughputModel } from '@software-factory/contract'
+import { type CapacityLoopModel, limitName, type ThroughputModel, whenWords } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import { Facts, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
@@ -377,8 +377,6 @@ function Scorecard({ model }: { model: Model }) {
   )
 }
 
-const utc = (iso: string): string => `${iso.slice(0, 16).replace('T', ' ')} UTC`
-
 type HostRunView = {
   id: string
   host: string
@@ -436,7 +434,7 @@ function benchWords(r: RemoteStep): string {
   const bench =
     r.bench === null
       ? '–'
-      : `${r.bench.active ? 'Benched' : 'Benched until'} ${utc(r.bench.until)}${r.bench.active ? '' : ' (ended)'} for ${msWords(r.bench.benchMs)}, disagreement ${r.bench.disagreements}`
+      : `${r.bench.active ? 'Benched' : 'Benched until'} ${whenWords(r.bench.until)}${r.bench.active ? '' : ' (ended)'} for ${msWords(r.bench.benchMs)}, disagreement ${r.bench.disagreements}`
   const last = r.lastDisagreement
   if (last === null) return bench
   const what =
@@ -448,7 +446,7 @@ function benchWords(r: RemoteStep): string {
           )
           .join('; ')
       : (last.tail ?? '').split('\n').slice(-3).join(' | ')
-  return `${bench}. Red off the mini ${utc(last.at)}: ${what}`
+  return `${bench}. Red off the mini ${whenWords(last.at)}: ${what}`
 }
 
 /** The steps their project declared remote: where they ran, why the mini kept them, the bench, and the pressure line. */

@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { FrictionModel, JudgmentsModel, SignalRequest } from '@software-factory/contract'
 import {
   RETRO_EVERY_MS,
@@ -196,7 +197,7 @@ async function retroDue(deps: FrictionDeps, now: Date): Promise<RetroDue> {
     return { due: false, line: `not filed: the last retro could not be read: ${String(error).slice(0, 200)}` }
   }
   if (lastFiled && now.getTime() - lastFiled.getTime() < RETRO_EVERY_MS)
-    return { due: false, line: `not due (filed ${lastFiled.toISOString()})` }
+    return { due: false, line: `not due (filed ${whenWords(lastFiled)})` }
   return { due: true }
 }
 
@@ -270,7 +271,7 @@ async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<string
 }
 
 export const frictionSummary = (pass: FrictionPass): string => {
-  if (!pass.due) return `not due (last pass ${pass.lastAt.toISOString()})`
+  if (!pass.due) return `not due (last pass ${whenWords(pass.lastAt)})`
   const { record } = pass
   const parts = [`${pass.trigger} pass: reading list ${pass.reading}`, `retro ${pass.retro}`]
   if (record.failed.length > 0) {

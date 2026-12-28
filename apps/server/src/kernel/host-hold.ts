@@ -41,6 +41,7 @@ export function hostHold(faults: readonly HostStartFault[], host: string): HostH
 
 /** The hold as a waiter's line and `capacity get` say it: it changes only when the hold does, never with the clock alone. */
 export function holdWords(hold: HostHold, label: string, now: Date): string {
-  const next = now < hold.until ? `no step before ${hold.until.toISOString()}` : 'one step at a time on trial'
+  const next = now < hold.until ? `no step before ${whenWords(hold.until)}` : 'one step at a time on trial'
   return `${label} is held after ${hold.ends} runs ended before the step started, ${next} (last: ${hold.error})`
 }
+import { whenWords } from '@software-factory/contract'

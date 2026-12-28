@@ -74,6 +74,7 @@ import {
   type AcceptedReview,
   HandOverAnswer,
   ReadIssueCard,
+  whenWords,
 } from '@software-factory/contract'
 import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
 import { parse } from 'yaml'
@@ -878,12 +879,11 @@ function spentBudgets(answer: string) {
 async function ghRefused(sh: Shell, step: string, why: string, next: string, said = why): Promise<Refused> {
   // the exit code is not asked: a refused read still prints its headers, and they say what is used up
   const spent = spentBudgets((await sh.gh(['gh', 'api', '-i', 'rate_limit'])).out)
-  const at = (seconds: number) => new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')
   if (spent.length > 0)
     return new Refused(
       step,
-      `${why}; GitHub's rate limit is used up: ${spent.map((b) => `${b.name} (0 of ${b.limit ?? '?'} left, resets at ${at(b.reset)})`).join(', ')}`,
-      `factory land again after ${at(Math.max(...spent.map((b) => b.reset)))}; if it refuses the same way then: ${next}`,
+      `${why}; GitHub's rate limit is used up: ${spent.map((b) => `${b.name} (0 of ${b.limit ?? '?'} left, resets at ${whenWords(new Date(b.reset * 1000))})`).join(', ')}`,
+      `factory land again after ${whenWords(new Date(Math.max(...spent.map((b) => b.reset)) * 1000))}; if it refuses the same way then: ${next}`,
     )
   if (RATE_LIMITED.test(said))
     return new Refused(

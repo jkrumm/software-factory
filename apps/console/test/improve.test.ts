@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { KPI_CATALOG, KPI_KEYS, type Finder, type Kpi } from '@software-factory/contract'
+import { KPI_CATALOG, KPI_KEYS, type Finder, type Kpi, dayWords } from '@software-factory/contract'
 import {
   changeTone,
   changeWords,
@@ -119,7 +119,7 @@ test('finderWords: a muted finder says when it is asked again, a probation finde
     unmeasured: 0,
     dollars: null,
   }
-  expect(finderWords(finder)).toBe('3 of 4 dropped, cancelled or flat, asked again 2026-11-15')
+  expect(finderWords(finder)).toBe(`3 of 4 dropped, cancelled or flat, asked again ${dayWords('2026-11-15')}`)
   expect(finderWords({ ...finder, status: 'probation' })).toBe(
     '3 of 4 dropped, cancelled or flat, one Issue at a time until one closes done',
   )
@@ -132,7 +132,7 @@ test('finderWords: a muted finder says when it is asked again, a probation finde
       status: 'open',
       held: [{ repo: 'factory', subject: 'cochange:a|b', until: '2026-11-20T10:00:00.000Z' }],
     }),
-  ).toBe('cochange:a|b in factory held until 2026-11-20')
+  ).toBe(`cochange:a|b in factory held until ${dayWords('2026-11-20')}`)
 })
 
 const AT_LEAST: Kpi['target'] = { kind: 'at_least', min: 0.9, max: null }

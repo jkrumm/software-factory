@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { HostReader } from '../domains/capacity/ports.ts'
 import { type QuietObservation, quietNext, quietPhase, type QuietWindow } from '../domains/capacity/quiet-window.ts'
 import { leadKey } from '../domains/leads/names.ts'
@@ -68,7 +69,7 @@ export async function watchQuiet(deps: QuietDeps): Promise<Result<null, PortErro
     if (next.openedAt && !window.openedAt)
       reportLine(
         'warn',
-        `quiet window of ${next.project} opened early, to ${next.endsAt.toISOString()}`,
+        `quiet window of ${next.project} opened early, to ${whenWords(next.endsAt)}`,
         'capacity.quiet_opened',
       )
     if (next.endedAt)

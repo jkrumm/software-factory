@@ -1,4 +1,4 @@
-import { MAX_TITLE_CHARS } from '@software-factory/contract'
+import { MAX_TITLE_CHARS, whenWords } from '@software-factory/contract'
 import { type Alert, type Received, type RepoSignals, type Triaged } from '../domains/intake/model.ts'
 import { type SubjectRow } from '../domains/intake/ports.ts'
 import {
@@ -67,7 +67,7 @@ export function createQuiet(d: { deps: IntakeDeps; ledger: Ledger }) {
       results: [],
     })
     const stored = await store(s, r, eventKeyOf(r), 'amended', quiet.issue.id)
-    const reason = `${quiet.issue.id} closed ${quiet.issue.outcome} without a change: quiet until ${quiet.until.toISOString()}`
+    const reason = `${quiet.issue.id} closed ${quiet.issue.outcome} without a change: quiet until ${whenWords(quiet.until)}`
     return ok(triaged('amended', 'repeat', quiet.issue.id, stored, reason))
   }
 

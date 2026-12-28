@@ -506,7 +506,9 @@ describe('factory merge-lock', () => {
     const result = await finish(waiter)
     expect(result.code).toBe(0)
     expect(await readFile(seen, 'utf8')).toBe('new')
-    expect(result.err).toMatch(/merge lock for app: got the window at \d{4}-\d\d-\d\dT[\d:.]+Z after \d+s in line/)
+    expect(result.err).toMatch(
+      /merge lock for app: got the window at \w{3} \d{1,2} \w{3,4}(?: \d{4})?, \d\d:\d\d after \d+s in line/,
+    )
   })
 
   test("a dead waiter's entry is skipped and removed", async () => {

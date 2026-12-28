@@ -10,6 +10,7 @@ import {
   YOURS_KINDS,
   type YoursGroup,
   type YoursModel,
+  WHEN_PATTERN,
 } from '@software-factory/contract'
 import type { BlobStore } from '../domains/checkpoints/ports.ts'
 import { atMacbook } from '../kernel/at-macbook.ts'
@@ -59,11 +60,11 @@ const first = <T>(members: readonly Item[], of: (item: Item) => T | null | undef
 }
 
 /**
- * A row's words without the time `read needs` writes into them (UTC, to the minute): a matter carries its end as
+ * A row's words without the time `read needs` writes into them: a matter carries its end as
  * `endsAt`, and each screen says it in the owner's own zone.
  */
-const untimed = (words: string | null): string | null =>
-  words?.replace(/ \(due since [^)]*\)| (?:(?:on|from|since) )?\d{4}-\d\d-\d\d \d\d:\d\d UTC/g, '') ?? null
+const TIMED = new RegExp(String.raw` \(due since [^)]*\)| (?:(?:on|from|since) )?${WHEN_PATTERN}`, 'g')
+const untimed = (words: string | null): string | null => words?.replace(TIMED, '') ?? null
 
 const endOf = (item: Item, now: Date): { at: string; what: string | null } | null => {
   // a comment ask keeps its date until he opens the document: once passed, nothing more is coming

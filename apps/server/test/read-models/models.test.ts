@@ -13,6 +13,7 @@ import {
   REASONS,
   type ReasonKind,
   type WorkCounts,
+  dayWords,
 } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -322,7 +323,7 @@ describe('the fixture', () => {
       ['switch:app', 'drain'],
       ['switch:lab', 'drain'],
     ])
-    const day = ago(1).toISOString().slice(0, 10)
+    const day = dayWords(ago(1))
     expect(owner.setByYou.map((s) => s.summary)).toEqual([
       `Since ${day}, set by the owner: the host moves. No new lead starts here until you set it to run.`,
       `Since ${day}, setter not recorded: no reason given. No new lead starts here until you set it to run.`,

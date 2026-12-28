@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { LoopView } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
@@ -88,7 +89,7 @@ describe('the loop line of read health', () => {
   test('names the loop and the time, and stays away while the counted time is short', async () => {
     expect(await lines(null)).toEqual([])
     expect((await lines(ago(20 * MIN))).map((line) => line.text)).toEqual([
-      'The triage loop has not finished a pass since 2026-11-15T08:40Z',
+      `The triage loop has not finished a pass since ${whenWords(ago(20 * MIN))}`,
     ])
     expect(await lines(ago(20 * MIN), MIN)).toEqual([])
   })

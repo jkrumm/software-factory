@@ -17,6 +17,7 @@ import {
   type ThreadsView,
   type ThreadTiersView,
   type ThreadHome,
+  whenWords,
 } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
@@ -629,9 +630,7 @@ async function statePage(
     settled: await store.settled(thread.thread, PACKET_MESSAGES),
     files: input.files,
   })
-  const read = facts
-    ? `read ${facts.at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-    : 'the state of its plans is missing now (take again in a minute)'
+  const read = facts ? `read ${whenWords(facts.at)}` : 'the state of its plans is missing now (take again in a minute)'
   const fresh =
     thread.newProduct === null
       ? ''

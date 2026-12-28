@@ -1,4 +1,4 @@
-import { REASON_COUNT_WORDS, reasonOf, RESULT_MAX, type WaitKind } from '@software-factory/contract'
+import { REASON_COUNT_WORDS, reasonOf, RESULT_MAX, type WaitKind, whenWords } from '@software-factory/contract'
 import { isThreadActor, ORDERED_PAUSE } from '../kernel/events.ts'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
@@ -142,7 +142,7 @@ export function describeEvent(kind: string, payload: unknown, actor?: string): s
  */
 export function startFaultSentence(input: { tries: number; nextAt: Date; detail: string }): string {
   const tries = input.tries === 1 ? '1 try' : `${input.tries} tries`
-  const next = `${input.nextAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+  const next = whenWords(input.nextAt)
   return `Running: the start fails on the host after ${tries}, next try at ${next}. Last failure: ${cut(plainText(input.detail), 400)}`
 }
 

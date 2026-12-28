@@ -1,4 +1,10 @@
-import { MAX_TITLE_CHARS, type SignalRequest, type StewardAnswer, type StewardErrand } from '@software-factory/contract'
+import {
+  MAX_TITLE_CHARS,
+  type SignalRequest,
+  type StewardAnswer,
+  type StewardErrand,
+  whenWords,
+} from '@software-factory/contract'
 import type { Clock } from '../../kernel/clock.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import { raiseRefusal, readErrand } from '../../domains/errands/errand.ts'
@@ -340,7 +346,7 @@ async function backoffOrDrop(deps: StewardDeps, facts: StallFacts, said: SaidWor
   }
   const until = backoffUntil(deps.clock.now(), facts.backoffs)
   const text = [
-    `the steward waits this stall out (backoff ${facts.backoffs + 1}, until ${until}): ${said.reason}`,
+    `the steward waits this stall out (backoff ${facts.backoffs + 1}, until ${whenWords(until)}): ${said.reason}`,
     said.note,
   ]
     .filter(Boolean)
@@ -590,7 +596,7 @@ async function ask(deps: StewardDeps, facts: StallFacts): Out<Asking> {
     case 'in_flight':
       return ok({ kind: 'wait', why: 'a call is in flight' })
     case 'backoff':
-      return ok({ kind: 'wait', why: `the last ask came to nothing; the next waits until ${plan.until.toISOString()}` })
+      return ok({ kind: 'wait', why: `the last ask came to nothing; the next waits until ${whenWords(plan.until)}` })
     case 'exhausted':
       return ok({ kind: 'fallback' })
     case 'claimed':
@@ -787,7 +793,7 @@ export async function loadIdle(
     const wakes = history.filter((record) => record.version > lastAdmitted && isIdleNote(record))
     const lastWake = wakes.at(-1)
     const last = history.findLast((record) => !isIdleNote(record))
-    const lastEvent = last ? `${lineOf(last)} (${last.at.toISOString()})` : 'none'
+    const lastEvent = last ? `${lineOf(last)} (${whenWords(last.at)})` : 'none'
     // The idle clock starts at the later of the end of the lead's turn and the last news it heard (a verdict, a note, the end of a wait).
     const idleSince = heard.newsAt && heard.newsAt > view.idleSince ? heard.newsAt : view.idleSince
     const quietSince = lastWake && lastWake.at > idleSince ? lastWake.at : idleSince
@@ -811,7 +817,7 @@ export async function loadIdle(
         title: issue.title,
         kind: issue.kind,
         cause: 'unreported',
-        detail: `${IDLE_STALL} since ${idleSince.toISOString()} on a working Issue, with nothing reported and no tool running; the Issue's last event: ${lastEvent}`,
+        detail: `${IDLE_STALL} since ${whenWords(idleSince)} on a working Issue, with nothing reported and no tool running; the Issue's last event: ${lastEvent}`,
         // the idle episode: the version of the last wake, so a later episode is a new subject of the workflow
         since: lastWake?.version || issue.version,
         version: issue.version,
@@ -1053,7 +1059,7 @@ async function noteBlockedCheckouts(deps: StewardDeps, pass: StewardPass): Promi
     return
   }
   for (const watch of blocked.value) {
-    const text = `The checkout that verify needs could not be moved to the shipped commit for ${watch.checks} checks in a row since ${watch.since.toISOString()}: ${watch.detail.replace(/\s+/g, ' ').slice(0, 300)}. Verify cannot pass until it can; fix the checkout, then the watch goes on.`
+    const text = `The checkout that verify needs could not be moved to the shipped commit for ${watch.checks} checks in a row since ${whenWords(watch.since)}: ${watch.detail.replace(/\s+/g, ' ').slice(0, 300)}. Verify cannot pass until it can; fix the checkout, then the watch goes on.`
     await noteOnce(deps, pass, watch.issue, key('noted', 'steward', 'blocked-checkout', watch.issue, watch.watch), text)
   }
 }
@@ -1241,9 +1247,9 @@ export async function noteClaimStalls(deps: StewardDeps, pass: StewardPass): Pro
     pass.problems.push({
       level: 'error',
       code: 'claim_stall',
-      line: `Issue ${issueNumber(stall.issue)}: refused for a claim ${stall.refusals} times since ${stall.since.toISOString()} while a claim in ${stall.repo} is free for it (resumes on ${on})`,
+      line: `Issue ${issueNumber(stall.issue)}: refused for a claim ${stall.refusals} times since ${whenWords(stall.since)} while a claim in ${stall.repo} is free for it (resumes on ${on})`,
     })
-    const text = `A note to this lead has been refused for a claim ${stall.refusals} times since ${stall.since.toISOString()}, and a claim in ${stall.repo} is free for it: a stall of the resume order, not a full repo (it resumes on ${on}, which never holds a resume back).`
+    const text = `A note to this lead has been refused for a claim ${stall.refusals} times since ${whenWords(stall.since)}, and a claim in ${stall.repo} is free for it: a stall of the resume order, not a full repo (it resumes on ${on}, which never holds a resume back).`
     await noteOnce(
       deps,
       pass,

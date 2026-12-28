@@ -3,6 +3,7 @@
  * mini's steps wait, and connections standing in line for the capacity lock. Here because the read that shows them
  * (`read/host-lines.ts`) and the self-watch that files the second both ask these.
  */
+import { whenWords } from '@software-factory/contract'
 import { DISK_FULL_PCT, hostLabel } from './step-hosts.ts'
 
 /** A step host that has offered nothing this long, while the mini's steps wait, is a line. */
@@ -41,19 +42,17 @@ export interface StepHostState {
   answered: boolean
 }
 
-const minute = (date: Date): string => `${date.toISOString().slice(0, 16)}Z`
-
 export function stepHostLineText(state: StepHostState, miniWaitP50Ms: number | null, now: Date): string | null {
   const { idleSince, reasons, answered, host } = state
   if (idleSince === null) return null
   if (answered && reasons.includes(DISK_FULL_REASON))
-    return `Step host ${hostLabel(host)}: its docker disk is over ${DISK_FULL_PCT} % full, it takes no step (since ${minute(idleSince)} it gave no slot)`
+    return `Step host ${hostLabel(host)}: its docker disk is over ${DISK_FULL_PCT} % full, it takes no step (since ${whenWords(idleSince)} it gave no slot)`
   if (now.getTime() - idleSince.getTime() < STEP_HOST_IDLE_MS) return null
   if (miniWaitP50Ms === null || miniWaitP50Ms <= STEP_HOST_WAIT_MS) return null
   if (reasons.some((reason) => SILENT_REASONS.includes(reason))) return null
   const said = reasons.join(', ')
   const why = answered ? said || 'no reason given' : `no answer${said === '' ? '' : `, last said ${said}`}`
-  return `Step host ${hostLabel(host)}: no slot since ${minute(idleSince)} (${why}); the mini's slot wait p50 is ${Math.round(miniWaitP50Ms / 1000)} s`
+  return `Step host ${hostLabel(host)}: no slot since ${whenWords(idleSince)} (${why}); the mini's slot wait p50 is ${Math.round(miniWaitP50Ms / 1000)} s`
 }
 
 /** This many connections waiting on the capacity lock is a jam. */

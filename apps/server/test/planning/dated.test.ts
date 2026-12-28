@@ -115,7 +115,11 @@ describe('an Issue filed with a date', () => {
     expect(early.queue).toHaveLength(1)
     expect(early.queue[0]).toMatchObject({
       issue,
-      reason: { kind: 'date', message: 'not before 2026-11-08 12:00 UTC', opensAt: ahead(24) },
+      reason: {
+        kind: 'date',
+        message: `Starts Sun 8 Nov, 12:00, the date set for it`,
+        opensAt: ahead(24),
+      },
     })
 
     await passed(25)
@@ -153,7 +157,7 @@ describe('an Issue filed with a date', () => {
     const issue = await fileDated('2026-11-09')
     expect(value(await admissionPass(world.deps)).queue[0]).toMatchObject({
       issue,
-      reason: { message: 'not before 2026-11-09 00:00 UTC' },
+      reason: { message: `Starts Mon 9 Nov, 00:00, the date set for it` },
     })
     const body = { repo: 'solo', title: 'x' }
     expect(NewIssueBody.safeParse({ ...body, notBefore: '2026-11-09T09:00' }).success).toBe(true)

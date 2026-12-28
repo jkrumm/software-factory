@@ -125,7 +125,7 @@ describe('factory slot run on a tree already green', () => {
     await slotRun()
     const again = await slotRun()
     expect(again.exitCode).toBe(0)
-    expect(again.stderr).toContain('already ran green on this tree (run 1, 2026-12-23T09:00:00.000Z')
+    expect(again.stderr).toMatch(/already ran green on this tree \(run 1, \w{3} 23 Dec(?: 2026)?, \d\d:00,/)
     expect(runs()).toBe(1)
     expect(slotsAsked).toBe(1)
     expect(answered).toEqual([1])
@@ -215,7 +215,7 @@ describe('the same command from another login shell or account', () => {
       STARSHIP_SESSION_KEY: 'session-2',
       OSC7577_TOKEN: 'token-2',
     })
-    expect(again.stderr).toContain('already ran green on this tree (run 1, 2026-12-23T09:00:00.000Z')
+    expect(again.stderr).toMatch(/already ran green on this tree \(run 1, \w{3} 23 Dec(?: 2026)?, \d\d:00,/)
     expect(runs()).toBe(1)
     expect(answered).toEqual([1])
   })

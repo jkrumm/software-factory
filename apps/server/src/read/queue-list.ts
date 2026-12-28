@@ -7,6 +7,7 @@ import {
   type QueueListModel,
   type QueueListQuery,
   REASONS,
+  type WaitCause,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -34,6 +35,8 @@ export interface LookReason {
   kind: string
   message: string
   opensAt: Date | null
+  /** a wait for a time, as fields */
+  cause?: WaitCause
   /** a wait on other changes: which, the first first */
   waitsFor?: readonly string[]
   /** a plan's hold: who set it, since when */
@@ -130,6 +133,7 @@ export async function readQueueList(
           words: limitName(reason.kind),
           message: secret ? '' : reason.message,
           opensAt: reason.opensAt?.toISOString() ?? null,
+          ...(reason.cause && !secret ? { cause: reason.cause } : {}),
         })),
         ends: first ? endsOf(first.kind) : null,
         waitsOn: blocker && !hidden(blocker.repo) ? { issue: blocker.id, title: plain(blocker.title, 200) } : null,

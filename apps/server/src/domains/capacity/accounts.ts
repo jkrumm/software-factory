@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { type Freshness, freshnessOf } from '@software-factory/accounts/policy'
 
 /**
@@ -195,9 +196,7 @@ function listedWait(allowed: readonly string[], readings: readonly AccountReadin
       return at ? [{ account: r.account, at }] : []
     })
     .toSorted((a, b) => a.at.getTime() - b.at.getTime())[0]
-  const ends = opening
-    ? `${opening.account}, which opens at ${opening.at.toISOString()}`
-    : 'whichever of them opens first'
+  const ends = opening ? `${opening.account}, which opens at ${whenWords(opening.at)}` : 'whichever of them opens first'
   return {
     picked: null,
     why: `no account of the project's list (${allowed.join(', ')}) is free: ${reasons.join('; ')}; it waits for the first listed account to open: ${ends}`,

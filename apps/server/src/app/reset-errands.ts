@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { type Offer, offerRuns } from '@software-factory/accounts'
 import type { AccountsView } from '@software-factory/contract'
 import { hostTimeZone, hourIn } from '../domains/capacity/away.ts'
@@ -81,7 +82,7 @@ export async function resetErrandsPass(
             `Use the free reset on account ${row.id}`,
             offer.note,
             '',
-            `Press it before it lapses unused at ${new Date(offer.to).toISOString()}. This account is over ${WEEKLY_ABOVE} % of its week.`,
+            `Press it before it lapses unused on ${whenWords(new Date(offer.to))}. This account is over ${WEEKLY_ABOVE} % of its week.`,
             '',
             'About 1 minute:',
             '1. Open claude.ai, signed in as that account.',

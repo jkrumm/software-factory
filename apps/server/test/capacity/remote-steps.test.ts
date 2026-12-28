@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { ok } from '../../src/kernel/result.ts'
 import {
@@ -512,7 +513,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       await disagreedAt(-30 * 60_000)
       await fillMini()
       expect(value(await step('p unit')).why).toContain(
-        'it was red on the VPS and green on the mini; it stays on the mini for 1 h, until 2026-11-17T12:30:00.000Z',
+        `it was red on the VPS and green on the mini; it stays on the mini for 1 h, until ${dayWords('2026-11-17')}, 12:30`,
       )
       expect(await placements()).toEqual([])
     })
@@ -521,7 +522,9 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       await disagreedAt(-3 * 3_600_000)
       await disagreedAt(-30 * 60_000)
       await fillMini()
-      expect(value(await step('p unit')).why).toContain('stays on the mini for 2 h, until 2026-11-17T13:30:00.000Z')
+      expect(value(await step('p unit')).why).toContain(
+        `stays on the mini for 2 h, until ${dayWords('2026-11-17')}, 13:30`,
+      )
       world.clock.set(new Date(AT.getTime() + 91 * 60_000))
       probed = answer({ at: new Date(AT.getTime() + 91 * 60_000) })
       // the other step still holds the mini's slot: its lease is renewed

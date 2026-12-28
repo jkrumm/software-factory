@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { format } from './format.ts'
 import type { CapacityLoopModel, ThroughputModel } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone'
@@ -178,8 +179,8 @@ export const edgeSourceWords = (source: string): string => EDGE_SOURCE_WORDS[sou
 export const perDayWords = (total: number, days: number): string =>
   `${format.number(total / days, { digits: 1 })} per day`
 
-/** "2026-11-05 09:01" from an ISO time (UTC, as the API says it). */
-export const stampWords = (iso: string): string => iso.slice(0, 16).replace('T', ' ')
+/** "Thu 5 Nov, 10:01" from an ISO time, in the reader's zone. */
+export const stampWords = (iso: string): string => whenWords(iso)
 
 /** The settings in force, in the order the retro reads them, each with its words. */
 export function constantRows(

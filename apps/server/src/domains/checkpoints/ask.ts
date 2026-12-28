@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { DecisionForm } from './decision.ts'
 import { decisionPageKey, issueHead, redact, reviewPageKey } from './page.ts'
 
@@ -208,9 +209,7 @@ export function gateQuestion(about: {
     context: [
       sentence(`${head} is held until you answer`),
       about.defaultAnswer !== null && about.due !== null
-        ? sentence(
-            `With no answer by ${about.due.toISOString().slice(0, 16).replace('T', ' ')} UTC the default is taken: ${about.defaultAnswer}`,
-          )
+        ? sentence(`With no answer by ${whenWords(about.due)} the default is taken: ${about.defaultAnswer}`)
         : sentence('Nothing else ends the wait'),
     ].join(' '),
     options,

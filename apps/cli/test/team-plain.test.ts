@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { expect, test } from 'bun:test'
 import type { TeamMemberView } from '@software-factory/contract'
 import { teamPlain } from '../src/plain-forms.ts'
@@ -48,5 +49,5 @@ test('one line per member', () => {
     cap: 12,
     members: [{ ...member, shiftsToday: 12, capHitAt: '2026-12-06T04:37:10.000Z' }],
   })
-  expect(capped).toContain('\tshifts 12/12 (hit 04:37Z)\t')
+  expect(capped).toContain(`\tshifts 12/12 (hit ${whenWords('2026-12-06T04:37:10.000Z')})\t`)
 })

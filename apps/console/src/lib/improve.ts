@@ -12,6 +12,7 @@ import {
   judgeOverTheLine,
   meetsTarget,
   shareText,
+  dayWords,
 } from '@software-factory/contract'
 import type { Tone } from '../components/kit/tone'
 import type { LANGUAGE } from './language.gen'
@@ -206,10 +207,10 @@ export const finderIsQuiet = (finder: Finder): boolean => finder.status !== 'ope
 /** What a muted or probation finder says about itself, in the owner's words. */
 export function finderWords(finder: Finder): string {
   const outcomes = `${finder.noise} of ${finder.decided} dropped, cancelled or flat`
-  const held = finder.held.map((hold) => `${hold.subject} in ${hold.repo} held until ${hold.until.slice(0, 10)}`)
+  const held = finder.held.map((hold) => `${hold.subject} in ${hold.repo} held until ${dayWords(hold.until)}`)
   const own =
     finder.status === 'muted'
-      ? `${outcomes}, asked again ${finder.mutedUntil === null ? 'later' : finder.mutedUntil.slice(0, 10)}`
+      ? `${outcomes}, asked again ${finder.mutedUntil === null ? 'later' : dayWords(finder.mutedUntil)}`
       : finder.status === 'probation'
         ? finder.decided === 0
           ? 'no Issue closed yet, one Issue at a time until one closes done'

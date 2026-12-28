@@ -66,7 +66,14 @@ const PlanIssueRow = z.object({
 })
 
 const IdRow = z.object({ id: z.string() })
-const OutcomeAtRow = z.object({ id: z.string(), outcome: z.string(), at: z.date(), reason: z.string().nullable() })
+const OutcomeAtRow = z.object({
+  id: z.string(),
+  outcome: z.string(),
+  at: z.date(),
+  reason: z.string().nullable(),
+  title: z.string().nullable(),
+  repo: z.string(),
+})
 const IssueStateRow = z.object({ id: z.string(), repo: z.string(), state: z.string() })
 
 /**
@@ -184,7 +191,8 @@ export function readIssues(tx: SQL): IssueReads {
     async closuresOf(ids) {
       if (ids.length === 0) return new Map()
       const rows: unknown[] = await tx`
-        SELECT i.id, ${tx.unsafe(PLAN_OUTCOME_SQL)} AS outcome, c.at, c.reason
+        SELECT i.id, ${tx.unsafe(PLAN_OUTCOME_SQL)} AS outcome, c.at, c.reason, i.repo,
+          (SELECT f.payload->>'title' FROM factory.issue_events f WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.result = 'applied' LIMIT 1) AS title
         FROM factory.issues i
         JOIN LATERAL (
           SELECT x.at, x.payload->>'reason' AS reason FROM factory.issue_events x
@@ -195,7 +203,8 @@ export function readIssues(tx: SQL): IssueReads {
       return new Map(
         rows.map((raw) => {
           const row = OutcomeAtRow.parse(raw)
-          return [idOf(row.id), { outcome: row.outcome, reason: row.reason, at: row.at }] as const
+          const { outcome, reason, at, title, repo } = row
+          return [idOf(row.id), { outcome, reason, at, title, repo }] as const
         }),
       )
     },

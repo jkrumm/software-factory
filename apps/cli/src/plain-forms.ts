@@ -14,6 +14,8 @@ import {
   UPKEEP_CLASSES,
   YOURS_GROUPS,
   FAULT_VERDICTS,
+  whenWords,
+  dayWords,
 } from '@software-factory/contract'
 import type {
   AtWork,
@@ -167,7 +169,7 @@ export function teamPlain(data: unknown): string {
         m.member,
         m.state ?? 'no shift yet',
         teamFigure(m.figure),
-        `shifts ${m.shiftsToday}/${model.cap ?? '-'}${m.capHitAt ? ` (hit ${m.capHitAt.slice(11, 16)}Z)` : ''}`,
+        `shifts ${m.shiftsToday}/${model.cap ?? '-'}${m.capHitAt ? ` (hit ${whenWords(m.capHitAt)})` : ''}`,
         `wakes ${queued + folded + capped} (${folded} folded, ${capped} capped)`,
         `nothing ${m.idle.nothing}/${m.idle.shifts}${m.idle.tooLoose ? ' (over half)' : ''}`,
         `referrals ${m.referrals.length} (${overdue} overdue)`,
@@ -373,7 +375,7 @@ export function issueShowPlain(data: unknown): string {
   if (waits) lines.push(`waits:\t${waits}`)
   for (const ask of issue.asks) if (ask.status === 'open') lines.push(`ask:\t${ask.id}\t${cut(ask.question)}`)
   for (const gate of issue.ownerGates ?? []) {
-    const by = gate.by === null ? 'no date' : `by ${gate.by.slice(0, 16).replace('T', ' ')}`
+    const by = gate.by === null ? 'no date' : `by ${whenWords(gate.by)}`
     const terms = gate.default === null ? `no default, ${by}` : `default "${cut(gate.default)}" ${by}`
     const stands = gate.answeredBy === null ? 'open' : `${gate.answeredBy}: "${cut(gate.answer ?? '')}"`
     lines.push(['gate:', gate.id, stands, terms, cut(gate.question)].join('\t'))
@@ -866,7 +868,7 @@ export function weekSpendPlain(data: unknown): string {
         [
           'account',
           a.account,
-          `${a.from.slice(0, 16)}Z to ${a.to.slice(0, 16)}Z`,
+          `${whenWords(a.from)} to ${whenWords(a.to)}`,
           a.usedPercent === null ? 'used not known' : `used ${a.usedPercent}%`,
           ...(a.scaled === null ? [] : [`parts scaled by ${a.scaled.toFixed(2)}`]),
         ].join('\t'),
@@ -891,13 +893,13 @@ export function ciPlain(data: unknown): string {
   const idle = ci.repos.filter((repo) => !ran.includes(repo))
   const minutes = (value: number | null) => (value === null ? '-' : `${value} min`)
   return [
-    `${ci.from} to ${ci.to}`,
+    `${whenWords(ci.from)} to ${whenWords(ci.to)}`,
     ...ran.flatMap(({ repo, storedThrough, windows }) => [
-      `${repo}\tstored through ${storedThrough}`,
+      `${repo}\tstored through ${whenWords(storedThrough)}`,
       ...windows.map((w) => {
         const { slowest, usualSlowestJob: usual } = w.greenPr
         return [
-          `  ${w.from.slice(0, 16)}Z`,
+          `  ${whenWords(w.from)}`,
           `runs ${w.runs}, red ${w.red}, cancelled ${w.cancelled}; pr ${w.prRuns}, red ${w.prRed}`,
           `runner ${w.runnerMinutes} min${w.runsWithoutJobs ? ` (${w.runsWithoutJobs} runs unread)` : ''}`,
           `shipped ${w.shipped}, ${minutes(w.minutesPerShipped)} each`,
@@ -920,7 +922,7 @@ export function ciPlain(data: unknown): string {
 export function shipSplitPlain(data: unknown): string {
   const split = data as ShipSplitModel
   return [
-    `${split.from} to ${split.to}`,
+    `${whenWords(split.from)} to ${whenWords(split.to)}`,
     ...split.projects.flatMap((project) => [
       [
         project.project,
@@ -970,7 +972,7 @@ export function donePlain(data: unknown): string {
   )
   return [
     [
-      `${done.from} to ${done.to}`,
+      `${whenWords(done.from)} to ${whenWords(done.to)}`,
       `shipped ${done.totals.shipped}`,
       `dropped ${done.totals.dropped}`,
       `failed ${done.totals.failed}`,
@@ -1036,7 +1038,7 @@ export function planContextPlain(data: unknown): string {
   const oldest = work.issues.oldestWait
   if (oldest)
     lines.push(
-      `oldest ${oldest.issue} ${oldest.state} ${oldest.word} since ${oldest.since ?? '-'} roots: ${rootsWords(oldest.roots)}`,
+      `oldest ${oldest.issue} ${oldest.state} ${oldest.word} since ${oldest.since ? whenWords(oldest.since) : '-'} roots: ${rootsWords(oldest.roots)}`,
     )
   for (const issue of work.issues.list.items)
     lines.push(
@@ -1240,11 +1242,10 @@ export function needsPlain(data: unknown): string {
 export function yoursPlain(data: unknown): string {
   const yours = data as YoursModel
   const { head, matters } = yours
-  const time = (at: string) => `${at.slice(0, 16).replace('T', ' ')}Z`
   const groups = YOURS_GROUPS.map((group) => `${group} ${matters.filter((m) => m.group === group).length}`)
   const lines = [head.sentence, `groups\t${groups.join(', ')}\tintake ${yours.intake}`]
-  if (yours.blindSince) lines.push(`blind\tno check since ${time(yours.blindSince)}`)
-  if (head.next) lines.push(`next\t${head.next.id}\t${time(head.next.endsAt)}\t${cut(head.next.act, 90)}`)
+  if (yours.blindSince) lines.push(`blind\tno check since ${whenWords(yours.blindSince)}`)
+  if (head.next) lines.push(`next\t${head.next.id}\t${whenWords(head.next.endsAt)}\t${cut(head.next.act, 90)}`)
   for (const matter of matters) {
     lines.push(
       [
@@ -1253,16 +1254,19 @@ export function yoursPlain(data: unknown): string {
         matter.kind,
         matter.minutes === null ? '-' : `${matter.minutes} min`,
         matter.product ?? 'no product',
-        matter.endsAt ? time(matter.endsAt) : '-',
+        matter.endsAt ? whenWords(matter.endsAt) : '-',
         cut(matter.act, 90),
       ].join('\t'),
     )
   }
   for (const matter of yours.later) {
     lines.push(
-      ['later', matter.ids.join(' '), matter.until ? time(matter.until) : 'at the MacBook', cut(matter.act, 90)].join(
-        '\t',
-      ),
+      [
+        'later',
+        matter.ids.join(' '),
+        matter.until ? whenWords(matter.until) : 'at the MacBook',
+        cut(matter.act, 90),
+      ].join('\t'),
     )
   }
   lines.push('more:\tplace, why, steps, checks and holds of each matter: --format json')
@@ -1284,7 +1288,7 @@ export function flowPlain(data: unknown): string {
     .filter(([, count]) => count > 0)
     .map(([word, count]) => `${word} ${count}`)
   return [
-    `window\t24h to ${flow.at.slice(0, 16).replace('T', ' ')}Z\tclosed ${flow.closedRecently.length}, shipped ${shipped.length}\tqueue ${flow.queueStates.global}`,
+    `window\t24h to ${whenWords(flow.at)}\tclosed ${flow.closedRecently.length}, shipped ${shipped.length}\tqueue ${flow.queueStates.global}`,
     ...OPEN_ISSUE_STATES.map((state) => `${state}\t${flow.states[state].count}`),
     'project\topen\trunning\tqueued\tshipped-24h',
     ...repos.map((repo) => {
@@ -1393,7 +1397,7 @@ export const rhythmPlain = (data: unknown): string => {
   const { thread, rhythm } = data as ThreadRhythmView
   if (!rhythm) return `chat ${thread} has no rhythm`
   const hours = rhythm.from && rhythm.to ? `, ${rhythm.from} to ${rhythm.to}` : ''
-  return `chat ${thread} looks every ${rhythm.every}${hours} until ${rhythm.until}; next ${rhythm.next ?? 'none left'}`
+  return `chat ${thread} looks every ${rhythm.every}${hours} until ${dayWords(rhythm.until)}; next ${rhythm.next ? whenWords(rhythm.next) : 'none left'}`
 }
 
 export const namedPlain = (data: unknown): string => {

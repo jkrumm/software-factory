@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import type { Host } from '../../kernel/hands.ts'
 import { isRuleWrite } from '../../kernel/rule-write.ts'
 import {
@@ -194,7 +195,7 @@ export interface Declined {
 export function refuseDeclined(declined: Declined | null, now: Date): string | null {
   if (declined === null || now.getTime() - declined.at.getTime() >= DECLINE_HOLD_MS) return null
   const days = Math.max(1, Math.round(DECLINE_HOLD_MS / 86_400_000))
-  return `the owner turned this same need back ${declined.at.toISOString().slice(0, 10)}: ${JSON.stringify(declined.note.slice(0, 600))}. It is not raised again for ${days} days from then; do what the note says, or raise it with a different need if it truly changed. ${declined.id === undefined ? '' : `If you tried and it cannot be done, \`factory errand return ${declined.id} --tried "<what you ran and what it said>"\` sends it back to him. `}Nothing was raised.`
+  return `the owner turned this same need back on ${dayWords(declined.at)}: ${JSON.stringify(declined.note.slice(0, 600))}. It is not raised again for ${days} days from then; do what the note says, or raise it with a different need if it truly changed. ${declined.id === undefined ? '' : `If you tried and it cannot be done, \`factory errand return ${declined.id} --tried "<what you ran and what it said>"\` sends it back to him. `}Nothing was raised.`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

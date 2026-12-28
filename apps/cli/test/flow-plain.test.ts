@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { emptyWorkCounts, OPEN_ISSUE_STATES } from '@software-factory/contract'
+import { emptyWorkCounts, OPEN_ISSUE_STATES, dayWords } from '@software-factory/contract'
 import { flowPlain } from '../src/plain-forms.ts'
 
 const issue = (n: number, repo: string, hours: number) => ({
@@ -31,7 +31,7 @@ const flow = () => {
 
 test('read flow prints the counts, a line per project and the five oldest waits', () => {
   const lines = flowPlain(flow()).split('\n')
-  expect(lines[0]).toBe('window\t24h to 2026-11-07 12:00Z\tclosed 2, shipped 1\tqueue run')
+  expect(lines[0]).toBe(`window\t24h to ${dayWords('2026-11-07')}, 12:00\tclosed 2, shipped 1\tqueue run`)
   expect(lines.slice(1, 6)).toEqual(['settling\t0', 'queued\t1', 'working\t0', 'waiting\t6', 'watching\t0'])
   // a repo that only shipped has its line too
   expect(lines.slice(6, 9)).toEqual([

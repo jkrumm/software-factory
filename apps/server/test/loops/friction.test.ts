@@ -5,6 +5,7 @@ import {
   type JudgmentsModel,
   type SignalRequest,
   THRESHOLDS,
+  whenWords,
 } from '@software-factory/contract'
 import {
   isRetired,
@@ -460,7 +461,9 @@ test('the retro is filed when none was filed in the last 7 days, and not before'
   const pass = await frictionPass(recent.deps)
   expect(recent.bodies.filter((b) => b.title === RETRO_TITLE)).toHaveLength(0)
   expect(recent.records[0]?.filed).toEqual([])
-  expect(pass.ok && pass.value.due && frictionSummary(pass.value)).toContain('retro not due (filed 2026-11-14')
+  expect(pass.ok && pass.value.due && frictionSummary(pass.value)).toContain(
+    `retro not due (filed ${whenWords(new Date(passNow.getTime() - 6 * DAY))}`,
+  )
 
   const old = frictionWorld({ retroFiled: new Date(passNow.getTime() - 7 * DAY) })
   await frictionPass(old.deps)

@@ -104,6 +104,7 @@ import {
   ProjectPageModel,
   ProjectSetupModel,
   type QueueReason as QueueReasonSchema,
+  type WaitCause,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
@@ -293,7 +294,12 @@ export interface ReadModelDeps {
 export const queueReasonMap = (
   entries: readonly {
     issue: string
-    reason: { kind: z.infer<typeof QueueReasonSchema>['kind']; message: string; opensAt: Date | null } | null
+    reason: {
+      kind: z.infer<typeof QueueReasonSchema>['kind']
+      message: string
+      opensAt: Date | null
+      cause?: WaitCause
+    } | null
     reasons?: readonly { kind: string }[]
   }[],
 ): QueueReasons =>

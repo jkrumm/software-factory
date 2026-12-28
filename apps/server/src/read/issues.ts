@@ -11,7 +11,7 @@ import type {
   ReadSessionCard,
   ReadTimelineLine,
 } from '@software-factory/contract'
-import { DEFAULT_PROGRAM, Filer, standingOf } from '@software-factory/contract'
+import { DEFAULT_PROGRAM, Filer, standingOf, waitCauseWords } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type { SQL } from 'bun'
 import type { IssueId } from '../kernel/ids.ts'
@@ -240,7 +240,12 @@ function cardOf(input: {
       waitDetail: row.wait_detail,
       outcome: row.outcome,
       result,
-      queue: queued && { ...queued, repoName: basename(row.repo), heldBy: extras.heldBy.get(row.id) ?? null },
+      queue: queued && {
+        ...queued,
+        message: queued.cause ? waitCauseWords(queued.cause) : queued.message,
+        repoName: basename(row.repo),
+        heldBy: extras.heldBy.get(row.id) ?? null,
+      },
     })
   const startedAt = row.created_at
   const turns = leads.reduce((sum, lead) => sum + lead.turns, 0)
@@ -287,6 +292,7 @@ function cardOf(input: {
     leadSeat: input.leadSeat,
     lane: text(row.filed?.lane),
     filedBy: text(row.filed_by),
+    ...(queued?.cause ? { waitCause: queued.cause } : {}),
   }
 }
 

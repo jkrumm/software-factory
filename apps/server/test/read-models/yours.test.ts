@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { YoursModel } from '@software-factory/contract'
+import { YoursModel, whenWords } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { yoursPlain } from '../../../cli/src/plain-forms.ts'
@@ -155,7 +155,7 @@ test('a matter has the product the products file gives its repo, as `read needs`
   expect(yours.matters[0]?.product).toBe('Agent stack')
 })
 
-test('a pending default stands in the row without its UTC time: `endsAt` carries it', async () => {
+test('a pending default stands in the row without its written time: `endsAt` carries it', async () => {
   await errand('errand_1', 'Sign in', { expiresAt: at(20) })
   const needs = await readNeeds(sql, NOW)
   const [item] = needs.items
@@ -164,7 +164,10 @@ test('a pending default stands in the row without its UTC time: `endsAt` carries
     ...item,
     kind: 'decision' as const,
     defaultAt: at(20).toISOString(),
-    doThis: { ...item.doThis, ends: 'The factory takes "pino" on 2026-12-25 12:20 UTC if you have not answered.' },
+    doThis: {
+      ...item.doThis,
+      ends: `The factory takes "pino" on ${whenWords('2026-12-25T12:20:00Z')} if you have not answered.`,
+    },
   }
   const yours = await readYours(sql, { ...needs, items: [decision] }, undefined)
   expect(yours.matters[0]).toMatchObject({
@@ -182,9 +185,12 @@ test('a dated gate says its default without the time, which the read words with 
   const gate = {
     ...item,
     kind: 'gate' as const,
-    summary: 'Default "x" is taken 2026-12-25 12:20 UTC.',
+    summary: `Default "x" is taken ${whenWords('2026-12-25T12:20:00Z')}.`,
     defaultAt: at(20).toISOString(),
-    doThis: { ...item.doThis, ends: 'The default "x" is taken at its next pass (due since 2026-12-25 11:00 UTC).' },
+    doThis: {
+      ...item.doThis,
+      ends: `The default "x" is taken at its next pass (due since ${whenWords('2026-12-25T11:00:00Z')}).`,
+    },
   }
   const yours = await readYours(sql, { ...needs, items: [gate] }, undefined)
   expect(yours.matters[0]).toMatchObject({
@@ -225,6 +231,14 @@ test('a matter he put off leaves the count and stands in `later` with its time',
   const yours = await read()
   expect(yours.head).toMatchObject({ count: 1, minutes: 3, sentence: 'One thing, about 3 minutes' })
   expect(yours.later).toMatchObject([{ id: 'errand_1', until: at(60).toISOString(), sign: null, words: null }])
-  expect(yoursPlain(yours)).toContain(`later\terrand_1\t2026-12-25 13:00Z\tChange the battery`)
+  expect(yoursPlain(yours)).toContain(`later\terrand_1\t${whenWords(at(60))}\tChange the battery`)
+  // the sentences and columns with a time say it in words
+  const blind = yoursPlain({
+    ...yours,
+    blindSince: at(0).toISOString(),
+    head: { ...yours.head, next: { id: 'errand_2', endsAt: at(90).toISOString(), act: 'Read' } },
+  })
+  expect(blind).toContain(`blind\tno check since ${whenWords(at(0))}`)
+  expect(blind).toContain(`next\terrand_2\t${whenWords(at(90))}\tRead`)
   await sql`DELETE FROM factory.matters_later`
 })

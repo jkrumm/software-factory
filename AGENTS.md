@@ -60,6 +60,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   Errand stores only words (`asWordsOnly`).
 - **The throughput epoch** (`config/throughput.json`): no read counts a sample before it.
 - **Hygiene probes:** `packages/contract/src/hygiene-catalogue.ts`.
+- **A time in a sentence** is `whenWords` or `dayWords`, and a wait for a time carries `cause` fields a client words in its own zone; never an ISO stamp or `UTC` (`apps/server/test/sentence-times.test.ts`).
 - **Heartbeat names** on `GET /health` (`ok`, `reason`, `tickAt`, `queueMovedAt`) are read outside this repo: never rename.
 - **State words stay off screens** (`scripts/vocabulary.ts`, `scripts/retired-words.ts`).
 - **README, pictures, guide:** before changing them, Read `docs/AGENTS.md`.

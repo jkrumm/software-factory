@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { START_STEPS, startCommandOf } from '../../kernel/start-steps.ts'
 import type { Finding, StartAttempt } from './selfwatch-model.ts'
 
@@ -80,7 +81,7 @@ export function startFaultFindings(attempts: readonly StartAttempt[], now: Date,
         sample
           ? `Last failure: ${sample.detail.replace(/\s+/g, ' ').trim().slice(0, MAX_DETAIL)}`
           : `Last failure: ${step}${exit ? ` ${exit}` : ''}; its error text is a work repo's and is left out`,
-        `Failing since ${since.toISOString()}: ${counted(group.length, 'Issue')} waiting to start, in ${waitingIn(group)}`,
+        `Failing since ${whenWords(since)}: ${counted(group.length, 'Issue')} waiting to start, in ${waitingIn(group)}`,
         "This Issue starts only once the fault has passed: find why it happened in the host's logs from that time on, make the host heal it by itself where it can, and say so where it cannot.",
       ],
       reproduce: reproduceOf(step, sample?.repo ?? 'a waiting repo', sample?.issue ?? '<a waiting Issue>'),
