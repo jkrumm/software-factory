@@ -113,7 +113,7 @@ const matters: Source = async ({ tx, from, now, product }) => {
   return groups.map((group): SettledEntry => {
     const [head] = group as [z.infer<typeof ErrandRow>, ...z.infer<typeof ErrandRow>[]]
     const reopen = group.filter((row) => row.returned === null && (row.expires_at === null || row.expires_at > now))
-    const act = sentence(plain(plainAct(head.summary, product(head.repo)), 160))
+    const act = sentence(plain(plainAct(head.summary, product(head.repo)), 200))
     return {
       id: head.id,
       kind: 'matter',
