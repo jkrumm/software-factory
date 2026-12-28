@@ -8,6 +8,9 @@
  * and Postgres it boots included: a scenarios file from its own header line in the job log to the next one (the median of
  * three green runs); an e2e file from the list reporter's test times, plus about 4 s.
  *
+ * The unit tests (`unit`, weights in scripts/unit-shard-weights.json, measured from one full run) are planned the same way.
+ * Their first shard also carries `head`: the checks CI's `static` job runs beside it, in the same seconds.
+ *
  * `bun scripts/shard.ts scenarios 2/3` prints shard 2 of 3. A file with no weight (a new one) counts as the median of
  * the suite, so a lead adding a test file touches nothing here; the weights are refreshed from a CI log now and then.
  * `bun scripts/shard.ts --check` (in `make check`) exits 1 when a weight names a file that does not exist, and names
@@ -17,12 +20,18 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export interface Suite {
-  /** the directory the files are found under, from the repo root */
+  /** the directory the file names are relative to (the weights' keys too), from the repo root */
   dir: string
+  /** the subtrees of dir the files are found under; the whole of dir when unset */
+  within?: string[]
   match: RegExp
   /** the path of a file as the runner takes it, from the repo root */
   runPath(file: string): string
   weightsFile: string
+  /** the shards CI's matrix splits the suite into */
+  shards: number
+  /** seconds (in the weights' units) the first shard also runs: the checks beside it in CI's `static` job */
+  head?: number
 }
 
 export const SUITES = {
@@ -31,20 +40,38 @@ export const SUITES = {
     match: /\.e2e\.ts$/,
     runPath: (file) => join('tests/e2e', file),
     weightsFile: 'tests/e2e/shard-weights.json',
+    shards: 4,
   },
   scenarios: {
     dir: 'tests',
     match: /\.test\.ts$/,
     runPath: (file) => `./${join('tests', file)}`,
     weightsFile: 'tests/scenarios/shard-weights.json',
+    shards: 3,
+  },
+  // Bun's test discovery: `*.test.*`, `*_test.*`, `*.spec.*`, `*_spec.*`. The first shard carries the checks of CI's static job:
+  // 45 s of wall time, which is 180 s of file time at the four workers of UNIT_PARALLEL.
+  unit: {
+    dir: '.',
+    within: ['apps', 'packages', 'scripts', 'integrations'],
+    match: /[._](test|spec)\.[jt]sx?$/,
+    runPath: (file) => `./${file}`,
+    weightsFile: 'scripts/unit-shard-weights.json',
+    shards: 2,
+    head: 180,
   },
 } satisfies Record<string, Suite>
 
 export type SuiteName = keyof typeof SUITES
 
 export async function suiteFiles({ root, suite }: { root: string; suite: Suite }): Promise<string[]> {
-  const names = await readdir(join(root, suite.dir), { recursive: true })
-  const own = names.filter((name) => suite.match.test(name) && !/(^|\/)(node_modules|out)\//.test(name))
+  const found = await Promise.all(
+    (suite.within ?? ['.']).map(async (within) => {
+      const names = await readdir(join(root, suite.dir, within), { recursive: true })
+      return names.map((name) => join(within, name))
+    }),
+  )
+  const own = found.flat().filter((name) => suite.match.test(name) && !/(^|\/)(node_modules|out)\//.test(name))
   return own.sort()
 }
 
@@ -79,14 +106,17 @@ export function planShards({
   files,
   weights,
   total,
+  head = 0,
 }: {
   files: string[]
   weights: Record<string, number>
   total: number
+  /** seconds the first shard starts with */
+  head?: number
 }): string[][] {
   const fallback = median(Object.values(weights))
   const weightOf = (file: string) => weights[file] ?? fallback
-  const shards = Array.from({ length: total }, () => ({ load: 0, files: [] as string[] }))
+  const shards = Array.from({ length: total }, (_, i) => ({ load: i === 0 ? head : 0, files: [] as string[] }))
   const ordered = [...files].sort((a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b))
   for (const file of ordered) {
     const lightest = shards.reduce((best, shard) => (shard.load < best.load ? shard : best))
@@ -101,7 +131,7 @@ export function parseShard(value: string | undefined): { current: number; total:
   const current = Number(match?.[1])
   const total = Number(match?.[2])
   if (!match || current < 1 || current > total)
-    throw new Error(`usage: shard.ts <e2e|scenarios> <i>/<n> | --check (got "${value ?? ''}")`)
+    throw new Error(`usage: shard.ts <suite> <i>/<n> | --check (got "${value ?? ''}")`)
   return { current, total }
 }
 
@@ -124,10 +154,11 @@ if (import.meta.main) {
     }
     process.exit(failed ? 1 : 0)
   }
-  const suite = SUITES[process.argv[2] as SuiteName]
+  const suite: Suite | undefined = SUITES[process.argv[2] as SuiteName]
   if (!suite) throw new Error(`usage: shard.ts <${Object.keys(SUITES).join('|')}> <i>/<n> | --check`)
   const { current, total } = parseShard(process.argv[3])
   const files = await suiteFiles({ root, suite })
-  const mine = planShards({ files, weights: await readWeights({ root, suite }), total })[current - 1] ?? []
+  const mine =
+    planShards({ files, weights: await readWeights({ root, suite }), total, head: suite.head })[current - 1] ?? []
   console.log(mine.map((file) => suite.runPath(file)).join('\n'))
 }
