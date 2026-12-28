@@ -375,10 +375,10 @@ export function forgetStepReads(uow: object): void {
 const slowdowns = new WeakMap<object, { at: number; value: ReadonlyMap<string, number> }>()
 
 /**
- * Why no step host took a waiting step at its last look, by slot id: the mini's grant says it (`no_room`, `not_sooner`).
- * Lost with a restart, then a step granted on the mini reads `free`; entries older than an hour are dropped.
+ * Why no step host took a waiting step at its last look, by slot id: the mini's grant says it (`no_room`, `not_sooner`),
+ * and a trial step leaves alone the hosts a proven one `wants` (worth it, no room). Lost with a restart, then a step granted on the mini reads `free`; entries older than an hour are dropped.
  */
-const refusedAway = new Map<string, { reason: PlacementReason; why: string; at: number }>()
+const refusedAway = new Map<string, { reason: PlacementReason; why: string; wants: readonly string[]; at: number }>()
 const REFUSAL_KEPT_MS = 3_600_000
 
 const away = (row: SlotRow): boolean => isStepHost(row.host)
@@ -969,15 +969,18 @@ export async function touchSlot(
           loadWaitMs,
         ),
       })
-      // A step on trial goes only while the mini makes it wait, to a host with nothing running, and never while a proven step
-      // waits in the mini's line (that one would want the host).
-      const trialYields = looked.some((l) => l.trial && l.room.grant) ? await provenWaiting() : false
+      // A step on trial goes only while the mini makes it wait, to a host with nothing running, and never to one a proven
+      // step in the mini's line waits for. A waiter that cannot leave the mini, or that no host would finish sooner, holds
+      // none back (Issue 12447).
+      const wanted = new Set(
+        waiting.flatMap((row) => (row.id === input.id ? [] : (refusedAway.get(row.id)?.wants ?? []))),
+      )
       const trialMayGo = (l: (typeof looked)[number]) =>
         !l.trial ||
         outOfLine?.name === l.name ||
         offMini !== undefined ||
         input.confirms === true ||
-        (touched?.view.granted !== true && holdersOn(l.name).length === 0 && !trialYields)
+        (touched?.view.granted !== true && holdersOn(l.name).length === 0 && !wanted.has(l.name))
       outlook = ranked.flatMap(({ name, worth }) =>
         looked
           .filter((l) => l.name === name)
@@ -992,29 +995,10 @@ export async function touchSlot(
     }
     /** The soonest host that has room and is worth it. */
     const takerOf = (ranked: NonNullable<typeof outlook>) => ranked.find((h) => h.worth && h.room.grant && !h.trialHeld)
-    // whether another step waiting in the mini's line is proven to leave it (declared remote, or two green runs off the mini) and not held off
-    const provenWaiting = async (): Promise<boolean> => {
-      for (const row of waiting) {
-        if (row.id === input.id) continue
-        const { key, loose } = await sizeOf(row.name, row.cwd)
-        const other = ownerIn(projects, row.cwd ?? undefined)
-        const kind = stepKindOf(key)
-        const step = other && stepRuleOf(other.name, other.project.steps, key, loose, other.project.stepDefaults)
-        if (!other || !step || stayReason({ key, kind, step, pinnedHere: false }) !== null) continue
-        // one that no host admits its project to, or that a bench or hold keeps off, would not take the host either
-        if (!hosts.some((host) => host.projects.includes(other.name))) continue
-        // a waiter's row holds no branch: one branch's hold says nothing of it
-        const standing = standingOf({
-          declared: step.remote === true,
-          events: await ledgerOf(key, other.name),
-          now,
-          branch: null,
-        })
-        if (standing.state === 'proven') return true
-      }
-      return false
-    }
     const remoteAllowed = options.length > 0
+    // a waiter that no longer has a host to go to wants none; its stored reason still words its grant
+    const refused = refusedAway.get(input.id)
+    if (!remoteAllowed && refused) refusedAway.set(input.id, { ...refused, wants: [] })
     // why a step stays off the mini's alternatives, as the wait line says it
     const [stay] = stays
     const staysWhy = remoteAllowed || stay === undefined ? null : notOnWords(stays)
@@ -1082,8 +1066,10 @@ export async function touchSlot(
               ? 'no_room'
               : 'not_sooner',
           why: [why, stays.length > 0 ? notOnWords(stays) : ''].filter(Boolean).join('; '),
+          wants: ranked.filter((h) => !h.trial && h.worth && !h.room.grant).map((h) => h.name),
           at: now.getTime(),
         })
+      else refusedAway.delete(input.id)
       if (touched) {
         const waitWhy = `${touched.view.why ?? 'waiting'}; ${why}`
         await capacity.saveSlots([...touched.rows, ...keep], now)

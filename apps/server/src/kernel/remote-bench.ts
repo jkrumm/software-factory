@@ -102,7 +102,7 @@ export function benchWords(ms: number): string {
 /**
  * What a step the project did not declare remote has to show before it ranks with the declared ones (issue 4653): two
  * green runs off the mini since its last disagreement. Until then it is on trial: it goes off the mini only to a host
- * with nothing else running while the mini makes it wait, and never ahead of a proven step.
+ * with nothing else running while the mini makes it wait, and never to a host a proven step waits for.
  */
 const PROVEN_GREENS = 2
 
