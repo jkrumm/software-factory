@@ -61,6 +61,8 @@ export interface HygieneCheckerOptions {
   released?: Released
   /** the repo roots (`FACTORY_REPO_ROOTS`): the `about` probe reads a used project's checkout from them, not only beside the main checkout */
   repoRoots?: readonly string[]
+  /** the host's registry of what runs on the mini (dotfiles `config/mini/services.yaml`): a job it names is registered for any repo */
+  hostServices?: string
 }
 
 /** A probe that throws did not run: it is `failed`, never an error out of the sweep. */
@@ -88,7 +90,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
     ...(options.slot ? { slot: options.slot } : {}),
   }
 
-  const { workGhConfigDir, repoRoots } = options
+  const { workGhConfigDir, repoRoots, hostServices } = options
   const released = options.released ?? registryReleased
   const clock = options.now ?? (() => new Date())
 
@@ -152,7 +154,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       need: async () => needProbe(path, await published),
       offers: () => offersProbe(path, clock()),
       stale: () => staleProbe(tools, path),
-      runrules: () => runrulesProbe(tools, path),
+      runrules: () => runrulesProbe(tools, path, hostServices),
       browser: () => browserProbe(tools, path),
       context: () => contextProbe(tools, path),
       dependabot: () => dependabotProbe(tools, path, { ghConfigDir: options.work ? workGhConfigDir : null }),
