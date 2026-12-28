@@ -5,6 +5,7 @@ import type {
   LeadStore,
   Claims,
   Checks,
+  BasaltUi,
   MergeGuard,
   Repos,
   Roles,
@@ -60,6 +61,8 @@ export interface LeadDeps {
   checks: Checks
   /** whether the repo has `make merge-guard`, for the brief */
   mergeGuard: MergeGuard
+  /** whether the repo has basalt-ui installed, for the brief */
+  basaltUi: BasaltUi
   roles: Roles
   /** capacity's: the account, the claim, the window (package 3) */
   seats: Seats

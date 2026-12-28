@@ -4,6 +4,7 @@ import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { readClaudeShort } from './app/open-seat.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
+import { basaltUiSkill } from './adapters/basalt/ui.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
 import { HcTerminals } from './adapters/hc/terminals.ts'
@@ -211,6 +212,7 @@ export function composeLeads(input: {
     repos: rootedRepos(s.repoRoots, s.repoAllow),
     checks: input.checks,
     mergeGuard: makefileMergeGuard(),
+    basaltUi: basaltUiSkill(),
     roles: fileRoles(
       s.rolesFile,
       programs.map((program) => program.id),

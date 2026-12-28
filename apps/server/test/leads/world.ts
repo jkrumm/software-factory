@@ -317,6 +317,8 @@ export interface World {
   workProject: boolean
   /** whether the fake repo has a merge-guard target; null: unreadable */
   mergeGuard: boolean | null
+  /** the design skill the fake repo's basalt-ui hook names; null: none installed */
+  basaltSkill: 'basalt-design' | 'basalt-site' | null
   /** who merges and the rules paths the stored project answers with; null: it states neither */
   mergePolicy: MergePolicy | null
   /** the `stub` role row is gone from the table (refused) */
@@ -398,6 +400,7 @@ export async function startWorld(): Promise<World> {
     projectEnv: {},
     workProject: false,
     mergeGuard: null,
+    basaltSkill: null,
     mergePolicy: null,
     stubGone: false,
     seatError: null,
@@ -482,6 +485,7 @@ export async function startWorld(): Promise<World> {
       work: async () => ok(world.workProject),
     },
     mergeGuard: { has: async () => world.mergeGuard },
+    basaltUi: { skill: async () => world.basaltSkill },
     roles,
     seats,
     claims: world.claims,
@@ -537,6 +541,7 @@ export async function startWorld(): Promise<World> {
     world.projectEnv = {}
     world.workProject = false
     world.mergeGuard = null
+    world.basaltSkill = null
     world.mergePolicy = null
     world.stubGone = false
     world.seatError = null

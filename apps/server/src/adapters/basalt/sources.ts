@@ -11,7 +11,7 @@ import { originDefault, type RepoLocator } from '../hygiene/checkout.ts'
 import { defaultTools, gitOut, gitTry, ProcessFailed, type Tools } from '../hygiene/git.ts'
 
 /** basalt-ui's own file in a consumer (its name is basalt-ui's word, not ours). */
-const BASALT_RECORD = '.basalt/manifest.json'
+export const BASALT_RECORD = '.basalt/manifest.json'
 const FETCH_TIMEOUT_MS = 90_000
 const NPM_TIMEOUT_MS = 15_000
 /** A workspace repo has a handful of package.json files; more than this is not read. */
@@ -26,7 +26,10 @@ const BasaltFile = z.object({
   roots: z.record(z.string(), z.unknown()).default({}),
   ejected: z.record(z.string(), z.object({ reason: z.string().nullish() }).passthrough()).default({}),
 })
-const Profiles = z.object({ profile: z.string().optional(), roots: z.record(z.string(), z.string()).default({}) })
+export const Profiles = z.object({
+  profile: z.string().optional(),
+  roots: z.record(z.string(), z.string()).default({}),
+})
 const Latest = z.object({ version: z.string().min(1) })
 
 /** `^1.5.0`, `~1.5.0`, `>=1.5.0` -> `1.5.0`; a protocol (`workspace:*`) or a tag stays as written. */
