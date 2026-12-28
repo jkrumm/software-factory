@@ -47,8 +47,13 @@ export function TabRow({
 }) {
   const many = plans.length > PLANS_AS_ROWS
   return (
-    // with a room's tab the row is long: its tabs and its acts take a second line before one is cut
-    <div className={cn('flex min-w-0 items-center gap-2 pointer-coarse:min-h-11', room && 'flex-wrap')}>
+    // with a room's tab or a plan picker the row is long: its tabs, acts or picker take a second line before one is cut
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-2 pointer-coarse:min-h-11',
+        (room || plans.length > 1) && 'flex-wrap',
+      )}
+    >
       {fold ? (
         <Tooltip label={fold.folded ? 'Show the talk (Mod+.)' : 'Fold the talk away (Mod+.)'}>
           <Button
