@@ -136,7 +136,8 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
         data-product={row.name}
         className={cn(ROW, 'group/row', project && 'hover:bg-accent')}
       >
-        <div className={cn(NAME, 'pointer-coarse:pr-12', nameWidth(phone))}>
+        {/* a product's name and its own line stop short of the chat control that sits at the cell's right edge */}
+        <div className={cn(NAME, project && 'pr-14', 'pointer-coarse:pr-12', nameWidth(phone))}>
           {project ? (
             // the link is stretched over its row
             <Link to="/projects/$name" params={{ name: project }} className="after:absolute after:inset-0">
