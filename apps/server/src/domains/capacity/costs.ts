@@ -159,10 +159,11 @@ export function stepNameOf(
     return exact
   const words = bare.split(/[\s+]+/)
   const make = words.indexOf('make')
-  if (make !== -1 && words.length - make > 2 && bare.includes('+')) return exact
-  const found = Object.entries(declared).filter(
-    ([step, entry]) => words.includes(step) || words.includes(entry.make ?? step),
-  )
+  // several typed make targets are no one step, whatever step one of them names
+  const several = make !== -1 && words.length - make > 2 && bare.includes('+')
+  const found = several
+    ? []
+    : Object.entries(declared).filter(([step, entry]) => words.includes(step) || words.includes(entry.make ?? step))
   const [only, ...others] = found
   if (only !== undefined && others.length === 0) return `${project} ${only[0]}${quick}`
   // a label of no declared step is the project's unnamed step under its own words, so a step host can try it

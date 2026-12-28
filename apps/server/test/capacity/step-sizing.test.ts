@@ -70,6 +70,8 @@ describe('the name a step is learned under', () => {
     for (const label of ['fpp unit check', 'fpp red']) expect(name(label)).toBe(`p ${label}`)
     expect(name('p make lint+test')).toBe('p make lint+test')
     expect(name('make lint+test')).toBe('p make lint+test')
+    // no label of the caller's project is left without its name in front, or no rule would be found for it
+    expect(name('bun make lint+test now')).toBe('p bun make lint+test now')
     for (const label of ['p unit', 'check-fast']) expect(looseStepName(label, WORKTREE, 'p', declared)).toBe(false)
   })
 
