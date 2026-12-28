@@ -17,10 +17,13 @@ const unavailable = (): Response =>
     status: 503,
   })
 
-/** `GET /v1/at-work`: every agent at work with its station and since when. */
-export const readAtWorkRoutes = (
-  deps: Pick<ReadModelDeps, 'sql' | 'now' | 'seatTable' | 'productsFile' | 'epoch' | 'mergeStandings'> | undefined,
-) => {
+type AtWorkDeps = Pick<ReadModelDeps, 'sql' | 'now' | 'seatTable' | 'productsFile' | 'epoch' | 'mergeStandings'>
+
+/**
+ * The one at-work read of a process, for its route and for a chat's work: both show one station for an agent, and its slow
+ * sums run once. Null: the read models are not wired.
+ */
+export const atWorkReader = (deps: AtWorkDeps | undefined) => {
   const clock = deps?.now ?? (() => new Date())
   const samples =
     deps && freshFor(SAMPLES_FRESH_MS, () => readStationSamples(deps.sql, { now: clock(), epoch: deps.epoch }))
@@ -39,7 +42,14 @@ export const readAtWorkRoutes = (
     },
     { keepMs: AT_WORK_FRESH_MS, keeps: polled.keeps },
   )
-  return new Elysia({ prefix: '/v1' }).get(
+  return run
+}
+
+export type AtWorkReader = ReturnType<typeof atWorkReader>
+
+/** `GET /v1/at-work`: every agent at work with its station and since when. */
+export const readAtWorkRoutes = (run: AtWorkReader) =>
+  new Elysia({ prefix: '/v1' }).get(
     '/at-work',
     async ({ request }) => {
       const model = await run(`at-work|${pollMode(request)}`)
@@ -54,4 +64,3 @@ export const readAtWorkRoutes = (
       },
     },
   )
-}

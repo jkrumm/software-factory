@@ -81,6 +81,7 @@ const Shown = z.object({
   picture: z.string().nullable(),
   live: z.string().nullable(),
   tried: z.enum(['live', 'tested']).nullable().catch(null),
+  result: z.string().nullable(),
 })
 type Shown = z.infer<typeof Shown>
 const OfChat = z.object({ issue_id: z.string() })
@@ -89,13 +90,14 @@ const Dropped = z.object({ repo: z.string() })
 const NO_END = new Date('9999-01-01T00:00:00Z')
 
 /** What the ships of these Issues show: each part from the newest ship that says it. */
-async function shownOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, Shown>> {
+export async function shownOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, Shown>> {
   if (ids.length === 0) return new Map()
   const rows: unknown[] = await sql`SELECT issue_id,
       (array_agg(payload->>'look' ORDER BY version DESC) FILTER (WHERE payload->>'look' <> ''))[1] AS look,
       (array_agg(payload->>'picture' ORDER BY version DESC) FILTER (WHERE payload->>'picture' <> ''))[1] AS picture,
       (array_agg(payload->>'live' ORDER BY version DESC) FILTER (WHERE payload->>'live' <> ''))[1] AS live,
-      (array_agg(payload->>'tried' ORDER BY version DESC) FILTER (WHERE payload->>'tried' <> ''))[1] AS tried
+      (array_agg(payload->>'tried' ORDER BY version DESC) FILTER (WHERE payload->>'tried' <> ''))[1] AS tried,
+      (array_agg(payload->>'result' ORDER BY version DESC) FILTER (WHERE payload->>'result' <> ''))[1] AS result
     FROM factory.issue_events
     WHERE kind = 'shipped' AND result = 'applied' AND issue_id IN ${sql(ids)}
     GROUP BY issue_id`

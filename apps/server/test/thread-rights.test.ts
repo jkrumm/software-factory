@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { ThreadView } from '@software-factory/contract'
+import { ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
@@ -43,6 +43,8 @@ let now = T0
 let chats: Threads
 let writes: Pick<NewIssueDeps, 'uow' | 'clock' | 'ids'>
 let app: ReturnType<typeof createApp>
+/** the app again, with more of it wired */
+let wire: (more: Partial<Parameters<typeof createApp>[0]>) => void
 let chat: number
 let errandDeps: Parameters<typeof checkpointUses>[0]
 
@@ -101,7 +103,10 @@ beforeEach(async () => {
   // every check still says the step is needed
   const checks = { run: async () => ({ exit: 1, output: '' }) }
   errandDeps = { ...writes, checks, blobs: fileBlobStore(dir) } as unknown as Parameters<typeof checkpointUses>[0]
-  app = createApp({
+  wire = (more) => {
+    app = createApp({ ...options, ...more })
+  }
+  const options: Parameters<typeof createApp>[0] = {
     tokens: TOKENS,
     checkpoints: checkpointUses(errandDeps),
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
@@ -113,7 +118,8 @@ beforeEach(async () => {
       terminals: undefined as never,
     }),
     log: () => {},
-  })
+  }
+  wire({})
   const made = await chats.create({
     id: 'first',
     text: 'clean it up',
@@ -362,6 +368,94 @@ describe('a work repo', () => {
     expect(spec.status).toBe(403)
     expect(await chatProducts()).toEqual(['planning-poker'])
     expect((await issueRow(work))?.state).toBe('settling')
+  })
+})
+
+describe('the work of a chat', () => {
+  const page = async () => {
+    const response = await app.handle(
+      new Request(`http://localhost/v1/threads/${chat}`, { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+    )
+    expect(response.status).toBe(200)
+    return ThreadView.parse(await response.json())
+  }
+  const planRow = (name: string, open: boolean) =>
+    postgresPlanningStore(db.sql).savePlanRow({
+      project: 'poker',
+      key: name,
+      plan: 'dark-mode',
+      path: `docs/plan/dark-mode/${name}.yaml`,
+      open,
+      blob: 'b',
+      commit: 'c',
+      head: { title: `Step ${name}` },
+      facts: null,
+      paths: [],
+      parseError: null,
+      syncedAt: T0,
+    })
+  const close = (issue: IssueId, outcome: 'done' | 'dropped', at: Date) =>
+    db.sql`UPDATE factory.issues SET state = 'closed', outcome = ${outcome}, closed_at = ${at} WHERE id = ${issue}`
+
+  test('plan steps and single changes by where they stand, a question first, a failed one among the done', async () => {
+    wire({ readModels: { sql: db.sql, now: () => now } })
+    const message = await said('build it')
+    const asking = (await filed('poker', 'Ask him which color', { message })).issue
+    const running = (await filed('poker', 'Running now', { message })).issue
+    const waiting = (await filed('poker', 'Waiting its turn', { message })).issue
+    const done = (await filed('poker', 'Done already', { message })).issue
+    const failed = (await filed('poker', 'Failed one', { message })).issue
+    await started(running)
+    await db.sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+      VALUES (${asking}, 'owner', 'Blue or green?', 'row', ${T0})`
+    await close(done, 'done', new Date(T0.getTime() + 60_000))
+    await close(failed, 'dropped', new Date(T0.getTime() + 120_000))
+    await planRow('later', true)
+    await planRow('earlier', false)
+    await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since)
+      VALUES (${chat}, 'poker', 'dark-mode', ${T0})`
+
+    const shown = await page()
+    expect(shown.workCounts).toEqual({ asks: 1, atWork: 1, waits: 2, done: 3 })
+    expect(shown.work.map((item) => [item.group, item.ref.short, item.station, item.outcome])).toEqual([
+      ['asks', 'Ask him which color', 'queued', null],
+      ['atWork', 'Running now', 'unknown', null],
+      ['waits', 'Step later', 'queued', null],
+      ['waits', 'Waiting its turn', 'queued', null],
+      ['done', 'Failed one', 'closed', 'dropped'],
+      ['done', 'Done already', 'shipped', 'done'],
+      ['done', 'Step earlier', 'shipped', null],
+    ])
+    expect(shown.work[0]).toMatchObject({ question: 'Blue or green?', ref: { issue: asking, plan: null } })
+    expect(shown.work.find((item) => item.ref.issue === waiting)?.cause).toStartWith('Not started')
+    expect(shown.work[2]).toMatchObject({ ref: { issue: null, key: 'later', plan: 'poker/dark-mode' } })
+
+    const listed = ThreadsView.parse(
+      await (
+        await app.handle(
+          new Request('http://localhost/v1/threads', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+        )
+      ).json(),
+    )
+    expect(listed.threads.find((one) => one.thread === chat)?.workCounts).toEqual(shown.workCounts)
+  })
+
+  test('one filed again stands as its replacement', async () => {
+    wire({ readModels: { sql: db.sql, now: () => now } })
+    const first = (await filed('poker', 'First try')).issue
+    const again = (await filed('poker', 'Second try', { owner: true })).issue
+    await db.sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+      VALUES (${again}, ${first}, 'supersedes', ${T0})`
+    expect((await page()).work.map((item) => item.ref.issue)).toEqual([again])
+  })
+
+  test('a change filed from the chat stands in its work at once, and the stream hears of the act', async () => {
+    wire({ readModels: { sql: db.sql, now: () => now } })
+    const issue = (await filed('poker', 'Fresh one')).issue
+    expect((await page()).work.map((item) => item.ref.issue)).toEqual([issue])
+    const heard = await db.sql`SELECT detail->>'thread' AS thread FROM factory.changes
+      WHERE kind = 'thread' AND subject = 'work'`
+    expect([...heard]).toEqual([{ thread: String(chat) }])
   })
 })
 

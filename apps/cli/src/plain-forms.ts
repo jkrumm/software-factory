@@ -70,6 +70,7 @@ import type {
   CiModel,
   ThreadsView,
   ThreadTakeView,
+  ThreadView,
   ThroughputModel,
 } from '@software-factory/contract'
 import { plain } from './output.ts'
@@ -1320,6 +1321,28 @@ export const threadListPlain = (data: unknown): string => {
   )
   const counted = rest.map(({ product, chats }) => `${product ?? 'several products'} ${chats}`)
   return [...lines, ...(counted.length > 0 ? [`not shown:\t${counted.join(', ')}`] : [])].join('\n')
+}
+
+/** `thread show <n>`: the chat as `key<TAB>value` lines, then a line for each thing it ordered or holds. */
+export const threadShowPlain = (data: unknown): string => {
+  const { work, workCounts: counts, ...chat } = data as ThreadView
+  const lines = work.map((item) =>
+    [
+      item.group,
+      item.ref.issue ?? item.ref.key,
+      item.station,
+      item.ref.plan ?? '-',
+      item.seat?.name ?? '-',
+      item.ref.short,
+      item.question ?? item.cause ?? item.result ?? item.outcome ?? '-',
+      item.picture ? 'picture' : '-',
+    ].join('\t'),
+  )
+  return [
+    `work\tasks ${counts.asks}, at work ${counts.atWork}, waits ${counts.waits}, done ${counts.done}`,
+    ...lines,
+    plain(chat),
+  ].join('\n')
 }
 
 /** `thread take`: the messages between their frame lines; the tag is new for each take. */

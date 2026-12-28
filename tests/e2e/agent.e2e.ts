@@ -145,6 +145,8 @@ test('the agent of a resting chat is asleep, whatever it last did', async ({ pag
         plans: [],
         own: [],
         renewals: [],
+        work: [],
+        workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
         rhythm: null,
         agent: { session: 'thread-1', state: 'resting', since: at, background: false },
         more: false,

@@ -127,6 +127,8 @@ function factory(fault: Fault = {}) {
           : [],
       plans: [],
       renewals: [],
+      work: [],
+      workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
       rhythm: null,
       agent: null,
       more: false,

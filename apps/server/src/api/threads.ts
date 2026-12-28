@@ -68,6 +68,7 @@ import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage 
 import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
+import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
 import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates } from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
@@ -76,6 +77,7 @@ import { readProductsFile } from '../read/roadmap.ts'
 import { readOffers } from '../read/thread-traces.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
+import type { AtWorkReader } from './read-at-work.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 import { faultSources, pollMode, type ReadModelDeps } from './read-models.ts'
 
@@ -163,6 +165,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
 
 const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent }: ThreadPage,
+  work: Pick<ThreadView, 'work' | 'workCounts'>,
   cards: ReadonlyMap<string, ThreadPlanCard>,
   traces: ReadonlyMap<number, ThreadTraceView>,
   shown: ReadonlyMap<string, ThreadShownView>,
@@ -191,6 +194,7 @@ const page = (
       own: own.map(actView),
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
+      ...work,
       plans: plans.map((plan) => ({ ...plan, since: plan.since.toISOString() })),
       pinned: ending.pinned,
       rhythm: rhythmView(rhythm),
@@ -249,7 +253,7 @@ const onChat = async <T>(
 }
 
 /** The chats over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
-export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined) => {
+export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined, atWork: AtWorkReader) => {
   /** what the agents of probe chats were handed since the server started: a figure of the doctor's, read by nothing else */
   const probeTakes = new Map<number, { messages: number[]; tokens: number }[]>()
   const now = () => (reads?.now ?? (() => new Date()))()
@@ -285,6 +289,18 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     },
     { keepMs: CARDS_FRESH_MS },
   )
+  const workOf = async (thread: number): Promise<Pick<ThreadView, 'work' | 'workCounts'>> => {
+    if (!reads) return { work: [], workCounts: workCounts([]) }
+    const entries = (await readChatWork(reads.sql, [thread])).get(thread) ?? []
+    const work = await readWorkViews(reads.sql, entries, {
+      // a finished answer is good enough for a chat's page
+      atWork: () => atWork('at-work|poll'),
+      queue: async () => (await reads.queueReasons?.().catch(() => null)) ?? null,
+      seatTable: reads.seatTable,
+      keptPicture: reads.keptPicture,
+    })
+    return { work, workCounts: workCounts(entries) }
+  }
   /** What the lines of the factory on a page are about, read now: what became of an offer, the times of a fault. */
   const traceViews = async (messages: ThreadPage['messages']): Promise<ReadonlyMap<number, ThreadTraceView>> => {
     const traced = messages.flatMap((m) => (m.trace ? [{ n: m.n, ...m.trace }] : []))
@@ -319,7 +335,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       reads && named.length > 0
         ? await readShownCards(reads.sql, named, { minutesOf, keptPicture: reads.keptPicture })
         : new Map<string, ThreadShownView>()
-    return page(done, cards, await traceViews(done.messages), shown)
+    return page(done, await workOf(done.thread.thread), cards, await traceViews(done.messages), shown)
   }
   return new Elysia({ prefix: '/v1' })
     .get(
