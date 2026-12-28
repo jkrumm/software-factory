@@ -258,7 +258,7 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-needs-artifact-comments')
     })
 
-    test('the header, its connection popover, the filters of a page and the palette with a query', async ({
+    test('the header, its status menu, the filters of a page and the palette with a query', async ({
       page,
       apiUrl,
     }) => {
@@ -271,14 +271,17 @@ export function screenshotSuite(variantName: VariantName) {
       await networkQuiet(page)
       await shot('header')
 
-      // a live stream draws nothing in the header: the popover is for a connection that is not
+      // the header's status is always drawn: the menu of one whose change stream is down says Polling
       await page.route('**/v1/stream*', (route) => route.abort())
       await page.reload()
-      await page.getByRole('button', { name: /^Polling/ }).click()
-      await expect(page.getByRole('dialog')).toBeVisible()
+      const status = page.getByTestId('live-status')
+      await expect(status).toHaveAccessibleName(/^Polling/)
+      await status.click()
+      const read = page.getByRole('menuitem', { name: 'Read again' })
+      await expect(read).toBeVisible()
       await shot('header-connection')
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('dialog')).toBeHidden()
+      await expect(read).toBeHidden()
       await page.unrouteAll({ behavior: 'ignoreErrors' })
 
       // the filters: two pills in the bar from the regular container up, one button below it

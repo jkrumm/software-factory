@@ -294,7 +294,11 @@ export function AccountSheet({ reading, now }: { reading: Reading<AccountsView>;
   return (
     <Sheet state={subscriptionFilters.field.account}>
       <SheetContent title={id === '' ? 'Account' : id}>
-        {reading.state === 'old' && reading.readAt ? <ReadAt at={reading.readAt} /> : null}
+        {reading.state === 'old' && reading.readAt ? (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            Old, <ReadAt at={reading.readAt} />
+          </p>
+        ) : null}
         <Part name="account" reading={reading} height={480} stamp={false}>
           {(view, { old }) => {
             const account = view.accounts.find((a) => a.id === id)

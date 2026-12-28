@@ -713,7 +713,9 @@ export function useBuildNext(issue: string, title: string) {
           }
         : model,
     )
+  const mutationKey = ['queue-next', issue]
   const write = useMutation({
+    mutationKey,
     mutationFn: (on: boolean) => (on ? putQueueNext(issue, WHY) : dropQueueNext(issue)),
     onMutate: async (on) => {
       await client.cancelQueries({ queryKey: queueQuery.queryKey })
@@ -738,7 +740,12 @@ export function useBuildNext(issue: string, title: string) {
         ),
       ),
   })
-  return { busy: write.isPending, put: () => write.mutate(true), undo: () => write.mutate(false) }
+  // asked of the client, which knows of the write at once: the button is disabled only by the next paint, and the second
+  // click of a double-click can come before it
+  const act = (on: boolean) => {
+    if (client.isMutating({ mutationKey }) === 0) write.mutate(on)
+  }
+  return { busy: write.isPending, put: () => act(true), undo: () => act(false) }
 }
 
 /** The line under the head of the Overview: the cure of the limit. */

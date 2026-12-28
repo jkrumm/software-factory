@@ -39,7 +39,7 @@ export function HeaderStatus() {
       <Menu>
         <MenuTrigger
           data-testid="live-status"
-          aria-label={`${status.words}${waiting ? ', New version' : ''}. Read again or reload`}
+          aria-label={`${status.words}${waiting ? ', New version' : ''}. Status menu`}
           className="inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
           <span className={statusVariants({ tone: status.tone })}>
