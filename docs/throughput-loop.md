@@ -50,7 +50,8 @@ The cost cap of one call cannot be sent: the CLI reads the packet from stdin onl
 **The limit of an hour** (`factory.limit_hours`): what held the factory back, by a fixed rule with no model (`domains/improve/limit-hour.ts`, its marks under `RULE_VERSION`), from
 the hour's `wait_samples`, merge windows and CI job spans. The host loop judges each hour once, 90 minutes after its end, and catches up on missed ones. `factory read limits`
 lists them; `factory limit correct <hour> --kind --why` (UTC) records what a person or an agent says instead, beside the verdict. The CI cap in the rule is
-[`FACTORY_CI_CAP_JOBS`](settings.md). Nothing acts on a limit.
+[`FACTORY_CI_CAP_JOBS`](settings.md). The rules act on no limit; the Throughput Manager, a team member woken by these figures, has its repair filed or ordered
+([operations.md](operations.md) "The Throughput Manager").
 
 **The limit of this minute** (`factory.limit_now`, `domains/improve/limit-now.ts`): the same kinds and order over the last 30 minutes of
 `wait_samples`, with the live merge line for finished windows (three lands in line, or the oldest there 15 minutes); `ci` is left to the

@@ -12,7 +12,7 @@ and remembers, and a model judges from a packet in a fresh context. This page dr
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/model-map.dark.svg">
-  <img src="pictures/model-map.light.svg" alt="Five bands: you, planning, plans and the chain, the core with the three members of the team, and the libraries and apps. A sitting lands rows downwards; the letter, the Pulse and Errands come back up.">
+  <img src="pictures/model-map.light.svg" alt="Five bands: you, planning, plans and the chain, the core with the four members of the team, and the libraries and apps. A sitting lands rows downwards; the letter, the Pulse and Errands come back up.">
 </picture>
 
 **Every part has one job, one store of truth and one way to act.** A sitting plans and does not build. Git holds what is
@@ -54,11 +54,11 @@ budget and no-gos, into which members file.
 `needs` blocker that closes without shipping breaks its edge, and it is mended, never released silently. A gate is a wait
 outside the chain: a date, a release, a pull request or you, and a gate on you may name a default and a date.
 
-## Three members
+## Four members
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="pictures/model-team.dark.svg">
-  <img src="pictures/model-team.light.svg" alt="The Queue Manager, the Basalt Maintainer and the Production Analyst around the core, what wakes each, the figure it counts, and the limits code holds on them.">
+  <img src="pictures/model-team.light.svg" alt="The Queue Manager, the Basalt Maintainer, the Throughput Manager and the Production Analyst around the core, what wakes each, the figure it counts, and the limits code holds on them.">
 </picture>
 
 **A member is woken by evidence, and code holds its limits.** Some acts need judgment across Issues and no code takes
