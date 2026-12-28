@@ -8,8 +8,7 @@ import { githubReader, type GithubReaderOptions } from './reader.ts'
 
 /** A lead's start never waits longer than this on the lookups; what was proven by then is told. */
 const BUDGET_MS = 30_000
-/** completed runs of the failed run's workflow read back, and how many of them may have their jobs read */
-const RUNS_ASKED = 20
+/** how many later runs of the failed run's workflow may have their jobs read */
 const RUNS_JUDGED = 4
 
 const Repository = z.looseObject({ default_branch: z.string() })
@@ -20,8 +19,6 @@ const Run = z.looseObject({
   head_sha: z.string(),
   conclusion: z.string().nullable(),
 })
-const Runs = z.looseObject({ workflow_runs: z.array(Run) })
-const Jobs = z.looseObject({ jobs: z.array(z.looseObject({ name: z.string(), conclusion: z.string().nullable() })) })
 const Pull = z.looseObject({
   merged_at: z.string().nullable(),
   merge_commit_sha: z.string().nullable(),
@@ -54,7 +51,8 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
         log(`fixed-before: ${slug.error.detail}`)
         return found
       }
-      const base = `${api}/repos/${slug.value}`
+      const name = slug.value
+      const base = `${api}/repos/${name}`
       const deadline = now() + BUDGET_MS
       /** null: not answered, or out of time */
       async function ask<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
@@ -62,30 +60,35 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
         const answer = await read(`${base}${path}`, schema)
         if (answer.ok) return answer.value
         // a number that is no pull request (an Issue's) answers 404: nothing to say
-        if (!answer.error.detail.startsWith('github 404'))
-          log(`fixed-before: ${slug.ok ? slug.value : ''} ${answer.error.detail}`)
+        if (!answer.error.detail.startsWith('github 404')) log(`fixed-before: ${name} ${answer.error.detail}`)
         return null
       }
       const repository = await ask('', Repository)
       if (!repository) return found
       const branch = repository.default_branch
 
+      /** A read of `commit-checks`, which throws: null as `ask` answers it. */
+      async function askChecks<T>(work: () => Promise<T>): Promise<T | null> {
+        if (now() >= deadline) return null
+        const answer = await asResult(work)
+        if (answer.ok) return answer.value
+        if (!answer.error.detail.startsWith('github 404')) log(`fixed-before: ${name} ${answer.error.detail}`)
+        return null
+      }
+
       /** The newest later run of the failed one's workflow in which every failed job has a verdict, when it is green. */
       async function greenAfter(id: number): Promise<FixedEvidence | null> {
         const failed = await ask(`/actions/runs/${id}`, Run)
         if (!failed || failed.head_branch !== branch || conclusionVerdict(failed.conclusion) !== 'red') return null
         const jobsOf = async (run: number) => {
-          const listed = await ask(`/actions/runs/${run}/jobs?filter=latest&per_page=${JOBS_PAGE}`, Jobs)
-          return listed && listed.jobs.length < JOBS_PAGE ? listed.jobs : null
+          const jobs = await askChecks(() => commits.jobsOf(name, run))
+          return jobs && jobs.length < JOBS_PAGE ? jobs : null
         }
         const red = (await jobsOf(id))?.filter((job) => conclusionVerdict(job.conclusion) === 'red')
         if (!red || red.length === 0) return null
-        const listed = await ask(
-          `/actions/workflows/${failed.workflow_id}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=${RUNS_ASKED}`,
-          Runs,
-        )
+        const listed = await askChecks(() => commits.workflowRuns(name, failed.workflow_id, branch, 'completed'))
         // GitHub lists the newest run first; a run id grows with time
-        const later = (listed?.workflow_runs ?? []).filter((run) => run.id > id).slice(0, RUNS_JUDGED)
+        const later = (listed ?? []).filter((run) => run.id > id).slice(0, RUNS_JUDGED)
         for (const run of later) {
           const jobs = await jobsOf(run.id)
           if (!jobs) return null
@@ -96,8 +99,8 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
           if (!verdicts.every((verdict) => verdict === 'green')) continue
           return {
             kind: 'green',
-            failedUrl: `https://github.com/${slug.ok ? slug.value : ''}/actions/runs/${id}`,
-            greenUrl: `https://github.com/${slug.ok ? slug.value : ''}/actions/runs/${run.id}`,
+            failedUrl: `https://github.com/${name}/actions/runs/${id}`,
+            greenUrl: `https://github.com/${name}/actions/runs/${run.id}`,
             branch,
             sha: run.head_sha,
           }
@@ -116,12 +119,8 @@ export function githubFixedBefore(options: FixedBeforeOptions): FixedBefore {
           found.push({ kind: 'pull', number, branch, sha: pull.merge_commit_sha })
       }
       for (const sha of refs.commits) {
-        if (now() >= deadline) break
         // a sha this repo does not have answers 404
-        const held = await asResult(() => commits.atOrAfter(slug.value, branch, sha))
-        if (held.ok && held.value) found.push({ kind: 'commit', branch, sha })
-        else if (!held.ok && !held.error.detail.startsWith('github 404'))
-          log(`fixed-before: ${slug.value} ${held.error.detail}`)
+        if (await askChecks(() => commits.atOrAfter(name, branch, sha))) found.push({ kind: 'commit', branch, sha })
       }
       return found
     },

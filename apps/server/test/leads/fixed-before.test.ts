@@ -30,6 +30,8 @@ function github(later: readonly { id: number; e2e: string }[], seen: string[] = 
   const run = (id: number, conclusion: string) => ({
     id,
     workflow_id: 5,
+    event: 'workflow_dispatch',
+    status: 'completed',
     head_branch: 'master',
     head_sha: `${id}`.padStart(40, 'a'),
     conclusion,
@@ -40,7 +42,8 @@ function github(later: readonly { id: number; e2e: string }[], seen: string[] = 
     const jobs = /^\/actions\/runs\/(\d+)\/jobs/.exec(path)
     if (jobs) {
       const id = Number(jobs[1])
-      return { jobs: [{ name: 'e2e', conclusion: id === 100 ? 'failure' : later.find((r) => r.id === id)?.e2e }] }
+      const conclusion = id === 100 ? 'failure' : later.find((r) => r.id === id)?.e2e
+      return { jobs: [{ name: 'e2e', head_sha: 'a'.repeat(40), status: 'completed', conclusion }] }
     }
     if (path.startsWith('/actions/workflows/5/runs'))
       return { workflow_runs: [...later.map((r) => run(r.id, 'success')), run(100, 'failure')] }
