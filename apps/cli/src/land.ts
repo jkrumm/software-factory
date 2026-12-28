@@ -2626,7 +2626,7 @@ class Lander {
       'review',
       `${uncovered.length} commit(s) need a review: ${list.join('; ')}${cause}`,
       blocked
-        ? `${next}; if the thread answers needs-human, step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign --min standard`
+        ? `${next}; if the thread answers needs-human, dispose the fixed findings and run it again (the verify round); refused or needs-human again: step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign --min standard`
         : next,
     )
   }
