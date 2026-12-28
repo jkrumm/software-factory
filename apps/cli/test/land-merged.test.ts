@@ -98,7 +98,7 @@ describe('factory land on a branch whose pull request is merged', () => {
     )
     const result = await land().done
     expect(result.code).toBe(1)
-    expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2,/)
+    expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2 --min standard,/)
   })
 
   test('a next pull request gh will not open is named as that, not as a closed one', async () => {

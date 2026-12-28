@@ -194,9 +194,9 @@ describe('factory land', () => {
     const result = await land().done
     expect(result.code).toBe(1)
     expect(result.err).toMatch(
-      /land: next: \/review [0-9a-f]{40}\.\.HEAD --thread \S+, then factory land again; if the thread answers needs-human/,
+      /land: next: \/review [0-9a-f]{40}\.\.HEAD --thread \S+ --min standard, then factory land again; if the thread answers needs-human/,
     )
-    expect(result.err).toMatch(/--thread \S+-redesign/)
+    expect(result.err).toMatch(/--thread \S+-redesign --min standard/)
   })
 
   test('a range after a landed one is reviewed on a thread of its own', async () => {
@@ -211,7 +211,7 @@ describe('factory land', () => {
     )
     const result = await land().done
     expect(result.code).toBe(1)
-    expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2,/)
+    expect(result.err).toMatch(/land: next: \/review [0-9a-f]{40}\.\.HEAD --thread factory-7-ship2 --min standard,/)
   })
 
   test('a push repo whose rebase moved the head refuses it when the rebased head fails its check, before the push', async () => {

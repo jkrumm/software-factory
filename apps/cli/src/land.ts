@@ -2245,7 +2245,7 @@ class Lander {
       throw new Refused(
         'rebase',
         made.failed,
-        `${sources.rule ? 'make merge-regenerate' : 'basalt-ui lint --stats'}, commit what it wrote, /review the range, then factory land again`,
+        `${sources.rule ? 'make merge-regenerate' : 'basalt-ui lint --stats'}, commit what it wrote, /review the range --min standard, then factory land again`,
       )
     const head = await this.sh.read(['git', 'rev-parse', 'HEAD'])
     if (!head) return
@@ -2407,7 +2407,7 @@ class Lander {
     throw new Refused(
       'rebase',
       `the rebase onto ${this.origin} made the merge commits anew and the result is not the branch's change, so it was undone: a merge commit holds content of its own`,
-      `git rebase --rebase-merges ${this.origin}, put back what the merge held (git show --remerge-diff <merge>), run the repo's check, /review the range, then factory land again`,
+      `git rebase --rebase-merges ${this.origin}, put back what the merge held (git show --remerge-diff <merge>), run the repo's check, /review the range --min standard, then factory land again`,
     )
   }
 
@@ -2490,12 +2490,12 @@ class Lander {
     const list = uncovered.map((c) =>
       `${short(c.sha)} (${c.required}${c.reason ? `, ${c.reason}` : ''}) ${c.subject ?? ''}`.trim(),
     )
-    const next = `/review ${base}..HEAD --thread ${this.repo.thread}${stale.length > 0 ? '-rebase' : ''}, then factory land again`
+    const next = `/review ${base}..HEAD --thread ${this.repo.thread}${stale.length > 0 ? '-rebase' : ''} --min standard, then factory land again`
     throw new Refused(
       'review',
       `${uncovered.length} commit(s) need a review: ${list.join('; ')}${cause}`,
       blocked
-        ? `${next}; if the thread answers needs-human, step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign`
+        ? `${next}; if the thread answers needs-human, step back and review the whole range on /review ${base}..HEAD --thread ${this.repo.thread}-redesign --min standard`
         : next,
     )
   }
@@ -3558,7 +3558,7 @@ class Lander {
       throw new Refused(
         'merge',
         'this repo releases from commit subjects and no commit of the branch is `type: subject`: a squash releases nothing',
-        'reword a commit to `type: subject`, /review the range, then factory land again',
+        'reword a commit to `type: subject`, /review the range --min standard, then factory land again',
       )
     return `${subject} (#${pr.number})`
   }
@@ -3718,7 +3718,7 @@ class Lander {
     try {
       for (const commit of await this.uncovered(`${before}..${after}`, 'report'))
         this.out(
-          `report: ${short(commit.sha)} landed without a review that matches it (${commit.reason ?? 'uncovered'}): /review ${commit.sha}^..${commit.sha} --thread ${this.repo.thread}-landed before you ship`,
+          `report: ${short(commit.sha)} landed without a review that matches it (${commit.reason ?? 'uncovered'}): /review ${commit.sha}^..${commit.sha} --thread ${this.repo.thread}-landed --min standard before you ship`,
         )
     } catch (error) {
       if (!(error instanceof Refused)) throw error
