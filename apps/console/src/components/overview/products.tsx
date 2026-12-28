@@ -15,8 +15,11 @@ import { listOf } from '@/lib/shipped'
 // The products under the clock: a list of links with fixed column widths, not a table, since its bars stand in the clock's
 // own columns. The name column is the clock's axis gutter and the figure columns are the room the clock leaves at its right.
 
-/** The name column in px (`w-28`): with the card's own padding before it, the clock's left gutter while the bars are drawn. */
-export const NAME_WIDTH = 112
+/**
+ * The name column in px (`w-40`): with the card's own padding before it, the clock's left gutter while the bars are drawn.
+ * It holds a name and, at its right end, the room of a product's chat control.
+ */
+export const NAME_WIDTH = 160
 /**
  * What stands right of the bars, where the clock ends: lasts and three figures (`w-24 w-9 w-13 w-13`), and on a wide
  * container its own limit (`w-28`), which else stands under the name.
@@ -29,7 +32,7 @@ export const TRAIL_WIDTH = 'w-59 @wide:w-87'
 const LASTS_PX = 48
 const ROW = 'relative flex min-h-7 min-w-0 items-center pointer-coarse:min-h-11'
 const NAME = 'min-w-0 truncate pr-2'
-const nameWidth = (phone: boolean): string => (phone ? 'flex-1' : 'w-28 shrink-0')
+const nameWidth = (phone: boolean): string => (phone ? 'flex-1' : 'w-40 shrink-0')
 const BUCKET_WORDS = { hour: 'by the hour', '3h': 'by 3 hours', day: 'by the day' } as const
 
 interface ListProps {
@@ -136,7 +139,8 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
         data-product={row.name}
         className={cn(ROW, 'group/row', project && 'hover:bg-accent')}
       >
-        <div className={cn(NAME, 'pointer-coarse:pr-12', nameWidth(phone))}>
+        {/* a product's name and its own line stop short of the chat control at the cell's right end */}
+        <div className={cn(NAME, project && 'pr-14', 'pointer-coarse:pr-12', nameWidth(phone))}>
           {project ? (
             // the link is stretched over its row
             <Link to="/projects/$name" params={{ name: project }} className="after:absolute after:inset-0">
