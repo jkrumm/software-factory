@@ -7,6 +7,7 @@ import {
   BRANCH,
   calls,
   commitFile,
+  dir,
   git,
   land,
   lastAccepted,
@@ -77,6 +78,25 @@ describe('factory land', () => {
     expect(result.err).toContain('a squash releases nothing')
     expect(await calls()).not.toContain('gh pr merge')
   })
+
+  for (const [what, args, releases] of [
+    ['the pull request text', '--format=%s%x1f%b%x1e', false],
+    ['the squash subject of a releasing repo', '--format=%s%x1f%b%x1e', true],
+  ] as const)
+    test(`a git log that fails refuses ${what}, it is not read as no commits`, async () => {
+      if (releases) await releasing(false)
+      // a releasing repo's pull request is open already, so its first refusing read is the squash subject's
+      else await writeFile(join(state, 'no-pr'), '')
+      await writeFile(
+        join(dir, 'bin', 'git'),
+        `#!/bin/sh\ncase "$*" in *"log --reverse ${args}"*) echo 'fatal: bad object' >&2; exit 128 ;; esac\nexec ${Bun.which('git')} "$@"\n`,
+        { mode: 0o755 },
+      )
+      const result = await land().done
+      expect(result.code).toBe(1)
+      expect(result.err).toContain("the branch's commits cannot be read")
+      expect(await calls()).not.toContain(releases ? 'gh pr merge' : 'gh pr create')
+    })
 
   test('a merge that answers 504 after it went through ends the first run rc=0', async () => {
     await writeFile(join(state, 'merge-504'), '')
