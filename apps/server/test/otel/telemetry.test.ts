@@ -900,7 +900,7 @@ describe("the server's own console sites are named events", () => {
     })
   }
 
-  test('a problem a loop says is one error log named loops.problem with the loop, and no text', () => {
+  test('a problem a loop says is one error log named loops.problem with the loop and its code, and no text', () => {
     const said = createSaid()
     said('triage', [`${TITLE}: ${NOTE}`])
     said('triage', [`${TITLE}: ${NOTE}`])
@@ -908,19 +908,31 @@ describe("the server's own console sites are named events", () => {
     const [log] = recording.logs
     expect(log?.body).toBe('loops.problem')
     expect(log?.severityText).toBe('ERROR')
-    expect(log?.attributes).toMatchObject({ loop: 'triage' })
+    expect(log?.attributes).toMatchObject({ loop: 'triage', problem: 'other' })
     expect(JSON.stringify(recording.logs)).not.toContain('friday')
   })
 
   test('a said warning is a warning record, an error beside it an error, and each is said once', () => {
     const said = createSaid()
-    const refused = { level: 'warn', line: 'ci ledger gone: github 404' } as const
+    const refused = { level: 'warn', code: 'ci_ledger_refused', line: 'ci ledger gone: github 404' } as const
     said('ci-ledger', [refused])
     said('ci-ledger', [refused, 'ci ledger broken: github 500'])
     said('ci-ledger', [refused, 'ci ledger broken: github 500'])
     expect(recording.logs.map((l) => [l.severityText, l.body])).toEqual([
       ['WARN', 'loops.problem'],
       ['ERROR', 'loops.problem'],
+    ])
+    expect(recording.logs.map((l) => l.attributes.problem)).toEqual(['ci_ledger_refused', 'other'])
+  })
+
+  test('each code is its own record, and a loop name of two words still reaches it', () => {
+    createSaid()('desk sync', [
+      { level: 'warn', code: 'desk_macbook_unreachable', line: TITLE },
+      { level: 'error', code: 'desk_push_failed', line: NOTE },
+    ])
+    expect(recording.logs.map((l) => [l.severityText, l.attributes.loop, l.attributes.problem])).toEqual([
+      ['WARN', 'desk-sync', 'desk_macbook_unreachable'],
+      ['ERROR', 'desk-sync', 'desk_push_failed'],
     ])
   })
 

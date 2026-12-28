@@ -24,7 +24,7 @@ import { WORKFLOWS } from '../../kernel/workflows.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
-import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, problemText, type Problem, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** What running one Errand's check needs; the desk pass shares it. */
 export interface CheckDeps {
@@ -64,7 +64,7 @@ export interface ErrandsPass {
   looks: number
   /** Errands whose card the screen wrote */
   cards: number
-  problems: string[]
+  problems: Problem[]
 }
 
 type Out<T> = Promise<Result<T, PortError>>
@@ -148,11 +148,14 @@ export async function runCheck(
     // told once: a note that already says broken was told (the tell's key keeps a repeat quiet too)
     if (!errand.checkNote?.startsWith(CHECK_BROKEN_NOTE)) await deps.broken?.(errand, line)
     if (fails === 1 || fails === CHECK_FAILS_NOTED)
-      pass.problems.push(
-        fails === 1
-          ? `${errand.id}: ${CHECK_BROKEN_NOTE}: ${line}`
-          : `${errand.id}: its check could not run ${fails} times in a row (${line})`,
-      )
+      pass.problems.push({
+        level: 'warn',
+        code: 'errand_check_broken',
+        line:
+          fails === 1
+            ? `${errand.id}: ${CHECK_BROKEN_NOTE}: ${line}`
+            : `${errand.id}: its check could not run ${fails} times in a row (${line})`,
+      })
     return
   }
   const why = run.timedOut
@@ -169,7 +172,11 @@ export async function runCheck(
     fails,
   )
   if (fails === CHECK_FAILS_NOTED)
-    pass.problems.push(`${errand.id}: its check could not run ${fails} times in a row (${why})`)
+    pass.problems.push({
+      level: 'warn',
+      code: 'errand_check_unrunnable',
+      line: `${errand.id}: its check could not run ${fails} times in a row (${why})`,
+    })
 }
 
 /** The still-needed look at an Errand that has no check: the request and the facts the factory holds, one call, outside any transaction. */
@@ -355,7 +362,7 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
 
 export const errandsSummary = (pass: ErrandsPass): string =>
   `${pass.looked} open requests: ${pass.expired} expired, ${pass.checkedOut} closed by their check, ${pass.judgedOut} by the still-needed look, ${pass.cards} cards written, ${pass.kept} kept by a check, ${pass.unrunnable} checks could not run${
-    pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
+    pass.problems.length ? `: ${pass.problems.slice(0, 3).map(problemText).join(' | ')}` : ''
   }`
 
 /** The errands loop: its cadence, whether a change kicks it, and its limit for one pass. */

@@ -216,7 +216,14 @@ describe('the check', () => {
     const first = await pass()
     // a command that is not found is a broken check, said once as a problem of the pass
     expect(first).toMatchObject({ looked: 2, kept: 1, unrunnable: 1, checkedOut: 0 })
-    expect(first.problems).toEqual([`${broken.errand.id}: the check is broken: sh: missing-binary: not found`])
+    // a broken check waits for the lead that raised it: a warning
+    expect(first.problems).toEqual([
+      {
+        level: 'warn',
+        code: 'errand_check_broken',
+        line: `${broken.errand.id}: the check is broken: sh: missing-binary: not found`,
+      },
+    ])
     expect(await errandRow(kept.errand.id)).toMatchObject({
       check_note: 'the check exited 0: still needed',
       check_fails: 0,

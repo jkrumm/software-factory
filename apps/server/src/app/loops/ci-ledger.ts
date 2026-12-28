@@ -188,11 +188,16 @@ export const CI_LEDGER_LOOP = declareLoop({
   fixedMs: 15 * 60_000,
 })
 
-/** The finished CI runs of every stored project and of the factory's own repo, kept per head for `read throughput`, and per run what its jobs cost and how long they waited for a runner. A repo GitHub or the checkout refuses is told once and left alone for a day. */
+/** The finished CI runs of every stored project but a `work: true` one, and of the factory's own repo, kept per head for `read throughput`, and per run what its jobs cost and how long they waited for a runner. A repo GitHub or the checkout refuses is told once and left alone for a day. */
 export const ciLedgerLoop = (wiring: LoopWiring, deps: CiLedgerDeps): LoopSpec =>
   passLoop(wiring, {
     loop: CI_LEDGER_LOOP,
     pass: () => ciLedgerPass(deps),
-    problems: (pass) => pass.notes.map((line) => (pass.refused?.includes(line) ? { level: 'warn', line } : line)),
+    problems: (pass) =>
+      pass.notes.map((line) =>
+        pass.refused?.includes(line)
+          ? { level: 'warn', code: 'ci_ledger_refused', line }
+          : { level: 'error', code: 'ci_ledger_read', line },
+      ),
     summary: ciLedgerSummary,
   })

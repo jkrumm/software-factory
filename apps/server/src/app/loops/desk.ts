@@ -36,7 +36,7 @@ import { runCheck } from './errands.ts'
 import type { CheckpointLoopDeps } from '../checkpoints-loop.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { syncPlaceErrands, syncSummary } from '../checkpoints-sync.ts'
-import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { declareLoop, passLoop, problemText, type Problem, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /**
  * Whether an incident's command waits for its first dialog: the composition asks it after a checkpoints pass, so that one
@@ -87,7 +87,7 @@ export interface DeskPass {
   noticed: boolean
   /** the Errands whose command was pushed to the MacBook, in the order they were */
   pushed: string[]
-  problems: string[]
+  problems: Problem[]
 }
 
 type Out<T> = Promise<Result<T, PortError>>
@@ -296,14 +296,19 @@ export async function deskPass(deps: DeskDeps): Out<DeskPass> {
   for (const next of queue) {
     if (dialogs.has(next.id)) continue
     dialogs.add(next.id)
-    const shown = await pushOne({ ...deps, problem: (line) => pass.problems.push(line) }, next.id)
+    const shown = await pushOne(
+      { ...deps, problem: (line) => pass.problems.push({ level: 'error', code: 'desk_push_failed', line }) },
+      next.id,
+    )
     dialogs.delete(next.id)
     if (!shown.ok) return shown
     if (shown.value === 'failed') break
     if (shown.value === 'unreachable') {
-      pass.problems.push(
-        `${next.id}: the MacBook did not answer (exit ${PUSH_UNREACHABLE}); the push waits for its return`,
-      )
+      pass.problems.push({
+        level: 'warn',
+        code: 'desk_macbook_unreachable',
+        line: `${next.id}: the MacBook did not answer (exit ${PUSH_UNREACHABLE}); the push waits for its return`,
+      })
       break
     }
     pass.pushed.push(next.id)
@@ -399,7 +404,7 @@ async function lookAtScreen(deps: DeskDeps, open: readonly ErrandRecord[], now: 
 const deskSummary = (pass: DeskPass): string =>
   pass.ran
     ? `${pass.looked} open Errands: ${pass.left} closed because their Issue went on, ${pass.resolved} closed by their check, ${pass.turnedAway} turned back by the second screen, ${pass.retired} ended after a command failed twice, ${pass.ranBack} turned back after their command ran and the check still said needed, ${pass.pushed.length > 0 ? `${pass.pushed.length} pushed${pass.returned ? ' (he was back)' : ''}` : 'none pushed'}${pass.noticed ? ', one notice for the sitting' : ''}${
-        pass.problems.length ? `: ${pass.problems.slice(0, 3).join(' | ')}` : ''
+        pass.problems.length ? `: ${pass.problems.slice(0, 3).map(problemText).join(' | ')}` : ''
       }`
     : pass.resolved > 0
       ? `not due: ${pass.resolved} closed by their --done-when`

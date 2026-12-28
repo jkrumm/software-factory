@@ -1,7 +1,7 @@
 title: "A loop problem names its cause, and a waiting state is no error"
 kind: bug
 prio: 10
-after: [sw-sf-log-noise, sw-host-checkout-reads, sw-sf-digests, sw-err-sf-agw-retake]
+after: [ sw-sf-log-noise, sw-host-checkout-reads, sw-sf-digests, sw-err-sf-agw-retake ]
 paths:
   - "apps/server/src/app/loops/runner.ts"
   - "apps/server/src/compose-loops.ts"
@@ -11,6 +11,8 @@ paths:
   - "apps/server/src/app/team-shifts.ts"
   - "apps/server/src/app/loops/shifts.ts"
   - "apps/server/src/app/loops/throughput.ts"
+issue: 12451
+outcome: done
 facts:
   why: |-
     439 error records in 14 days say only which loop had a problem; the cause stood in a local file. Taken apart: 345 are work repos the token cannot see, asked again after every restart (about 1,700 wasted GitHub requests); 26 say "claim stall" for a note that was only waiting for its next try (all delivered); 20 are git reads that our own deploy ended; 15 are findings for work repos, which were always going to be dropped; 11 are Errands that wait for the MacBook or for a lead.

@@ -132,6 +132,7 @@ describe('the shift runner', () => {
       did: 'waiting',
       shift: null,
       why: 'no charter at /factory/team/queue-manager.md',
+      failed: true,
     })
     expect(w.store.rows.some((row) => row.kind === 'shift_started')).toBe(false)
   })

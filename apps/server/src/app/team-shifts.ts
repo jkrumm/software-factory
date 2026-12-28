@@ -96,7 +96,8 @@ export type ShiftPass =
   /** the shift's line was typed into the tab */
   | { did: 'sent'; shift: string; terminal: string }
   /** the shift is open and its line not yet typed (no session, no account, the agent busy): the next pass tries again */
-  | { did: 'waiting'; shift: string | null; why: string }
+  /** `failed`: something broke (a session not started, a line not put); else it waits for the member's prompt */
+  | { did: 'waiting'; shift: string | null; why: string; failed?: true }
   /** the shift runs and the tab shows output, or not for long enough */
   | { did: 'running'; shift: string }
   /** the server closed the shift as failed: silent, hung, paused or started again too often */
@@ -281,15 +282,16 @@ export function teamShifts(deps: TeamShiftDeps) {
   /** Puts the packet beside the tab and types the line; a busy agent or a missing session leaves it for the next pass. */
   async function deliver(member: MemberName, shift: Pending): Promise<Result<ShiftPass>> {
     const waiting = (why: string) => ok<ShiftPass>({ did: 'waiting', shift: shift.shift, why })
+    const failed = (why: string) => ok<ShiftPass>({ did: 'waiting', shift: shift.shift, why, failed: true })
     const terminal = await session(member, { shift: shift.shift })
-    if (!terminal.ok) return waiting(terminal.error.detail)
+    if (!terminal.ok) return failed(terminal.error.detail)
     const text = deps.packet
       ? await deps.packet({ member, shift: shift.shift, wakes: shift.wakes })
       : ok(wakePacket({ member, ...shift }))
-    if (!text.ok) return waiting(`the packet: ${text.error.detail}`)
+    if (!text.ok) return failed(`the packet: ${text.error.detail}`)
     const address = terminal.value.address
     const path = await deps.terminals.put({ terminal: address, name: `shift-${shift.shift}.md`, text: text.value })
-    if (!path.ok) return waiting(`the packet could not be put beside the tab: ${path.error.detail}`)
+    if (!path.ok) return failed(`the packet could not be put beside the tab: ${path.error.detail}`)
     const typed = await deps.terminals.type({
       terminal: address,
       text: shiftLine(shift.shift, shift.wakes, path.value),
@@ -299,7 +301,7 @@ export function teamShifts(deps: TeamShiftDeps) {
     })
     // An uncertain send may have reached the member: it is not typed twice, and the watchdog ends a shift that never began.
     const uncertain = !typed.ok && typed.error.detail.startsWith('uncertain')
-    if (!typed.ok && !uncertain) return waiting(typed.error.detail)
+    if (!typed.ok && !uncertain) return failed(typed.error.detail)
     if (typed.ok && typed.value === 'busy') return waiting('the member is not at its prompt')
     pending.delete(member)
     quiet.delete(member)
@@ -405,7 +407,8 @@ export function teamShifts(deps: TeamShiftDeps) {
       const quietMs = await quietFor(member, `clear-${due.shift}`)
       if (!quietMs.ok) return quietMs
       const why = typed.ok ? 'the member is not at its prompt' : typed.error.detail
-      if (quietMs.value < idleMs) return ok({ did: 'waiting', shift: null, why })
+      if (quietMs.value < idleMs)
+        return ok({ did: 'waiting', shift: null, why, ...(typed.ok ? {} : { failed: true as const }) })
       const closed = await deps.terminals.close(memberKey(member))
       return closed.ok ? ok(null) : closed
     }
@@ -509,7 +512,7 @@ export function teamShifts(deps: TeamShiftDeps) {
       const stale = await staleSession(member)
       if (!stale.ok) return stale
       const terminal = await session(member, { stale: stale.value })
-      if (!terminal.ok) return ok({ did: 'waiting', shift: null, why: terminal.error.detail })
+      if (!terminal.ok) return ok({ did: 'waiting', shift: null, why: terminal.error.detail, failed: true })
       const cleared = await clear(member)
       if (!cleared.ok) return cleared
       if (cleared.value) return ok(cleared.value)
