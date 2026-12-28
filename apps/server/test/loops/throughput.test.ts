@@ -1955,6 +1955,44 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
   expect(read.ok && read.value.ledger.find((l) => l.project === 'kept-ui')).toMatchObject({ status: 'moved', after: 0 })
 })
 
+test("an old reason that today's remote: true overrides adds no kept-home minutes, an undeclared step's still does", async () => {
+  const day = async (name: string, why: string) => {
+    await db.sql`
+      INSERT INTO factory.step_placements (at, name, host, reason, why)
+      VALUES (${ago(12 * HOUR)}, ${name}, 'mini', 'held', ${why})`
+    await db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code)
+      VALUES (${new Date(ago(12 * HOUR).getTime() + 1000)}, ${name}, 'kept-site', 1000, 600000, 0)`
+  }
+  const steps = {
+    site: { remote: true },
+    build: { remote: true },
+    fetch: { remote: true, needs: ['network'] },
+    offline: { remote: true },
+  }
+  await db.sql`
+    INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('kept-site', 'kept-site', 'file', ${{ steps }}::jsonb)`
+  const byPath = (kind: string) =>
+    `the step "${kind}" calls make by its path on this host and is not declared remote: true`
+  const wrote = 'it wrote files off the mini (dist/a), which a step host does not return; held on the mini'
+  const network = 'it needed the network off the mini (ENOTFOUND), which a step host gives only with needs: [network]'
+  await day('kept-site site', byPath('site'))
+  await day('kept-site build', wrote)
+  await day('kept-site fetch', network)
+  // the network still keeps it: its `remote: true` names no such need
+  await day('kept-site offline', network)
+  await day('kept-site lint', byPath('lint'))
+
+  const window = await readWindowFacts(db.sql, { from: ago(DAY), to: T0, baseline: false, peakBudgetMib: new Map() })
+  expect(
+    window.keptHome
+      .filter((k) => k.project === 'kept-site')
+      .map((k) => k.step)
+      .toSorted(),
+  ).toEqual(['kept-site lint', 'kept-site offline'])
+})
+
 describe('the minutes ships lost', () => {
   const T2 = new Date('2027-03-10T03:00:00Z')
   const filed: { title: string; text: string; repo: string; from: string }[] = []

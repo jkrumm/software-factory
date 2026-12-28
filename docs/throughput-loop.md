@@ -18,7 +18,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
   `DEFAULT_TENANT_BUDGET_MIB`, and a tenant 1 GiB above its own 14-day median. A VM with a median above 0 is never a growth finding (`isVmTenant`).
 
 - `kept_home_minutes`: the minutes mini runs queued (`step_costs.wait_ms`) for a stored reason that can be removed (`not_recognised`, `held_after_red`,
-  `not_admitted` of `miniCause`; a step that needs the mini is none, by today's `project.yaml` rule or by its newest `stays` row, however old its other rows). `REMOVALS` names who removes each reason and its entry in `docs/ci-patterns.md`:
+  `not_admitted` of `miniCause`; a step that needs the mini is none, by today's `project.yaml` rule or by its newest `stays` row, however old its other rows; nor is a row whose reason today's `remote: true` overrides: a `make` called by its path, files written off the mini, and, with `needs: [network]` too, the network wanted there). `REMOVALS` names who removes each reason and its entry in `docs/ci-patterns.md`:
   a repo's are filed on its project, those only the factory's code can remove, of every project, on the factory.
 
 - `lost_minutes`: minutes closed changes lost, per cause (`factory.way_time`, `domains/improve/lost.ts`; subject = the cause): three ships or 30 minutes
