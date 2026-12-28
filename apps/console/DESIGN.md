@@ -60,11 +60,11 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 
 The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
-**Form:** a way (rail or section bar) that shows the places, the rail with the Factory card above them, a header that is quiet until it has something to say,
-filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filters`, `ConnectionIndicator`; window classes at 840 and
+**Form:** a way (rail or section bar) that shows the places, the rail with the Factory card above them, a header whose right end always says how live the screen is,
+filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filters`, `Menu`; window classes at 840 and
 1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit stays on `GET /health`, the start time on
-`GET /v1/host`); the needs count is absent until it is known and while it is zero; the connection is drawn only when it is
-not live. No figure of the host or the accounts is in the frame but on the Factory card, which names the accounts only while
+`GET /v1/host`); the needs count is absent until it is known and while it is zero; the status at the top right is always
+drawn (the owner, 28 December 2026: he could not see how live the data is). No figure of the host or the accounts is in the frame but on the Factory card, which names the accounts only while
 the forecast speaks or when one lost its login: the host's are the Figures page's, the accounts' the Subscriptions page's.
 
 - **Rail** (from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and "Factory"
@@ -81,9 +81,14 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, the same rows, 44 px high at
   least. Find opens the palette over the page; its address `/find` does the same from cold. Documents, Work, Pulse and Figures
   are reached through Find.
-- **Header.** The page's name, "N yours" only while N is not zero (not on a phone, where the bar's badge says it) and
-  the connection (Polling, Reconnecting, Offline) only while it is not live. Under it, only when true: a stuck update (two
-  minutes, one button) and the age of the screen's own data once it is older than its poll interval.
+- **Header.** The page's name, "N yours" only while N is not zero (not on a phone, where the bar's badge says it) and the
+  status (`components/header/status.tsx`, `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`,
+  `Old, 6 min`, `Offline`, `Reconnecting`, the time that of the oldest reading on the screen (the reads that poll and the
+  room's own, as the server stamped them). On a phone the dot alone while all is well, with its words when it is not. It opens a menu: which way the screen is read and how
+  old its oldest reading is, **Read again** (every query of the screen anew, the page stays, a failed read says so) and
+  **Reload the Console** (newest version, stored snapshot and service worker cache left behind, reading position kept;
+  off without a server). A new version that has waited two minutes is the words `New version` there and the menu's first
+  entry **Update now**: never a line across the page.
 - **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
   Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", the Figures page's windows (machines and targets), in the section that owns each.
   The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
@@ -342,7 +347,8 @@ holds the factory back, a 24-hour strip with the limit band, then shipped, at wo
 is grey while the factory handles it, amber only when an act of the owner helps, red when something in use is down, with the
 number and names of the faults. The Overview opens first unless a link or a reload names a place.
 
-**Top edge** (4): each name's sentence stands under the page's title and is its tooltip.
+**Top edge** (4): one line between the header and the headline, the names left, the room's filters and "Beside a chat"
+right; it wraps only where they do not fit. Each name's sentence is its tooltip, and no line of text stands under them.
 
 | Name | Sentence |
 |-|-|

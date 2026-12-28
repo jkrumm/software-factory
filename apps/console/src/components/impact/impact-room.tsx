@@ -10,10 +10,9 @@ import { Insights } from '@/components/impact/insights'
 import { PartChanges } from '@/components/impact/part-changes'
 import { TwiceSection } from '@/components/impact/twice'
 import { WentSection } from '@/components/impact/went'
-import { PageStamp, Part } from '@/components/overview/part'
-import { RoomsEdge } from '@/components/overview/rooms'
-import { Page, PageHeader } from '@/components/page'
-import { useConnection } from '@/lib/connection'
+import { Part } from '@/components/overview/part'
+import { RoomHead } from '@/components/overview/rooms'
+import { Page } from '@/components/page'
 import { impactFilters } from '@/lib/filters'
 import { headOf, SEEN_PART_WORDS, SEEN_PARTS, type SeenPart } from '@/lib/impact'
 import { ROOMS } from '@/lib/rooms'
@@ -57,7 +56,6 @@ function Column({ children, className }: { children: ReactNode; className: strin
  */
 export function ImpactRoom() {
   const clock = useNow(30_000)
-  const { label } = useConnection()
   const [window] = useControl(impactFilters.field.window)
   const [part, setPart] = useControl(impactFilters.field.part)
   const [by] = useControl(impactFilters.field.by)
@@ -117,59 +115,57 @@ export function ImpactRoom() {
 
   return (
     <Page fluid>
-      <PageHeader
-        title={ROOM.name}
+      <RoomHead
+        here={ROOM}
+        reading={shipped.reading}
         controls={filters([filter(impactFilters.field.window, 'Window', { as: 'segmented' })])}
         {...(shipped.note ? { note: shipped.note } : {})}
-      />
-      <div className="flex min-w-0 flex-col gap-6" data-now={clock}>
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-          <RoomsEdge here={ROOM} />
-          <PageStamp reading={shipped.reading} way={label} />
-        </div>
-        <Part name="head" reading={shipped.reading} height={140}>
-          {(model) => <Headline head={headOf(model.counts, model.otherWork, window)} open={open} />}
-        </Part>
-        {open === '' ? null : (
-          <Part name="changes" reading={changes.reading} height={200} stamp={false}>
-            {(lines) => (
-              <Part name="head-of-changes" reading={shipped.reading} height={24} stamp={false}>
-                {(model) => (
-                  <PartChanges
-                    title={SEEN_PART_WORDS[open]}
-                    total={model.counts[open]}
-                    lines={lines}
-                    more={changes.more}
-                    busy={changes.busy}
-                    onClose={() => setPart('')}
-                  />
-                )}
-              </Part>
-            )}
+      >
+        <div className="flex min-w-0 flex-col gap-6" data-now={clock}>
+          <Part name="head" reading={shipped.reading} height={140}>
+            {(model) => <Headline head={headOf(model.counts, model.otherWork, window)} open={open} />}
           </Part>
-        )}
-        <div ref={measure} className="@container min-w-0">
-          <div className="flex min-w-0 flex-col gap-8 @wide:grid @wide:grid-cols-3 @wide:items-start">
-            <Column className="@wide:col-span-2">
-              {folded ? null : where}
-              {folded ? null : came}
-            </Column>
-            <Column className="@wide:col-span-1">
-              {worth}
-              {again}
-              {folded ? null : moved}
-            </Column>
-            {folded ? (
-              <div className="order-3 grid">
-                <Button variant="ghost" onClick={() => setBelow(true)}>
-                  <CaretDownIcon aria-hidden />
-                  Where the work went, decisions and helpers
-                </Button>
-              </div>
-            ) : null}
+          {open === '' ? null : (
+            <Part name="changes" reading={changes.reading} height={200} stamp={false}>
+              {(lines) => (
+                <Part name="head-of-changes" reading={shipped.reading} height={24} stamp={false}>
+                  {(model) => (
+                    <PartChanges
+                      title={SEEN_PART_WORDS[open]}
+                      total={model.counts[open]}
+                      lines={lines}
+                      more={changes.more}
+                      busy={changes.busy}
+                      onClose={() => setPart('')}
+                    />
+                  )}
+                </Part>
+              )}
+            </Part>
+          )}
+          <div ref={measure} className="@container min-w-0">
+            <div className="flex min-w-0 flex-col gap-8 @wide:grid @wide:grid-cols-3 @wide:items-start">
+              <Column className="@wide:col-span-2">
+                {folded ? null : where}
+                {folded ? null : came}
+              </Column>
+              <Column className="@wide:col-span-1">
+                {worth}
+                {again}
+                {folded ? null : moved}
+              </Column>
+              {folded ? (
+                <div className="order-3 grid">
+                  <Button variant="ghost" onClick={() => setBelow(true)}>
+                    <CaretDownIcon aria-hidden />
+                    Where the work went, decisions and helpers
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
+      </RoomHead>
     </Page>
   )
 }

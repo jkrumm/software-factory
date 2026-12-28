@@ -40,7 +40,7 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
   // an empty slot is not drawn: what to look at, his list, what was settled without him and the writing box
   await expect(page.locator('[data-slot-id]')).toHaveCount(4)
-  // the page is named on the rooms' edge with its sentence
+  // the page is named on the rooms' line
   const rooms = page.getByRole('navigation', { name: 'Rooms' })
   await expect(rooms.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
 })
@@ -381,7 +381,7 @@ test('with the stream cut the page polls and says when it was read', async ({ pa
   await page.route('**/v1/stream*', (route) => route.abort())
   await page.goto('/')
   await expect(chip(page)).toHaveText(/Polling/)
-  await expect(page.getByTestId('overview-stamp')).toHaveText(/^Polling, read \d{1,2}:\d\d$/)
+  await expect(chip(page)).toHaveText(/^Polling \d{1,2}:\d\d$/)
   const before = await shippedNow(apiUrl)
   await expect(part(page, 'shipped')).toHaveText(String(before))
   await ship()

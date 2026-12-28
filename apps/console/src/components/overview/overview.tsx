@@ -12,20 +12,18 @@ import { FaultCards, WentWrong } from '@/components/overview/faults'
 import { useHours } from '@/components/overview/hours'
 import { StretchColumn } from '@/components/overview/stretch'
 import { Loads } from '@/components/overview/loads'
-import { PageStamp } from '@/components/overview/part'
-import { RoomsEdge } from '@/components/overview/rooms'
+import { RoomHead } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
 import { useChatsOn } from '@/components/talk/ask-about'
 import { OverviewBox } from '@/components/talk/overview-box'
 import { Week } from '@/components/overview/week'
 import { LookAtBlock } from '@/components/yours/look-at'
-import { Page, PageHeader } from '@/components/page'
+import { Page } from '@/components/page'
 import { ChangePanel } from '@/components/overview/change'
 import { YoursBlock } from '@/components/yours/block'
 import { SettledBlock } from '@/components/yours/settled-block'
 import { PaneContext, useRoomPhone, useRoomSize } from '@/lib/pane'
-import { useConnection } from '@/lib/connection'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
 import {
@@ -70,28 +68,25 @@ export function Overview() {
   const faults = useFaultReadings()
   const week = useWeekReading(window)
   const cure = useCureReading()
-  const { label } = useConnection()
   const size = useRoomSize()
   const phone = useRoomPhone()
   const chatsOn = useChatsOn()
   // while the snapshot is restored no query has run
   const restoring = useIsRestoring()
 
-  const header = (
-    <PageHeader
-      title={ROOM.name}
-      {...(note ? { note } : {})}
-      controls={filters([filter(overviewFilters.field.window, 'Window', { as: 'segmented' })])}
-    />
-  )
-  if (restoring) return <Page fluid>{header}</Page>
+  const head = {
+    here: ROOM,
+    reading: now.page,
+    ...(note ? { note } : {}),
+    controls: filters([filter(overviewFilters.field.window, 'Window', { as: 'segmented' })]),
+  }
+  if (restoring)
+    return (
+      <Page fluid>
+        <RoomHead {...head} />
+      </Page>
+    )
 
-  const top = (
-    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-      <RoomsEdge here={ROOM} />
-      <PageStamp reading={now.page} way={label} />
-    </div>
-  )
   // the way out stands with the head, where a touch finds it without scrolling
   const sentence = (
     <div className="flex min-w-0 flex-col gap-2">
@@ -146,9 +141,7 @@ export function Overview() {
   if (size === 'expanded')
     return (
       <Page fluid>
-        {header}
-        <div className="flex min-w-0 flex-col gap-4">
-          {top}
+        <RoomHead {...head}>
           <div className="grid grid-cols-12 items-start gap-8">
             <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-4">
               {broken}
@@ -163,39 +156,39 @@ export function Overview() {
               <Slots nodes={slots} stuck />
             </div>
           </div>
-        </div>
+        </RoomHead>
       </Page>
     )
 
   return (
     <Page fluid>
-      {header}
-      <div data-testid="overview-column" className="flex min-w-0 flex-col gap-6">
-        {top}
-        {broken}
-        {sentence}
-        {phone ? (
-          <>
-            <Slots nodes={slots} only={['yours', 'look']} />
-            {counts}
-            {stations}
-            {meters}
-            {chart}
-            {stretch}
-            <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
-          </>
-        ) : (
-          <>
-            {counts}
-            <Slots nodes={slots} only={['yours', 'look']} />
-            {stations}
-            {meters}
-            {chart}
-            {stretch}
-            <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
-          </>
-        )}
-      </div>
+      <RoomHead {...head}>
+        <div data-testid="overview-column" className="flex min-w-0 flex-col gap-6">
+          {broken}
+          {sentence}
+          {phone ? (
+            <>
+              <Slots nodes={slots} only={['yours', 'look']} />
+              {counts}
+              {stations}
+              {meters}
+              {chart}
+              {stretch}
+              <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
+            </>
+          ) : (
+            <>
+              {counts}
+              <Slots nodes={slots} only={['yours', 'look']} />
+              {stations}
+              {meters}
+              {chart}
+              {stretch}
+              <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
+            </>
+          )}
+        </div>
+      </RoomHead>
     </Page>
   )
 }

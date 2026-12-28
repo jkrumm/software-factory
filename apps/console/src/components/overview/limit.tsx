@@ -11,11 +11,10 @@ import { Status } from 'basalt-ui/ui/status'
 import type { ReactNode } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { BuildNext } from '@/components/overview/build-next'
-import { PageStamp, Part } from '@/components/overview/part'
-import { RoomsEdge } from '@/components/overview/rooms'
-import { Page, PageHeader } from '@/components/page'
+import { Part } from '@/components/overview/part'
+import { RoomHead } from '@/components/overview/rooms'
+import { Page } from '@/components/page'
 import { useRoomPhone, useRoomSize } from '@/lib/pane'
-import { useConnection } from '@/lib/connection'
 import { capital, cureSentence, figureWords, limitColor, nextMorning, WHY_WORDS } from '@/lib/limit-room'
 import { CAUSE_WORDS } from '@/lib/machines'
 import { ROOMS } from '@/lib/rooms'
@@ -31,7 +30,6 @@ const [, ROOM] = ROOMS
  */
 export function LimitRoom({ at }: { at: string }) {
   const { reading, note } = useBottleneckReading(at)
-  const { label } = useConnection()
   const phone = useRoomPhone()
   const wide = useRoomSize() === 'expanded'
   const main = (
@@ -65,24 +63,21 @@ export function LimitRoom({ at }: { at: string }) {
   )
   return (
     <Page fluid>
-      <PageHeader title={ROOM.name} {...(note ? { note } : {})} />
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-          <RoomsEdge here={ROOM} />
-          <PageStamp reading={reading} way={label} />
+      <RoomHead here={ROOM} reading={reading} {...(note ? { note } : {})}>
+        <div className="flex min-w-0 flex-col gap-4">
+          {wide ? (
+            <div className="grid grid-cols-12 items-start gap-8">
+              <div className="col-span-8 min-w-0">{main}</div>
+              <div className="col-span-4 min-w-0">{side}</div>
+            </div>
+          ) : (
+            <>
+              {main}
+              {side}
+            </>
+          )}
         </div>
-        {wide ? (
-          <div className="grid grid-cols-12 items-start gap-8">
-            <div className="col-span-8 min-w-0">{main}</div>
-            <div className="col-span-4 min-w-0">{side}</div>
-          </div>
-        ) : (
-          <>
-            {main}
-            {side}
-          </>
-        )}
-      </div>
+      </RoomHead>
     </Page>
   )
 }

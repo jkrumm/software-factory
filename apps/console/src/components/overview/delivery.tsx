@@ -12,11 +12,10 @@ import { cn, vars } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
-import { PageStamp, Part } from '@/components/overview/part'
-import { RoomsEdge } from '@/components/overview/rooms'
-import { Page, PageHeader } from '@/components/page'
+import { Part } from '@/components/overview/part'
+import { RoomHead } from '@/components/overview/rooms'
+import { Page } from '@/components/page'
 import { useRoomPhone } from '@/lib/pane'
-import { useConnection } from '@/lib/connection'
 import { deliveryFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
 import {
@@ -325,41 +324,37 @@ function Lost({ lost }: { lost: WayModel['lost'] }) {
 export function DeliveryRoom() {
   const [window] = useControl(deliveryFilters.field.window)
   const { reading, note } = useWayReading(window)
-  const { label } = useConnection()
   const where = useWhereReading()
   const controls = filters([filter(deliveryFilters.field.window, 'Window', { as: 'segmented' })])
   return (
     <Page wide>
-      <PageHeader title={ROOM.name} {...(note ? { note } : {})} controls={controls} />
-      <div className="flex min-w-0 flex-col gap-8">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-          <RoomsEdge here={ROOM} />
-          <PageStamp reading={reading} way={label} />
+      <RoomHead here={ROOM} reading={reading} controls={controls} {...(note ? { note } : {})}>
+        <div className="flex min-w-0 flex-col gap-8">
+          <Part name="way-head" reading={reading} height={140}>
+            {(model, { old }) => <Head model={model} old={old} />}
+          </Part>
+          <Section title="By product">
+            <Part name="way-products" reading={reading} height={360}>
+              {(model) => <Products model={model} />}
+            </Part>
+          </Section>
+          <Section title="Where time was lost">
+            <Part name="way-lost" reading={reading} height={160}>
+              {(model) => <Lost lost={model.lost} />}
+            </Part>
+          </Section>
+          <Part name="way-where" reading={where} height={24}>
+            {(title, { old }) => (
+              <p data-testid="way-where" className={cn('text-sm', old && 'text-muted-foreground')}>
+                <span className="text-muted-foreground">Where it runs: </span>
+                <Link to="/machines" className="underline underline-offset-4 focus-ring">
+                  {title}
+                </Link>
+              </p>
+            )}
+          </Part>
         </div>
-        <Part name="way-head" reading={reading} height={140}>
-          {(model, { old }) => <Head model={model} old={old} />}
-        </Part>
-        <Section title="By product">
-          <Part name="way-products" reading={reading} height={360}>
-            {(model) => <Products model={model} />}
-          </Part>
-        </Section>
-        <Section title="Where time was lost">
-          <Part name="way-lost" reading={reading} height={160}>
-            {(model) => <Lost lost={model.lost} />}
-          </Part>
-        </Section>
-        <Part name="way-where" reading={where} height={24}>
-          {(title, { old }) => (
-            <p data-testid="way-where" className={cn('text-sm', old && 'text-muted-foreground')}>
-              <span className="text-muted-foreground">Where it runs: </span>
-              <Link to="/machines" className="underline underline-offset-4 focus-ring">
-                {title}
-              </Link>
-            </p>
-          )}
-        </Part>
-      </div>
+      </RoomHead>
     </Page>
   )
 }

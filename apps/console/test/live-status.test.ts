@@ -1,0 +1,37 @@
+import { describe, expect, test } from 'bun:test'
+import { liveStatus, type StatusInput } from '../src/lib/live-status.ts'
+
+const MINUTE = 60_000
+const NOW = 100 * MINUTE
+const base: StatusInput = {
+  offline: false,
+  restarting: false,
+  live: true,
+  oldestPolledAt: NOW - MINUTE,
+  stale: [],
+  readings: [],
+  now: NOW,
+}
+const status = (over: Partial<StatusInput>) => liveStatus({ ...base, ...over }, (at) => `t${(NOW - at) / MINUTE}`)
+
+describe('the status at the top right', () => {
+  test('says the way and the time of the oldest reading of the screen', () => {
+    expect(status({}).words).toBe('Live t1')
+    expect(status({ live: false }).words).toBe('Polling t1')
+    expect(status({ readings: [{ at: NOW - 3 * MINUTE, old: false }] }).words).toBe('Live t3')
+    expect(status({ oldestPolledAt: 0 }).words).toBe('Live')
+  })
+
+  test('says old with the age of the oldest old reading, a read that is behind or one the server read long ago', () => {
+    expect(status({ readings: [{ at: NOW - 6 * MINUTE, old: true }] }).words).toBe('Old, 6 min')
+    const behind = status({ stale: [{ label: 'Needs you', ageMs: 2 * MINUTE }] })
+    expect(behind.words).toBe('Old, 2 min')
+    expect(behind.age).toContain('Needs you')
+  })
+
+  test('offline and a restarting server outrank old', () => {
+    const old = { readings: [{ at: NOW - 6 * MINUTE, old: true }] }
+    expect(status({ ...old, offline: true }).words).toBe('Offline')
+    expect(status({ ...old, offline: true, restarting: true }).words).toBe('Reconnecting')
+  })
+})

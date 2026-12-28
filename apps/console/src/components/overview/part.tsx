@@ -110,20 +110,3 @@ export function Figure({
     </div>
   )
 }
-
-/** When the page was read, and by which way: "Live, read 10:36", "Polling, read 10:36"; an old reading is not called live. */
-export function PageStamp({ reading, way }: { reading: Reading<unknown>; way: string }) {
-  if (reading.state === 'loading') return <Skeleton height={16} width={120} />
-  return (
-    <p data-testid="overview-stamp" className="text-xs text-muted-foreground tabular-nums">
-      {reading.state === 'old' ? 'Old' : way}
-      {reading.readAt ? (
-        <>
-          , <ReadAt at={reading.readAt} />
-        </>
-      ) : (
-        ', not read'
-      )}
-    </p>
-  )
-}
