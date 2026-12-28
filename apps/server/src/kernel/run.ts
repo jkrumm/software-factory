@@ -152,6 +152,15 @@ export const CHECK_BROKEN_NOTE = 'the check is broken'
 /** What an owner's done leaves as check_note when its check says the request is still needed. */
 export const STILL_NEEDED_NOTE = 'marked done but the check says still needed'
 
+/** What a check's own run leaves as check_note when it says the request is still needed. */
+export const exitedNeededNote = (exit: number | null): string => `the check exited ${exit}: still needed`
+
+/** Whether a check_note was written while the request was open: still needed, or a check that is broken. */
+export const saysOpenNote = (note: string): boolean =>
+  note.startsWith(STILL_NEEDED_NOTE) ||
+  note.startsWith(CHECK_BROKEN_NOTE) ||
+  /^the check exited \d+: still needed/.test(note)
+
 /** What a check that answered "not needed" is quoted as: its exit, then its output on the same line or, when it has several, below. */
 export const exitedNote = (exit: number | null, output: string): string => {
   if (output === '') return `its check exited ${exit}`

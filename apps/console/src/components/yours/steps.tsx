@@ -24,8 +24,9 @@ export function Steps({
   /** a command is not run from a phone: it is named as the MacBook's, with no button to copy it */
   phone: boolean
 }) {
-  const rows = steps.map(stepParts)
-  const atStep = command !== null && rows.some((row) => row.copy === command)
+  // a phone has no button for the command, also where a written step names it
+  const rows = steps.map(stepParts).map((row) => (phone && row.copy === command ? { ...row, copy: null } : row))
+  const atStep = command !== null && !phone && rows.some((row) => row.copy === command)
   if (command !== null && steps.length === 0) {
     const words = shown ? 'Press Run. It runs the command below.' : 'Run the command below.'
     rows.push({ words: phone ? 'Run the command at the MacBook.' : words, url: null, copy: phone ? null : command })

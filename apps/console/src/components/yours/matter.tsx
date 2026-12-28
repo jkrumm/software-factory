@@ -38,7 +38,11 @@ export function MatterView({
   const { data } = useErrands()
   // the reply is drawn from the matter's items, a second read: its place is held until they are here
   const needs = useNeeds()
-  const awaited = items.length === 0 && (needs.isFetching || (needs.data === undefined && !needs.isError))
+  // only the first load: a later refetch must not unmount a reply he is using
+  const awaited =
+    items.length === 0 &&
+    !needs.isError &&
+    (needs.data === undefined || (needs.isFetching && !needs.isFetchedAfterMount))
   const unread = items.length === 0 && !awaited && needs.isError
   const [printed, setPrinted] = useState('')
   const [fill, height] = useFillHeight(phone)
