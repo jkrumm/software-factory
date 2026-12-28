@@ -9,7 +9,7 @@ import { ok } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
 describe('one hour of the places count', () => {
-  const figures = { merges: 5, waitMinutes: 3, holdMinutes: 4, leads: 8, wanted: true }
+  const figures = { merges: 5, waitMinutes: 3, holdMinutes: 4, turnMinutes: null, leads: 8, wanted: true }
 
   test('waits under one hold add a place only when an Issue wants one; over two holds take one off', () => {
     expect(placesStep(3, figures)?.count).toBe(4)
@@ -32,8 +32,39 @@ describe('one hour of the places count', () => {
   })
 })
 
+describe('a turn: the mean hold of the windows that waited for a run', () => {
+  const figures = { merges: 5, waitMinutes: 16, holdMinutes: 4.3, turnMinutes: 9.2, leads: 8, wanted: true }
+
+  test('a wait under two turns keeps the count; over two takes one off', () => {
+    expect(placesStep(3, figures)).toBeNull()
+    expect(placesStep(3, { ...figures, waitMinutes: 19 })?.count).toBe(2)
+  })
+
+  test('a wait under one turn adds one place to a wanted count; under a quarter of a turn, two', () => {
+    expect(placesStep(3, { ...figures, waitMinutes: 8 })?.count).toBe(4)
+    expect(placesStep(3, { ...figures, waitMinutes: 1 })?.count).toBe(5)
+    expect(placesStep(3, { ...figures, waitMinutes: 1, wanted: false })).toBeNull()
+  })
+
+  test('two more stop at leads', () => {
+    expect(placesStep(3, { ...figures, waitMinutes: 1, leads: 4 })?.count).toBe(4)
+    expect(placesStep(7, { ...figures, waitMinutes: 1 })?.count).toBe(8)
+  })
+
+  test('no window held two minutes or longer judges the wait against the mean hold', () => {
+    const none = { ...figures, turnMinutes: null }
+    expect(placesStep(3, { ...none, waitMinutes: 9 })?.count).toBe(2)
+    expect(placesStep(3, { ...none, waitMinutes: 8 })).toBeNull()
+  })
+})
+
 describe('a push project and its slow windows', () => {
-  const figures = (merges: number, holdMinutes: number | null) => ({ merges, holdMinutes, waitMinutes: 1 })
+  const figures = (merges: number, holdMinutes: number | null) => ({
+    merges,
+    holdMinutes,
+    turnMinutes: null,
+    waitMinutes: 1,
+  })
 
   test('slow from five merges in the week and a 24-hour mean hold of 5 minutes', () => {
     expect(slowPush(figures(5, 9), figures(5, 9))).toBe(true)
@@ -205,6 +236,23 @@ describe('the places of a pull-request project', () => {
       expect(await admit(2)).toEqual([first])
       expect(await refusalOf(second)).toContain('apple')
     })
+  })
+
+  test('mergeFigures returns the turn beside the mean hold: the windows held two minutes or longer', async () => {
+    for (const [i, held] of [1, 1, 1, 9, 11].entries()) {
+      const asked = new Date(world.clock.now().getTime() - (i + 1) * 3_600_000)
+      const acquired = new Date(asked.getTime() + 2 * 60_000)
+      await world.db.sql`
+        INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code)
+        VALUES ('app', ${asked}, ${acquired}, ${new Date(acquired.getTime() + held * 60_000)}, 0)`
+    }
+    const figures = value(
+      await world.deps.uow.run(async ({ capacity }) => ok(await capacity.mergeFigures('app', new Date(0)))),
+    )
+    expect(figures.merges).toBe(5)
+    expect(figures.waitMinutes).toBeCloseTo(2)
+    expect(figures.holdMinutes).toBeCloseTo(4.6)
+    expect(figures.turnMinutes).toBeCloseTo(10)
   })
 
   test('five merges under one hold with a claim refusal add a place after an hour, up to leads', async () => {
