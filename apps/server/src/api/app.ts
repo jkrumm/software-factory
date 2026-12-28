@@ -22,7 +22,7 @@ import { markVerbRoutes } from './marks-verbs.ts'
 import { markCropRoutes } from './mark-crops.ts'
 import { shipPictureRoutes } from './ship-picture.ts'
 import { readNowRoutes } from './read-now.ts'
-import { readAtWorkRoutes } from './read-at-work.ts'
+import { atWorkReader, readAtWorkRoutes } from './read-at-work.ts'
 import { readFlowMapRoutes } from './read-flow-map.ts'
 import { readSpanRoutes } from './read-spans.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
@@ -188,6 +188,7 @@ export function createApp(deps: ApiDeps) {
     .use(shippedRoutes(deps.shipped))
     .use(lookAtRoutes(deps.lookAt))
     .use(productsRoutes(deps.products))
+  const atWork = atWorkReader(deps.readModels)
   const app = new Elysia()
     .use(
       deps.docs
@@ -305,7 +306,7 @@ export function createApp(deps: ApiDeps) {
     .use(readOpenForYouRoutes(deps.readModels))
     .use(readSpanRoutes(deps.readModels))
     .use(readNowRoutes(deps.readModels))
-    .use(new Elysia().use(readAtWorkRoutes(deps.readModels)).use(readFlowMapRoutes(deps.readModels, deps.loops)))
+    .use(new Elysia().use(readAtWorkRoutes(atWork)).use(readFlowMapRoutes(deps.readModels, deps.loops)))
     .use(intakeRoutes(deps.intake ?? unwiredIntake))
     .use(planningRoutes(deps.planning, deps.readModels, line))
     .use(capacityRoutes(deps.capacity))
@@ -317,7 +318,7 @@ export function createApp(deps: ApiDeps) {
     .use(dayReads)
     .use(markVerbRoutes(deps.marks))
     .use(markCropRoutes(deps.marks))
-    .use(threadRoutes(deps.threads, deps.readModels))
+    .use(threadRoutes(deps.threads, deps.readModels, atWork))
     .use(changeRoutes(deps.changes))
     .use(new Elysia().use(queueNextRoutes(deps.queueNext, deps.queuePlaces)).use(macbookRoutes(deps.macbook)))
     .use(limitRoutes(deps.limits, deps.insights))

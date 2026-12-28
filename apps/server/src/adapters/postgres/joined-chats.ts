@@ -6,6 +6,12 @@ export const joinedChats = (tx: SQL, thread: number) => tx`joined (thread) AS (
   UNION SELECT t.thread FROM factory.threads t JOIN joined j ON t.joined_into = j.thread
 )`
 
+/** As `joinedChats` for many chats at once, as the CTE `joined (root, thread)`. */
+export const joinedRoots = (tx: SQL, threads: readonly number[]) => tx`joined (root, thread) AS (
+  SELECT thread, thread FROM factory.threads WHERE thread IN ${tx([...threads])}
+  UNION SELECT j.root, t.thread FROM factory.threads t JOIN joined j ON t.joined_into = j.thread
+)`
+
 /**
  * The CTE `chain (thread, message, issue)`: the rows of `seed`, and for each what replaced its Issue, however often.
  * `standing` leaves the ends of each chain, for a row aliased `c`.

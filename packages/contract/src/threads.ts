@@ -1,7 +1,9 @@
 import * as z from 'zod'
+import { AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
 import { isStorable } from './storable.ts'
+import { ISSUE_OUTCOMES } from './vocab.ts'
 
 /** The most characters a message holds. A longer one is refused, never cut. */
 export const THREAD_TEXT_MAX = 20_000
@@ -258,6 +260,56 @@ const chatShape = {
   standing: z.boolean(),
 }
 
+/** Where one thing a chat ordered stands, in the order a chat lists them. */
+export const THREAD_WORK_GROUPS = ['asks', 'atWork', 'waits', 'done'] as const
+/** The most finished things a chat lists, the newest; the counts take all of them. */
+export const THREAD_WORK_DONE_MAX = 200
+
+/** How much of a chat's work asks him, is at work, waits and is done. */
+export const ThreadWorkCounts = z
+  .object({
+    asks: z.number().int().min(0),
+    atWork: z.number().int().min(0),
+    waits: z.number().int().min(0),
+    done: z.number().int().min(0),
+  })
+  .meta({ id: 'ThreadWorkCounts' })
+export type ThreadWorkCounts = z.infer<typeof ThreadWorkCounts>
+
+/** One change or plan step a chat ordered or holds. */
+export const ThreadWorkView = z
+  .object({
+    ref: z.object({
+      /** `issue_<n>`; null: a plan step not filed yet */
+      issue: z.string().nullable(),
+      /** the plan row's key; null: a single change */
+      key: z.string().nullable(),
+      /** `<project>/<plan>`; null: a single change */
+      plan: z.string().nullable(),
+      /** the name for a row, at most 60 characters */
+      short: z.string(),
+      title: z.string(),
+    }),
+    group: z.enum(THREAD_WORK_GROUPS),
+    /** `closed`: ended without shipping, see `outcome` */
+    station: z.enum([...AT_WORK_STATIONS, 'queued', 'proving', 'set_aside', 'shipped', 'closed']),
+    /** since when it stands there; null: a plan step not filed yet */
+    since: Iso.nullable(),
+    /** of one that waits: why, in one sentence */
+    cause: z.string().nullable(),
+    /** its lead's tier and effort, `name` as a page writes them; null: none known */
+    seat: z.object({ tier: z.string(), effort: z.string(), name: z.string() }).nullable(),
+    /** what it asks him, while it is open */
+    question: z.string().nullable(),
+    outcome: z.enum(ISSUE_OUTCOMES).nullable(),
+    /** one sentence of what there is now; null: its ship said none */
+    result: z.string().nullable(),
+    /** a picture of its ship is kept */
+    picture: z.boolean(),
+  })
+  .meta({ id: 'ThreadWorkView' })
+export type ThreadWorkView = z.infer<typeof ThreadWorkView>
+
 /** Where a chat stands, the first that fits; `ended` once it has ended, whatever else holds. */
 export const CHAT_STATES = ['asks', 'stuck', 'works', 'waits', 'quiet', 'ended'] as const
 export type ChatState = (typeof CHAT_STATES)[number]
@@ -309,6 +361,8 @@ export const ThreadListItemView = z
     /** the build rows done of `total`, over the plans the chat holds */
     built: z.number().int().min(0),
     total: z.number().int().min(0),
+    /** what it ordered or holds, by where it stands */
+    workCounts: ThreadWorkCounts,
     /** an answer, question or news newer than the owner has read */
     new: z.boolean(),
     pinned: z.boolean(),
@@ -612,6 +666,9 @@ export const ThreadView = z
     rhythm: ThreadRhythmShape.nullable(),
     /** the chat's agent; null: it has none, also when three starts in a row came to nothing */
     agent: ThreadAgentView.nullable(),
+    /** what the chat ordered or holds: asks him, at work, waits, then done newest first */
+    work: z.array(ThreadWorkView),
+    workCounts: ThreadWorkCounts,
     more: z.boolean(),
     /** kept in the list; read here since the list drops an ended chat once read */
     pinned: z.boolean(),

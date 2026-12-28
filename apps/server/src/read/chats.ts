@@ -12,11 +12,13 @@ import {
   type ThreadListItemView,
   type ThreadPlanCard,
   type ThreadsView,
+  type ThreadWorkCounts,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
+import { readChatWork, workCounts } from './chat-work.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
 import { readPlanGraphShared } from './plan-graph.ts'
@@ -75,6 +77,8 @@ export interface ChatFacts {
   /** the newest message of his */
   hisAt: Date | null
   plans: ChatPlan[]
+  /** what it ordered or holds, by where it stands */
+  workCounts: ThreadWorkCounts
 }
 
 /**
@@ -228,6 +232,7 @@ export function chatsOf(input: {
           since: stands.since.toISOString(),
           built: facts.plans.reduce((sum, plan) => sum + plan.built, 0),
           total: facts.plans.reduce((sum, plan) => sum + plan.total, 0),
+          workCounts: facts.workCounts,
           new: facts.new,
           pinned: facts.pinned,
           endWhy: facts.endWhy,
@@ -417,6 +422,7 @@ export async function readChatFacts(
       WHERE until IS NULL AND thread IN ${sql(ids)} ORDER BY id`,
   ])) as [unknown[], unknown[]]
   const held = planRows.map((raw) => PlanHeld.parse(raw))
+  const work = await readChatWork(sql, ids)
   const states = held.length === 0 ? new Map<string, PlanFigures>() : await planStates([...new Set(held.map(refOf))])
   const rows = new Map(factRows.map((raw) => FactRow.parse(raw)).map((row) => [row.thread, row] as const))
   return chats.flatMap((chat) => {
@@ -443,6 +449,7 @@ export async function readChatFacts(
         lastAt: row.last_at,
         hisAt: row.his_at,
         plans,
+        workCounts: workCounts(work.get(chat.thread) ?? []),
       },
     ]
   })
