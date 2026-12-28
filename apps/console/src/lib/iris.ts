@@ -1,10 +1,10 @@
 import { persisted } from 'basalt-ui'
 import * as z from 'zod'
 
-/** Whether Iris takes a recording for a chat (`iris://record`). Off until the Iris that answers it is on his iPhone. */
-const IRIS_RECORDS = false
+/** Whether Iris takes a recording for a chat (`iris://record`). */
+const IRIS_RECORDS = true
 
-/** Per device, so it can be tried on one before it is the default. */
+/** Per device, so one whose Iris cannot record can switch back to New chat. */
 export const irisRecords = persisted('talk:iris', { version: 1, initial: IRIS_RECORDS, schema: z.boolean() })
 
 /** Iris runs on Apple devices, and the bar with the microphone is the iPhone's. */
