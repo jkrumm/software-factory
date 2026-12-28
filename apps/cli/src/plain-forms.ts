@@ -1123,7 +1123,7 @@ function reviewNotice(review: Extract<ShipAnswer['evidence'][number], { kind: 'r
   if (review.status === 'unknown') return `review: not read (${review.reason ?? 'no reason given'})`
   const named = review.uncovered.map((c) => `${c.sha.slice(0, 12)} needs ${c.required}`).join(', ')
   const ranges = review.ranges.map((r) => `${r.base.slice(0, 12)}..${r.head.slice(0, 12)}`).join(' ')
-  return `review: uncovered${named ? ` (${named})` : ''}. Recorded as uncovered. Run /review on ${ranges || 'the shipped range'}, or say in the report why it has none.`
+  return `review: uncovered${named ? ` (${named})` : ''}. Recorded as uncovered. Run /review on ${ranges || 'the shipped range'} --min standard, or say in the report why it has none.`
 }
 
 /** `project sync`: a file that does not parse is named on stderr, one line each, so the session that pushed it sees it at once. */
