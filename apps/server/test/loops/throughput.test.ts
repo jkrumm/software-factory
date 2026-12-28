@@ -1969,6 +1969,7 @@ test("an old reason that today's remote: true overrides adds no kept-home minute
     build: { remote: true },
     fetch: { remote: true, needs: ['network'] },
     offline: { remote: true },
+    two: { remote: true },
   }
   await db.sql`
     INSERT INTO factory.planning_projects (name, repo, source, project)
@@ -1983,14 +1984,21 @@ test("an old reason that today's remote: true overrides adds no kept-home minute
   // the network still keeps it: its `remote: true` names no such need
   await day('kept-site offline', network)
   await day('kept-site lint', byPath('lint'))
+  // two hosts, two reasons: only the one `remote: true` overrides goes
+  const platform = 'the step "two" builds for linux/amd64 only'
+  await day('kept-site two', `not on the VPS: ${wrote}; not on macbook: ${platform}`)
 
   const window = await readWindowFacts(db.sql, { from: ago(DAY), to: T0, baseline: false, peakBudgetMib: new Map() })
   expect(
     window.keptHome
       .filter((k) => k.project === 'kept-site')
-      .map((k) => k.step)
+      .map((k) => `${k.step}: ${k.why}`)
       .toSorted(),
-  ).toEqual(['kept-site lint', 'kept-site offline'])
+  ).toEqual([
+    `kept-site lint: ${byPath('lint')}`,
+    `kept-site offline: ${network}`,
+    `kept-site two: not on macbook: ${platform}`,
+  ])
 })
 
 describe('the minutes ships lost', () => {
