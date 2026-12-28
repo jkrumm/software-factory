@@ -114,7 +114,8 @@ export const isReadId = (id: string): id is ViewReadId => Object.hasOwn(VIEW_REA
 
 // -- the nearest name ---------------------------------------------------------------------------------------------------
 
-function distance(a: string, b: string): number {
+/** The edit distance of two names: the single-character changes that turn one into the other. */
+export function distance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
     const next = [i]
