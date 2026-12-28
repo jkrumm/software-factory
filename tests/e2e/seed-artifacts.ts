@@ -6,6 +6,8 @@ import { api } from './seed.ts'
 
 /** one repo per lead these artifacts need: a project takes one lead at a time (the lab is started with them) */
 export const ARTIFACT_REPOS = ['ember', 'flint', 'forge', 'gable', 'haven']
+/** A project name of 28 characters: the Reading card's Kind word must stay whole beside it (the shot of /reading reads it) */
+export const LONG_REPO = 'harbor-cargo-tracking-system'
 
 export const SPEC_QUOTE = 'We keep the queue in Postgres because it is already running.'
 export const KEPT = 'The lock decides who takes the next row.'
@@ -413,9 +415,9 @@ export async function seedArtifacts(lab: Lab): Promise<SeededArtifacts> {
     content: FRAME_WIDE_HTML,
   })
   // a comment of his is what keeps a standalone Report under For you without putting it on Needs you
-  const standalone = async (title: string, content: string): Promise<string> => {
+  const standalone = async (title: string, content: string, repo = 'ember'): Promise<string> => {
     const { artifact } = await api<{ artifact: { id: string } }>(url, '/v1/artifacts', {
-      repo: 'ember',
+      repo,
       title,
       content,
     })
@@ -428,6 +430,7 @@ export async function seedArtifacts(lab: Lab): Promise<SeededArtifacts> {
   const older = await standalone(COPY_TITLE, '# Cache notes\n\nThe first copy.')
   const newer = await standalone(COPY_TITLE, '# Cache notes\n\nThe second copy.')
   const storage = await standalone('Storage notes: sizing', '# Sizing\n\nThe queue is small.')
+  await standalone('Cargo list: sizing', '# Sizing\n\nThe cargo list is small.', LONG_REPO)
   const collection = async (title: string, lead: string, add: string[], pin: boolean): Promise<string> => {
     const made = (
       await api<{ collection: { id: string } }>(url, '/v1/artifact-collections', {

@@ -14,7 +14,7 @@ import { seedAgentFilings, seedTeam } from './seed-team.ts'
 import { seedLeadTime, seedThroughput } from './seed-throughput.ts'
 import { seedKpiHistory } from './seed-kpis.ts'
 import { LEAD_REPOS, seed } from './seed.ts'
-import { ARTIFACT_REPOS, type SeededArtifacts, seedArtifacts } from './seed-artifacts.ts'
+import { ARTIFACT_REPOS, LONG_REPO, type SeededArtifacts, seedArtifacts } from './seed-artifacts.ts'
 import { MARK_REPOS, seedMarks } from './seed-marks.ts'
 import { PAGE_REPO } from './marks-page.ts'
 import { CHAIN_REPOS, chainPlan, seedChain } from './seed-chain.ts'
@@ -89,13 +89,15 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
     world,
     leads: true,
     repos: Object.fromEntries(
-      [...LEAD_REPOS, ...ARTIFACT_REPOS, ...HISTORY_REPOS, ...CHAIN_REPOS, ...MARK_REPOS, PAGE_REPO].map((name) => [
-        name,
-        {
-          project: name === PROJECT ? ARGO_PROJECT_YAML : `apiVersion: factory/v2\nname: ${name}\n`,
-          ...(CHAIN_REPOS.includes(name) ? { plan: chainPlan() } : {}),
-        },
-      ]),
+      [...LEAD_REPOS, ...ARTIFACT_REPOS, LONG_REPO, ...HISTORY_REPOS, ...CHAIN_REPOS, ...MARK_REPOS, PAGE_REPO].map(
+        (name) => [
+          name,
+          {
+            project: name === PROJECT ? ARGO_PROJECT_YAML : `apiVersion: factory/v2\nname: ${name}\n`,
+            ...(CHAIN_REPOS.includes(name) ? { plan: chainPlan() } : {}),
+          },
+        ],
+      ),
     ),
     env: labEnv,
   })

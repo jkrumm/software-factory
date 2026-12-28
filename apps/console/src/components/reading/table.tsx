@@ -108,7 +108,22 @@ const readingColumns = ({ onMarkRead, onPin }: ReadingActions) => [
     width: 44,
     priority: 1,
   }),
-  c.text('project', { header: 'Project', quiet: true, card: 'meta', priority: 3 }),
+  c.cell('project', {
+    header: 'Project',
+    value: (row) => row.project,
+    text: (project) => project,
+    // capped, so a long name ends in an ellipsis and the Kind beside it keeps its room on a card (the shot of /reading)
+    render: (project) => (
+      <span
+        className="block max-w-32 truncate text-muted-foreground"
+        data-shot-cut="a long project name ends in an ellipsis at its cap, so the Kind keeps its room"
+      >
+        {project}
+      </span>
+    ),
+    card: 'meta',
+    priority: 3,
+  }),
   c.status('type', {
     header: 'Kind',
     options: KINDS,
