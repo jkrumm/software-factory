@@ -1522,6 +1522,15 @@ class Lander {
     }
   }
 
+  /** The branch's commits (`commitsOf`), refused when git cannot read the range: no title or subject is made from nothing. */
+  private async branchCommits(): Promise<{ all: Commit[]; authored: Commit[] }> {
+    const range = `${this.origin}..HEAD`
+    const commits = await this.commitsOf(range)
+    if (!commits)
+      throw new Refused('pr', `git log ${range} failed: the branch's commits cannot be read`, 'factory land again')
+    return commits
+  }
+
   /** `gh pr create` for the pushed branch, titled by `pullRequestText` (the title and body are `pullRequestText`'s), named with `--head`: gh finds no remote for a branch with no upstream, or in a repo whose two remotes share one URL. A pull request that appeared meanwhile is used as it is. */
   private async openPullRequest(): Promise<PullRequest> {
     const text = await this.pullRequestText()
@@ -1554,10 +1563,10 @@ class Lander {
    * title and body, unless its subject is a placeholder (`isPlaceholderSubject`): then the filed Issue title is the title, and the
    * commit's own subject when none is filed. A branch of several commits is never named by the branch: its title is the Issue's
    * filed title, else the first feat or fix subject, else the first subject, and its body lists the authored subjects. Any other
-   * single commit keeps gh's `--fill`, which names the pull request by that commit.
+   * single commit keeps gh's `--fill`, which names the pull request by that commit. A range git cannot read is refused.
    */
   private async pullRequestText(): Promise<string[]> {
-    const { all: commits, authored } = (await this.commitsOf(`${this.origin}..HEAD`)) ?? { all: [], authored: [] }
+    const { all: commits, authored } = await this.branchCommits()
     const only = authored.length === 1 ? authored[0] : undefined
     if (only) {
       const title = await this.titleFor(only.subject)
@@ -3681,9 +3690,8 @@ class Lander {
       const now = await pullRequest(this.sh, String(pr.number), true)
       return `${await this.titleFor((now ?? pr).title)} (#${pr.number})`
     }
-    const listed = (await this.sh.read(['git', 'log', '--reverse', '--format=%s', `${this.origin}..HEAD`])) ?? ''
-    const authored = listed.split('\n').filter((line) => line !== REGENERATE_SUBJECT && !isRowMove(line))
-    const subject = releaseSubject(authored)
+    const { authored } = await this.branchCommits()
+    const subject = releaseSubject(authored.map((commit) => commit.subject))
     if (!subject)
       throw new Refused(
         'merge',
