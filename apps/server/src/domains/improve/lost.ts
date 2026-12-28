@@ -92,6 +92,8 @@ function sameRedRanges(runs: readonly LostRun[]): Range[] {
  * From the first red of each head until its agent heard of it, where the change stood in the merge line or held the window.
  * A turn that starts hears it, and so do a window that comes back red and a new place in the line. An open turn has the result of its own step, save
  * while the change stands in a land: then, as with CI, it waits on the land and hears nothing.
+ * A red the change merged past before any of those asked nothing of its agent (a run on a guessed stack of the lands
+ * ahead, a flake the window ran again), so it is no wait.
  */
 function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   const first = new Map<string, LostRun>()
@@ -102,6 +104,7 @@ function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
   }
   const merging = rangesOf(spans, ['merge_line', 'merge_window'], facts.now)
   const returned = facts.runs.filter((r) => r.window && r.red).map((r) => r.to.getTime())
+  const landed = facts.runs.filter((r) => r.window && !r.red).map((r) => r.to.getTime())
   const inTurn = rangesOf(spans, ['agent'], facts.now)
   return [...first.values()].flatMap((run) => {
     const at = run.to.getTime()
@@ -113,7 +116,9 @@ function knownRedRanges(spans: readonly LostSpan[], facts: LostFacts): Range[] {
       ...returned.filter((to) => to >= at),
       ...spans.filter((s) => s.kind === 'merge_line' && s.from.getTime() > at).map((s) => s.from.getTime()),
     ].filter((act) => act !== null)
-    return intersect([[at, heard.length > 0 ? Math.min(...heard) : facts.now.getTime()]], merging)
+    const until = heard.length > 0 ? Math.min(...heard) : facts.now.getTime()
+    if (landed.some((to) => to >= at && to <= until)) return []
+    return intersect([[at, until]], merging)
   })
 }
 
