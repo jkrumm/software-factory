@@ -8,7 +8,9 @@ import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 import {
   figureKey,
   figureOf,
+  heldSubjects,
   rankedSince,
+  subjectKey,
   type Candidate,
   type FindingRow,
   type ThroughputKpi,
@@ -117,14 +119,19 @@ const line = (text: string, max = 300): string => text.replace(/\s+/g, ' ').trim
 const round = (value: number): number => Math.round(value * 10) / 10
 
 const MAX = { candidates: 50, failing: 50, steps: 30, improvements: 30, deploys: 50, paths: 50 } as const
+/** Leads the text of a held figure's row: the agent reads the mark, so the hold rule is stated here alone. */
+export const HELD_MARK = 'HELD, not to be investigated for a file or next-lever item (the factory drops one)'
+
 /** An improvement is at its read-after day for this long: the ledger has read it, the review is the one look at it. */
 const MEASURED_WITHIN_DAYS = RANK_DAYS
 
 /**
  * The lists of the packet from what the pass reads: the ranking (every candidate, filed or not), the runs that failed, the step
  * tiers over their peak, the ledger rows read again lately and the factory's deploys. A figure a shipped fix reaches into
- * (`sinceFix`) is listed from the runs since that fix, and in the failing, step and improvement lists only when they rank it. A project that is not followed, or whose name is
- * not a plain name, is left out, so every figure keeps a name the ledger can find again. Every figure is one the ledger reads (`figureOf`).
+ * (`sinceFix`) is listed from the runs since that fix, and in the failing, step and improvement lists only when they rank it. A
+ * candidate, failing test, step or improvement of a held figure (`heldSubjects`) carries `HELD_MARK`: it stays listed, for a question about
+ * a change or a finder to cite. A project that is not followed, or whose name is not a plain name, is left out, so every figure
+ * keeps a name the ledger can find again. Every figure is one the ledger reads (`figureOf`).
  */
 export function reviewContent(input: {
   now: Date
@@ -143,6 +150,10 @@ export function reviewContent(input: {
   const figures: FigureSubject[] = []
   const note = (entry: FigureSubject) => figures.push(entry)
 
+  const held = heldSubjects(rows, now)
+  const mark = (project: string, kpi: ThroughputKpi, subject: string): string =>
+    held.has(subjectKey({ project, kpi, subject })) ? `${HELD_MARK}: ` : ''
+
   const candidates = ranked
     .filter((c) => plainProject(c.project))
     .slice(0, MAX.candidates)
@@ -160,7 +171,10 @@ export function reviewContent(input: {
         subject: line(c.subject),
         figure: { kpi: c.kpi, value: c.value, unit: plain(c.unit) },
         costMinutes: c.costMinutes,
-        detail: [c.label, c.query, ...(c.evidence ?? [])].join('\n').slice(0, 2_000),
+        detail: `${mark(c.project, c.kpi, c.subject)}${[c.label, c.query, ...(c.evidence ?? [])].join('\n')}`.slice(
+          0,
+          2_000,
+        ),
       }
     })
 
@@ -198,7 +212,7 @@ export function reviewContent(input: {
         .map(([name, seen]) => ({
           repo: r.project,
           test: line(
-            `${name} (${seen.runs} failed run${seen.runs === 1 ? '' : 's'}, ${round(seen.minutes)} min in ${round(days)} days)`,
+            `${mark(r.project, 'failed_run_minutes', '*')}${name} (${seen.runs} failed run${seen.runs === 1 ? '' : 's'}, ${round(seen.minutes)} min in ${round(days)} days)`,
           ),
           figure: { kpi: 'failed_run_minutes', value, unit: 'slot-minutes/day' },
         }))
@@ -225,7 +239,7 @@ export function reviewContent(input: {
       return {
         repo: s.project,
         step: line(
-          `${s.tier}: ${s.runs} runs, p90 ${s.peakP90Mib} MiB against a budget of ${s.budgetMib} MiB, ${round(s.overMinutes)} min over`,
+          `${mark(s.project, 'step_peak_mib', s.tier)}${s.tier}: ${s.runs} runs, p90 ${s.peakP90Mib} MiB against a budget of ${s.budgetMib} MiB, ${round(s.overMinutes)} min over`,
         ),
         figure: { kpi: 'step_peak_mib', value: s.peakP90Mib, unit: 'MiB' },
       }
@@ -250,7 +264,7 @@ export function reviewContent(input: {
       return {
         repo: r.project,
         issue: plain(r.issueId),
-        title: line(`${r.kpi} ${r.subject} (${r.status})`),
+        title: line(`${mark(r.project, r.kpi, r.subject)}${r.kpi} ${r.subject} (${r.status})`),
         kpi: r.kpi,
         unit: plain(r.unit),
         direction: r.direction,

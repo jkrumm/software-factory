@@ -24,12 +24,15 @@ import {
   figureOf,
   hasRemoval,
   rankCandidates,
+  type FindingRow,
+  type ThroughputKpi,
   type WindowFacts,
 } from '../../src/domains/improve/throughput.ts'
 import { budgetsOf, parseProject } from '@software-factory/contract/project'
 import { gitDeploys } from '../../src/adapters/git/deploys.ts'
 import {
   deploysSince,
+  HELD_MARK,
   reviewContent,
   reviewsToday,
   rolloutOf,
@@ -1615,6 +1618,94 @@ describe('the Throughput Engineer review', () => {
     // and failed runs since the fix that do rank are listed
     const ranking = content(new Map([['p:failed_run_minutes', window({ days: 1, runs: [failed] })]]))
     expect(ranking.failingTests.map((t) => t.figure.value)).toEqual([80])
+  })
+
+  test('a held figure’s candidate, failing test, step and improvement are marked as not to investigate', () => {
+    const failed = {
+      project: 'p',
+      runs: 9,
+      failedRuns: 4,
+      failedMinutes: 80,
+      minutes: 200,
+      failed: [{ at: T0, name: 'p check', minutes: 20, peakMib: null, exitCode: 1, commit: null, dir: null }],
+    }
+    const step = (tier: string) => ({
+      project: 'p',
+      tier,
+      runs: 10,
+      peakP90Mib: 3000,
+      budgetMib: 2048,
+      overMinutes: 40,
+    })
+    const finding = (kpi: ThroughputKpi, subject: string): FindingRow => ({
+      id: 'issue_1',
+      project: 'p',
+      kpi,
+      subject,
+      before: 1,
+      target: 0,
+      direction: 'down',
+      unit: 'MiB',
+      costMinutes: 1,
+      signalId: 'signal_1',
+      issueId: 'issue_1',
+      filedAt: new Date(T0.getTime() - DAY),
+      shippedAt: null,
+      after: null,
+      afterAt: null,
+      status: 'open',
+      reopens: null,
+    })
+    const content = (rows: FindingRow[]) =>
+      reviewContent({
+        now: T0,
+        facts: {
+          days: 7,
+          runs: [failed],
+          perIssue: [],
+          steps: [step('full'), step('fast')],
+          processes: [],
+          waits: [],
+          tenants: { hours: 0, classMib: 0, members: [], day: [] },
+          keptHome: [],
+        },
+        sinceFix: new Map(),
+        ranked: (['full', 'fast'] as const).map((subject) => ({
+          project: 'p',
+          kpi: 'step_peak_mib',
+          subject,
+          value: 3000,
+          target: 2048,
+          unit: 'MiB',
+          costMinutes: 40,
+          label: subject,
+          query: 'q',
+        })),
+        rows,
+        deploys: [],
+        factory: 'software-factory',
+        followed: new Set(['p']),
+      })
+    const marked = (rows: FindingRow[]) => {
+      const c = content(rows)
+      return [
+        c.candidates.map((x) => x.detail),
+        c.failingTests.map((x) => x.test),
+        c.steps.map((x) => x.step),
+        c.improvements.map((x) => x.title),
+      ].map((texts) => texts.map((text) => text?.startsWith(HELD_MARK)))
+    }
+
+    expect(marked([])).toEqual([[false, false], [false], [false, false], []])
+    // a ship that moved the figure holds it for the ranking window, and the improvement itself is in the packet
+    const moved: FindingRow = { ...finding('step_peak_mib', 'fast'), status: 'moved', shippedAt: T0, afterAt: T0 }
+    expect(marked([moved])[3]).toEqual([true])
+    expect(marked([finding('step_peak_mib', 'full'), finding('failed_run_minutes', '*')])).toEqual([
+      [true, false],
+      [true],
+      [true, false],
+      [],
+    ])
   })
 
   test('with deploys in the packet the factory keeps a place among eight repos', () => {
