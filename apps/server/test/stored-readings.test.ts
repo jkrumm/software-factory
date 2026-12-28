@@ -89,6 +89,18 @@ test('after a write of a person, a reading that says so reads anew', async () =>
   expect(await read('all')).toBe(2)
 })
 
+test('one that answers behind a write serves the kept answer of the key at once, the next ask the new one', async () => {
+  const { readings, spec, source } = world()
+  const read = readings.reading(spec({ freshAfterWrite: true, behindAfterWrite: true }))
+  await read('all')
+  source.value = 2
+  noteWrite()
+  expect(await read('all')).toBe(1)
+  await settled()
+  expect(await read('all')).toBe(2)
+  expect(source.runs).toBe(2)
+})
+
 test('a value the reading does not keep leaves the kept one, and a stored one of an older shape is read anew', async () => {
   const first = world()
   const read = first.readings.reading(first.spec({ keeps: (value) => value > 0 }))

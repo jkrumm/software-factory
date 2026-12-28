@@ -24,6 +24,11 @@ const COUNTS_BELOW = 30
 export const IMPACT_WINDOWS = ['7d', '28d'] as const
 export type ImpactWindow = (typeof IMPACT_WINDOWS)[number]
 export const WINDOW_DAYS_OF: Readonly<Record<ImpactWindow, number>> = { '7d': 7, '28d': 28 }
+/** The window of the address, for the read made before the router has parsed it. */
+export const bootImpactWindow = (search: string): ImpactWindow => {
+  const asked = new URLSearchParams(search).get('window')
+  return IMPACT_WINDOWS.find((window) => window === asked) ?? '7d'
+}
 export const IMPACT_WINDOW_LABELS: Readonly<Record<ImpactWindow, string>> = { '7d': '7 days', '28d': '4 weeks' }
 
 /** The start of a window, on the hour, so one answer is kept for the hour. */
