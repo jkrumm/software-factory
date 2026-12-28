@@ -1,3 +1,4 @@
+import { githubFixedBefore } from './adapters/github/fixed-before.ts'
 import type { SQL } from 'bun'
 import type { OpenWhen, TickAnswer } from '@software-factory/contract'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
@@ -213,6 +214,7 @@ export function composeLeads(input: {
     checks: input.checks,
     mergeGuard: makefileMergeGuard(),
     basaltUi: basaltUiSkill(),
+    fixedBefore: githubFixedBefore(input.github),
     roles: fileRoles(
       s.rolesFile,
       programs.map((program) => program.id),

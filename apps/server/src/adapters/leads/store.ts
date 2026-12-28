@@ -136,6 +136,7 @@ const KeptRow = z.object({
 })
 
 const SignalRow = z.object({
+  link: z.string().nullable(),
   source: z.string(),
   title: z.string(),
   text: z.string(),
@@ -158,11 +159,18 @@ export function postgresLeadStore(tx: SQL): LeadStore {
   return {
     async signalsOf(issue, limit) {
       const rows: unknown[] = await tx`
-        SELECT source, title, text, alert -> 'facts' AS facts, received_at
+        SELECT source, title, text, alert -> 'facts' AS facts, link, received_at
         FROM factory.intake_signals WHERE issue_id = ${issue} ORDER BY received_at, id LIMIT ${limit}`
       return rows.map((raw) => {
         const row = SignalRow.parse(raw)
-        return { source: row.source, title: row.title, text: row.text, facts: row.facts ?? null, at: row.received_at }
+        return {
+          source: row.source,
+          title: row.title,
+          text: row.text,
+          facts: row.facts ?? null,
+          link: row.link,
+          at: row.received_at,
+        }
       })
     },
 

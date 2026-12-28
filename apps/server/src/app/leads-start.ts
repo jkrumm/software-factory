@@ -34,6 +34,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import type { AppliedRecord } from '../domains/work/machine.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { fixRefs } from '../domains/leads/fixed.ts'
 import { currentSheet, sheetParts, sheetText } from '../kernel/sheet.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { START_STEPS, startCommandOf, type StartStep } from '../kernel/start-steps.ts'
@@ -324,7 +325,21 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const basaltSkill = await deps.basaltUi.skill(worktree)
     // a read that fails is the brief of today: it says nothing of merging
     const policy = await deps.checks.merge(repoPath)
+    // What the finding names as its fix, asked only of a first start: a later attempt has the earlier lead's look, and a
+    // reopened Issue's older evidence is what it was reopened against.
+    const fixed =
+      attempt === 1 && !reopened && !carried
+        ? await deps.fixedBefore?.look(
+            repoPath,
+            fixRefs([
+              ...signals.flatMap((signal) => [signal.title, signal.text, signal.link ?? '']),
+              ...notes.shown.map((note) => note.text),
+              amended?.text ?? '',
+            ]),
+          )
+        : undefined
     const prompt = buildBrief({
+      ...(fixed ? { fixed } : {}),
       issue: {
         id: issue,
         number: issueNumber(issue),

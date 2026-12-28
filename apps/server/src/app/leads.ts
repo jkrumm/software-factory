@@ -7,6 +7,7 @@ import type {
   Checks,
   BasaltUi,
   MergeGuard,
+  FixedBefore,
   Repos,
   Roles,
   Seats,
@@ -57,6 +58,8 @@ export interface LeadDeps {
   worktrees: Worktrees
   branches: LeadBranches
   repos: Repos
+  /** what a finding names as already fixing it, for the brief; unset, the brief says nothing of it */
+  fixedBefore?: FixedBefore
   /** the project's check tiers, for the brief */
   checks: Checks
   /** whether the repo has `make merge-guard`, for the brief */

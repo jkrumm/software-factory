@@ -25,6 +25,7 @@ const WorkflowRuns = z.looseObject({
       event: z.string(),
       status: z.string(),
       run_attempt: z.number().int().default(1),
+      head_sha: z.string().default(''),
     }),
   ),
 })
@@ -72,6 +73,16 @@ export function commitChecks(deps: CommitChecksDeps) {
     return jobs
   }
 
+  /** One page of a workflow's runs on a branch, newest first; `status` narrows them (`completed`). */
+  async function workflowRuns(repo: string, workflowId: number, branch: string, status?: string) {
+    const narrowed = status ? `&status=${status}` : ''
+    const listed = await read(
+      `${api}/repos/${repo}/actions/workflows/${workflowId}/runs?branch=${encodeURIComponent(branch)}${narrowed}&per_page=${BRANCH_RUNS}`,
+      WorkflowRuns,
+    )
+    return listed.workflow_runs
+  }
+
   /**
    * The newest run of each workflow and event speaks; the jobs come oldest run first, so of two with one name, a reader
    * that keeps the red one is not healed by another workflow's green.
@@ -108,6 +119,13 @@ export function commitChecks(deps: CommitChecksDeps) {
   const branchJobs = new Map<string, Map<string, CheckRunItem[]>>()
 
   return {
+    /** A run's jobs when one page holds them all; null for a full page, which may hide a red one. */
+    async wholeJobsOf(repo: string, runId: number): Promise<CheckRunItem[] | null> {
+      const jobs = await jobsOf(repo, runId)
+      return jobs.length < CHECKS_PAGE_SIZE ? jobs : null
+    },
+    workflowRuns,
+
     /**
      * The jobs of the newest run of each workflow on a branch, wherever the branch head stands now: a workflow
      * only dispatched by hand has no run on the head. A run still open speaks by the jobs it has finished (a job is judged
@@ -144,11 +162,7 @@ export function commitChecks(deps: CommitChecksDeps) {
       const histories = []
       for (const { id } of workflows.workflows) {
         // GitHub lists the newest run first
-        const listed = await read(
-          `${api}/repos/${repo}/actions/workflows/${id}/runs?branch=${encodeURIComponent(branch)}&per_page=${BRANCH_RUNS}`,
-          WorkflowRuns,
-        )
-        const [newest, ...older] = listed.workflow_runs
+        const [newest, ...older] = await workflowRuns(repo, id, branch)
         if (newest) histories.push({ newest, older })
       }
       // a run id grows with time: the newest run's jobs come first, so the green healFromBranch takes is the newest one
@@ -185,7 +199,9 @@ export function commitChecks(deps: CommitChecksDeps) {
     async atOrAfter(repo: string, later: string, sha: string): Promise<boolean> {
       if (later === sha) return true
       const url = `${api}/repos/${repo}/compare/${encodeURIComponent(sha)}...${encodeURIComponent(later)}?per_page=1`
-      return (await read(url, Compared)).status === 'ahead'
+      const { status } = await read(url, Compared)
+      // identical: `later` is a name (a branch) or a short sha of `sha` itself
+      return status === 'ahead' || status === 'identical'
     },
 
     /** The commit's check runs, or its Actions jobs where the token may not read them. `at` names the step being read. */
