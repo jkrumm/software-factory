@@ -34,6 +34,11 @@ export interface ReadingSpec<T> {
   keeps?: (value: T) => boolean
   /** a write of a person's side changes what it says: after one, the next ask reads anew */
   freshAfterWrite?: boolean
+  /**
+   * With `freshAfterWrite`: the kept answer of the same key is given to the first ask after a write and read anew behind it,
+   * so that ask does not wait. For what no click of a person moves by much.
+   */
+  behindAfterWrite?: boolean
 }
 
 export type Reading<T> = (key: string) => Promise<T | null>
@@ -135,8 +140,10 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
       know(key)
       // one answer for the last key asked: another key's is served once while its own is read
       const one = kept.get(key) ?? (only ? [...kept.values()][0] : undefined)
-      if (!one || one.writes !== writes() || now() - one.at >= SERVE_AT_MOST_MS) return recent(key)?.value ?? renew(key)
-      if ((!kept.has(key) || now() - one.at >= spec.everyMs) && !recent(key)) behind(key)
+      const waits = one?.writes !== writes() && !(spec.behindAfterWrite === true && kept.has(key))
+      if (!one || waits || now() - one.at >= SERVE_AT_MOST_MS) return recent(key)?.value ?? renew(key)
+      const due = one.writes !== writes() || !kept.has(key) || now() - one.at >= spec.everyMs
+      if (due && !recent(key)) behind(key)
       return one.value
     }
     return get
