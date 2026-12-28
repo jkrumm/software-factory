@@ -1372,21 +1372,15 @@ describe('the Throughput Engineer review', () => {
     expect((await calls()).map((c) => c.subject)).toContain('rollout:bbbb222cafe1')
   })
 
-  test('an item files with its figure and direction in the ledger; an owner report is never filed', async () => {
+  test('an item files with its figure and direction in the ledger', async () => {
     now = new Date(T0.getTime() + DAY)
     const before = filedBodies.length
-    const agw = fake(
-      answering((packet) => [
-        itemOf(packet, 'file', 'rev-b'),
-        { ...itemOf(packet, 'owner-report', 'rev-b'), title: 'idle sessions' },
-      ]),
-    )
+    const agw = fake(answering((packet) => [itemOf(packet, 'file', 'rev-b')]))
     const run = await throughputReview(reviewDeps(agw.port, { projects: ['rev-b'] }), 'nightly')
     expect(run.ok).toBe(true)
     if (!run.ok) return
     expect(agw.calls[0]?.packet.repos).toEqual([{ repo: 'rev-b', checkout: '/work/rev-b' }])
     expect(run.value.filed.map((f) => [f.project, f.kind, f.kpi])).toEqual([['rev-b', 'file', 'step_peak_mib']])
-    expect(run.value.notes.join(' ')).toContain('owner report not filed')
     const bodies = filedBodies.slice(before)
     expect(bodies.map((b) => [b.repo, b.title])).toEqual([['rev-b', 'one path behind rev-b']])
     expect(bodies[0]?.text).toContain('Figure: step_peak_mib 4096 MiB, to go down to 2048')

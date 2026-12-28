@@ -56,9 +56,17 @@ test('every entry’s example request and answer parse with its schemas, and par
     expect({ name, answer: WORKFLOWS[name].answer.parse(answer) }).toEqual({ name, answer })
   }
   expect(WORKFLOWS.steward.answer.parse(fixture.steward.errandOutput)).toEqual(fixture.steward.errandOutput)
-  // an older workflow's Decision form is dropped unread, and its action still parses
-  const older = { ...fixture.steward.output, action: 'raise_decision' }
-  expect(WORKFLOWS.steward.answer.parse({ ...older, decision: { question: 'Drop it?' } })).toEqual(older)
+  // a field the answer does not hold is dropped unread
+  const { output } = fixture.steward
+  expect(WORKFLOWS.steward.answer.parse({ ...output, decision: { question: 'Drop it?' } })).toEqual(output)
+})
+
+test('the throughput answer takes a dropped item of a kind the factory does not know', () => {
+  const answer = {
+    ...fixture.throughputReview.output,
+    dropped: [{ kind: 'made-up', repo: 'app', title: 'a thing', why: 'refused' }],
+  }
+  expect(WORKFLOWS.throughputReview.answer.parse(answer)).toEqual(answer)
 })
 
 test('the Errand screen carries the card both ways, and an unreadable one costs the card, never the verdict', () => {

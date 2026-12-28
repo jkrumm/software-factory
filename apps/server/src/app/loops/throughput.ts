@@ -543,10 +543,6 @@ async function fileReviewItems(
   const date = now.toISOString().slice(0, 10)
   const seen = new Set<string>()
   for (const item of answer.items) {
-    if (item.kind === 'owner-report') {
-      pass.notes.push(`owner report not filed: ${item.title.slice(0, 120)}`)
-      continue
-    }
     if (pass.filed.length >= MAX_SIGNALS_PER_PASS) {
       pass.notes.push(`${item.title.slice(0, 120)}: left for a later call, over the pass's signal budget`)
       continue

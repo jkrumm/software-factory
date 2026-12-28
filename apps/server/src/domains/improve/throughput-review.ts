@@ -340,7 +340,6 @@ const LEAD: Record<ReviewItem['kind'], string | null> = {
     'This asks whether a change should be reverted. Nothing is reverted on its own: the owner of the change decides.',
   'mute-finder':
     'This asks whether a finder should be muted. Nothing is muted on its own: the owner of the finder decides.',
-  'owner-report': null,
 }
 
 /** The title an item is filed under: a question for the two kinds that ask for a decision. */

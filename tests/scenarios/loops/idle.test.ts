@@ -114,36 +114,12 @@ test('after maxWakes the workflow is asked, and an answer that wakes it is anoth
   expect(kinds.filter((kind) => kind === 'noted')).toHaveLength(3)
 })
 
-const DECISION = {
-  action: 'raise_decision',
-  note: '',
-  reason: 'the choice is not the steward’s',
-  decision: {
-    question: 'Should the quiet lead be given more time?',
-    recommendation: 'try again',
-    checked: 'The history shows two wakes and no report.',
-    options: [
-      {
-        label: 'try again',
-        leadsTo: 'what follows from it',
-        reversible: true,
-        cost: 'the lead is woken and may go quiet again',
-      },
-      {
-        label: 'drop',
-        leadsTo: 'what follows from it',
-        reversible: true,
-        cost: 'the work is not done; it can be filed again',
-      },
-    ],
-    noAnswer: { consequence: 'the Issue stays stalled', default: null, waitMinutes: null },
-  },
-}
+const BACKOFF = { action: 'backoff', note: '', reason: 'the cause is outside the lead', decision: null }
 
-test('a quiet lead is never turned into a stall or a Decision: the answer that asks for one is dropped', async () => {
+test('a quiet lead is never turned into a stall or a Decision: an answer that would only wait is dropped', async () => {
   const issue = await working(lab, 'app', 'the glorp lead goes quiet')
   const session = await open(issue)
-  await script(stewardScript, [{ match: 'glorp', answer: DECISION }])
+  await script(stewardScript, [{ match: 'glorp', answer: BACKOFF }])
   await goQuiet(session)
 
   for (let wake = 0; wake < 2; wake++) await runLoop(lab, 'steward')

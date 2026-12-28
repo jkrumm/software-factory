@@ -41,8 +41,7 @@ the loop builds a packet in code (the ranking, the failed runs, the step peaks o
 answer) and asks `agw factory-throughput` (`WORKFLOWS.throughputReview`) for at most five items. A call is claimed in `loop_calls` (loop `throughput-review`, subject
 `nightly:<day>` or `rollout:<commit>`), so a replay asks nothing twice, and at most 12 a day. Each item goes through the finder gate and intake like the pass's own improvements and
 is written to the ledger with its figure and direction (a figure is one of the packet, so the ledger can read it again 3 days after the ship). A `file` or `next-lever` item
-waits while its subject has a finding open; a `revert-ask` or `mute-finder` files an Issue to the repo it names and nothing is reverted or muted. An `owner-report` is not filed.
-The cost cap of one call cannot be sent: the CLI reads the packet from stdin only, and agw's `maxCostUsd` is a top-level property of a run's input.
+waits while its subject has a finding open; a `revert-ask` or `mute-finder` files an Issue to the repo it names and nothing is reverted or muted.The cost cap of one call cannot be sent: the CLI reads the packet from stdin only, and agw's `maxCostUsd` is a top-level property of a run's input.
 
 **Changes by hand** (`factory.machine_changes`): an agent or the owner that turns a pace, a limit or a setting records it with `factory change add` and judges it with `factory change judge`.
 `factory read changes` lists these with the loop's findings. Each reads worked, no effect, worse, taken back, waiting or never measured (also after 7 days with no verdict).

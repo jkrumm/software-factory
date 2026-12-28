@@ -379,10 +379,10 @@ export type Checked =
 /**
  * The factory checks the answer again, as the workflow's guard did: `requeue` ends only `lead_gone`, and every other
  * action ends every other stall (all of them put the Issue back to its lead or end it, and a lead that is gone needs a new
- * attempt). `raise_decision`, an older workflow's word, is a `backoff`: no stall asks the owner a question.
+ * attempt).
  */
 export function checkAnswer(facts: Pick<StallFacts, 'cause'>, answer: StewardAnswer): Checked {
-  const action = answer.action === 'raise_decision' ? 'backoff' : answer.action
+  const { action } = answer
   if (action === 'none') return { kind: 'none', why: answer.reason }
   if (action === 'requeue' && facts.cause !== 'lead_gone') {
     return { kind: 'none', why: 'requeue ends only a lead_gone stall' }

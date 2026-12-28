@@ -154,7 +154,7 @@ test('an answer is held to the stall: requeue ends only lead_gone, every other a
     note: null,
   })
   expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'requeue' }))).toMatchObject({ kind: 'none' })
-  for (const action of ['wake', 'backoff', 'drop', 'errand', 'raise_decision'] as const) {
+  for (const action of ['wake', 'backoff', 'drop', 'errand'] as const) {
     expect(checkAnswer({ cause: 'lead_gone' }, answer({ action, errand: ERRAND }))).toMatchObject({
       kind: 'none',
       why: expect.stringContaining('requeue'),
@@ -167,10 +167,6 @@ test('an answer is held to the stall: requeue ends only lead_gone, every other a
     errand: ERRAND,
   })
   expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'errand' }))).toMatchObject({ kind: 'none' })
-})
-
-test('an older workflow’s raise_decision is a backoff: no stall asks the owner', () => {
-  expect(checkAnswer({ cause: 'blocked' }, answer({ action: 'raise_decision' }))).toMatchObject({ kind: 'backoff' })
 })
 
 // ---- calls ---------------------------------------------------------------------------------------------------------
