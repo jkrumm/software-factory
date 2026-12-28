@@ -43,7 +43,7 @@ const Env = z.object({
   FACTORY_PROJECT_GROUPS_FILE: z.string().optional(),
   /** 1 lets the test clock offset be set; only a scenario sets it */
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
-  /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`); unset: none */
+  /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`, `throughput-manager`); unset: none */
   FACTORY_TEAM: z.string().optional(),
   /** the products whose chats are on, comma-separated slugs (`planning-poker`), or `all` (no work repo, a checkout here) with `-<slug>` to leave one out; unset: none */
   FACTORY_THREADS: z.string().optional(),

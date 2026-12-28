@@ -1004,8 +1004,12 @@ Its packet marks each consumer whose basalt diff is not empty `explore`, and the
 The third member (charter `team/throughput-manager.md`), a shift in a tab, on Opus at medium; its budget is `config/team.json`.
 The `team` loop wakes it on what limits the factory (the charter's "Wakes on"; the rules are
 `domains/team/throughput-manager-wakes.ts`), checked at each sweep; a referral and a failed shift wake it at once.
-It is not switched on: `FACTORY_TEAM` does not name it until row thr-live, and `factory read team` lists it only then. `factory read packet throughput-manager` is what a shift reads. Stop it and take it off as the Queue Manager,
-with `--member throughput-manager`.
+It runs while `FACTORY_TEAM` names `throughput-manager` too.
+
+- **Read the tab:** `Throughput Manager` (`team-throughput-manager`) exists only while a shift runs. `factory read team` and `factory read packet throughput-manager` are the record;
+  `factory read limits` holds the hours its line is checked against.
+- **Beside it:** the hand-run session stays until row thr-read, looks once a day at what the member did and files nothing the member could file.
+- **Stop it and take it off:** as for the Queue Manager, with `--member throughput-manager`.
 
 ## A verdict taken in a sitting
 
