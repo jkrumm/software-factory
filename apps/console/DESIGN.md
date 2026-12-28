@@ -92,7 +92,8 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
 - **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
   Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", the Figures page's windows (machines and targets), in the section that owns each.
   The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
-  narrow (Reading's three at every width). An old address (`?days=30`, `?hours=168`) opens
+  narrow (Reading's three at every width). The Overview's rooms are the exception: their filters stand unfolded on the
+  rooms' one line, beside the tabs (`RoomHead`). An old address (`?days=30`, `?hours=168`) opens
   what it opened. A project or origin list is a select: its choices come from the data.
 - **Everything that names a thing links to it.** An Issue title or an artifact anywhere opens it in the **peek**, a panel on
   the right of the page you are on (below); a modifier-click, "Open full page" in the panel, or a link on the Issue's own

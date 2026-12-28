@@ -39,7 +39,7 @@ export function liveStatus(input: StatusInput, clock: (at: number) => string): L
   const age =
     oldestAge === null
       ? 'Nothing read yet.'
-      : `Oldest reading ${oldestAge < 60_000 ? 'under a minute' : ageShort(oldestAge)} old${worst?.label ? ` (${worst.label})` : ''}.`
+      : `Oldest reading ${oldestAge < 60_000 ? 'under a minute' : ageShort(oldestAge)} old.${worst?.label ? ` ${worst.label}: ${ageShort(worst.ms)} old.` : ''}`
   if (restarting)
     return {
       tone: 'warn',

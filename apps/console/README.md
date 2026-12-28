@@ -10,8 +10,7 @@ and the Issue page; a project opens its product's page (`/products/<name>`, `doc
 "Before" folded over Work `/work`, Pulse `/pulse` and Figures `/factory`, New chat and Find, and the chats by product
 (`components/talk/chat-rail.tsx`); icons only up to 1199 px. Below 840 px the section bar holds five places and no More:
 Factory, Yours, New chat (on an iPhone whose Iris records for a chat, the microphone), Chats and Find.
-The header holds the page name, "N yours" only while N is not zero, and basalt-ui's `ConnectionIndicator` only while the
-stream is not live. No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
+The header holds the page name, "N yours" only while N is not zero, and the live status (`components/header/status.tsx`). No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
 `GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page and, while the forecast
 speaks, on the card.
 
@@ -199,12 +198,13 @@ because of a `ShapeError` is the exception: it shows its skeleton (`useScreen`, 
 worker is in; after 20 s without it the screen says "This Console is older than the server. Reload the page to update it".
 Any other failure says the status.
 
-The frame shows no build fact; an update that is on its way in is silent. A build that has not taken for two minutes (`UPDATE_STUCK_MS`, a draft or a focused field held the reload) shows a notice
-above the screen with one button, `Update now`, which forgets the worker and its caches and loads the page from the network
-(`updateNow`). A read is stale when its data is older than its poll interval and 15 s (`staleReads`,
-`src/lib/freshness.ts`; the interval is the observer's `refetchInterval`): a notice above the screen says how old it is,
-the screen's own read first, else one the frame draws. `tests/e2e/update.e2e.ts` swaps the build under an open page (`tests/e2e/build-swap.ts`) and sees the
-new build id without a reload by hand.
+The frame shows no build fact; an update that is on its way in is silent. A build that has not taken for two minutes (`UPDATE_STUCK_MS`, a draft or a focused field held the reload) is the
+words `New version` in the header's status and `Update now` in its menu, which forgets the worker and its caches and loads
+the page from the network (`updateNow`). The status also says how old the screen is (`lib/live-status.ts`): a read is stale
+when its data is older than its poll interval and 15 s (`staleReads`, `src/lib/freshness.ts`; the interval is the
+observer's `refetchInterval`), and a room adds the time its server stamped (`lib/screen-reading.ts`). Its menu has
+`Read again` (every query of the screen) and `Reload the Console`. `tests/e2e/update.e2e.ts` swaps the build under an open
+page (`tests/e2e/build-swap.ts`) and sees the new build id without a reload by hand.
 
 ## Speed
 

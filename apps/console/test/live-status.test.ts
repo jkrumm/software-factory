@@ -29,6 +29,11 @@ describe('the status at the top right', () => {
     expect(behind.age).toContain('Needs you')
   })
 
+  test('a read that is behind is named with its own age, apart from the oldest reading', () => {
+    const { age } = status({ oldestPolledAt: NOW - 4 * MINUTE, stale: [{ label: 'Needs you', ageMs: 2 * MINUTE }] })
+    expect(age).toBe('Oldest reading 4 min old. Needs you: 2 min old.')
+  })
+
   test('offline and a restarting server outrank old', () => {
     const old = { readings: [{ at: NOW - 6 * MINUTE, old: true }] }
     expect(status({ ...old, offline: true }).words).toBe('Offline')
