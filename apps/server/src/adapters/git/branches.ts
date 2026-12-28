@@ -3,6 +3,7 @@ import type { BranchCleaning, LeadBranches } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { githubReader } from '../github/reader.ts'
 import { gitIn as runGit, type Run } from '../process.ts'
+import { forgetWorktree } from '../worktree-record.ts'
 import { type GitProbe, originDefaultOf, refOnBase, shippedHolds } from './worktrees.ts'
 
 const FETCH_TIMEOUT_MS = 90_000
@@ -89,7 +90,6 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
   async function clean(input: Parameters<LeadBranches['clean']>[0]): Promise<Result<BranchCleaning>> {
     const { repo, issue, closed, shipped } = input
     await raw(repo, ['fetch', '-q', '--prune', 'origin'], FETCH_TIMEOUT_MS)
-    await git(repo, 'worktree', 'prune')
 
     const listing = await raw(repo, [
       'for-each-ref',
@@ -110,6 +110,8 @@ export function gitBranches(options: GitBranchesOptions): LeadBranches {
     }
 
     const base = await originDefaultOf(git, repo)
+    // a record of a removed tree would keep its branch checked out
+    for (const [name, path] of await checkedOut(repo)) if (refs.has(name)) await forgetWorktree(repo, path, withRun)
     const trees = await checkedOut(repo)
     const result: BranchCleaning = { deleted: [], kept: [] }
     for (const [name, copies] of [...refs].sort(([a], [b]) => a.localeCompare(b))) {
