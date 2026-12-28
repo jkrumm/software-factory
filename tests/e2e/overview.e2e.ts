@@ -686,7 +686,7 @@ test('look at: opening the last new one on /look keeps its picture until he clos
 const marked = /[?&]from=[^&]+&to=|[?&]to=[^&]+&from=/
 const stretchTitle = /\d\d:\d\d to .*\d\d:\d\d: \d+ shipped/
 
-/** Drags over the shipped pane from one share of its width to another. */
+/** Drags over the shipped pane from one share of its width to another; under a third of it is the axis gutter. */
 async function drag(page: Page, from: number, to: number): Promise<void> {
   const box = await page
     .getByTestId('overview-clock')
@@ -705,7 +705,7 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
   await expect(hour(page)).toContainText('so far')
   const heading = sentence(page).getByRole('heading', { level: 1 })
   const column = page.getByTestId('overview-stretch')
-  await drag(page, 0.2, 0.5)
+  await drag(page, 0.35, 0.55)
   await expect(page).toHaveURL(marked)
   await expect(heading).toHaveText(stretchTitle)
   await expect(column).toContainText('Shipped here')
@@ -733,12 +733,12 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
   await expect(page).not.toHaveURL(marked)
   await expect(column).toHaveCount(0)
   await expect(heading).not.toHaveText(stretchTitle)
-  await drag(page, 0.3, 0.6)
+  await drag(page, 0.35, 0.6)
   await expect(page).toHaveURL(marked)
   await page.goBack()
   await expect(page).not.toHaveURL(marked)
   // a click inside the stretch still opens what it was pressed on
-  await drag(page, 0.2, 0.6)
+  await drag(page, 0.35, 0.65)
   await expect(page).toHaveURL(marked)
   const inside = await page
     .getByTestId('overview-clock')
@@ -749,7 +749,7 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
   await expect(page).toHaveURL(/\/shipped\?|[?&]at=/)
   await page.goBack()
   // a click beside the stretch ends it and opens nothing
-  await drag(page, 0.3, 0.5)
+  await drag(page, 0.35, 0.55)
   await expect(page).toHaveURL(marked)
   const beside = await page
     .getByTestId('overview-clock')
