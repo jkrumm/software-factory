@@ -221,8 +221,11 @@ export interface Swept {
 
 const shortRef = (ref: string): string => ref.slice(0, 7)
 
-/** The seat the finding's Issue starts on: every hygiene finding is a probe's, and the probe turning green proves the fix. */
-const seatLine = (): string => 'Seat: light (the probe turning green proves the fix)'
+/** The seat the finding's Issue starts on (`lightRule` says the same): light, unless the fix is read from live telemetry. */
+const seatLine = (sections: readonly Section[]): string =>
+  sections.some((section) => hygieneFinder(section.key) === 'telemetry-lint')
+    ? 'Seat: lead (the telemetry-lint fix is read from live telemetry)'
+    : 'Seat: light (the probe turning green proves the fix)'
 
 const sweptLine = (swept: Swept): string => `Swept: ${swept.repo} @ ${shortRef(swept.ref)}`
 
@@ -305,7 +308,7 @@ export function batchSignalText(sections: readonly Section[], swept: Swept): str
   })
   return [
     sweptLine(swept),
-    seatLine(),
+    seatLine(sections),
     sections.length === 1
       ? 'One finding.'
       : `${sections.length} findings, one section each; a key heals or reopens by itself.`,
