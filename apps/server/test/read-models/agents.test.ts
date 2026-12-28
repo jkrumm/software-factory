@@ -103,7 +103,7 @@ test('each agent has one row with what it filed in the window and what became of
     dollars: 0,
   })
   expect(model.agents.map((r) => r.agent).sort()).toEqual(
-    [...FINDER_LOOPS, 'steward', 'queue-manager', 'basalt-maintainer'].sort(),
+    [...FINDER_LOOPS, 'steward', 'queue-manager', 'basalt-maintainer', 'throughput-manager'].sort(),
   )
   expect(model.agents.slice(0, 2).map((r) => r.agent)).toEqual(['queue-manager', 'hygiene'])
 })
