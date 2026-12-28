@@ -1,6 +1,8 @@
 title: "The Throughput Manager reads one packet: every figure of a round beside the one before"
 kind: feature
-needs: [thr-member]
+needs: [ thr-member ]
+issue: 12569
+outcome: done
 facts:
   why: "The hand-run round reads about thirty figures from the database, the factory's reads and GitHub. A member's shift starts from a packet built in code, so the figures must come from there."
   what: "apps/server/src/read/packet-throughput-manager.ts (new) and its test in apps/server/test/read/, apps/server/src/compose-packet.ts, apps/server/src/api/read-models.ts. Precedent: apps/server/src/read/packet-basalt-maintainer.ts. The queries of the hand-run round, with their column names: ~/.local/state/plan/throughput/tools/round.py on the mini."
