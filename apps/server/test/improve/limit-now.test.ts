@@ -102,6 +102,13 @@ describe('the rule of this minute', () => {
     })
   })
 
+  test('only drained Issues waiting: idle, and no Issue waits for room', () => {
+    const drained = sets({ drain: { first: 8, any: 8 } }, { total: 8 })
+    const look = limitNow(input({ sets: drained }))
+    expect(look.fits[0].kind).toBe('idle')
+    expect(look.fits[0].proof).toContainEqual({ words: 'Issues waiting for room', value: 0, unit: 'Issues' })
+  })
+
   test('samples 16 minutes old are unknown, since the last one', () => {
     const look = limitNow(input({ sets: sets({ window: 10 }), lastSample: ago(16) }))
     expect([look.fits[0].kind, look.unknownSince]).toEqual(['unknown', ago(16)])

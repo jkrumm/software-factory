@@ -71,9 +71,20 @@ export interface SampleRow {
 export function sampleRows(waiting: readonly Held[], quiet: boolean): SampleRow[] {
   const held = heldByCapacity(waiting)
   const projects = [...new Set(held.map((w) => w.project))].sort()
-  const rows: SampleRow[] = projects.flatMap((project) =>
-    countKinds(held.filter((w) => w.project === project)).map((count) => ({ ...count, project })),
-  )
+  const rows: SampleRow[] = projects.flatMap((project) => {
+    const own = held.filter((w) => w.project === project)
+    // a drain is the owner's word: an Issue it holds first counts in its `drain` row only, never in the places of a
+    // claim or a lane that it also holds
+    const others = countKinds(own.filter((w) => w.first !== 'drain'))
+      .filter((count) => count.kind !== 'drain')
+      .map((count) => ({ ...count, project }))
+    return [
+      ...others,
+      ...countKinds(own)
+        .filter((count) => count.kind === 'drain')
+        .map((count) => ({ ...count, project })),
+    ]
+  })
   const all = { project: '', first: held.length, any: held.length }
   rows.push({ kind: 'total', ...all })
   if (quiet) rows.push({ kind: 'quiet', ...all })

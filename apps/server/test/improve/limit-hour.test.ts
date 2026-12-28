@@ -122,6 +122,16 @@ describe('the rule of an hour', () => {
     expect(verdict.parts.ci).toEqual({ minutesAtCap: 60, cap: 40, unreadRuns: 2 })
   })
 
+  test('an Issue first held by a drain is no Issue waiting for room', () => {
+    const drained = (n: number) => sets({ drain: { first: n, any: n } }, { total: n })
+    expect(judgeHour(input({ sets: drained(8) })).kind).toBe('idle')
+    const withPlaces = sets({ claim: { first: 3, any: 3 }, drain: { first: 8, any: 8 } }, { total: 11 })
+    expect(judgeHour(input({ sets: withPlaces })).kind).toBe('places')
+    const verdict = judgeHour(input({ sets: drained(8) }))
+    expect(verdict.parts).toMatchObject({ waiting: 0, leading: null, kinds: { drain: { first: 96, any: 96 } } })
+    expect(verdict.parts.projects).toEqual({})
+  })
+
   test('the since of an unchanged kind is kept from the hour before', () => {
     const since = at(-90)
     const same = judgeHour(input({ sets: sets({ window: 9 }), before: { kind: 'accounts', since } }))
@@ -211,7 +221,7 @@ describe('the stored hours', () => {
       threshold: 6,
       since: HOUR.toISOString(),
       share: 1,
-      ruleVersion: 2,
+      ruleVersion: 3,
       parts: { sets: 12, waiting: 10, ci: { minutesAtCap: 20 }, leading: 'window' },
       corrected: null,
     })

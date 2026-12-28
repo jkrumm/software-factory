@@ -7,7 +7,7 @@
 import type { LimitKind, LimitParts } from '@software-factory/contract'
 import type { ProjectLine } from './limit-now.ts'
 
-const RULE_VERSION = 2
+const RULE_VERSION = 3
 const HOUR_MS = 3_600_000
 /** An hour is judged this long after it ends, so the CI runs and merge windows that reach into it are stored. */
 export const JUDGE_AFTER_MS = 90 * 60_000
@@ -99,8 +99,17 @@ export function placesTop(sets: readonly SampleSet[]): { project: string; held: 
   return top ?? null
 }
 
+/**
+ * The Issues of a set that wait for room: its total less those a drain holds first. A drain is the owner's word, not a
+ * limit of the factory, so a drained queue reads as nothing waiting (its count stays in the parts, `kinds.drain`).
+ */
+export function waitingOf(set: SampleSet): number {
+  const drained = set.rows.reduce((sum, row) => (row.kind === 'drain' ? sum + row.first : sum), 0)
+  return Math.max(0, set.total - drained)
+}
+
 /** "Most": more than half of the set's waiting Issues. */
-const most = (held: number, set: SampleSet): boolean => held * 2 > set.total
+const most = (held: number, set: SampleSet): boolean => held * 2 > waitingOf(set)
 
 const union = (spans: readonly Interval[]): Interval[] => {
   const out: [number, number][] = []
@@ -178,12 +187,15 @@ function partsOf(input: HourInput, merge: ReturnType<typeof mergeHeld>): LimitPa
     const kind = (kinds[row.kind] ??= { first: 0, any: 0 })
     kind.first += row.first
     kind.any += row.any
-    if (row.first > 0) projects[row.project] = (projects[row.project] ?? 0) + row.first
+    if (row.first > 0 && row.kind !== 'drain') projects[row.project] = (projects[row.project] ?? 0) + row.first
   }
-  const leading = Object.entries(kinds).toSorted((a, b) => b[1].first - a[1].first || a[0].localeCompare(b[0]))[0]
+  // a drain is no leading kind: its Issues are the owner's word, and they are no part of the waiting either
+  const leading = Object.entries(kinds)
+    .filter(([kind]) => kind !== 'drain')
+    .toSorted((a, b) => b[1].first - a[1].first || a[0].localeCompare(b[0]))[0]
   return {
     sets: input.sets.length,
-    waiting: medianOf(input.sets.map((set) => set.total)),
+    waiting: medianOf(input.sets.map(waitingOf)),
     kinds,
     projects,
     lanes: [...new Set(input.lanes)].toSorted(),
@@ -222,7 +234,7 @@ export function setFits(sets: readonly SampleSet[], memorySets: number): { befor
       )
 
   bySets('quiet', half, (set) => set.quiet)
-  bySets('idle', half, (set) => set.total === 0)
+  bySets('idle', half, (set) => waitingOf(set) === 0)
   bySets('memory', memorySets, (set) => count(set, 'memory', 'first') > 0)
   bySets('accounts', half, firstMost('window'))
   if (sets.filter(firstMost(...HOST_KINDS)).length < half) bySets('places', half, (set) => most(places(set), set))
