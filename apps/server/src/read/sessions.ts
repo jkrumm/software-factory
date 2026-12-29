@@ -26,6 +26,8 @@ export interface SessionDeps {
   sql: SQL
   clock: Clock
   deriveSession: DeriveSession
+  /** the products file a wait's refs take their product from; absent, the repo's own */
+  productsFile?: string
   /** the role table's `lead` row, for the seat an Issue without a lead will start on; absent, such an Issue shows none */
   seatTable?: SeatTable
   /** the statement timeout of the usage reads; absent, `USAGE_TIMEOUT_MS` */

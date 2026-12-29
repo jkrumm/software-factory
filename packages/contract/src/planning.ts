@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { WaitCause } from './wait-cause.ts'
 import { CURE_LIMITS } from './limit-cure.ts'
 import { PlanDocument } from './plan-document.ts'
 import { ISSUE_ID_META, MAX_AFTER_IDS } from './issues.ts'
@@ -47,6 +48,8 @@ export const PlanRowStatus = z
     issue: IssueRef.nullable(),
     /** why a `waiting` row waits */
     reason: z.string().nullable(),
+    /** the same as data; absent for any other row */
+    waitCause: WaitCause.optional(),
     /** how a `done` row's Issue closed; `dropped` and `cancelled` mean the work may not have landed */
     outcome: z.string().nullable(),
     /** the project the row's Issue is filed in; null when the row names a project nobody knows */
@@ -69,6 +72,8 @@ export const PlanRowView = z
     stands: z.enum(ROW_STANDS).optional(),
     issue: IssueRef.nullable(),
     reason: z.string().nullable(),
+    /** the same as data, of a `waiting` row */
+    waitCause: WaitCause.optional(),
     /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for a row not done */
     outcome: z.string().nullable(),
     /** when a `done` row's Issue closed (ISO); null for a row not done */

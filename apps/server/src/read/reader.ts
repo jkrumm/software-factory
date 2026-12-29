@@ -97,7 +97,7 @@ export function createReader(deps: ReadDeps): ReadApi {
       readAsks(sql, now),
       countYours(sql),
       readHealthLines(sql, { now, accounts, sources: deps }),
-      listCards(deps, { scope: 'open', limit: MAX_LIMIT, quota, queue: queueOnce }),
+      listCards(deps, { scope: 'open', limit: MAX_LIMIT, quota, queue: queueOnce, redact }),
       sql`SELECT project, state, until FROM factory.capacity_queue_states` as Promise<
         { project: string; state: 'run' | 'drain'; until: Date | null }[]
       >,
@@ -174,6 +174,7 @@ export function createReader(deps: ReadDeps): ReadApi {
         ...(filedBy === undefined ? {} : { filedBy }),
         quota: await quotaOf(),
         queue: queueOf,
+        redact,
       })
       return redact ? cards.map(redactIssueCard) : cards
     },
@@ -182,7 +183,7 @@ export function createReader(deps: ReadDeps): ReadApi {
       const ref = issueRefOf(id)
       if (!ref) return null
       const own = signal ? { ...deps, sql: stoppingSql(sql, signal) } : deps
-      const detail = await issueDetail(own, { id: ref, quota: await quotaOf(own.sql), queue: queueOf })
+      const detail = await issueDetail(own, { id: ref, quota: await quotaOf(own.sql), queue: queueOf, redact })
       if (!detail) return null
       return redact ? redactIssueDetail(detail) : detail
     },

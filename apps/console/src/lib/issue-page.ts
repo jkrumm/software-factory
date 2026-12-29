@@ -7,7 +7,7 @@ import {
   ISSUE_OUTCOMES,
   type IssueKind,
   lowerFirst,
-  waitCauseWords,
+  waitTimeWords,
 } from '@software-factory/contract'
 import type { LozengeState } from '@/components/kit/lozenge'
 import type { Tone } from '@/components/kit/tone'
@@ -459,10 +459,10 @@ export function headerSummary(
   issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'asks' | 'atOwner' | 'waitCause'>,
 ): string | null {
   if (!issue.summary || SAYS_NOTHING.has(issue.summary) || waitingOnYou(issue)) return null
-  if (!issue.waitCause) return issue.summary
+  if (!issue.waitCause?.time) return issue.summary
   // the server's sentence is in its own zone: the count and reason it opens with stay, the wait is written again in the reader's
   const lead = issue.summary.slice(0, issue.summary.indexOf(': ') + 2)
-  return `${lead}${lowerFirst(waitCauseWords(issue.waitCause))}.`
+  return `${lead}${lowerFirst(waitTimeWords(issue.waitCause.time))}.`
 }
 
 /**

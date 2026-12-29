@@ -767,7 +767,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
         io.out(parsed.values.full ? fullHelp(op) : shortHelp(op))
         return EXIT.ok
       }
-      if (parsed.values.full) {
+      if (parsed.values.full && !extensionOf(op)?.full) {
         throw usage(
           `${op.command.join(' ')}: --full goes with --help`,
           '',

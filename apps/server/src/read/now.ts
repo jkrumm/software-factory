@@ -1,4 +1,5 @@
 import {
+  countWaits,
   type FaultsModel,
   limitName,
   NOW_BUCKETS,
@@ -19,17 +20,16 @@ import {
   runwayRangeOf,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
-import { projectOf } from '../kernel/project-of.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readLimitNow } from './limit-now.ts'
 import { awayFromOf, type NowFactSources, readHeadAndDates } from './now-facts.ts'
 import { readWeek } from './now-week.ts'
 import { meansOf, type NowBucket } from './now-means.ts'
+import { queuedCause } from './wait-cause.ts'
 import { readStretch, type Stretch } from './now-stretch.ts'
 import { readStateIntervals } from './flow-trend.ts'
-import { productsOf } from './products.ts'
-import { loadProjects } from './project-page.ts'
+import { OTHER, readProductRows } from './product-rows.ts'
 import { readProductsFile } from './roadmap.ts'
 import { readRunway } from './runway.ts'
 import type { SeatTable } from './seats.ts'
@@ -50,9 +50,6 @@ const WINDOW_MS = { '24h': DAY_MS, '7d': 7 * DAY_MS, '14d': 14 * DAY_MS, '30d': 
   number
 >
 const BUCKET_MS = { hour: HOUR_MS, '3h': 3 * HOUR_MS, day: DAY_MS } as const
-
-/** The row of the work repos and of Issues whose project nobody knows; no product has an empty name. */
-const OTHER = ''
 
 export interface NowSources extends NowFactSources {
   queueReasons?: (() => Promise<QueueReasons | null>) | undefined
@@ -98,28 +95,6 @@ const reasonsOf = (counts: ReadonlyMap<string, number>): NowReason[] =>
     .map(([kind, count]) => ({ kind, words: limitName(kind), count }))
     .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))
 
-/** Which row a repo's Issues count to, and the products that have a row. */
-export async function readProductRows(sql: SQL, productsPath: string) {
-  const [projects, file] = await Promise.all([loadProjects(sql), readProductsFile(productsPath)])
-  const products = productsOf(file, { order: [], of: () => 'Other' }, projects)
-  const open = projects.filter((p) => !p.work)
-  return {
-    names: [...new Set(open.map((p) => products.productOf(p.name)))].sort((a, b) => a.localeCompare(b)),
-    productOf: (project: string): string => products.productOf(project),
-    keyOf: (product: string): string => products.keyOf(product),
-    /** the project a product's row leads to: its first repo that is no work repo */
-    firstProject: (product: string): string =>
-      products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product,
-    /** the project a repo is one of; undefined: none the factory knows */
-    projectName: (repo: string): string | undefined => projectOf(projects, repo)?.name,
-    /** null: no project the factory knows */
-    rowOf: (repo: string): string | null => {
-      const project = projectOf(projects, repo)
-      if (!project) return null
-      return project.work ? OTHER : products.productOf(project.name)
-    },
-  }
-}
 type Rows = Awaited<ReturnType<typeof readProductRows>>
 type OpenRows = Awaited<ReturnType<typeof readOpenIssueRows>>
 
@@ -138,7 +113,19 @@ function workOf(open: OpenRows, rows: Rows) {
 export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
   const waiting = open
     .filter((issue) => UNSTARTED.has(issue.state))
-    .map((issue) => ({ row: rows.rowOf(issue.repo) ?? OTHER, holds: holdsOf(issue.state, queue, issue.id) }))
+    .map((issue) => {
+      const row = rows.rowOf(issue.repo) ?? OTHER
+      const holds = holdsOf(issue.state, queue, issue.id)
+      const reason = issue.state === 'settling' ? undefined : queue.get(issue.id)
+      // only the kind and who ends it are counted, so no change needs its name here
+      const cause = queuedCause({
+        kind: holds[0] ?? reason?.kind ?? null,
+        reason,
+        product: row,
+        change: (id) => ({ kind: 'change', id, short: id, title: id, product: null }),
+      })
+      return { row, holds, cause }
+    })
   const own = new Map<string, NowReason>()
   for (const name of rows.names) {
     const mine = waiting.filter((issue) => issue.row === name)
@@ -149,6 +136,7 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
     canStart: tally(waiting.filter((issue) => issue.holds.length === 0).map((issue) => issue.row)),
     cannotYet: tally(waiting.filter((issue) => issue.holds.length > 0).map((issue) => issue.row)),
     reasons: reasonsOf(tally(waiting.flatMap((issue) => issue.holds.slice(0, 1)))),
+    waits: countWaits(waiting.map((issue) => issue.cause)),
     own,
   }
 }
@@ -441,6 +429,7 @@ export function nowReader(
       faults: openFaults(broken),
       counts: { ...figures(sumOf), lastsHours: asked ? null : (lasts.value?.all ?? null) },
       cannotYetReasons: asked ? [] : (queue.value?.reasons ?? []),
+      waits: asked ? [] : (queue.value?.waits ?? []),
       buckets: clock.value?.buckets ?? [],
       products: names.map((product) => ({
         product,

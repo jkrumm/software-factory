@@ -9,14 +9,20 @@ import {
   THREAD_WORK_DONE_MAX,
   type ThreadWorkCounts,
   type ThreadWorkView,
+  type WaitCause,
+  type WaitKind,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { StoredWait } from './stored-wait.ts'
 import { decisionAtOwner } from './at-owner.ts'
 import { stateSentence } from './describe.ts'
 import { FILING_ACTS } from '../kernel/filing-acts.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { QueueReasons } from './flow.ts'
+import { holdsOf } from './now.ts'
+import { DEFAULT_PRODUCTS_FILE } from './products.ts'
+import { namedBy, queuedCause, readWaitNames, startedCause } from './wait-cause.ts'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import { chainOf, joinedRoots, standing } from '../adapters/postgres/joined-chats.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
@@ -58,6 +64,8 @@ const IssueRow = z.object({
   since: nullDate,
   /** of a timed wait: when it ends */
   wait_until: nullDate,
+  /** the stored wait of a waiting Issue */
+  wait: StoredWait.nullable(),
 })
 type IssueRow = z.infer<typeof IssueRow>
 const Question = z.object({ issue_id: z.string(), question: z.string() })
@@ -154,7 +162,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
       ? Promise.resolve([] as unknown[])
       : (sql`
           SELECT i.id, i.repo, i.state, i.wait_reason, i.outcome, i.title, i.name, issue_plan.plan, i.closed_at, s.at AS since,
-            i.wait->>'until' AS wait_until
+            i.wait->>'until' AS wait_until, i.wait
           FROM factory.issues i
           JOIN ${issuePlanRows(sql)} ON issue_plan.issue_id = i.id
           LEFT JOIN LATERAL (
@@ -241,6 +249,27 @@ export interface WorkSources {
   queue: () => Promise<QueueReasons | null | PortError>
   seatTable?: SeatTable | undefined
   keptPicture?: KeptPicture | undefined
+  productsFile?: string | undefined
+}
+
+/** Why an entry that waits waits, as data; a row with no Issue yet, and a queued one with the queue unread, say none. */
+function waitCauseOf(
+  { group, issue }: WorkEntry,
+  reasons: QueueReasons | null,
+  waitNames: Awaited<ReturnType<typeof readWaitNames>>,
+): WaitCause | undefined {
+  if (group !== 'waits' || !issue) return
+  const product = waitNames.productOf(issue.repo)
+  const { change } = waitNames
+  if (issue.state === 'waiting' && issue.wait_reason !== null) {
+    return waitNames.mask(
+      startedCause({ reason: issue.wait_reason as WaitKind, ...issue.wait, product, change, closed: waitNames.closed }),
+    )
+  }
+  if (issue.state !== 'settling' && (issue.state !== 'queued' || !reasons)) return
+  const reason = reasons?.get(issue.id)
+  const holds = holdsOf(issue.state, reasons ?? new Map(), issue.id)
+  return waitNames.mask(queuedCause({ kind: holds[0] ?? reason?.kind ?? null, reason, product, change }))
 }
 
 const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
@@ -282,8 +311,17 @@ export async function readWorkViews(
   ])
   const reasons = queue && 'get' in queue ? queue : null
   const agents = new Map(atWork?.agents.map((agent) => [agent.issue, agent]))
+  const waitNames = await readWaitNames(sql, {
+    productsFile: sources.productsFile ?? DEFAULT_PRODUCTS_FILE,
+    ids: listed.flatMap((entry) => [
+      ...namedBy(reasons?.get(entry.issue?.id ?? '')),
+      ...(entry.issue?.wait?.after ?? []),
+    ]),
+    names: false,
+  })
   return Promise.all(
     listed.map(async (entry): Promise<ThreadWorkView> => {
+      const waitCause = waitCauseOf(entry, reasons, waitNames)
       const { issue } = entry
       const ship = issue ? shown.get(issue.id) : undefined
       const agent = issue?.state === 'working' ? agents.get(issue.id) : undefined
@@ -313,6 +351,7 @@ export async function readWorkViews(
         liveAt: when?.live_at?.toISOString() ?? null,
         say: agent?.say ?? null,
         usualMinutes: agent?.usualMinutes ?? null,
+        ...(waitCause ? { waitCause } : {}),
         cause:
           entry.group !== 'waits'
             ? null

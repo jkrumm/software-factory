@@ -1,3 +1,4 @@
+import type { WaitCause } from '@software-factory/contract'
 import {
   legacyServed,
   type Need,
@@ -6,7 +7,14 @@ import {
   servedFolderRows,
 } from '@software-factory/contract/plan-folder'
 import { rowWarnings } from '@software-factory/contract/plan'
-import { fullRef, type PlanOf, type PlanRow, rowStatuses, type RowStatus } from '../domains/planning/plan.ts'
+import {
+  type BlockedRow,
+  fullRef,
+  type PlanOf,
+  type PlanRow,
+  rowStatuses,
+  type RowStatus,
+} from '../domains/planning/plan.ts'
 import type { PlanEvent, PlanRecord, PlanRowRecord } from '../domains/planning/plan-tables.ts'
 import { planStatus, type PlanStatus } from '../domains/planning/slate.ts'
 import { hisHold } from '../kernel/plan-status.ts'
@@ -123,7 +131,7 @@ function blockedRows(
   plans: readonly ServedPlan[],
   events: readonly PlanEvent[],
   later: LaterSince,
-): Map<string, string> {
+): Map<string, BlockedRow> {
   return new Map(
     plans.flatMap(({ project, written }) =>
       written.flatMap(({ row, plan, error }) => {
@@ -137,7 +145,15 @@ function blockedRows(
             : status === 'later' || status === 'closed' || stopped
               ? `plan ${id} is ${status}: its rows are not filed`
               : null
-        return why === null ? [] : [[`${project}:${row.key}`, why] as const]
+        if (why === null) return []
+        // only his word, or a mend of the file, ends any of them
+        const waitCause: WaitCause = {
+          kind: error === null && status === 'later' ? 'later_plan' : 'your_word',
+          on: [{ kind: 'plan', id, short: plan, title: plan, product: project }],
+          until: null,
+          by: 'you',
+        }
+        return [[`${project}:${row.key}`, { reason: why, waitCause }] as const]
       }),
     ),
   )

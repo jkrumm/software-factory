@@ -90,6 +90,14 @@ export const QUEUE_ENDS: Record<QueueKind | 'settling', string> = {
 /** What ends a queue reason; a kind without a line reads as waiting. */
 export const queueEndsWords = (kind: string): string => (QUEUE_ENDS as Record<string, string>)[kind] ?? 'waits'
 
+/** What ends a wait that the reason's kind alone would not: the owner's own, and a group only partly the owner's. */
+export const OWNER_ENDS = {
+  gate: 'starts when you answer',
+  broken: 'starts once you mend the other change',
+  mixed: 'some start only when you act',
+  yours: 'starts when you act',
+} as const
+
 /** The name of a limit; a reason with no name reads as itself. */
 export const limitName = (reason: string): string => (LIMIT_NAMES as Record<string, string>)[reason] ?? reason
 

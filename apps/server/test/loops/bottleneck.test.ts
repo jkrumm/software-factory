@@ -3,7 +3,7 @@ import { BottleneckModel } from '@software-factory/contract'
 import { bottleneck } from '../../src/app/bottleneck.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { setLending, setPlaces } from '../../src/app/queue-places.ts'
-import { readProductRows } from '../../src/read/now.ts'
+import { readProductRows } from '../../src/read/product-rows.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 /** The room behind the limit over the real stores: each form, a past hour, an unknown one, and the lending answer. */

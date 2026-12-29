@@ -1,19 +1,24 @@
 import {
+  countWaits,
   isQueueKind,
   limitName,
+  OWNER_ENDS,
   OTHER_WORK,
   queueEndsWords,
+  type QueueListEnds,
   type QueueListEntry,
   type QueueListModel,
   type QueueListQuery,
   REASONS,
-  type WaitCause,
+  type WaitTime,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows } from './flow.ts'
-import { holdsOf, queueOf, readProductRows } from './now.ts'
+import { holdsOf, queueOf } from './now.ts'
+import { readProductRows } from './product-rows.ts'
 import { namedChange, namedChanges } from './short-name.ts'
+import { namedBy, otherRef, queuedCause, readWaitNames, yourEnds } from './wait-cause.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
 /** A look older than this is shown as old. */
@@ -36,9 +41,16 @@ export interface LookReason {
   message: string
   opensAt: Date | null
   /** a wait for a time, as fields */
-  cause?: WaitCause
+  cause?: WaitTime
   /** a wait on other changes: which, the first first */
   waitsFor?: readonly string[]
+  /** what the reason names, for its cause (`wait-cause.ts`) */
+  ref?: string
+  gate?: string
+  line?: string
+  broken?: boolean
+  later?: string
+  target?: string
   /** a plan's hold: who set it, since when */
   by?: string
   since?: string
@@ -59,6 +71,14 @@ const endsOf = (kind: string): { by: (typeof REASONS)['claim']['ends']; words: s
   words: queueEndsWords(kind),
 })
 
+const sharedEnds = (a: QueueListEnds, b: QueueListEnds): QueueListEnds => {
+  if (a.by === b.by && a.words === b.words) return a
+  if (a.by !== 'you' && b.by !== 'you') return a
+  if (a.by !== b.by || a.words === OWNER_ENDS.mixed || b.words === OWNER_ENDS.mixed)
+    return { by: 'you', words: OWNER_ENDS.mixed }
+  return { by: 'you', words: OWNER_ENDS.yours }
+}
+
 export async function readQueueList(
   sources: QueueListSources,
   options: { now: Date; query: QueueListQuery; names: boolean },
@@ -68,7 +88,7 @@ export async function readQueueList(
   const at = now.toISOString()
   if (!look) {
     const unread = { state: 'unread', readAt: null } as const
-    return { at, look: unread, counts: null, products: [], groups: [], matched: 0, entries: null }
+    return { at, look: unread, counts: null, waits: null, products: [], groups: [], matched: 0, entries: null }
   }
   const [open, rows, openProjects, nextRows, switchRows] = await Promise.all([
     readOpenIssueRows(sql),
@@ -96,6 +116,11 @@ export async function readQueueList(
   const given = await namedChanges(sql, byId.keys())
   const namedFor = (issue: { id: string; title: string; repo: string }) =>
     given.get(issue.id) ?? namedChange(null, issue.title, issue.repo)
+  const waitNames = await readWaitNames(sql, {
+    productsFile: sources.productsFile,
+    ids: looked.flatMap((entry) => (entry.reasons ?? (entry.reason ? [entry.reason] : [])).flatMap(namedBy)),
+    names,
+  })
 
   const all = [...looked, ...unlooked].flatMap((entry, i): QueueListEntry[] => {
     const issue = waiting.get(entry.issue)
@@ -117,12 +142,22 @@ export async function readQueueList(
           ? { by: first.by, since: new Date(first.since) }
           : undefined
     const entryNext = next.get(issue.id)
+    const product = rows.shownAs(issue.repo)
+    const { time, ...cause } = queuedCause({
+      kind: holds[0] ?? first?.kind ?? null,
+      reason: first,
+      product,
+      change: waitNames.change,
+    })
     return [
       {
         place: i + 1,
         issue: issue.id,
         ...(secret ? { title: OTHER_WORK, short: OTHER_WORK } : namedFor(issue)),
-        product: rows.rowOf(issue.repo) || OTHER_WORK,
+        product,
+        waitCause: secret
+          ? { ...cause, on: cause.on.map((on) => otherRef(on.kind)) }
+          : waitNames.mask(time ? { ...cause, time } : cause),
         plan: secret || !entry.plan ? null : entry.plan.slice(entry.plan.indexOf('/') + 1),
         size: entry.size ?? null,
         since: issue.since.toISOString(),
@@ -138,7 +173,8 @@ export async function readQueueList(
           opensAt: reason.opensAt?.toISOString() ?? null,
           ...(reason.cause && !secret ? { cause: reason.cause } : {}),
         })),
-        ends: first ? endsOf(first.kind) : null,
+        // the cause says who ends it where the reason's kind alone would not: his gate beside a date, a broken edge
+        ends: !first ? null : cause.by !== 'you' ? endsOf(first.kind) : { by: 'you', words: yourEnds(first) },
         waitsOn:
           blocker && !hidden(blocker.repo)
             ? {
@@ -158,10 +194,13 @@ export async function readQueueList(
       (query.product === undefined || entry.product === query.product) &&
       (query.reason === undefined || entry.reasons[0]?.kind === query.reason),
   )
-  const groups = new Map<string, number>()
+  // a group whose entries end differently says that some are the owner's, never one entry's answer for all
+  const groups = new Map<string, { n: number; ends: QueueListEnds }>()
   for (const entry of wanted) {
     const kind = entry.canStart ? undefined : entry.reasons[0]?.kind
-    if (kind !== undefined) groups.set(kind, (groups.get(kind) ?? 0) + 1)
+    if (kind === undefined || !entry.ends) continue
+    const group = groups.get(kind)
+    groups.set(kind, { n: (group?.n ?? 0) + 1, ends: group ? sharedEnds(group.ends, entry.ends) : entry.ends })
   }
   const canStart = sum(split.canStart)
   const cannotYet = sum(split.cannotYet)
@@ -172,9 +211,10 @@ export async function readQueueList(
       readAt: look.at.toISOString(),
     },
     counts: { queued: canStart + cannotYet, canStart, cannotYet },
+    waits: countWaits(all.map((entry) => entry.waitCause)),
     products: [...new Set(all.map((entry) => entry.product))].sort((a, b) => a.localeCompare(b)),
     groups: [...groups]
-      .map(([kind, n]) => ({ kind, words: limitName(kind), ends: endsOf(kind), count: n }))
+      .map(([kind, { n, ends }]) => ({ kind, words: limitName(kind), ends, count: n }))
       .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
     matched: wanted.length,
     entries: query.limit === undefined ? wanted : wanted.slice(0, query.limit),

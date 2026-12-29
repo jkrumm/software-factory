@@ -38,8 +38,11 @@ import {
   SettleAnswer,
   SettleBody,
   UnafterAnswer,
+  type WaitCause,
   UnafterBody,
 } from '@software-factory/contract'
+import { readProductRows } from '../read/product-rows.ts'
+import { DEFAULT_PRODUCTS_FILE } from '../read/products.ts'
 import { projectJsonSchema } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
 import { readPlanDocuments } from '../read/plan-documents.ts'
@@ -333,7 +336,21 @@ function maskerFor(
   }
 }
 
-const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel => {
+/** A plan row's ref names its repo's product, as the queue and Issue reads do; the planning domain knows only projects. */
+const inProduct = (cause: WaitCause, productOf: ProductOf): WaitCause => ({
+  ...cause,
+  on: cause.on.map((ref) => {
+    if (ref.product === null) return ref
+    const product = productOf(ref.product)
+    return ref.kind === 'product'
+      ? { ...ref, id: product, short: product, title: product, product }
+      : { ...ref, product }
+  }),
+})
+
+type ProductOf = (project: string) => string
+
+const planModel = (state: ProjectState, scope: Scope | null, productOf: ProductOf): ProjectPlanModel => {
   const written = new Map((state.plan?.written ?? []).map((served) => [served.row.key, served]))
   const words = scope ? maskerFor(scope, []).reason : (text: string) => text
   return ProjectPlanModel.parse({
@@ -361,6 +378,10 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
         outcome: row.outcome,
         closed: row.closedAt?.toISOString() ?? null,
         reason: row.reason === null || !mask ? row.reason : mask.reason(row.reason),
+        // a ref is a name too: the read token gets the cause only where it names no work project
+        ...(row.waitCause && (!scope || row.waitCause.on.every((ref) => scope.open.has(ref.product ?? '')))
+          ? { waitCause: inProduct(row.waitCause, productOf) }
+          : {}),
         // the read token never learns the name of a work project a row files into, or waits for (`mask`)
         target: scope && row.target !== null && scope.work.has(row.target) ? 'private' : row.target,
         after: mask ? (source?.after ?? []).map(mask.key) : (source?.after ?? []),
@@ -385,7 +406,7 @@ const syncAnswer = (result: SyncResult): ProjectSyncAnswer => ProjectSyncAnswer.
 export const planningRoutes = (
   api?: PlanningApi,
   /** what `plan context` reads beyond the plans: the database, the queue reasons, the host and the test slots */
-  reads?: Pick<ReadModelDeps, 'sql' | 'queueReasons' | 'machine' | 'slots' | 'now'>,
+  reads?: Pick<ReadModelDeps, 'sql' | 'queueReasons' | 'machine' | 'slots' | 'now' | 'productsFile'>,
   line: Turns = readLine(),
 ) => {
   const unbound = failure('planning is not wired in this process', 'unavailable')
@@ -396,6 +417,12 @@ export const planningRoutes = (
     open: new Set(projects.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
     work: new Set(projects.filter(isWorkProject).map((p) => p.project.name)),
   })
+  /** unwired: a ref keeps its project's name */
+  const productNames = async (signal: AbortSignal): Promise<ProductOf> => {
+    if (!reads) return (project) => project
+    const rows = await readProductRows(stoppingSql(reads.sql, signal), reads.productsFile ?? DEFAULT_PRODUCTS_FILE)
+    return rows.shownAs
+  }
   const planRun = sharedRun(
     async (key: string, signal): Promise<Answered<ProjectPlanModel>> => {
       if (!api) return { status: 503, body: unbound }
@@ -409,7 +436,7 @@ export const planningRoutes = (
       if (!found || (redact && isWorkProject(found))) {
         return { status: 404, body: failure(`no project ${name}`, 'not_found') }
       }
-      const model = planModel(found, redact ? scopeOf(projects.value) : null)
+      const model = planModel(found, redact ? scopeOf(projects.value) : null, await productNames(signal))
       /** the chat that landed each of these plans; his words, so the read token gets none */
       const orderedBy = async (plans: readonly string[]): Promise<ProjectPlanModel['orderedBy']> => {
         if (!reads || redact) return {}
@@ -468,6 +495,7 @@ export const planningRoutes = (
         reads.machine?.().catch(() => null),
         reads.slots?.().catch(() => null),
       ])
+      const productOf = await productNames(signal)
       const context = await readPlanContext(stoppingSql(reads.sql, signal), {
         now: (reads.now ?? (() => new Date()))(),
         name,
@@ -478,7 +506,7 @@ export const planningRoutes = (
         plan: (project) => {
           const state = projects.value.find((p) => p.project.name === project.name)
           return state
-            ? planModel(state, scope)
+            ? planModel(state, scope, productOf)
             : ProjectPlanModel.parse({
                 project: project.name,
                 sha: null,

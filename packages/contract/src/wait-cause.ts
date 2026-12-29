@@ -3,9 +3,9 @@ import { type WhenOptions, whenWords } from './when.ts'
 
 /**
  * Why a queued Issue waits for a time, as fields: what it waits for and the instant it ends. The client writes the sentence
- * from them in its own zone (`waitCauseWords`); the reason's `message` is the same sentence in the host's.
+ * from them in its own zone (`waitTimeWords`); the reason's `message` is the same sentence in the host's.
  */
-export const WaitCause = z.discriminatedUnion('kind', [
+export const WaitTime = z.discriminatedUnion('kind', [
   /** its blocker has closed and the edge holds for `days` more */
   z.object({
     kind: z.literal('hold'),
@@ -35,20 +35,100 @@ export const WaitCause = z.discriminatedUnion('kind', [
     ),
   }),
 ])
-export type WaitCause = z.infer<typeof WaitCause>
+export type WaitTime = z.infer<typeof WaitTime>
 
 export const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 
 const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 
-const gateWords = (gate: Extract<WaitCause, { kind: 'gates' }>['gates'][number], options: WhenOptions): string => {
+const gateWords = (gate: Extract<WaitTime, { kind: 'gates' }>['gates'][number], options: WhenOptions): string => {
   if (gate.ends === 'answer' || gate.at === null) return `${gate.name} (no default)`
   const when = whenWords(gate.at, options)
   return `${gate.name} (${gate.ends === 'default' ? 'its default is taken' : 'next check'} ${when})`
 }
 
+/**
+ * Why something waits, one shape everywhere a wait is reported (the queue, an Issue, a plan row, at work, a chat's work):
+ * what it waits for (`kind` and `on`), until when, and who ends it. The list of kinds is closed, and each has its plain
+ * word here and nowhere else. `time` carries the fields of a wait for a time, for a client that words them in its own zone.
+ */
+export const WAIT_CAUSE_KINDS = [
+  'change',
+  'date',
+  'your_word',
+  'stopped_product',
+  'later_plan',
+  'agents_at_once',
+  'room',
+  'test',
+  'elsewhere',
+] as const
+export type WaitCauseKind = (typeof WAIT_CAUSE_KINDS)[number]
+
+export const WAIT_CAUSE_WORDS: Record<WaitCauseKind, string> = {
+  change: 'another change',
+  date: 'a date',
+  your_word: 'your word',
+  stopped_product: 'a stopped product',
+  later_plan: 'a later plan',
+  agents_at_once: 'agents at once',
+  room: 'room',
+  test: 'a test',
+  elsewhere: 'a person elsewhere',
+}
+
+/** A thing a wait names. A work repo's change has the words of other work in place of its own. */
+export const WaitRef = z.strictObject({
+  kind: z.enum(['change', 'plan', 'gate', 'product']),
+  /** `issue_<n>`, `<project>/<plan>`, `gate_<n>` or the product's name */
+  id: z.string(),
+  short: z.string(),
+  title: z.string(),
+  product: z.string().nullable(),
+})
+export type WaitRef = z.infer<typeof WaitRef>
+
+export const WaitCause = z.strictObject({
+  kind: z.enum(WAIT_CAUSE_KINDS),
+  on: z.array(WaitRef),
+  until: z.iso.datetime({ offset: true }).nullable(),
+  /** `you`: only his word ends it */
+  by: z.enum(['you', 'machine']),
+  time: WaitTime.optional(),
+})
+export type WaitCause = z.infer<typeof WaitCause>
+
+export const WaitCount = z.strictObject({
+  kind: z.enum(WAIT_CAUSE_KINDS),
+  words: z.string(),
+  by: z.enum(['you', 'machine']),
+  count: z.number().int().min(0),
+})
+export type WaitCount = z.infer<typeof WaitCount>
+
+/** The waits counted by kind and by who ends them, the largest first. Every read that counts waits counts them here. */
+export function countWaits(causes: readonly WaitCause[]): WaitCount[] {
+  const counts = new Map<string, WaitCount>()
+  for (const { kind, by } of causes) {
+    const key = `${kind}|${by}`
+    const found = counts.get(key)
+    if (found) found.count += 1
+    else counts.set(key, { kind, words: WAIT_CAUSE_WORDS[kind], by, count: 1 })
+  }
+  return [...counts.values()].sort(
+    (a, b) => b.count - a.count || a.kind.localeCompare(b.kind) || a.by.localeCompare(b.by),
+  )
+}
+
+/** One line for a wait: its kind's word, the things it waits for by their short names and until when. */
+export function waitCauseSentence(cause: WaitCause, options: WhenOptions = {}): string {
+  const names = cause.on.map((ref) => ref.short).join(', ')
+  const until = cause.until === null ? '' : `, until ${whenWords(cause.until, options)}`
+  return `${WAIT_CAUSE_WORDS[cause.kind]}${names ? `: ${names}` : ''}${until}`
+}
+
 /** The sentence of a wait, without its closing full stop. */
-export function waitCauseWords(cause: WaitCause, options: WhenOptions = {}): string {
+export function waitTimeWords(cause: WaitTime, options: WhenOptions = {}): string {
   switch (cause.kind) {
     case 'hold': {
       const days = `${NUMBERS[cause.days - 1] ?? cause.days} ${cause.days === 1 ? 'day' : 'days'}`

@@ -136,6 +136,8 @@ export interface OperationExtension {
   flagAliases?: Readonly<Record<string, string>>
   /** the plain rendering of a 2xx answer, instead of the generic `key<TAB>value` lines; empty prints nothing */
   plain?: (data: unknown, flags: Invocation['flags']) => string
+  /** `--full` is taken without `--help` too: the plain rendering then says more */
+  full?: boolean
   /** what narrows the answer, after "narrow with" in the line that ends plain output cut at 8 KB (`--all` prints it in full) */
   narrow?: string
   /** a line on stderr after a 2xx answer, in either format; empty says nothing. Data stays on stdout */

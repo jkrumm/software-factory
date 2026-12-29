@@ -317,6 +317,7 @@ export function nowFixture({
     dates: quiet ? [] : datesFixture(at),
     faults,
     counts: { ...figures, lastsHours: quiet ? null : 61 },
+    waits: [],
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,
     ...split,

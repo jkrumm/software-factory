@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { IssueRef } from './planning.ts'
 import { REASON_ENDERS } from './reasons.ts'
-import { WaitCause } from './wait-cause.ts'
+import { WaitCause, WaitCount, WaitTime } from './wait-cause.ts'
 
 /**
  * What stands in line (`GET /v1/queue`, `factory read queue`): the entries of admission's newest look in its order, each
@@ -32,8 +32,8 @@ export const QueueListReason = z.strictObject({
   message: z.string(),
   /** when a reading says it may end */
   opensAt: at.nullable(),
-  /** what a wait for a time waits for, as fields (`waitCauseWords`); absent: `message` is all there is */
-  cause: WaitCause.optional(),
+  /** what a wait for a time waits for, as fields (`waitTimeWords`); absent: `message` is all there is */
+  cause: WaitTime.optional(),
 })
 export type QueueListReason = z.infer<typeof QueueListReason>
 
@@ -55,6 +55,8 @@ export const QueueListEntry = z.strictObject({
   size: z.enum(['small', 'medium', 'large']).nullable(),
   /** since when it has been queued */
   since: at,
+  /** why it waits, as data; one that can start waits for room */
+  waitCause: WaitCause,
   /** only the machine, an account or the pace of starts keeps it from an agent */
   canStart: z.boolean(),
   /** it goes before every plan rank by the rules alone: the fix of a red line, or a built change that waits to land */
@@ -79,6 +81,8 @@ export const QueueListModel = z
     look: z.strictObject({ state: z.enum(['ok', 'old', 'unread']), readAt: at.nullable() }),
     /** over the whole queue, as `GET /v1/now` counts it; null: unread */
     counts: z.strictObject({ queued: count, canStart: count, cannotYet: count }).nullable(),
+    /** over the whole queue, the causes by kind and by who ends them; null: unread */
+    waits: z.array(WaitCount).nullable(),
     /** the products with something queued, by name; unfiltered */
     products: z.array(z.string()),
     /** the cannot-yet entries the filters leave, by first reason, the largest first */

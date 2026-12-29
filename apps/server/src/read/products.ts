@@ -1,7 +1,11 @@
+import { fileURLToPath } from 'node:url'
 import * as z from 'zod'
 import { productSlug } from '@software-factory/contract'
 import type { ProjectGroups } from './project-groups.ts'
 import { isWorkRepo } from './work.ts'
+
+/** The tracked file of this checkout or release: `config/products.json`. */
+export const DEFAULT_PRODUCTS_FILE = fileURLToPath(new URL('../../../../config/products.json', import.meta.url))
 
 /**
  * The products the board's rows are. A product groups the repos of one thing (basalt is three repos with one plan), read from

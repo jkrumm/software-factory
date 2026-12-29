@@ -4,6 +4,7 @@ import {
   type AtWorkAgent,
   type AtWorkSay,
   type AtWorkStation,
+  type WaitKind,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -29,12 +30,13 @@ import {
   turnSpans,
   WindowRow,
 } from './issue-spans.ts'
-import { readProductRows } from './now.ts'
+import { readProductRows } from './product-rows.ts'
 import { type OpenStep, sayLine, stationWords } from './say.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { percentile } from './stats.ts'
 import { REDACTED_TITLE } from './work.ts'
 import { namedChange } from './short-name.ts'
+import { readWaitNames, startedCause } from './wait-cause.ts'
 
 /**
  * Every change with an agent at work and the station it stands at (`GET /v1/at-work`): the station rule of
@@ -497,6 +499,13 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     }
   })
 
+  const aside = rows.open.filter((row) => row.state === 'waiting')
+  const waitNames = await readWaitNames(sql, {
+    productsFile: options.productsFile,
+    ids: aside.flatMap((row) => row.wait?.after ?? []),
+    names: false,
+  })
+
   return {
     at: now.toISOString(),
     agents,
@@ -510,8 +519,23 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
           until: watch ? new Date(watch.started_at.getTime() + watch.window_ms).toISOString() : null,
         }
       }),
-    aside: rows.open
-      .filter((row) => row.state === 'waiting')
-      .map((row) => ({ ...change(row), since: row.since.toISOString(), reason: row.wait_reason ?? 'unknown' })),
+    aside: aside.map((row) => ({
+      ...change(row),
+      since: row.since.toISOString(),
+      reason: row.wait_reason ?? 'unknown',
+      ...(row.wait_reason === null
+        ? {}
+        : {
+            waitCause: waitNames.mask(
+              startedCause({
+                reason: row.wait_reason as WaitKind,
+                ...row.wait,
+                product: waitNames.productOf(row.repo),
+                change: waitNames.change,
+                closed: waitNames.closed,
+              }),
+            ),
+          }),
+    })),
   }
 }

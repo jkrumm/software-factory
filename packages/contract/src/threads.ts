@@ -7,6 +7,7 @@ import { PlanEnd, PlanStep } from './plan-roadmap.ts'
 import { Effort, Tier } from './roles.ts'
 import { isStorable } from './storable.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
+import { WaitCause } from './wait-cause.ts'
 
 /** The most characters a message holds. A longer one is refused, never cut. */
 export const THREAD_TEXT_MAX = 20_000
@@ -382,6 +383,8 @@ export const ThreadWorkView = z
     usualMinutes: z.number().nullable(),
     /** of one that waits: why, in one sentence */
     cause: z.string().nullable(),
+    /** the same as data; absent for a row with no Issue yet, and for a queued one with the queue unread */
+    waitCause: WaitCause.optional(),
     /** its lead's tier and effort, `name` as a page writes them; null: none known */
     seat: z.object({ tier: z.string(), effort: z.string(), name: z.string() }).nullable(),
     /** what it asks him, while it is open */

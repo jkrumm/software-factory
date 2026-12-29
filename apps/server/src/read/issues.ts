@@ -1,17 +1,23 @@
-import type {
-  ReadAccountQuota,
-  ReadAskLine,
-  ReadEdgeLine,
-  ReadErrandLine,
-  ReadEvidenceLine,
-  ReadInsights,
-  ReadIssueCard,
-  ReadGateLine,
-  ReadIssueDetail,
-  ReadSessionCard,
-  ReadTimelineLine,
+import {
+  DEFAULT_PROGRAM,
+  Filer,
+  standingOf,
+  holdKindOf,
+  waitTimeWords,
+  type WaitCause,
+  type WaitKind,
+  type ReadAccountQuota,
+  type ReadAskLine,
+  type ReadEdgeLine,
+  type ReadErrandLine,
+  type ReadEvidenceLine,
+  type ReadInsights,
+  type ReadIssueCard,
+  type ReadGateLine,
+  type ReadIssueDetail,
+  type ReadSessionCard,
+  type ReadTimelineLine,
 } from '@software-factory/contract'
-import { DEFAULT_PROGRAM, Filer, standingOf, waitCauseWords, holdKindOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type { SQL } from 'bun'
 import type { IssueId } from '../kernel/ids.ts'
@@ -23,10 +29,14 @@ import { shipShown } from './ship-shown.ts'
 import { shownOf } from './shipped.ts'
 import { loadAtOwner } from './at-owner.ts'
 import { questionsOfIssues } from './questions.ts'
+import type { StoredWait } from './stored-wait.ts'
 import { orderedByOfIssue } from './ordered-by.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
+import { holdsOf } from './now.ts'
+import { DEFAULT_PRODUCTS_FILE } from './products.ts'
+import { namedBy, queuedCause, readWaitNames, startedCause } from './wait-cause.ts'
 import { aboutOf, firstSentence, plainText, whyOf } from './plain.ts'
 import { namedChange } from './short-name.ts'
 import {
@@ -56,6 +66,8 @@ interface IssueRow {
   wait_reason: string | null
   /** a timed wait's words from its lead; selected while the Issue waits on a timer */
   wait_detail: string | null
+  /** the stored wait of a waiting Issue */
+  wait: StoredWait | null
   outcome: string | null
   title: string | null
   /** the short name it was given; null: made from the title */
@@ -102,6 +114,10 @@ const ISSUE_COLUMNS = (sql: SQL) => sql`
     CASE WHEN i.filed_at IS NOT NULL THEN i.wait->>'detail' ELSE
       (SELECT w.wait->>'detail' FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END
   END AS wait_detail,
+  CASE WHEN i.state = 'waiting' THEN
+    CASE WHEN i.filed_at IS NOT NULL THEN i.wait ELSE
+      (SELECT w.wait FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END
+  END AS wait,
   CASE WHEN i.filed_at IS NOT NULL THEN i.title ELSE f.payload->>'title' END AS title,
   i.name,
   CASE WHEN i.filed_at IS NOT NULL THEN i.kind ELSE COALESCE(
@@ -214,6 +230,38 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
   return { goals, closings, results, asking, heldBy, startFaults }
 }
 
+/** Whether a card has a cause to say: it waits, or it is queued and the queue was read, or it is being filed. */
+const waits = (row: IssueRow, queue: QueueReasons | null): boolean =>
+  (row.state === 'waiting' && row.wait_reason !== null) ||
+  row.state === 'settling' ||
+  (row.state === 'queued' && queue !== null)
+
+/** Why the card waits: its queue reason, or its stored wait; none for one at work, closed or with the queue unread. */
+function waitCauseOf({
+  row,
+  queue,
+  waitNames,
+}: {
+  row: IssueRow
+  queue: QueueReasons | null
+  waitNames: Awaited<ReturnType<typeof readWaitNames>> | null
+}): { waitCause?: WaitCause } {
+  if (waitNames === null || !waits(row, queue)) return {}
+  const product = waitNames.productOf(row.repo)
+  const { change } = waitNames
+  if (row.state === 'waiting' && row.wait_reason !== null) {
+    const reason = row.wait_reason as WaitKind
+    return {
+      waitCause: waitNames.mask(startedCause({ reason, ...row.wait, product, change, closed: waitNames.closed })),
+    }
+  }
+  const reason = queue?.get(row.id)
+  const holds = holdsOf(row.state, queue ?? new Map(), row.id)
+  const { time, ...cause } = queuedCause({ kind: holds[0] ?? reason?.kind ?? null, reason, product, change })
+  // the time fields belong to the first reason, so they are given only when that is the hold the Issue is named by
+  return { waitCause: waitNames.mask(time && holdKindOf(reason) === reason?.kind ? { ...cause, time } : cause) }
+}
+
 function cardOf(input: {
   row: IssueRow
   leadSeat: ReadIssueCard['leadSeat']
@@ -221,6 +269,8 @@ function cardOf(input: {
   extras: Extras
   quota: ReadonlyMap<string, ReadAccountQuota>
   queue: QueueReasons | null
+  /** null: no row of the page waits */
+  waitNames: Awaited<ReturnType<typeof readWaitNames>> | null
   /** what the usage data says of this Issue's sessions; null when it could not be read */
   usage: IssueUsage | null
   now: Date
@@ -248,7 +298,7 @@ function cardOf(input: {
       result,
       queue: queued && {
         ...queued,
-        message: queued.cause ? waitCauseWords(queued.cause) : queued.message,
+        message: queued.cause ? waitTimeWords(queued.cause) : queued.message,
         repoName: basename(row.repo),
         heldBy: extras.heldBy.get(row.id) ?? null,
       },
@@ -298,8 +348,7 @@ function cardOf(input: {
     leadSeat: input.leadSeat,
     lane: text(row.filed?.lane),
     filedBy: text(row.filed_by),
-    // the cause belongs to the first reason, so it is given only when that is the hold the Issue is named by
-    ...(queued?.cause && holdKindOf(queued) === queued.kind ? { waitCause: queued.cause } : {}),
+    ...waitCauseOf(input),
   }
 }
 
@@ -314,11 +363,20 @@ async function build(
   rows: readonly IssueRow[],
   quota: ReadonlyMap<string, ReadAccountQuota>,
   queueOf: QueueOf | undefined,
+  /** the read token asks: a ref names nothing of a work repo */
+  redact: boolean,
 ): Promise<Cards> {
   const ids = rows.map((row) => row.id)
   // the queue order reads the host, so it is asked only when a queued card is in the page
   const queue = queueOf && rows.some((row) => row.state === 'queued') ? await queueOf() : null
-  const [attempts, briefs, extras, seats] = await Promise.all([
+  const [waitNames, attempts, briefs, extras, seats] = await Promise.all([
+    rows.some((row) => waits(row, queue))
+      ? readWaitNames(deps.sql, {
+          productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+          ids: rows.flatMap((row) => [...namedBy(queue?.get(row.id)), ...(row.wait?.after ?? [])]),
+          names: !redact,
+        })
+      : null,
     loadAttempts(deps.sql, ids, 0),
     loadBriefs(deps.sql, ids),
     loadExtras(deps.sql, ids),
@@ -342,6 +400,7 @@ async function build(
         extras,
         quota,
         queue,
+        waitNames,
         usage: derived.usage
           ? (derived.usage.get(issueNumberOf(row.id)) ?? { attempts: new Map(), total: null })
           : null,
@@ -355,10 +414,10 @@ async function build(
 /** `GET /v1/issues`: the newest activity first. */
 export async function listCards(
   deps: SessionDeps,
-  input: ListFilter & { quota: ReadonlyMap<string, ReadAccountQuota>; queue?: QueueOf },
+  input: ListFilter & { quota: ReadonlyMap<string, ReadAccountQuota>; queue?: QueueOf; redact?: boolean },
 ): Promise<ReadIssueCard[]> {
   const rows = await listRows(deps.sql, input)
-  return (await build(deps, rows, input.quota, input.queue)).cards
+  return (await build(deps, rows, input.quota, input.queue, input.redact === true)).cards
 }
 
 interface DecisionRow {
@@ -511,12 +570,12 @@ async function loadOwnerGates(sql: SQL, id: string): Promise<ReadGateLine[]> {
 /** `GET /v1/issues/:id`: the card with its timeline, evidence, asks and sessions; undefined for no such Issue. */
 export async function issueDetail(
   deps: SessionDeps,
-  input: { id: string; quota: ReadonlyMap<string, ReadAccountQuota>; queue?: QueueOf },
+  input: { id: string; quota: ReadonlyMap<string, ReadAccountQuota>; queue?: QueueOf; redact?: boolean },
 ): Promise<ReadIssueDetail | undefined> {
   const { sql } = deps
   const row = await rowOf(sql, input.id)
   if (!row) return undefined
-  const { cards, leads } = await build(deps, [row], input.quota, input.queue)
+  const { cards, leads } = await build(deps, [row], input.quota, input.queue, input.redact === true)
   const card = cards[0]
   if (!card) return undefined
   const events: SheetRecord[] = await sql`

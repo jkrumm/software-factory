@@ -1,8 +1,8 @@
 import {
   type IssueSize,
   type OpenIssueState,
-  type WaitCause,
-  waitCauseWords,
+  type WaitTime,
+  waitTimeWords,
   lowerFirst,
   whenWords,
 } from '@software-factory/contract'
@@ -29,6 +29,8 @@ export interface PendingWait {
   reason: string | null
   /** the target is a row of a later plan, which files nothing until it is promoted: the plan's name */
   later?: string | undefined
+  /** that plan as `<project>/<plan>` */
+  laterPlan?: string | undefined
 }
 
 /** An Issue that is not closed, as the queue sees it. */
@@ -70,11 +72,17 @@ export type ChainReason =
       kind: 'chain'
       message: string
       waitsFor: IssueId[]
-      cause?: WaitCause
+      cause?: WaitTime
       /** the repo of the blocker `cause` names, so its title can be withheld; never sent to a client */
       blockerRepo?: string | null
+      /** a blocker closed without shipping: only a mend moves it */
+      broken?: boolean
+      /** waits for a row of a later plan: that plan */
+      later?: string
+      /** the first row or Issue it waits for that is not filed yet */
+      target?: string
     }
-  | { kind: 'line'; message: string }
+  | { kind: 'line'; message: string; line: IssueId }
   /** the owner paused its plan (`factory plan resume` ends it), or its plan.md says it is later */
   | {
       kind: 'plan_paused' | 'plan_later'
@@ -87,9 +95,10 @@ export type ChainReason =
     }
   | { kind: 'finalizing'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
-  | { kind: 'date'; message: string; opensAt: Date; cause?: WaitCause }
+  /** `gate` and `ref`: an owner gate open beside the date, which only his answer ends */
+  | { kind: 'date'; message: string; opensAt: Date; cause?: WaitTime; gate?: GateKind; ref?: string }
   /** a gate outside the chain is open (`gate` and `ref` name the first); `opensAt` is when it may end next, null for one only an answer ends */
-  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date | null; cause: WaitCause }
+  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date | null; cause: WaitTime }
   | { kind: 'unknown_project'; message: string }
 
 export interface Ordered {
@@ -297,7 +306,7 @@ const pendingWords = (issue: OpenIssue): string[] =>
   })
 
 /** The open gates of an Issue as fields. */
-function gateCause(gates: readonly OpenGate[], now: Date | undefined): WaitCause {
+function gateCause(gates: readonly OpenGate[], now: Date | undefined): WaitTime {
   return {
     kind: 'gates',
     gates: gates.map((gate) => {
@@ -328,7 +337,7 @@ function dateAndGateWords(issue: OpenIssue, now: Date | undefined): string[] {
   const gates = openGates(issue)
   return [
     ...(until ? [`the date set for it is ${whenWords(until, { now })}`] : []),
-    ...(gates.length > 0 ? [lowerFirst(waitCauseWords(gateCause(gates, now), { now }))] : []),
+    ...(gates.length > 0 ? [lowerFirst(waitTimeWords(gateCause(gates, now), { now }))] : []),
   ]
 }
 
@@ -357,6 +366,7 @@ function reasonOf(
         kind: 'chain',
         message: `broken: ${what}; mend with factory issue supersede, link --relax, refile or cancel --cascade`,
         waitsFor: blockers,
+        broken: true,
       }
     }
     // An edge nobody stated says who inferred it and why, so the wait can be judged at a glance.
@@ -365,7 +375,7 @@ function reasonOf(
     const plain = blockers.filter((b) => !timed.some((e) => e.after === b))
     // the hold that ends last is the one that says when it starts
     const latest = timed.toSorted((a, b) => (b.releaseAt as Date).getTime() - (a.releaseAt as Date).getTime())[0]
-    const hold: WaitCause | undefined = latest && {
+    const hold: WaitTime | undefined = latest && {
       kind: 'hold',
       issue: latest.after,
       title: latest.blocker?.title ?? null,
@@ -382,7 +392,7 @@ function reasonOf(
       hold &&
       (others
         ? `its hold after Issue ${issueNumber(latest.after)} ends ${whenWords(hold.endsAt, { now })}`
-        : waitCauseWords({ ...hold, title: null, short: null }, { now }))
+        : waitTimeWords({ ...hold, title: null, short: null }, { now }))
     const parts = [
       ...(plain.length > 0
         ? [
@@ -405,21 +415,38 @@ function reasonOf(
       ...(alone ? { cause: hold, blockerRepo: latest?.blocker?.repo ?? null } : {}),
     }
   }
-  if ((issue.pending?.length ?? 0) > 0) return { kind: 'chain', message: pendingWords(issue).join('; '), waitsFor: [] }
+  const [pending] = issue.pending ?? []
+  if (pending) {
+    const later = (issue.pending ?? []).find((p) => p.later !== undefined)?.laterPlan
+    return {
+      kind: 'chain',
+      message: pendingWords(issue).join('; '),
+      waitsFor: [],
+      target: pending.target,
+      ...(later === undefined ? {} : { later }),
+    }
+  }
   const until = heldUntil(issue, now)
   // a date beside an open gate is no start time either
   if (until && openGates(issue).length > 0) {
-    return { kind: 'date', message: dateAndGateWords(issue, now).join('; '), opensAt: until }
+    const his = openGates(issue).find((gate) => gate.kind === 'owner')
+    return {
+      kind: 'date',
+      message: dateAndGateWords(issue, now).join('; '),
+      opensAt: until,
+      ...(his ? { gate: his.kind, ref: gateRef(his.id ?? 0) } : {}),
+    }
   }
   if (until) {
-    const cause: WaitCause = { kind: 'date', endsAt: until.toISOString() }
-    return { kind: 'date', message: waitCauseWords(cause, { now }), opensAt: until, cause }
+    const cause: WaitTime = { kind: 'date', endsAt: until.toISOString() }
+    return { kind: 'date', message: waitTimeWords(cause, { now }), opensAt: until, cause }
   }
   const gates = openGates(issue)
   if (gates.length > 0) {
     const cause = gateCause(gates, now)
-    const first = gates[0] as OpenGate
-    const words = waitCauseWords(cause, { now })
+    // an owner gate names the reason: only his answer ends it, whatever else is open
+    const [first = gates[0] as OpenGate] = gates.filter((gate) => gate.kind === 'owner')
+    const words = waitTimeWords(cause, { now })
     return {
       kind: 'gate',
       message: lowerFirst(words),
@@ -439,6 +466,7 @@ function reasonOf(
   if (line && !isFix(issue)) {
     return {
       kind: 'line',
+      line,
       message: `production of ${issue.project} is red (Issue ${issueNumber(line)}): only fixes run`,
     }
   }

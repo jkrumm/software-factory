@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { LeadSeat } from './roles.ts'
+import { WaitCause } from './wait-cause.ts'
 
 /** Where an agent at work stands, in the words of the page (`GET /v1/at-work`). */
 export const AT_WORK_STATIONS = ['building', 'checking', 'reviewing', 'landing', 'going_live', 'unknown'] as const
@@ -59,7 +60,7 @@ export const AtWork = z
     /** the changes in their Watch */
     proving: z.array(z.object({ ...change, since: z.string(), until: z.string().nullable() })),
     /** the changes that wait, with the wait's reason */
-    aside: z.array(z.object({ ...change, since: z.string(), reason: z.string() })),
+    aside: z.array(z.object({ ...change, since: z.string(), reason: z.string(), waitCause: WaitCause.optional() })),
   })
   .meta({ id: 'AtWork' })
 export type AtWork = z.infer<typeof AtWork>

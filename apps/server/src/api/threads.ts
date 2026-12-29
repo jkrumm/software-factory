@@ -324,6 +324,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       queue: queueNow,
       seatTable: reads.seatTable,
       keptPicture: reads.keptPicture,
+      productsFile: reads.productsFile,
     })
     const open = entries.flatMap((entry) => (entry.group === 'done' ? [] : (entry.issue?.id ?? [])))
     return { work, workCounts: workCounts(entries), questions: await questionsOfIssues(reads.sql, open) }

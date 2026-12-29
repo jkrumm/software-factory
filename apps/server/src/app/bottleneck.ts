@@ -20,7 +20,7 @@ import { readHourInput, readLimitHour, readLimitHours } from '../read/limit-hour
 import { readCureFacts } from '../read/limit-cure.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { readMachineChanges } from '../read/machine-changes.ts'
-import type { readProductRows } from '../read/now.ts'
+import type { readProductRows } from '../read/product-rows.ts'
 import { overlapOf } from '../read/throughput-account.ts'
 import { cureIssuesOf, limitCure } from './next-cure.ts'
 

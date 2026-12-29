@@ -62,7 +62,7 @@ import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import type { QueueLooks } from './queue-look.ts'
-import { type WaitCause } from '@software-factory/contract'
+import { type WaitTime } from '@software-factory/contract'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
 import type { NextEntry } from '../domains/capacity/queue-next.ts'
 import { endNext, reopenMovedUp, sweepNext } from './queue-next.ts'
@@ -142,8 +142,16 @@ export interface QueueReason {
   message: string
   /** when a reading says the reason may end */
   opensAt: Date | null
-  /** what a wait for a time waits for, as fields: the client's sentence is `waitCauseWords` of it */
-  cause?: WaitCause
+  /** what a wait for a time waits for, as fields: the client's sentence is `waitTimeWords` of it */
+  cause?: WaitTime
+  /** what the reason names, for `read/wait-cause.ts`: admission's own refusals name nothing, the chain's do */
+  waitsFor?: readonly IssueId[]
+  ref?: string
+  gate?: string
+  line?: IssueId
+  broken?: boolean
+  later?: string
+  target?: string
 }
 
 export interface QueueEntry {
@@ -435,7 +443,7 @@ async function laterRowsOf(
   planning: PlanningStores['planning'],
   projects: readonly StoredProject[],
   later: LaterSince,
-): Promise<Map<string, string>> {
+): Promise<Map<string, { id: string; name: string }>> {
   if (later.size === 0) return new Map()
   const open = openProjectsOf(projects)
   const names = new Map(
@@ -447,7 +455,7 @@ async function laterRowsOf(
   return new Map(
     (await planning.planRows()).flatMap(({ project, key: row, plan }) => {
       const id = `${project}/${plan}`
-      return later.has(id) ? [[`${project}:${row}`, names.get(id) ?? id] as const] : []
+      return later.has(id) ? [[`${project}:${row}`, { id, name: names.get(id) ?? id }] as const] : []
     }),
   )
 }
@@ -455,11 +463,13 @@ async function laterRowsOf(
 /** The pending edges that hold, by Issue (`follows` and `supersedes` hold nothing). */
 function pendingByIssue(
   edges: readonly PendingEdge[],
-  laterRows: ReadonlyMap<string, string>,
+  laterRows: ReadonlyMap<string, { id: string; name: string }>,
 ): Map<IssueId, PendingWait[]> {
   const out = new Map<IssueId, PendingWait[]>()
-  for (const { issue, target, reason } of edges.filter(holds))
-    out.set(issue, [...(out.get(issue) ?? []), { target, reason, later: laterRows.get(target) }])
+  for (const { issue, target, reason } of edges.filter(holds)) {
+    const plan = laterRows.get(target)
+    out.set(issue, [...(out.get(issue) ?? []), { target, reason, later: plan?.name, laterPlan: plan?.id }])
+  }
   return out
 }
 
