@@ -51,6 +51,7 @@ S="$LAND_STATE"
 echo "gh $*" >> "$S/calls"
 case "$1 $2" in
   "pr view")
+    case "$*" in *author,state,headRefName*) printf '{"author":{"login":"%s"},"state":"OPEN","headRefName":"%s"}' "$(cat "$S/pr-author" 2>/dev/null || echo lead)" "$LAND_BRANCH"; exit 0 ;; esac
     case "$*" in *isCrossRepository*) if [ -f "$S/fork" ]; then echo '{"isCrossRepository":true}'; else echo '{"isCrossRepository":false}'; fi; exit 0 ;; esac
     case "$*" in *reviewDecision*) [ -f "$S/decision-fails" ] && { echo "dial tcp: i/o timeout" >&2; exit 1; }; printf '{"reviewDecision":"%s","author":{"login":"lead"},"reviews":%s}' "$(cat "$S/review-decision" 2>/dev/null)" "$(cat "$S/reviews" 2>/dev/null || echo '[]')"; exit 0 ;; esac
     [ -f "$S/no-pr" ] && { echo "no pull requests found" >&2; exit 1; }

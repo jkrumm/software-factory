@@ -1,8 +1,12 @@
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { DEPENDABOT_LOGIN, type ProjectMember } from '@software-factory/contract/project'
+import { memberDirectory } from '@software-factory/project-lint'
 import * as z from 'zod'
-import { ESCALATED_LABEL, dependabotProcedure } from '../../../domains/hygiene/dependabot.ts'
+import { ESCALATED_LABEL, dependabotProcedure, memberLines } from '../../../domains/hygiene/dependabot.ts'
 import { childEnv } from '../../process.ts'
 import { exec, gitTry, type Tools } from '../git.ts'
-import { type Outcome, clean, failed, finding, found } from './finding.ts'
+import { type Outcome, clean, failed, finding, found, unjudging } from './finding.ts'
 import { githubRepoOf } from './github-repo.ts'
 
 const LIST_TIMEOUT_MS = 60_000
@@ -30,13 +34,22 @@ export interface DependabotOptions {
   ghConfigDir?: string | null
 }
 
+/** The pull requests of one repo are one finding under its own key: the project's own `dependabot`, a member's `dependabot:<path>`. */
+interface Target {
+  key: string
+  /** absent: the project's own repo */
+  member?: ProjectMember
+  /** the project has members: the procedure is shared by the findings of the batch */
+  shared?: boolean
+}
+
 /**
- * The open Dependabot pull requests of the repo's `origin` on GitHub, read through `gh`: the answer is GitHub's, never the
- * checkout's. Open ones are red, a line each, unless they carry the `escalated` label: a held one is named in the run's detail and
- * raises no finding, so when every open one is held the run is green and the Issue heals by the lifecycle. A `gh` that fails, answers
- * what cannot be read or finds no GitHub remote is a failed run, never green.
+ * The open Dependabot pull requests of the `origin` of `path` on GitHub, read through `gh`: the answer is GitHub's, never
+ * the checkout's. Open ones are red, a line each, unless they carry the `escalated` label: a held one is named in the run's
+ * detail and raises no finding, so when every open one is held the run is green and the Issue heals by the lifecycle. A
+ * `gh` that fails, answers what cannot be read or finds no GitHub remote is a failed run, never green.
  */
-export async function dependabotProbe(tools: Tools, path: string, options: DependabotOptions = {}): Promise<Outcome> {
+async function pullsOf(tools: Tools, path: string, options: DependabotOptions, target: Target): Promise<Outcome> {
   const remote = await gitTry(tools, path, ['remote', 'get-url', 'origin'])
   const repo = remote === undefined ? undefined : githubRepoOf(remote)
   if (!repo) return failed('origin is not a github.com remote: the pull requests cannot be listed')
@@ -50,7 +63,7 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
       '--repo',
       slug,
       '--author',
-      'app/dependabot',
+      DEPENDABOT_LOGIN,
       '--state',
       'open',
       '--limit',
@@ -99,11 +112,82 @@ export async function dependabotProbe(tools: Tools, path: string, options: Depen
     const labels = pr.labels.map((label) => label.name)
     return `#${pr.number} ${pr.title} (opened ${pr.createdAt.slice(0, 10)}${labels.length ? `, ${labels.join(', ')}` : ''}) ${pr.url}`
   })
+  const { member } = target
+  const title = member ? `Dependabot pull requests are open in ${member.path}` : 'Dependabot pull requests are open'
   return found(`${countText} open Dependabot pull request(s)${heldNote}`, [
     {
-      ...finding('dependabot', 'dependabot', 'Dependabot pull requests are open', lines, open.length),
+      ...finding('dependabot', target.key, title, lines, open.length),
       reproduce: `gh pr list --repo ${slug} --author app/dependabot --state open`,
-      plan: dependabotProcedure(),
+      // a home project's findings share one procedure, so no section's share of the batch cuts it off
+      ...(target.shared
+        ? { ...(member ? { plan: memberLines(member) } : {}), procedure: dependabotProcedure() }
+        : { plan: dependabotProcedure() }),
     },
   ])
+}
+
+/** One run of the probe: `covers` is the finding key it speaks for. */
+export interface DependabotRun {
+  covers: string
+  outcome: Outcome
+}
+
+/** A member is read in its own clone under the project's main checkout; one that cannot be is a failed run that names it. */
+async function memberPulls(
+  tools: Tools,
+  checkout: string,
+  options: DependabotOptions,
+  member: ProjectMember,
+): Promise<DependabotRun> {
+  const covers = `dependabot:${member.path}`
+  const named = (outcome: Outcome): DependabotRun => ({
+    covers,
+    outcome: { ...outcome, detail: `${member.path}: ${outcome.detail}` },
+  })
+  const directory = await memberDirectory(checkout, member.path)
+  if (!directory.ok)
+    return named(
+      failed(directory.why === 'outside' ? 'the path leads out of the checkout' : 'there is no such checkout'),
+    )
+  // without a clone of its own git would answer with the project's origin
+  if (!existsSync(join(directory.dir, '.git'))) return named(failed('the directory is no git checkout'))
+  return named(await pullsOf(tools, directory.dir, options, { key: covers, member, shared: true }))
+}
+
+/**
+ * The `dependabot` probe: one run for the project's own repo and one for each member of a home project (`members`), each
+ * with its own key, so each heals by itself and one that cannot be read hides none of the others. The own run's key is a
+ * prefix of the members', so it leaves theirs unjudged. A project without members has the one run it always had.
+ */
+export async function dependabotProbe(
+  tools: Tools,
+  path: string,
+  options: DependabotOptions & { members?: readonly ProjectMember[] } = {},
+): Promise<DependabotRun[]> {
+  const members = options.members ?? []
+  const own = await pullsOf(tools, path, options, { key: 'dependabot', shared: members.length > 0 })
+  if (members.length === 0) return [{ covers: 'dependabot', outcome: own }]
+  // the members are git-ignored clones: they are in the main checkout, never in the pass's throwaway worktree
+  const common = await gitTry(tools, path, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  const checkout = common === undefined ? undefined : dirname(common.trim())
+  const runs = await Promise.all(
+    members.map((member) =>
+      checkout === undefined
+        ? Promise.resolve({
+            covers: `dependabot:${member.path}`,
+            outcome: failed(`${member.path}: the project's main checkout cannot be read`),
+          })
+        : memberPulls(tools, checkout, options, member),
+    ),
+  )
+  return [
+    {
+      covers: 'dependabot',
+      outcome: unjudging(
+        own,
+        runs.map((run) => run.covers),
+      ),
+    },
+    ...runs,
+  ]
 }

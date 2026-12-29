@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PROJECT_SCHEMA_URL, projectJsonSchema } from '@software-factory/contract/project'
 import { checkProject, problemLines } from '@software-factory/project-lint'
@@ -52,7 +52,9 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   // a host-local file lives outside its repo: `--repo` names the checkout whose Makefile and name it is judged against
   const repo =
     parsed.values.repo !== undefined ? resolve(parsed.values.repo) : file === '-' ? null : dirname(resolve(file))
-  const { problems, warnings } = await checkProject(text, repo, io)
+  // the repo's own `project.yaml`, not a host-local file named for a checkout elsewhere
+  const committed = parsed.values.repo === undefined && basename(file) === 'project.yaml'
+  const { problems, warnings } = await checkProject(text, repo, io, { committed })
   const ok = problems.length === 0
   const lines = [
     ...problemLines(label, problems),

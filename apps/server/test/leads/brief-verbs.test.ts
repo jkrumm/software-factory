@@ -34,6 +34,17 @@ const full = buildBrief({
 /** The bytes of the fixed Issue's brief before the index replaced the typed list. */
 const BYTES_WITH_THE_TYPED_LIST = 7936
 
+describe('the brief of a home project', () => {
+  test('names each member and who merges there', () => {
+    const brief = buildBrief({
+      ...fixed,
+      merge: { rules: [], members: [{ path: 'repos/a', merge: 'person', dependabot: 'factory' }] },
+    })
+    expect(brief).toContain('repos/a: ordinary changes person, Dependabot factory')
+    expect(brief).toContain('factory land --pr <n>')
+  })
+})
+
 describe("the brief's verbs", () => {
   test('the agent index stands under "# Verbs", before the Issue', () => {
     const brief = buildBrief(fixed)

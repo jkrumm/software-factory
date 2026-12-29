@@ -6,6 +6,7 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -76,7 +77,18 @@ import {
   ReadIssueCard,
   whenWords,
 } from '@software-factory/contract'
-import { CheckCommand, checkSteps, type Merger, MERGERS, projectMerger } from '@software-factory/contract/project'
+import {
+  CheckCommand,
+  checkSteps,
+  DEPENDABOT_LOGIN,
+  issuesMessage,
+  type Merger,
+  MERGERS,
+  Members,
+  type ProjectMember,
+  projectMerger,
+} from '@software-factory/contract/project'
+import { memberDirectory } from '@software-factory/project-lint'
 import { parse } from 'yaml'
 import { formatCheckOf } from './format-check.ts'
 import { type Held, lockDirOf, type WindowFacts, withLock } from './deploy-lock.ts'
@@ -712,26 +724,82 @@ async function rangePaths(sh: Shell, ref: string): Promise<string[]> {
 
 type OnBase = Awaited<ReturnType<typeof projectOnBase>>
 
+/** The `members` of a home project's host-local file; a list the schema refuses is refused here too. */
+function membersOf(path: string): ProjectMember[] {
+  const doc = parse(readFileSync(path, 'utf8')) as { members?: unknown } | null
+  if (doc?.members === undefined) return []
+  const parsed = Members.safeParse(doc.members)
+  if (parsed.success) return parsed.data
+  throw new Refused(
+    'setup',
+    `members in ${path} is not a list of members: ${issuesMessage(parsed.error)}`,
+    `factory project check ${path} --repo <its checkout>, fix what it names, then factory land again`,
+  )
+}
+
+/**
+ * The `members` entry that covers the repo of `sh`: a clone under a home checkout further up whose host-local file lists
+ * its path. Only a repo with no project file of its own (committed or host-local) is asked for one.
+ */
+async function memberOf(sh: Shell, onBase: OnBase, repoName: string): Promise<ProjectMember | undefined> {
+  const own = hostLocalPath(repoName)
+  if (onBase.file || (own !== null && existsSync(own))) return undefined
+  const main = await mainCheckoutOf(sh)
+  if (main === null) return undefined
+  const clone = realpathSync(main)
+  for (let home = dirname(clone); home !== dirname(home); home = dirname(home)) {
+    const file = existsSync(join(home, '.git')) ? hostLocalPath(basename(home)) : null
+    if (file === null || !existsSync(file)) continue
+    for (const member of membersOf(file)) {
+      const found = await memberDirectory(home, member.path)
+      if (found.ok && found.dir === clone) return member
+    }
+  }
+  return undefined
+}
+
+/**
+ * Whether the open pull request of this branch was opened by Dependabot, as GitHub says: its author, never a branch name.
+ * A pull request of another head than this branch is not this change's, and no pull request is nobody's.
+ */
+async function dependabotOpened(sh: Shell, ref: string, branch: string): Promise<boolean> {
+  const ran = await sh.gh(['gh', 'pr', 'view', ref, '--json', 'author,state,headRefName'])
+  const said = ran.err.trim() || ran.out.trim()
+  if (ran.code !== 0 && NO_PULL_REQUEST.test(said)) return false
+  const pr =
+    ran.code === 0 ? json<{ author?: { login?: string }; state?: string; headRefName?: string }>(ran.out) : null
+  if (!pr)
+    throw await ghRefused(
+      sh,
+      'setup',
+      `who opened the pull request of ${branch} cannot be read, so who merges it is unknown: ${lastLines(said) || `gh exited ${ran.code}`}`,
+      nextAfter(said, 'factory land again'),
+    )
+  return pr.state === 'OPEN' && pr.headRefName === branch && pr.author?.login === DEPENDABOT_LOGIN
+}
+
 /**
  * Who merges is the default branch's committed file, whatever this branch holds (it could write itself a grant, or delete
  * the file that withholds one); where the base has none, the host-local file is the owner's own answer. A base read from a
  * copy that may be old, with no committed file in it, holds a person's review.
  */
-function mergerFrom(onBase: OnBase, repoName: string): { merger: Merger; stated: Merger | undefined } {
+function mergerFrom(onBase: OnBase, repoName: string, member?: Merger): { merger: Merger; stated: Merger | undefined } {
   const hostFile = onBase.file ? null : hostLocalPath(repoName)
   const hasHostFile = hostFile !== null && existsSync(hostFile)
-  const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : undefined
+  const stated = onBase.file ? onBase.merge : hasHostFile ? hostLocalMerge(repoName) : member
   const merger =
     onBase.stale && !onBase.file
       ? 'person'
-      : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile ? 'local' : 'defaults')
+      : projectMerger({ merge: stated }, onBase.file ? 'file' : hasHostFile || member ? 'local' : 'defaults')
   return { merger, stated }
 }
 
 /** Who merges a change of the repo at `root`, as `land` reads it: for a caller that must know before it writes. */
 export async function mergerOfCheckout(root: string, base: string, io: Io): Promise<Merger> {
   const sh = new Shell(root, io)
-  return mergerFrom(await projectOnBase(sh, base), await repoNameOf(sh)).merger
+  const onBase = await projectOnBase(sh, base)
+  const repoName = await repoNameOf(sh)
+  return mergerFrom(onBase, repoName, (await memberOf(sh, onBase, repoName))?.merge).merger
 }
 
 async function readRepo(sh: Shell, options: Options): Promise<Repo> {
@@ -768,7 +836,17 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   const branch = await sh.read(['git', 'symbolic-ref', '--short', 'HEAD'])
   if (!branch) throw new Refused('setup', 'HEAD is detached', 'git switch <your branch>, then factory land again')
   const onBase = await projectOnBase(sh, base)
-  const { merger, stated } = mergerFrom(onBase, repoName)
+  const member = await memberOf(sh, onBase, repoName)
+  // a member's Dependabot pull requests may be the factory's where its other changes wait for a person, or the other way
+  const dependabot =
+    member !== undefined &&
+    member.dependabot !== member.merge &&
+    !onBase.stale &&
+    (await dependabotOpened(sh, options.pr ?? branch, branch))
+  const { merger, stated } = mergerFrom(onBase, repoName, dependabot ? member.dependabot : member?.merge)
+  // the admin merge a member's entry grants is for a head with green CI
+  if (member && merger === 'factory' && options.noCi)
+    throw new Refused('setup', "a member's change is merged on green CI only: no --no-ci", 'factory land')
   // `ship:` follows the same rule: the default branch's file, else the host-local one
   const ship = onBase.file ? onBase.ship : hostLocalShip(repoName)
   // so does the tier that lowers the gate on a rebased head
@@ -782,7 +860,7 @@ async function readRepo(sh: Shell, options: Options): Promise<Repo> {
   // a person's approval merges, and only a pull request holds one; `--pr` names a pull request, so an unstated mode is
   // that; a remote that is a local path has no rules to ask
   const mode =
-    merger === 'person'
+    merger === 'person' || dependabot
       ? 'pr'
       : (ship?.mode ?? (options.pr ? 'pr' : /github\.com[:/]/i.test(url) ? await modeFromRules(sh, base) : 'push'))
   // plan files and prose need no pull request and no CI wait where the factory merges (a person's approval needs one);

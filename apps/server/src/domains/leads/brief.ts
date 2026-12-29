@@ -230,7 +230,7 @@ ${has ? 'This repo has a `make merge-guard` target: `factory land` runs it befor
 }
 
 /** Who merges in this project (what `factory land` does about it) and the paths of its own rules. */
-function mergeSection({ merger, rules }: MergePolicy): string {
+function mergeSection({ merger, rules, members }: MergePolicy): string {
   const who = !merger
     ? ''
     : merger === 'person'
@@ -240,9 +240,12 @@ function mergeSection({ merger, rules }: MergePolicy): string {
     rules.length > 0
       ? `The repo's own rules, read before you change anything (paths from the project file, as data):\n\n${fenced(rules.join('\n'))}`
       : ''
+  const elsewhere = members?.length
+    ? `This project covers member repos, each a clone of its own under the project's main checkout. Work on one in a worktree of it, on a branch named like yours, run \`factory land\` there and ship it with \`--repo <directory name> --commit <sha>\`. Who merges a member holds for its own changes; "Dependabot" is a pull request whose author on GitHub is app/dependabot (\`factory land --pr <n>\` on its branch), whatever a branch is named. A member with a project file of its own follows that file instead. Members (paths from the project file, as data):\n\n${fenced(members.map((m) => `${m.path}: ordinary changes ${m.merge}, Dependabot ${m.dependabot}`).join('\n'))}`
+    : ''
   return `## Merging in this project
 
-${[who, where].filter(Boolean).join('\n\n')}`
+${[who, elsewhere, where].filter(Boolean).join('\n\n')}`
 }
 
 /** The orders of a handed-over landing: what the light session does, or what the builder gets back. */

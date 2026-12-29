@@ -414,12 +414,18 @@ function probeRows(project: Project, pass: Pass | undefined): HygieneProbeRow[] 
     if (name === 'check' && !hygiene.check) {
       return { ...base, status: 'skipped', detail: hygiene.reason ?? '', findings: 0, ranAt: null }
     }
-    const last = runOf((run) => run.probe === name)
+    // `dependabot` has one run a repo of a home project: the row says the worst of them, each by its own words
+    const runs = pass?.report.runs.filter((run) => run.probe === name) ?? []
+    const last = pass && runs.length > 0 ? { pass } : null
+    const worst = (['failed', 'found', 'clean', 'skipped'] as const).find((status) =>
+      runs.some((run) => probeStatus(run) === status),
+    )
+    const said = runs.filter((run) => probeStatus(run) === worst)
     return {
       ...base,
-      status: last ? probeStatus(last.run) : 'never',
-      partlyRun: last?.run.partlyRun ?? false,
-      detail: last?.run.detail ?? never,
+      status: worst ?? 'never',
+      partlyRun: runs.some((run) => run.partlyRun),
+      detail: said.length > 0 ? said.map((run) => run.detail).join('; ') : never,
       findings: last ? last.pass.report.findings.filter((f) => f.probe === name).length : 0,
       ranAt: last ? iso(last.pass.at) : null,
     }

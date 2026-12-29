@@ -26,6 +26,10 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |
 | `merge` | `factory`, `person` | — | who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves it: `factory land` waits for the approval and holds no merge window). Unset: `person` for a host-local file, `factory` for a committed one |
+| `members` | list of object | — | only in a host-local file: the repos cloned under this checkout that the project covers. A member with a project file of its own follows that file instead |
+| `members[].path` | string | required | the member's checkout, relative to the project's checkout (`repos/some-service`); it must stay inside it, links followed |
+| `members[].merge` | `factory`, `person` | `"person"` | who merges an ordinary change of the member |
+| `members[].dependabot` | `factory`, `person` | — | who merges a pull request that app/dependabot opened, by its author on GitHub and never its branch name; unset: as `merge` |
 | `accounts` | list of string | — | the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account |
 | `rules` | list of string | — | where the repo's own rules are, up to 8 files: a path inside the repo (`docs/rules.md`) or an absolute one on the host. The lead's brief points at them |
 | `leads` | integer 1–64 | `64` | how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32) |

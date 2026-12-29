@@ -237,6 +237,8 @@ export interface Section {
   figure: number | null
   /** the finding names an advisory: its Issue starts in a paused project too */
   security?: boolean
+  /** `ProbeFinding.procedure` */
+  procedure?: string[]
 }
 
 /**
@@ -250,6 +252,7 @@ export function probeSection(finding: ProbeFinding, last: string | null = null, 
     title: finding.title,
     figure: finding.count,
     ...(finding.security ? { security: true } : {}),
+    ...(finding.procedure ? { procedure: finding.procedure } : {}),
     lines: [
       `Probe: ${finding.probe} (${finding.key})`,
       ...(via === undefined ? [] : [`Measured by the probe of ${via}, which is where \`Reproduce\` runs.`]),
@@ -301,7 +304,9 @@ const TEXT_BUDGET = MAX_TEXT_CHARS - 1_000
  * is cut and says so, so one long upgrade plan cannot push a finding out of the Issue.
  */
 export function batchSignalText(sections: readonly Section[], swept: Swept): string {
-  const share = Math.floor(TEXT_BUDGET / Math.max(sections.length, 1))
+  const procedures = [...new Set(sections.flatMap((s) => (s.procedure ? [s.procedure.join('\n')] : [])))]
+  const shared = procedures.reduce((chars, text) => chars + text.length, 0)
+  const share = Math.floor((TEXT_BUDGET - shared) / Math.max(sections.length, 1))
   const bodies = sections.map((section, index) => {
     const text = [`## ${index + 1} of ${sections.length}: ${section.key}`, ...section.lines].join('\n')
     return text.length > share ? `${text.slice(0, share)}\n… (cut here: the pass record keeps the rest)` : text
@@ -314,6 +319,7 @@ export function batchSignalText(sections: readonly Section[], swept: Swept): str
       : `${sections.length} findings, one section each; a key heals or reopens by itself.`,
     '',
     bodies.join('\n\n'),
+    ...procedures.map((text) => `\n${text}`),
   ].join('\n')
 }
 

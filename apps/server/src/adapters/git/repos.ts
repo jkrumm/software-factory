@@ -21,14 +21,19 @@ async function realDirectory(path: string): Promise<string | undefined> {
  *
  * `allow` admits single repos outside the roots (`FACTORY_REPO_ALLOW`): each entry is one repo's directory, matched by
  * `realpath` like a root, so the repo itself and its worktrees are in and its siblings are not. A bare name matches an
- * entry's directory name.
+ * entry's directory name. A name may go on into its repo (`home/repos/some-service`, a member of a home project); where
+ * it lands is held to the same boundary.
  */
 export function rootedRepos(roots: readonly string[], allow: readonly string[] = []): Repos {
   return {
     async locate(repo) {
+      const [head, ...rest] = repo.split('/')
       const candidates = isAbsolute(repo)
         ? [repo]
-        : [...roots.map((root) => join(root, repo)), ...allow.filter((entry) => basename(entry) === repo)]
+        : [
+            ...roots.map((root) => join(root, repo)),
+            ...allow.filter((entry) => basename(entry) === head).map((entry) => join(entry, ...rest)),
+          ]
       for (const candidate of candidates) {
         const real = await realDirectory(candidate)
         if (!real) continue

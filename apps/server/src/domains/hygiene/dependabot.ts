@@ -1,5 +1,32 @@
+import { basename } from 'node:path'
+import type { ProjectMember } from '@software-factory/contract/project'
+
 /** The label a person puts on a Dependabot pull request the factory escalated to Jira (procedure step 5): the probe reads it as held, not red. */
 export const ESCALATED_LABEL = 'escalated'
+
+/** Where a member repo is and who merges there: what the steps below do not say of a repo that is not the lead's own. */
+export function memberLines(member: ProjectMember): string[] {
+  const { path, merge, dependabot } = member
+  const ordinary =
+    merge === 'factory'
+      ? "an ordinary pull request is the factory's to merge (`factory land` merges it)"
+      : "an ordinary pull request waits for a person's approval (`factory land` records the wait)"
+  const own =
+    dependabot === merge
+      ? 'so is a Dependabot one'
+      : dependabot === 'factory'
+        ? "a Dependabot one is the factory's to merge once CI is green"
+        : "a Dependabot one waits for a person's approval"
+  return [
+    `Member repo \`${path}\` of this project: every command of the procedure runs there, not in the project's repo. Its checkout is \`${path}\` under the project's main checkout; work in a worktree of it (\`git -C <checkout> worktree add .claude/worktrees/factory-<issue>-<attempt> -b factory/<issue>-<attempt>\`), run \`factory land\` in that worktree, and ship with \`--repo ${basename(path)} --commit <sha>\`.`,
+    `Who merges there: ${ordinary}; ${own}. The pull request's author on GitHub decides, never its branch name.`,
+    ...(dependabot === 'factory' && merge === 'person'
+      ? [
+          'So steps 3 and 4 of the procedure differ here: a change of your own that carries the bumps would wait for a person. Land each Dependabot pull request itself instead: in the worktree `gh pr checkout <n>`, fix and commit on its branch, then `factory land --pr <n>`, one after the other.',
+        ]
+      : []),
+  ]
+}
 
 /**
  * The procedure a lead follows for the `dependabot` finding: the open Dependabot pull requests of a repo, worked end to end

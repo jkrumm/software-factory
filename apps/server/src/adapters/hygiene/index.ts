@@ -26,7 +26,7 @@ import { browserProbe } from './probes/browser.ts'
 import { checkProbe } from './probes/check.ts'
 import { ciProbe } from './probes/ci.ts'
 import { contextProbe } from './probes/context.ts'
-import { dependabotProbe } from './probes/dependabot.ts'
+import { type DependabotRun, dependabotProbe } from './probes/dependabot.ts'
 import { deadcodeProbe } from './probes/deadcode.ts'
 import { declaredProbe } from './probes/declared.ts'
 import { type Released, depsProbe, installPackages, registryLookup, registryReleased } from './probes/deps.ts'
@@ -141,7 +141,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
     docs.catch(() => {})
     const published = trackedPublished(tools, path).then(livingDocs)
     published.catch(() => {})
-    const quick: Record<Exclude<Probe, 'check' | 'probe' | 'deadcode'>, () => Promise<Outcome>> = {
+    const quick: Record<Exclude<Probe, 'check' | 'probe' | 'deadcode' | 'dependabot'>, () => Promise<Outcome>> = {
       advisories: () => advisoriesProbe(tools, path),
       links: async () => linksProbe(path, await docs),
       retired: async () => retiredProbe(tools, path, await markdown),
@@ -157,7 +157,6 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       runrules: () => runrulesProbe(tools, path, hostServices),
       browser: () => browserProbe(tools, path),
       context: () => contextProbe(tools, path),
-      dependabot: () => dependabotProbe(tools, path, { ghConfigDir: options.work ? workGhConfigDir : null }),
     }
     const optOut = new Map((options.skip ?? []).map((entry) => [entry.probe, entry.reason]))
     const names = (Object.keys(quick) as (keyof typeof quick)[]).filter(planRuns)
@@ -217,6 +216,21 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       )
     }
 
+    let dependabot: DependabotRun[] = []
+    if (planRuns('dependabot')) {
+      const reason = optOut.get('dependabot')
+      const ghConfigDir = options.work ? workGhConfigDir : null
+      if (reason === undefined) {
+        try {
+          dependabot = await dependabotProbe(tools, path, { ghConfigDir, members: options.members })
+        } catch (error) {
+          dependabot = [
+            { covers: 'dependabot', outcome: failed(error instanceof Error ? error.message : String(error)) },
+          ]
+        }
+      } else dependabot = [{ covers: 'dependabot', outcome: skipped(`the project opts out: ${reason}`) }]
+    }
+
     // The project's own probes run one after another, after the built-in ones: each is a make target of its own.
     const declared: { name: string; outcome: Outcome }[] = []
     if (runsIn('probe', scope) && wanted('probe')) {
@@ -231,9 +245,11 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       const list =
         probe === 'probe'
           ? declared.map((entry) => ({ covers: `probe:${entry.name}`, outcome: entry.outcome }))
-          : outcomes.has(probe)
-            ? [{ covers: probe, outcome: outcomes.get(probe) ?? failed('did not run') }]
-            : []
+          : probe === 'dependabot'
+            ? dependabot
+            : outcomes.has(probe)
+              ? [{ covers: probe, outcome: outcomes.get(probe) ?? failed('did not run') }]
+              : []
       for (const { covers, outcome } of list) {
         runs.push({
           probe,

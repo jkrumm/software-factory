@@ -74,6 +74,21 @@ factory (it reads the default branch). For such a repo the owner keeps the same 
   closed without a file releases the edge and the Issue runs on the defaults. An Issue filed `--alone`, or an incident, files none.
 - **A lead may write it, never commit it.** It is a host file outside every repo. `merge: factory` in it is the owner's standing entry that the factory merges there (the admin-merge list of the dotfiles hook `review-bypass-guard` names the same repos).
 
+### A home project with member repos
+
+A host-local file can list member repos, so one project around a "home repo" (a thin repo whose git-ignored `repos/` holds clones) covers all of them.
+
+```yaml
+members:
+  - { path: repos/some-service, merge: person, dependabot: factory }
+```
+
+- `path` is relative to the project's checkout and must stay inside it, links followed, or `factory project check` refuses it. `merge: factory|person` (default `person`) covers ordinary changes. `dependabot: factory|person` (default: same as `merge`) covers pull requests GitHub names `app/dependabot` the author of, never judged by branch name. A committed `project.yaml` with `members` is refused.
+- With `hygiene: { only: [dependabot] }`, the probe asks GitHub for the home repo and every member (with the work account for a work project). Each repo gets its own finding (`dependabot`, `dependabot:<path>`) that heals by itself. An unreadable member makes a failed run that names it, and the others are still judged.
+- `factory land` in a member's checkout or worktree follows its entry only if the member has neither a committed `project.yaml` nor its own host-local file. Where the forge wants a review, a `factory` merge is an admin merge, only on green CI (`--no-ci` is refused).
+- With `merge: person, dependabot: factory`, land each Dependabot pull request by itself: `gh pr checkout <n>`, then `factory land --pr <n>`.
+- Ship evidence: `factory issue ship --repo <member directory name> --commit <sha>`.
+
 ## The editor
 
 The first line of the file names the schema; yaml-language-server (the YAML extension of VS Code, Zed, Neovim, the
@@ -366,6 +381,10 @@ list's entry, `<name>` a map's key.
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |
 | `merge` | `factory`, `person` | — | who merges a change of this repo: `factory` (the lead lands it, by an admin merge where the forge wants a review) or `person` (a person approves it: `factory land` waits for the approval and holds no merge window). Unset: `person` for a host-local file, `factory` for a committed one |
+| `members` | list of object | — | only in a host-local file: the repos cloned under this checkout that the project covers. A member with a project file of its own follows that file instead |
+| `members[].path` | string | required | the member's checkout, relative to the project's checkout (`repos/some-service`); it must stay inside it, links followed |
+| `members[].merge` | `factory`, `person` | `"person"` | who merges an ordinary change of the member |
+| `members[].dependabot` | `factory`, `person` | — | who merges a pull request that app/dependabot opened, by its author on GitHub and never its branch name; unset: as `merge` |
 | `accounts` | list of string | — | the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account |
 | `rules` | list of string | — | where the repo's own rules are, up to 8 files: a path inside the repo (`docs/rules.md`) or an absolute one on the host. The lead's brief points at them |
 | `leads` | integer 1–64 | `64` | how many leads may work in the repo at once (one more for a fix while the line is stopped). Unset: 64, no cap beyond the host's memory, load and accounts; a value above 64 is clamped with a warning. A lower cap is an exception the file gives its reason for (NL32) |
