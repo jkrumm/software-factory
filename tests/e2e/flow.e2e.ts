@@ -212,6 +212,14 @@ test('the arrow keys walk the dots', async ({ page }) => {
 test.describe('by touch on a tablet', () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true })
 
+  test('a count keeps the space before its words', async ({ page }) => {
+    await serveFlow(page)
+    await page.goto('/work/flow')
+    await expect(page.locator('[data-testid="flow-back"] a').first()).toHaveText(/\d faults? filed/, {
+      useInnerText: true,
+    })
+  })
+
   test('a tap on the refused landings opens their list, not the station under them', async ({ page }) => {
     await serveFlow(page)
     await page.goto('/work/flow')

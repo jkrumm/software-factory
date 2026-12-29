@@ -45,8 +45,11 @@ export function CameBack({ back, refused, className }: { back: Back; refused?: b
       <span>Came back:</span>
       {parts.map((part) => (
         <Link key={part.id} {...listLink(part.id)} data-back={part.id} className={cn(COUNT, 'text-foreground')}>
-          {part.count === null ? null : `${format.number(part.count)} `}
-          <span className="font-normal">{part.words}</span>
+          {/* one child: by touch the link is a flex box, which would drop the space between two */}
+          <span>
+            {part.count === null ? null : `${format.number(part.count)} `}
+            <span className="font-normal">{part.words}</span>
+          </span>
         </Link>
       ))}
       {refused && back.refused > 0 ? (
