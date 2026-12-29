@@ -610,6 +610,8 @@ export interface ThreadStore {
    * last first.
    */
   talkedIn(product: string, since: Date): Promise<number[]>
+  /** whether a probe made the chat, or split it off one a probe made */
+  probe(thread: number): Promise<boolean>
   /** the chat's first message; null: none */
   first(thread: number): Promise<ThreadMessage | null>
   /** whether somebody has written in it: a message, marks or a comment that is not the factory's own */

@@ -4,7 +4,7 @@ import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { replyToComment } from '../src/app/document-messages.ts'
-import { threads } from '../src/app/threads.ts'
+import { askProbe, threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { PlanLook } from '../src/domains/threads/news.ts'
 import { ok, type Result } from '../src/kernel/result.ts'
@@ -281,6 +281,15 @@ describe('a move and a name taken back', () => {
     expect(value(await chats().name(thread, 'Queue speed'))).toEqual({ thread, title: 'Queue speed', was: null })
     expect(value(await chats().name(thread, 'Faster'))).toEqual({ thread, title: 'Faster', was: 'Queue speed' })
     expect(value(await chats().name(thread, null))).toEqual({ thread, title: 'his words', was: 'Faster' })
+  })
+})
+
+describe('a split probe chat', () => {
+  test('is a probe chat too, which probe-end ends', async () => {
+    const { thread, n } = value(await askProbe(chats(), { id: 'p1', product: 'argo', case: 1, step: 0 }))
+    const made = value(await chats().split(thread, { n, id: 'split-1' }))
+    expect(value(await chats().list()).map((chat) => chat.thread)).toEqual([])
+    expect(value(await chats().end(made.thread, { agent: false, probe: true })).ended).toBe(true)
   })
 })
 

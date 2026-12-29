@@ -778,6 +778,12 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.length > 0
     },
 
+    async probe(thread) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.threads WHERE thread = ${thread} AND starts_with(made_id, ${PROBE_IDS})`
+      return rows.length > 0
+    },
+
     async first(thread) {
       return first(await tx`SELECT * FROM factory.thread_messages WHERE thread = ${thread} ORDER BY n LIMIT 1`)
     },

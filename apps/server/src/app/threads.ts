@@ -397,8 +397,7 @@ const idRefusal = (id: string): string | null => {
 }
 
 /** Whether a probe began the chat: only such a chat takes a probe's messages and is ended by one. */
-const isProbe = async (store: ThreadStore, thread: number): Promise<boolean> =>
-  (await store.first(thread))?.id.startsWith(PROBE_IDS) === true
+const isProbe = (store: ThreadStore, thread: number): Promise<boolean> => store.probe(thread)
 
 /** A document as its chat is looked for. */
 export interface DocumentRef {

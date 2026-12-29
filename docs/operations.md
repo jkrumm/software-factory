@@ -83,7 +83,9 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `threads/:thread/end` (the chat menu: close a chat; all of the menu changes no Issue, and a message into an ended chat opens it again)
   - `threads/:thread/split` (begin a chat with a message)
   - `threads/:thread/join` (join one chat into another)
-  - `threads/:thread/undo` (take a join back)
+  - `threads/:thread/undo` (take a join or a split back)
+  - `threads/:thread/reopen` (take an end back: no session starts)
+  - `threads/:thread/name` (give a chat its title, or take it back)
   - `threads/:thread/move` (give a chat another home)
   - `threads/:thread/pass` (hand a message on)
   - `POST /v1/threads` (the chat pages: a new chat with its first message). **A message starts a session** of the chat's agent, which runs with `--dangerously-skip-permissions` on the mini, so every device on the tailnet that reaches the Console can start one with its own words. Through the listener the author is `owner`; through the API, any other caller's is `host`
