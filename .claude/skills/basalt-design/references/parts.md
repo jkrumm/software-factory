@@ -223,6 +223,7 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `basalt-ui/ui/smart-input` (`SmartInput`): one line the app parses as it is typed (a quick add with a list, a priority and a date) and the recognised words should read differently inside the field
 - `basalt-ui/ui/sortable-list` (`SortableList`): the user sets an order by hand: a settings list, the order of tabs or columns
 - `basalt-ui/ui/status` (`Status`, `Swatch`): one entity has a verdict word with a dot (Healthy, Degraded) in a row or a header
+- `basalt-ui/ui/suggest-input` (`SuggestInput`): a search or launcher field suggests rows the app filters itself and free text is a valid answer
 - `basalt-ui/ui/swatch-picker` (`SwatchPicker`): the user tags a record with one color of the palette: a stage, a label, a calendar
 - `basalt-ui/ui/switch` (`Switch`): a setting turns on or off and takes effect at once
 - `basalt-ui/ui/table` (`StaticTable`, `Table`): the rows are static and need no sort, filter, paging or selection: a short list, a spec sheet, a receipt

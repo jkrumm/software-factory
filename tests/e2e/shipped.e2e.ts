@@ -55,7 +55,7 @@ test('a line opens the change in the panel, and the address is a link of its own
   const title = 'The room link shows who is still voting'
   await page.context().route('https://example.com/**', (route) => route.fulfill({ body: 'ok' }))
   const opened = page.waitForEvent('popup')
-  await page.getByRole('button', { name: 'Look', exact: true }).click()
+  await page.getByRole('button', { name: new RegExp(`^Look .*${title}`) }).click()
   await expect(await opened).toHaveURL('https://example.com/look')
   await page.getByRole('link', { name: title, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`peek=issues%2F${rich.replace('issue_', '')}\\b`))

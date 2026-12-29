@@ -17,6 +17,10 @@ Read this before a chart needs a second scale, a color that carries a value, eve
 
 The rows stay data. `tooltip.change: 'start' | 'previous'` gives every series row its signed change since the first drawn value or the datum before. A series' `compare: { label, y }` adds a muted reference reading under its row, its `status: (v, d) => Verdict` a tone and a word. `tooltip.follow: true` on two charts that share a cursor paints the readout in both while either is hovered: use it for charts read together (load and heart rate on the same days), in separate cards or one card's `panes`.
 
+## A time axis of slots
+
+`x.end` makes each datum a slot from `value` to `end`: a bar fills it, so a part hour is as wide as it is long, a `range` takes whole slots and `selection` the pressed one. `tooltip={{ at: 'marks' }}` writes each series' value on its mark instead of the box. Slot bars write no `values` labels or `unit` blocks; a line or a band is steps, one level per slot (`colorBy`, `extremes` and zone areas need `curve: 'linear'`). A series takes `now` (a dot at the right end; name the unit in `x.title`), a line `behind` (the usual value, under the bars), a bar `foot` (6 px; a presence lane is one bar series on `[0, 1]`).
+
 ## Waterfall
 
 `<Waterfall data step value start total />` floats each signed step on the running total, rises in the good tone and falls in the bad one (`polarity: 'up-bad'` for a cost), labels every bar and reads the running total in its tooltip. `ticks="all"` names every step on the axis: keep the names short.
