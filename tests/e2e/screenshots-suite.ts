@@ -93,7 +93,9 @@ export function screenshotSuite(variantName: VariantName) {
   const variant = VARIANTS.find((candidate) => candidate.name === variantName)
   if (!variant) throw new Error(`no variant ${variantName}`)
   test.describe(variant.name, () => {
-    test.use({ viewport: variant.viewport, colorScheme: variant.colorScheme })
+    // No service worker: the walk closes its tab before it opens the next (`freshPage`), and Chromium then cancelled a script
+    // the worker served to the new tab, on CI's runners in most runs of all eight files. The app never started: a blank page.
+    test.use({ viewport: variant.viewport, colorScheme: variant.colorScheme, serviceWorkers: 'block' })
 
     test('the screens, the artifact page and the open palette', async ({ context, apiUrl }) => {
       // one walk over every screen: its 23 to 32 s on a CI runner stand at the 30 s budget of a test
