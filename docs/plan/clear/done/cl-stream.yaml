@@ -1,4 +1,6 @@
 title: "The page trusts the stream: it hears its delay and polls only while it is late"
+issue: 12626
+outcome: done
 facts:
   why: |-
     In 70 idle seconds the Overview sends 73 requests and a chat 58, because the stream can be held back by one long transaction (apps/console/src/queries/threads.ts line 22, apps/server/src/read/stream.ts line 22) and the page cannot know when. The stream also says nothing of queue, plan, machine or place.
