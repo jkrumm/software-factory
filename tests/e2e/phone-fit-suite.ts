@@ -281,7 +281,9 @@ export function tabletTouchSuite(viewport: (typeof TABLETS)[number]) {
     consoleUrl,
   }) => {
     test.slow()
-    const context = await browser.newContext({ viewport, ...TOUCH, baseURL: consoleUrl })
+    // No service worker: on CI's runners Chromium cancels scripts the worker serves as this one tab goes to the next place
+    // (ERR_ABORTED), and the app never starts: a blank page. See the same in screenshots-suite.ts.
+    const context = await browser.newContext({ viewport, ...TOUCH, baseURL: consoleUrl, serviceWorkers: 'block' })
     const page = await context.newPage()
     watchNetwork(page)
     await serveLookAt(page)
