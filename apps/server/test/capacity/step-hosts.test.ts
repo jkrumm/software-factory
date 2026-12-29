@@ -234,6 +234,73 @@ describe('a list of step hosts', () => {
     })
   })
 
+  describe('a step on both platforms: the arm64 host first, the amd64 one only while the mini makes it wait', () => {
+    const both = async (arm: RemoteProbeAnswer | null = answer(AT)) => {
+      probed.arm = arm
+      probed.vps = answer(AT)
+      await world.db.sql`
+        UPDATE factory.planning_projects SET project = ${JSON.stringify({
+          ...PROJECT,
+          steps: {
+            unit: {
+              make: 'test',
+              remote: true,
+              bun: '1.4.3',
+              dockerfile: 'Dockerfile',
+              platforms: ['linux/arm64', 'linux/amd64'],
+              sparePlatforms: ['linux/amd64'],
+            },
+          },
+        })}::text::jsonb`
+      hosts = [
+        {
+          name: 'arm',
+          target: 'arm',
+          projects: ['p'],
+          platforms: ['linux/arm64'],
+          probe: { latest: () => probed.arm ?? null },
+        },
+        { name: 'vps', target: 'vps', projects: ['p'], probe: { latest: () => probed.vps ?? null } },
+      ]
+    }
+
+    // one run each of the holder and the step, so neither is learned as short (a short step takes a place beside the slot)
+    const waitFor = async (holderMs: number, arm: RemoteProbeAnswer | null = null) => {
+      await both(arm)
+      await ran('mini', holderMs, 'q check')
+      await ran('mini', 100_000)
+      await ran('vps', 200_000)
+      await fillMini()
+    }
+
+    test('the mini waiting and the arm64 host full: the amd64 host takes it', async () => {
+      await waitFor(600_000)
+      expect(value(await step()).host).toBe('vps')
+    })
+
+    test('the arm64 host with room takes it, never the amd64 one', async () => {
+      await both()
+      await fillMini()
+      expect(value(await step()).host).toBe('arm')
+    })
+
+    test('an arm64 host with room that is not worth it still holds the amd64 one back', async () => {
+      await runs('arm', 5_000_000, 5)
+      await waitFor(600_000, answer(AT))
+      expect(value(await step())).toMatchObject({ granted: false, remote: null })
+    })
+
+    test('a short mini wait keeps it at home', async () => {
+      await waitFor(5_000)
+      expect(value(await step())).toMatchObject({ granted: false, remote: null })
+    })
+
+    test('a free mini slot keeps it, with no run of the week on the amd64 host', async () => {
+      await both(null)
+      expect(value(await step())).toMatchObject({ granted: true, host: 'mini', remote: null })
+    })
+  })
+
   test('a run no host admits is recorded with every host that was asked', async () => {
     hosts = hosts.map((host) => ({ ...host, projects: [] }))
     value(await step())
@@ -505,6 +572,26 @@ describe('the ranking', () => {
       { name: 'fast', worth: true },
       { name: 'unrun', worth: true },
       { name: 'slow', worth: false },
+    ])
+  })
+
+  test('a second-choice host is worth it only while the wait plus the mini run is longer than its run', () => {
+    const hosts = [
+      { name: 'vps', runMs: 196_000, slowdown: 1.5, prefer: true, spare: true },
+      { name: 'arm', runMs: 105_000, slowdown: 1, prefer: true, slower: false },
+    ]
+    expect(rankHosts({ miniRunMs: 136_000, hosts, expectedWaitMs: 100_000, miniShort: false })).toEqual([
+      { name: 'arm', worth: true },
+      { name: 'vps', worth: true },
+    ])
+    expect(rankHosts({ miniRunMs: 136_000, hosts, expectedWaitMs: 30_000, miniShort: false })).toEqual([
+      { name: 'arm', worth: true },
+      { name: 'vps', worth: false },
+    ])
+    // neither the preference nor the short mini's tolerance sends it there
+    expect(rankHosts({ miniRunMs: 136_000, hosts, expectedWaitMs: 0, miniShort: true })).toEqual([
+      { name: 'arm', worth: true },
+      { name: 'vps', worth: false },
     ])
   })
 })

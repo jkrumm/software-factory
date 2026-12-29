@@ -709,7 +709,15 @@ export async function touchSlot(
         : `the mini's load gate holds a step: the load now ${loadNow === null ? 'is unread' : Math.round(loadNow * 10) / 10}${freshOnMini === 0 ? '' : ` plus ${freshOnMini} steps started in the last minute`} is over ${deps.loadCeiling}`
     // Per host: how its step runs there, or why this one stays off it. None at all when the caller cannot leave the mini.
     // `trial`: the project did not declare the step remote and it has not yet shown two green runs off the mini
-    type Option = { host: StepHostDep; name: string; step: RemoteStepSpec; minMib: number | null; trial: boolean }
+    // `spare`: the host runs the step as one of its `sparePlatforms`
+    type Option = {
+      host: StepHostDep
+      name: string
+      step: RemoteStepSpec
+      minMib: number | null
+      trial: boolean
+      spare: boolean
+    }
     const options: Option[] = []
     const stays: { name: string; why: string }[] = []
     // what the step has shown on every host, read once and only for a step its project did not declare remote
@@ -761,7 +769,8 @@ export async function touchSlot(
       const hold =
         input.holding === true ? null : hostBenchOf(await ledgerOf(), { host: name, branch: input.branch, now })
       const benched = hold === null ? null : activeBench(hold, now)
-      if (benched === null) options.push({ host, name, step: stated.step, minMib: stated.minMib, trial })
+      if (benched === null)
+        options.push({ host, name, step: stated.step, minMib: stated.minMib, trial, spare: stated.spare })
       else {
         benchedOn++
         stays.push({
@@ -949,6 +958,7 @@ export async function touchSlot(
             // a step declared remote, or proven off the mini, goes to a free host unless its own runs show the host slower
             // (by a wider margin while the mini is short)
             prefer: !l.trial,
+            spare: l.spare,
             slower: slowerThanMini({
               hostRuns: week?.runs ?? 0,
               hostRunMs: week?.runMs ?? null,
@@ -983,13 +993,17 @@ export async function touchSlot(
         offMini !== undefined ||
         input.confirms === true ||
         (touched?.view.granted !== true && holdersOn(l.name).length === 0 && !wanted.has(l.name))
+      // a second-choice host stands back while any other host has room, worth it or not
+      const firstChoiceRoom = looked.some((l) => !l.spare && l.room.grant)
       outlook = ranked.flatMap(({ name, worth }) =>
         looked
           .filter((l) => l.name === name)
           // an `--off-mini` step takes any host with room: there is no mini run to compare with
           .map((l) => ({
             ...l,
-            worth: pinned ? l.name === pinned.name : offMini !== undefined || input.confirms === true || worth,
+            worth: pinned
+              ? l.name === pinned.name
+              : offMini !== undefined || (l.spare ? worth && !firstChoiceRoom : input.confirms === true || worth),
             trialHeld: !trialMayGo(l),
           })),
       )
@@ -1281,7 +1295,7 @@ function declaredRemoteStep(input: {
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
   }
-}): { step: RemoteStepSpec; minMib: number | null; learned: boolean } | string | null {
+}): { step: RemoteStepSpec; minMib: number | null; learned: boolean; spare: boolean } | string | null {
   const { owner, key, host } = input
   const name = nameOf(host)
   const { remote, pin, notOn } = input.input
@@ -1318,6 +1332,8 @@ function declaredRemoteStep(input: {
   return {
     // a step the project did not declare remote is learned: it goes on trial (`standingOf`)
     learned: step.remote !== true,
+    // a host that names no platform runs linux/amd64 (`platformOn`)
+    spare: step.sparePlatforms?.includes(platform.platform ?? 'linux/amd64') === true,
     minMib: sizeMib(step.minMemory),
     step: {
       target: host.target,

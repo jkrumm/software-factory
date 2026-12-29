@@ -490,6 +490,20 @@
               ]
             }
           },
+          "sparePlatforms": {
+            "description": "platforms of the step that are a second choice: a step host running it as one of them takes it only while the mini makes the run wait, no other host has room, and the wait plus the mini's run is longer than the run there. For an architecture the step is much slower on. A pin and `--off-mini` still reach it",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "linux/amd64",
+                "linux/arm64"
+              ]
+            }
+          },
           "bun": {
             "description": "the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json)",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",

@@ -285,6 +285,13 @@ const STEP_FIELDS = {
       STEPS,
     ),
   ),
+  // no schema default, like `platforms`
+  sparePlatforms: StepPlatforms.optional().meta(
+    about(
+      "platforms of the step that are a second choice: a step host running it as one of them takes it only while the mini makes the run wait, no other host has room, and the wait plus the mini's run is longer than the run there. For an architecture the step is much slower on. A pin and `--off-mini` still reach it",
+      STEPS,
+    ),
+  ),
   bun: StepBun.optional().meta(
     about(
       "the bun of the step image; unset: the version of the repo's `packageManager` (`bun@1.4.3` in package.json)",
