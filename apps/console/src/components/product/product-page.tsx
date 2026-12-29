@@ -13,14 +13,19 @@ import { AtWorkRows, CameOut, OpenPlans, Parts, ProductChats, ProductDocuments, 
 
 /**
  * A product's page: how it stands, what came out, its open plans and its day; at the side what is his, what is at work,
- * its chats, documents and parts. The head is one read (`/v1/products/:key`).
+ * its chats, documents and parts. Which repo is stopped comes from `/v1/projects`; the rest of the head is one read (`/v1/products/:key`); which repo is stopped comes from
+ * `/v1/projects`.
  */
 export function ProductPage({ product }: { product: ProductModel }) {
   const phone = usePhone()
   const atWork = useQuery(atWorkQuery)
   const faults = useProductFaults(product.repos)
   // the server's sentence names a stop only when every repo is stopped: each stopped one says who, since when and why
-  const stopped = stoppedFacts(product.repos, useProjectIndex().data?.projects)
+  const index = useProjectIndex()
+  const stopped =
+    index.isError && !index.data
+      ? ['Stop state not read. Reload the page to try again.']
+      : stoppedFacts(product.repos, index.data?.projects)
   return (
     <Page>
       <PageHead title={product.name}>
