@@ -11,7 +11,6 @@ import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.t
 import { createApp } from '../src/api/app.ts'
 import type { CapacityApi } from '../src/api/capacity.ts'
 import { setQueueState } from '../src/app/capacity-queue.ts'
-import type { PlanningDeps } from '../src/app/planning-deps.ts'
 import { ruleFor } from '../src/api/policy.ts'
 import { type NewIssueDeps } from '../src/app/issue-new.ts'
 import { recordIssueEvent } from '../src/app/issues.ts'
@@ -603,7 +602,7 @@ describe('the queue switch', () => {
   beforeEach(() => {
     const capacity = {
       setQueueState: (input: Parameters<CapacityApi['setQueueState']>[0]) =>
-        setQueueState(writes as PlanningDeps, input),
+        setQueueState(writes, input),
     } as unknown as CapacityApi
     wire({ capacity })
   })
