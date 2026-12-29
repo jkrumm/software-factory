@@ -5,7 +5,7 @@ import {
   type ThreadActView,
   type ThreadView,
 } from '@software-factory/contract'
-import { ArrowClockwiseIcon, CheckIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, ArrowLineUpIcon, CheckIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui'
 import type { ReactNode } from 'react'
@@ -96,6 +96,23 @@ const SAID_BY: Partial<Record<ChatMessage['author'], string>> = {
 }
 
 const FIRST_LINE_CUT = 80
+/** An answer this long is more than a phone screen: it gets a way back to its start. */
+const LONG_ANSWER = 1500
+
+/** At the foot of a long answer: the talk goes back to where it begins. */
+function ToStart() {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="self-start"
+      onClick={(event) => event.currentTarget.closest('[data-testid="talk-message"]')?.scrollIntoView({ block: 'start' })}
+    >
+      <ArrowLineUpIcon />
+      To its start
+    </Button>
+  )
+}
 
 /** A comment on a document and marks are messages too: one line with what they are on, opened by a click. */
 function Folded({ message }: { message: ChatMessage }) {
@@ -296,6 +313,7 @@ function Turn({
                 ) : null}
                 <Words text={message.text} plain={toAgent || message.id.startsWith('end:')} />
                 <PictureRow files={message.files} />
+                {!toAgent && message.text.length > LONG_ANSWER ? <ToStart /> : null}
               </div>
             )}
           </Message>
