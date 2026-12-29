@@ -195,7 +195,7 @@ function interval(client: QueryClient, root: string): unknown {
   return typeof cadence === 'function' && query ? cadence(query as never) : cadence
 }
 
-test('stream-fed reads poll at 15 s with the stream down and not at all with it open; a 404 and a long list never', async () => {
+test('stream-fed reads poll at 15 s with the stream down and every 5 minutes with it open; a 404 and a long list never', async () => {
   let end = () => {}
   const transport: Transport = async function* ({ signal }) {
     yield hello
@@ -220,7 +220,7 @@ test('stream-fed reads poll at 15 s with the stream down and not at all with it 
 
   const seen = recorded(client, { transport })
   await until(() => seen.greeted === 1)
-  expect(interval(client, 'needs')).toBe(false)
+  expect(interval(client, 'needs')).toBe(300_000)
   expect(interval(client, 'artifact-list')).toBe(false)
 
   end()
@@ -297,7 +297,7 @@ test('a change on the stream makes the Overview read again; a reading of the acc
   await until(() => now.fetches === before + 1)
 })
 
-test('a late stream and a silent one poll as today and say so; on time again, the reads are read once and stop', async () => {
+test('a late stream and a silent one poll as today and say so; on time again, the reads are read once and slow down', async () => {
   let beat = (_lagMs: number) => {}
   const transport: Transport = async function* ({ signal }) {
     yield hello
@@ -324,7 +324,7 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   await until(() => seen.greeted === 1)
   beat(0)
   await until(() => streamHealth().since !== null)
-  expect(interval(client, 'yours')).toBe(false)
+  expect(interval(client, 'yours')).toBe(300_000)
   await Bun.sleep(20)
 
   beat(12_000)
@@ -340,7 +340,7 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   // the gap read is debounced on the channel's clock
   clock.advance(1_000)
   await until(() => needs.fetches > late)
-  expect(interval(client, 'yours')).toBe(false)
+  expect(interval(client, 'yours')).toBe(300_000)
   await Bun.sleep(20)
 
   clock.advance(SILENT_MS)
@@ -348,5 +348,5 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   expect(interval(client, 'yours')).toBe(15_000)
   beat(0)
   await until(() => streamHealth().since !== null)
-  expect(interval(client, 'yours')).toBe(false)
+  expect(interval(client, 'yours')).toBe(300_000)
 })

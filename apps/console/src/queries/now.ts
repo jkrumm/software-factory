@@ -79,7 +79,8 @@ import { FAILED, isOld, join, LOADING, readingOf, seal, timeWords } from '@/lib/
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
-import { fed, fedStored, streamFed } from './client.ts'
+import { POLL_MS } from '@/lib/policy'
+import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
@@ -128,7 +129,7 @@ const placesQuery = liveQuery(
 
 const faultsQuery = liveQuery(
   queryOptions({ queryKey: ['faults'], queryFn: ({ signal }) => fetchFaults(signal) }),
-  streamFed,
+  fedMinutely(POLL_MS),
 )
 
 /** The limits and the changes: once a minute while the stream is not on time. */
@@ -682,7 +683,7 @@ export const wayQuery = (window: WayWindow) =>
       queryFn: ({ signal }) => fetchWay(window, signal),
       placeholderData: keepPreviousData,
     }),
-    fedStored(60_000),
+    fed(60_000),
   )
 
 /** Delivery's figures; another window keeps those on screen until its own arrive. */

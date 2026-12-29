@@ -15,7 +15,7 @@ import {
   fetchThreadTiers,
   fetchTold,
 } from '@/lib/api'
-import { fed, fedStored, streamFed } from '@/lib/live'
+import { fed, streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
@@ -152,7 +152,7 @@ const threadsQuery = (ended?: number) =>
       queryKey: ['threads', ...(ended === undefined ? [] : [ended])],
       queryFn: ({ signal }) => fetchThreads(signal, ended),
     }),
-    fedStored(THREAD_POLL_MS),
+    fed(THREAD_POLL_MS),
   )
 
 export function useThreads() {

@@ -15,7 +15,7 @@ import {
 } from '@/lib/api'
 import { POLL_MS } from '@/lib/policy'
 import { SPEND_WEEKS } from '@/lib/week-spend'
-import { fed, fedStored, polled, streamFed } from './client.ts'
+import { fed, polled, streamFed } from './client.ts'
 
 /** The KPIs of the last `days` days. */
 const kpisQuery = (days: number) =>
@@ -80,7 +80,7 @@ export function useFriction(days: number) {
 /** Every finder the loops file for with its figure, verdicts and cost, muted ones first. */
 const findersQuery = liveQuery(
   queryOptions({ queryKey: ['finders'], queryFn: ({ signal }) => fetchFinders(signal) }),
-  fedStored(POLL_MS),
+  fed(POLL_MS),
 )
 
 export function useFinders() {

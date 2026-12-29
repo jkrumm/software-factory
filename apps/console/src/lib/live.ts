@@ -22,18 +22,17 @@ import { noteChangeAt, watched } from './stream-health.ts'
 
 // The freshness of what the stream feeds; a query takes one, and its root needs its row in `policy.ts`.
 
-/** A read the change stream keeps current: its changes refetch it, and it polls only while the stream is not on time. */
-export const fed = (every: number) => ({ class: 'pushed', fallback: every, safety: false }) satisfies Freshness
-
-/** How often a read the server answers from a stored sum is read again, on time or not. */
-const STORED_MS = 5 * 60_000
-
 /**
- * As `fed`, for a read the server answers from a stored sum it renews behind the ask: the read a change asked for may get the
- * sum from before it, so it is read once more, slowly.
+ * How often a read is read again while the stream is on time. Not all a page shows moves by a change: a sample, a time that
+ * passed, and a sum the server stores and renews behind the ask.
  */
-export const fedStored = (every: number) =>
-  ({ class: 'pushed', fallback: every, safety: STORED_MS }) satisfies Freshness
+const SAFETY_MS = 5 * 60_000
+
+/** A read the change stream keeps current: its changes refetch it, and it polls only while the stream is not on time. */
+export const fed = (every: number) => ({ class: 'pushed', fallback: every, safety: SAFETY_MS }) satisfies Freshness
+
+/** As `fed`, read again every minute: the faults, which a host's samples, the GitHub budget and a hung loop move. */
+export const fedMinutely = (every: number) => ({ class: 'pushed', fallback: every, safety: 60_000 }) satisfies Freshness
 
 /** Fed by the stream, read every 15 s while the stream is not on time. */
 export const streamFed = fed(POLL_MS)
@@ -54,7 +53,7 @@ export const streamFedUnlessMissing = {
 export const streamInvalidated = { class: 'pushed', fallback: () => false, safety: false } satisfies Freshness
 
 /** A read the stream feeds at its own pace: no change refetches it at once, a gap does, and it polls at this interval. */
-export const debounced = fedStored(ROADMAP_DEBOUNCE_MS)
+export const debounced = fed(ROADMAP_DEBOUNCE_MS)
 
 const GREETING = 'hello'
 /** The server's beat: the channel replaces a connection silent for three of them. */

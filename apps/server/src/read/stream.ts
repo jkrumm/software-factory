@@ -11,8 +11,8 @@ import type { SQL } from 'bun'
  * **Why resume loses nothing and doubles nothing.** `seq` is drawn when a row is inserted, not when its transaction
  * commits, so a transaction that started early can commit its rows after a later one: ordering by `seq` alone would show a
  * reader the later rows first and the late ones behind a cursor already past them. So a reader emits only rows whose
- * `txid < pg_snapshot_xmin(pg_current_snapshot())`: every transaction with a lower id has finished, committed or rolled
- * back. A row that appears after that moment belongs to a transaction whose id is not below that horizon, so it sorts after
+ * `txid` is below the horizon (`horizon`): every transaction with a lower id that could write a change has finished,
+ * committed or rolled back. A row that appears after that moment belongs to a transaction whose id is not below that horizon, so it sorts after
  * everything emitted; a row below it is already visible. Rows of one transaction commit together and so appear together,
  * and ordered by `seq` within it. The cursor after a batch is its last row, and the next read is strictly after it:
  * no row is sent twice, and none is skipped, whatever the batch size, the reconnect or the commit order.

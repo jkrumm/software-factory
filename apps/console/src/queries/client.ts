@@ -37,7 +37,7 @@ export const persister = createSyncStoragePersister({ storage: snapshotStorage, 
 export const retryUnlessMissing = (count: number, error: Error) =>
   retryNetworkError(error) || (!(error instanceof ApiError && error.status === 404) && count < 1)
 
-export { fed, fedStored, streamFed, streamFedUnlessMissing, streamInvalidated } from '@/lib/live'
+export { fed, fedMinutely, streamFed, streamFedUnlessMissing, streamInvalidated } from '@/lib/live'
 
 /** A reading the stream does not carry: polled every 15 s whether or not the stream is open. */
 export const polled = { class: 'ticker', every: POLL_MS } satisfies Freshness
