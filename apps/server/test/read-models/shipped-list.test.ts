@@ -172,6 +172,27 @@ test('the sum is what GET /v1/now counts in the same window', async () => {
   }
 })
 
+test('outcome=dropped lists the dropped changes with why, as many as the count beside them', async () => {
+  const gone = await closed({ repo: 'kit', ago: 6 * HOUR, outcome: 'dropped' })
+  await event(gone, 'closed', 2, { reason: 'Gone on master' }, new Date(NOW.getTime() - 6 * HOUR))
+  await closed({ repo: 'secret', ago: HOUR, outcome: 'dropped' })
+  const model = await shipped({ outcome: 'dropped', window: '24h' })
+  expect(model.lines).toHaveLength(model.dropped - model.droppedWork)
+  expect(model.droppedWork).toBe(1)
+  expect(model.lines.find((line) => line.issue === gone)).toMatchObject({ line: 'Gone on master', seenBy: null })
+  expect(JSON.stringify(model)).not.toContain('secret')
+  expect((await shipped()).counts).toEqual(model.counts)
+  // the other tests count one dropped change: these two leave the window
+  await db.sql`UPDATE factory.issues SET closed_at = ${new Date(NOW.getTime() - 20 * DAY)}
+    WHERE id = ${gone} OR (repo = 'secret' AND outcome = 'dropped')`
+})
+
+test('a window is the from it stands for, and is refused beside a from or a filter of dropped', async () => {
+  expect((await shipped({ window: '14d' })).from).toBe(since(14 * DAY))
+  expect((await get(`shipped?window=7d&from=${since(DAY)}`)).status).toBe(422)
+  expect((await get('shipped?outcome=dropped&seenBy=him')).status).toBe(422)
+})
+
 test('filters: a product, one group, and nobody only when asked for', async () => {
   const full = await shipped({ product: 'full' })
   expect([full.total, full.otherWork, full.lines.length]).toEqual([2, 0, 2])

@@ -145,6 +145,12 @@ test('each calendar week counts its shipped Issues by who can see the change, th
     seenByCode: 1,
   })
   expect(app?.weeks[0]?.seen).toEqual({ others: 0, him: 0, library: 0, agents: 0, nobody: 0, notSaid: 0 })
+  // the same by day: each day's words add up to its ships, the days to the weeks
+  const total = (counts: object) => Object.values(counts).reduce<number>((sum, n) => sum + Number(n), 0)
+  for (const day of app?.days ?? []) expect(total(day.seen)).toBe(day.planned + total(day.upkeep))
+  expect(app?.days.reduce((sum, day) => sum + day.seen.others, 0)).toBe(
+    app?.weeks.reduce((sum, week) => sum + week.seen.others, 0),
+  )
 })
 
 test('went counts the same changes by product and undertaking, a count per day', async () => {

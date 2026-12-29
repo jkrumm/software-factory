@@ -37,6 +37,8 @@ function rowOf(
     parts,
     sum,
     median: sum - 8,
+    minutes: [sum - 8],
+    quartiles: { q1: sum - 8, median: sum - 8, q3: sum - 8 },
     gate,
     list: Array.from({ length: 3 }, (_, i) => ({
       issue: `issue_${8000 + at * 10 + i}`,
@@ -56,14 +58,29 @@ export function wayFixture(search: URLSearchParams = new URLSearchParams(), now 
     parts: null,
     sum: null,
     median: null,
+    minutes: [],
+    quartiles: null,
     gate: 'after',
     list: [],
   }
   return {
     at: new Date(now).toISOString(),
     window: search.get('window') === '7d' ? '7d' : '24h',
-    head: { ships: 411, live: 399, toLive: { median: 157, waited: 110, worked: 47, slowest: 745 } },
-    before: { ships: 340, live: 330, toLive: { median: 181, waited: 130, worked: 51, slowest: 802 } },
+    from: new Date(now - 24 * HOUR).toISOString(),
+    head: {
+      ships: 411,
+      live: 399,
+      toLive: { median: 157, waited: 110, worked: 47, slowest: 745 },
+      minutes: [40, 157, 745],
+      quartiles: { q1: 90, median: 157, q3: 320 },
+    },
+    before: {
+      ships: 340,
+      live: 330,
+      toLive: { median: 181, waited: 130, worked: 51, slowest: 802 },
+      minutes: [181],
+      quartiles: { q1: 181, median: 181, q3: 181 },
+    },
     products: [...products, few],
     other: { ...rowOf('other', 'before', 38, [80, 0, 24, 4, 0, 10, 12, 6, 2], 9), product: null, gate: null, list: [] },
     lost: {

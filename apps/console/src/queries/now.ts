@@ -187,7 +187,7 @@ const bottleneckQuery = (at: string) =>
   )
 
 /** The hours the band under the clock of a window reads. */
-const BAND_HOURS = { '24h': 26, '7d': 172, '30d': 750 } as const satisfies Record<NowWindow, number>
+const BAND_HOURS = { '24h': 26, '7d': 172, '14d': 340, '30d': 750 } as const satisfies Record<NowWindow, number>
 
 export const bandHoursOf = (window: NowWindow): number => BAND_HOURS[window]
 

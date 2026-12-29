@@ -1,7 +1,6 @@
 import * as z from 'zod'
 import { SHELVED_HISTORY_KIND, type StoredQueueKind } from './capacity.ts'
 import { IssueRef } from './planning.ts'
-import { FLOW_TREND_WINDOWS } from './read-models.ts'
 
 /**
  * The factory now (`GET /v1/now`, `factory read now`): the one read of the Factory card, the Overview and its rooms. Every
@@ -50,10 +49,13 @@ export const NOW_CAN_START: Record<StoredQueueKind, boolean> = {
   claim: false,
 }
 
-export const NOW_WINDOWS = FLOW_TREND_WINDOWS
+export const NOW_WINDOWS = ['24h', '7d', '14d', '30d'] as const
 export type NowWindow = (typeof NOW_WINDOWS)[number]
 /** the bucket of each window; the buckets lie on UTC multiples of it */
-export const NOW_BUCKETS = { '24h': 'hour', '7d': '3h', '30d': 'day' } as const satisfies Record<NowWindow, string>
+export const NOW_BUCKETS = { '24h': 'hour', '7d': '3h', '14d': '3h', '30d': 'day' } as const satisfies Record<
+  NowWindow,
+  string
+>
 
 export const NowQuery = z.object({
   window: z.enum(NOW_WINDOWS).optional(),

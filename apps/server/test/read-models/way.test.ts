@@ -11,7 +11,7 @@ let sql: SQL
 const NOW = new Date('2026-11-07T12:00:00Z')
 const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
 const productsFile = join(import.meta.dir, 'no-products.json')
-const read = async (window: '24h' | '7d' = '24h') =>
+const read = async (window: '24h' | '7d' | '30d' = '24h') =>
   WayModel.parse(await readWay(sql, { now: NOW, window, productsFile }))
 
 let n = 0
@@ -155,8 +155,30 @@ describe('the way to live', () => {
       ships: 1,
       live: 1,
       toLive: { median: 80, waited: 0, worked: 80, slowest: 80 },
+      minutes: [80],
+      quartiles: { q1: 80, median: 80, q3: 80 },
     })
     expect((await read('7d')).head.ships).toBe(16)
+  })
+
+  test('every ship seen live has its minutes, in the head and in its row, with the quartiles', async () => {
+    const model = await read()
+    expect(model.head.minutes).toHaveLength(model.head.live)
+    expect(model.head.minutes).toEqual(model.head.minutes.toSorted((a, b) => a - b))
+    expect(model.head.quartiles?.median).toBe(model.head.toLive?.median)
+    const rows = [...model.products, ...(model.other ? [model.other] : [])]
+    expect(rows.flatMap((row) => row.minutes).toSorted((a, b) => a - b)).toEqual(model.head.minutes)
+    expect(model.products[0]).toMatchObject({
+      minutes: [20, 30, 40, 50, 100],
+      quartiles: { q1: 30, median: 40, q3: 50 },
+    })
+  })
+
+  test('30 days reach as far as the records do, and say from when', async () => {
+    const month = await read('30d')
+    expect(month.head.ships).toBe(16)
+    expect(month.from).toBe(ago(25 * 60).toISOString())
+    expect((await read()).from).toBe(ago(24 * 60).toISOString())
   })
 
   test('a work repo is in other only, without a name or a title', async () => {

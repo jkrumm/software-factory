@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import {
   type ChainNode,
+  emptySeen,
   emptyUpkeep,
   type HorizonFigure,
   type HorizonFigures,
@@ -144,8 +145,9 @@ function splitOf(ships: Record<string, { planned: number; upkeep: number }>): Sh
           ...emptyUpkeep(),
           other: i === 6 ? ship.upkeep - Math.floor(ship.upkeep / 7) * 6 : Math.floor(ship.upkeep / 7),
         },
+        seen: emptySeen(),
       }))
-      const partial = { day: PARTIAL_DAY, planned: 1, upkeep: { ...emptyUpkeep(), other: 1 } }
+      const partial = { day: PARTIAL_DAY, planned: 1, upkeep: { ...emptyUpkeep(), other: 1 }, seen: emptySeen() }
       return {
         project: p.name,
         planned: ship.planned + 1,

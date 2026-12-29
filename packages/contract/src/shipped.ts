@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { NOW_WINDOWS } from './now.ts'
 import { IssueRef } from './planning.ts'
 import { SEEN_BY } from './seen-by.ts'
 import { SeenCounts } from './ship-split.ts'
@@ -22,6 +23,8 @@ export const SHIPPED_FROM_MAX_DAYS = 31
 const instant = z.string().refine((text) => !Number.isNaN(Date.parse(text)), 'an ISO instant')
 
 export const ShippedQuery = z.object({
+  /** the window that ends now, instead of `from`; not both */
+  window: z.enum(NOW_WINDOWS).optional(),
   from: instant.optional(),
   to: instant.optional(),
   product: z.string().min(1).optional(),
@@ -31,6 +34,8 @@ export const ShippedQuery = z.object({
   thread: ThreadNumber.optional(),
   /** `picture`: within a group, the changes a picture is kept of come first */
   first: z.enum(['picture']).optional(),
+  /** `dropped`: the lines are the changes closed dropped, newest first, each with why as its `line`; not with `seenBy`, `thread` or `first` */
+  outcome: z.enum(['dropped']).optional(),
 })
 export type ShippedQuery = z.infer<typeof ShippedQuery>
 
@@ -94,11 +99,13 @@ export const ShippedModel = z
     counts: SeenCounts,
     /** the changes of work repos, one count */
     otherWork: count,
-    /** closed dropped in the window */
+    /** closed dropped in the window: with `outcome=dropped` the lines' changes (a fold's members) plus `droppedWork` */
     dropped: count,
+    /** the dropped changes of work repos, which have no line */
+    droppedWork: count,
     /** the products with a shipped change in the window, whatever `product` filters to */
     products: z.array(z.string()),
-    /** in the order of `SHIPPED_ORDER`, in each the newest first */
+    /** in the order of `SHIPPED_ORDER`, in each the newest first; with `outcome=dropped` the dropped ones, newest first */
     lines: z.array(ShippedLine).max(SHIPPED_PAGE),
     /** when the newest change of the window and product shipped, listed or not; null: none; absent from an older server */
     newestAt: at.nullable().optional(),

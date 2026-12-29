@@ -1,7 +1,6 @@
-import type { NowWindow } from '@software-factory/contract'
 import { Figure, Part } from '@/components/overview/part'
 import type { Hours } from '@/lib/hours'
-import { listOf } from '@/lib/shipped'
+import { listOf, type PageWindow } from '@/lib/shipped'
 import type { NowReadings } from '@/lib/now'
 
 /** Queued, at work, shipped: the three counts, each with what it splits into. */
@@ -13,7 +12,7 @@ export function Counts({
   /** the stretch the figures are of; null: now and the window */
   hours: Hours | null
   /** the window of the figures, for the list behind "shipped" */
-  window: NowWindow
+  window: PageWindow
 
   now: Pick<NowReadings, 'queued' | 'split' | 'atWork' | 'proving' | 'usual' | 'shipped' | 'shippedIn'>
 }) {

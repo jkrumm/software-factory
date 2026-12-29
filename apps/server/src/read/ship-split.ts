@@ -250,7 +250,9 @@ export async function readShipSplit(
   const perProject = new Map(
     projects.map((p) => [
       p.name,
-      new Map<string, ShipSplitDay>(window.map((day) => [day, { day, planned: 0, upkeep: emptyUpkeep() }])),
+      new Map<string, ShipSplitDay>(
+        window.map((day) => [day, { day, planned: 0, upkeep: emptyUpkeep(), seen: emptySeen() }]),
+      ),
     ]),
   )
   for (const issue of closed) {
@@ -260,9 +262,10 @@ export async function readShipSplit(
     // an Issue stamped after `now` (clock skew) counts to the last day rather than vanish from the sum
     const cell = table.get(utcDay(issue.at)) ?? table.get(window.at(-1) ?? '')
     if (!cell) continue
+    const said = seen.get(issue.id)
+    cell.seen[said?.word ?? 'notSaid']++
     const week = perProjectWeek.get(owner.name)?.get(monday(cell.day))
     if (week) {
-      const said = seen.get(issue.id)
       week.seen[said?.word ?? 'notSaid']++
       if (said?.byCode) week.seenByCode++
     }

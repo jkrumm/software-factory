@@ -13,6 +13,7 @@ import {
   type WayModel,
   type WayPart,
   type WayParts,
+  type WayQuartiles,
   type WayRow,
   type WayShip,
   type WayWindow,
@@ -34,7 +35,7 @@ import { plain } from './words.ts'
  */
 
 const TIMEOUT_MS = 5_000
-const WINDOW_MS: Record<WayWindow, number> = { '24h': 86_400_000, '7d': 7 * 86_400_000 }
+const WINDOW_MS: Record<WayWindow, number> = { '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 }
 
 /** Where the seconds of each span kind go; `watch` is after the change and takes none. */
 const PART_OF: Readonly<Record<Exclude<SpanKind, 'watch'>, WayPart>> = {
@@ -73,6 +74,16 @@ const round = (n: number): number => Math.round(n * 10) / 10
 const toLiveOf = (ship: Ship): number | null =>
   ship.filed_at && ship.live_at ? Math.max(0, (ship.live_at.getTime() - ship.filed_at.getTime()) / 60_000) : null
 
+/** The minutes from filed to live of the ships seen live, shortest first, and their quartiles. */
+function spreadOf(ships: readonly Ship[]): { minutes: number[]; quartiles: WayQuartiles | null } {
+  const times = ships.flatMap((ship) => toLiveOf(ship) ?? []).toSorted((a, b) => a - b)
+  const at = (share: number) => round(percentile(times, share) ?? 0)
+  return {
+    minutes: times.map(round),
+    quartiles: times.length === 0 ? null : { q1: at(0.25), median: at(0.5), q3: at(0.75) },
+  }
+}
+
 function headOf(ships: readonly Ship[]): WayHead {
   const timed = ships.flatMap((ship) => {
     const total = toLiveOf(ship)
@@ -82,7 +93,8 @@ function headOf(ships: readonly Ship[]): WayHead {
     const worked = WORK_KINDS.reduce((sum, kind) => sum + (before[kind] ?? 0), 0) / 60
     return [{ total, waited: Math.max(0, total - worked) }]
   })
-  if (timed.length === 0) return { ships: ships.length, live: 0, toLive: null }
+  const spread = spreadOf(ships)
+  if (timed.length === 0) return { ...spread, ships: ships.length, live: 0, toLive: null }
   const totals = timed.map((t) => t.total)
   const median = round(percentile(totals, 0.5) ?? 0)
   // waited is never more than the whole, ship by ship, so the median of it is never more than the median
@@ -96,6 +108,7 @@ function headOf(ships: readonly Ship[]): WayHead {
     ),
   )
   return {
+    ...spread,
     ships: ships.length,
     live: timed.length,
     toLive: { median, waited, worked: round(median - waited), slowest: round(percentile(totals, 0.9) ?? 0) },
@@ -156,6 +169,7 @@ function rowOf(product: string | null, ships: readonly Ship[], gate: 'before' | 
     parts,
     sum: parts ? sumOf(parts) : null,
     median: enough && times.length > 0 ? round(percentile(times, 0.5) ?? 0) : null,
+    ...spreadOf(ships),
     gate,
     list,
   }
@@ -171,6 +185,14 @@ async function readRows(tx: SQL, from: Date, to: Date): Promise<Ship[]> {
     FROM factory.way_time w JOIN factory.issues i ON i.id = w.issue_id
     WHERE w.closed_at >= ${from} AND w.closed_at < ${to} AND i.state = 'closed' AND i.outcome IN ('done', 'healed')`
   return rows.map((raw) => ShipRow.parse(raw))
+}
+
+const Oldest = z.object({ at: z.coerce.date().nullable() })
+
+/** The close of the oldest ship the records hold; null: they hold none. */
+async function readOldest(tx: SQL): Promise<Date | null> {
+  const rows: unknown[] = await tx`SELECT min(closed_at) AS at FROM factory.way_time`
+  return Oldest.parse(rows[0]).at
 }
 
 async function readRepairs(tx: SQL): Promise<Map<string, NonNullable<WayLost['repair']>>> {
@@ -234,6 +256,7 @@ export async function readWay(sql: SQL, { now, window, productsFile }: WayOption
       ships: await readRows(tx, from, new Date(now.getTime() + 60_000)),
       before: await readRows(tx, new Date(from.getTime() - length), from),
       repairs: await readRepairs(tx),
+      oldest: await readOldest(tx),
     })),
   ])
   /** '' is the row of the work repos; an Issue of no project is left out, as the now read leaves it */
@@ -261,6 +284,7 @@ export async function readWay(sql: SQL, { now, window, productsFile }: WayOption
   return {
     at: now.toISOString(),
     window,
+    from: new Date(Math.max(from.getTime(), found.oldest?.getTime() ?? now.getTime())).toISOString(),
     head: headOf(mine.map((entry) => entry.ship)),
     before: headOf(known(found.before).map((entry) => entry.ship)),
     products,

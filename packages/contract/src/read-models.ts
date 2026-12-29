@@ -510,6 +510,12 @@ export const FlowMapModel = z
         at: z.string(),
         from: z.string(),
         to: z.string(),
+        /** the change's title, cut at 60 characters; null: it names a work repo */
+        name: z.string().nullable(),
+        /** how long it was at `from`; null: the record does not say when it came there */
+        minutes: z.number().min(0).nullable(),
+        /** why it went back; null: the step goes on, or the record says no reason (or the reason names a work repo) */
+        why: z.string().nullable(),
       }),
     ),
     /** what came back in the window */

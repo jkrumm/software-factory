@@ -28,6 +28,7 @@ import { holdsOf, readProductRows } from './now.ts'
 import { loadProjects } from './project-page.ts'
 import type { SeatTable } from './seats.ts'
 import { shippedSince } from './ship-split.ts'
+import { plain } from './words.ts'
 
 /**
  * How work comes in, where it stands and who acts on it (`GET /v1/flow-map`), all from the record by code. A work repo
@@ -88,15 +89,29 @@ const BatchRow = Named.extend({ taken: Flag, declined: Flag })
 const EntryRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
+  title: z.string().nullable(),
+  kind: z.string(),
+  note: z.string().nullable(),
+  since: z.coerce.date().nullable(),
   at: z.coerce.date(),
   from_state: z.string().nullable(),
   to_state: z.string(),
   outcome: z.string().nullable(),
 })
-const StepRow = z.object({ issue_id: z.string(), repo: z.string(), at: z.coerce.date(), ms: z.coerce.number() })
+const StepRow = z.object({
+  issue_id: z.string(),
+  repo: z.string(),
+  title: z.string().nullable(),
+  name: z.string(),
+  exit_code: z.coerce.number().nullable(),
+  at: z.coerce.date(),
+  ms: z.coerce.number(),
+})
 const LandRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
+  title: z.string().nullable(),
+  step: z.string().nullable(),
   requested_at: z.coerce.date(),
   released_at: z.coerce.date(),
   exit_code: z.coerce.number().nullable(),
@@ -226,6 +241,19 @@ interface Entry {
   /** the station before it, where the record says one and no earlier entry does */
   from: string | null
   to: string
+  title: string | null
+  /** why the step left `from`, told only where it went back */
+  why: string | null
+  /** when the record says it came to `from`, where no earlier entry does */
+  since?: Date | null
+}
+
+/** What an event that sends a change back is called before its own words. */
+const BACK_WORDS: Record<string, string> = {
+  regressed: 'it broke something: ',
+  reopened: 'reopened: ',
+  lead_gone: 'its agent ended: ',
+  moved_up: 'moved to a stronger agent: ',
 }
 
 /**
@@ -234,18 +262,22 @@ interface Entry {
  */
 async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
   const events: unknown[] = await tx`
-    SELECT e.issue_id, i.repo, e.at, e.from_state, e.to_state, e.outcome
+    SELECT e.issue_id, i.repo, i.title, e.at, e.from_state, e.to_state, e.outcome, e.kind,
+      coalesce(e.payload->>'detail', e.payload->>'why', e.payload->>'reason') AS note,
+      (SELECT p.at FROM factory.issue_events p
+        WHERE p.issue_id = e.issue_id AND p.version < e.version AND p.to_state IS DISTINCT FROM p.from_state
+        ORDER BY p.version DESC LIMIT 1) AS since
     FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.result = 'applied' AND e.at >= ${from} AND e.to_state IS DISTINCT FROM e.from_state
     ORDER BY e.at DESC, e.version DESC LIMIT ${MOVE_ROWS}`
   const steps: unknown[] = await tx`
-    SELECT i.id AS issue_id, i.repo, c.at, c.duration_ms AS ms
+    SELECT i.id AS issue_id, i.repo, i.title, c.name, c.exit_code, c.at, c.duration_ms AS ms
     FROM factory.step_costs c
     JOIN factory.issues i ON i.id = 'issue_' || substring(c.cwd FROM '/\\.claude/worktrees/factory-([0-9]+)-')
     WHERE c.at >= ${from}
     ORDER BY c.at DESC LIMIT ${MOVE_ROWS}`
   const lands: unknown[] = await tx`
-    SELECT i.id AS issue_id, i.repo, w.requested_at, w.released_at, w.exit_code
+    SELECT i.id AS issue_id, i.repo, i.title, w.step, w.requested_at, w.released_at, w.exit_code
     FROM factory.merge_windows w
     JOIN factory.issues i ON i.id = 'issue_' || substring(w.cwd FROM '/\\.claude/worktrees/factory-([0-9]+)-')
     WHERE w.released_at >= ${from} AND w.acquired_at IS NOT NULL
@@ -256,6 +288,9 @@ async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
       return {
         issue: row.issue_id,
         repo: row.repo,
+        title: row.title,
+        why: row.note === null ? null : `${BACK_WORDS[row.kind] ?? ''}${row.note}`,
+        since: row.since,
         at: row.at,
         from: row.from_state === null ? null : stationOfState(row.from_state, null),
         to: stationOfState(row.to_state, row.outcome),
@@ -263,35 +298,62 @@ async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
     }),
     ...steps.flatMap((raw): Entry[] => {
       const row = StepRow.parse(raw)
-      const at = { issue: row.issue_id, repo: row.repo }
+      const at = { issue: row.issue_id, repo: row.repo, title: row.title }
+      const red = row.exit_code !== null && row.exit_code !== 0
       return [
-        { ...at, at: new Date(row.at.getTime() - row.ms), from: 'building', to: 'checking' },
-        { ...at, at: row.at, from: 'checking', to: 'building' },
+        { ...at, at: new Date(row.at.getTime() - row.ms), from: 'building', to: 'checking', why: null },
+        { ...at, at: row.at, from: 'checking', to: 'building', why: red ? `the check "${row.name}" failed` : null },
       ]
     }),
     ...lands.flatMap((raw): Entry[] => {
       const row = LandRow.parse(raw)
-      const at = { issue: row.issue_id, repo: row.repo }
-      const landing: Entry = { ...at, at: row.requested_at, from: 'building', to: 'landing' }
+      const at = { issue: row.issue_id, repo: row.repo, title: row.title }
+      const landing: Entry = { ...at, at: row.requested_at, from: 'building', to: 'landing', why: null }
+      const refused = row.step === null ? 'the landing ended red' : `the landing was refused at ${row.step}`
       return row.exit_code === 0
         ? [landing]
-        : [landing, { ...at, at: row.released_at, from: 'landing', to: 'building' }]
+        : [landing, { ...at, at: row.released_at, from: 'landing', to: 'building', why: refused }]
     }),
   ]
 }
 
-function movesOf(entries: readonly Entry[], productOf: (repo: string) => string | null): FlowMapModel['moves'] {
+/** The stations in the order of the way; `aside` and `dropped` are no place on it. */
+const WAY_ORDER = ['queued', 'building', 'checking', 'reviewing', 'landing', 'going_live', 'proving', 'live']
+
+const wentBack = (from: string, to: string): boolean =>
+  WAY_ORDER.includes(to) && WAY_ORDER.indexOf(from) > WAY_ORDER.indexOf(to)
+
+function movesOf(
+  entries: readonly Entry[],
+  productOf: (repo: string) => string | null,
+  words: (text: string) => string | null,
+): FlowMapModel['moves'] {
   const moves = [...Map.groupBy(entries, (entry) => entry.issue).values()].flatMap((own) => {
     let at: string | null = null
+    let arrived: Date | null = null
     return own
       .toSorted((a, b) => a.at.getTime() - b.at.getTime())
       .flatMap((entry) => {
         const from = at ?? entry.from
+        const came = arrived ?? entry.since ?? null
         at = entry.to
+        if (from !== entry.to) arrived = entry.at
         const product = productOf(entry.repo)
         // no product: a work repo, or one of no known project
         if (!product || from === null || from === entry.to) return []
-        return [{ issue: entry.issue, product, at: entry.at.toISOString(), from, to: entry.to }]
+        const why = entry.why !== null && wentBack(from, entry.to) ? words(plain(entry.why, 200)) : null
+        return [
+          {
+            issue: entry.issue,
+            product,
+            at: entry.at.toISOString(),
+            from,
+            to: entry.to,
+            name: words(plain(entry.title ?? 'No title', 60)),
+            minutes: came === null ? null : minutes(entry.at.getTime() - came.getTime()),
+            why,
+          },
+        ]
       })
   })
   return moves.toSorted((a, b) => a.at.localeCompare(b.at) || a.issue.localeCompare(b.issue)).slice(-MOVES)
@@ -598,7 +660,7 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     sources: sourcesOf(record.came),
     stations,
     jam: jamOf(stations),
-    moves: movesOf(record.entries, (repo) => rows.rowOf(repo) || null),
+    moves: movesOf(record.entries, (repo) => rows.rowOf(repo) || null, words),
     back: {
       redLandings: record.back.red,
       regressions: record.back.regressed,

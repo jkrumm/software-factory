@@ -34,14 +34,6 @@ export const UPKEEP_WORDS: Record<UpkeepClass, string> = {
 export const UpkeepCounts = z.record(z.enum(UPKEEP_CLASSES), z.number().int().min(0))
 export type UpkeepCounts = z.infer<typeof UpkeepCounts>
 
-/** The shipped Issues of one UTC day. */
-export const ShipSplitDay = z.strictObject({
-  day: z.string().describe('a UTC day, YYYY-MM-DD'),
-  planned: z.number().int().min(0),
-  upkeep: UpkeepCounts,
-})
-export type ShipSplitDay = z.infer<typeof ShipSplitDay>
-
 /** The shipped Issues by who can see the change, as their last ship says it; `notSaid` where it holds no word. */
 export const SeenCounts = z.strictObject({
   ...(Object.fromEntries(SEEN_BY.map((word) => [word, z.number().int().min(0)])) as Record<
@@ -51,6 +43,16 @@ export const SeenCounts = z.strictObject({
   notSaid: z.number().int().min(0),
 })
 export type SeenCounts = z.infer<typeof SeenCounts>
+
+/** The shipped Issues of one UTC day. */
+export const ShipSplitDay = z.strictObject({
+  day: z.string().describe('a UTC day, YYYY-MM-DD'),
+  planned: z.number().int().min(0),
+  upkeep: UpkeepCounts,
+  /** who can see them: its sum is `planned` plus the sum of `upkeep` */
+  seen: SeenCounts,
+})
+export type ShipSplitDay = z.infer<typeof ShipSplitDay>
 
 /** One project's calendar week (Monday, UTC), as far as the window reaches into it. */
 export const ShipSplitWeek = z.strictObject({
