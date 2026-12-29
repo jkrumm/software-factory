@@ -88,7 +88,7 @@ export function figureSeries(
   }
 }
 
-const Measures = z.object({ measures: z.string() })
+const Measures = z.object({ plan: z.string(), measures: z.string() })
 
 /** The `measures` of the open measure rows of these plans, the plans in the order given. */
 async function openMeasures(sql: SQL, plans: readonly string[]): Promise<string[]> {
@@ -97,8 +97,7 @@ async function openMeasures(sql: SQL, plans: readonly string[]): Promise<string[
     SELECT project || '/' || plan AS plan, head->>'measures' AS measures FROM factory.plan_rows
     WHERE open AND head->>'measures' IS NOT NULL AND project || '/' || plan IN ${sql(plans)}
     ORDER BY key`
-  const Row = Measures.extend({ plan: z.string() })
-  const found = rows.map((row) => Row.parse(row))
+  const found = rows.map((row) => Measures.parse(row))
   return plans.flatMap((plan) => found.filter((row) => row.plan === plan).map((row) => row.measures))
 }
 

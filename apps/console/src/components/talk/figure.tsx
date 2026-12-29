@@ -1,9 +1,8 @@
-import type { ThreadFigureView } from '@software-factory/contract'
+import { dayWords, type ThreadFigureView } from '@software-factory/contract'
 import { StatCard } from 'basalt-ui/cards'
 import { MiniBars } from 'basalt-ui/charts'
 import { format } from '@/lib/format'
 
-const dayWords = (day: string) => format.date(new Date(`${day}T12:00:00Z`), 'day')
 const many = (value: number) => format.number(value)
 
 /** The one figure a chat measures, a bar a full day, held against the week before the chat began. */
