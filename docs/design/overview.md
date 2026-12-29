@@ -46,7 +46,7 @@ happened and what nine in ten stay under, with what the agent does beside it: "N
 min. Running the measurement". It is quiet while the agent shows a sign of work (a turn, a step, a sentence); silent for
 as long again, it turns loud (amber mark, meter, "nothing from its agent for 50 min") and comes first. Elsewhere one stay
 is one visit: "Long at Checking: 41 min, usually 6 min". It never says "stuck", and the head never leads with it: time at
-a station is no sign that nothing moves. Flow and the change's panel say the same words.
+a station is no sign that nothing moves. Flow and the change's panel say the same words (the panel: `lib/change-entry.ts`).
 
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
 use now (the owner's rule, and the heading's too): a monitor that cannot reach a product, a machine away, GitHub

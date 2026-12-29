@@ -1,6 +1,7 @@
 import type { AtWorkAgent, QueueListEntry, ReadIssueDetail, ReadShipLine } from '@software-factory/contract'
 import { AT_WORK_STATIONS, NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
 import { format } from './format.ts'
+import { figureWords, stayOf } from './stay.ts'
 import { whenWords } from './library.ts'
 import { WHY_WORDS } from './work.ts'
 
@@ -128,6 +129,11 @@ function lineOf(reads: EntryReads, station: number | null): Line | null {
       warn: issue.waitingOnOwner,
     }
   }
+  // at building one stay is no one visit: the words of `lib/stay.ts`, as the Overview and Flow say them
+  if (agent?.station === 'building' && (agent.long ?? agent.stuck) && station !== null) {
+    const stay = stayOf(agent, STATIONS[station] ?? '', now)
+    if (stay) return { strong: stay.words, quiet: stay.figure, warn: agent.stuck }
+  }
   if (agent?.stuck && station !== null && agent.hereMinutes !== null)
     return {
       strong: `${STATIONS[station]} for ${minutesWords(agent.hereMinutes)}`,
@@ -144,13 +150,20 @@ function wordOf({ issue }: EntryReads, station: number | null): string {
   return station === null ? STATE_LABELS.atWork : (STATIONS[station] ?? STATE_LABELS.atWork)
 }
 
+/** What the time here stands against; at building a long stay's line says it already. */
+function againstWords(agent: AtWorkAgent): string | null {
+  if (agent.station === 'building')
+    return (agent.long ?? agent.stuck) ? null : figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
+  return agent.usualMinutes === null ? null : `usually ${Math.round(agent.usualMinutes)}`
+}
+
 function factsOf({ issue, agent, queued }: EntryReads): ChangeEntry['facts'] {
   const seat = issue.ranOn ?? issue.leadSeat ?? null
   const plan = issue.plan?.split('/').at(-1) ?? queued?.plan ?? null
   const here =
     agent?.hereMinutes == null
       ? null
-      : `${minutesWords(agent.hereMinutes)}${agent.usualMinutes === null ? '' : `, usually ${Math.round(agent.usualMinutes)}`}`
+      : [minutesWords(agent.hereMinutes), againstWords(agent)].filter(Boolean).join(', ')
   const cost = issue.state === 'closed' ? issue.insights.cost : null
   const rows: [string, string | null][] = [
     ['Product', agent?.product ?? queued?.product ?? issue.repoName],
