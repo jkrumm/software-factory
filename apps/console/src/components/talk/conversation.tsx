@@ -2,6 +2,7 @@ import type { ArtifactList, MarkView, ThreadActView, ThreadView } from '@softwar
 import { ArrowClockwiseIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui'
+import type { ReactNode } from 'react'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
 import { Prose } from 'basalt-ui/page'
@@ -527,7 +528,10 @@ export function Talk({
   onDrop,
   standing,
   documents,
+  figure,
 }: {
+  /** what the chat measures, drawn after the newest of the talk */
+  figure?: ReactNode
   /** the chat's documents, for the revision a comment's answer stands in */
   documents: ArtifactList['artifacts'] | undefined
   asked: ReadonlyMap<number, Asked>
@@ -564,12 +568,12 @@ export function Talk({
     // the line of an empty chat lies over the scroller, which stays mounted: a first message arrives in it as new
     <div className="relative flex min-h-0 flex-1 flex-col">
       {items.length === 0 && !more ? (
-        <p
-          className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"
-          data-testid="talk-empty"
-        >
-          Nothing said yet
-        </p>
+        <div className="pointer-events-none absolute inset-0 flex flex-col">
+          <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground" data-testid="talk-empty">
+            Nothing said yet
+          </p>
+          {figure ? <div className="pointer-events-auto relative z-1">{figure}</div> : null}
+        </div>
       ) : null}
       <Conversation
         aria-label="Conversation"
@@ -594,6 +598,7 @@ export function Talk({
               splits={splits}
             />
             <Day day={days.get(item.id)?.below} rule={splits !== null} foot />
+            {item === items.at(-1) ? figure : null}
           </div>
         )}
       </Conversation>

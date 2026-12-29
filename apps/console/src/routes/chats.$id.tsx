@@ -15,6 +15,7 @@ import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { ChatHead } from '@/components/talk/chat-head'
 import { ChatFor } from '@/components/talk/chat-menu'
+import { ChatFigure } from '@/components/talk/figure'
 import { AgentAsked, ChatAsked, QuestionDock, type Step } from '@/components/questions/card'
 import { Talk } from '@/components/talk/conversation'
 import { useModelPicker } from '@/components/talk/model-picker'
@@ -495,6 +496,7 @@ function Chat({ thread }: { thread: number }) {
           <Talk
             standing={data.standing ? thread : null}
             documents={docs}
+            {...(data.figure ? { figure: <ChatFigure figure={data.figure} /> } : {})}
             items={items}
             acted={{
               thread,

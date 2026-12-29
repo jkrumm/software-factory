@@ -81,6 +81,7 @@ import { requestPart } from '../kernel/telemetry.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { questionsOfIssues } from '../read/questions.ts'
 import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
+import { figureOfChat, readFigure } from '../read/thread-figure.ts'
 import { chatsOf, headOf, readChatFacts, readChatPlans, standingOf } from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
@@ -178,6 +179,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
 const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat }: ThreadPage,
   work: Pick<ThreadView, 'work' | 'workCounts' | 'questions'>,
+  figure: ThreadView['figure'],
   stands: Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>,
   factory: ChatSeat,
   cards: ReadonlyMap<string, ThreadPlanCard>,
@@ -210,6 +212,7 @@ const page = (
       renewals: renewals.map((r) => ({ ...r, at: r.at.toISOString(), reason: endWords(r.why) })),
       more,
       ...work,
+      figure,
       plans: plans.map((plan) => ({ ...plan, since: plan.since.toISOString() })),
       pinned: ending.pinned,
       rhythm: rhythmView(rhythm),
@@ -255,6 +258,9 @@ const PlanStates = z.array(
 )
 /** A card's progress moves while he looks at it, and only a chat with a landed plan pays for it. */
 const CARDS_FRESH_MS = 8_000
+
+/** A figure's days are full ones, so a read of it holds for a while. */
+const FIGURE_FRESH_MS = 600_000
 
 /** About how many characters of English one token is. */
 const CHARS_PER_TOKEN = 4
@@ -345,6 +351,22 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     const stands = standingOf(facts, at)
     return { ...stands, ...headOf(facts, stands, at) }
   }
+  // one run a figure and a chat's start a day: the key carries all the series depends on
+  const figures = sharedRun(
+    async (key: string) => {
+      const [figure, madeAt] = JSON.parse(key) as [NonNullable<ThreadView['figure']>['key'], string, string]
+      if (!reads) return null
+      return readFigure(reads.sql, figure, { madeAt: new Date(madeAt), now: now(), epoch: reads.epoch ?? null })
+    },
+    { keepMs: FIGURE_FRESH_MS },
+  )
+  /** What the chat measures; the standing chat is the talk alone and draws none. */
+  const figureNow = async ({ thread, rhythm, plans }: ThreadPage): Promise<ThreadView['figure']> => {
+    if (!reads || thread.standing) return null
+    const key = await figureOfChat(reads.sql, { rhythm: rhythm?.do ?? null, plans: plans.map((plan) => plan.plan) })
+    if (key === null) return null
+    return figures(JSON.stringify([key, thread.madeAt.toISOString(), now().toISOString().slice(0, 10)]))
+  }
   /** What the lines of the factory on a page are about, read now: what became of an offer, the times of a fault. */
   const traceViews = async (messages: ThreadPage['messages']): Promise<ReadonlyMap<number, ThreadTraceView>> => {
     const traced = messages.flatMap((m) => (m.trace ? [{ n: m.n, ...m.trace }] : []))
@@ -387,12 +409,13 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         : new Map<string, ThreadShownView>()
     const factory = await threads?.factorySeat()
     if (!factory?.ok) return factory ? refused(factory.error) : unwired()
-    const [work, stands, traces] = await Promise.all([
+    const [work, stands, traces, figure] = await Promise.all([
       requestPart('thread.work', () => workOf(done.thread.thread, screen)),
       requestPart('thread.standing', () => standingNow(done.thread)),
       requestPart('thread.traces', () => traceViews(done.messages)),
+      requestPart('thread.figure', () => figureNow(done)),
     ])
-    return page(done, work, stands, factory.value, cards, traces, shown)
+    return page(done, work, figure, stands, factory.value, cards, traces, shown)
   }
   /** Stores a choice and answers the seat as it now stands. */
   const seated = async (number: number, done: Result<ThreadPage['seat'], ThreadError | PortError>) => {

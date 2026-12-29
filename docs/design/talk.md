@@ -59,8 +59,11 @@ link to a document opens it here, and comments on one document are one line. The
 - An Issue the chat filed is one flat line: title, state, Stop. Stop of an Issue pauses it; he goes on by saying so.
 - Every other act stays a line under the message it follows; the agent's own acts stand under "Its own idea" at their time.
 - No Approve: a plan runs unless it is held. A card shows what the record says after a click; the click answers in a toast.
-- Not built: a tick beside the talk for each turn from the fourth on (no basalt-ui part) and a measured chart (no read
-  says which figure a chat measures).
+- A chat that measures something shows one 120 px chart of that figure after the newest of the talk: a bar a full day,
+  the last against the mean of the week before the chat began (`figure` of the chat's read, `read/thread-figure.ts`).
+  The figure is one the factory already counts, step wait on the mini or changes shipped, named by the words of the
+  chat's rhythm, else of an open measure row of a plan it holds. Words that name neither draw none.
+- Not built: a tick beside the talk for each turn from the fourth on (no basalt-ui part).
 
 A question is one card (basalt-ui's `QuestionCard`, `components/questions/card.tsx`), docked over the box until it is
 answered: who asks, the one matter, the answers with what each leads to, the proposed one marked, his own words, what
