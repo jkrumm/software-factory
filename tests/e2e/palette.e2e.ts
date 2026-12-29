@@ -134,10 +134,10 @@ test.describe('the palette', () => {
       await expect(dialog(page).getByRole('option', { name: new RegExp(`^${name}`) })).toHaveCount(1)
     // the commands stand behind the words: typed, not listed
     await expect(dialog(page).getByText('Recently active')).toHaveCount(0)
-    await dialog(page).getByRole('combobox').fill('go to pulse')
-    const pulse = dialog(page).getByRole('option', { name: /Go to Pulse/ })
-    await expect(pulse).toContainText('G P')
-    await expect(pulse).toHaveCount(1)
+    await dialog(page).getByRole('combobox').fill('go to figures')
+    const figures = dialog(page).getByRole('option', { name: /Go to Figures/ })
+    await expect(figures).toContainText('G F')
+    await expect(figures).toHaveCount(1)
   })
 
   test('a thing in view: its acts stand first, then what he opened, the places and what to do', async ({

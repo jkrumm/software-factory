@@ -8,7 +8,6 @@ import { Decisions } from '@/components/impact/decisions'
 import { HelpersSection } from '@/components/impact/helpers'
 import { Insights } from '@/components/impact/insights'
 import { PartChanges } from '@/components/impact/part-changes'
-import { TwiceSection } from '@/components/impact/twice'
 import { WentSection } from '@/components/impact/went'
 import { HeadPart, Part } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
@@ -24,7 +23,6 @@ import {
   useInsightsReading,
   useNotUseful,
   usePartReading,
-  useTwiceReading,
   useWentReading,
 } from '@/queries/now'
 
@@ -51,15 +49,14 @@ function Column({ children, className }: { children: ReactNode; className: strin
 }
 
 /**
- * Whether the work was worth it: who can see it, what is worth an act, where it went, what came of decisions and what had
- * to be done twice. Each part grows old with its own reading.
+ * Whether the work was worth it: who can see it, what is worth an act, where it went and what came of decisions. Each part
+ * grows old with its own reading.
  */
 export function ImpactRoom() {
   const clock = useNow(30_000)
   const [window] = useControl(impactFilters.field.window)
   const [part, setPart] = useControl(impactFilters.field.part)
   const [by] = useControl(impactFilters.field.by)
-  const [product, setProduct] = useControl(impactFilters.field.product)
   const open = partOf(part)
   const shipped = useImpactShippedReading(window)
   const changes = usePartReading(window, open)
@@ -68,9 +65,8 @@ export function ImpactRoom() {
   const notUseful = useNotUseful()
   const went = useWentReading(by)
   const decisions = useDecisionsReading()
-  const twice = useTwiceReading(window)
   const helpers = useHelpersReading()
-  // a phone shows the answer, what is worth an act and what was done twice; the rest is one tap below
+  // a phone shows the answer and what is worth an act; the rest is one tap below
   const [below, setBelow] = useState(false)
   const { narrow, measure } = useNarrow()
   const folded = narrow && !below
@@ -95,13 +91,6 @@ export function ImpactRoom() {
     <div className="order-5 min-w-0 @regular:order-3">
       <Part name="decisions" reading={decisions} height={240}>
         {(value) => <Decisions lines={value.lines} noFigure={value.noFigure} />}
-      </Part>
-    </div>
-  )
-  const again = (
-    <div className="order-2 min-w-0 @regular:order-4">
-      <Part name="twice" reading={twice} height={120}>
-        {(value) => <TwiceSection twice={value} open={product} onOpen={setProduct} />}
       </Part>
     </div>
   )
@@ -166,7 +155,6 @@ export function ImpactRoom() {
               </Column>
               <Column className="@wide:col-span-1">
                 {worth}
-                {again}
                 {folded ? null : moved}
               </Column>
               {folded ? (

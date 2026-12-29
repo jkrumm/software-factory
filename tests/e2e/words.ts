@@ -16,7 +16,7 @@ const PLACES: Record<string, string> = {
   Documents: '/documents',
   Yours: '/yours',
   Work: '/work',
-  Pulse: '/pulse',
+  'How fast': '/results/fast',
   Figures: '/factory',
 }
 

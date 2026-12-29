@@ -40,9 +40,9 @@ export const ROOMS = [
   },
   {
     id: 'delivery',
-    name: 'Delivery',
-    sentence: 'How long a change takes until it is live, and where the time goes',
-    to: '/results/delivery',
+    name: 'How fast',
+    sentence: 'How long a change takes until it is live, and what takes longest',
+    to: '/results/fast',
   },
   { id: 'impact', name: 'Impact', sentence: 'Who can see the work, and what came of decisions', to: '/results/impact' },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>

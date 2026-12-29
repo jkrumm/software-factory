@@ -13,7 +13,13 @@ function ChangePage() {
   const reading = useChangesReading(CHANGE_DAYS_MAX)
   return (
     <Page>
-      <PageHead title="Change" parent={{ label: 'Changes', href: navTarget(linkOptions({ to: '/results/changes' })) }}>
+      <PageHead
+        title="Change"
+        parent={{
+          label: 'Changes',
+          href: navTarget(linkOptions({ to: '/results/fast', search: { open: 'changes' } as never })),
+        }}
+      >
         <ChangeAnswer reading={reading} id={id} />
       </PageHead>
       <ChangeById reading={reading} id={id} />

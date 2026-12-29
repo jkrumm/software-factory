@@ -1,4 +1,4 @@
-import type { LibraryModel, NeedsModel, ProjectPageModel, PulseModel, YoursModel } from '@software-factory/contract'
+import type { LibraryModel, NeedsModel, ProjectPageModel, YoursModel } from '@software-factory/contract'
 import { productionHeadline } from './project.ts'
 import type { WorkState } from './work.ts'
 import { NOW_WORDS } from '@software-factory/contract'
@@ -27,11 +27,6 @@ export const deskAnswer = (errands: number): string =>
 
 export const atWorkAnswer = (agents: number): string =>
   agents === 0 ? 'No agent is at work' : `${count(agents, 'agent')} ${NOW_WORDS.atWork.word}`
-
-export const changesAnswer = (changes: number): string =>
-  changes === 0
-    ? 'Nothing was changed on the machine yet'
-    : `${count(changes, 'change')} to the machine in the last year`
 
 export function lookAnswer({ entries, minutes }: { entries: readonly unknown[]; minutes: number }): Said {
   if (entries.length === 0) return { sentence: 'Nothing new to look at' }
@@ -64,12 +59,6 @@ export function workAnswer({ held, closed, ...moving }: Record<WorkState, number
 export function projectAnswer({ production, shipped }: Pick<ProjectPageModel, 'production' | 'shipped'>): Said {
   const week = shipped.days.reduce((sum, n) => sum + n, 0)
   return { sentence: productionHeadline(production).text, facts: [`${week} shipped in 7 days`] }
-}
-
-/** The server's own headline: its first part is the sentence, the others are the facts. */
-export function pulseAnswer({ headline }: Pick<PulseModel, 'headline'>): Said {
-  const [first, ...rest] = headline.parts.map((part) => part.text)
-  return { sentence: first ?? headline.line, facts: rest }
 }
 
 /** His list: what is his, and why its figures are grey (the last read failed, or the factory cannot check). */

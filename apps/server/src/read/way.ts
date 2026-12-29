@@ -16,6 +16,7 @@ import {
   type WayQuartiles,
   type WayRow,
   type WayShip,
+  type WayTotal,
   type WayWindow,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
@@ -85,14 +86,36 @@ function spreadOf(ships: readonly Ship[]): { minutes: number[]; quartiles: WayQu
   }
 }
 
+/** A ship seen live: its minutes from filed to live and how many of them were worked; null where it was not seen live. */
+function timesOf(ship: Ship): { total: number; worked: number } | null {
+  const total = toLiveOf(ship)
+  if (total === null) return null
+  // what ran after the change was live is no part of the time to live
+  const before = ship.seconds_to_live ?? ship.seconds
+  return { total, worked: WORK_KINDS.reduce((sum, kind) => sum + (before[kind] ?? 0), 0) / 60 }
+}
+
+/** Each part over all ships: its minutes in all, the ships that had it and their median; the longest first. */
+function totalsOf(ships: readonly Ship[]): WayTotal[] {
+  const each = ships.map(partsOf)
+  return WAY_PARTS.flatMap((part) => {
+    const had = each.map((parts) => parts[part]).filter((n) => n > 0)
+    if (had.length === 0) return []
+    return [
+      {
+        part,
+        minutes: round(had.reduce((sum, n) => sum + n, 0)),
+        changes: had.length,
+        median: round(percentile(had, 0.5) ?? 0),
+      },
+    ]
+  }).toSorted((a, b) => b.minutes - a.minutes)
+}
+
 function headOf(ships: readonly Ship[]): WayHead {
   const timed = ships.flatMap((ship) => {
-    const total = toLiveOf(ship)
-    if (total === null) return []
-    // what ran after the change was live is no part of the time to live
-    const before = ship.seconds_to_live ?? ship.seconds
-    const worked = WORK_KINDS.reduce((sum, kind) => sum + (before[kind] ?? 0), 0) / 60
-    return [{ total, waited: Math.max(0, total - worked) }]
+    const times = timesOf(ship)
+    return times ? [{ total: times.total, waited: Math.max(0, times.total - times.worked) }] : []
   })
   const spread = spreadOf(ships)
   if (timed.length === 0) return { ...spread, ships: ships.length, live: 0, toLive: null }
@@ -171,6 +194,18 @@ function rowOf(product: string | null, ships: readonly Ship[], gate: 'before' | 
     sum: parts ? sumOf(parts) : null,
     median: enough && times.length > 0 ? round(percentile(times, 0.5) ?? 0) : null,
     ...spreadOf(ships),
+    toLive: headOf(ships).toLive,
+    points:
+      product === null
+        ? []
+        : ships
+            .flatMap((ship) => {
+              const times = timesOf(ship)
+              if (!times) return []
+              const { short } = namedChange(ship.name, ship.title ?? ship.issue_id, ship.project)
+              return [{ issue: ship.issue_id, name: short, toLive: round(times.total), worked: round(times.worked) }]
+            })
+            .toSorted((a, b) => a.toLive - b.toLive || a.issue.localeCompare(b.issue)),
     gate,
     list,
   }
@@ -290,6 +325,7 @@ export async function readWay(sql: SQL, { now, window, productsFile }: WayOption
     before: headOf(known(found.before).map((entry) => entry.ship)),
     products,
     other: grouped.find((row) => row.product === null) ?? null,
+    parts: totalsOf(mine.map((entry) => entry.ship)),
     lost,
   }
 }

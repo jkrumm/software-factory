@@ -2,7 +2,7 @@
  * `make shot [SHOT_ROUTES="/ /work"]`: the design round's shots over one seeded world. global-setup.ts boots it (the Console served
  * from apps/console/dist), then `basalt-ui shot <route…> --base <its url> --profile app` (four widths; a bare run adds the named `states` of .basalt/) writes into apps/console/.shots/seeded, emptied first, so
  * metrics.json and board.html hold the seeded data. The seeded world has no plan folder, so the shots go through a loopback proxy that
- * answers the routes the fixtures answer (each `*-fixture.ts` exports `shotAnswers`, read by shot-answers.ts) and forwards the rest: the Pulse's plan card shows plans, not its empty arm, and the Overview a day with work.
+ * answers the routes the fixtures answer (each `*-fixture.ts` exports `shotAnswers`, read by shot-answers.ts) and forwards the rest: the plan cards show plans, not its empty arm, and the Overview a day with work.
  * `SHOT_LIMIT=1` gives the Overview a limit to name, `SHOT_PRODUCTS` says how many products stand under its clock (34). Playwright resolves from the workspace: no symlink, no install in the app.
  */
 import { rm } from 'node:fs/promises'

@@ -46,6 +46,10 @@
   --basalt-limit-pace-ink: #32639e;
   --basalt-limit-rest: #8a8a90;
   --basalt-limit-rest-ink: #616167;
+  --basalt-way-waits: #b6b5b0;
+  --basalt-way-waits-ink: #63625d;
+  --basalt-way-works: #4a4a4f;
+  --basalt-way-works-ink: #4a4a4f;
 }
 @media not print {
   :root[data-theme='dark'] {
@@ -93,6 +97,10 @@
     --basalt-limit-pace-ink: #88b0f1;
     --basalt-limit-rest: #8a8a90;
     --basalt-limit-rest-ink: #aeaeb4;
+    --basalt-way-waits: #55555a;
+    --basalt-way-waits-ink: #aeaeb4;
+    --basalt-way-works: #b4b4ba;
+    --basalt-way-works-ink: #b4b4ba;
   }
 }
 @media not print {
@@ -142,6 +150,10 @@
       --basalt-limit-pace-ink: #88b0f1;
       --basalt-limit-rest: #8a8a90;
       --basalt-limit-rest-ink: #aeaeb4;
+      --basalt-way-waits: #55555a;
+      --basalt-way-waits-ink: #aeaeb4;
+      --basalt-way-works: #b4b4ba;
+      --basalt-way-works-ink: #b4b4ba;
     }
   }
 }

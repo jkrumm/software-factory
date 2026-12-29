@@ -10,7 +10,6 @@ import {
   GraphIcon,
   LightningIcon,
   MagnifyingGlassIcon,
-  SquaresFourIcon,
   TargetIcon,
   type Icon,
 } from '@phosphor-icons/react'
@@ -26,7 +25,6 @@ const ICON = {
   '/results': ChartBarIcon,
   '/limits': GaugeIcon,
   '/documents': FileTextIcon,
-  '/pulse': SquaresFourIcon,
   '/factory': CpuIcon,
   '/limits/subscriptions': CreditCardIcon,
   '/results/impact': TargetIcon,

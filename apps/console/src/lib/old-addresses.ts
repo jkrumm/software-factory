@@ -20,9 +20,10 @@ const MOVED: Readonly<Record<string, string>> = {
   '/flow': '/work/flow',
   '/shipped': '/results',
   '/look': '/results/look',
-  '/delivery': '/results/delivery',
+  '/delivery': '/results/fast',
+  '/results/delivery': '/results/fast',
   '/impact': '/results/impact',
-  '/changes': '/results/changes',
+  '/pulse': '/results/fast',
   '/bottleneck': '/limits',
   '/machines': '/limits/machines',
   '/subscriptions': '/limits/subscriptions',
@@ -32,8 +33,6 @@ const MOVED: Readonly<Record<string, string>> = {
   '/artifacts': '/documents/reading',
   '/capacity': '/factory',
   '/throughput': '/factory',
-  '/targets': '/factory',
-  '/improve': '/factory',
   '/kit': '/',
 }
 
@@ -44,6 +43,14 @@ const MOVED_THINGS = [
 ] as const
 
 /** The filters of the list that stood at `/flow` once: a bookmark with one of them still finds that list. */
+/** Pages that are a fold of "How fast" now: the address opens it, with its filters. */
+const FOLDED: Readonly<Record<string, string>> = {
+  '/changes': 'changes',
+  '/results/changes': 'changes',
+  '/targets': 'targets',
+  '/improve': 'targets',
+}
+
 const OLD_FLOW = ['project', 'origin', 'state', 'class', 'q']
 
 /** The new address of an old one; null for an address that is not old. */
@@ -55,6 +62,7 @@ export function leadsTo(pathname: string, search: Search): Lead | null {
     const work = workSearchOf({ ...search, state: listStateOf(search.state) })
     return { to: work ? '/work' : '/', search: work ?? {} }
   }
+  if (Object.hasOwn(FOLDED, path)) return { to: '/results/fast', search: { ...search, open: FOLDED[path] } }
   if (Object.hasOwn(MOVED, path)) return { to: MOVED[path] as string, search }
   for (const [old, base] of MOVED_THINGS) {
     const id = old.exec(path)?.[1]

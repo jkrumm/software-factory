@@ -1,6 +1,6 @@
 import {
   bottleneckFilters,
-  deliveryFilters,
+  fastFilters,
   flowFilters,
   impactFilters,
   machinesFilters,
@@ -23,7 +23,7 @@ export const BESIDE = {
   queue: { to: '/chats/$id/queue', fields: queueFilters },
   flow: { to: '/chats/$id/flow', fields: flowFilters },
   machines: { to: '/chats/$id/machines', fields: machinesFilters },
-  delivery: { to: '/chats/$id/delivery', fields: deliveryFilters },
+  delivery: { to: '/chats/$id/delivery', fields: fastFilters },
   impact: { to: '/chats/$id/impact', fields: impactFilters },
 } as const satisfies Record<Room['id'], { to: `/chats/$id/${Room['id']}`; fields: { keys: readonly string[] } }>
 

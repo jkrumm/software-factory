@@ -4,13 +4,10 @@ import {
   fetchAccounts,
   fetchWeekSpend,
   fetchCapacityLoop,
-  fetchFinders,
   fetchFriction,
-  fetchJudgments,
   fetchKpis,
   fetchMachines,
   fetchMachineUse,
-  fetchSeats,
   fetchThroughput,
 } from '@/lib/api'
 import { POLL_MS } from '@/lib/policy'
@@ -23,14 +20,6 @@ const kpisQuery = (days: number) =>
 
 export function useKpis(days: number) {
   return useQuery(kpisQuery(days))
-}
-
-/** The light-seat gate's figures over the last `days` days. */
-const seatsQuery = (days: number) =>
-  liveQuery(queryOptions({ queryKey: ['seats', days], queryFn: ({ signal }) => fetchSeats(days, signal) }), streamFed)
-
-export function useSeats(days: number) {
-  return useQuery(seatsQuery(days))
 }
 
 /** What the capacity loop did over the last `days` days. */
@@ -75,27 +64,6 @@ const frictionQuery = (days: number) =>
 
 export function useFriction(days: number) {
   return useQuery(frictionQuery(days))
-}
-
-/** Every finder the loops file for with its figure, verdicts and cost, muted ones first. */
-const findersQuery = liveQuery(
-  queryOptions({ queryKey: ['finders'], queryFn: ({ signal }) => fetchFinders(signal) }),
-  fed(POLL_MS),
-)
-
-export function useFinders() {
-  return useQuery(findersQuery)
-}
-
-/** What became of each judge's answers over the last `days` days. */
-const judgmentsQuery = (days: number) =>
-  liveQuery(
-    queryOptions({ queryKey: ['judgments', days], queryFn: ({ signal }) => fetchJudgments(days, signal) }),
-    streamFed,
-  )
-
-export function useJudgments(days: number) {
-  return useQuery(judgmentsQuery(days))
 }
 
 /** Each account's newest reading: the weekly figure first, the 5-hour window where the account has one. */

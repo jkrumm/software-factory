@@ -123,8 +123,8 @@ test('the addresses of before keep opening what they opened', async ({ page }) =
   const pressed = (name: string) =>
     page.locator('[data-slot="section-controls"]').getByRole('button', { name, exact: true })
   await page.goto('/improve?days=30')
-  await expect(page).toHaveURL(/\/factory\?days=30d$/)
-  await expect(pressed('30 days')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/results\/fast\?(?=.*days=30d)(?=.*open=targets)/)
+  await expect(page.getByTestId('fast-fold-targets').getByRole('button', { name: 'Window: 30 days' })).toBeVisible()
   await page.goto('/throughput?hours=336')
   await expect(page).toHaveURL(/\/factory\?hours=14d$/)
   await expect(pressed('14 days')).toHaveAttribute('aria-pressed', 'true')

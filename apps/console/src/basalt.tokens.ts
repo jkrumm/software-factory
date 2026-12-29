@@ -42,5 +42,10 @@ export default {
       pace: { light: '#5b86c4', dark: '#5b86c4' },
       rest: { light: '#8a8a90', dark: '#8a8a90' },
     },
+    // "What takes longest": the light grey waited, the dark grey was worked
+    way: {
+      waits: { light: '#b6b5b0', dark: '#55555a' },
+      works: { light: '#4a4a4f', dark: '#b4b4ba' },
+    },
   },
 } as const

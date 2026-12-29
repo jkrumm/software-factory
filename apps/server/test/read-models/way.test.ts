@@ -174,6 +174,21 @@ describe('the way to live', () => {
     })
   })
 
+  test('a row names every ship seen live, the fastest first, and a work repo names none', async () => {
+    const model = await read()
+    const [pushed] = model.products
+    expect(pushed?.points.map((point) => point.toLive)).toEqual([20, 30, 40, 50, 100])
+    expect(pushed?.points.every((point) => point.issue.startsWith('issue_') && point.name !== '')).toBe(true)
+    expect(pushed?.toLive?.median).toBe(40)
+    expect(model.other?.points).toEqual([])
+  })
+
+  test('the parts over every change stand the longest first, each with its changes', async () => {
+    const { parts } = await read()
+    expect(parts.map((one) => one.minutes)).toEqual(parts.map((one) => one.minutes).toSorted((a, b) => b - a))
+    expect(parts.find((one) => one.part === 'agent')).toMatchObject({ changes: 15, minutes: 125 })
+  })
+
   test('30 days reach as far as the records do, and say from when', async () => {
     const month = await read('30d')
     expect(month.head.ships).toBe(16)

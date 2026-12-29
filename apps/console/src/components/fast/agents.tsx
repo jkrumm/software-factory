@@ -1,7 +1,7 @@
 import { shotState } from 'basalt-ui/data'
 import { Section as PageSection } from 'basalt-ui/page'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
-import { PanelTable } from '@/components/factory/targets'
+import { PanelTable } from '@/components/kit/panel-table'
 import { isFailed, LoadFailed } from '@/components/pulse/list-card'
 import { EmptyState } from '@/components/page'
 import { Skeleton } from '@/components/kit/skeleton'

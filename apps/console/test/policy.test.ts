@@ -37,7 +37,7 @@ describe('affected', () => {
     errands: ['errands'],
     kpis: ['kpis', 7],
     friction: ['friction', 7],
-    classes: ['finders'],
+    classes: ['agents'],
     issue12: ['issue', '12'],
     issue13: ['issue', 'issue_13'],
     decisionA: ['decision', 'dec_a'],

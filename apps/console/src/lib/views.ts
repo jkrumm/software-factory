@@ -10,7 +10,7 @@ const ROOM = Object.fromEntries(ROOMS.map(({ id, name, sentence, to }) => [id, {
 
 /**
  * The places that have views, each view an address and a tab of the tool row (`docs/design/clear.md` "The frame"). The first
- * view stands at the place's own address. Pulse and Figures keep their addresses and stand under Results until their
+ * view stands at the place's own address. Figures keeps its address and stands under Results until its
  * parts have moved. The rail, the tabs and Find read this list.
  */
 export const PLACES = [
@@ -36,9 +36,7 @@ export const PLACES = [
       { name: 'Look at', sentence: 'What is new to look at, and what you looked at', to: '/results/look' },
       ROOM.delivery,
       ROOM.impact,
-      { name: 'Changes', sentence: 'What was changed on the machine, and whether it worked', to: '/results/changes' },
-      { name: 'Pulse', sentence: 'What happened, how long the work lasts, the plans', to: '/pulse' },
-      { name: 'Figures', sentence: 'Targets, friction, projects and what the agents brought', to: '/factory' },
+      { name: 'Figures', sentence: 'The machines, the projects and the team', to: '/factory' },
     ],
   },
   { id: 'limits', name: 'Limits', views: [ROOM.bottleneck, ROOM.machines, ROOM.subscriptions] },

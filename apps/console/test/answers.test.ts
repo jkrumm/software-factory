@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   atWorkAnswer,
-  changesAnswer,
   deskAnswer,
   libraryAnswer,
   lookAnswer,
@@ -22,7 +21,6 @@ describe('the first sentence of a page', () => {
     })
     expect(deskAnswer(1)).toBe('1 errand needs your hands')
     expect(atWorkAnswer(2)).toBe('2 agents at work')
-    expect(changesAnswer(1)).toBe('1 change to the machine in the last year')
     expect(readingAnswer(4)).toBe('4 documents for you')
   })
 
@@ -31,7 +29,6 @@ describe('the first sentence of a page', () => {
       needsAnswer({ yours: 0, intake: 0 }).sentence,
       deskAnswer(0),
       atWorkAnswer(0),
-      changesAnswer(0),
       lookAnswer({ entries: [], minutes: 0 }).sentence,
       libraryAnswer({ current: [], asks: [] }).sentence,
       readingAnswer(0),

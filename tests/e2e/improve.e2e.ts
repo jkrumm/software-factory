@@ -7,14 +7,10 @@ import {
   KPI_HINT,
   kpiFooter,
   MEANING,
-  seatLabelOf,
   subWords,
   targetTally,
-  tripwireWords,
-  deliveryRows,
-  windowWords,
 } from '../../apps/console/src/lib/improve.ts'
-import type { Kpi, KpiModel, SeatsModel } from '@software-factory/contract'
+import type { Kpi, KpiModel } from '@software-factory/contract'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { expectAbout, expectHint } from './hints.ts'
@@ -36,13 +32,6 @@ const CARD_ORDER = [
   'queue_wait_p90',
 ]
 
-/** The innermost titled part of the folded detail: the section that holds this level-3 heading. */
-const partOf = (page: Page, name: string): Locator =>
-  page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name, level: 3, exact: true }) })
-    .last()
-
 const cardOf = (page: Page, title: string): Locator =>
   page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
@@ -54,21 +43,15 @@ const cardKpis = (model: KpiModel): Kpi[] => {
   return found
 }
 
-/** The Targets and Friction sections of the page, the two that hold the figures of this file. */
-const sections = (page: Page): Locator =>
-  page.locator('[data-slot="section"]').filter({
-    has: page.getByRole('heading', { name: /^(Targets|Friction)$/, level: 2 }),
-  })
+const TARGETS = '/results/fast?open=targets'
+const WASTED = '/results/fast?open=wasted'
 
-/** The folds under the KPIs and in Friction hide their rows until opened: open every one. */
-const openFolds = async (page: Page) => {
-  await expect(page.getByRole('heading', { name: 'Targets', level: 2 })).toBeVisible()
-  // the fold arrives with the key figures
-  await expect(sections(page).getByRole('button', { name: /^Seats, finders and judges/ })).toBeVisible()
-  const closed = sections(page)
-    // a Fold (basalt-ui's collapsible) names its panel only while open
-    .locator('button[aria-controls][aria-expanded="false"], [data-slot="collapsible-trigger"][aria-expanded="false"]')
-  while ((await closed.count()) > 0) await closed.first().click()
+const targets = (page: Page): Locator => page.getByTestId('fast-fold-targets')
+
+/** The Targets fold is open with its key figures in. */
+const openTargets = async (page: Page, address = TARGETS) => {
+  await page.goto(address)
+  await expect(page.getByRole('group', { name: 'Key figures' })).toBeVisible()
 }
 
 /** Each KPI card shows what the lib makes of the API's figure, history and target: figure, change, distance, footer. */
@@ -108,15 +91,17 @@ async function expectCards(page: Page, model: KpiModel) {
   }
 }
 
-test('the KPIs are one band, what is off target first, with the tally of the targets met', async ({ page, apiUrl }) => {
+test('the KPIs are one band, what is off target first, with the tally of the targets missed on the fold', async ({
+  page,
+  apiUrl,
+}) => {
   const [kpis] = await read(apiUrl, 7)
   const { met, judged } = targetTally(kpis.kpis)
-  await page.goto('/factory')
+  await openTargets(page)
   const band = page.locator('[data-shot="factory-kpis"]')
-  await expect(page.getByRole('heading', { name: 'Targets', level: 2 })).toBeVisible()
-  await expect(
-    page.getByText(judged > 0 ? `${met} of ${judged} targets met` : 'No target could be judged'),
-  ).toBeVisible()
+  await expect(targets(page)).toContainText(
+    judged > 0 ? `7 days: ${judged - met} of ${judged} missed` : '7 days: no target could be judged',
+  )
   await expect(band.getByRole('article')).toHaveCount(CARD_ORDER.length)
   await expect(band.locator('article h3')).toHaveText(cardKpis(kpis).map((k) => k.label))
 })
@@ -124,29 +109,18 @@ test('the KPIs are one band, what is off target first, with the tally of the tar
 const read = (apiUrl: string, days: number) =>
   Promise.all([api<KpiModel>(apiUrl, `/v1/kpis?days=${days}`), api<FrictionModel>(apiUrl, `/v1/friction?days=${days}`)])
 
-const readSeats = (apiUrl: string) => api<SeatsModel>(apiUrl, '/v1/seats?days=7')
-
 test('one card per KPI in the order the Console shows, each the figures the API says', async ({ page, apiUrl }) => {
-  const [kpis, friction] = await read(apiUrl, 7)
-  await page.goto('/factory')
-  await expect(page.getByRole('heading', { name: 'Figures', level: 1 })).toBeVisible()
-  await expectAbout(page, 'Targets', `Last 7 days, ${windowWords(kpis.window)}`)
-
+  const [kpis] = await read(apiUrl, 7)
+  await openTargets(page)
   const grid = page.getByRole('group', { name: 'Key figures' })
-  await openFolds(page)
   await expect(grid.locator('article h3')).toHaveText(cardKpis(kpis).map((k) => k.label))
-  await expect(sections(page).getByRole('heading', { level: 2 })).toHaveText(['Targets', 'Friction'])
-  await expect(sections(page).getByRole('heading', { level: 3 })).toHaveText([
-    ...cardKpis(kpis).map((k) => k.label),
-    'By seat',
-    'What the light seat delivers',
-    'Finders',
-    'Judges checked against what happened',
-    'Muted finders',
-  ])
   await expectCards(page, kpis)
+})
 
-  // the friction view: kinds that counted, most first, the top two in words with their change, the tail folded
+test('the friction view: the kinds that counted, most first, the tail folded', async ({ page, apiUrl }) => {
+  const [, friction] = await read(apiUrl, 7)
+  await page.goto(WASTED)
+  await expect(page.getByRole('heading', { name: 'Friction', level: 2 })).toBeVisible()
   const ranking = frictionRanking(friction.counts)
   const top = page.getByRole('list', { name: 'Friction, most first' })
   await expect(top.getByRole('listitem')).toHaveCount(ranking.top.length)
@@ -160,8 +134,7 @@ test('one card per KPI in the order the Console shows, each the figures the API 
   const counts = await top.getByLabel('Count').allTextContents()
   expect(counts.map(Number)).toEqual(counts.map(Number).toSorted((x, y) => y - x))
   if (ranking.tail.length > 0) {
-    // this fold arrives with the friction answer, which can be after the folds were opened above
-    await openFolds(page)
+    await page.getByRole('button', { name: /^Everything else that counted/ }).click()
     await expect(page.getByRole('list', { name: 'Friction, the rest' }).getByRole('listitem')).toHaveCount(
       ranking.tail.length,
     )
@@ -173,8 +146,7 @@ test('the meaning and the definition of what is counted are one keyboard press a
   apiUrl,
 }) => {
   const [kpis] = await read(apiUrl, 7)
-  await page.goto('/factory')
-  await openFolds(page)
+  await openTargets(page)
   for (const kpi of [kpis.kpis[0], kpis.kpis.find((k) => k.key === 'queue_wait_p90')]) {
     if (!kpi) throw new Error('a KPI is missing')
     const name = `What ${kpi.label} means`
@@ -192,8 +164,7 @@ test('the meaning and the definition of what is counted are one keyboard press a
 
 test('every KPI card title and the watches carry an InfoHint with the generated text', async ({ page, apiUrl }) => {
   const [kpis] = await read(apiUrl, 7)
-  await page.goto('/factory')
-  await openFolds(page)
+  await openTargets(page)
   for (const kpi of cardKpis(kpis)) await expectHint(cardOf(page, kpi.label), KPI_HINT[kpi.key], kpi.label)
   const first = kpis.kpis.find((k) => k.key === 'first_verification_passes')
   if (!first) throw new Error('the first verification passes are not in the API answer')
@@ -208,17 +179,18 @@ test('every KPI card title and the watches carry an InfoHint with the generated 
 
 test('the window switch sets the URL, the summary and the numbers', async ({ page, apiUrl }) => {
   const [kpis] = await read(apiUrl, 30)
-  await page.goto('/factory')
-  const controls = sections(page).first().locator('[data-slot="section-controls"]')
-  await expect(controls.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await controls.getByRole('button', { name: '30 days', exact: true }).click()
-  await expect(page).toHaveURL(/\/factory\?days=30d$/)
-  await expect(controls.getByRole('button', { name: '30 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expectAbout(page, 'Targets', `Last 30 days, ${windowWords(kpis.window)}`)
-  await openFolds(page)
+  await openTargets(page)
+  // the fold's one filter is a pill that names its value
+  const pill = (name: string) => targets(page).getByRole('button', { name: `Window: ${name}` })
+  await pill('7 days').click()
+  await page.getByRole('dialog').getByRole('button', { name: '30 days', exact: true }).click()
+  await expect(page).toHaveURL(/days=30d/)
+  await page.keyboard.press('Escape')
+  await expect(pill('30 days')).toBeVisible()
+  await expect(targets(page)).toContainText('30 days:')
   await expectCards(page, kpis)
-  await page.goto('/factory?days=12')
-  await expectAbout(page, 'Targets', 'Last 7 days, ')
+  await openTargets(page, `${TARGETS}&days=12`)
+  await expect(pill('7 days')).toBeVisible()
 })
 
 test('a KPI the API does not measure says Not measured and why, and no id leaks onto the page', async ({
@@ -226,8 +198,7 @@ test('a KPI the API does not measure says Not measured and why, and no id leaks 
   apiUrl,
 }) => {
   const [kpis] = await read(apiUrl, 7)
-  await page.goto('/factory')
-  await openFolds(page)
+  await openTargets(page)
   for (const kpi of kpis.kpis.filter((k) => !k.measured)) {
     const card = cardOf(page, kpi.label)
     await expect(card.getByText(formatKpi(kpi), { exact: true }).first()).toBeVisible()
@@ -238,133 +209,4 @@ test('a KPI the API does not measure says Not measured and why, and no id leaks 
   for (const kpi of kpis.kpis.filter((k) => !k.measured))
     await expect(cardOf(page, kpi.label).locator('span.tabular-nums').first()).not.toHaveText(/^[$0.]+$/)
   expect(await page.locator('body').innerText()).not.toMatch(/issue_\d+|lead-\d+|#\d+/)
-})
-
-test('the finders table reads the API: a row per finder with its figure, what became of it and what it cost', async ({
-  page,
-  apiUrl,
-}) => {
-  const model = await api<{
-    finders: {
-      loop: string
-      finder: string
-      figure: string
-      readAfterDays: number
-      issues: number
-      measured: number
-      moved: number
-      flat: number
-      worse: number
-      unmeasured: number
-      dollars: number | null
-    }[]
-  }>(apiUrl, '/v1/finders')
-  await page.goto('/factory')
-  await openFolds(page)
-  const table = page.getByRole('table', { name: 'Finders' })
-  await expect(table.locator('tr[data-finder]')).toHaveCount(model.finders.length)
-  for (const f of model.finders) {
-    const row = table
-      .locator('tr[data-finder]')
-      .filter({ hasText: `${f.loop} · ${f.finder}` })
-      .first()
-    const cells = row.getByRole('cell')
-    await expect(cells.nth(1)).toHaveText(f.figure)
-    await expect(cells.nth(2)).toHaveText(`${f.readAfterDays} d`)
-    await expect(cells.nth(3)).toHaveText(String(f.issues))
-    await expect(cells.nth(4)).toHaveText(f.measured === 0 ? '–' : `${f.moved} of ${f.measured}`)
-    await expect(cells.nth(5)).toHaveText(String(f.flat))
-    await expect(cells.nth(6)).toHaveText(String(f.worse))
-    await expect(cells.nth(7)).toHaveText(String(f.unmeasured))
-    await expect(cells.nth(8)).toHaveText(f.dollars === null ? '–' : `$${f.dollars.toFixed(2)}`)
-  }
-})
-
-test('the judge ledger reads the API: a row per judge with its answers, how many were decided, what stood and the share that did not', async ({
-  page,
-  apiUrl,
-}) => {
-  const model = await api<{
-    judges: {
-      judge: string
-      label: string
-      answers: number
-      decided: number
-      stood: number
-      didNotStand: number
-      share: number | null
-    }[]
-  }>(apiUrl, '/v1/judgments?days=30')
-  await page.goto('/factory')
-  await openFolds(page)
-  const table = page.getByRole('table', { name: "Outcome of each judge's answers" })
-  const rows = table.locator('tr[data-judge]')
-  await expect(rows).toHaveCount(model.judges.length)
-  for (const [i, judge] of model.judges.entries()) {
-    const row = rows.nth(i)
-    await expect(row.getByRole('rowheader')).toHaveText(judge.label)
-    const cells = row.getByRole('cell')
-    await expect(cells.nth(0)).toHaveText(String(judge.answers))
-    await expect(cells.nth(1)).toHaveText(String(judge.decided))
-    await expect(cells.nth(2)).toHaveText(String(judge.stood))
-    await expect(cells.nth(4)).toHaveText(String(judge.didNotStand))
-    await expect(cells.nth(5)).toHaveText(judge.share === null ? '–' : `${Math.round(judge.share * 100)}%`)
-  }
-})
-
-test('muted finders read what the API says: a line when none is muted, else each finder with its counts', async ({
-  page,
-  apiUrl,
-}) => {
-  const model = await api<{
-    finders: {
-      loop: string
-      finder: string
-      status: string
-      decided: number
-      noise: number
-    }[]
-  }>(apiUrl, '/v1/finders')
-  await page.goto('/factory')
-  await openFolds(page)
-  const quiet = model.finders.filter((c) => c.status !== 'open')
-  if (quiet.length === 0) {
-    await expect(page.getByText('No finder is muted.', { exact: true })).toBeVisible()
-    return
-  }
-  const list = page.getByRole('list', { name: 'Muted finders' })
-  for (const c of quiet) {
-    const row = list.getByRole('listitem').filter({ hasText: `${c.loop} · ${c.finder}` })
-    // a finder on probation with nothing closed yet has no counts to show
-    await expect(row).toContainText(
-      c.status === 'probation' && c.decided === 0
-        ? 'no Issue closed yet'
-        : `${c.noise} of ${c.decided} dropped, cancelled or flat`,
-    )
-  }
-})
-
-test('the By seat section tables the three seats and says where the tripwire stands', async ({ page, apiUrl }) => {
-  const kpis = await readSeats(apiUrl)
-  await page.goto('/factory')
-  await openFolds(page)
-  const section = partOf(page, 'By seat')
-  await expect(section.getByRole('heading', { name: 'By seat' })).toBeVisible()
-  const table = section.getByRole('table')
-  for (const seat of kpis.seats.rows.map(seatLabelOf))
-    await expect(table.getByRole('rowheader', { name: seat, exact: true })).toBeVisible()
-  await expect(table.getByRole('columnheader', { name: 'Moved up' })).toBeVisible()
-  await expect(section.getByText(tripwireWords(kpis.seats.tripwire))).toBeVisible()
-})
-
-test('the light seat delivery table shows the four figures, each with its definition', async ({ page, apiUrl }) => {
-  const kpis = await readSeats(apiUrl)
-  await page.goto('/factory')
-  await openFolds(page)
-  const section = partOf(page, 'What the light seat delivers')
-  await expect(section.getByRole('heading', { name: 'What the light seat delivers' })).toBeVisible()
-  for (const row of deliveryRows(kpis.seats.delivery)) {
-    await expect(section.getByRole('rowheader', { name: new RegExp(row.label) })).toBeVisible()
-    await expect(section.getByText(row.definition)).toBeVisible()
-  }
 })
