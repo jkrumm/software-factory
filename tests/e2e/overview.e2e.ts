@@ -417,7 +417,8 @@ test('a change ships while the page is open: counts and clock show it within 5 s
 
   await ship()
   await expect(counted(page, 'shipped')).toHaveText(String(before + 1), { timeout: 5_000 })
-  expect(await inHour()).toBe(hourBefore + 1)
+  // the clock is read apart from the belt's count and may arrive after it
+  await expect.poll(inHour, { timeout: 5_000 }).toBe(hourBefore + 1)
 
   // a second one right after it waits for the pace, and no longer
   await ship()
