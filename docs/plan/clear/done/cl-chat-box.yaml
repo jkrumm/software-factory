@@ -1,7 +1,9 @@
 title: "The writing box is one line and says for what and with which model"
 repo: "software-factory"
 prio: 50
-after: ["cl-ui-composer","cl-chat-model"]
+after: [ "cl-ui-composer", "cl-chat-model" ]
+issue: 12689
+outcome: done
 facts:
   why: |-
     He asked for a model selector. The box is two rows high, says nothing about the model and takes one product or none.
