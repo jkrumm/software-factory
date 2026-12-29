@@ -424,7 +424,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread find <q>` | the chats that hold these words: title first, then his words, then the agent’s |
 | `factory thread join <thread>` | go on in another chat: plans, rhythm and open messages move |
 | `factory thread landed <thread>` | tell the chat a plan its agent landed; the same commit again is the same act |
-| `factory thread list` | the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended &lt;days> adds the ended ones |
+| `factory thread list` | the chats by product, each with its state, one line, progress and whether the rail shows it; --ended &lt;days> adds the ended ones |
 | `factory thread move <thread>` | give a chat another home product |
 | `factory thread name <thread>` | give a chat its title, at most 60 characters |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
