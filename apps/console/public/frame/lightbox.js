@@ -318,13 +318,14 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
   let hovered = null
   let focused = null
   const markers = new Map()
-  let markerFrame = 0
+  let markerTimer = 0
   const schedule = () => {
-    cancelAnimationFrame(markerFrame)
-    markerFrame = requestAnimationFrame(() => {
+    // a timer, not an animation frame: see placeNumbers in annotator.js
+    clearTimeout(markerTimer)
+    markerTimer = setTimeout(() => {
       paintMarkers()
       reportPlaces()
-    })
+    }, 16)
   }
 
   function paintMarkers() {

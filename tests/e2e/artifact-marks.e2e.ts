@@ -448,6 +448,18 @@ test.describe('on a phone', () => {
     expect(page.url()).toContain('peek=')
   })
 
+  test('html: the numbers are drawn while the document is still below the fold', async ({ page, apiUrl }) => {
+    // Chromium runs no animation frame in a sandboxed frame that is off screen: a number that waits for one is not there
+    await page.setViewportSize({ width: 390, height: 300 })
+    const body = `<h1>Plan</h1><p>The lock is held for a minute.</p><p>${unique()}</p>`
+    const id = await file(apiUrl, 'Below the fold', `<!doctype html><html><body>${body}</body></html>`, 'html')
+    await mark(apiUrl, id, [{ quote: 'The lock is held for a minute.', comment: 'Why a minute?' }])
+    await page.goto(`/artifacts/${id}`)
+    const frame = page.locator('iframe[title="Artifact"]')
+    await expect(frame.contentFrame().locator('#factory-number-layer button')).toHaveCount(1)
+    expect((await frame.boundingBox())?.y).toBeGreaterThanOrEqual(300)
+  })
+
   for (const format of ['html', 'markdown'] as const)
     test(`${format}: a comment inside a closed block has no number, so its card stands on top until the block is opened`, async ({
       page,
