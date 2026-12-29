@@ -1,0 +1,18 @@
+title: "A plan shows its end, its order and every step on one page"
+repo: "software-factory"
+after: ["cl-product","cl-plan-end","cl-ui-graph","cl-say"]
+facts:
+  why: |-
+    A plan has no page of its own; its steps, order and decisions stand in four places.
+  what: |-
+    routes, apps/console/src/components/pulse/plan-detail.tsx, talk/plan-card.tsx, chain/.
+  change: |-
+    /products/<key>/plans/<plan>: outcome, one cell a step, when it ends and why; Order as a drawing; At work, Can start, Cannot yet, Shipped by day, chapters beside; its chat, documents, what was decided. A finished plan shows its targets before and after. The same cells stand in the chat's card and the product's list.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Three plans of 5, 17 and 98 steps tried live; the phone shows what the end hangs on in one line.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #plan-17, #plan-90, #plan-done of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Editing a plan by hand.

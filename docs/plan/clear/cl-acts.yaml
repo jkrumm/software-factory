@@ -1,0 +1,18 @@
+title: "Right click gives the same acts on every change, chat and product"
+repo: "software-factory"
+after: ["cl-ui-acts","cl-acts-ground","cl-chat-pause","cl-fields-his","cl-frame"]
+facts:
+  why: |-
+    Of about 870 links, buttons and rows, one answered to a right click. The owner asked for "right click and clear behaviour without loosing capibility".
+  what: |-
+    apps/console/src/components/talk/chat-menu.tsx, peek/, kit/row-menu, palette.tsx; a new lib/acts.ts.
+  change: |-
+    One list of acts per kind of thing in lib/acts.ts: change, chat, product, message, plan, step, agent, document, matter, machine, account. The same list is the right click, long press, "...", the panel's foot and Find's first group. An act is a write with Undo or a sentence to a chat and shows which; one that cannot be done now is grey with its reason; at most seven lines, the rest under More. Which acts, and which way each goes, stands in ~/.local/state/factory-design/clear/build/ACTS.md (from the drawing's K.acts and the review of what the listener may do).
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    A test walks every list: each act has a write the listener allows or a sentence; no act twice under two names. Tried live: stop, go on, build next, pause a product, end a chat with Undo.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #work-busy, #find-acts, #overview-busy with a menu of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Widening the listener's list.

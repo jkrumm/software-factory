@@ -1,0 +1,18 @@
+title: "All products in one table: what moves, what waits, what is yours"
+repo: "software-factory"
+after: ["cl-frame","cl-product-read","cl-ui-lanes","cl-acts"]
+facts:
+  why: |-
+    There is no page that shows how all products stand; it hides at the end of Figures. The owner asked for a "Great overview in Projects and global".
+  what: |-
+    apps/console/src/components/factory/projects.tsx, pulse/runway.tsx, a new route /products.
+  change: |-
+    One row of 32 a product: its 24 hours of shipped and at work, counts, how long its work lasts, next plan with progress and end, live since, to tidy up, yours; a report open as a sign before the name. Sorted by yours, stuck, at work, then quiet ones. One hover through all rows. The work repos as one row.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Figures equal each product's page; 18 products in under 200 ms.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #products of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    One product's page.

@@ -1,0 +1,16 @@
+title: "Every single value as a dot with its middle, and bars that grow both ways"
+repo: "basalt-ui"
+facts:
+  why: |-
+    Medians hide the spread; the Console wants every change visible and a stack that says who can see it.
+  what: |-
+    charts, Bars.
+  change: |-
+    (1) A strip per row on a linear or logarithmic axis: each value a dot, the middle half as a band, the median as a line with its figure, dots alone under five values. (2) Bars with parts over and under one line, the sum over it named.
+  acceptance: |-
+    Stories with 1, 5 and 300 values a row and 14 rows; hover names a dot. The drawing's code: ~/.local/state/factory-design/clear/charts/fast.js and seen.js.
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Statistics beyond quartiles. No change of look for any other consumer unless this text says so.

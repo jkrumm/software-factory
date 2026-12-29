@@ -1,0 +1,18 @@
+title: "Results shows what came out that you or others can see"
+repo: "software-factory"
+after: ["cl-frame","cl-result","cl-look-fold","cl-fields-work","cl-fields-his","cl-ui-dots"]
+facts:
+  why: |-
+    Shipped lists 3,363 words, Look at and Impact show the same changes again.
+  what: |-
+    apps/console/src/components/shipped/, yours/look-at.tsx, impact/, routes/look.tsx, shipped.tsx, impact.tsx.
+  change: |-
+    "What came out": one split bar of who can see it as picture, legend and filter; pictures, cropped to what changed; then rows by day of what he or others can see, the rest behind the filter; dropped changes as a filter; beside it worth an act and what came of his decisions; filters by product and period, an hour or stretch from the clock.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    An hour clicked on the Overview and "9 you can see" on a product land here filtered.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #results of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    How fast.

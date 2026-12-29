@@ -1,0 +1,16 @@
+title: "Fresh eyes walk the finished Console with 24 everyday tasks"
+repo: "software-factory"
+after: ["cl-change","cl-work","cl-flow","cl-results","cl-fast","cl-limits","cl-setup","cl-plan","cl-yours","cl-docs","cl-find-page","cl-chat-side","cl-chat-box"]
+facts:
+  why: |-
+    The drawing was tried by three fresh reviewers and five of 24 tasks failed; the built pages need the same test.
+  what: |-
+    ~/.local/state/factory-design/clear/jury/ (owner.md with the 24 tasks, visual.md), the live Console at 1800, 800 and 390.
+  change: |-
+    Two reviewers who have seen neither code nor design: one does the 24 tasks and counts clicks, one measures grid, type, contrast, focus and touch sizes. What fails is fixed in this change when small, filed as an Issue of this plan when not. docs/design/clear.md gets the measured words and controls per page.
+  acceptance: |-
+    At least 23 of 24 tasks work without a detour; no figure differs between two pages; the list of findings with what became of each stands in the pull request.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    New features.

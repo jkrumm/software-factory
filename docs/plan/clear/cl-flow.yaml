@@ -1,0 +1,18 @@
+title: "Flow is a picture you read from two metres: where work comes from, stands and goes"
+repo: "software-factory"
+after: ["cl-work","cl-fields-work"]
+facts:
+  why: |-
+    He asked for this picture; today it is small, its agents are squares without place in time, and its head contradicts the Overview.
+  what: |-
+    apps/console/src/components/overview/flow.tsx, flow-sheets.tsx, flow-room.tsx.
+  change: |-
+    The drawing of ~/.local/state/factory-design/clear/charts/flow.js as a view of Work: one band as wide as its counts, a dot per agent placed by its time against the usual, the longest named, returns drawn, standing agents where they serve with their last act; below it what just moved and why it went back. A dot opens its change, a standing agent its panel (charter, last shifts, cost), a source or a part its list.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Quiet, busy and 40 agents drawn from fixtures; the sums equal the Overview's.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #work-flow of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Editing the flow.

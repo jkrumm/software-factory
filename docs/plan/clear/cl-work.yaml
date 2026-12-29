@@ -1,0 +1,18 @@
+title: "Work is one list in the order of its stations, with what waits beside it"
+repo: "software-factory"
+after: ["cl-frame","cl-change","cl-cause","cl-say","cl-truth","cl-ui-table"]
+facts:
+  why: |-
+    Queued, At work and the old Work are three pages with 1,834, 261 and 1,124 words over the same changes.
+  what: |-
+    apps/console/src/components/overview/queue.tsx, at-work.tsx, work/, chain/, lib/work-table.tsx, lib/filters.ts.
+  change: |-
+    One list: Stuck, Asks you, Building to Proving, Can start in order, Set aside; Cannot yet beside it by cause, under the change it waits for, dates by time, Paused by you. Each row with the agent's sentence, product, seat, time against the usual. Search, filters by product, cause and agent, saved views, a filter from a link as a chip with an x. Build next moves the row at once.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Every link into Work of other pages carries its filter.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #work-busy, #work-quiet of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Flow.

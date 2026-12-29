@@ -1,0 +1,16 @@
+title: "What only the old pages used is gone from the server and the Console"
+repo: "software-factory"
+after: ["cl-walk"]
+facts:
+  why: |-
+    Every replaced page leaves reads, components, words and tests behind; each new page then costs more to keep right.
+  what: |-
+    ~/.local/state/factory-design/clear/build/PAGES.md section 5, apps/server/src/read, packages/contract, apps/console/src, docs/design.
+  change: |-
+    Delete components, queries, styles, words, page plans and tests without a user. A read without a page stays only where the command line or a skill uses it (its callers in verb-docs) and says so.
+  acceptance: |-
+    make check green; lines removed and the size of a page's first load before and after in the pull request; every command an agent or skill calls still answers.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Redirects of old addresses: they stay.

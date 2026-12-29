@@ -1,0 +1,19 @@
+title: "A chat shows all its work and results beside the talk, and nothing when there is none"
+repo: "software-factory"
+prio: 50
+after: ["cl-base","cl-chat-state","cl-say","cl-result","cl-fields-work"]
+facts:
+  why: |-
+    A chat that shipped six changes says "No plan yet" beside its talk; Plan, Agents, Result, Documents and Notes are five tabs, most of them empty.
+  what: |-
+    apps/console/src/components/talk (side, plan-tab, agents-tab, result-tab, docs-tab, notes-tab, conversation, plan-card).
+  change: |-
+    The side has Work, Results, Notes, each only when it holds something; with none the talk stands alone, centred, 720 wide. Work: Stuck, Asks you, At work with the agent's sentence and its time against the usual, Waits with cause, Done folded; "Order" as a drawing; "The day of this chat". Results: one large picture, two small, lines without a picture, documents. The head says the state from facts. A turn: his words, the answer, one line of work, cards. A line over the box says what it waits for or when it looks next, with Stop. Decided for him stands with Undo where a way back exists.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Chats 93 and 41 and a new one tried live.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #chat-work, #chat-result, #chat-plan, #chat-proposed, #chat-alone, #chats of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The box, the model, the question card.

@@ -1,0 +1,16 @@
+title: "A drawing of what waits for what, readable from 5 to 100 steps"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The Console draws its chains and plans with two graphs of its own; names are cut and lines cross.
+  what: |-
+    charts; the Console's apps/console/src/components/chain/graph.tsx and the plan graph of a chat.
+  change: |-
+    A layered graph: steps in columns by order, whole names wrapped, lines that never run through a name, implied links left out, the chain that decides the end drawn bold, steps without links as a list below, chapters that open in place above about 40 steps, the mark of a step given by the app, press, menu, hover that lights what a step waits for and what waits for it. On narrow widths a list with the deciding chain as one line.
+  acceptance: |-
+    Stories with 5, 17 and 98 steps at 1550, 1140, 700 and 358 px. The part is drawn in ~/.local/state/factory-design/clear/index.html#plan-17 on the mini (kit.css and kit.js beside it, KIT.md names each part). The drawing's own code is ~/.local/state/factory-design/clear/charts/order.js.
+    Released to npm, so that the Console can take it the same day; one release may carry several of these rows.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Editing a graph. No change of look for any other consumer unless this text says so.

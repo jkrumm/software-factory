@@ -1,0 +1,18 @@
+title: "How fast work gets live, every change as a dot, and what takes longest"
+repo: "software-factory"
+after: ["cl-results","cl-fields-work","cl-ui-dots"]
+facts:
+  why: |-
+    Delivery, targets, changes to the factory and wasted work stand on four pages with different windows.
+  what: |-
+    apps/console/src/components/overview/delivery.tsx, change-list.tsx, change.tsx, factory/targets.tsx, impact/twice.tsx, throughput/.
+  change: |-
+    "How fast": filed to live by product with every change as a dot, waited and worked; what takes longest. Under them, folded: targets, what changes to the factory brought with verdict filters and Undo, wasted work. The Figures page goes once its parts stand here, in Limits or on the command line (docs/design/clear.md, Homes).
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    The figures equal those of factory read way; Figures and Pulse lead on.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #results-fast of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    New targets.

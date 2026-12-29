@@ -1,0 +1,18 @@
+title: "A question is the same card in the chat, in Yours and on the change"
+repo: "software-factory"
+after: ["cl-ui-ask","cl-ask-up","cl-base"]
+facts:
+  why: |-
+    Questions are drawn in three ways and an agent's question does not reach the chat that ordered the work.
+  what: |-
+    apps/console/src/components/talk/ask-card.tsx, yours/reply.tsx, needs/bodies.tsx, issue/checkpoints.tsx.
+  change: |-
+    One card: who asks, one matter, two to four answers or his own words, the proposed one marked, what waits until he answers. In a chat it stands docked over the box, "1 of 2" with arrows, and leaves a thin line after the answer. Keys 1 to 4, Enter.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    A question of an agent answered from each of the three places; the agent goes on; the card is gone in the others within two seconds.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #chat-question, #yours-matter of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    New kinds of questions.
