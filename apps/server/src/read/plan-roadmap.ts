@@ -28,6 +28,7 @@ import { planOver, planStateOf, type PlanStateRow } from '../kernel/plan-state.t
 import type { PlanStatus } from '../kernel/plan-status.ts'
 import type { QueueReasons } from './flow.ts'
 import { placesInForce } from '../kernel/places.ts'
+import { projectOf } from '../kernel/project-of.ts'
 import { type HorizonOptions, pathDaysOf, type PathNode, readPlans, readSlate, type SlateOf } from './horizon.ts'
 import {
   type InitiativeFacts,
@@ -89,8 +90,10 @@ export interface PlanRoadmapFacts {
   notLookedAt?: string | null
   /** why each queued Issue stays queued; absent: none was read */
   queue?: QueueReasons | null | undefined
-  /** the lead places of each project that states a number */
+  /** the lead places of each project, by its name */
   places?: ReadonlyMap<string, number>
+  /** the project a node's repo text belongs to; absent: the text is the name */
+  projectName?: (repo: string) => string
   /** every project it builds, or the whole queue, is drained */
   drained: boolean
   /** the read rows by key: the figure the row names, null when only its template says it reads */
@@ -180,7 +183,7 @@ function atOnceOf(facts: PlanRoadmapFacts, build: readonly { node: PlanGraphNode
   return Math.max(
     0,
     ...[...layers.values()].map((layer) =>
-      [...Map.groupBy(layer, (one) => one.node.repo)].reduce(
+      [...Map.groupBy(layer, (one) => facts.projectName?.(one.node.repo) ?? one.node.repo)].reduce(
         (sum, [repo, same]) => sum + Math.min(same.length, facts.places?.get(repo) ?? same.length),
         0,
       ),
@@ -875,6 +878,7 @@ export async function readPlanRoadmap(
         notLookedAt: synced?.not_looked_at ?? null,
         queue: options.queue,
         places,
+        projectName: (repo) => projectOf(projects, repo)?.name ?? repo,
         drained: drains.has(WHOLE_QUEUE) || built.every((one) => drains.has(one)),
         measures: measuresOf(rows),
         status: plan.status,

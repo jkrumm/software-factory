@@ -567,6 +567,10 @@ describe('the steps of a plan', () => {
     // five stand at the start, one behind the step in work
     expect(entry(rows)?.atOnce).toBe(5)
     expect(entry({ ...rows, places: new Map([['app', 2]]) })?.atOnce).toBe(2)
+    // a step stored under a path counts against its project's places
+    const graph = { ...rows.graph, nodes: rows.graph.nodes.map((one) => ({ ...one, repo: '/src/app' })) }
+    const named = { ...rows, graph, places: new Map([['app', 2]]), projectName: () => 'app' }
+    expect(entry(named)?.atOnce).toBe(2)
   })
 
   test('with the queue unread no queued step reads can start', () => {
