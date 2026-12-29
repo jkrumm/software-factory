@@ -30,7 +30,7 @@ A chat's row: title (one line, bold when new), under it one line made by the ser
 
 | Place | Question | Views | Takes in |
 |-|-|-|-|
-| Overview / | Is all well, what needs me, what came out, what runs, what is stuck | none | |
+| Overview / | Is all well, what needs me, what came out, what runs, what is long at its station | none | |
 | Yours /yours | What only I can do | none | Needs you |
 | Work /work | What is on its way | List, Flow | Queued, At work, set aside, the old Work with its search, filters and saved views, Flow, the chain, the standing agents |
 | Results /results | What came out, was it worth it, how fast | What came out, How fast | Shipped, Look at, Impact, Delivery, targets, changes to the machine |

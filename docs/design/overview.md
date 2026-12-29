@@ -37,8 +37,7 @@ Top to bottom, at every width:
 | Clock and products | shipped per bucket, agents at work and what is queued, one row a product under them |
 | Went wrong and Ask | what was broken in the last day, then the writing box |
 
-No figure stands twice: the belt is the one place for queued, at work, proving and shipped, the meters have no sentence over
-them, and Yours has its count in its head. Look at is filled (`docs/design/look.md`), and Yours is too
+No figure stands twice: the belt is the one place for queued, at work, proving and shipped, the meters have no caption, and Yours has its count in its head. Look at is filled (`docs/design/look.md`), and Yours is too
 (`docs/design/yours.md` "On the Overview").
 
 **Long at its station** (`lib/at-work.ts` `stuckOf`). The line above the belt shows the one change longest at its station
@@ -103,7 +102,7 @@ number, a mark a change that waits (those that can start first), and each cause 
 another change"), a link to Work filtered to it.
 
 - One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it takes longer than
-  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 48 queued, is the number and a bar. A mark opens its change.
+  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 64 queued, is the number and a bar. A mark opens its change.
 - The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
   the ramp at Queued.
 - Pointing at a square says title, product, since when and its state, and lights every mark and row of that change on the

@@ -237,7 +237,7 @@ test('the head, what is his and the belt stand on the first screen of a small de
     route.fulfill({
       json: {
         ...queue,
-        entries: Array.from({ length: 48 }, (_, i) => ({
+        entries: Array.from({ length: 64 }, (_, i) => ({
           ...queue.entries?.[i % (queue.entries?.length ?? 1)],
           issue: `issue_${9000 + i}`,
         })),
