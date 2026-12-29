@@ -95,7 +95,7 @@ test('a plan that is over, one written for another number, two plans, a newer do
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await answerWith(page, spec, () => ({ plans: [], newer: null }))
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'The storage spec' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'The storage spec' })).toBeVisible()
   await expect(today(page).getByRole('link')).toHaveCount(0)
   await expect(today(page)).not.toContainText('built')
 })

@@ -14,19 +14,18 @@ const SAME_CLICK_MS = 3_000
 const UNDO_MS = 60_000
 
 /** What a button says for him, into the chat that owns the matter. */
-export interface SayInChatProps {
+interface Said {
   to: z.input<typeof ThreadOwnerSayBody>['to']
   text: string
   /** the title of a chat this opens */
   about?: string
-  label: string
 }
 
-/** A button that writes his sentence into a chat: a toast names the chat, links to it and takes it back. */
-export function SayInChat({ to, text, about, label }: SayInChatProps) {
+/** Writes his sentence into a chat: a toast names the chat, links to it and takes it back. */
+export function useSayInChat() {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const sent = useRef<{ id: string; at: number } | null>(null)
+  const sent = useRef<{ id: string; at: number; text: string } | null>(null)
   // the chats held read again too: a message taken back leaves the page he is on
   const refresh = () => Promise.all([['threads'], ['thread']].map((queryKey) => client.invalidateQueries({ queryKey })))
   const undo = async (id: string) => {
@@ -44,7 +43,8 @@ export function SayInChat({ to, text, about, label }: SayInChatProps) {
     }
   }
   const say = useMutation({
-    mutationFn: (id: string) => sayInChat({ to, text, id, ...(about === undefined ? {} : { about }) }),
+    mutationFn: ({ to, text, about, id }: Said & { id: string }) =>
+      sayInChat({ to, text, id, ...(about === undefined ? {} : { about }) }),
     onSuccess: (said) => {
       notify('success', {
         message: `Said in ${said.title}`,
@@ -60,14 +60,21 @@ export function SayInChat({ to, text, about, label }: SayInChatProps) {
       notify('error', { title: 'Message not sent', message: error.message })
     },
   })
-  const click = () => {
+  const run = (said: Said) => {
     const now = Date.now()
-    if (sent.current && now - sent.current.at < SAME_CLICK_MS) return
-    sent.current = { id: crypto.randomUUID(), at: now }
-    say.mutate(sent.current.id)
+    if (sent.current?.text === said.text && now - sent.current.at < SAME_CLICK_MS) return
+    const id = crypto.randomUUID()
+    sent.current = { id, at: now, text: said.text }
+    say.mutate({ ...said, id })
   }
+  return { busy: say.isPending, run }
+}
+
+/** The same as a button in a row. */
+export function SayInChat({ label, ...said }: Said & { label: string }) {
+  const say = useSayInChat()
   return (
-    <Button variant="ghost" size="sm" disabled={say.isPending} onClick={click}>
+    <Button variant="ghost" size="sm" disabled={say.busy} onClick={() => say.run(said)}>
       <ChatCircleIcon />
       {label}
     </Button>

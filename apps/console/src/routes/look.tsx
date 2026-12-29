@@ -2,15 +2,14 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page, PageHeader } from '@/components/page'
-import { LookCards } from '@/components/yours/look-at'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { LookCards, useKept } from '@/components/yours/look-at'
+import { lookAnswer } from '@/lib/answers'
 import { useAwaySince } from '@/lib/away'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { useLookAtQuery } from '@/queries/look-at'
 
 export const Route = createFileRoute('/look')({ component: Look })
-
-const count = (n: number): string => `${n} ${n === 1 ? 'thing' : 'things'} to look at`
 
 /** Everything that is new, newest first, and below it what he looked at in the last seven days. */
 function Look() {
@@ -21,10 +20,20 @@ function Look() {
   const screen = useScreen(query)
   const note = useScreenNote(screen, query.error)
   const model = query.data
+  // counted by what is on screen: the one he opened stays until he leaves
+  const fresh = useKept(model)
+  const old = useKept(seen.data)
+  const said = model ? lookAnswer(fresh.shown) : null
 
   return (
-    <Page wide>
-      <PageHeader title="Look at" {...(note ? { note } : {})} />
+    <Page>
+      <PageHead title="Look at">
+        <Answer
+          loading={!model && screen !== 'failed' && !note}
+          sentence={said?.sentence ?? 'Look at'}
+          facts={[note, ...(said?.facts ?? [])]}
+        />
+      </PageHead>
       {!model ? (
         screen === 'failed' ? (
           <Button size="sm" onClick={() => void query.refetch()}>
@@ -38,7 +47,7 @@ function Look() {
       ) : (
         <div className="@container flex min-w-0 flex-col gap-8">
           <LookCards
-            model={model}
+            kept={fresh}
             label="New"
             empty={
               <EmptyState
@@ -47,21 +56,10 @@ function Look() {
                 cause="Nothing new to look at. New results and documents come here by themselves."
               />
             }
-            head={(shown) => (
-              <div className="flex flex-col gap-1">
-                <p data-testid="look-total" className="text-display font-semibold tabular-nums">
-                  {count(shown.entries.length)}
-                </p>
-                <p className="text-sm text-muted-foreground tabular-nums">
-                  {shown.minutes > 0 ? `About ${shown.minutes} minutes of reading. ` : ''}The newest first. One you open
-                  leaves this list.
-                </p>
-              </div>
-            )}
           />
           {seen.data && seen.data.entries.length > 0 ? (
             <Section title="Seen">
-              <LookCards model={seen.data} label="Seen" small />
+              <LookCards kept={old} label="Seen" small />
             </Section>
           ) : null}
           {seen.isError && !seen.data ? (

@@ -28,6 +28,7 @@ test('what a person can see comes first, no word said has its own group, nobody 
   await serveShipped(page, { gone: ['issue_9000'] })
   await page.goto('/shipped')
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
+    /\d+ shipped/,
     /Others can see it/,
     /You can see it/,
     /Users of a library can see it/,
@@ -38,7 +39,7 @@ test('what a person can see comes first, no word said has its own group, nobody 
   await expect(page.getByTestId('shipped-other')).toHaveText('Other work: 38')
   await page.getByTestId('shipped-nobody').click()
   await expect(page).toHaveURL(/seenBy=nobody/)
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([/Nobody sees it/])
+  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([/\d+ shipped/, /Nobody sees it/])
 })
 
 test('a line opens the change in the panel, and the address is a link of its own', async ({ page }) => {

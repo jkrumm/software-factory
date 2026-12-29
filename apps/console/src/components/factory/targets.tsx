@@ -13,7 +13,7 @@ import type { ReactNode } from 'react'
 import { useWindowKeys } from '@/components/shortcuts'
 import { useControl } from 'basalt-ui'
 import { filters, filter } from 'basalt-ui/controls'
-import { Fold, InfoHint, Section, StatCard } from '@/components/kit'
+import { Fold, InfoHint, StatCard } from '@/components/kit'
 import { EmptyState } from '@/components/page'
 import { TONE_TEXT } from '@/components/kit/tone'
 import {
@@ -51,7 +51,7 @@ import { daysOf, factoryFilters, windowOfDays } from '@/lib/filters'
 import { ImproveSkeleton } from '@/components/skeletons'
 import { useFinders, useFriction, useJudgments, useKpis, useSeats } from '@/queries/figures'
 import { cn } from 'basalt-ui/core/cn'
-import { CardGrid, Section as PageSection } from 'basalt-ui/page'
+import { CardGrid, Section as PageSection, Section } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'
 import { Meter } from 'basalt-ui/ui/meter'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -226,9 +226,10 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
   return (
     <div>
       <Section
-        level={3}
+        divided
+        headingLevel={3}
         title="Judges checked against what happened"
-        aside={model ? judgmentsLineWords(model) : undefined}
+        end={model ? judgmentsLineWords(model) : undefined}
       >
         {model === undefined ? (
           <p className="text-sm text-muted-foreground">Loading</p>
@@ -276,7 +277,7 @@ function JudgmentsSection({ model }: { model: JudgmentsModel | undefined }) {
 function FindersTable({ model }: { model: FindersModel | undefined }) {
   return (
     <div>
-      <Section level={3} title="Finders">
+      <Section divided headingLevel={3} title="Finders">
         {model === undefined ? (
           <p className="text-sm text-muted-foreground">Loading</p>
         ) : (
@@ -326,7 +327,7 @@ function FindersSection({ model }: { model: FindersModel | undefined }) {
   const quiet = (model?.finders ?? []).filter(finderIsQuiet)
   return (
     <div>
-      <Section level={3} title="Muted finders">
+      <Section divided headingLevel={3} title="Muted finders">
         {quiet.length === 0 ? (
           <p className="text-sm text-muted-foreground">{model ? 'No finder is muted.' : 'Loading'}</p>
         ) : (
@@ -397,7 +398,7 @@ function SeatSection({ model }: { model: SeatsModel }) {
   const { rows, tripwire, delivery } = model.seats
   return (
     <div className="grid gap-6">
-      <Section level={3} title="By seat" aside="Issues by the seat their first lead ran on">
+      <Section divided headingLevel={3} title="By seat" end="Issues by the seat their first lead ran on">
         <div className="grid gap-2">
           <PanelTable
             caption="Issues by first lead's seat"
@@ -430,9 +431,10 @@ function SeatSection({ model }: { model: SeatsModel }) {
       </Section>
       <div>
         <Section
-          level={3}
+          divided
+          headingLevel={3}
           title="What the light seat delivers"
-          aside="Four figures beside the lead row's, over the window"
+          end="Four figures beside the lead row's, over the window"
         >
           <PanelTable caption="Light seat against lead seat" heads={['Figure', 'Light', 'Lead']} wrap>
             {deliveryRows(delivery).map((row) => (

@@ -42,7 +42,7 @@ test('the tab counts the open marks and a row holds his words, the answer and bo
 
   await expect(tab(page)).toContainText('1')
   for (const group of ['Open', 'Answered', 'Kept for the next sitting']) {
-    await expect(page.getByRole('heading', { name: group })).toBeVisible()
+    await expect(page.getByRole('heading', { name: group, exact: true })).toBeVisible()
   }
   const mark = row(page, COMMENTS.applied)
   await expect(mark.getByText('The price is set in the large figure size.')).toBeVisible()

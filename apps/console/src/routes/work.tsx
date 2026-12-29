@@ -2,9 +2,10 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { ViewTabs } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
-import { Page, PageBar } from 'basalt-ui/page'
 import { DataTable, useDataTable, useTableViews } from 'basalt-ui/table'
 import { useMemo } from 'react'
+import { Answer, Page, PageHead } from '@/components/page'
+import { workAnswer } from '@/lib/answers'
 import { usePeekedIssue } from '@/components/peek/use-peeked'
 import { WorkChain } from '@/components/chain/view'
 import { WorkSummary } from '@/components/work/summary'
@@ -13,7 +14,7 @@ import { openPeek } from '@/lib/peek'
 import { chainQuery, flowQuery, useChain, useFlow } from '@/queries/work'
 import { queryClient } from '@/queries/client'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { inTab, WHY_KEYS, workRows, workTabSearch } from '@/lib/work'
+import { inTab, stateCounts, WHY_KEYS, workRows, workTabSearch } from '@/lib/work'
 import { filterValues, workColumns, workControls } from '@/lib/work-table'
 
 export const Route = createFileRoute('/work')({
@@ -68,6 +69,8 @@ function Work() {
   const columns = useMemo(() => workColumns(reasons), [reasons])
   // the counts and the chain speak of every open Issue, whatever the list is filtered to
   const open = useMemo(() => (flow.data ? workRows(flow.data, now, false) : undefined), [flow.data, now])
+  const all = useMemo(() => (flow.data ? stateCounts(workRows(flow.data, now, true)) : undefined), [flow.data, now])
+  const said = all ? workAnswer(all) : null
   const states = useMemo(() => new Map((open ?? []).map((row) => [row.id, row.state])), [open])
   const peeked = usePeekedIssue()
   const t = useDataTable({
@@ -110,42 +113,57 @@ function Work() {
   }, [filtered, matchedKey, projects, rowsToo])
 
   return (
-    <Page area="work">
-      <PageBar
+    <Page>
+      <PageHead
         title="Work"
-        tabs={views.tabs}
-        search={views.search}
-        controls={views.controls}
-        settings={views.settings}
-      />
-      {screen === 'loading' && note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-      <WorkSummary rows={open} tab={tab} picked={filterValues(state, 'state')} failed={screen === 'failed'} />
-      <div className="flex flex-wrap items-center gap-3">
-        <ViewTabs state={workControls.field.as} label="Shown as" />
-        {views.chips}
-      </div>
-      {tab === 'chain' ? (
-        <WorkChain
-          // a filter picks the nodes from the list's rows: no graph before they are read
-          data={filtered && !flow.data ? undefined : chain.data}
-          filters={own}
-          states={states}
-          failed={
-            chainScreen === 'failed' || (filtered && screen === 'failed')
-              ? {
-                  message: chainNote ?? note ?? '',
-                  retry: () => void Promise.all([chain.refetch(), flow.refetch()]),
-                }
-              : undefined
-          }
+        tools={{
+          tabs: {
+            kind: 'controls-slot',
+            count: 2,
+            render: () => (
+              <div className="flex gap-4">
+                <ViewTabs state={workControls.field.as} label="Shown as" />
+                {views.tabs?.render()}
+              </div>
+            ),
+          },
+          search: views.search,
+          controls: views.controls,
+          settings: views.settings,
+        }}
+      >
+        <Answer
+          loading={!all && screen === 'loading' && !note}
+          sentence={said?.sentence ?? 'Work'}
+          facts={[note, ...(said?.facts ?? [])]}
         />
-      ) : (
-        // one line per Issue (DESIGN.md "Work"): a long title ends in an ellipsis
-        <div data-shot-cut="one line per Issue; a tap opens the Issue, which says the title whole">
-          <DataTable table={t} />
-        </div>
-      )}
-      {views.panel}
+      </PageHead>
+      <div className="flex min-w-0 flex-col gap-6">
+        <WorkSummary rows={open} tab={tab} picked={filterValues(state, 'state')} failed={screen === 'failed'} />
+        {views.chips}
+        {tab === 'chain' ? (
+          <WorkChain
+            // a filter picks the nodes from the list's rows: no graph before they are read
+            data={filtered && !flow.data ? undefined : chain.data}
+            filters={own}
+            states={states}
+            failed={
+              chainScreen === 'failed' || (filtered && screen === 'failed')
+                ? {
+                    message: chainNote ?? note ?? '',
+                    retry: () => void Promise.all([chain.refetch(), flow.refetch()]),
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          // one line per Issue (DESIGN.md "Work"): a long title ends in an ellipsis
+          <div data-shot-cut="one line per Issue; a tap opens the Issue, which says the title whole">
+            <DataTable table={t} />
+          </div>
+        )}
+        {views.panel}
+      </div>
     </Page>
   )
 }

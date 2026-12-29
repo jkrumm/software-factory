@@ -5,7 +5,7 @@
 **Answer at rest.** The strip when something waits on him (what to do, one button), the milestones with the next one
 marked. Dates and size are one line.
 
-**Surface.** Header: state chips, title, summary, strip, meta line. Tabs: Its way ([issue-way.md](issue-way.md)), Overview,
+**Surface.** The shared head: the title, then one line of facts (state chips, dates, size, its agent). Under it the tool row with the tabs, then the summary and what waits on him. Tabs: Its way ([issue-way.md](issue-way.md)), Overview,
 History, Evidence, Asks (`?tab=` way, overview, activity, evidence, checkpoints). A closed change lists Its way first and
 opens on it; an open one lists it second and opens on the overview. Beside them the properties and the chain.
 

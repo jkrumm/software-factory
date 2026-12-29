@@ -1,19 +1,20 @@
 import type { ReadIssueDetail, ThreadView } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
+import type { HeadAction } from 'basalt-ui/cards'
 import { Markdown } from 'basalt-ui/content'
-import { DividedItem, DividedList, Facts, Heading, useSizeClass } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
+import { DividedItem, DividedList, Facts, useSizeClass, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Card } from 'basalt-ui/ui/card'
 import { Swatch } from 'basalt-ui/ui/status'
-import { useState } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { LAMP } from '@/components/project/parts'
-import { Section } from '@/components/kit/section'
 import { LeftCard } from '@/components/library/left-card'
-import { EmptyState } from '@/components/page'
+import { Answer, EmptyState, headActs, PageHead } from '@/components/page'
 import { GitDiffIcon } from '@phosphor-icons/react'
-import { ChatBox, LeadBox, StopOrGoOn, useLeadControls } from './act'
+import { ChatBox, LeadBox, leadActs, useLeadControls } from './act'
 import { ChangesSheet, ChangesSoFar } from './changes'
 import { PhaseBar, TimeBar } from './steps-bar'
 import { WorkLines } from './work-lines'
@@ -37,12 +38,17 @@ import { type Story, useAgentChat, useScreenText, useSpans, useStory } from '@/q
 
 const NAME = /^(?:lead-([1-9][0-9]*)-[1-9][0-9]*|thread-([1-9][0-9]*))$/
 
-const NO_AGENT = { title: 'No such agent', cause: 'It may have ended long ago. Open its Issue or its chat.' }
+const NoAgent = () => (
+  <>
+    <PageHead title="Agent" />
+    <EmptyState title="No such agent" cause="It may have ended long ago. Open its Issue or its chat." />
+  </>
+)
 
 /** The page of one agent: where it stands, its own sentences, and what it left once it ended. */
 export function AgentPage({ session }: { session: string }) {
   const match = NAME.exec(session)
-  if (!match) return <EmptyState {...NO_AGENT} />
+  if (!match) return <NoAgent />
   return match[1] ? (
     <LeadAgent session={session} issue={match[1]} />
   ) : (
@@ -52,12 +58,22 @@ export function AgentPage({ session }: { session: string }) {
 
 /** The story's read, shared by both kinds of agent: its gap while there is nothing to show. */
 function gapOf(error: Error | null, screen: ReturnType<typeof useScreen>) {
-  if (error instanceof ApiError && error.status === 404) return <EmptyState {...NO_AGENT} />
+  if (error instanceof ApiError && error.status === 404) return <NoAgent />
   if (screen === 'failed')
     return (
-      <EmptyState title="This agent is not available" cause="The factory could not be reached. It will try again." />
+      <>
+        <PageHead title="Agent" />
+        <EmptyState title="This agent is not available" cause="The factory could not be reached. It will try again." />
+      </>
     )
-  return <div aria-busy="true" aria-label="Loading the agent" className="h-64" data-skeleton />
+  return (
+    <>
+      <PageHead title="Agent">
+        <Answer loading />
+      </PageHead>
+      <div aria-busy="true" aria-label="Loading the agent" className="h-64" data-skeleton />
+    </>
+  )
 }
 
 function LeadAgent({ session, issue }: { session: string; issue: string }) {
@@ -73,7 +89,7 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
   // beside the story where there is room, in a sheet over it where there is not
   const docked = useSizeClass() === 'expanded'
   if (!detail.data || !story.data) return gapOf(story.error ?? detail.error, detail.data ? screen : 'loading')
-  if (!card) return <EmptyState {...NO_AGENT} />
+  if (!card) return <NoAgent />
   const data = detail.data
   const attempt = spans.data?.attempts.find((one) => session.endsWith(`-${one.attempt}`))
   const present = over
@@ -109,15 +125,7 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
   ]
   return (
     <Layout
-      back={
-        <Link
-          to="/issues/$id"
-          params={{ id: issue }}
-          className="text-sm text-muted-foreground hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-        >
-          ‹ The Issue
-        </Link>
-      }
+      parent={{ label: 'The Issue', href: navTarget(linkOptions({ to: '/issues/$id', params: { id: issue } })) }}
       title={data.title}
       session={session}
       story={story.data}
@@ -126,15 +134,17 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
       now={now}
       spans={attempt?.spans ?? []}
       actions={
-        over ? null : (
-          <>
-            <Button variant="secondary" aria-expanded={looking} onClick={() => setLooking(!looking)}>
-              <GitDiffIcon />
-              {looking && docked ? 'Hide changes' : 'Changes'}
-            </Button>
-            <StopOrGoOn issue={data} controls={controls} />
-          </>
-        )
+        over
+          ? []
+          : [
+              {
+                id: 'changes',
+                label: looking && docked ? 'Hide changes' : 'Changes',
+                icon: GitDiffIcon,
+                run: () => setLooking(!looking),
+              },
+              ...leadActs(data, controls),
+            ]
       }
       box={over ? null : <LeadBox issue={data} session={session} controls={controls} />}
       changes={!over && looking && docked ? <ChangesSoFar session={session} /> : null}
@@ -174,7 +184,7 @@ function ChatAgent({ session, thread }: { session: string; thread: number }) {
       })
   return (
     <Layout
-      back={<span className="text-sm text-muted-foreground">The agent of a chat</span>}
+      parent={{ label: 'Chat', href: navTarget(linkOptions({ to: '/chats/$id', params: { id: String(thread) } })) }}
       title={chat.data.title}
       session={session}
       story={story.data}
@@ -182,7 +192,7 @@ function ChatAgent({ session, thread }: { session: string; thread: number }) {
       present={present}
       now={now}
       spans={[]}
-      actions={null}
+      actions={[]}
       box={over ? null : <ChatBox thread={thread} title={chat.data.title} />}
       changes={null}
       left={<LeftCard of={{ chat: String(thread) }} />}
@@ -198,7 +208,7 @@ function ChatAgent({ session, thread }: { session: string; thread: number }) {
 }
 
 function Layout({
-  back,
+  parent,
   title,
   session,
   story,
@@ -213,7 +223,8 @@ function Layout({
   changes,
   sheet,
 }: {
-  back: React.ReactNode
+  /** what it works for: the step before its name in the header */
+  parent: NonNullable<ComponentProps<typeof PageHead>['parent']>
   title: string
   session: string
   story: Story
@@ -224,8 +235,8 @@ function Layout({
   spans: Parameters<typeof timeline>[1]
   left: React.ReactNode
   aside: React.ReactNode
-  /** beside the title: what he can do with it now */
-  actions: React.ReactNode
+  /** what he can do with it now */
+  actions: HeadAction[]
   /** where he writes to it */
   box: React.ReactNode
   /** its tree, while he looks at it: beside the story, which then gives it half */
@@ -239,21 +250,20 @@ function Layout({
   const ran = over ? storySpan(story.entries, null) : null
   return (
     <div className="@container flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        {back}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <Heading level={1} size="headline">
-            {title}
-          </Heading>
-          {actions ? <div className="flex gap-2">{actions}</div> : null}
-        </div>
+      <div className="min-w-0">
+        <PageHead title={title} parent={parent}>
+          <Answer
+            sentence={title}
+            facts={[over ? (ran ? `It ended at ${clockTime(ran.to)}` : 'It ended') : (present?.words ?? null)]}
+            actions={headActs(actions)}
+          />
+        </PageHead>
         {closing ? (
           <div data-closing className="max-w-3xl text-lg wrap-anywhere">
             <Markdown contentTrust="untrusted">{closing}</Markdown>
           </div>
         ) : null}
-        {ran ? <p className="text-sm text-muted-foreground tabular-nums">It ended at {clockTime(ran.to)}.</p> : null}
-      </header>
+      </div>
       <div className={cn('grid items-start gap-8', changes ? '@wide:grid-cols-2' : '@wide:grid-cols-3')}>
         <div className={cn('flex min-w-0 flex-col gap-6', changes ? null : '@wide:col-span-2')}>
           {present ? (
@@ -343,7 +353,7 @@ function Helpers({ story }: { story: Story }) {
   ]
   if (rows.length === 0) return null
   return (
-    <Section title="Helpers">
+    <Section divided title="Helpers">
       <ul className="flex flex-col gap-2">
         {rows.map((row) => (
           <li key={row.key} className="flex flex-col">
@@ -359,7 +369,7 @@ function Helpers({ story }: { story: Story }) {
 function Before({ renewals }: { renewals: ThreadView['renewals'] }) {
   if (renewals.length === 0) return null
   return (
-    <Section title="Agents before it">
+    <Section divided title="Agents before it">
       <ul className="flex flex-col gap-2">
         {renewals.map((one) => (
           <li key={one.at} className="flex flex-col">
@@ -379,7 +389,7 @@ function Left({ issue, story, session }: { issue: ReadIssueDetail; story: Story;
   const files = changedFiles(story.entries)
   const steps = story.entries.reduce((sum, entry) => sum + entry.count, 0)
   return (
-    <Section title="What it did">
+    <Section divided title="What it did">
       <div className="flex flex-col gap-4 pt-3">
         <Facts
           rows={[

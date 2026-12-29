@@ -8,7 +8,7 @@ export const Route = createFileRoute('/agents/$id')({ component: AgentRoute })
 function AgentRoute() {
   const { id } = Route.useParams()
   return (
-    <Page wide>
+    <Page>
       <AgentPage key={id} session={id} />
     </Page>
   )

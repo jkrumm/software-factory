@@ -76,11 +76,19 @@ export function reasonOptions(model: QueueListModel): { value: string; count: nu
   return model.groups.map((group) => ({ value: group.kind, count: group.count, label: group.words }))
 }
 
+/** The answer of the room: how many wait and how many of them can start. */
+export function queuedWords({ counts }: Pick<QueueListModel, 'counts'>): string {
+  if (!counts) return 'The line was not read yet'
+  if (counts.queued === 0) return 'Nothing waits in line'
+  return `${counts.queued} in line, ${counts.canStart} can start`
+}
+
 /** "Lasts about 14 h. argo runs dry in 3 h.": the factory's hours and the first project that runs out before them. */
 export function lastsWords(model: RunwayModel): string {
   const all = model.all.hours
   if (all === null) return model.all.why ?? 'How long it lasts is not known.'
-  const head = `Lasts about ${runwayHoursWords(all)}.`
+  const hours = runwayHoursWords(all)
+  const head = hours.startsWith('under') ? `Lasts ${hours}.` : `Lasts about ${hours}.`
   const [first] = model.projects
     .flatMap((project) =>
       project.hours === null || project.ready + project.blocked + project.running === 0 || project.hours >= all

@@ -1,9 +1,7 @@
 import { use } from 'react'
 import { useIsRestoring } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
-import { XIcon } from '@phosphor-icons/react'
 import { filters, filter } from 'basalt-ui/controls'
-import { Button } from 'basalt-ui/ui/button'
 import { Belt } from '@/components/overview/belt'
 import { Clock } from '@/components/overview/clock'
 import { Counts } from '@/components/overview/counts'
@@ -19,7 +17,7 @@ import { useChatsOn } from '@/components/talk/ask-about'
 import { OverviewBox } from '@/components/talk/overview-box'
 import { Week } from '@/components/overview/week'
 import { LookAtBlock } from '@/components/yours/look-at'
-import { Page } from '@/components/page'
+import { Answer, Page } from '@/components/page'
 import { ChangePanel } from '@/components/overview/change'
 import { YoursBlock } from '@/components/yours/block'
 import { SettledBlock } from '@/components/yours/settled-block'
@@ -80,30 +78,24 @@ export function Overview() {
     ...(note ? { note } : {}),
     controls: filters([filter(overviewFilters.field.window, 'Window', { as: 'segmented' })]),
   }
+  const answer = (
+    <Sentence reading={now.headline} readArgs={readArgs} {...(hours ? { onNow: () => setHours(null) } : {})} />
+  )
   if (restoring)
     return (
-      <Page fluid>
-        <RoomHead {...head} />
+      <Page>
+        <RoomHead {...head} answer={<Answer loading />} />
       </Page>
     )
 
-  // the way out stands with the head, where a touch finds it without scrolling
-  const sentence = (
-    <div className="flex min-w-0 flex-col gap-2">
-      <Sentence reading={now.headline} readArgs={readArgs} />
-      {/* what is being done about the limit is of now */}
-      {hours ? null : <CureLine reading={cure} />}
-      {hours ? (
-        <Button variant="secondary" size="sm" className="self-start" onClick={() => setHours(null)}>
-          <XIcon aria-hidden="true" />
-          Back to now
-        </Button>
-      ) : null}
-    </div>
-  )
   const counts = <Counts now={now} window={window} hours={hours} />
   // the stations and the loads are only known of now: under a head of past hours they would read as its figures
-  const stations = hours ? null : <Belt reading={belt} />
+  const stations = hours ? null : (
+    <div className="min-w-0">
+      <CureLine reading={cure} />
+      <Belt reading={belt} />
+    </div>
+  )
   const meters = hours ? null : <Loads loads={loads} />
   const chart = (
     <>
@@ -140,12 +132,11 @@ export function Overview() {
 
   if (size === 'expanded')
     return (
-      <Page fluid>
-        <RoomHead {...head}>
+      <Page>
+        <RoomHead {...head} answer={answer}>
           <div className="grid grid-cols-12 items-start gap-8">
             <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-4">
               {broken}
-              {sentence}
               {stations}
               {meters}
               {chart}
@@ -161,11 +152,10 @@ export function Overview() {
     )
 
   return (
-    <Page fluid>
-      <RoomHead {...head}>
+    <Page>
+      <RoomHead {...head} answer={answer}>
         <div data-testid="overview-column" className="flex min-w-0 flex-col gap-6">
           {broken}
-          {sentence}
           {phone ? (
             <>
               <Slots nodes={slots} only={['yours', 'look']} />

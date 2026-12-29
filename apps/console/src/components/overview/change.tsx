@@ -2,11 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { CHANGE_DAYS_MAX, type ChangeView } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { Facts, Section } from 'basalt-ui/page'
-import { Button } from 'basalt-ui/ui/button'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { ArrowUUpLeftIcon } from '@phosphor-icons/react'
 import { ClockChart } from '@/components/overview/clock'
-import { Part } from '@/components/overview/part'
+import { HeadPart, Part } from '@/components/overview/part'
 import {
   changeId,
   byWords,
@@ -53,20 +52,47 @@ function Around({ change }: { change: ChangeView }) {
   )
 }
 
-/** One change: what was done, the verdict as the largest word, the figure before and after, and the clock around it. */
-function ChangeDetail({ change, old }: { change: ChangeView; old: boolean }) {
-  // nothing is offered on an old reading: the order on screen may have been replaced since
-  const order = old ? null : undoOf(change)
+/** What the change was, its verdict under it, and the act that takes an order back. */
+export function ChangeAnswer({ reading, id }: { reading: Reading<ChangeView[]>; id: string }) {
   const undo = useUndoOrder()
   return (
+    <HeadPart name="change-head" reading={reading}>
+      {(changes, { old }) => {
+        const change = changeById(changes, id)
+        if (!change) return { sentence: `No change ${id} in the last ${CHANGE_DAYS_MAX} days` }
+        // nothing is offered on an old reading: the order on screen may have been replaced since
+        const order = old ? null : undoOf(change)
+        return {
+          sentence: change.what,
+          facts: [
+            <span key="verdict" data-testid="change-verdict" className="font-semibold text-foreground">
+              {VERDICT_WORDS[change.verdict]}
+            </span>,
+            whenWords(change.at),
+          ],
+          actions: order
+            ? [
+                {
+                  id: 'undo',
+                  label: order.label,
+                  icon: ArrowUUpLeftIcon,
+                  loading: () => undo.busy,
+                  run: () => undo.take(order),
+                },
+              ]
+            : undefined,
+        }
+      }}
+    </HeadPart>
+  )
+}
+
+/** One change: the figure before and after, and the clock around it. */
+function ChangeDetail({ change }: { change: ChangeView }) {
+  return (
     <div data-testid="change-detail" className="flex min-w-0 flex-col gap-4">
-      <p className="text-lg text-balance">{change.what}</p>
-      <p data-testid="change-verdict" className="text-display font-semibold">
-        {VERDICT_WORDS[change.verdict]}
-      </p>
       <Facts
         rows={[
-          { label: 'When', value: whenWords(change.at) },
           { label: 'By', value: byWords(change.by) },
           { label: 'Meant to move', value: figureWords(change) },
           ...(change.figure === ''
@@ -78,19 +104,6 @@ function ChangeDetail({ change, old }: { change: ChangeView; old: boolean }) {
           ...(change.ref ? [{ label: 'Reference', value: change.ref }] : []),
         ]}
       />
-      {order ? (
-        <Button
-          data-act
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={undo.busy}
-          onClick={() => undo.take(order)}
-        >
-          <ArrowUUpLeftIcon aria-hidden="true" />
-          {order.label}
-        </Button>
-      ) : null}
       <Section title="Around it">
         <Around change={change} />
       </Section>
@@ -98,19 +111,13 @@ function ChangeDetail({ change, old }: { change: ChangeView; old: boolean }) {
   )
 }
 
-/** The change an id names, out of the reading; its absence is said. */
+/** The change an id names, out of the reading; the `ChangeAnswer` over it says its absence. */
 export function ChangeById({ reading, id }: { reading: Reading<ChangeView[]>; id: string }) {
   return (
     <Part name="change" reading={reading} height={320}>
-      {(changes, { old }) => {
+      {(changes) => {
         const change = changeById(changes, id)
-        return change ? (
-          <ChangeDetail change={change} old={old} />
-        ) : (
-          <p className="text-muted-foreground">
-            No change {id} in the last {CHANGE_DAYS_MAX} days.
-          </p>
-        )
+        return change ? <ChangeDetail change={change} /> : null
       }}
     </Part>
   )
@@ -130,6 +137,7 @@ function PanelBody({ id }: { id: string }) {
   const reading = useChangesReading(CHANGE_DAYS_MAX)
   return (
     <div className="flex flex-col gap-4">
+      <ChangeAnswer reading={reading} id={id} />
       <ChangeById reading={reading} id={id} />
       <Link
         to="/changes/$id"

@@ -1,12 +1,11 @@
 import type { LeadChanges } from '@software-factory/contract'
 import { ArrowClockwiseIcon, CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
 import { DiffView } from 'basalt-ui/diff'
-import { DividedItem, DividedList } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Num } from 'basalt-ui/ui/num'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { useState } from 'react'
-import { Section } from '@/components/kit/section'
 import { clockTime } from '@/lib/agent'
 import { ApiError } from '@/lib/api'
 import { useLeadChanges } from '@/queries/story'
@@ -25,7 +24,7 @@ type Read = ReturnType<typeof useLeadChanges>
 export function ChangesSoFar({ session }: { session: string }) {
   const read = useLeadChanges(session, true)
   return (
-    <Section title="Changes so far" aside={<ReadAgain read={read} />}>
+    <Section divided title="Changes so far" end={<ReadAgain read={read} />}>
       <Files read={read} />
     </Section>
   )

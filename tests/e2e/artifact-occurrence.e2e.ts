@@ -142,7 +142,7 @@ test('Markdown: a comment on the second and on the third occurrence stays on eac
 }) => {
   const id = await file(apiUrl, 'Warm-up notes, Markdown', `${MARKDOWN}\n\n${unique()}`, 'markdown')
   await page.goto(`/artifacts/${id}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Warm-up notes, Markdown' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Warm-up notes, Markdown' })).toBeVisible()
 
   await comment(page, page, "document.querySelector('.artifact-prose')", 1, 'About the second one.')
   await expect(card(page, 'About the second one.')).toBeVisible()

@@ -1,15 +1,15 @@
 import type { ArtifactSearch, LibraryDocument, LibraryModel, LibraryPlan } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
-import { cn } from 'basalt-ui/core/cn'
-import { Heading, Page, PageBar, QueryState, Section } from 'basalt-ui/page'
+import { Heading, QueryState, Section } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'
-import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Status } from 'basalt-ui/ui/status'
 import { useState, type ReactNode } from 'react'
 import { Fold } from '@/components/kit/fold'
 import { Skeleton } from '@/components/kit/skeleton'
 import { DocumentLink, DocumentRows, PlanBlock, PlanName, ROW_FOCUS } from '@/components/library/row'
+import { Answer, LINK_TAB, linkTabs, Page, PageHead } from '@/components/page'
+import { libraryAnswer } from '@/lib/answers'
 import { ageWords } from '@/lib/age'
 import { libraryFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
@@ -49,29 +49,22 @@ function Unfold({
   )
 }
 
-function Products({ products, chosen }: { products: readonly string[]; chosen: string }) {
-  return (
-    // one line that scrolls: wrapped, a phone's products would push the page's own answer out of view
-    <ScrollArea orientation="horizontal" fit="wrap">
-      <nav aria-label="Products" className="flex gap-1">
-        {['', ...products].map((product) => (
-          <Link
-            key={product}
-            to="/library"
-            {...libraryFilters.field.product.link(product)}
-            aria-current={product === chosen ? 'true' : undefined}
-            className={cn(
-              'inline-flex min-h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11',
-              product === chosen ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent',
-            )}
-          >
-            {product || 'All products'}
-          </Link>
-        ))}
-      </nav>
-    </ScrollArea>
+/** The products as the tool row's tabs, each an address. */
+const productTabs = (products: readonly string[], chosen: string) =>
+  linkTabs(
+    'Products',
+    ['', ...products].map((product) => (
+      <Link
+        key={product}
+        to="/library"
+        {...libraryFilters.field.product.link(product)}
+        aria-current={product === chosen ? 'true' : undefined}
+        className={LINK_TAB}
+      >
+        {product || 'All products'}
+      </Link>
+    )),
   )
-}
 
 function OpenAgain({ documents, now }: { documents: readonly LibraryDocument[]; now: number }) {
   return (
@@ -335,6 +328,7 @@ export function LibraryPage() {
   const failureWords = useScreenNote(screen, query.error)
   const now = useNow(30_000)
   const model = query.data
+  const said = model ? libraryAnswer(model) : null
   // the list stays on screen while the server is away, with its age
   const away =
     model && (query.isError || query.failureCount > 0)
@@ -343,12 +337,22 @@ export function LibraryPage() {
 
   return (
     <Page>
-      <PageBar title="Documents" search={{ state: libraryFilters.field.q, label: 'Find in every document' }} />
+      <PageHead
+        title="Documents"
+        tools={{
+          ...(model ? { tabs: productTabs(model.products, product) } : {}),
+          search: { state: libraryFilters.field.q, label: 'Find in every document' },
+        }}
+      >
+        <Answer
+          loading={!said && screen !== 'failed'}
+          sentence={said?.sentence ?? 'Documents'}
+          facts={[away, ...(said?.facts ?? [])]}
+        />
+      </PageHead>
       <div className="@container flex min-w-0 flex-col gap-4">
-        {away ? <Status tone="warn">{away}</Status> : null}
         {model ? (
           <>
-            <Products products={model.products} chosen={product} />
             {q.trim().length >= SEARCH_MIN ? (
               <Found words={q} product={product} />
             ) : (

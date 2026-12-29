@@ -1,17 +1,18 @@
 import { CaretLeftIcon } from '@phosphor-icons/react'
 import { createFileRoute, Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { useControl, useNow } from 'basalt-ui'
+import { useControl, useFormat, useNow } from 'basalt-ui'
 import { SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Page, PageHeader } from '@/components/page'
+import { Answer, Page, PageHead } from '@/components/page'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { YoursList } from '@/components/yours/list'
 import { Standing } from '@/components/yours/standing'
 import { MatterView } from '@/components/yours/matter'
 import { useOpenMatter } from '@/components/yours/open'
+import { yoursAnswer } from '@/lib/answers'
 import { yoursControls } from '@/lib/filters'
 import { outbox } from '@/lib/outbox'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -41,6 +42,7 @@ function Yours() {
   const note = useScreenNote(screen, error)
   const phone = useSizeClass() === 'compact'
   const now = useNow(30_000)
+  const f = useFormat()
   const router = useRouter()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -49,8 +51,10 @@ function Yours() {
 
   if (!data)
     return (
-      <Page fluid>
-        <PageHeader title="Yours" loading={screen === 'loading'} {...(note ? { note } : {})} />
+      <Page>
+        <PageHead title="Yours">
+          <Answer loading={screen === 'loading' && !note} sentence="Yours" facts={[note]} />
+        </PageHead>
         {screen === 'loading' ? <NeedsSkeleton /> : null}
       </Page>
     )
@@ -77,8 +81,16 @@ function Yours() {
   ) : null
 
   return (
-    <Page fluid>
-      <PageHeader title="Yours" />
+    <Page>
+      <PageHead title="Yours">
+        {/* on a phone one thing at a time: an open matter has the page to itself */}
+        {phone && view !== null ? null : (
+          <Answer
+            testId="yours-sentence"
+            {...yoursAnswer(data, { phone, readAt: error ? yours.dataUpdatedAt : null, time: (at) => f.time(at) })}
+          />
+        )}
+      </PageHead>
       <div ref={place} className="flex min-w-0 flex-col gap-4">
         {unknown ? (
           <Alert tone="neutral">
@@ -91,7 +103,7 @@ function Yours() {
         {phone ? (
           // one thing at a time, also where the pane would have room for two
           view === null ? (
-            <div className="flex min-w-0 flex-col gap-4 @wide:px-2">
+            <div className="flex min-w-0 flex-col gap-4">
               <YoursList
                 yours={data}
                 openId={openId}
@@ -102,7 +114,7 @@ function Yours() {
               <Standing />
             </div>
           ) : (
-            <div className="grid min-w-0 gap-2 @wide:px-2">
+            <div className="grid min-w-0 gap-2">
               <Button variant="ghost" size="sm" className="justify-self-start" onClick={closeItem}>
                 <CaretLeftIcon />
                 Back to the list

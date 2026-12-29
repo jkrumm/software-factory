@@ -3,7 +3,6 @@ import { STORED_DECISION_CLASSES, type NeedItem } from '@software-factory/contra
 import {
   deskGroups,
   decisionParts,
-  needsNote,
   setWords,
   defaultLine,
   summaryLine,
@@ -184,21 +183,7 @@ test('a summary that repeats the title or the Issue title is not shown again', (
   expect(summaryLine({ title: 'Q', summary: '' }, null)).toBeNull()
 })
 
-test('the page note says how many need the owner, or how many the filters show', () => {
-  const counts = {
-    decision: 2,
-    review: 0,
-    comment: 0,
-    gate: 0,
-    errand: 0,
-    held_signal: 8,
-    long_wait: 0,
-    yours: 2,
-    intake: 8,
-  }
-  expect(needsNote(10, counts, false)).toBe('2 need you \u00b7 8 in intake')
-  expect(needsNote(0, { ...counts, yours: 1, intake: 0 }, false)).toBe('1 needs you')
-  expect(needsNote(1, counts, true)).toBe('Showing 1 of 10')
+test('what he set says since when, or when it ends', () => {
   const since = '2026-11-07T10:00:00.000Z'
   const now = Date.parse('2026-11-07T12:00:00.000Z')
   expect(setWords({ kind: 'pause', since, until: null }, now)).toBe('Paused 2 hours ago')

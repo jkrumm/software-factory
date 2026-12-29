@@ -1,11 +1,13 @@
 import { createFileRoute, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { filters, filter } from 'basalt-ui/controls'
-import { Page, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
+import { SplitPage, useSizeClass } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Status } from 'basalt-ui/ui/status'
 import { useEffect, useMemo, useState } from 'react'
+import { Answer, Page, PageHead } from '@/components/page'
+import { readingAnswer } from '@/lib/answers'
 import { useReadingData } from '@/components/reading/data'
 import { OpenDocumentTabs } from '@/components/reading/document-tabs'
 import { ReadingTable } from '@/components/reading/table'
@@ -180,16 +182,26 @@ function Reading() {
   return (
     <Page fill={chosen !== null}>
       {barHidden ? null : (
-        <PageBar
+        <PageHead
           title="Documents"
-          controls={controls}
-          tabs={{
-            state: readingFilters.field.who,
-            label: 'Reading',
-            badges: { 'for-you': { count: forYou }, agent: { count: everything.length - forYou } },
+          tools={{
+            controls,
+            tabs: {
+              state: readingFilters.field.who,
+              label: 'Reading',
+              badges: { 'for-you': { count: forYou }, agent: { count: everything.length - forYou } },
+            },
+            search: { state: readingFilters.field.q, label: 'Search titles' },
           }}
-          search={{ state: readingFilters.field.q, label: 'Search titles' }}
-        />
+        >
+          {/* beside the list an open document has the page's height, and its title is the answer */}
+          {chosen === null ? (
+            <Answer
+              loading={data.loading && !failed && !note}
+              sentence={data.rows.length === 0 && failed ? 'Documents' : readingAnswer(forYou)}
+            />
+          ) : null}
+        </PageHead>
       )}
       {chosen === null ? (
         table

@@ -167,7 +167,7 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await page.goto(`/artifacts/${review}`)
     const header = page.locator('header').filter({ hasText: 'by the lead' })
-    const title = header.getByRole('heading', { level: 1, name: 'Weather rollout' })
+    const title = header.getByRole('heading', { level: 2, name: 'Weather rollout' })
     await expect(title).toBeVisible()
     // line 1: kind, project, author, revision and when it was read; line 2: the title
     await expect(header).toContainText('written ')

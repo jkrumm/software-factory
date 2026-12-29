@@ -12,7 +12,7 @@ import { cn, vars } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
-import { Part } from '@/components/overview/part'
+import { HeadPart, Part } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
 import { Page } from '@/components/page'
 import { useRoomPhone } from '@/lib/pane'
@@ -94,14 +94,11 @@ export function Bar({ pieces }: { pieces: readonly Piece[] }) {
 
 const partsSentence = (pieces: readonly Piece[]): string => pieces.map((piece) => piece.words).join(', ')
 
-function Head({ model, old }: { model: WayModel; old: boolean }) {
+/** The answer's time as one bar: worked and idle. */
+function Split({ model }: { model: WayModel }) {
   const words = headWords(model)
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <p data-testid="way-head" className={cn('text-2xl font-semibold tabular-nums', old && 'text-muted-foreground')}>
-        {words.title}
-      </p>
-      <p className="text-sm text-muted-foreground tabular-nums">{words.facts}</p>
       {words.split ? (
         <>
           <span aria-hidden="true" className="flex h-5 w-full gap-px">
@@ -326,12 +323,20 @@ export function DeliveryRoom() {
   const { reading, note } = useWayReading(window)
   const where = useWhereReading()
   const controls = filters([filter(deliveryFilters.field.window, 'Window', { as: 'segmented' })])
+  const answer = (
+    <HeadPart name="way-head" testId="way-head" reading={reading}>
+      {(model) => {
+        const { title, facts } = headWords(model)
+        return { sentence: title, facts: [facts] }
+      }}
+    </HeadPart>
+  )
   return (
-    <Page wide>
-      <RoomHead here={ROOM} reading={reading} controls={controls} {...(note ? { note } : {})}>
+    <Page>
+      <RoomHead here={ROOM} reading={reading} answer={answer} controls={controls} {...(note ? { note } : {})}>
         <div className="flex min-w-0 flex-col gap-8">
-          <Part name="way-head" reading={reading} height={140}>
-            {(model, { old }) => <Head model={model} old={old} />}
+          <Part name="way-split" reading={reading} height={48} stamp={false}>
+            {(model) => <Split model={model} />}
           </Part>
           <Section title="By product">
             <Part name="way-products" reading={reading} height={360}>

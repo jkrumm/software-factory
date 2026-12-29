@@ -6,8 +6,8 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
   `EmptyState` (`page`) and `InfoHint` (`ui/info-hint`): each keeps only the
-  Console's rule. `Section` and the peek stay
-  the Console's own: the shipped parts do not carry their anatomy (`DESIGN.md`).
+  Console's rule. The peek stays
+  the Console's own: the shipped part does not carry its anatomy (`DESIGN.md`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
   tint, an icon or a mark; text beside a chart stays in the text tokens.
 - **`MiniBars`** is basalt-ui's (`basalt-ui/charts`): `points` with a `label` and a `text` readout, a `sentence` as its name and a `height`. One series, so no legend.

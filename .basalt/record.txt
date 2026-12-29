@@ -36,19 +36,14 @@ waiver basalt/app-spacing apps/console/src/components/reading/table.tsx -- the t
 waiver basalt/app-spacing apps/console/src/components/talk/conversation.tsx -- takes back the row's padding under a day at its foot; no basalt-ui gap
 waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch; no basalt-ui gap
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens; no basalt-ui gap
-waiver basalt/page-root apps/console/src/components/overview/rooms.tsx -- a room's head and body, drawn inside Page, which holds the bar; no basalt-ui gap
-waiver basalt/page-root apps/console/src/components/overview/rooms.tsx -- beside a chat the room is a pane, no page: no basalt-ui gap
-waiver basalt/page-root apps/console/src/components/page.tsx -- a header inside a chat's pane, no page: no basalt-ui gap
-waiver basalt/page-root apps/console/src/components/page.tsx -- a page header, not a page: it is drawn inside Page, which holds the bar; no basalt-ui gap
-waiver basalt/page-root apps/console/src/components/project/chrome.tsx -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route; no basalt-ui gap
+waiver basalt/page-root apps/console/src/components/page.tsx -- a head inside a chat's pane, no page: no basalt-ui gap
+waiver basalt/page-root apps/console/src/components/page.tsx -- a page's head, drawn inside Page, which holds the bar; no basalt-ui gap
 waiver basalt/page-root apps/console/src/routes/projects.$name.setup.tsx -- a project tab inside its page's own Page; rebuilt by its own row; no basalt-ui gap
-waiver basalt/primitive-bypass apps/console/src/components/artifact-view.tsx -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the Later cell stands as tall as the plot beside it, not sized by a value; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the plot of the time axis, as tall as its lanes of chips need: a box for them, not a bar sized by a value; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the screen-reader reading of the axis above, hidden from sight: nothing to sort, page or open; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the stem from the axis up to a chip: as long as its lane is high, it states no quantity; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page; no basalt-ui gap
-waiver basalt/primitive-bypass apps/console/src/components/reading/collection-pane.tsx -- the title reads like the artifact's beside it; the one PageBar is the list's; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- the chat route's own fields, written from another page; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/product/sections.tsx -- `for` and `new` are that route's own validated params, no store field holds them; no basalt-ui gap
@@ -72,6 +67,8 @@ waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- one m
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- the dot inside the ring, whose words the row says to a screen reader: a Status would add a second glyph; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- the ring's arc takes the dot's hue, as drawn; no part draws a ring with a dot in it; no basalt-ui gap
 waiver basalt/untrusted-markdown apps/console/src/components/needs/exhibit.tsx -- an SVG, not text: Pele escapes the lead's labels and `drawn` refuses one that holds anything that runs; no basalt-ui gap
+waiver basalt/viewport-keyed apps/console/src/components/page.tsx -- goes with the page's gutter, which changes at the window's width; upstream:issue_12788
+waiver basalt/viewport-keyed apps/console/src/components/page.tsx -- goes with the page's gutter, which changes at the window's width; upstream:issue_12788
 waiver declaration-property-value-allowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802); no basalt-ui gap
 waiver declaration-property-value-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802); no basalt-ui gap
 waiver property-disallowed-list apps/console/src/styles/index.css -- the Console keeps its own components on shadcn and Base UI: this file is the bridge from basalt's tokens to the classes they use (primary is the brand fill, breakpoints and the radius and shadow scale are Tailwind's), plus the artifact reading stylesheet; basalt-ui 3's own theme replaces each of them as the matching parts are adopted (Issue 1802); no basalt-ui gap

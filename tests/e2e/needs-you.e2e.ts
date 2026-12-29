@@ -250,10 +250,9 @@ test('with nothing selected the list spans the page, and a selection puts the an
   const pane = page.locator('[data-slot="split-page-list"]')
   const widthOf = async (target: Locator) => Math.round((await target.boundingBox())?.width ?? -1)
   await expect(page.getByTestId('needs-list')).toBeVisible()
-  // the row that holds the view switch is as wide as the page
-  const modes = page.locator('[data-slot="view-tabs"]').locator('..')
-  await expect.poll(async () => (await widthOf(modes)) - (await widthOf(pane))).toBe(0)
-  const full = await widthOf(modes)
+  const head = page.getByTestId('page-head')
+  await expect.poll(async () => (await widthOf(head)) - (await widthOf(pane))).toBe(0)
+  const full = await widthOf(head)
   await page.getByTestId('needs-list').locator('[data-keynav]').first().click()
   await expect(page.getByTestId('need-detail')).toBeVisible()
   expect(await widthOf(pane)).toBeLessThan(full / 2)
@@ -555,8 +554,8 @@ test('a deep link opens its item even where a filter hides its kind', async ({ p
 test('his list comes first, intake after it with its own count', async ({ page, apiUrl }) => {
   const { counts } = await api<{ counts: { yours: number; intake: number } }>(apiUrl, '/v1/needs')
   await page.goto('/needs-you')
-  await expect(page.getByRole('tab', { name: `Yours (${counts.yours})` })).toBeVisible()
-  await expect(page.getByText(`Intake ${counts.intake}`, { exact: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: new RegExp(`^Yours.*${counts.yours}`) })).toBeVisible()
+  await expect(page.getByText(`${counts.intake} in intake`, { exact: true })).toBeVisible()
 })
 
 test.describe('nothing waits', () => {

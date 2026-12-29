@@ -13,7 +13,7 @@ import { placeAddress } from '@/lib/place-page'
 import type { PlaceBlock, PlacesView, RunLine } from '@/lib/places'
 import { hhmm, type Reading } from '@/lib/sealed'
 
-/** The sentence, one block per machine with the fullest first, then GitHub's jobs and reads in small. */
+/** One block per machine with the fullest first, then GitHub's jobs and reads in small. */
 export function Machines({
   reading,
   at,
@@ -26,23 +26,15 @@ export function Machines({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-8">
-      <Part name="places-head" reading={reading} height={64}>
-        {(view, { old }) => (
-          <div data-testid="machines-head" className="flex min-w-0 flex-col gap-1">
-            <Heading level={1} size="headline">
-              <span className={cn('text-display text-balance', old && 'text-muted-foreground')}>{view.title}</span>
-            </Heading>
-            {view.line === null ? null : <p className="text-sm text-muted-foreground tabular-nums">{view.line}</p>}
-            <p className="text-xs text-muted-foreground">The mark on a meter and the dashed line are the limit.</p>
-          </div>
-        )}
-      </Part>
       <Part name="places" reading={reading} height={480} className="@container" stamp={false}>
         {(view) => (
-          <div className="grid min-w-0 grid-cols-1 items-start gap-x-8 gap-y-8 @wide:grid-cols-3">
-            {view.machines.map((block) => (
-              <Block key={block.key} block={block} at={at} onAt={onAt} />
-            ))}
+          <div className="flex min-w-0 flex-col gap-4">
+            <div className="grid min-w-0 grid-cols-1 items-start gap-x-8 gap-y-8 @wide:grid-cols-3">
+              {view.machines.map((block) => (
+                <Block key={block.key} block={block} at={at} onAt={onAt} />
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">The mark on a meter and the dashed line are the limit.</p>
           </div>
         )}
       </Part>

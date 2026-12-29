@@ -3,9 +3,8 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useControl } from 'basalt-ui'
 import { Markdown } from 'basalt-ui/content'
-import { Heading, Prose } from 'basalt-ui/page'
+import { Heading, Prose, Section } from 'basalt-ui/page'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
-import { Section } from '@/components/kit/section'
 import { Part } from '@/components/overview/part'
 import { flowFilters } from '@/lib/filters'
 import { type FlowPicture, listTitle, shiftWords } from '@/lib/flow-room'
@@ -92,7 +91,7 @@ function FromNear({ id, reading }: { id: string; reading: Reading<FlowPicture> }
       <Part name="standing-shifts" reading={near} height={320}>
         {({ shifts, charter }) => (
           <div className="flex flex-col gap-4">
-            <Section title={charter === null ? 'Its last pass' : 'Its last shifts'}>
+            <Section divided title={charter === null ? 'Its last pass' : 'Its last shifts'}>
               {shifts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">None on record yet.</p>
               ) : (
@@ -111,7 +110,7 @@ function FromNear({ id, reading }: { id: string; reading: Reading<FlowPicture> }
                 It has no charter: it looks at set times and files what it finds as new work.
               </p>
             ) : (
-              <Section title="Its charter">
+              <Section divided title="Its charter">
                 <Prose density="chat">
                   <Markdown contentTrust="untrusted" components={CHARTER_PARTS}>
                     {charter}

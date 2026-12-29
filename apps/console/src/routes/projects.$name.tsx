@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { ApiError } from '@/lib/api'
 import { ProjectChrome } from '@/components/project/chrome'
 import { ProjectFaults } from '@/components/project/faults'
-import { EmptyState, Page, PageHeader } from '@/components/page'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { prefetchProject, useProjectPage } from '@/queries/projects'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -38,7 +38,7 @@ function ProjectLayout() {
   if (page.error instanceof ApiError && page.error.status === 404 && !page.data) {
     return (
       <Page>
-        <PageHeader title={name} />
+        <PageHead title={name} />
         <EmptyState
           title="No project of that name"
           cause={`The factory has not read a project called ${name}.`}
@@ -49,14 +49,16 @@ function ProjectLayout() {
   }
   if (!page.data) {
     return (
-      <Page fluid>
-        <PageHeader title={name} loading={screen === 'loading'} note={note} />
+      <Page>
+        <PageHead title={name}>
+          <Answer loading={screen === 'loading' && !note} sentence={name} facts={[note]} />
+        </PageHead>
         {screen === 'loading' ? <ProjectSkeleton /> : null}
       </Page>
     )
   }
   return (
-    <Page fluid>
+    <Page>
       <ProjectChrome page={page.data} />
       <ProjectFaults project={page.data.name} />
       <Outlet />

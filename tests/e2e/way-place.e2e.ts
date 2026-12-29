@@ -28,7 +28,7 @@ test('the mini says how full it is, what runs, what waits and why, and the repai
   await page.getByTestId('place-mini').getByRole('link', { name: 'Mini' }).click()
   await expect(page).toHaveURL(/\/machines\/mini/)
   await expect(page.getByRole('navigation', { name: 'Rooms' }).locator('[aria-current="page"]')).toHaveText('Machines')
-  const head = page.getByTestId('place-head')
+  const head = page.getByTestId('page-head')
   await expect(head).toContainText('92 %')
   await expect(head).toContainText(/full for 5 hours of the last 24/i)
   await expect(page.getByText('software-factory').first()).toBeVisible()

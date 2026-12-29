@@ -1,7 +1,7 @@
 import { INTAKE_KINDS, NEED_KINDS, type NeedItem } from '@software-factory/contract'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
-import { filters, filter, ViewTabs } from 'basalt-ui/controls'
+import { filters, filter } from 'basalt-ui/controls'
 import { Section, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
@@ -13,8 +13,9 @@ import { Desk, PushToMacbook } from '@/components/needs/desk'
 import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { DefaultedList } from '@/components/needs/defaulted'
 import { NeedsSkeleton } from '@/components/skeletons'
-import { EmptyState, Page, PageHeader } from '@/components/page'
-import { intakeOf, KIND_LABEL, kindCounts, needsNote, projectCounts, projectsOfNeeds, visibleNeeds } from '@/lib/needs'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { intakeOf, KIND_LABEL, kindCounts, projectCounts, projectsOfNeeds, visibleNeeds } from '@/lib/needs'
+import { deskAnswer, needsAnswer } from '@/lib/answers'
 import { needsFilters } from '@/lib/filters'
 import { useOpenIssueCards, useNeeds } from '@/queries/needs'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -35,6 +36,8 @@ const KIND_HINT = {
   long_wait: 'long wait',
   gate: 'gate',
 } as const satisfies Record<NeedItem['kind'], InfoWord>
+
+const MODES = { '': 'Yours', desk: 'Back at desk' }
 
 export const Route = createFileRoute('/needs-you')({
   /**
@@ -74,8 +77,10 @@ function NeedsYou() {
   }
   if (!data)
     return (
-      <Page fluid>
-        <PageHeader title="Needs you" loading={screen === 'loading'} holdBar={screen === 'loading'} note={note} />
+      <Page>
+        <PageHead title="Needs you" tools={{ tabs: { state: needsFilters.field.mode, label: 'View', labels: MODES } }}>
+          <Answer loading={screen === 'loading' && !note} sentence="Needs you" facts={[note]} />
+        </PageHead>
         {screen === 'loading' ? <NeedsSkeleton /> : null}
       </Page>
     )
@@ -96,42 +101,36 @@ function NeedsYou() {
 
   if (total === 0 && (data.defaulted ?? []).length === 0) {
     return (
-      <Page fluid>
-        <PageHeader title="Needs you" />
-        <div className="flex min-w-0 flex-col gap-4">
-          {notice}
-          <EmptyState title="Nothing waits on you" cause="The factory will say here when it needs a decision." />
-        </div>
+      <Page>
+        <PageHead title="Needs you">
+          <Answer
+            sentence={needsAnswer(data.counts).sentence}
+            facts={['The factory will say here when it needs a decision.']}
+          />
+        </PageHead>
+        {notice}
       </Page>
     )
   }
 
   const errandCount = data.counts.errand
-  const modes = (
-    <div className="flex">
-      <ViewTabs
-        state={needsFilters.field.mode}
-        label="View"
-        options={[
-          { value: '', label: `Yours (${yours})` },
-          { value: 'desk', label: `Back at desk (${errandCount})` },
-        ]}
-      />
-    </div>
-  )
+  const tabs = {
+    state: needsFilters.field.mode,
+    label: 'View',
+    labels: MODES,
+    badges: { '': { count: yours }, desk: { count: errandCount } },
+  }
   if (desk) {
     return (
-      <Page fluid>
-        <PageHeader title="Back at desk" note="What needs your hands, by where they must be." />
+      <Page>
+        <PageHead title="Back at desk" tools={{ tabs }}>
+          <Answer sentence={deskAnswer(errandCount)} facts={['By where they must be']} />
+        </PageHead>
         <div className="flex min-w-0 flex-col gap-4">
-          {modes}
           {notice}
           <PushToMacbook items={data.items} onSent={onSent} />
           {errandCount === 0 ? (
-            <EmptyState
-              title="Nothing needs your hands"
-              cause="An errand shows here when it needs a device or a portal."
-            />
+            <EmptyState tier="section" bare cause="An errand shows here when it needs a device or a portal." />
           ) : (
             <Desk items={data.items} onSent={onSent} />
           )}
@@ -166,14 +165,11 @@ function NeedsYou() {
     }),
   ])
   return (
-    <Page fluid>
-      <PageHeader
-        title="Needs you"
-        {...(only !== undefined || project !== undefined ? { note: needsNote(visible.length, data.counts, true) } : {})}
-        controls={controls}
-      />
+    <Page>
+      <PageHead title="Needs you" tools={{ tabs, controls }}>
+        <Answer {...needsAnswer(data.counts)} />
+      </PageHead>
       <div className="flex min-w-0 flex-col gap-4">
-        {modes}
         {notice}
         <PushToMacbook items={data.items} onSent={onSent} />
         {only || project ? (
@@ -197,9 +193,6 @@ function NeedsYou() {
               Clear filters
             </Link>
           </p>
-        ) : null}
-        {yours === 0 && !only && !project ? (
-          <p className="text-sm text-muted-foreground">Nothing waits on you.</p>
         ) : null}
         {visible.length === 0 && defaulted.length === 0 && (only || project) ? (
           <EmptyState

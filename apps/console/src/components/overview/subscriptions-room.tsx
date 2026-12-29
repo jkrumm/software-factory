@@ -4,7 +4,7 @@ import { PoolChart } from '@/components/capacity/pool-chart'
 import { FirstStop } from '@/components/capacity/short-order'
 import { Accounts } from '@/components/capacity/subscriptions'
 import { WeekSpend } from '@/components/capacity/week-spend'
-import { Part } from '@/components/overview/part'
+import { HeadPart, Part } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
 import { Page } from '@/components/page'
 import { ROOMS } from '@/lib/rooms'
@@ -24,28 +24,31 @@ export function SubscriptionsRoom() {
   const spend = useWeekSpendReading()
   // an old answer speaks of the time it was read, not of now
   const now = reading.state === 'old' && reading.readAt ? new Date(reading.readAt) : clock
+  const head = (
+    <HeadPart name="answer" testId="subscriptions-answer" reading={reading}>
+      {(view, { old }) => {
+        const said = answer(old ? withoutForecast(view) : view, now)
+        const order = view.short_order?.on ? orderSentence(view.short_order.order) : null
+        return {
+          sentence: said.head,
+          facts:
+            said.under || order
+              ? [
+                  <span key="unused" data-testid="subscriptions-unused">
+                    {[said.under, order].filter(Boolean).join(' ')}
+                  </span>,
+                ]
+              : [],
+        }
+      }}
+    </HeadPart>
+  )
   return (
-    <Page fluid>
-      <RoomHead here={ROOM} reading={reading} {...(note ? { note } : {})}>
+    <Page>
+      <RoomHead here={ROOM} reading={reading} answer={head} {...(note ? { note } : {})}>
         <div className="flex min-w-0 flex-col gap-4">
-          <Part name="answer" reading={reading} height={52}>
-            {(view, { old }) => {
-              const said = answer(old ? withoutForecast(view) : view, now)
-              const order = view.short_order?.on ? orderSentence(view.short_order.order) : null
-              return (
-                <div className="grid gap-1">
-                  <p data-testid="subscriptions-answer" className="text-2xl font-semibold text-balance">
-                    {said.head}
-                  </p>
-                  {said.under || order ? (
-                    <p data-testid="subscriptions-unused" className="text-sm text-muted-foreground">
-                      {[said.under, order].filter(Boolean).join(' ')}
-                    </p>
-                  ) : null}
-                  {old ? null : <FirstStop view={view} now={now} />}
-                </div>
-              )
-            }}
+          <Part name="news" reading={reading} height={0} stamp={false}>
+            {(view, { old }) => (old ? null : <FirstStop view={view} now={now} />)}
           </Part>
           <Part name="accounts" reading={reading} height={480} className="grid @container">
             {(view, { old }) => (

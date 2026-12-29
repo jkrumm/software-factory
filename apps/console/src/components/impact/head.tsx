@@ -14,20 +14,11 @@ const LOOKS: Readonly<Record<SeenPart, Pick<Extract<MeterPart, { series?: never 
   notSaid: { tone: 'neutral', outline: true },
 }
 
-/** The answer: one sentence over one bar of who can see the changes. A part, in the bar or under it, opens its changes. */
-export function Headline({ head, open }: { head: Head; open: SeenPart | '' }) {
+/** One bar of who can see the changes. A part, in the bar or under it, opens its changes. */
+export function SeenBar({ head, open }: { head: Head; open: SeenPart | '' }) {
   const shown = head.parts.filter((part) => part.count > 0)
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="grid gap-1">
-        <p data-testid="impact-sentence" className="text-2xl font-semibold text-balance">
-          {head.sentence}
-        </p>
-        <p data-testid="impact-under" className="text-sm text-muted-foreground tabular-nums">
-          {head.under}
-          {shown.length === 0 ? null : '. A part of the bar opens its changes.'}
-        </p>
-      </div>
       {shown.length === 0 ? null : (
         <div data-testid="impact-bar" className="min-w-0">
           <Meter

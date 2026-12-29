@@ -1,4 +1,6 @@
 title: "Every page has the same head and tool row"
+issue: 12730
+outcome: done
 repo: "software-factory"
 seat: {"role":"strong","why":"Changes the shared head of every page in one ship; every later page is built on its shape"}
 after: ["cl-ui-head","cl-ui-small"]

@@ -127,7 +127,7 @@ test('a stopped repo says so and offers Go on as a sentence into its chat', asyn
   await page.goto(`/products/${PROJECT}`)
   await settle(page)
   await expect(sentence(page)).toContainText('Work is stopped here.')
-  const acts = page.getByTestId('product-switch')
+  const acts = page.getByTestId('page-head')
   await expect(acts.getByRole('button', { name: 'Stop all work here' })).toHaveCount(0)
   await acts.getByRole('button', { name: 'Go on' }).click()
   await expect.poll(() => said.length).toBe(1)
@@ -151,9 +151,7 @@ test('a fault that hits a repo under another name is in the sentence', async ({ 
 test('a product with no chats copies the command instead', async ({ page }) => {
   await page.goto(`/products/${TRIO}`)
   await settle(page)
-  await expect(
-    page.getByTestId('product-switch').getByRole('button', { name: /command: Stop all work here/ }),
-  ).toBeVisible()
+  await expect(page.getByTestId('page-head').getByRole('button', { name: /command: Stop all work here/ })).toBeVisible()
 })
 
 test('the old address of a repo leads to its product; a work repo shows Checks and Setup alone', async ({ page }) => {

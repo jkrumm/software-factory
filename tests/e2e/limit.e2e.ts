@@ -10,7 +10,7 @@ test.use({ serviceWorkers: 'block' })
 
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`)
 const main = (page: Page) => page.getByRole('main')
-const title = (page: Page) => part(page, 'head').getByRole('heading', { level: 1 })
+const title = (page: Page) => part(page, 'head').getByRole('heading', { level: 2 })
 
 const KINDS = [
   ['processor', 'Cores by kind of work'],
@@ -84,7 +84,7 @@ test('an old hour says what it held and both words of a correction', async ({ pa
   )
   await page.goto('/bottleneck?at=2026-12-20T03')
   await expect(title(page)).toHaveText("The mini's memory held it back")
-  await expect(part(page, 'head')).toContainText("The rule said the mini's processor. Owner corrected it to")
+  await expect(part(page, 'proof')).toContainText("The rule said the mini's processor. Owner corrected it to")
   await expect(main(page).getByRole('link', { name: 'Now' })).toBeVisible()
 })
 

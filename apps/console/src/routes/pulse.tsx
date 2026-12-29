@@ -1,7 +1,7 @@
 import { useIsRestoring } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useSizeClass } from 'basalt-ui/page'
-import { Page, PageHeader } from '@/components/page'
+import { Answer, Page, PageHead } from '@/components/page'
 import { Activity } from '@/components/pulse/activity'
 import { Building } from '@/components/pulse/building'
 import { Done } from '@/components/pulse/done'
@@ -9,6 +9,7 @@ import { Later } from '@/components/pulse/later'
 import { Paused } from '@/components/pulse/paused'
 import { Runway } from '@/components/pulse/runway'
 import { WaitsOnYou } from '@/components/pulse/waits-on-you'
+import { pulseAnswer } from '@/lib/answers'
 import { pulseFilters } from '@/lib/filters'
 import { useNow } from 'basalt-ui'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -36,13 +37,22 @@ function Pulse() {
   // while the snapshot is restored no query has run: a block mounted then would read a query that is neither loading nor loaded
   const restoring = useIsRestoring()
 
-  const header = <PageHeader title="Pulse" compact {...(note ? { note } : {})} />
+  const said = pulseQuery.data ? pulseAnswer(pulseQuery.data) : null
+  const header = (
+    <PageHead title="Pulse">
+      <Answer
+        loading={!said && screen !== 'failed' && !note}
+        sentence={said?.sentence ?? 'Pulse'}
+        facts={[note, ...(said?.facts ?? [])]}
+      />
+    </PageHead>
+  )
 
-  if (restoring) return <Page fluid>{header}</Page>
+  if (restoring) return <Page>{header}</Page>
 
   if (size !== 'expanded')
     return (
-      <Page fluid>
+      <Page>
         {header}
         <div className="flex flex-col gap-3">
           <Paused />
@@ -57,7 +67,7 @@ function Pulse() {
     )
 
   return (
-    <Page fluid>
+    <Page>
       {header}
       <div className="flex flex-col gap-3">
         <Paused />

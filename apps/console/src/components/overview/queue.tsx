@@ -6,12 +6,21 @@ import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { BuildNext } from '@/components/overview/build-next'
-import { Part } from '@/components/overview/part'
+import { HeadPart, Part } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
 import { Page } from '@/components/page'
 import { useRoomPhone, useRoomSize } from '@/lib/pane'
 import { queueFilters } from '@/lib/filters'
-import { endsWords, firstRows, nextWords, otherWords, type QueueGroup, queueViewOf, ROWS_SHOWN } from '@/lib/queue'
+import {
+  endsWords,
+  firstRows,
+  nextWords,
+  otherWords,
+  queuedWords,
+  type QueueGroup,
+  queueViewOf,
+  ROWS_SHOWN,
+} from '@/lib/queue'
 import { ROOMS } from '@/lib/rooms'
 import { useLastsReading, useQueueReading } from '@/queries/now'
 
@@ -196,22 +205,22 @@ export function QueueRoom() {
       options: [{ value: '', label: 'All' }, ...reasons.map(({ value, label: words }) => ({ value, label: words }))],
     }),
   ])
+  const answer = (
+    <HeadPart name="queued" testId="queue-number" reading={reading}>
+      {(model) => ({
+        sentence: queuedWords(model),
+        facts: [
+          <Part key="lasts" name="lasts" reading={lasts} height={20} stamp={false}>
+            {(words) => words}
+          </Part>,
+        ],
+      })}
+    </HeadPart>
+  )
   return (
-    <Page fluid>
-      <RoomHead here={ROOM} reading={reading} controls={controls} {...(note ? { note } : {})}>
+    <Page>
+      <RoomHead here={ROOM} reading={reading} answer={answer} controls={controls} {...(note ? { note } : {})}>
         <div className="flex min-w-0 flex-col gap-4">
-          <div className="flex min-w-0 flex-col">
-            <Part name="queued" reading={reading} height={36} stamp={false}>
-              {(model) => (
-                <span data-testid="queue-number" className="text-display font-semibold tabular-nums">
-                  {model.counts?.queued ?? 0}
-                </span>
-              )}
-            </Part>
-            <Part name="lasts" reading={lasts} height={20}>
-              {(words) => <p className="text-sm text-muted-foreground tabular-nums">{words}</p>}
-            </Part>
-          </div>
           {unread ? (
             <p data-testid="queue-unread" className="text-sm text-muted-foreground">
               Nothing to show since the restart. The list returns when the factory looks again.

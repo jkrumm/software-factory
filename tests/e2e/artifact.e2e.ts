@@ -56,7 +56,7 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
 }) => {
   const { spec } = seeded()
   await page.goto(`/artifacts/${spec}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'The storage spec' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'The storage spec' })).toBeVisible()
   const header = page.locator('main header').filter({ hasText: 'Revision' })
   await expect(header).toContainText('Spec')
   await expect(header).toContainText('written ')
@@ -399,7 +399,7 @@ test.describe('an HTML artifact', () => {
     const { report } = seeded()
     const before = await detail(apiUrl, report)
     await page.goto(`/artifacts/${report}`)
-    await expect(page.getByRole('heading', { level: 1, name: 'The launch report' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'The launch report' })).toBeVisible()
     // from the page itself, not the frame: not the frame's window, so it is ignored
     // a listener added now runs after the page's own, so the message has been answered when it counts
     await page.evaluate(
@@ -477,7 +477,7 @@ test.describe('on a phone', () => {
     ]) {
       await page.goto(path)
       await expect(
-        page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 1 }),
+        page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 2 }).first(),
       ).toBeVisible()
       await networkQuiet(page)
       const widths = await scrolls(page)
@@ -485,7 +485,7 @@ test.describe('on a phone', () => {
     }
     await page.goto(`/artifacts/${shotSpec}`)
     await expect(
-      page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 1 }),
+      page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 2 }).first(),
     ).toBeVisible()
     await page.evaluate(SELECT(SPEC_QUOTE))
     const passage = await page.evaluate<{ top: number; bottom: number; left: number }>(RECT)
@@ -511,7 +511,7 @@ test.describe('on a phone', () => {
 test('a triple-click on the last block of a Markdown artifact opens the comment box', async ({ page }) => {
   const { spec } = seeded()
   await page.goto(`/artifacts/${spec}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'The storage spec' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'The storage spec' })).toBeVisible()
   // the last cell of the Spec's table: its triple-click selection runs past the end of the document prose
   await page.getByText('one more service', { exact: true }).click({ clickCount: 3 })
   await expect(page.getByRole('form', { name: 'Comment on the selection' })).toBeVisible()

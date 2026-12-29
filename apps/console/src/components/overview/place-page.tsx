@@ -1,12 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import { cn } from 'basalt-ui/core/cn'
 import { ControlHome } from 'basalt-ui/controls'
-import { Heading, Section } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import type { ReactNode } from 'react'
 import { LoadMeter } from '@/components/overview/load-meter'
-import { Hours, PlaceStatus } from '@/components/overview/machines'
+import { Hours } from '@/components/overview/machines'
 import { Part } from '@/components/overview/part'
 import { useRoomPhone } from '@/lib/pane'
 import { MODE_WORDS, type PlaceView, type ProductRuns } from '@/lib/place-page'
@@ -18,29 +17,20 @@ const MODES = (['on', 'auto', 'off'] as const).map((value) => ({ value, label: M
 /** One place: its load now against its limit, the last 24 hours, what runs there and who waits. */
 export function PlacePage({
   reading,
-  address,
   at,
   onAt,
 }: {
   reading: Reading<{ view: PlaceView | null }>
-  address: string
   at: string
   onAt: (at: string) => void
 }) {
   const phone = useRoomPhone()
   return (
     <Part name="place" reading={reading} height={480} stamp={false}>
-      {({ view }, { old }) =>
-        view === null ? (
-          <p data-testid="place-unknown" className="text-muted-foreground">
-            No place is called “{address}”.{' '}
-            <Link to="/machines" className="rounded-sm underline focus-ring">
-              All machines
-            </Link>
-          </p>
-        ) : (
+      {({ view }) =>
+        view === null ? null : (
           <div className="flex min-w-0 flex-col gap-6">
-            <Head view={view} old={old} />
+            <LoadMeter name={view.block.name} load={view.block.load} full={view.block.load.full} />
             {view.isMacbook ? <Switch /> : null}
             {phone ? (
               <>
@@ -61,31 +51,6 @@ export function PlacePage({
         )
       }
     </Part>
-  )
-}
-
-function Head({ view, old }: { view: PlaceView; old: boolean }) {
-  const { block } = view
-  const { load } = block
-  const note = [block.memory, block.reason].filter((words) => words !== null).join(' · ')
-  return (
-    <div data-testid="place-head" className="flex min-w-0 flex-col gap-2">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
-        <Heading level={1} size="headline">
-          <span className={cn('text-display', old && 'text-muted-foreground')}>{block.name}</span>
-        </Heading>
-        <PlaceStatus block={block} />
-      </div>
-      <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
-        <span className="text-display font-semibold">{load.words}</span>
-        <span className="text-sm text-muted-foreground">{block.usage}</span>
-      </p>
-      <LoadMeter name={block.name} load={block.load} full={block.load.full} />
-      <p className="text-sm">
-        {view.full.charAt(0).toUpperCase() + view.full.slice(1)}
-        {note === '' ? null : <span className="text-muted-foreground"> · {note}</span>}
-      </p>
-    </div>
   )
 }
 

@@ -1,12 +1,14 @@
 import { type SeenCounts, SHIPPED_GROUPS, type ShippedGroup } from '@software-factory/contract'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowsOutLineHorizontalIcon } from '@phosphor-icons/react'
+import { createFileRoute } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
 import { DividedList, Section } from 'basalt-ui/page'
-import { Button, buttonVariants } from 'basalt-ui/ui/button'
+import { Button } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page, PageHeader } from '@/components/page'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { Line } from '@/components/shipped/line'
 import { shippedFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
@@ -97,8 +99,30 @@ function Shipped() {
   const lines = query.data?.pages.flatMap((page) => page.lines) ?? []
 
   return (
-    <Page wide>
-      <PageHeader title="Shipped" controls={controls} {...(note ? { note } : {})} />
+    <Page>
+      <PageHead title="Shipped" tools={{ controls }}>
+        <Answer
+          testId="shipped-total"
+          loading={!first && screen !== 'failed' && !note}
+          sentence={first ? `${first.total} shipped` : 'Shipped'}
+          facts={[note, phrase, first && first.dropped > 0 ? `${first.dropped} dropped` : null]}
+          // one link, one step of history: Back returns to the stretch
+          actions={
+            stretch
+              ? [
+                  {
+                    id: 'whole',
+                    label: 'Show the whole window',
+                    icon: ArrowsOutLineHorizontalIcon,
+                    href: navTarget(
+                      listOf({ window: asked, ...(product ? { product } : {}), ...(seenBy ? { seenBy } : {}) }),
+                    ),
+                  },
+                ]
+              : undefined
+          }
+        />
+      </PageHead>
       {!first ? (
         screen === 'failed' ? (
           <Button size="sm" onClick={() => void query.refetch()}>
@@ -111,28 +135,6 @@ function Shipped() {
         )
       ) : (
         <div className="@container flex min-w-0 flex-col gap-8">
-          <div className="flex flex-col items-start gap-1">
-            <p data-testid="shipped-total" className="text-display font-semibold tabular-nums">
-              {first.total} shipped
-            </p>
-            <p className="text-sm text-muted-foreground tabular-nums">
-              {phrase}
-              {first.dropped > 0 ? `, ${first.dropped} dropped` : ''}
-            </p>
-            {stretch ? (
-              // one link, one step of history: Back returns to the stretch
-              <Link
-                {...listOf({
-                  window: asked,
-                  ...(product ? { product } : {}),
-                  ...(seenBy ? { seenBy } : {}),
-                })}
-                className={buttonVariants({ variant: 'secondary', size: 'sm' })}
-              >
-                Show the whole window
-              </Link>
-            ) : null}
-          </div>
           {lines.length === 0 ? (
             <EmptyState
               tier="section"

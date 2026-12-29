@@ -63,7 +63,7 @@ test.use({ serviceWorkers: 'block' })
 test('a comment shows at once while the write is held, and is kept when the write fails', async ({ page, apiUrl }) => {
   const { review } = seeded()
   await page.goto(`/artifacts/${review}`)
-  await expect(page.locator('main header').getByRole('heading', { level: 1, name: 'Weather rollout' })).toBeVisible()
+  await expect(page.locator('main header').getByRole('heading', { level: 2, name: 'Weather rollout' })).toBeVisible()
 
   let sent = 0
   const write = Promise.withResolvers<void>()
@@ -359,7 +359,7 @@ test('links in Markdown: an anchor scrolls the document, a web link opens a tab,
 
   await prose.getByRole('link', { name: 'storage spec' }).click()
   await expect(page).toHaveURL(new RegExp(`/artifacts/${spec}$`))
-  await expect(page.getByRole('heading', { level: 1, name: 'The storage spec' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'The storage spec' })).toBeVisible()
 })
 
 test('links in an HTML artifact work through the page: the frame has no network', async ({ page, context }) => {

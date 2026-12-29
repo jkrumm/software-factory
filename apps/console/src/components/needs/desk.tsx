@@ -1,9 +1,9 @@
 import type { DeskPushReply, ErrandReply, NeedItem } from '@software-factory/contract'
-import { Section } from '@/components/kit'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Card, CardBand } from 'basalt-ui/ui/card'
 import { CodeBlock } from 'basalt-ui/content'
+import { Section } from 'basalt-ui/page'
 import { approveErrand, finishErrand, pushDesk } from '@/lib/api'
 import {
   agoWords,
@@ -137,7 +137,7 @@ export function Desk({ items, onSent }: { items: readonly NeedItem[]; onSent: (m
   return (
     <div className="grid min-w-0 gap-8">
       {groups.map((group) => (
-        <Section key={group.host} title={`${group.label} (${group.items.length})`}>
+        <Section divided key={group.host} title={`${group.label} (${group.items.length})`}>
           <div className="grid min-w-0 gap-3">
             {group.items.map((item) => (
               <DeskItem key={item.id} item={item} onSent={onSent} />

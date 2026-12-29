@@ -12,6 +12,7 @@ import { checkErrand } from '@/lib/api'
 import { OWNER_ROOTS } from '@/lib/needs'
 import { endWords, goingWords, leftAs, progressWords, sitting, type SittingStep, withMatters } from '@/lib/sitting'
 import { useEndedErrands } from '@/queries/needs'
+import { Answer } from '@/components/page'
 import { MatterView } from './matter.tsx'
 import { useOpenMatter } from './open.ts'
 
@@ -140,10 +141,7 @@ function SittingMatter({ step, steps }: { step: SittingStep; steps: readonly Sit
       <p className="text-sm text-muted-foreground">{progressWords(steps, step.id)}</p>
       {ended ? (
         <output className="grid gap-1" data-testid="sitting-proof">
-          <span className="text-2xl font-semibold tracking-tight text-balance">{step.act}</span>
-          <span className="wrap-anywhere text-muted-foreground">
-            {later ? 'It comes back later.' : closed && proofWords(closed)}
-          </span>
+          <Answer sentence={step.act} facts={[later ? 'It comes back later.' : closed && proofWords(closed)]} />
         </output>
       ) : matter ? (
         <>
@@ -161,9 +159,7 @@ function End({ state, now, leave }: { state: ReturnType<typeof withMatters>; now
   const done = state.steps.filter((step) => step.left === 'done')
   return (
     <div className="grid gap-4" data-testid="sitting-end">
-      <p className="text-2xl font-semibold tracking-tight text-balance">
-        {state.steps.length === 0 ? 'Nothing waits at the MacBook.' : endWords(state, now)}
-      </p>
+      <Answer sentence={state.steps.length === 0 ? 'Nothing waits at the MacBook.' : endWords(state, now)} />
       {done.length === 0 ? null : (
         <ul className="grid gap-1 text-muted-foreground">
           {done.map((step) => (
