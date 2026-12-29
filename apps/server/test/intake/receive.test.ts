@@ -26,7 +26,7 @@ import { postgresBumpHistory, postgresOpenIssues } from '../../src/read/open-iss
 import { readFlow } from '../../src/read/flow.ts'
 import { readIssues } from '../../src/read/planning.ts'
 import { orderQueue } from '../../src/domains/planning/queue.ts'
-import { replaceOlderBumps } from '../../src/app/bump-replace.ts'
+import { closeCoveredBumps, replaceOlderBumps, replaceOpenBumps } from '../../src/app/bump-replace.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { githubPoller } from '../../src/adapters/intake/github.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, envelopeOfRequest, type Intake } from '../../src/app/intake.ts'
@@ -72,7 +72,6 @@ const project = (repo: string, over: Partial<RepoSignals> = {}): RepoSignals => 
 
 const clock = fixedClock('2026-03-01T12:00:00Z')
 let projects: RepoSignals[]
-let windowHolder: (worktrees: readonly string[]) => Result<boolean>
 let runbooks: { repo: string }[]
 let runbookAnswer: () => Result<RunbookRun>
 let triageCalls: number
@@ -160,7 +159,6 @@ beforeEach(async () => {
     project('chat', { work: true }),
   ]
   checkout = []
-  windowHolder = () => ok(false)
   runbooks = []
   runbookAnswer = () => ok({ ran: true, exit: 0, tail: 'restarted' })
   triageCalls = 0
@@ -182,8 +180,7 @@ beforeEach(async () => {
     runbook,
     bumps: postgresBumpHistory(db.sql),
     replaceBumps: async (issue) => {
-      const window = { holding: (worktrees: readonly string[]) => Promise.resolve(windowHolder(worktrees)) }
-      const replaced = await replaceOlderBumps({ uow: composeUow(db.sql), clock, ids, window }, issue)
+      const replaced = await replaceOlderBumps({ uow: composeUow(db.sql), clock, ids }, issue)
       if (!replaced.ok) throw new Error(replaced.error.kind)
     },
     settings: { ...DEFAULT_INTAKE_SETTINGS, homeRepo: 'vps' },
@@ -3788,8 +3785,7 @@ describe("a release's bump signals", () => {
           }),
         ),
     }
-    const window = { holding: () => Promise.resolve(ok(false)) }
-    expect(await replaceOlderBumps({ uow, clock, ids, window }, newest)).toEqual(ok([]))
+    expect(await replaceOlderBumps({ uow, clock, ids }, newest)).toEqual(ok([]))
     expect(reads).toBe(1)
   })
 
@@ -3919,102 +3915,96 @@ describe("a release's bump signals", () => {
     ])
   })
 
-  const WORKTREE = '/src/argo/.claude/worktrees/factory-1-1'
-  /** an older bump whose lead works in `WORKTREE` */
-  const start = async () => {
-    const id = await file('3.44.0')
+  const moveOn = async (id: IssueId) => {
     await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
     await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
-    await composeUow(db.sql).run(async ({ leads }) => {
-      await leads.tried(id, 1, 'factory/1-1', clock.now())
-      await leads.saveWorktree(id, 1, { account: 'a', repoPath: '/src/argo', worktreePath: WORKTREE, baseSha: 'abc' })
-      return ok(true)
-    })
+  }
+  /** an older bump a lead has had */
+  const start = async (version = '3.44.0') => {
+    const id = await file(version)
+    await moveOn(id)
     return id
   }
-  const waits: [string, AnyIssueEvent | null][] = [
-    ['in the merge line', null],
-    ['on a timer', { kind: 'deferred', payload: { attempt: 1, until: '2026-03-02T12:00:00Z' }, actor: 'lead' }],
-    [
-      'on a decision',
-      { kind: 'asked', payload: { attempt: 1, decision: { id: 'decision_1', summary: 'which look?' } }, actor: 'lead' },
-    ],
-  ]
-  for (const [where, event] of waits)
-    test(`a started bump that waits ${where} is replaced and its dependents move`, async () => {
-      const older = await start()
-      if (event) await send(older, 'wait', event)
-      const other = { ...bump('1'), signal: { ...bump('1').signal, title: 'Draw the roadmap', fingerprint: 'roadmap' } }
-      const dependent = done(await intake.receive(other)).issue as IssueId
-      await uow.run(async (s) =>
-        ok(
-          await s.planning.addEdge({
-            issue: dependent,
-            after: older,
-            key: '',
-            kind: 'after',
-            source: 'verb',
-            actor: 'owner',
-            at: clock.now(),
-          }),
-        ),
-      )
-      const asked: (readonly string[])[] = []
-      windowHolder = (worktrees) => {
-        asked.push(worktrees)
-        return ok(false)
-      }
-      const newer = await file('3.45.0')
-      expect(asked).toEqual([[WORKTREE]])
-      expect(await outcomes()).toEqual([
-        [older, 'cancelled'],
-        [dependent, null],
-        [newer, null],
-      ])
-      const edges =
-        await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${dependent} AND satisfied_at IS NULL`
-      expect(edges).toEqual([{ after_issue: newer }])
-    })
+  const waitingFor = async (issue: IssueId) => {
+    const rows: { after_issue: string }[] =
+      await db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue} AND satisfied_at IS NULL AND kind = 'after'`
+    return rows.map((row) => row.after_issue)
+  }
+  const bumpDeps = () => ({ uow: composeUow(db.sql), clock, ids })
 
-  test('a started bump only the steward noted is replaced', async () => {
-    const older = await start()
-    await send(older, 'nudged', { kind: 'noted', payload: { text: 'are you still there' }, actor: 'steward' })
-    const newer = await file('3.45.0')
+  test('three releases during one running bump give one landing and one waiting bump', async () => {
+    const running = await start()
+    const second = await file('3.45.0')
+    const dependent = done(await unrelated()).issue as IssueId
+    await dependOn(dependent, second)
+    const third = await file('3.46.0')
     expect(await outcomes()).toEqual([
-      [older, 'cancelled'],
+      [running, null],
+      [second, 'cancelled'],
+      [dependent, null],
+      [third, null],
+    ])
+    expect(await waitingFor(third)).toEqual([running])
+    expect(await waitingFor(dependent)).toEqual([third])
+  })
+
+  test('a dated bump no lead has started is replaced', async () => {
+    await ship('3.44.0')
+    later()
+    const dated = await file('3.45.0')
+    expect(await notBefore(dated)).toBe(DAY_LATER)
+    const newer = await file('3.46.0')
+    expect((await outcomes()).slice(1)).toEqual([
+      [dated, 'cancelled'],
       [newer, null],
     ])
   })
 
-  const keeps: [string, (older: IssueId) => Promise<unknown>][] = [
-    ['whose landing holds the merge window', async () => (windowHolder = () => ok(true))],
-    [
-      'when the merge window cannot be read',
-      async () => (windowHolder = () => err(portError('timeout', 'lsof did not answer in time'))),
-    ],
-    [
-      'that has shipped',
-      (older) => send(older, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' }),
-    ],
-    [
-      'whose merge window merged it before the ship',
-      () => db.sql`
-        INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code)
-        VALUES ('argo', ${`${WORKTREE}/apps/x`}, ${clock.now()}, ${clock.now()}, ${clock.now()}, 0)`,
-    ],
-    [
-      'a person noted',
-      (older) => send(older, 'noted', { kind: 'noted', payload: { text: 'keep the old look' }, actor: 'owner' }),
-    ],
-  ]
-  for (const [which, arrange] of keeps)
-    test(`a started bump ${which} stays`, async () => {
-      const older = await start()
-      await arrange(older)
-      const newer = await file('3.45.0')
-      expect(await outcomes()).toEqual([
-        [older, null],
-        [newer, null],
-      ])
-    })
+  test('a started bump an agent noted is waited for, one that shipped is not', async () => {
+    const noted = await start()
+    await send(noted, 'noted', { kind: 'noted', payload: { text: 'keep the old look' }, actor: 'owner' })
+    const second = await file('3.45.0')
+    expect(await waitingFor(second)).toEqual([noted])
+    await send(noted, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })
+    const third = await file('3.46.0')
+    expect(await waitingFor(third)).toEqual([])
+  })
+
+  test('the ship of the running bump closes the waiting one it covers', async () => {
+    const running = await start()
+    const waiting = await file('3.45.0')
+    await send(running, 'shipped', { kind: 'shipped', payload: { attempt: 1 }, actor: 'lead' })
+    expect(await closeCoveredBumps(bumpDeps(), running, 'The app runs on basalt-ui 3.44.0.')).toEqual(ok([]))
+    const closed = await closeCoveredBumps(bumpDeps(), running, 'The app runs on basalt-ui 3.45.0.')
+    expect(closed).toEqual(ok([waiting]))
+    expect((await outcomes()).at(-1)).toEqual([waiting, 'cancelled'])
+    const [cancel] = await db.sql`
+      SELECT payload->>'shippedElsewhere' AS elsewhere FROM factory.issue_events
+      WHERE issue_id = ${waiting} AND kind = 'cancelled'`
+    expect(cancel?.elsewhere).toBe('true')
+  })
+
+  test('a waiting bump with words on it is not closed by the ship', async () => {
+    const running = await start()
+    const waiting = await file('3.45.0')
+    await send(waiting, 'noted', { kind: 'noted', payload: { text: 'also use the new table' }, actor: 'owner' })
+    expect(await closeCoveredBumps(bumpDeps(), running, 'The app runs on basalt-ui 3.45.0.')).toEqual(ok([]))
+  })
+
+  test('the pass at start replaces what a filing missed', async () => {
+    const running = await start()
+    const older = done(await intake.receive(bump('3.45.0'))).issue as IssueId
+    await db.sql`DELETE FROM factory.planning_edges`
+    expect(await replaceOpenBumps(bumpDeps())).toEqual(ok([]))
+    expect(await waitingFor(older)).toEqual([running])
+    expect(await replaceOpenBumps(bumpDeps())).toEqual(ok([]))
+  })
+
+  test("another repo's bump is neither replaced nor waited for", async () => {
+    await start()
+    const { signal } = bump('3.45.0')
+    const elsewhere = done(await intake.receive({ signal: { ...signal, repo: 'vps' }, alert: null })).issue as IssueId
+    expect(await waitingFor(elsewhere)).toEqual([])
+    expect((await outcomes()).map((row: unknown[]) => row[1])).toEqual([null, null])
+  })
 })

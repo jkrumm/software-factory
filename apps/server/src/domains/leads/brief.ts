@@ -96,6 +96,8 @@ export interface BriefInput {
   moveUp?: boolean
   /** the section a lead program adds to the orders (`LeadProgram.brief`); absent on Claude Code */
   program?: string | null
+  /** the package and version of a release's bump Issue: its lead takes the newest there is and says which */
+  bump?: { pkg: string; version: string } | null
   /** a lead-row seat filed with the move-up: if its lead is out of its depth, its `--reason` is the handover to the strong row */
   handoverTo?: boolean
   /**
@@ -211,6 +213,15 @@ function basaltSection(skill: BasaltSkill): string {
   ].join('\n')
 }
 
+/** A release's bump: the version filed is the oldest worth taking, and the ship says which was taken. */
+function bumpSection({ pkg, version }: { pkg: string; version: string }): string {
+  return [
+    '## A release bump',
+    '',
+    `When you start, take the newest \`${pkg}\` on npm within the pinned major (\`npm view ${pkg} version\`), even past ${version} and past a filed line that says exactly this version. Name it in \`--result\` as \`${pkg} <version>\`: the newer bump waiting for this Issue is then closed as done by it. It waits for your finish, so do not stop for it.`,
+  ].join('\n')
+}
+
 /** Whether `factory land`'s `make merge-guard` exists in this repo, so the lead does not look for it. */
 function mergeGuardSection(has: boolean): string {
   return `## Merge guard in this repo
@@ -323,6 +334,7 @@ This Issue was filed with a document: Report \`${artifact}\`, ${JSON.stringify(t
 This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (its form: \`factory artifact submit --help --full\`) before you build, and \`factory issue ship\` is refused until a Spec is submitted. **The 24 hour default does not apply**: only the owner's verdict ends the wait (given by him, or relayed by the orchestrator on his word), the factory records none for him, and what is \`after\` this Issue is released only when it closes. State in the Spec that you wait for his verdict. Never build, ship or close before it; read it with \`factory artifact show\` (a verdict by \`factory\` is not his).`)
   }
   if (input.measures) parts.push(measuredSection(issue.id))
+  if (input.bump) parts.push(bumpSection(input.bump))
   if (input.basaltSkill) parts.push(basaltSection(input.basaltSkill))
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))
