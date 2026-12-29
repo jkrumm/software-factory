@@ -58,10 +58,9 @@ test('SIGTERM with an open stream and an idle keep-alive socket ends the process
 
   // both connections were closed by the server, not left to the client
   await idle.closed
-  const ended = await reader.read().then(
-    (chunk) => chunk.done,
-    () => true,
-  )
+  // what the stream still had queued (its beat) is read first
+  const drained = async (): Promise<boolean> => (await reader.read()).done || (await drained())
+  const ended = await drained().catch(() => true)
   expect(ended).toBe(true)
 
   const next = await startServer(world, { env: { FACTORY_LOCK_WAIT_MS: '5000' } })

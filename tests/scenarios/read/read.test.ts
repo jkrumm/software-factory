@@ -35,6 +35,9 @@ const file = async (title: string, caller: 'owner' | 'read' = 'owner') =>
     body: JSON.stringify({ from: 'owner:hermes', repo: 'argo', title }),
   })
 
+/** A change's frame: neither the hello nor the stream's beat. */
+const isChange = (frame: { event: string | null }) => frame.event !== 'hello' && frame.event !== 'beat'
+
 interface Frame {
   id: string | null
   event: string | null
@@ -121,7 +124,7 @@ async function changesSince(since: string, until: string, issue?: number): Promi
   const stream = frames(await get(`/v1/stream?since=${since}${issue === undefined ? '' : `&issue=${issue}`}`))
   await stream.until((frame) => frame.id === until)
   await stream.close()
-  return stream.seen.filter((frame) => frame.event !== 'hello')
+  return stream.seen.filter(isChange)
 }
 
 test('the stream resumes from a cursor with nothing lost and nothing doubled', async () => {
@@ -159,8 +162,8 @@ test('the stream resumes from a cursor with nothing lost and nothing doubled', a
   await second.close()
 
   const ids = [
-    ...first.seen.filter((frame) => frame.event !== 'hello').map((frame) => frame.id),
-    ...second.seen.filter((frame) => frame.event !== 'hello').map((frame) => frame.id),
+    ...first.seen.filter(isChange).map((frame) => frame.id),
+    ...second.seen.filter(isChange).map((frame) => frame.id),
   ]
   expect(ids).toEqual(all.map((frame) => frame.id))
   expect(new Set(ids).size).toBe(ids.length)
