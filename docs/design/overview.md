@@ -7,7 +7,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 - Question: is the factory moving, and what holds it back?
 - Answer at rest: the largest words, built in code (`read/now-head.ts`, the same in `factory read now`), the first that
   fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and under it
-  the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Held back by the
+  the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Limited by the
   merge line" with one sentence saying what that means (what the factory does about it stands in a line of its own); "Nothing holds it back. It has no
   work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results/look`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an

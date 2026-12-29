@@ -21,7 +21,7 @@ Fifteen words to learn first; every other word in this file builds on them. Each
 | [Ship](#shipping) | Land and deploy; the **watch** follows, and **Verify** ends it |
 | [Loop](#who-works) | A named recurring job; one run of it is a pass |
 | [Sitting](#december-words) | One planning session with the owner, run by the `/plan` skill |
-| [Queued](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, the test line, a red line, your switch, and more) |
+| [Queued](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, the test line, a red line, paused by you, and more) |
 | [At work](#where-work-stands) | The Issues a lead began and has not shipped: Running, or waiting on a named wait |
 | [Proving](#where-work-stands) | Shipped and deployed, the watch on |
 

@@ -8,6 +8,7 @@ import {
   type Standing,
   type WorkInput,
 } from '@software-factory/contract'
+import { NOW_WORDS } from '@software-factory/contract'
 
 export const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
@@ -33,12 +34,12 @@ export interface Reason {
 /** The reasons of each count, the largest first. */
 export type Reasons = Record<ReasonCount, Reason[]>
 
-/** "your switch: argo set to drain": the owner's drain, naming what it holds back. */
-export const drainWords = (scope: string): string => `your switch: ${scope} set to drain`
+/** "paused by you: argo set to drain": the owner's drain, naming what it pauses. */
+export const drainWords = (scope: string): string => `${NOW_WORDS.pausedByYou.word}: ${scope} set to drain`
 
 /**
  * The open Issues of the flow read by the count they are in and the table's reason they stand under, the largest first. A
- * drain names its project (or the whole queue) as the owner's switch. Running is no reason: it is At work's share. `own` limits it to the repos a page owns.
+ * drain names its project (or the whole queue) as paused by him. Running is no reason: it is At work's share. `own` limits it to the repos a page owns.
  */
 export function reasonsOf(
   data: Pick<FlowModel, 'states' | 'queueStates'>,
