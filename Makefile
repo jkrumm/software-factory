@@ -239,8 +239,8 @@ marks-bar:
 # Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than that.
 # A step host's image says how many it has cores for (E2E_WORKERS, tests/e2e/step.Dockerfile).
 E2E_MOST = $(or $(E2E_WORKERS),3)
-# A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml): placement takes a step host (the MacBook when it serves,
-# else the VPS) when one is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
+# A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml): placement takes an arm64 step host (the MacBook when it
+# serves) when one is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
 e2e:
 	@if [ -n "$(E2E_FILES)" ] && [ -z "$(E2E_SHARD)" ] && [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
 	  factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)'; \

@@ -60,7 +60,7 @@ steps:
       platforms: [linux/amd64, linux/arm64],
     }
   # a lead's `make e2e E2E_FILES=…` (the Makefile `e2e`): its own step name, so its run time is learned from a few files and not from
-  # CI's shards. Placement picks the MacBook or the mini, arm64 alone: an amd64 host takes three times as long over the same
+  # CI's shards. Placement picks the MacBook or the mini, arm64 alone: an amd64 host takes two to three times as long over the
   # files, red ones too, and that was a large part of the failed-run slot minutes (docs/ci-patterns.md).
   e2e-files:
     {
