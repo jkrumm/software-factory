@@ -35,8 +35,8 @@ test('a document, a shipped change and a picture the agent showed each open thei
   // each opens beside the talk, in the panel every link to a document or an Issue opens
   const panel = page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
   // a document the chat lists opens beside the talk; the chat lists its documents after the page's first read, and a click
-  // before that opens the peek, so the test waits for the count of unread documents that comes with that list
-  await expect(page.getByRole('tab', { name: /^Results\s*\d/ })).toBeVisible()
+  // before that opens the peek, so the test waits for the list itself (the tab's count goes once any test has read them)
+  await expect(page.getByTestId('chat-documents')).toBeVisible()
   await cards.first().getByRole('link').click()
   await expect(page).toHaveURL(/tab=result.*doc=artifact_/)
   await expect(page.getByTestId('chat-document-open')).toBeVisible()
