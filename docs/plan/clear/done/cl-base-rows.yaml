@@ -1,6 +1,8 @@
 title: "Every page lists its things in one row of 32, 48 or 72"
 repo: "software-factory"
-after: ["cl-ui-rows"]
+after: [ "cl-ui-rows" ]
+issue: 12727
+outcome: done
 facts:
   why: |-
     39 row functions of its own in a dozen heights; one time column means four things.
