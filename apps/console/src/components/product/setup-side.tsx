@@ -68,7 +68,7 @@ function FindingRow({ finding, repo, chat }: { finding: Finding; repo: string; c
             </Button>
           ) : null}
           {some ? (
-            <span className="opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+            <span className="opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-data-open:opacity-100 pointer-coarse:opacity-100">
               <Menu>
                 <MenuTrigger render={<Button variant="ghost" size="sm" shape="icon" aria-label={`Acts on ${title}`} />}>
                   <DotsThreeIcon />
