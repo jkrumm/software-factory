@@ -5,6 +5,24 @@ export const POLL_MS = 15_000
  * read, and a burst of changes costs one read.
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
+/**
+ * The reads a change does not move by station: a change reads one at once, then no sooner than this again, so a busy factory
+ * never has a page read it more often than the poll it replaced. `now` and the agents at work keep their own, faster pace.
+ */
+export const PACE_MS: Readonly<Record<string, number>> = {
+  needs: POLL_MS,
+  yours: POLL_MS,
+  settled: POLL_MS,
+  'look-at': POLL_MS,
+  faults: POLL_MS,
+  places: POLL_MS,
+  pulse: POLL_MS,
+  limit: 60_000,
+  limits: 60_000,
+  bottleneck: 60_000,
+  changes: 60_000,
+}
+
 /** The list of chats is read at most this often after changes. */
 export const THREADS_GAP_MS = 5_000
 
@@ -193,7 +211,12 @@ const BY_ROOT: Record<string, RootRule> = {
   artifact: (change, key) => detailAffects(change, 'artifact', String(key[1])),
   'artifact-plans': (change, key) => detailAffects(change, 'artifact', String(key[1])),
   // the older pages (`['artifact-list', 'older', …]`) are many reads: only a change to an artifact reads them again
-  'artifact-list': (change, key) => key[1] !== 'older' || change.kind === 'artifact' || !isKnownKind(change.kind),
+  // one chat's documents too: they move when an artifact or the chat does
+  'artifact-list': (change, key) =>
+    (key[1] !== 'older' && key[1] !== 'thread') ||
+    change.kind === 'artifact' ||
+    (key[1] === 'thread' && change.kind === 'thread') ||
+    !isKnownKind(change.kind),
   'artifact-collections': anyChange,
   seats: anyChange,
   'capacity-loop': anyChange,

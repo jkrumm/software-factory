@@ -172,7 +172,8 @@ file an Issue. And
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
 alters every one). The host's readings (`place`, `load`: once a minute) and the accounts' (`place`, `account`: every 5 minutes) are changes too; the terminal of an agent, the throughput read, the week's spend and a project setup are not pushed.
-A new stream-fed query takes `fed(every)`, `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
+Lists and the history
+are paced per root (`PACE_MS`): read at once on a change, then no sooner than the poll they replaced. A new stream-fed query takes `fed(every)`, `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
 row in `policy.ts`. While the stream is on time a stream-fed query is read again only every 5 minutes, the faults every minute, as not all a page shows moves by a change (a sample, a time that passed, a sum that may
 get the sum from before it). The server sends a `beat` every 5 seconds with
 how long its oldest held change has waited; while that is over 10 s, or no frame came for 11 s, or the stream is not open

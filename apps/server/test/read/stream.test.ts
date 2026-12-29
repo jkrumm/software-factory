@@ -338,6 +338,18 @@ describe('triggers', () => {
     expect(changes[11]?.issue).toBe(1)
   })
 
+  test('a chat read and a thing looked at say so, and the same again says nothing', async () => {
+    const { sql } = db
+    await sql`INSERT INTO factory.threads (made_id, title, made_at, read_n) VALUES ('read-1', 'Read', now(), 0)`
+    await sql`TRUNCATE factory.changes RESTART IDENTITY`
+    await sql`UPDATE factory.threads SET read_n = 4 WHERE made_id = 'read-1'`
+    await sql`UPDATE factory.threads SET read_n = 4 WHERE made_id = 'read-1'`
+    await sql`INSERT INTO factory.looked (subject, at) VALUES ('issue_1', now())`
+
+    const { changes } = await changesAfter(sql, { cursor: START, limit: 50 })
+    expect(changes.map((c) => `${c.kind}:${c.subject}`)).toEqual(['thread:read', 'signal:looked'])
+  })
+
   test('a write that touches no row, or writes what stands, is no change', async () => {
     const { sql } = db
     await sql`INSERT INTO factory.queue_next (issue_id, at, by, why) VALUES ('issue_9', now(), 'owner', 'first')`
