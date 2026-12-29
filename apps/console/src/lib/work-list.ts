@@ -6,6 +6,7 @@ import {
   type LeadSeat,
   type Matter,
   NOW_WORDS,
+  OTHER_WORK,
   type QueueListEntry,
   type QueueListModel,
   WAIT_CAUSE_KINDS,
@@ -110,7 +111,6 @@ export interface ClosedRow {
   why: string
 }
 
-const OTHER = 'Other'
 const seatWords = (seat: LeadSeat | null): string => (seat ? `${capital(seat.tier)}, ${seat.effort}` : '')
 const minutes = (from: string, now: number): string => ageShort(Math.max(0, now - Date.parse(from)))
 
@@ -121,7 +121,7 @@ const agentItem = (agent: AtWorkAgent): WorkItem => ({
   id: agent.issue,
   number: numberOf(agent.issue),
   title: agent.short,
-  product: agent.product ?? OTHER,
+  product: agent.product ?? OTHER_WORK,
   seat: seatWords(agent.seat),
   station: agent.station,
   ...(agent.stuck ? { stuck: true as const } : {}),
@@ -138,7 +138,7 @@ const matterItem = (matter: Matter): WorkItem => ({
   id: `matter_${matter.id}`,
   number: matter.about[0] === undefined ? null : numberOf(matter.about[0]),
   title: matter.act,
-  product: matter.product ?? OTHER,
+  product: matter.product ?? OTHER_WORK,
   station: 'asks',
   detail: matter.place,
   value: matter.minutes === null ? '' : `takes ${matter.minutes} min`,
@@ -199,7 +199,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       id: change.issue,
       number: numberOf(change.issue),
       title: change.short,
-      product: change.product ?? OTHER,
+      product: change.product ?? OTHER_WORK,
       station: 'proving',
       detail: 'Watched on the live product',
       value: change.until === null ? '' : `until ${timeWords(change.until, now)}`,
@@ -213,7 +213,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       id: change.issue,
       number: numberOf(change.issue),
       title: change.short,
-      product: change.product ?? OTHER,
+      product: change.product ?? OTHER_WORK,
       station: 'aside',
       detail: capital(change.reason.replaceAll('_', ' ')),
       value: minutes(change.since, now),

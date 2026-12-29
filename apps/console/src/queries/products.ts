@@ -1,4 +1,5 @@
 import { productOfRepo } from '@/lib/product'
+import { OTHER_WORK, type ProductsLiveModel } from '@software-factory/contract'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchProduct, fetchProductHeads, fetchProductsLive } from '@/lib/api'
@@ -49,14 +50,15 @@ export function useReposOf(products: readonly string[]): ReadonlySet<string> {
   return new Set([...products, ...held.flatMap((one) => one.repos.map((repo) => repo.repo))])
 }
 
-/** Names the product of a repo; the repo's own name where the products were not read. */
+/** The product a repo's rows carry, as the server names it: a repo of none is `OTHER_WORK`; unread, the repo's own name. */
+const rowProduct = (live: ProductsLiveModel | null | undefined, repo: string): string =>
+  live ? (productOfRepo(live, repo) ?? OTHER_WORK) : repo
+
 export function useProductOf(): (repo: string) => string {
   const live = useQuery(productsLiveQuery)
-  return (repo) => (live.data ? productOfRepo(live.data, repo) : null) ?? repo
+  return (repo) => rowProduct(live.data, repo)
 }
 
-/** The product a repo belongs to; the repo's name where the products were not read, as a product mostly bears it. */
 export async function productOfAddress(repo: string): Promise<string> {
-  const live = await queryClient.query(productsLiveQuery).catch(() => null)
-  return (live ? productOfRepo(live, repo) : null) ?? repo
+  return rowProduct(await queryClient.query(productsLiveQuery).catch(() => null), repo)
 }

@@ -72,6 +72,17 @@ describe('the one list of Work', () => {
     expect(closed?.product).toBe('Basalt UI')
   })
 
+  test('names a row of no product as the server names a queued one, so one filter keeps both', () => {
+    const nameless = {
+      ...work,
+      agents: work.agents.map((agent) => ({ ...agent, product: null })),
+      proving: [],
+      aside: [],
+    }
+    const rows = workItems({ work: nameless, queue: undefined, matters: [], closed: [] }, NOW)
+    expect([...new Set(rows.map((row) => row.product))]).toEqual(['Other work'])
+  })
+
   test('keeps the filters of the lists that are gone', () => {
     expect(oldWorkSearch({ as: 'done' }, CAUSES)).toEqual({ station: 'closed' })
     expect(oldWorkSearch({ state: 'ready,proving', peek: 'issues/3' }, CAUSES)).toEqual({
