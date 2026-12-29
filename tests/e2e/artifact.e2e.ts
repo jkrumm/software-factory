@@ -488,7 +488,9 @@ test.describe('on a phone', () => {
       page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 2 }).first(),
     ).toBeVisible()
     await page.evaluate(SELECT(SPEC_QUOTE))
-    const passage = await page.evaluate<{ top: number; bottom: number; left: number }>(RECT)
+    // the passage is read again on every poll: the document still settles after its head shows and moves the passage down,
+    // and the box follows it. A range of its own, since the box takes the focus and the selection with it.
+    await page.evaluate('window.passage = getSelection().getRangeAt(0).cloneRange()')
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toBeVisible()
     const dialog = page.getByRole('dialog', { name: 'Comment on the selection' })
@@ -496,6 +498,9 @@ test.describe('on a phone', () => {
     await expect
       .poll(async () => {
         const at = await dialog.boundingBox()
+        const passage = await page.evaluate<{ top: number; bottom: number }>(
+          'window.passage.getBoundingClientRect().toJSON()',
+        )
         return !!at && (at.y >= passage.bottom || at.y + at.height <= passage.top)
       })
       .toBe(true)
