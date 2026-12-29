@@ -334,18 +334,8 @@ test.describe('the palette', () => {
     const word = unique('beacon')
     const titles = [`One ${unique('o')}`, `Two ${unique('t')}`]
     for (const title of titles) await file(apiUrl, title, `The ${word} of ${title} stands here.`)
-    await page.setViewportSize({ width: 1800, height: 1000 })
-    await page.goto('/needs-you')
-    await open(page, word)
-    const preview = dialog(page).locator('[data-slot="command-palette-preview"]')
-    await expect(preview.locator('mark').first()).toHaveText(word)
-    const shown = () => preview.innerText()
-    const first = await shown()
-    await page.keyboard.press('ArrowDown')
-    await expect.poll(shown).not.toBe(first)
-    for (const title of titles) expect(`${first}${await shown()}`).toContain(title)
-    await expect(preview).toContainText(/ember · .*(ago|now|yesterday)/)
-    // an Issue row shows what was filed beside its title
+    // an Issue row shows what was filed beside its title. Routed before the page loads: Needs you reads an Issue of its
+    // own, and a read made before the route stays in the cache while the stream is live
     const { issue } = await world(apiUrl)
     await page.route(
       (url) => url.pathname === `/v1/issues/${issue.number}`,
@@ -365,6 +355,17 @@ test.describe('the palette', () => {
         await route.fulfill({ response, json: { ...(await response.json()), triage: [filed] } })
       },
     )
+    await page.setViewportSize({ width: 1800, height: 1000 })
+    await page.goto('/needs-you')
+    await open(page, word)
+    const preview = dialog(page).locator('[data-slot="command-palette-preview"]')
+    await expect(preview.locator('mark').first()).toHaveText(word)
+    const shown = () => preview.innerText()
+    const first = await shown()
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(shown).not.toBe(first)
+    for (const title of titles) expect(`${first}${await shown()}`).toContain(title)
+    await expect(preview).toContainText(/ember · .*(ago|now|yesterday)/)
     await dialog(page).getByRole('combobox').fill(`#${issue.number}`)
     await expect(preview).toContainText(issue.title)
     await expect(preview).toContainText('What was filed:')
