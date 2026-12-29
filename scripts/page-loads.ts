@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Loads the Console's ten main pages as a browser does (each page's reads at once) and says how long they waited.
- * A load fails when every read of it took over the limit: the whole server stood still, not one heavy read.
+ * A load fails when every read of it took over the limit: the whole server stood still, not one heavy read. The server's
+ * route p95 covers five minutes, so it is read at every load and the worst one of the run is judged.
  *
  *   bun scripts/page-loads.ts [--loads 50] [--minutes 60] [--url http://127.0.0.1:<console port>] [--chat <n>]
  */
@@ -17,6 +18,7 @@ const minutes = Number(flag('minutes', '60'))
 const base = flag('url', 'http://127.0.0.1:7795')
 const chat = flag('chat', '')
 const LIMIT_MS = 500
+const P95_LIMIT_MS = 150
 
 /** A path ending in `|poll` is asked as the Console's polls ask it. */
 const SHELL = ['needs|poll', 'yours|poll', 'now?window=24h', 'at-work', 'limits?hours=26', 'accounts', 'threads|poll']
@@ -55,11 +57,20 @@ const read = async (spec: string): Promise<Read> => {
   return { path, ms: Math.round(performance.now() - began), status }
 }
 
+/** `/health`'s route p95: undefined when it cannot be read, null while it has no samples. */
+const routeP95 = (): Promise<number | null | undefined> =>
+  fetch(`${base}/health`).then(
+    async (answer) => ((await answer.json()) as { heartbeat: { routeP95Ms?: number | null } }).heartbeat.routeP95Ms,
+    () => undefined,
+  )
+
 const names = Object.keys(PAGES)
 const gap = (minutes * 60_000) / loads
 let stalled = 0
 let failed = 0
 const fastest: number[] = []
+const p95s: number[] = []
+let p95Unread = 0
 for (let at = 0; at < loads; at += 1) {
   const began = Date.now()
   const page = names[at % names.length] as string
@@ -71,17 +82,18 @@ for (let at = 0; at < loads; at += 1) {
   failed += bad.length
   if (min.ms > LIMIT_MS) stalled += 1
   fastest.push(min.ms)
+  const p95 = await routeP95()
+  if (p95 === undefined) p95Unread += 1
+  else if (p95 !== null) p95s.push(p95)
   console.log(
     `${new Date(began).toISOString()} ${page} fastest ${min.ms} ms (${min.path}) slowest ${slowest.ms} ms (${slowest.path})${bad.length > 0 ? ` failed ${bad.map((one) => `${one.path}:${one.status}`).join(' ')}` : ''}`,
   )
   const rest = gap - (Date.now() - began)
   if (at < loads - 1 && rest > 0) await sleep(rest)
 }
-const p95 = await fetch(`${base}/health`).then(
-  async (answer) => ((await answer.json()) as { heartbeat: { routeP95Ms?: number | null } }).heartbeat.routeP95Ms,
-  () => 'unreadable',
-)
+const worstP95 = p95s.length > 0 ? Math.max(...p95s) : null
 console.log(
-  `${loads} loads: ${stalled} with every read over ${LIMIT_MS} ms, ${failed} failed reads, worst fastest read ${Math.max(...fastest)} ms, route p95 ${p95 ?? 'no samples'} ms`,
+  `${loads} loads: ${stalled} with every read over ${LIMIT_MS} ms, ${failed} failed reads, worst fastest read ${Math.max(...fastest)} ms, worst route p95 ${worstP95 ?? 'unknown'} ms over ${p95s.length} readings (${p95Unread} unreadable)`,
 )
-process.exit(stalled > 0 || failed > 0 ? 1 : 0)
+const slowRoutes = worstP95 === null || worstP95 >= P95_LIMIT_MS
+process.exit(stalled > 0 || failed > 0 || slowRoutes ? 1 : 0)
