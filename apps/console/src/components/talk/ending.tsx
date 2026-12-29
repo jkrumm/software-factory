@@ -7,7 +7,8 @@ import { endingParts, type EndingPart, type EndingRowOf } from '@/lib/talk'
 
 const NAMES = { out: 'What came out', waits: 'What waits', yours: 'Left for you' } as const
 
-const RESULT = `${LINK} text-foreground underline underline-offset-2 pointer-coarse:inline-block pointer-coarse:py-3`
+// inline, so a comma stays behind its link; the taller line on a phone holds the larger target without covering its neighbour
+const RESULT = `${LINK} text-foreground underline underline-offset-2 pointer-coarse:py-1.5 pointer-coarse:leading-8`
 
 export function Part({ part }: { part: EndingPart }) {
   if (part.link === null) return part.text
