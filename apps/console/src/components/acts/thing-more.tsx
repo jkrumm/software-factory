@@ -11,7 +11,6 @@ export function ThingMore({ thing, label }: { thing: ThingRef; label: string }) 
     <span className="inline-flex shrink-0 items-center justify-center pointer-coarse:size-11">
       <Button
         variant="ghost"
-        size="sm"
         shape="icon"
         aria-label={label}
         aria-haspopup="menu"
@@ -21,7 +20,7 @@ export function ThingMore({ thing, label }: { thing: ThingRef; label: string }) 
           acts.open(thing, { x: rect.left, y: rect.bottom })
         }}
       >
-        <DotsThreeIcon />
+        <DotsThreeIcon weight="bold" className="size-icon" />
       </Button>
     </span>
   )

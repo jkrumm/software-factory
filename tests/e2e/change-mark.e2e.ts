@@ -91,3 +91,21 @@ test('a change pointed at in the belt, the bar or its row lights all three, and 
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${ISSUE}`))
 })
+
+test('Home and End go to the first and the last mark of a bar, and one Escape closes the menu a key opened', async ({
+  page,
+}) => {
+  await open(page)
+  const marks = page.getByTestId('plan-bar').locator('[data-square]')
+  await marks.first().focus()
+  await page.keyboard.press('End')
+  await expect(marks.last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(marks.first()).toBeFocused()
+  // the change with an Issue is the one with a menu
+  await page.getByTestId('plan-bar').locator(`[data-change="${ISSUE}"]`).focus()
+  await page.keyboard.press('Shift+F10')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+})

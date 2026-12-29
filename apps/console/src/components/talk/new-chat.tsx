@@ -41,12 +41,15 @@ export function NewChat({
   of,
   about: thing,
   open = false,
+  fold = !open,
   placeholder = 'One sentence is enough',
   ref,
 }: {
   of?: string | null | undefined
   about?: string | undefined
   open?: boolean
+  /** rests on one line until it is used */
+  fold?: boolean
   placeholder?: string
   ref?: Ref<HTMLDivElement>
 }) {
@@ -113,7 +116,7 @@ export function NewChat({
         placeholder={placeholder}
         defaultValue={added === 0 ? kept : draft.get()}
         tall={open}
-        collapse={!open}
+        collapse={fold}
         model={model}
         choices={
           <ForPicker

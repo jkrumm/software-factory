@@ -238,6 +238,34 @@ async function serveDay(page: Page, product: string) {
   await page.route(/\/v1\/library\?/, (route) => route.fulfill({ json: libraryFixture(product) }))
 }
 
+test.describe('a long sentence on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  test('keeps its menu on its last line, and the box says its whole placeholder', async ({ page }) => {
+    const long = 'Quiet since Sunday, and nothing at all is waiting for you here.'
+    await page.route(new RegExp(`/v1/products/${PROJECT}$`), async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...((await response.json()) as ProductModel), sentence: long } })
+    })
+    await page.goto(`/products/${PROJECT}`)
+    await settle(page)
+    const said = await sentence(page).evaluate((el) => {
+      const words = [...el.childNodes].find((node) => node.textContent?.startsWith('Quiet'))
+      const button = el.querySelector('button')
+      if (!words || !button) throw new Error('the sentence has no words or no menu')
+      const range = document.createRange()
+      range.selectNodeContents(words)
+      const last = [...range.getClientRects()].at(-1)
+      const box = button.getBoundingClientRect()
+      return { textTop: last?.top ?? 0, textBottom: last?.bottom ?? 0, middle: box.top + box.height / 2 }
+    })
+    expect(said.middle).toBeGreaterThan(said.textTop)
+    expect(said.middle).toBeLessThan(said.textBottom)
+    const box = page.getByRole('textbox', { name: 'New chat' })
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await expect(page.getByTestId('page-box').getByLabel(/^For:/)).toBeVisible()
+  })
+})
+
 const SHOTS = [
   { name: '1800', viewport: { width: 1800, height: 1200 }, touch: false },
   { name: '1280', viewport: { width: 1280, height: 800 }, touch: true },
