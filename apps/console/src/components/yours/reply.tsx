@@ -10,10 +10,8 @@ import { Checkbox } from 'basalt-ui/ui/checkbox'
 import { Input } from 'basalt-ui/ui/input'
 import { useId, useState } from 'react'
 import { useKeyboardInset } from '@/lib/keyboard-inset'
-import { optionIndex } from '@/lib/needs'
 import { keepDraft, replyDrafts } from '@/lib/outbox'
 import { laterDay, laterTimes, stepParts } from '@/lib/yours'
-import { useDecision } from '@/queries/needs'
 import { useAnswer } from './answer.ts'
 
 const KEY_OF_OPTION = ['1', '2', '3', '4'] as const
@@ -101,12 +99,18 @@ export function Reply({
     recommended: answer === gate?.gate?.default,
   }))
 
+  const decisionChoices = (matter.question?.answers ?? []).map(({ answer, means }, index) => ({
+    answer,
+    does: plainText(means) ?? '',
+    recommended: index === matter.question?.proposed,
+  }))
+
   const writes = errands.length > 0 || Boolean(decision) || Boolean(gate)
   const busy = act.pending
 
   const choices = (
     <>
-      {decision ? <DecisionChoices id={decision.id} disabled={busy} onChoose={choose} /> : null}
+      {decisionChoices.length === 0 ? null : <Choices choices={decisionChoices} disabled={busy} onChoose={choose} />}
       {decision && matter.covers !== undefined ? (
         <div className="grid gap-1" data-testid="from-now-on">
           <ControlHome home="command">
@@ -264,26 +268,6 @@ export function Reply({
       </div>
     </>
   )
-}
-
-function DecisionChoices({
-  id,
-  disabled,
-  onChoose,
-}: {
-  id: string
-  disabled: boolean
-  onChoose: (answer: string) => void
-}) {
-  const { data } = useDecision(id)
-  if (!data) return null
-  const recommended = optionIndex(data.options, data.recommendation)
-  const choices = data.options.map((option, index) => ({
-    answer: option.label,
-    does: plainText(option.leadsTo ?? option.cost) ?? '',
-    recommended: index === recommended,
-  }))
-  return <Choices choices={choices} disabled={disabled} onChoose={onChoose} />
 }
 
 /** The answers a Decision or a gate offers, the recommended first, each with what it leads to; keys 1 to 4. */

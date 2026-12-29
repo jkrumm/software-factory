@@ -57,6 +57,7 @@ export function redactIssueDetail({ facts: _facts, ...detail }: ReadIssueDetail)
   if (!detail.visible) return { ...detail, why: null, filer: null, plan: null, orderedBy: null, sessions }
   return {
     ...redactIssueCard(detail),
+    atOwner: { ...detail.atOwner, questions: [] },
     why: null,
     filer: null,
     plan: null,

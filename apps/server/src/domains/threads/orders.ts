@@ -23,6 +23,8 @@ export interface Ordered {
   closedAt: Date | null
   /** it is open and waits for him */
   waits: boolean
+  /** what it waits for is a question, which is told on its own (`questions.ts`) */
+  asked?: boolean
 }
 
 /** The Issues of one message, a replaced one by what replaced it. */
@@ -65,7 +67,7 @@ export function orderNews({ message, issues }: Order, since: Date): { id: Key; t
           text: `Of what you filed on message #${message}, one ended without its result, the rest goes on:\n- ${how(one)}: ${named(one)}`,
         },
       ]
-    if (one.closedAt === null && one.waits)
+    if (one.closedAt === null && one.waits && !one.asked)
       return [
         {
           id: id('waits', one.issue),

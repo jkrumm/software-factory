@@ -22,6 +22,7 @@ import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-hist
 import { shipShown } from './ship-shown.ts'
 import { shownOf } from './shipped.ts'
 import { loadAtOwner } from './at-owner.ts'
+import { questionsOfIssues } from './questions.ts'
 import { orderedByOfIssue } from './ordered-by.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
@@ -605,7 +606,7 @@ export async function issueDetail(
     errands: await loadErrands(sql, row.id, deps.clock.now()),
     sessions,
     edges: await loadEdges(sql, row.id),
-    atOwner: await loadAtOwner(sql, row.id),
+    atOwner: { ...(await loadAtOwner(sql, row.id)), questions: await questionsOfIssues(sql, [row.id]) },
     ...(ownerGates.length > 0 ? { ownerGates } : {}),
   }
 }

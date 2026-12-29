@@ -6,6 +6,7 @@ import { DoThis } from './do-this.ts'
 import { Headline } from './headline.ts'
 import { HorizonFigures } from './horizon.ts'
 import { NeedNext, NEEDS_NEXT_MAX } from './needs-next.ts'
+import { Question } from './question.ts'
 import { GateOption, IssueRef } from './planning.ts'
 import { LeadSeat, OPEN_WHEN } from './roles.ts'
 import { RunwayModel } from './runway.ts'
@@ -274,6 +275,8 @@ export const Matter = z
     holds: z.strictObject({ issues: z.array(IssueRef), rows: z.number().int().min(0) }),
     /** the Issues this matter is about (its items' own and those joined to them); `holds.issues` waits behind these */
     about: z.array(IssueRef),
+    /** of a Decision: the question as the chat and the change show it */
+    question: Question.optional(),
   })
   .meta({ id: 'Matter' })
 export type Matter = z.infer<typeof Matter>

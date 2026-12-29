@@ -10,6 +10,7 @@ import { type EndingFacts, holdsOf, mayEnd } from '../src/domains/threads/ending
 import type { PlanLook } from '../src/domains/threads/news.ts'
 import type { Result } from '../src/kernel/result.ts'
 import { readChatFacts, chatsOf as listOf } from '../src/read/chats.ts'
+import { questionsOfIssues, readChatQuestions } from '../src/read/questions.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
 const T0 = new Date('2026-12-25T10:00:00Z')
@@ -116,6 +117,7 @@ const wakes = () =>
     uow: composeUow(db.sql),
     chats: chats().list,
     news: async (refs) => looks.filter((one) => refs.includes(one.ref)),
+    questions: async () => [],
   })
 /** a look a minute on, with a fresh server each time */
 const woken = async (ms = 61_000) => {
@@ -436,6 +438,17 @@ describe('what a chat ordered', () => {
     expect(news[1]).toContain('waits for him')
   })
 
+  test('one that waits with a question is left to the news of the question', async () => {
+    const { thread } = await ordered('issue_1', 'issue_2')
+    await db.sql`UPDATE factory.issues SET state = 'waiting', wait_reason = 'decision' WHERE id = 'issue_2'`
+    await db.sql`INSERT INTO factory.decisions
+      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
+      VALUES ('decision_1', 'k', 'issue_2', 'argo', 1, 'Which?', 'A', 'c', '[]'::jsonb,
+        ${{ consequence: 'it waits', default: 'A', waitMinutes: 60 }}::jsonb, ${now})`
+    await woken()
+    expect(await told(thread)).toEqual([])
+  })
+
   test('a replaced Issue does not end the set, and its replacement does', async () => {
     const { thread } = await ordered('issue_1')
     await db.sql`INSERT INTO factory.issues (id, repo, state, title, version) VALUES ('issue_2', 'argo', 'queued', 'again', 1)`
@@ -467,5 +480,72 @@ describe('what a chat ordered', () => {
     await close('issue_1', 'done', new Date('2026-12-27T09:00:00Z'))
     await woken()
     expect(await told(thread)).toEqual([])
+  })
+})
+
+describe('a question of an agent under a chat', () => {
+  /** an open Decision with the owner, asked at this minute after the news of questions began */
+  const asked = async (id: string, issue: string, question: string, minute: number) => {
+    const at = new Date(Date.UTC(2026, 11, 29, 9, minute))
+    const options = [
+      { label: 'Keep', cost: 'nothing changes' },
+      { label: 'Drop', leadsTo: 'the page is gone' },
+    ]
+    await db.sql`INSERT INTO factory.decisions
+      (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
+      VALUES (${id}, ${id}, ${issue}, 'argo', 1, ${question}, 'Keep', 'the code', ${options}::jsonb,
+        ${{ consequence: 'the change waits', default: null, waitMinutes: null }}::jsonb, ${at})`
+    await db.sql`INSERT INTO factory.decision_steps (decision_id, step, outcome, at) VALUES (${id}, 'owner', 'open', ${at})`
+  }
+  const told = async () => {
+    pass(61_000)
+    value(
+      await threadWakes({
+        clock,
+        uow: composeUow(db.sql),
+        chats: chats().list,
+        news: async () => [],
+        questions: (on, since) => readChatQuestions(db.sql, on, since),
+      }).tick(),
+    )
+  }
+
+  test('of a filed change and of a plan step: told in order with its answers, and told its answer once', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.issues (id, repo, state, title, version) VALUES ('issue_1', 'argo', 'working', 'Mail saves', 1)`
+    await db.sql`INSERT INTO factory.issues (id, repo, state, title, version, plan)
+      VALUES ('issue_2', 'argo', 'working', 'Mail sends', 1, 'argo/p')`
+    await hold(thread, 'p', 'other')
+    value(await chats().record(thread, { act: 'issue.new', target: 'issue_1', message: null }))
+    await asked('decision_b', 'issue_2', 'Keep the old send page?', 1)
+    await asked('decision_a', 'issue_1', 'Keep the old save page?', 2)
+
+    const open = await questionsOfIssues(db.sql, ['issue_1', 'issue_2'])
+    expect(open.map((one) => [one.id, one.proposed, one.answers[1]?.means])).toEqual([
+      ['decision_b', 0, 'the page is gone'],
+      ['decision_a', 0, 'the page is gone'],
+    ])
+    await told()
+    await told()
+    const news = async () => (await rows(thread)).filter((r) => r.id.startsWith('question:')).map((r) => r.text)
+    expect(await news()).toHaveLength(2)
+    expect((await news())[0]).toContain('Keep the old send page?\n- Keep: nothing changes (proposed)')
+
+    await db.sql`UPDATE factory.decisions SET answer = 'Drop', settled_by = 'owner', answered_at = ${now}
+      WHERE id = 'decision_b'`
+    await told()
+    await told()
+    expect((await news()).slice(2)).toEqual([
+      expect.stringContaining('Asked: Keep the old send page?\nHe answered: Drop'),
+    ])
+    expect((await questionsOfIssues(db.sql, ['issue_1', 'issue_2'])).map((one) => one.id)).toEqual(['decision_a'])
+
+    // a chat that takes the plan over later is asked what is open and told none of the old answers
+    const later = await answered()
+    await db.sql`UPDATE factory.thread_plans SET until = ${now} WHERE thread = ${thread}`
+    await hold(later, 'p', 'other')
+    pass(DAY)
+    await told()
+    expect((await rows(later)).filter((r) => r.id.startsWith('question:'))).toEqual([])
   })
 })

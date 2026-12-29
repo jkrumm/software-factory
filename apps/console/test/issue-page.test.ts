@@ -240,14 +240,22 @@ test('the checkpoint tally counts what waits on the owner, never an evidence Rep
     asks: [{ status: 'open' }, { status: 'answered' }] as ReadIssueDetail['asks'],
     artifacts: [evidence, { linked: true, verdict: 'looks_good' }] as ReadIssueDetail['artifacts'],
     notes: [{}] as ReadIssueDetail['notes'],
-    atOwner: { decisions: ['a1'], review: null },
+    atOwner: { decisions: ['a1'], questions: [], review: null },
   })
   expect(tally).toEqual({ decisions: 2, artifacts: 2, notes: 1, open: 1 })
   expect(
-    checkpointTally({ asks: [], artifacts: [evidence], notes: [], atOwner: { decisions: [], review: null } }).open,
+    checkpointTally({
+      asks: [],
+      artifacts: [evidence],
+      notes: [],
+      atOwner: { decisions: [], questions: [], review: null },
+    }).open,
   ).toBe(0)
   const held = { artifactId: 'c1', kind: 'concept', since: '2026-11-08T11:00:00.000Z' }
-  expect(checkpointTally({ asks: [], artifacts: [], notes: [], atOwner: { decisions: [], review: held } }).open).toBe(1)
+  expect(
+    checkpointTally({ asks: [], artifacts: [], notes: [], atOwner: { decisions: [], questions: [], review: held } })
+      .open,
+  ).toBe(1)
 })
 
 test('a chain around a ref skips unknown nodes and puts open links first', () => {
@@ -279,7 +287,7 @@ test('tab counts: activity lines, evidence with ships, checkpoints without notes
       asks: [{ status: 'open' }] as ReadIssueDetail['asks'],
       artifacts: [{ verdict: null }, { verdict: null }] as ReadIssueDetail['artifacts'],
       notes: [{}, {}, {}] as ReadIssueDetail['notes'],
-      atOwner: { decisions: [], review: null },
+      atOwner: { decisions: [], questions: [], review: null },
     }),
   ).toEqual({ way: null, overview: null, activity: 1, evidence: 3, checkpoints: 3 })
 })
@@ -312,6 +320,7 @@ const decision = (over: Partial<ReadIssueDetail['asks'][number]> = {}) =>
 
 const withHim = (over: Partial<ReadIssueDetail['atOwner']> = {}): ReadIssueDetail['atOwner'] => ({
   decisions: [],
+  questions: [],
   review: null,
   ...over,
 })

@@ -228,7 +228,7 @@ const BY_ROOT: Record<string, RootRule> = {
  * agent's turns and steps.
  */
 function threadAffected(change: Change): boolean {
-  return ['thread', 'issue', 'session', 'agent'].includes(change.kind) || !isKnownKind(change.kind)
+  return ['thread', 'issue', 'session', 'agent', 'decision'].includes(change.kind) || !isKnownKind(change.kind)
 }
 
 /** Whether a change can alter what `/v1/now` counts or where a change stands. */
