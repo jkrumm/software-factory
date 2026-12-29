@@ -1,6 +1,8 @@
 title: "The Console's surfaces and chart colours are few and stand apart"
 repo: "software-factory"
-after: ["cl-ui-surface"]
+after: [ "cl-ui-surface" ]
+issue: 12704
+outcome: done
 facts:
   why: |-
     Frame, page and card look alike and charts use many hues, so nothing leads the eye.
