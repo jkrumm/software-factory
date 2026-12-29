@@ -60,6 +60,7 @@ import type {
   SeatsModel,
   SeatTierShare,
   ShipAnswer,
+  SeenCounts,
   ShipSplitModel,
   WeekSpendModel,
   StaleWaitsModel,
@@ -922,9 +923,15 @@ export function ciPlain(data: unknown): string {
   ].join('\n')
 }
 
+const seenWords = (seen: SeenCounts): string[] => [
+  ...SEEN_BY.map((word) => `${word} ${seen[word]}`),
+  `not said ${seen.notSaid}`,
+]
+
 /**
  * `read ship-split --format plain`: one line per product, `<project>\tplanned <n>\tupkeep <n>`, then one per calendar week of it,
- * `<project>\tweek <monday>\tothers <n>\thim <n>\tlibrary <n>\tagents <n>\tnobody <n>\tnot said <n>\tby code <n>`.
+ * `<project>\tweek <monday>\tothers <n>\thim <n>\tlibrary <n>\tagents <n>\tnobody <n>\tnot said <n>\tby code <n>`,
+ * then one per UTC day with a ship, the same counts without `by code`: `<project>\tday <day>\t…`.
  */
 export function shipSplitPlain(data: unknown): string {
   const split = data as ShipSplitModel
@@ -937,14 +944,12 @@ export function shipSplitPlain(data: unknown): string {
         `upkeep ${Object.values(project.upkeep).reduce((sum, count) => sum + count, 0)}`,
       ].join('\t'),
       ...project.weeks.map((line) =>
-        [
-          project.project,
-          `week ${line.week}`,
-          ...SEEN_BY.map((word) => `${word} ${line.seen[word]}`),
-          `not said ${line.seen.notSaid}`,
-          `by code ${line.seenByCode}`,
-        ].join('\t'),
+        [project.project, `week ${line.week}`, ...seenWords(line.seen), `by code ${line.seenByCode}`].join('\t'),
       ),
+      // a day with nothing shipped has no line
+      ...project.days
+        .filter((line) => Object.values(line.seen).some((count) => count > 0))
+        .map((line) => [project.project, `day ${line.day}`, ...seenWords(line.seen)].join('\t')),
     ]),
   ].join('\n')
 }

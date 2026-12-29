@@ -46,7 +46,10 @@ export { meansOf, type NowBucket } from './now-means.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
-const WINDOW_MS = { '24h': DAY_MS, '7d': 7 * DAY_MS, '30d': 30 * DAY_MS } as const satisfies Record<NowWindow, number>
+const WINDOW_MS = { '24h': DAY_MS, '7d': 7 * DAY_MS, '14d': 14 * DAY_MS, '30d': 30 * DAY_MS } as const satisfies Record<
+  NowWindow,
+  number
+>
 const BUCKET_MS = { hour: HOUR_MS, '3h': 3 * HOUR_MS, day: DAY_MS } as const
 
 /** The row of the work repos and of Issues whose project nobody knows; no product has an empty name. */

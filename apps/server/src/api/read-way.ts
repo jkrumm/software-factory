@@ -29,7 +29,7 @@ export const wayRoutes = (deps: Pick<ReadModelDeps, 'sql' | 'now' | 'productsFil
     deps?.readings?.reading({
       name: 'way',
       everyMs: WAY_STORED_MS,
-      keys: ['24h', '7d'],
+      keys: ['24h', '7d', '30d'],
       parse: (value) => WayModel.parse(value),
       read,
       other: shared,
@@ -47,7 +47,7 @@ export const wayRoutes = (deps: Pick<ReadModelDeps, 'sql' | 'now' | 'productsFil
       detail: {
         operationId: 'read.way',
         summary:
-          'delivery: how long a change takes until it is live over 24h (default) or 7d, filed to live with what was waited, per product the mean minutes of each part of the way, and the minutes lost by cause with the repair filed; work repos are one row without names',
+          'delivery: how long a change takes until it is live over 24h (default), 7d or 30d (`from`: since when the records reach), filed to live with what was waited and the minutes of every ship with their quartiles, per product the mean minutes of each part of the way, and the minutes lost by cause with the repair filed; work repos are one row without names',
       },
     },
   )

@@ -45,7 +45,7 @@ import type { NowWindow } from '@software-factory/contract'
 const [ROOM] = ROOMS
 
 /** The changes a window of the clock shows, with a day to spare. */
-const CHANGES_DAYS = { '24h': 2, '7d': 8, '30d': 32 } as const satisfies Record<NowWindow, number>
+const CHANGES_DAYS = { '24h': 2, '7d': 8, '14d': 15, '30d': 32 } as const satisfies Record<NowWindow, number>
 
 /**
  * The first screen (`docs/design/overview.md`): what holds the factory back, three counts, the load of the machines and one

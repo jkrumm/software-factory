@@ -226,6 +226,23 @@ describe('flow map', () => {
     expect(jamOf(stations.map((s) => ({ ...s, usualMinutes: null })))).toBeNull()
   })
 
+  test('a move carries the name, the minutes it was there, and why it went back', async () => {
+    const window = async (from: number, to: number, exit: number, step: string | null) => {
+      n += 1
+      await sql`INSERT INTO factory.merge_windows (project, requested_at, acquired_at, released_at, exit_code, step, cwd)
+        VALUES ('app', ${ago(from)}, ${ago(from)}, ${ago(to)}, ${exit}, ${step}, '/w/.claude/worktrees/factory-7-1')`
+    }
+    await sql`UPDATE factory.issues SET title = 'Title 7' WHERE id = 'issue_7'`
+    await window(50, 45, 1, 'merge guard')
+    const moves = (await read()).moves.filter((move) => move.issue === 'issue_7')
+    expect(moves.find((move) => move.to === 'landing')).toMatchObject({ name: 'Title 7', why: null })
+    expect(moves.find((move) => move.from === 'landing')).toMatchObject({
+      to: 'building',
+      minutes: 5,
+      why: 'the landing was refused at merge guard',
+    })
+  })
+
   test('shows a paused member, one with no shift yet and the judging loops', async () => {
     const { standing } = await read()
     const by = new Map(standing.map((s) => [s.id, s]))

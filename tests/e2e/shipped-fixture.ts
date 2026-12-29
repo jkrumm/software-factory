@@ -63,6 +63,7 @@ export function shippedFixture(search: URLSearchParams, now = Date.now()): Shipp
     counts: COUNTS,
     otherWork: OTHER_WORK,
     dropped: 4,
+    droppedWork: 0,
     products: PRODUCTS,
     lines,
     next: null,

@@ -34,7 +34,11 @@ export const PART_LEGEND: readonly { part: WayPart | 'waits'; words: string }[] 
   { part: 'waits', words: 'Waits' },
 ]
 
-const WINDOW_WORDS: Record<WayWindow, string> = { '24h': 'the last 24 hours', '7d': 'the last 7 days' }
+const WINDOW_WORDS: Record<WayWindow, string> = {
+  '24h': 'the last 24 hours',
+  '7d': 'the last 7 days',
+  '30d': 'the last 30 days',
+}
 
 /** "38 min", "2 h 31 min"; under a minute "under 1 min". */
 export function minuteWords(minutes: number): string {

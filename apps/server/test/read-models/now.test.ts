@@ -128,9 +128,9 @@ for (const window of NOW_WINDOWS)
     expect(sum(model.buckets.map((bucket) => bucket.shipped))).toBe(model.counts.shipped ?? -1)
     expect(sum(model.cannotYetReasons.map((reason) => reason.count))).toBe(model.counts.cannotYet ?? -1)
     // the buckets cover the window without a gap
-    expect(model.buckets[0]?.from).toBe(ago({ '24h': 1, '7d': 7, '30d': 30 }[window] * DAY).toISOString())
+    expect(model.buckets[0]?.from).toBe(ago({ '24h': 1, '7d': 7, '14d': 14, '30d': 30 }[window] * DAY).toISOString())
     expect(model.buckets.slice(1).map((bucket) => bucket.from)).toEqual(model.buckets.slice(0, -1).map((b) => b.to))
-    expect(model.counts.shipped).toBe({ '24h': 5, '7d': 29, '30d': 31 }[window])
+    expect(model.counts.shipped).toBe({ '24h': 5, '7d': 29, '14d': 29, '30d': 31 }[window])
   })
 
 test("shipped24h and lasts are the runway's", async () => {

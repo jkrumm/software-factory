@@ -1,10 +1,4 @@
-import {
-  NOW_WINDOWS,
-  type NowWindow,
-  type SeenCounts,
-  SHIPPED_GROUPS,
-  type ShippedGroup,
-} from '@software-factory/contract'
+import { type SeenCounts, SHIPPED_GROUPS, type ShippedGroup } from '@software-factory/contract'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
@@ -18,7 +12,7 @@ import { shippedFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { hhmm } from '@/lib/sealed'
-import { groupsOf, listOf, SEEN_WORDS, stretchOf, WINDOW_PHRASE } from '@/lib/shipped'
+import { groupsOf, listOf, PAGE_WINDOWS, type PageWindow, SEEN_WORDS, stretchOf, WINDOW_PHRASE } from '@/lib/shipped'
 import { useShipped } from '@/queries/shipped'
 
 /** The groups a person can see; `notSaid` and `agents` follow them. */
@@ -96,7 +90,7 @@ function Shipped() {
   const controls = stretch
     ? filters([byProduct, bySeen])
     : filters([filter(shippedFilters.field.window, 'Window', { as: 'segmented' }), byProduct, bySeen])
-  const asked: NowWindow = NOW_WINDOWS.find((one) => one === window) ?? '24h'
+  const asked: PageWindow = PAGE_WINDOWS.find((one) => one === window) ?? '24h'
   const phrase = stretch
     ? `from ${dayAndTime(stretch.from)}${stretch.to ? ` to ${dayAndTime(stretch.to)}` : ''}`
     : WINDOW_PHRASE[asked]

@@ -8,7 +8,7 @@ import { IssueRef } from './planning.ts'
  * stored `factory.way_time` row; its parts are that row's exclusive seconds. A work repo is in `other`, without a list.
  */
 
-export const WAY_WINDOWS = ['24h', '7d'] as const
+export const WAY_WINDOWS = ['24h', '7d', '30d'] as const
 export type WayWindow = (typeof WAY_WINDOWS)[number]
 
 /** The parts of the way, in its order. */
@@ -43,7 +43,17 @@ export const WayTimes = z.strictObject({
 })
 export type WayTimes = z.infer<typeof WayTimes>
 
+/** The quartiles of the minutes from filed to live. */
+export const WayQuartiles = z.strictObject({ q1: minutes, median: minutes, q3: minutes })
+export type WayQuartiles = z.infer<typeof WayQuartiles>
+
+/** Minutes from filed to live of every ship seen live, shortest first, without names; `live` of them. */
+const each = z.array(minutes)
+
 export const WayHead = z.strictObject({
+  minutes: each,
+  /** null: no ship of the window was seen live */
+  quartiles: WayQuartiles.nullable(),
   ships: count,
   /** the ships that were seen live: what the times are read over */
   live: count,
@@ -86,6 +96,9 @@ export const WayRow = z
     sum: minutes.nullable(),
     /** filed to live, median of the ships seen live */
     median: minutes.nullable(),
+    minutes: each,
+    /** null: none was seen live */
+    quartiles: WayQuartiles.nullable(),
     /** whether checks at GitHub stand before the merge or after it */
     gate: z.enum(['before', 'after']).nullable(),
     /** the slowest ships, at most 20 */
@@ -100,6 +113,8 @@ export const WayModel = z
   .strictObject({
     at,
     window: z.enum(WAY_WINDOWS),
+    /** from when the figures read: the window's start, or the oldest ship the records hold where that is later */
+    from: at,
     head: WayHead,
     /** the window of the same length before */
     before: WayHead,

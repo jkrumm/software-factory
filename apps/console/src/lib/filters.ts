@@ -1,4 +1,5 @@
-import { CHANGE_WORDS, NEED_KINDS, NOW_WINDOWS, SHIPPED_GROUPS, WAY_WINDOWS } from '@software-factory/contract'
+import { CHANGE_WORDS, NEED_KINDS, SHIPPED_GROUPS } from '@software-factory/contract'
+import { PAGE_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
@@ -34,6 +35,9 @@ export const talkControls = defineControls({
   },
 })
 
+/** The delivery page's windows; the read takes a longer one. */
+const PAGE_WAY_WINDOWS = ['24h', '7d'] as const
+
 /**
  * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
  * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues; its one control is the window of its activity chart.
@@ -53,7 +57,7 @@ export const overviewFilters = defineControls({
   id: 'overview',
   scope: 'page',
   fields: {
-    window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
+    window: field.enum(PAGE_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
     at: field.string('', { history: 'push' }),
     /** the stretch of hours dragged over the clock, two instants; empty: none (`components/overview/hours.ts`) */
     from: field.string('', { history: 'push' }),
@@ -104,7 +108,7 @@ export const shippedFilters = defineControls({
   id: 'shipped',
   scope: 'page',
   fields: {
-    window: field.enum(NOW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
+    window: field.enum(PAGE_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
     from: field.string('', { history: 'push' }),
     to: field.string('', { history: 'push' }),
     product: field.string(''),
@@ -213,7 +217,7 @@ export const deliveryFilters = defineControls({
   id: 'delivery',
   scope: 'page',
   fields: {
-    window: field.enum(WAY_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days' }),
+    window: field.enum(PAGE_WAY_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days' }),
     product: field.string('', { history: 'push' }),
   },
 })

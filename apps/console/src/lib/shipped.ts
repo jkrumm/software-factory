@@ -11,20 +11,25 @@ export const SEEN_WORDS: Record<ShippedGroup, string> = {
   nobody: 'Nobody sees it',
 }
 
+/** The windows a page's control offers; the reads take more. */
+export const PAGE_WINDOWS = ['24h', '7d', '30d'] as const satisfies readonly NowWindow[]
+export type PageWindow = (typeof PAGE_WINDOWS)[number]
+
 export const WINDOW_PHRASE: Record<NowWindow, string> = {
   '24h': 'in the last 24 hours',
   '7d': 'in the last 7 days',
+  '14d': 'in the last 14 days',
   '30d': 'in the last 30 days',
 }
 
-const WINDOW_HOURS: Record<NowWindow, number> = { '24h': 24, '7d': 7 * 24, '30d': 30 * 24 }
+const WINDOW_HOURS: Record<NowWindow, number> = { '24h': 24, '7d': 7 * 24, '14d': 14 * 24, '30d': 30 * 24 }
 
 /**
  * The link from another page to the list a number counted: exactly this address, as a step of history. A filter's own
  * `link()` would replace the step and carry the page's other keys (the Overview's window) along.
  */
 export const listOf = (search: {
-  window: NowWindow
+  window: PageWindow
   product?: string
   seenBy?: ShippedGroup
   /** a stretch, which stands over the window */

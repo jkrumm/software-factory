@@ -1,5 +1,7 @@
 title: "Small answers the pages about work need"
 repo: "software-factory"
+issue: 12662
+outcome: done
 facts:
   why: |-
     The drawn pages show facts no read gives; each is one field from records that exist.

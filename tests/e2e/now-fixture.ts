@@ -22,6 +22,7 @@ const iso = (ms: number) => new Date(ms).toISOString()
 const SHAPE = {
   '24h': { bucket: 'hour', size: HOUR, n: 25 },
   '7d': { bucket: '3h', size: 3 * HOUR, n: 57 },
+  '14d': { bucket: '3h', size: 3 * HOUR, n: 113 },
   '30d': { bucket: 'day', size: 24 * HOUR, n: 31 },
 } as const satisfies Record<NowWindow, { bucket: NowModel['bucket']; size: number; n: number }>
 

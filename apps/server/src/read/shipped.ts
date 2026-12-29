@@ -38,6 +38,8 @@ export interface ShippedOptions {
   thread?: number | undefined
   /** within a group, the changes with a kept picture first */
   picturesFirst?: boolean | undefined
+  /** the lines are the changes closed dropped */
+  outcome?: 'dropped' | undefined
   productsFile: string
   /** absent, no line has a picture */
   keptPicture?: KeptPicture | undefined
@@ -116,7 +118,12 @@ const Shown = z.object({
 })
 type Shown = z.infer<typeof Shown>
 const OfChat = z.object({ issue_id: z.string() })
-const Dropped = z.object({ repo: z.string() })
+const Dropped = z.object({
+  id: z.custom<IssueId>((id) => typeof id === 'string'),
+  repo: z.string(),
+  at: z.date(),
+  reason: z.string().nullable(),
+})
 /** A bound past every stored instant, for a window with no end. */
 const NO_END = new Date('9999-01-01T00:00:00Z')
 
@@ -172,6 +179,8 @@ async function linesOf(
   showOf: ReadonlyMap<string, Shown>,
   nameOf: ReadonlyMap<string, Named>,
   kept: KeptPicture | undefined,
+  /** why each was dropped: its line instead of a ship's sentence */
+  why?: ReadonlyMap<string, string>,
 ): Promise<ShippedLine[]> {
   return Promise.all(
     page.map(async (change): Promise<ShippedLine> => {
@@ -186,7 +195,9 @@ async function linesOf(
         at: new Date(one.at).toISOString(),
       }))
       const title = change.fold?.title ?? plain(name?.title ?? change.id, 120)
-      const result = (change.fold?.of ?? [change]).map((one) => showOf.get(one.id)?.result).find(Boolean)
+      const result = (change.fold?.of ?? [change])
+        .map((one) => why?.get(one.id) ?? showOf.get(one.id)?.result)
+        .find(Boolean)
       const several = new Set(members?.map((member) => member.product)).size > 1
       return {
         issue: change.id,
@@ -250,24 +261,52 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
   const counts = emptySeen()
   for (const change of changes) counts[change.group]++
 
+  const found: unknown[] = await sql`
+    SELECT i.id, i.repo, i.closed_at AS at,
+      (SELECT e.payload->>'reason' FROM factory.issue_events e
+        WHERE e.issue_id = i.id AND e.result = 'applied' AND e.to_state = 'closed'
+        ORDER BY e.version DESC LIMIT 1) AS reason
+    FROM factory.issues i
+    WHERE i.state = 'closed' AND i.outcome = 'dropped' AND i.closed_at >= ${from} AND i.closed_at < ${to ?? NO_END}`
+  let droppedWork = 0
+  const droppedOf: Change[] = []
+  const why = new Map<string, string>()
+  for (const raw of found) {
+    const issue = Dropped.parse(raw)
+    const row = rows.rowOf(issue.repo)
+    const project = rows.projectName(issue.repo)
+    if (row === null || project === undefined) continue
+    if (row === '') {
+      if (product === undefined) droppedWork++
+      continue
+    }
+    if (product !== undefined && row !== product) continue
+    droppedOf.push({ id: issue.id, at: issue.at.getTime(), product: row, project, group: 'notSaid', pictured: 0 })
+    if (issue.reason) why.set(issue.id, plain(issue.reason, RESULT_MAX))
+  }
+  const drops = options.outcome === 'dropped'
+
   const after = options.cursor === undefined ? null : cursorAt(options.cursor)
   // a fold takes the names of every change, and which of them has a picture
+  const of = drops ? droppedOf : changes
   const nameOf = await namesOf(
     sql,
-    changes.map((change) => change.id),
+    of.map((change) => change.id),
   )
-  const bumps = changes.filter((change) => bumpKey(nameOf.get(change.id)?.title ?? '') !== null)
+  const bumps = of.filter((change) => bumpKey(nameOf.get(change.id)?.title ?? '') !== null)
   const showOf = new Map(
-    shownAll ??
-      (await shownOf(
-        sql,
-        bumps.map((change) => change.id),
-      )),
+    drops
+      ? []
+      : (shownAll ??
+          (await shownOf(
+            sql,
+            bumps.map((change) => change.id),
+          ))),
   )
   const listed = ofChat
     ? changes.toSorted((a, b) => b.at - a.at || a.id.localeCompare(b.id))
     : folded(
-        changes.filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody')),
+        of.filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody')),
         nameOf,
         showOf,
       )
@@ -276,14 +315,8 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
   const page = listed.slice(0, SHIPPED_PAGE)
   const last = ofChat ? undefined : page.at(-1)
   const unread = page.flatMap((change) => (showOf.has(change.id) ? [] : change.id))
-  for (const [id, shown] of await shownOf(sql, unread)) showOf.set(id, shown)
-
-  const dropped: unknown[] = await sql`
-    SELECT repo FROM factory.issues
-    WHERE state = 'closed' AND outcome = 'dropped' AND closed_at >= ${from} AND closed_at < ${to ?? NO_END}`
-  const droppedRows = dropped
-    .map((raw) => rows.rowOf(Dropped.parse(raw).repo))
-    .filter((row) => row !== null && (product === undefined || row === product))
+  // a dropped change has no ship to show, one it had before a reopen included
+  if (!drops) for (const [id, shown] of await shownOf(sql, unread)) showOf.set(id, shown)
 
   return {
     at: now.toISOString(),
@@ -293,9 +326,10 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     newestAt: changes.length === 0 ? null : new Date(Math.max(...changes.map((change) => change.at))).toISOString(),
     counts,
     otherWork,
-    dropped: droppedRows.length,
+    dropped: droppedOf.length + droppedWork,
+    droppedWork,
     products: [...products].sort((a, b) => a.localeCompare(b, 'en')),
-    lines: await linesOf(sql, page, showOf, nameOf, options.keptPicture),
+    lines: await linesOf(sql, page, showOf, nameOf, options.keptPicture, drops ? why : undefined),
     next: last && listed.length > page.length ? cursorOf(last) : null,
   }
 }

@@ -140,6 +140,9 @@ export function flowMapFixture({
       at: iso(now - (30 - i) * MINUTE),
       from: 'going_live' as const,
       to: 'live' as const,
+      name: `Change ${900 + i}`,
+      minutes: 4,
+      why: null,
     })),
     back: {
       redLandings: count(47),

@@ -27,10 +27,12 @@ import { answer } from './subscriptions.ts'
 
 const count = (n: number): string => format.number(n)
 
-const WINDOW_WORDS = { '24h': '24 hours', '7d': '7 days', '30d': '30 days' } as const satisfies Record<
-  NowWindow,
-  string
->
+const WINDOW_WORDS = {
+  '24h': '24 hours',
+  '7d': '7 days',
+  '14d': '14 days',
+  '30d': '30 days',
+} as const satisfies Record<NowWindow, string>
 
 /** The window an address names, before the router has read it. */
 export const bootWindow = (search: string): NowWindow => {
@@ -87,10 +89,12 @@ export interface ClockDate {
   needsHim: boolean
 }
 
-const WINDOW_MS = { '24h': 24 * HOUR_MS, '7d': 7 * 24 * HOUR_MS, '30d': 30 * 24 * HOUR_MS } as const satisfies Record<
-  NowWindow,
-  number
->
+const WINDOW_MS = {
+  '24h': 24 * HOUR_MS,
+  '7d': 7 * 24 * HOUR_MS,
+  '14d': 14 * 24 * HOUR_MS,
+  '30d': 30 * 24 * HOUR_MS,
+} as const satisfies Record<NowWindow, number>
 /** Two dates closer than this share one rule. */
 const SHARE_MS = HOUR_MS / 2
 

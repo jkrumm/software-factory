@@ -139,7 +139,7 @@ export const readNowRoutes = (
       detail: {
         operationId: 'read.now',
         summary:
-          'the factory now, in one definition per word: at work, proving, queued (can start, cannot yet by reason), shipped and how long the work lasts, over 24h (default), 7d or 30d in buckets, and the same per product with the reason that holds most of its queue; work repos are one unnamed sum, and rows add up to the head. Each part says when it was read and whether it is old or failed. With `from` and `to` (both, at most 31 days back) the head, counts and product rows are of that stretch: ships in it, means of at work, proving and queued, and its outages in `stretch.broke`',
+          'the factory now, in one definition per word: at work, proving, queued (can start, cannot yet by reason), shipped and how long the work lasts, over 24h (default), 7d, 14d or 30d in buckets, and the same per product with the reason that holds most of its queue; work repos are one unnamed sum, and rows add up to the head. Each part says when it was read and whether it is old or failed. With `from` and `to` (both, at most 31 days back) the head, counts and product rows are of that stretch: ships in it, means of at work, proving and queued, and its outages in `stretch.broke`',
       },
     },
   )
