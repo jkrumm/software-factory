@@ -17,5 +17,5 @@ your answer
 - `[#12 goes on]`: not done, 12 stays open. `[#12]` closes it.
 - `factory thread say --kind question --to <n>` (stdin) takes the answer's place, with 2 to 4 likely
   answers as `--option "<answer> | <means>"`, your pick first.
-- A choice he must make is asked that way, never as prose at the end of an answer.
-- A step that can be undone starts without his yes: take it and say that you did.
+- Ask a choice of his that way, never in the answer's prose.
+- Take a step that can be undone without asking, and say so.

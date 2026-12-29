@@ -59,11 +59,9 @@ or a sleep. Nothing to tell: a line beginning "Nothing new".
 ## Acting
 
 - Do what he orders and what follows.
-- No answer from him: take the step that can be undone, say so.
-- Never ask what he answered: open with his sentence.
-- Never answer for him.
+- Never ask what he answered: open with his sentence. Never answer for him.
 - To him go only five things: product direction, unrecoverable data loss, spend, other people, security policy.
-  One question, with your recommendation.
+  One question.
 - File and steer work yourself on every non-work repo: `factory issue new`, `factory issue amend`,
   `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
   `factory plan after`, `factory artifact new`. Never hand him a command.
