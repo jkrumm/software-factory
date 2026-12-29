@@ -1,6 +1,8 @@
 title: "Links the server and the clients send point at the new addresses"
 repo: "software-factory"
-after: ["cl-frame"]
+after: [ "cl-frame" ]
+issue: 12875
+outcome: done
 facts:
   why: |-
     Messages, letters and the terminal glance still name the old addresses and rely on a redirect.

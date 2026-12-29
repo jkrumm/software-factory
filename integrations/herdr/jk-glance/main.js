@@ -534,30 +534,33 @@ const clip = (s, max) => {
 
 const needsLabel = (n) => (n > 0 ? `Needs you · ${n}` : 'Nothing waits on you')
 
-// The Console link for a click: "needs" opens /needs-you (the item selected when one is given), "flow" opens /flow,
-// "health" the health page when the Console has one. Null when the base is not an http(s) URL.
+// The Console link for a click: "yours" opens /yours (the item selected when one is given), "flow" opens /work/flow,
+// "project" and "shipped" the work list filtered to that project (its open changes, or the done ones), "health" the health
+// page when the Console has one. Null when the base is not an http(s) URL.
 function consoleLink(base, kind, item) {
   const b = String(base ?? '')
     .trim()
     .replace(/\/+$/, '')
   if (!/^https?:\/\/[^\s/]+/i.test(b)) return null
-  if (kind === 'flow') return `${b}/flow`
-  if (kind === 'project') return `${b}/projects/${encodeURIComponent(String(item ?? ''))}`
-  if (kind === 'issue') return Number.isInteger(item) ? `${b}/issues/${item}` : `${b}/flow`
-  if (kind === 'chain') return `${b}/chain`
-  if (kind === 'yours') return `${b}/yours`
+  if (kind === 'flow') return `${b}/work/flow`
+  if (kind === 'project') return `${b}/work?project=${encodeURIComponent(String(item ?? ''))}`
+  if (kind === 'shipped') return `${b}/work?project=${encodeURIComponent(String(item ?? ''))}&as=done`
+  if (kind === 'issue') return Number.isInteger(item) ? `${b}/issues/${item}` : `${b}/work/flow`
+  if (kind === 'chain') return `${b}/work?as=chain`
+  // held signals and long waits are acted on there and not yet in Yours (plan row cl-yours)
+  if (kind === 'intake') return `${b}/needs-you`
   if (kind === 'health') return HEALTH_PATH ? `${b}${HEALTH_PATH}` : null
   const id = item?.id
-  return `${b}/needs-you${id != null && id !== '' ? `?item=${encodeURIComponent(String(id))}` : ''}`
+  return `${b}/yours${id != null && id !== '' ? `?item=${encodeURIComponent(String(id))}` : ''}`
 }
 
 // An Issue's place in the Console: its newest Needs you item when it has one (the thing the owner has to answer), else its
 // page (`/issues/<n>`). Null when the base is not an http(s) URL.
 function issueLink(base, issue, needs) {
   const ref = `issue_${issue}`
-  const own = { items: asArray(needs?.items).filter((i) => i.issue === ref) }
+  const own = { items: yoursItems(needs).filter((i) => i.issue === ref) }
   const item = newestItem(own)
-  return item ? consoleLink(base, 'needs', item) : consoleLink(base, 'issue', issue)
+  return item ? consoleLink(base, 'yours', item) : consoleLink(base, 'issue', issue)
 }
 
 // -- the figures behind the bar: the Console's Flow page figures (apps/console/src/lib/flow.ts statsOf), the same rules.
@@ -637,7 +640,7 @@ function needsRows(needs, base) {
   return byAge.map((i) => ({
     text: [i.kind ?? 'item', i.repo].filter(Boolean).join(' · '),
     right: ageText(i.ageMs),
-    link: consoleLink(base, 'needs', i),
+    link: consoleLink(base, 'yours', i),
   }))
 }
 
@@ -647,9 +650,10 @@ const SET_ROWS = 3
 // The needs popover: what is his, the newest first, then the intake as its count, then what he set himself with since when.
 // The last two are never in the number on the bar.
 function needsDetailRows(needs, base, now, n) {
-  const link = consoleLink(base, 'needs', null)
+  const link = consoleLink(base, 'yours', null)
   const intake = needs?.counts.intake ?? 0
-  const intakeRows = intake > 0 ? [{ text: 'intake', right: String(intake), tone: 'dim', link }] : []
+  const intakeRows =
+    intake > 0 ? [{ text: 'intake', right: String(intake), tone: 'dim', link: consoleLink(base, 'intake', null) }] : []
   const settings = capRows(
     asArray(needs?.setByYou).map((s) => ({
       text: `set by you · ${s.repo ?? 'whole queue'}`,
@@ -674,7 +678,7 @@ function needsDetailRows(needs, base, now, n) {
 }
 
 // A state's projects, the busiest first, one row each: the project and its count, never an Issue of its own. A click opens
-// that project's page in the Console. `reasonOf(project)` is an optional dim note between the two (Queued: what binds it).
+// the Console's work list of that project. `reasonOf(project)` is an optional dim note between the two (Queued: what binds it).
 function projectRows(projects, base, reasonOf = null) {
   const byProject = new Map()
   for (const p of asArray(projects)) byProject.set(p, (byProject.get(p) ?? 0) + 1)
@@ -810,7 +814,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
   ]
 
   const flowLink = consoleLink(base, 'flow', null)
-  const needsLink = consoleLink(base, 'needs', newestItem({ items: yoursItems(needs) }))
+  const needsLink = consoleLink(base, 'yours', newestItem({ items: yoursItems(needs) }))
   const trendRow = (c, text = 'Change in 7 days') =>
     c.delta === null ? [] : [{ text, right: deltaText(c.delta), tone: c.tone }]
   const detail = (title, tone, link, rows, chart = null) => ({
@@ -857,7 +861,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
         trend.shippedProjects.map((p) => ({
           text: p.project,
           right: String(p.count),
-          link: consoleLink(base, 'project', p.project),
+          link: consoleLink(base, 'shipped', p.project),
         })),
         flowLink,
         SHIPPED_ROWS,

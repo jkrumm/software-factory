@@ -32,7 +32,7 @@ let lastTouch = 0
 let lastMark: number | null = null
 
 /**
- * The day of the daily letter whose link opened this tab (`/needs-you?letter=YYYY-MM-DD`), read once at module load: the
+ * The day of the daily letter whose link opened this tab (`/yours?letter=YYYY-MM-DD`), read once at module load: the
  * router drops a query key its route does not own. The first mark of the tab carries it; once sent it is gone.
  */
 let letterDay: string | undefined = (() => {

@@ -73,8 +73,14 @@ test("an account's reset, a dated wait of today and not of tomorrow", () => {
   expect(
     datesOf(facts({ accounts: accounts([], [account('me2', 2)]), dated: [dated(4, false), dated(23, true)] })),
   ).toEqual([
-    { at: iso(2), kind: 'account_reset', words: 'me2 starts a new week', needsHim: false, target: '/subscriptions' },
-    { at: iso(4), kind: 'dated', words: 'Finances stays archived', needsHim: false, target: '/issues/issue_7' },
+    {
+      at: iso(2),
+      kind: 'account_reset',
+      words: 'me2 starts a new week',
+      needsHim: false,
+      target: '/limits/subscriptions',
+    },
+    { at: iso(4), kind: 'dated', words: 'Finances stays archived', needsHim: false, target: '/issues/7' },
   ])
 })
 
@@ -91,11 +97,11 @@ test('a plan starts and a measurement ends are named; any other dated wait is no
   expect(
     datesOf(
       facts({ dated: [wait('build', 'plan_start'), wait('read', 'measurement_end'), wait('other', 'date')] }),
-    ).map((date) => [date.kind, date.words]),
+    ).map((date) => [date.kind, date.words, date.target]),
   ).toEqual([
-    ['plan_start', 'build'],
-    ['dated', 'other'],
-    ['measurement_end', 'read'],
+    ['plan_start', 'build', '/projects/argo/plan'],
+    ['dated', 'other', '/projects/argo/plan'],
+    ['measurement_end', 'read', '/projects/argo/plan'],
   ])
 })
 

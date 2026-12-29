@@ -219,7 +219,7 @@ export type ReadEvidenceLine = z.infer<typeof ReadEvidenceLine>
 
 export const ReadAskLine = z
   .object({
-    /** the Decision's id: the Console links `/needs-you` with it */
+    /** the Decision's id: the Console links `/yours` with it */
     id: z.string(),
     question: z.string(),
     options: z.array(z.string()),

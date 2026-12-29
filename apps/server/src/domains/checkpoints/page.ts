@@ -51,7 +51,7 @@ const errandPageKey = (errand: string): Key => key('page', 'errand', errand)
 
 /** The Console's page for a checkpoint. `base` is a setting until the Console exists. */
 export const deepLink = (base: string, checkpoint: string): string =>
-  `${base.replace(/\/+$/, '')}/checkpoints/${encodeURIComponent(checkpoint)}`
+  `${base.replace(/\/+$/, '')}/yours?item=${encodeURIComponent(checkpoint)}`
 
 /** The Console listener's write that answers a Decision: what a button on its page posts to. */
 export const answerLink = (base: string, decision: string): string =>
