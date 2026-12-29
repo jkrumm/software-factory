@@ -3,7 +3,7 @@ import { Strips, useChartFocus } from 'basalt-ui/charts'
 import { useMemo } from 'react'
 import { useActs } from '@/components/acts/context'
 import { minuteWords } from '@/lib/delivery'
-import { axisWords, byProduct, type Dot, LIVE_TICKS } from '@/lib/fast'
+import { axisWords, byProduct, type Dot, liveAxis } from '@/lib/fast'
 import { useRoomPhone } from '@/lib/pane'
 import { openPeek } from '@/lib/peek'
 
@@ -24,6 +24,7 @@ export function ByProduct({ model }: { model: WayModel }) {
     const number = focused()
     if (number !== null) openPeek({ kind: 'issue', id: String(number) })
   }
+  const axis = liveAxis(dots.map((dot) => dot.minutes))
   if (dots.length === 0) return <p className="text-sm text-muted-foreground">No change of this time was seen live.</p>
   return (
     <div
@@ -48,10 +49,9 @@ export function ByProduct({ model }: { model: WayModel }) {
         getValue={(dot) => dot.minutes}
         getName={(dot) => dot.name}
         scale="log"
-        // room under the first tick, or its word leaves the plot
-        domain={[Math.min(7, ...dots.map((dot) => dot.minutes)), Math.max(1440, ...dots.map((dot) => dot.minutes))]}
+        domain={axis.domain}
         format={axisWords}
-        xTicks={LIVE_TICKS}
+        xTicks={axis.ticks}
         xTitle="Filed to live, uneven steps"
         {...(phone ? {} : { rowEnd: (row: string) => end[row] ?? '' })}
         tooltip={{
