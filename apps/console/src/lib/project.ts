@@ -4,7 +4,6 @@ import type {
   HygieneLifecycleRow,
   HygieneProbeRow,
   PlanRowView,
-  ProjectChecks,
   ProjectIndexRow,
   ProjectPageModel,
   Standing,
@@ -32,46 +31,6 @@ export const PROBE_TONES: Record<HygieneProbeRow['status'], Tone> = {
   never: 'neutral',
 }
 
-export const FINDING_WORDS: Record<HygieneFindingRow['status'], string> = {
-  filed: 'Filed',
-  tracked: 'On an Issue',
-  reopened: 'Reopened',
-  kept: 'Left to you',
-  left_out: 'Left out',
-  refused: 'Refused',
-  not_filed: 'Not filed',
-}
-
-export const FINDING_TONES: Record<HygieneFindingRow['status'], Tone> = {
-  filed: 'accent',
-  tracked: 'neutral',
-  reopened: 'warn',
-  kept: 'bad',
-  left_out: 'neutral',
-  refused: 'bad',
-  not_filed: 'neutral',
-}
-
-export const FINDING_WHY: Record<HygieneFindingRow['status'], string> = {
-  filed: 'A signal was filed for it; it became an Issue or joined one.',
-  tracked: 'An Issue of this finding is open already, so the pass filed nothing.',
-  reopened: 'Its Issue had closed done and the probe is red again: the Issue was opened again, no second one filed.',
-  kept: 'It is red again after its Issue was reopened twice. The weekly round takes it up.',
-  left_out:
-    "The pass's cap, or a finder muted for mostly dropped, cancelled or flat Issues, kept it out. The next pass finds it again.",
-  refused: 'Intake refused the signal.',
-  not_filed: 'The pass raised it and filed nothing.',
-}
-
-/** How the Issue a finding filed stands, in the words of an Issue's end. */
-export const ISSUE_STATE_WORDS: Record<NonNullable<HygieneFindingRow['issueState']>, string> = {
-  open: 'Open',
-  done: 'Done',
-  healed: 'Healed',
-  dropped: 'Dropped',
-  cancelled: 'Cancelled',
-}
-
 /** What the pass did to a finding already filed. */
 export const ACTION_WORDS: Record<HygieneLifecycleRow['action'], string> = {
   healed: 'Healed',
@@ -87,7 +46,7 @@ export const ACTION_TONES: Record<HygieneLifecycleRow['action'], Tone> = {
   kept: 'bad',
 }
 
-/** What a scripted fix did, in the words the Checks tab shows (no state words of an Issue: `scripts/vocabulary.ts`). */
+/** What a scripted fix did, in the words the Setup view shows (no state words of an Issue: `scripts/vocabulary.ts`). */
 export const FIX_WORDS: Record<HygieneFixRow['outcome'], string> = {
   fixed: 'Fixed by script',
   failed: 'Failed, a lead has it',
@@ -265,6 +224,11 @@ const ABOUT_WORDS: Record<string, string> = {
   document: 'Docs',
   judgment: 'Docs',
   probe: 'Project check',
+  ci: 'CI rules',
+  agentsmd: 'Agent texts',
+  deadcode: 'Unused code',
+  browser: 'Browser tests',
+  about: 'Public record',
 }
 export const aboutWords = (probe: string): string =>
   ABOUT_WORDS[probe] ?? probe.charAt(0).toUpperCase() + probe.slice(1)
@@ -339,23 +303,4 @@ export function historyWords(production: Production): string {
   ]
     .filter(Boolean)
     .join(', ')
-}
-
-/** Are the checks fine: the newest full sweep in one sentence. What did not run is no finding. */
-export function checksHeadline({ lastPassAt, outcome, findings, notRun }: ProjectChecks): Headline {
-  if (!lastPassAt) return { tone: 'neutral', text: 'No full sweep yet' }
-  if (findings > 0) {
-    return { tone: 'warn', text: `${plural(findings, 'finding')} ${findings === 1 ? 'needs' : 'need'} a look` }
-  }
-  if (outcome === 'failed') return { tone: 'bad', text: 'The judgment of the files failed' }
-  if (notRun > 0) return { tone: 'warn', text: `${plural(notRun, 'check')} did not run` }
-  if (outcome !== 'answered') return { tone: 'neutral', text: 'No finding, files not judged' }
-  return { tone: 'good', text: 'No findings' }
-}
-
-/** How many probes the newest full pass ran, and how many came back clean. */
-export function sweptWords(probes: readonly Pick<HygieneProbeRow, 'status'>[]): string {
-  const ran = probes.filter((probe) => probe.status !== 'never' && probe.status !== 'skipped')
-  const clean = ran.filter((probe) => probe.status === 'clean').length
-  return ran.length === 0 ? '' : `${plural(ran.length, 'check')}, ${clean} clean`
 }

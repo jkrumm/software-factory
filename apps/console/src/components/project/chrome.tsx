@@ -24,7 +24,7 @@ import { projectWorkSearch } from '@/lib/work-url'
 /** The tab of the repo the address ends in. */
 function screenOf(pathname: string): ProjectScreen {
   const last = pathname.replace(/\/+$/, '').split('/').pop()
-  return PROJECT_TABS.find((tab) => tab === last) ?? 'health'
+  return PROJECT_TABS.find((tab) => tab === last) ?? 'setup'
 }
 
 /** Every project the owner may open, one click each, landing on the screen that is open now. The page's former sidebar section of projects. */
@@ -79,17 +79,16 @@ function useProjectTabs(name: string): Tools['tabs'] {
   const index = useProjectIndex()
   const { pathname } = useLocation()
   const row = index.data?.projects.find((project) => project.name === name)
-  // a work repo has its Checks and its Setup, and no product
+  // a work repo has its Setup, and no product
   const marks = useProjectMarks(name)
   const open = marks.data ? openCount(marks.data.marks) : 0
   const done = row && row.plan.total > 0 ? ` ${row.plan.done} of ${row.plan.total}` : ''
   const all: { screen: ProjectScreen; label: string; count?: number | undefined }[] = [
     { screen: 'plan', label: `${SCREEN_WORDS.plan}${done}` },
-    { screen: 'health', label: SCREEN_WORDS.health, count: row?.hygiene.findings || undefined },
     { screen: 'marks', label: SCREEN_WORDS.marks, count: open || undefined },
-    { screen: 'setup', label: SCREEN_WORDS.setup },
+    { screen: 'setup', label: SCREEN_WORDS.setup, count: row?.hygiene.findings || undefined },
   ]
-  const tabs = row?.work ? all.filter(({ screen }) => screen === 'health' || screen === 'setup') : all
+  const tabs = row?.work ? all.filter(({ screen }) => screen === 'setup') : all
   const current = screenOf(pathname)
   return {
     label: 'Project sections',

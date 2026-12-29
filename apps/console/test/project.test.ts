@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import {
-  checksHeadline,
   findingTitle,
   historyWords,
   laneWords,
@@ -75,10 +74,6 @@ test('a finding older than 7 days is red, and its title drops the prefix the car
   expect(findingTitle('Hygiene: broken links')).toBe('Broken links')
   expect(standingWords({ count: 'inWork', reason: 'on you' })).toEqual({ text: 'Waits on you', tone: 'warn' })
   expect(standingWords({ count: 'inWork', reason: 'running' }).text).toBe('At work')
-  expect(checksHeadline({ lastPassAt: '2026-11-16T10:00:00Z', outcome: 'answered', findings: 2, notRun: 1 })).toEqual({
-    tone: 'warn',
-    text: '2 findings need a look',
-  })
 })
 
 test("a plan row's reason names the rows it waits for by title and a time as a day", () => {

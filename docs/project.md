@@ -451,7 +451,7 @@ without shows its own name, and `make check` names it in a notice.
 | `hygiene.holds` | list of object | `[]` | dependency versions the repo cannot take, each with its reason: held rows never count toward the `deps` bar and the scripted fix leaves them. A high advisory with a fixed version still files. An installed package's exact peer dependency holds without an entry |
 | `hygiene.holds[].name` | string | required | the dependency as the refresh names it: a package, a crate, an image, `owner/repo` of an action, `bun` or `node` for a runtime |
 | `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |
-| `hygiene.holds[].reason` | string | required | why: the plan and the Checks tab show it |
+| `hygiene.holds[].reason` | string | required | why: the plan and the Setup view show it |
 | `hygiene.holds[].ecosystem` | `npm`, `cargo`, `python`, `swift`, `docker`, `actions`, `runtime` | `"npm"` | whose dependency it is (npm, cargo, python, swift, docker, actions, runtime; default npm) |
 | `hygiene.waive` | list of object | `[]` | single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it |
 | `hygiene.waive[].key` | string | required | the finding's exact key, as the Issue and the project page show it (`links:docs/a.md`, `probe:<name>`, `judgment:<kind>:<path>`) |

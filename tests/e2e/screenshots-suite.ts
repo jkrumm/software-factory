@@ -20,7 +20,7 @@ const SCREENS = [
   { name: 'work-held', path: '/work?as=held' },
   { name: 'work-done', path: '/work?as=done' },
   { name: 'product-argo', path: '/products/argo' },
-  { name: 'project-argo-setup', path: '/projects/argo/setup' },
+  { name: 'product-argo-setup', path: '/products/argo/setup' },
   { name: 'chain', path: '/work?as=chain' },
   { name: 'factory', path: '/factory' },
   { name: 'subscriptions', path: '/limits/subscriptions' },

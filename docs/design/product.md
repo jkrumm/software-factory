@@ -1,7 +1,7 @@
 # A product's page (`/products/<key>`)
 
-Target: `clear.md` "The pages" and the scene `#product` of the drawing. This is its Overview; the tabs Plans, Work,
-Documents and Setup are not built (row `cl-product-tabs`), so there is no tab row.
+Target: `clear.md` "The pages" and the scene `#product` of the drawing. This is its Overview, beside the Setup view
+("Setup" below); the tabs Plans, Work and Documents are not built (row `cl-product-tabs`).
 
 ## The three lines
 
@@ -35,7 +35,7 @@ page's acts are the "..." at the sentence: no button stops all work.
 | Moves: can start, with Build it next | "The queue" at At work opens Work with the product; Build it next is on a change's menu |
 | Its way, last 7 days | "How fast it ships" under the hours (Results, How fast) |
 | Stop all work here, Go on | the product's menu |
-| Checks and Setup at the foot | Its parts: the row opens the live change, "Checks" beside it (Setup is a tab there); with no change the row opens Checks, "Setup" beside it |
+| Checks and Setup at the foot | the Setup tab; and Its parts: the row opens the live change, "Setup" beside it; with no change the row opens the repo's setup |
 | Who stopped a repo, since when and why | the head's facts, one per stopped repo |
 
 ## Pass criteria
@@ -44,6 +44,26 @@ page's acts are the "..." at the sentence: no button stops all work.
 2. A read that failed says "not read"; an empty part is one line, a quiet day one line.
 3. At 390 no text is cut off the right edge.
 4. No work repo's name or title is on the page.
+
+## Setup (`/products/<key>/setup`)
+
+- The owner, to change how one repo is shipped and checked and to see whether it is healthy.
+- The answer is the sentence under the name: healthy, not healthy or regressed, and how many findings wait. Figures: when it was checked, what is open in production, how often each alarm rang with no change needed.
+- DESIGN.md: working screen, full width; fields are rows, no card around a section.
+
+Left, 2 of 3: the settings that matter in groups (how it ships, what a check may cost, what comes in by itself, weekly
+care), then folded: every other setting, the file itself, the plan keys. A group or a field the repo's file does not have
+is not drawn. Right: what is open in production, findings with "Fix it now", the checks of each day or week, the alarms,
+then folds (what agents did, what went wrong before, landing, probe settings, marks). Narrow: one column, settings first.
+A product of several repos has a switch for the repo beside the head.
+
+- Row: one setting; one finding; one alarm. Nothing adds. Time: now; alarms count all they rang. Reference: the value in the file, which a changed field names ("was 0m") beside its dot.
+- The page never writes the file: a foot bar over both columns says how many settings change, with Undo and one button that says the change to the product's chat. Without a chat it copies the sentence. Cmd or Ctrl and Enter sends.
+- Lists: `/v1/projects/:name`, `/v1/projects/:name/setup`, `/v1/projects/:name/hygiene`.
+
+Against the drawing, named: a field's hint stands under its label and the control right (basalt's row field), not label,
+control, hint; only Overview and Setup are tabs until the other views exist; a repo's own findings and probes replace the
+drawing's example names; "Open in production" and "Probe settings" are added.
 
 ## Shot rounds
 

@@ -76,7 +76,7 @@ export function useProjectHygiene(name: string) {
 }
 
 /** The tabs of a repo's page; each has its own address (`/projects/<name>/<tab>`) and reads only its own data. */
-export const PROJECT_TABS = ['plan', 'health', 'marks', 'setup'] as const
+export const PROJECT_TABS = ['plan', 'marks', 'setup'] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 
 /** Warms the page of a project, which every tab reads, on a hover or a focus of a link to it. */
@@ -88,7 +88,9 @@ export function prefetchProject(name: string): void {
 export function prefetchProjectTab(name: string, tab: ProjectTab): void {
   prefetchProject(name)
   if (tab === 'plan') warm(projectPlanQuery(name))
-  if (tab === 'health') warm(projectHygieneQuery(name))
   if (tab === 'marks') prefetchProjectMarks(name)
-  if (tab === 'setup') warm(projectSetupQuery(name))
+  if (tab === 'setup') {
+    warm(projectSetupQuery(name))
+    warm(projectHygieneQuery(name))
+  }
 }

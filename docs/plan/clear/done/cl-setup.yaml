@@ -1,6 +1,8 @@
 title: "A product's setup is one calm form with its health beside it"
 repo: "software-factory"
-after: ["cl-frame","cl-setup-kinds"]
+after: [ "cl-frame", "cl-setup-kinds" ]
+issue: 12877
+outcome: done
 facts:
   why: |-
     Setup and health are two pages with 2,383 words of raw keys.

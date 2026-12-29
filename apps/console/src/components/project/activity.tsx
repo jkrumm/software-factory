@@ -4,7 +4,7 @@ import { infoOf } from '@/components/kit/info-hint'
 import { SayInChat } from '@/components/talk/say-in-chat'
 import { useThreads } from '@/queries/threads'
 import { Link } from '@tanstack/react-router'
-import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
+import type { PlanRowView } from '@software-factory/contract'
 import { Lozenge } from '@/components/kit'
 import { Meter } from 'basalt-ui/ui/meter'
 import type { Tone } from '@/components/kit/tone'
@@ -12,7 +12,7 @@ import { numberOf } from '@/lib/flow'
 import { planRowWord, planSummary, planWhy } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
-import { LINK, Mono, None, NUM, Table, TD, TH, WIDE_CELL } from './parts'
+import { LINK, None, Table, TD, TH, WIDE_CELL } from './parts'
 
 const ROW_TONE: Record<PlanRowView['state'], Tone> = { done: 'good', open: 'accent', filable: 'good', waiting: 'warn' }
 const OPEN_TONE: Record<NonNullable<PlanRowView['stands']>, Tone> = { later: 'neutral', work: 'accent', waits: 'warn' }
@@ -132,51 +132,6 @@ export function PlanTable({
           </>
         )}
       </div>
-    </Section>
-  )
-}
-
-/** The monitors (Uptime Kuma, ClickStack) whose alerts the door files in this project, with the last thing each said. */
-export function MonitorsSection({ page }: { page: ProjectPageModel }) {
-  const { monitors } = page.production
-  return (
-    <Section divided title="Monitors">
-      {monitors.length === 0 ? (
-        <None>
-          No monitor sends its alerts here. Route one with <Mono>factory door route-set --help</Mono>.
-        </None>
-      ) : (
-        <Table
-          wraps
-          label="Monitors"
-          head={
-            <>
-              <th className={cn(TH, WIDE_CELL)}>Source</th>
-              <th className={TH}>Monitor</th>
-              <th className={cn(TH, WIDE_CELL)}>Last event</th>
-              <th className={cn(TH, NUM, WIDE_CELL)} title="Counted since the monitor was routed here">
-                Alerts that filed no Issue
-              </th>
-            </>
-          }
-        >
-          {monitors.map((monitor) => (
-            <tr key={`${monitor.source}/${monitor.monitor}`}>
-              <td className={cn(TD, WIDE_CELL)}>
-                <Mono>{monitor.source}</Mono>
-              </td>
-              <td className={cn(TD, 'min-w-0 whitespace-normal')}>
-                {monitor.monitor}
-                <div className="pt-1 text-muted-foreground @regular:hidden">
-                  {monitor.source}, {monitor.lastEvent ?? 'no event yet'}, {monitor.quiet} alerts that filed no Issue
-                </div>
-              </td>
-              <td className={cn(TD, WIDE_CELL, 'text-muted-foreground')}>{monitor.lastEvent ?? 'None yet'}</td>
-              <td className={cn(TD, NUM, WIDE_CELL)}>{monitor.quiet}</td>
-            </tr>
-          ))}
-        </Table>
-      )}
     </Section>
   )
 }

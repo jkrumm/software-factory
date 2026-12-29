@@ -1,9 +1,4 @@
-import {
-  CI_AFTER_PUSH,
-  type ProjectPageModel,
-  type ProjectSetupField,
-  type ProjectSetupModel,
-} from '@software-factory/contract'
+import { CI_AFTER_PUSH, type ProjectPageModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { infoOf } from '@/components/kit/info-hint'
@@ -12,10 +7,6 @@ import { ageWords } from '@/lib/age'
 import { numberOf } from '@/lib/flow'
 import { useProjectIndex, useProjectPlan } from '@/queries/projects'
 import { Facts, Section } from 'basalt-ui/page'
-import { Button } from 'basalt-ui/ui/button'
-import { Alert } from 'basalt-ui/ui/alert'
-import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import { Table as StaticTable, TableBody, TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { cn } from 'basalt-ui/core/cn'
 import { planOrder } from './activity'
 import { LINK, Mono, None, Table, TD, TH, WIDE_CELL } from './parts'
@@ -140,110 +131,8 @@ export function PlanKeys({ name }: { name: string }) {
   // a project with no plan has no keys to show
   if (planned === 0) return null
   return (
-    <Fold title="Plan keys" open={open} onOpenChange={setOpen}>
+    <Fold title="Plan keys" open={open} onOpenChange={setOpen} quiet>
       <div className="pt-3">{open ? <PlanKeyRows name={name} /> : null}</div>
     </Fold>
-  )
-}
-
-/** A key of the file: its full path, the schema's description, and the value in force. */
-function FieldRow({ field, parent }: { field: ProjectSetupField; parent: boolean }) {
-  const empty = field.value === ''
-  const value = (
-    <>
-      {empty ? (
-        !parent ? (
-          <span className="text-muted-foreground">Not set</span>
-        ) : null
-      ) : (
-        <pre className="font-mono text-xs wrap-anywhere whitespace-pre-wrap">{field.value}</pre>
-      )}
-      {!empty && field.isDefault ? <span className="text-xs text-muted-foreground">The default</span> : null}
-    </>
-  )
-  return (
-    <TableRow>
-      <TableHead scope="row" className="whitespace-normal @regular:w-2/5">
-        <div className="grid gap-1">
-          <Mono>{field.path}</Mono>
-          <p className="text-sm text-muted-foreground">{field.description}</p>
-          <div className="text-foreground @regular:hidden">{value}</div>
-        </div>
-      </TableHead>
-      <TableCell className="hidden whitespace-normal @regular:table-cell">{value}</TableCell>
-    </TableRow>
-  )
-}
-
-/** The `project.yaml` in force as a form, each key with the meaning the schema gives it, and the file itself behind a toggle. */
-export function SetupForm({ model, work }: { model: ProjectSetupModel; work: boolean }) {
-  const [raw, setRaw] = useState(false)
-  return (
-    <Section
-      divided
-      title="project.yaml"
-      end={
-        <fieldset className="inline-flex gap-1" aria-label="View">
-          <Button
-            type="button"
-            size="sm"
-            variant={raw ? 'ghost' : 'secondary'}
-            aria-pressed={!raw}
-            onClick={() => setRaw(false)}
-          >
-            Form
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={raw ? 'secondary' : 'ghost'}
-            aria-pressed={raw}
-            onClick={() => setRaw(true)}
-          >
-            Raw file
-          </Button>
-        </fieldset>
-      }
-    >
-      <div className="@container grid min-w-0 gap-4">
-        {model.projectError ? (
-          <Alert tone="bad">
-            The project.yaml on the default branch does not parse; this is the last valid one. {model.projectError}
-          </Alert>
-        ) : null}
-        {model.source === 'local' ? (
-          <p className="text-sm text-muted-foreground">
-            This project is read from a host-local file, not from the repo: the repo has no project.yaml of its own.
-          </p>
-        ) : null}
-        {model.source === 'defaults' ? (
-          <p className="text-sm text-muted-foreground">
-            This project has no project.yaml of its own: every key is its default.
-          </p>
-        ) : null}
-        {work ? (
-          <p className="text-sm text-muted-foreground">
-            A chat cannot change this repo's setup. This is a work repo, so change project.yaml in your own session.
-          </p>
-        ) : null}
-        {raw ? (
-          <ScrollArea orientation="horizontal" aria-label="project.yaml, defaults filled in">
-            <pre className="p-4 font-mono text-xs">{model.yaml}</pre>
-          </ScrollArea>
-        ) : (
-          <StaticTable aria-label="project.yaml keys" className="table-fixed">
-            <TableBody>
-              {model.fields.map((field) => (
-                <FieldRow
-                  key={field.path}
-                  field={field}
-                  parent={model.fields.some((other) => other.path.startsWith(`${field.path}.`))}
-                />
-              ))}
-            </TableBody>
-          </StaticTable>
-        )}
-      </div>
-    </Section>
   )
 }

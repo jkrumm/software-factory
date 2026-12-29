@@ -281,29 +281,23 @@ export function Parts({ product }: { product: ProductModel }) {
         items={product.parts.map(({ repo, live, health }): Row => {
           const findings = health.findings > 0 ? ` ${health.findings} to tidy up.` : ''
           const words = `${behindWords(live)}${findings}`
+          const setup = navTarget(
+            linkOptions({ to: '/products/$name/setup', params: { name: product.key }, search: { repo } }),
+          )
           return {
             key: repo,
             label: repo,
             detail: live.change ? `${live.change.short}. ${words}` : words,
             ...(live.since ? { value: `live ${agoWords(live.since, now)}` } : {}),
-            // a live change opens the change; the repo's Checks and Setup stay one press away
+            // a live change opens the change; the repo's setup stays one press away
             ...(live.change
               ? {
                   href: navTarget(
                     linkOptions({ to: '/issues/$id', params: { id: String(numberOf(live.change.issue)) } }),
                   ),
-                  secondAct: {
-                    label: 'Checks',
-                    href: navTarget(linkOptions({ to: '/projects/$name/health', params: { name: repo } })),
-                  },
+                  secondAct: { label: 'Setup', href: setup },
                 }
-              : {
-                  href: navTarget(linkOptions({ to: '/projects/$name/health', params: { name: repo } })),
-                  secondAct: {
-                    label: 'Setup',
-                    href: navTarget(linkOptions({ to: '/projects/$name/setup', params: { name: repo } })),
-                  },
-                }),
+              : { href: setup }),
             data: { 'data-testid': 'live-repo' },
           }
         })}

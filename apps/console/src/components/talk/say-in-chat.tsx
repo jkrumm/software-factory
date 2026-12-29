@@ -66,12 +66,13 @@ export function useSayInChat() {
       notify('error', { title: 'Message not sent', message: error.message })
     },
   })
-  const run = (said: Said) => {
+  /** `onSent` runs once the chat has it: a form clears what it sent, and keeps it where the send failed. */
+  const run = (said: Said, onSent?: () => void) => {
     const now = Date.now()
     if (sent.current?.text === said.text && now - sent.current.at < SAME_CLICK_MS) return
     const id = crypto.randomUUID()
     sent.current = { id, at: now, text: said.text }
-    say.mutate({ ...said, id })
+    say.mutate({ ...said, id }, onSent && { onSuccess: onSent })
   }
   return { busy: say.isPending, run }
 }

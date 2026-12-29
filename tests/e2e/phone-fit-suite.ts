@@ -157,8 +157,7 @@ const PATHS = [
   '/documents/reading',
   '/products/argo',
   '/projects/argo/plan',
-  '/projects/argo/health',
-  '/projects/argo/setup',
+  '/products/argo/setup',
 ]
 
 /**
