@@ -319,7 +319,9 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   }
   const queueNow = async () => (await reads?.queueReasons?.().catch(() => null)) ?? null
   /** The chat's state and line, from the same facts as the list's. */
-  const standingNow = async (thread: Thread): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>> => {
+  const standingNow = async (
+    thread: Thread,
+  ): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>> => {
     if (!reads) return {}
     const [facts] = await readChatFacts(
       reads.sql,
