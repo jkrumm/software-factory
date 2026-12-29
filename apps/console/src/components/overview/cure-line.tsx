@@ -10,7 +10,7 @@ import type { Reading } from '@/lib/sealed'
 import { useBuildNext, useFirstInLine } from '@/queries/now'
 
 /**
- * One line over the stations of the Overview: what the factory does about its limit, with Undo where it put the cure first.
+ * One line under the stations of the Overview: what the factory does about its limit, with Undo where it put the cure first.
  * Never amber: the factory handles it.
  */
 export function CureLine({ reading }: { reading: Reading<LimitNowReply> }) {
@@ -28,7 +28,7 @@ function Line({ cure, old }: { cure: LimitNowReply['cure']; old: boolean }) {
   const sentence = cureSentence(cure, useNow(30_000))
   if (sentence === null || cure === null) return null
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-sm">
       {cure !== 'none' && cure.undone && cure.state === 'waiting' ? (
         <TakenBack cure={cure} old={old} />
       ) : (

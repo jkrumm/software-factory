@@ -422,8 +422,8 @@ number and names of the faults. The Overview opens first unless a link or a relo
 | Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
 
 **The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours
-beside Look at (from 1200 px; Yours first below); the one change long at its station and a small meter each for the mini, the MacBook, the
-VPS and GitHub's reads; the belt of stations with one mark a change; the week after an absence; the clock and products; Went
+beside Look at (from 1200 px; Yours first below); the one change long at its station; the belt of stations with one mark a change; a small meter each for the mini, the
+MacBook, the VPS and GitHub's reads; the week after an absence; the clock and products; Went
 wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours and the belt show without a scroll.
 
 **Rooms.** At 1800 and 1280x800 a room is one page under the top edge, "Ask about it" beside its figures; at 800x1280 and 390 one

@@ -3,6 +3,8 @@ import type { NowModel, PulseModel } from '@software-factory/contract'
 import { expect, suiteNow, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { lookEntries, serveLookAt } from './look-fixture.ts'
+import { cureFixture, limitReply } from './limit-fixture.ts'
+import { queueFixture } from './queue-fixture.ts'
 import {
   faultFixture,
   limitFixture,
@@ -187,7 +189,7 @@ test('a cold link opens its window and its hour; the window is a filter of the a
 })
 
 test('a bucket opened on the clock stands in the address, and Back takes it and the scroll back', async ({ page }) => {
-  // low enough that the page scrolls, high enough that a click on the meters does not scroll it itself
+  // low enough that the page scrolls to reach the meters; the scroll is taken where they stand in view
   await page.setViewportSize({ width: 1280, height: 640 })
   await serveNow(page)
   await page.goto('/')
@@ -201,10 +203,11 @@ test('a bucket opened on the clock stands in the address, and Back takes it and 
   await expect(hour(page)).not.toContainText('so far')
 
   const scroller = page.locator('main')
-  await scroller.evaluate((el) => el.scrollTo({ top: 120 }))
+  const meters = page.getByRole('link', { name: 'Load of the machines and GitHub' })
+  await meters.scrollIntoViewIfNeeded()
   const top = await scroller.evaluate((el) => el.scrollTop)
   expect(top).toBeGreaterThan(0)
-  await page.getByRole('link', { name: 'Load of the machines and GitHub' }).click()
+  await meters.click()
   await expect(page).toHaveURL(/\/limits\/machines$/)
   await page.goBack()
   await expect(page).toHaveURL(/[?&]at=/)
@@ -227,8 +230,23 @@ test('the head, what is his and the belt stand on the first screen of a small de
   await page.setViewportSize({ width: 1280, height: 800 })
   await serveNow(page, nowFixture({ limit: limitFixture() }))
   await serveLookAt(page)
+  // as tall as it gets: the factory says what it does about the limit, and the queue holds marks to the most it draws
+  await page.route('**/v1/limit', (route) => route.fulfill({ json: limitReply(cureFixture()) }))
+  const queue = queueFixture()
+  await page.route('**/v1/queue', (route) =>
+    route.fulfill({
+      json: {
+        ...queue,
+        entries: Array.from({ length: 48 }, (_, i) => ({
+          ...queue.entries?.[i % (queue.entries?.length ?? 1)],
+          issue: `issue_${9000 + i}`,
+        })),
+      },
+    }),
+  )
   await page.goto('/')
   await networkQuiet(page)
+  await expect(page.getByTestId('overview-cure')).toContainText('Why')
   for (const at of [
     sentence(page),
     page.locator('[data-slot-id="yours"]'),
