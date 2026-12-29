@@ -18,10 +18,9 @@ The hero is the table of For you: unread rows are bold with a dot, and the count
 
 ## Surface
 
-One table, then a split page. With nothing chosen the table has the page: two tabs in the bar (For you, Agent output, each
-with its count), a search over titles, and kind, project and "Show all" as the bar's filters. With an item chosen the page is
-a split: the same table, drawn as cards, on the left, the document (the artifact view) or collection on the right. Below the
-wide tier the table shows alone, and a chosen item takes the page.
+The table has the page: two tabs in the bar (For you, Agent output, each with its count), a search over titles, and kind,
+project and "Show all" as the bar's filters. A document is a page of its own, without the table beside it, with "Documents"
+as the way back. A collection still opens in a split: the same table, drawn as cards, beside it.
 
 ## Parts
 
@@ -29,10 +28,18 @@ wide tier the table shows alone, and a chosen item takes the page.
 `tabs`, `search` and `filters`, `SplitPage`, `ScrollArea`, `Badge`, the Console's `ArtifactView` (unchanged renderer and
 comments).
 
-## Open documents
+## A document
 
-The question while reading: **how do I keep what I am reading and follow a link without losing it?** From two open artifacts a
-`DocumentTabs` strip sits above the document. A tab holds only an artifact; the peek has none.
+The question while reading: **what does it say, and where do I say something about it?** Contents stand at the left (from
+1100 px of the page; below that in the menu), the title is the answer, one line of facts under it (kind, project, written,
+minutes to read, the version, the chat) and then the plan line. Comments stand in the right margin beside their words.
+Selecting words shows one Comment button at them (above on touch, C on a keyboard); the box opens on it. Beside the title
+stand the verdict, where one is asked, and one menu: the thing's acts, a comment on the whole document, versions and what to
+compare with, text size, its chat, plan and Issue, and About this page. Right click on a link to a document gives the same
+acts. Where he stopped is kept per browser.
+
+An HTML document that is a page of its own has "Fill the window": the frame takes the whole window, Esc brings the page
+back, and the choice is kept per document.
 
 ## The line above a document
 
@@ -40,7 +47,7 @@ The question above a document: **how does its plan stand today, and is this stil
 (dot, name, the factory's sentence, the step count the page was written for where it differs, Open plan), and a newer
 document of the same kind as a link. It is the factory's word and stands in its own surface above the text, which it never
 changes. The dot is green at work, amber where the plan waits for him, grey else. A document of no plan says its product.
-Its id, writer, session and how its plan was found are in "About this page", closed behind a button beside the reading options.
+Its id, writer, session and how its plan was found are in "About this page", closed in the menu.
 
 ## What is new since his last look
 
@@ -48,7 +55,7 @@ A document that changed since he had it open paints the new words green (no numb
 changes" with arrows (N and P), and opens at the top. Removed words stand struck through before the new ones in a plain
 paragraph of Markdown, else as "Before: …" at the step. More than half new: no marks, "Rewritten since …", the headings
 that are new or gone, and his comments. A newer revision while it is open is a line with Show; the text never changes by
-itself. "Show it plain" hides the marks. Compare with stands under About this page. The comparison is the server's
+itself. "Show it plain" hides the marks. Compare with stands in the menu. The comparison is the server's
 (`GET /v1/artifacts/:id/changes`).
 
 ## Columns
@@ -77,8 +84,7 @@ screen note). For you empty: "Nothing is addressed to you. A Report a lead hands
 - Opening an artifact or a collection marks it read. The row stays where it is with its dot gone; "Mark read" in the row's
   menu does the same without opening.
 - Pinned collections lead the table, then the newest change first.
-- `j` and `k` move through the rows of the table, Enter opens the row; beside an open document they step to and open each
-  item.
+- `j` and `k` move through the rows of the table, Enter opens the row.
 
 ## Reasoned deviations
 

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Answer, Page, PageHead } from '@/components/page'
 import { readingAnswer } from '@/lib/answers'
 import { useReadingData } from '@/components/reading/data'
-import { OpenDocumentTabs } from '@/components/reading/document-tabs'
+import { ReadingBack } from '@/lib/reading-back'
 import { ReadingTable } from '@/components/reading/table'
 import { viewTabs } from '@/components/views'
 import { markArtifactRead, markCollectionRead, pinCollection } from '@/lib/api'
@@ -187,6 +187,25 @@ function Reading() {
     </div>
   )
 
+  // from the Library, Back returns to the same row; else to where the document belongs
+  const back = () => {
+    if (fromLibrary) router.history.back()
+    else void navigate({ to: fromList ? '/documents/reading' : '/documents' })
+  }
+  // an open document is a page of its own: no list beside it, and no tool row of the list above it
+  if (chosen?.startsWith('a:')) {
+    return (
+      <Page fill>
+        <PageHead title="Documents" />
+        <ReadingBack value={back}>
+          <div className="flex min-h-0 w-full flex-1 flex-col">
+            <Outlet />
+          </div>
+        </ReadingBack>
+      </Page>
+    )
+  }
+
   return (
     <Page fill={chosen !== null}>
       {barHidden ? null : (
@@ -213,11 +232,7 @@ function Reading() {
         <div className={compact ? '@container mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col' : 'contents'}>
           <SplitPage
             selected
-            onBack={() => {
-              // from the Library, Back returns to the same row; else to where the document belongs
-              if (fromLibrary) router.history.back()
-              else void navigate({ to: fromList ? '/documents/reading' : '/documents' })
-            }}
+            onBack={back}
             backLabel="Documents"
             scroll="panes"
             resize={{ id: 'reading', initial: 360, min: 280, max: 560 }}
@@ -228,7 +243,6 @@ function Reading() {
             )}
             detail={() => (
               <div className="flex h-full min-h-0 flex-col">
-                <OpenDocumentTabs id={chosen.startsWith('a:') ? idOfKey(chosen).id : ''} />
                 <div className="min-h-0 flex-1">
                   <Outlet />
                 </div>

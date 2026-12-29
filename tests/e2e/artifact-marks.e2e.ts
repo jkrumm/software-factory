@@ -115,6 +115,7 @@ async function comment(page: Page, where: Page | Frame, root: string, passage: P
   // a frame's annotator loads after its text is written: a selection made before it listens is made again
   await expect(async () => {
     expect(await where.evaluate(SELECT(root, passage))).toBe(true)
+    await page.getByRole('button', { name: 'Comment', exact: true }).click({ timeout: 1500 })
     await expect(composer).toBeVisible({ timeout: 1500 })
   }).toPass({ timeout: 20_000 })
   await composer.getByRole('textbox', { name: 'Comment' }).fill(passage.comment)
@@ -457,7 +458,7 @@ test.describe('on a phone', () => {
     await page.goto(`/artifacts/${id}`)
     const frame = page.locator('iframe[title="Artifact"]')
     await expect(frame.contentFrame().locator('#factory-number-layer button')).toHaveCount(1)
-    expect((await frame.boundingBox())?.y).toBeGreaterThanOrEqual(300)
+    expect((await frame.boundingBox())?.y).toBeGreaterThanOrEqual(150)
   })
 
   for (const format of ['html', 'markdown'] as const)

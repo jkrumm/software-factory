@@ -3,13 +3,16 @@ export type ThingRef =
   | { kind: 'change'; number: number }
   | { kind: 'chat'; thread: number }
   | { kind: 'product'; slug: string }
+  | { kind: 'document'; id: string }
 
 // a change here is an Issue; `/results/changes/` holds the machine's own changes, which have no acts
 const CHANGE = /^\/issues\/(\d+)$/
 const CHAT = /^\/chats\/(\d+)$/
 const PRODUCT = /^\/products\/([^/]+)$/
+// `/artifacts/collections/` holds two segments, so it is none
+const DOCUMENT = /^\/artifacts\/([^/]+)$/
 
-/** The change, chat or product whose own page this path is; a part of its page, a list or another kind is none. */
+/** The change, chat, product or document whose own page this path is; a part of its page, a list or another kind is none. */
 export function thingAt(pathname: string): ThingRef | null {
   const change = CHANGE.exec(pathname)
   if (change) return { kind: 'change', number: Number(change[1]) }
@@ -17,6 +20,8 @@ export function thingAt(pathname: string): ThingRef | null {
   if (chat) return { kind: 'chat', thread: Number(chat[1]) }
   const product = PRODUCT.exec(pathname)
   if (product) return { kind: 'product', slug: decodeURIComponent(product[1] as string) }
+  const document = DOCUMENT.exec(pathname)
+  if (document) return { kind: 'document', id: decodeURIComponent(document[1] as string) }
   return null
 }
 

@@ -70,7 +70,9 @@ test('on a phone the Back of the page returns to the Library', async ({ page, ap
   await page.goto('/documents')
   await link(page, id).first().click()
   // another revision is the same document: Back still leads to the Library
-  await page.getByRole('navigation', { name: 'Revisions' }).getByRole('link', { name: '1', exact: true }).click()
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Versions' }).click()
+  await page.getByRole('menuitemradio', { name: 'Version 1' }).click()
   await expect(page).toHaveURL(/revision=1/)
   await page
     .getByRole('link', { name: 'Documents' })

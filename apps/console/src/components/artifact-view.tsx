@@ -1,34 +1,24 @@
 import type { ArtifactDetail } from '@software-factory/contract'
-import { ArrowLeftIcon, ListBulletsIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, ArrowsInIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
+import { useHotkey } from 'basalt-ui/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Focus, MarginMarks, type MarkContext, MarkSheet, TopMarks } from '@/components/artifact-comments'
-import { CollapseButton, PANE, PANES_KEY, Rail, ReadingSizeControl } from '@/components/artifact-panes'
 import { Composer, VerdictControl } from '@/components/artifact-panel'
-import { TocBar, TocColumn } from '@/components/artifact-toc'
+import { TocColumn } from '@/components/artifact-toc'
+import { CommentButton } from '@/components/comment-button'
+import { DocumentMenu } from '@/components/document-menu'
 import { ArtifactContent, type Selected } from '@/components/artifact-content'
-import { Ago } from '@/components/issue/ago'
 import { ProjectChip } from '@/components/issue/project-chip'
 import { ChangeSteps, NewerVersion, Rewritten } from '@/components/library/change-steps'
-import { AboutDocument, LiveLine } from '@/components/library/live-line'
+import { LiveLine } from '@/components/library/live-line'
 import { format } from '@/lib/format'
 import { Skeleton } from '@/components/kit/skeleton'
 import { Answer, EmptyState } from '@/components/page'
 import { Section } from 'basalt-ui/page'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
-import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
-import { RichTooltip } from 'basalt-ui/ui/tooltip'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import {
-  type PanelSize,
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-  useDefaultLayout,
-  usePanelRef,
-} from 'basalt-ui/ui/resizable'
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks } from '@/lib/doc-marks'
 import { scrollParentOf } from '@/lib/toc'
@@ -37,7 +27,7 @@ import { changeMarks, usePlain } from '@/lib/document-changes'
 import { useKeptPlace } from '@/lib/kept-place'
 import { placeKey } from '@/lib/tabs'
 import { useWidth } from '@/lib/width'
-import { type ReadingSize, setReadingSize, useReadingSize } from '@/lib/reading'
+import { useFilled, useReadingSize } from '@/lib/reading'
 import { useNow } from 'basalt-ui'
 import { useScreen } from '@/lib/screen'
 import { refreshOwnerReads } from '@/lib/needs'
@@ -45,7 +35,6 @@ import { issueNumber } from '@/lib/policy'
 import { markArtifactRead, writesRefused } from '@/lib/api'
 import { queryClient } from '@/queries/client'
 import { rereadLookAt } from '@/queries/look-at'
-import { AskAbout } from '@/components/talk/ask-about'
 import { useArtifact, useArtifactChanges, useArtifactPlans, useArtifactView, useIssue } from '@/queries/detail'
 import { ViewDocument } from '@/components/view/document'
 import { highlightAnchors, imageComments, paintAnchorOf, type ReviewItem, reviewItems, useReview } from '@/lib/review'
@@ -64,37 +53,33 @@ function IssueProject({ issueId, repo }: { issueId: string; repo: string | null 
   )
 }
 
-// py-1 gives the link a 24 px target
-const LINK_CLASS =
-  'inline-flex min-w-0 items-center gap-1 rounded-md py-1 font-mono outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11'
+/** A minute of reading is 220 words; a picture page reads in one. */
+function minutesOf(content: string, format: 'markdown' | 'html'): number {
+  // a page's markup, styles and scripts are not words he reads
+  const words =
+    format === 'html' ? content.replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ') : content
+  return Math.max(1, Math.round(words.split(/\s+/).filter(Boolean).length / 220))
+}
 
-/**
- * The header's first line: kind, project, who filed it, the revision shown and when the owner read it, then the way back
- * to the Issue that owns it and the Issues it concerns.
- */
-function ArtifactMeta({
-  detail,
-  now,
-  peek,
-  back,
-}: {
-  detail: ArtifactDetail
-  now: number
-  peek?: boolean
-  /** on the document's own page: the way to the chat it belongs to */
-  back: boolean
-}) {
+/** The head's one line of facts: what it is, where it belongs, when it was written, how long it takes. */
+function ArtifactMeta({ detail, back }: { detail: ArtifactDetail; back: boolean }) {
   const { artifact } = detail
-  const owner = artifact.issueId ? issueNumber(artifact.issueId) : null
-  const linked = artifact.links.flatMap((ref) => {
-    const number = issueNumber(ref)
-    return number === null || number === owner ? [] : [number]
-  })
-  const issues = [...(owner === null ? [] : [owner]), ...linked]
   const written = artifact.revisions.find((revision) => revision.n === detail.revision)?.createdAt
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <Badge>{KIND_WORDS[artifact.kind]}</Badge>
+      <span>{KIND_WORDS[artifact.kind]}</span>
+      {artifact.issueId ? (
+        <IssueProject issueId={artifact.issueId} repo={artifact.repo} />
+      ) : artifact.repo ? (
+        <ProjectChip name={artifact.repo} />
+      ) : null}
+      {written ? <span>· written {format.date(Date.parse(written), 'day')}</span> : null}
+      {artifact.format === 'view' ? null : <span>· {minutesOf(detail.content, artifact.format)} min to read</span>}
+      {artifact.revisions.length > 1 ? (
+        <span>
+          · version {detail.revision} of {artifact.revisions.length}
+        </span>
+      ) : null}
       {back && detail.chat ? (
         <Link
           to="/chats/$id"
@@ -106,54 +91,7 @@ function ArtifactMeta({
           In the chat<span className="font-semibold">{detail.chat.title}</span>
         </Link>
       ) : null}
-      {artifact.issueId ? (
-        <IssueProject issueId={artifact.issueId} repo={artifact.repo} />
-      ) : artifact.repo ? (
-        <ProjectChip name={artifact.repo} />
-      ) : null}
-      {artifact.author === 'lead' ? <span>by the lead</span> : null}
-      {written ? <span>· written {format.date(Date.parse(written), 'day')}</span> : null}
-      {artifact.revisions.length > 1 ? <span>· {artifact.revisions.length} versions</span> : null}
-      <span>
-        · {artifact.readAt ? 'read ' : 'not read yet'}
-        {artifact.readAt ? <Ago iso={artifact.readAt} now={now} className="font-mono" /> : null}
-      </span>
-      {issues.map((number) => (
-        <Link
-          key={number}
-          to="/issues/$id"
-          params={{ id: String(number) }}
-          data-peek={peek ? undefined : 'off'}
-          className={LINK_CLASS}
-        >
-          {number === owner ? <ArrowLeftIcon aria-hidden="true" className="size-3 shrink-0" /> : null}
-          Issue {number}
-        </Link>
-      ))}
     </div>
-  )
-}
-
-/** The header's Aa menu: the reading size, kept per browser. Its trigger is the one word Aa. */
-function ReadingMenu({ size }: { size: ReadingSize }) {
-  return (
-    <Popover>
-      <RichTooltip title="Reading options">
-        <PopoverTrigger
-          render={<Button type="button" variant="ghost" size="sm" data-basalt-hit="" aria-label="Reading options" />}
-        >
-          <span aria-hidden="true" className="font-semibold">
-            Aa
-          </span>
-        </PopoverTrigger>
-      </RichTooltip>
-      <PopoverContent aria-label="Reading options" align="end" className="w-80">
-        <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">Text size</span>
-          <ReadingSizeControl size={size} onChange={setReadingSize} />
-        </div>
-      </PopoverContent>
-    </Popover>
   )
 }
 
@@ -170,6 +108,8 @@ export interface ArtifactViewProps {
   at?: string | undefined
   /** he clicked: the address drops `at` */
   onAtRead?: () => void
+  /** the way back to where he came from, on the document's own page */
+  onBack?: () => void
   /** inside the peek panel; else the view is Reading's detail pane and its panes follow the pane's own width */
   peek?: boolean
   /** shown before the reader chose it (Reading's first item): no read mark */
@@ -236,7 +176,18 @@ function FrameMargin({ top, children }: { top: number; children: React.ReactNode
   )
 }
 
-function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, glance, beside }: ArtifactViewProps) {
+function ArtifactViewOf({
+  id,
+  revision,
+  compare,
+  onPick,
+  at,
+  onAtRead,
+  onBack,
+  peek,
+  glance,
+  beside,
+}: ArtifactViewProps) {
   // read anew on every visit: the saved copy of the page says nothing of when he last looked
   const live = useArtifact(id, revision, true, true)
   // the page holds the revision it opened with: a newer one is offered in a line above, the text never changes by itself
@@ -276,6 +227,11 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   // words still being written (a general comment, an edit, a verdict note) outlive the pane switch below, which builds its panes anew
   const { drafts } = kept
   const [selected, setSelected] = useState<Selected | null>(null)
+  // the comment box is open on the selected words; until then they carry the Comment button
+  const [composing, setComposing] = useState(false)
+  // the box for a comment on the whole document was asked for
+  const [whole, setWhole] = useState(false)
+  const [filled, setFilled] = useFilled(id)
   const [cleared, setCleared] = useState(0)
   const [focus, setFocus] = useState<Focus | null>(null)
   const [frame, setFrame] = useState<HTMLDivElement | null>(null)
@@ -297,7 +253,15 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   // a new selection leaves the comment that was open
   const onSelect = useCallback((next: Selected) => {
     setSelected(next)
+    // a picture is commented on by a press of its own
+    if (next.image) setComposing(true)
     setFocus(null)
+  }, [])
+  const letSelectionGo = useCallback(() => {
+    setSelected(null)
+    setComposing(false)
+    window.getSelection()?.removeAllRanges()
+    setCleared((n) => n + 1)
   }, [])
   const review = useReview(id)
   const [toc, setToc] = useState<TocItem[]>([])
@@ -308,16 +272,6 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   // the document scrolls on its own only where the reader is wide enough
   const stacked = !paned
   const reading = useReadingSize()
-  // the panes' sizes are kept per browser, in one layout for three panes and one for two
-  const panelIds = tocSide ? ['document', 'contents'] : ['document']
-  const layout = useDefaultLayout({
-    id: `${PANES_KEY}-${panelIds.length}`,
-    panelIds,
-    storage: window.localStorage,
-  })
-  const contentsPane = usePanelRef()
-  const [contentsFolded, setContentsFolded] = useState(false)
-  const trackContents = (size: PanelSize) => setContentsFolded(size.inPixels <= PANE.rail + 1)
   // the document's own width decides where the marks stand
   const [documentColumn, setDocumentColumn] = useState<HTMLDivElement | null>(null)
   const documentWidth = useWidth(documentColumn)
@@ -470,15 +424,19 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
 
   const { artifact } = detail
   const reviewable = artifact.kind === 'concept' || artifact.kind === 'spec'
-  const revisions = artifact.revisions.map((r) => r.n)
   const comparing = compare !== undefined && other.data
-  const pick = (next: { revision?: number; compare?: number }) =>
-    onPick({ revision: detail.revision, compare, ...next })
+  const pick = (next: { revision?: number; compare?: number | undefined }) => {
+    const chosen = 'compare' in next ? next.compare : compare
+    onPick({ revision: next.revision ?? detail.revision, ...(chosen === undefined ? {} : { compare: chosen }) })
+  }
   const pad = artifact.format === 'html' ? '' : peek ? 'px-4 py-6' : 'px-4 py-6 @regular:px-8 @regular:py-8'
   const part = 'flex min-h-0 min-w-0 flex-col'
   // an HTML artifact's frame scrolls itself and fills its pane; Markdown scrolls in the document's own scroll area
   const fills = paned && artifact.format === 'html'
   const column = cn(part, paned && 'flex-1', pad)
+  // the narrow layout already gives the frame the whole width
+  const fillable = fills && !peek && !beside && compare === undefined
+  const full = filled && fillable
   const specContent = (
     <ArtifactContent
       key={detail.revision}
@@ -497,6 +455,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
       step={step}
       focus={focus ?? (used ? null : asked)}
       onPress={at === undefined ? undefined : onAtRead}
+      onEscape={full ? () => setFilled(false) : undefined}
       atPassage={at !== undefined}
       onSelect={onSelect}
       onOpen={onOpen}
@@ -511,7 +470,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   const folded = unfolded ? [] : items.filter((i) => i.id !== focus?.id && isSeenAnswer(i, seenAt?.at ?? null))
   const shownMarks = folded.length === 0 ? items : items.filter((i) => !folded.includes(i))
   const context: MarkContext = { focus, review, drafts, numbers, sources, onFocus }
-  const marks = { detail, context, items: shownMarks, folded, onUnfold: () => setUnfolded(true) }
+  const marks = { detail, context, items: shownMarks, folded, onUnfold: () => setUnfolded(true), writing: whole }
   const steps = items.filter(hasPlace).toSorted((a, b) => (numbers.get(a.id) ?? 0) - (numbers.get(b.id) ?? 0))
   const open = !margin && focus ? steps.find((step) => step.id === focus.id) : undefined
   const sheet = open ? (
@@ -573,77 +532,44 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
   )
 
   const top = margin || documentWidth === 0 ? null : <TopMarks {...marks} tops={shownPlaces} />
-  const docColumn = (
-    <div ref={setDocumentColumn} className={cn('@container flex min-w-0 flex-col', paned && 'h-full min-h-0')}>
-      <header
-        data-shot="artifact-header"
-        className={cn('flex flex-col gap-2 border-b px-4 pt-5 pb-4', paned && 'px-8')}
-      >
-        <ArtifactMeta detail={detail} now={now} peek={peek} back={!peek && !beside} />
-        <LiveLine detail={detail} plans={planState} peek={peek} />
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0 flex-1 basis-80">
-            <Answer
-              sentence={artifact.title}
-              aside={
-                <AskAbout
-                  label={artifact.title}
-                  value={`revision ${detail.revision}`}
-                  read="library"
-                  at={primary.dataUpdatedAt ? new Date(primary.dataUpdatedAt).toISOString() : null}
-                  address={`/artifacts/${id}`}
-                />
-              }
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <nav aria-label="Revisions" className="flex items-center gap-2 text-sm whitespace-nowrap">
-              <span className="text-muted-foreground">Revision</span>
-              {revisions.map((n) =>
-                beside ? (
-                  <Button
-                    key={n}
-                    type="button"
-                    variant={n === detail.revision ? 'secondary' : 'ghost'}
-                    size="sm"
-                    shape="icon"
-                    aria-label={`Revision ${n}`}
-                    aria-current={n === detail.revision ? 'page' : undefined}
-                    onClick={() => pick({ revision: n })}
-                  >
-                    {n}
-                  </Button>
-                ) : (
-                  <Link
-                    key={n}
-                    to="/artifacts/$id"
-                    params={{ id }}
-                    replace
-                    state
-                    // oxlint-disable-next-line basalt/router-search -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
-                    search={{ revision: n, compare }}
-                    aria-current={n === detail.revision ? 'page' : undefined}
-                    className="min-w-6 rounded-md px-2 py-0.5 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center text-center tabular-nums hover:bg-accent aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                  >
-                    {n}
-                  </Link>
-                ),
-              )}
-            </nav>
-            <ReadingMenu size={reading} />
-            <AboutDocument
-              detail={detail}
-              plans={planState.data?.plans ?? []}
-              others={revisions.length > 1 && !peek && !beside ? revisions.filter((n) => n !== detail.revision) : []}
-              compare={compare}
-              onCompare={(next) => pick({ compare: next })}
-            />
-            {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
-          </div>
+  const header = (
+    <header
+      data-shot="artifact-header"
+      className={cn('flex w-full flex-col gap-3 px-4 pt-5 pb-4', paned && 'mx-auto max-w-5xl px-8')}
+    >
+      {!peek && !beside && onBack ? (
+        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={onBack}>
+          <ArrowLeftIcon aria-hidden="true" />
+          Documents
+        </Button>
+      ) : null}
+      <div className="flex items-start justify-between gap-x-4">
+        <div className="min-w-0 flex-1">
+          <Answer sentence={artifact.title} />
         </div>
-      </header>
-
-      {tocSide ? null : <TocBar items={toc} section={section} onJump={onJump} />}
+        <div className="flex shrink-0 items-center gap-2">
+          {reviewable ? <VerdictControl key={detail.revision} detail={detail} now={now} drafts={drafts} /> : null}
+          <DocumentMenu
+            detail={detail}
+            plans={planState.data?.plans ?? []}
+            reading={reading}
+            toc={tocSide ? [] : toc}
+            onJump={onJump}
+            compare={compare}
+            onPick={pick}
+            beside={beside === true || peek === true}
+            onGeneral={() => setWhole(true)}
+            onFill={fillable ? () => setFilled(true) : undefined}
+          />
+        </div>
+      </div>
+      <ArtifactMeta detail={detail} back={!peek && !beside} />
+      <LiveLine detail={detail} plans={planState} peek={peek} />
+    </header>
+  )
+  const docColumn = (
+    <div ref={setDocumentColumn} className={cn('@container flex min-w-0 flex-1 flex-col', paned && 'h-full min-h-0')}>
+      {header}
       {offered === undefined ? null : (
         <NewerVersion
           changes={newer.data}
@@ -681,20 +607,20 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
         top
       )}
       {fills ? (
-        <div className="flex min-h-0 flex-1">
+        <FillWindow full={full} onLeave={() => setFilled(false)}>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">{documents}</div>
-          {margin ? (
+          {margin && !full ? (
             <FrameMargin top={frameView.top}>
               <MarginMarks {...marks} tops={shownPlaces ?? NO_PLACES} minHeight={frameView.height} />
             </FrameMargin>
           ) : null}
-        </div>
+        </FillWindow>
       ) : paned ? (
         <div className="min-h-0 flex-1">
           <ScrollArea aria-label="Artifact" data-scroll-restoration-id="artifact-document" className="max-h-full">
             {top}
             {/* the same boxes with and without a margin: the document keeps its opened blocks and its place across 900 px */}
-            <div className="flex items-start" data-marks-origin="">
+            <div className="mx-auto flex w-full max-w-5xl items-start" data-marks-origin="">
               <div className="flex min-w-0 flex-1 flex-col">{documents}</div>
               {margin ? (
                 <div className="w-76 shrink-0">
@@ -710,75 +636,24 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
     </div>
   )
   const body = (
-    <div className={cn('w-full', paned ? 'h-full' : 'grid grid-cols-[minmax(0,1fr)]')}>
-      {paned ? (
-        <ResizablePanelGroup
-          id={`${PANES_KEY}-${panelIds.length}`}
-          orientation="horizontal"
-          defaultLayout={layout.defaultLayout}
-          onLayoutChanged={layout.onLayoutChanged}
-        >
-          <ResizablePanel id="document" minSize={PANE.document} className="min-w-0">
-            {docColumn}
-          </ResizablePanel>
-          {tocSide ? (
-            <>
-              <ResizableHandle aria-label="Resize Contents" />
-              <ResizablePanel
-                id="contents"
-                panelRef={contentsPane}
-                defaultSize={PANE.contentsDefault}
-                minSize={PANE.contentsMin}
-                collapsible
-                collapsedSize={PANE.rail}
-                groupResizeBehavior="preserve-pixel-size"
-                onResize={trackContents}
-                className="flex min-h-0 flex-col"
-              >
-                {contentsFolded ? (
-                  <Rail
-                    label="Contents"
-                    icon={<ListBulletsIcon aria-hidden="true" className="size-4" />}
-                    onExpand={() => contentsPane.current?.expand()}
-                  />
-                ) : (
-                  <TocColumn
-                    items={toc}
-                    section={section}
-                    onJump={onJump}
-                    action={
-                      <CollapseButton
-                        label="Fold Contents away"
-                        side="left"
-                        onClick={() => contentsPane.current?.collapse()}
-                      />
-                    }
-                  />
-                )}
-              </ResizablePanel>
-            </>
-          ) : null}
-        </ResizablePanelGroup>
-      ) : (
-        docColumn
-      )}
+    <div className={cn('w-full', paned ? 'flex h-full' : 'grid grid-cols-[minmax(0,1fr)]')}>
+      {tocSide && toc.length > 0 ? <TocColumn items={toc} section={section} onJump={onJump} /> : null}
+      {docColumn}
     </div>
   )
   // beside the body, not in it: the body remounts where the pane crosses PANE_PANED, and an unsent comment stays
-  const composer = selected ? (
+  const composer = !selected ? null : composing ? (
     <Composer
       key={`${selected.quote}|${selected.path}|${selected.occurrence ?? ''}`}
       thumbnail={selected.image ? sources.get(selected.image.srcHash) : undefined}
       review={review}
       revision={detail.revision}
       selected={selected}
-      onDone={() => {
-        setSelected(null)
-        window.getSelection()?.removeAllRanges()
-        setCleared((n) => n + 1)
-      }}
+      onDone={letSelectionGo}
     />
-  ) : null
+  ) : (
+    <CommentButton selected={selected} onStart={() => setComposing(true)} onDismiss={letSelectionGo} />
+  )
   if (peek)
     return (
       <>
@@ -802,6 +677,47 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
       </div>
       {sheet}
       {composer}
+    </div>
+  )
+}
+
+/**
+ * A page of its own (a drawing, a prototype) takes the whole window: the top layer, so the frame stays where it is in
+ * the tree and keeps its state. Esc, or the button, brings the head and the comments back.
+ */
+function FillWindow({ full, onLeave, children }: { full: boolean; onLeave: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (full) box.current?.showPopover()
+  }, [full])
+  // before the page's own Esc, which would go back once this one has closed the window
+  useHotkey(
+    'Escape',
+    (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      onLeave()
+    },
+    { enabled: full, capture: true },
+  )
+  return (
+    <div
+      ref={box}
+      popover={full ? 'manual' : undefined}
+      className={cn(
+        'flex min-h-0 flex-1',
+        full && 'm-0 h-dvh max-h-none w-dvw max-w-none flex-col border-0 bg-background p-0',
+      )}
+    >
+      {full ? (
+        <div className="absolute top-2 right-2 z-bar">
+          <Button type="button" size="sm" variant="secondary" onClick={onLeave}>
+            <ArrowsInIcon aria-hidden="true" />
+            Back to the page
+          </Button>
+        </div>
+      ) : null}
+      {children}
     </div>
   )
 }

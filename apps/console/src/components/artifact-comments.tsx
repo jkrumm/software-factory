@@ -163,10 +163,12 @@ function MarkCard({
   useEffect(() => {
     if (tick !== undefined) openFromPassage(tick)
   }, [tick])
-  // the box that opens takes the focus: the edit's words, or Keep when a delete asks first
+  // the box that opens takes the focus: the edit's words, or Keep when a delete asks first. A card built anew around
+  // an edit already open (a layout switch) leaves the focus where he has it.
+  const [keptOpen] = useState(editing)
   useEffect(() => {
-    if (editing) editBox.current?.focus({ preventScroll: true })
-  }, [editing])
+    if (editing && !keptOpen) editBox.current?.focus({ preventScroll: true })
+  }, [editing, keptOpen])
   useEffect(() => {
     if (confirming) keep.current?.focus()
   }, [confirming])
@@ -387,9 +389,24 @@ function MarkCard({
 }
 
 /** A comment on the artifact as a whole: the API wants a quote, so it hangs on the title with the path `global`. */
-function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; review: Review; drafts: Drafts }) {
+function GeneralComment({
+  detail,
+  review,
+  drafts,
+  focus,
+}: {
+  detail: ArtifactDetail
+  review: Review
+  drafts: Drafts
+  focus: boolean
+}) {
   const [draft, setComment] = useDraft(drafts, 'general')
   const comment = draft ?? ''
+  const box = useRef<HTMLTextAreaElement>(null)
+  // it was asked for: the next words go into it. A box built anew by a layout switch leaves the focus where it is.
+  useEffect(() => {
+    if (focus && drafts.get('general') === undefined) box.current?.focus()
+  }, [focus, drafts])
   return (
     <form
       aria-label="General comment"
@@ -412,6 +429,7 @@ function GeneralComment({ detail, review, drafts }: { detail: ArtifactDetail; re
         onChange={(event) => setComment(event.target.value === '' ? undefined : event.target.value)}
         placeholder="A comment on the whole artifact"
         rows={1}
+        ref={box}
       />
       {draft === undefined ? null : (
         <Button type="submit" variant="primary" size="sm" className="self-end" disabled={comment.trim() === ''}>
@@ -434,6 +452,8 @@ function SeenFold({ folded, onUnfold }: { folded: readonly ReviewItem[]; onUnfol
 export interface ColumnProps {
   detail: ArtifactDetail
   context: MarkContext
+  /** the box for a comment on the whole document is open (asked for from the menu) */
+  writing?: boolean
   /** the marks shown, the folded ones not among them */
   items: readonly ReviewItem[]
   folded: readonly ReviewItem[]
@@ -456,6 +476,7 @@ export function MarginMarks({
   items,
   folded,
   onUnfold,
+  writing,
   tops,
   minHeight,
 }: ColumnProps & {
@@ -474,6 +495,7 @@ export function MarginMarks({
   const rest = items.filter((item) => item.path !== GLOBAL_PATH && !(hasPlace(item) && tops.has(item.id)))
   const last = Math.max(0, ...placed.map((item) => tops.get(item.id) ?? 0))
   const cards = [...whole, ...placed, ...rest]
+  const general = writing || context.drafts.get('general') !== undefined
   const wantOf = (item: ReviewItem) =>
     item.path === GLOBAL_PATH ? 0 : hasPlace(item) ? (tops.get(item.id) ?? last) : last
   return (
@@ -481,16 +503,25 @@ export function MarginMarks({
       <MarkColumn
         held={context.focus?.id ?? null}
         minHeight={minHeight}
-        head={{
-          id: FORM,
-          want: 0,
-          height: 40,
-          render: ({ ref, style, className }) => (
-            <div key={FORM} ref={ref} style={style} className={className} data-stack={FORM}>
-              <GeneralComment detail={detail} review={context.review} drafts={context.drafts} />
-            </div>
-          ),
-        }}
+        head={
+          general
+            ? {
+                id: FORM,
+                want: 0,
+                height: 40,
+                render: ({ ref, style, className }) => (
+                  <div key={FORM} ref={ref} style={style} className={className} data-stack={FORM}>
+                    <GeneralComment
+                      detail={detail}
+                      review={context.review}
+                      drafts={context.drafts}
+                      focus={writing === true}
+                    />
+                  </div>
+                ),
+              }
+            : undefined
+        }
         cards={cards.map((item) => ({
           id: item.id,
           want: wantOf(item),
@@ -499,13 +530,7 @@ export function MarginMarks({
             <MarkCard key={item.id} item={item} context={context} cardRef={ref} style={style} className={className} />
           ),
         }))}
-        tail={
-          folded.length > 0 ? (
-            <SeenFold folded={folded} onUnfold={onUnfold} />
-          ) : cards.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Mark a sentence or a picture to say something about it.</p>
-          ) : null
-        }
+        tail={folded.length > 0 ? <SeenFold folded={folded} onUnfold={onUnfold} /> : null}
       />
     </aside>
   )
@@ -522,6 +547,7 @@ export function TopMarks({
   items,
   folded,
   onUnfold,
+  writing,
   tops,
 }: ColumnProps & { tops: ReadonlyMap<string, number> | null }) {
   const [shown, setShown] = useState(false)
@@ -529,9 +555,13 @@ export function TopMarks({
   const gone = listed.filter((item) => !hasPlace(item) && item.path !== GLOBAL_PATH && item.disposition)
   const cards = shown ? listed : listed.filter((item) => !gone.includes(item))
   const unseen = folded.filter((item) => !tapOpens(item, tops))
+  const general = writing || context.drafts.get('general') !== undefined
+  if (!general && cards.length === 0 && gone.length === 0 && unseen.length === 0) return null
   return (
     <aside aria-label="Comments" className="flex flex-col gap-2 px-4 pt-4">
-      <GeneralComment detail={detail} review={context.review} drafts={context.drafts} />
+      {general ? (
+        <GeneralComment detail={detail} review={context.review} drafts={context.drafts} focus={writing === true} />
+      ) : null}
       {cards.length === 0 ? null : (
         <ul className="flex flex-col gap-2">
           {cards.map((item) => (

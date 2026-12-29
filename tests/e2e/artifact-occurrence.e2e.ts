@@ -129,6 +129,7 @@ async function comment(page: Page, where: Page | Frame, root: string, n: number,
   // a frame's annotator loads after its text is written: a selection made before it listens is made again
   await expect(async () => {
     expect(await where.evaluate(SELECT_NTH(root, n))).toBe(true)
+    await page.getByRole('button', { name: 'Comment', exact: true }).click({ timeout: 1500 })
     await expect(composer).toBeVisible({ timeout: 1500 })
   }).toPass({ timeout: 20_000 })
   await composer.getByRole('textbox', { name: 'Comment' }).fill(text)

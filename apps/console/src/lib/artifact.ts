@@ -89,6 +89,7 @@ const FrameHeadings = z.object({
     .max(MAX_HEADINGS),
 })
 const FrameClick = z.object({ type: z.literal('factory.click') })
+const FrameEscape = z.object({ type: z.literal('factory.escape') })
 const FrameScrolled = z.object({ type: z.literal('factory.scrolled'), top: z.number().min(0) })
 /** Where the numbers of a frame's script stand, in the frame's document coordinates; `of` says which script. */
 const FramePlaces = z.object({
@@ -123,6 +124,8 @@ export type FrameMessage =
   | { type: 'ready' }
   /** a click anywhere in the document */
   | { type: 'click' }
+  /** Esc was pressed inside the document */
+  | { type: 'escape' }
   /** how far down the frame's document the owner is */
   | { type: 'scrolled'; top: number }
   | { type: 'places'; of: 'text' | 'picture'; places: ReadonlyArray<{ id: string; top: number }> }
@@ -143,6 +146,7 @@ export type FrameMessage =
 export function parseFrameMessage(data: unknown): FrameMessage | null {
   if (FrameReady.safeParse(data).success) return { type: 'ready' }
   if (FrameClick.safeParse(data).success) return { type: 'click' }
+  if (FrameEscape.safeParse(data).success) return { type: 'escape' }
   const open = FrameOpen.safeParse(data)
   if (open.success) {
     const quote = normalizeQuote(open.data.quote)

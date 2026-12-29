@@ -70,7 +70,9 @@ test('an unread row is bold with its dot, Enter opens it and clears the dot', as
   // the opened page says it was opened, not only read
   expect((await marked).postDataJSON()).toEqual({ revision: 1, opened: true })
   await expect(page).toHaveURL(new RegExp(`/artifacts/${id}`))
-  // the document marks itself read and the table keeps its row, now without the dot
+  // the document marks itself read, and Back finds its row in the table, now without the dot
+  await page.getByRole('button', { name: 'Documents' }).click()
+  await expect(page).toHaveURL(/\/documents\/reading/)
   const open = row(page, title)
   await expect(open).toHaveCount(1)
   await expect(open.locator('[data-unread]')).toHaveCount(0)
@@ -113,27 +115,17 @@ test('Mark read takes the dot off, and the search narrows the table by title', a
   await expect(mine.locator('[data-unread]')).toHaveCount(0)
 })
 
-test('a row opens beside the table, j and k step through it', async ({ page }) => {
-  await page.goto('/documents/reading')
-  const links = list(page).getByRole('link')
+test('a row opens its document as a page of its own, and Back returns to the table', async ({ page }) => {
+  await page.goto('/documents/reading?who=agent')
+  const links = row(page, 'The launch report').getByRole('link')
   await expect(links.first()).toBeVisible()
   await links.first().click()
   await expect(page).toHaveURL(/\/artifacts\//)
   await expect(page).not.toHaveURL(/peek=/)
-  const opened = page.url()
-  await expect(list(page).getByRole('row').and(page.locator('[aria-current]'))).toHaveCount(1)
-
-  await page.locator('body').press('j')
-  await expect(page).not.toHaveURL(opened)
-  await page.locator('body').press('k')
-  await expect(page).toHaveURL(opened)
-  // a dialog over the page has the keys
-  await page.keyboard.press('?')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.keyboard.press('j')
-  await page.keyboard.press('?')
-  await expect(page.getByRole('dialog')).toBeHidden()
-  await expect(page).toHaveURL(opened)
+  await expect(list(page)).toBeHidden()
+  await page.getByRole('button', { name: 'Documents' }).click()
+  await expect(page).toHaveURL(/\/documents\/reading\?who=agent/)
+  await expect(links.first()).toBeVisible()
 })
 
 test("kind, project and Show all are the page bar's, and the address keeps them while the reader steps", async ({
@@ -178,47 +170,38 @@ test('the pinned collection is a row: it opens beside the table with its pages, 
 })
 
 const SIZES = [
-  { width: 1800, height: 1200, beside: true },
-  { width: 1280, height: 800, beside: true },
-  { width: 900, height: 1200, beside: true },
-  { width: 390, height: 844, beside: false },
+  { width: 1800, height: 1200 },
+  { width: 1280, height: 800 },
+  { width: 900, height: 1200 },
+  { width: 390, height: 844 },
 ] as const
 
 for (const size of SIZES) {
   test.describe(`at ${size.width}x${size.height}`, () => {
     test.use({ viewport: { width: size.width, height: size.height } })
 
-    test(
-      size.beside ? 'the table and the document sit side by side' : 'the table, then the page full screen',
-      async ({ page }) => {
-        const { shotReport } = seeded()
-        await page.goto(`/artifacts/${shotReport}`)
-        await expect(page.locator('main header').getByRole('heading', { level: 2 }).first()).toBeVisible()
-        await (size.beside ? expect(list(page)).toBeVisible() : expect(list(page)).toBeHidden())
-        if (!size.beside) {
-          // an address opened by itself: Back leads to the Library, where documents are
-          await page
-            .getByRole('link', { name: 'Documents' })
-            .or(page.getByRole('button', { name: 'Documents' }))
-            .first()
-            .click()
-          await expect(page).toHaveURL(/\/documents$/)
-        }
-        // nothing of the page ends past the window
-        expect(
-          await page.evaluate<number>('document.documentElement.scrollWidth - window.innerWidth'),
-        ).toBeLessThanOrEqual(0)
-      },
-    )
+    test('a document is a page of its own, with the way back to Documents', async ({ page }) => {
+      const { shotReport } = seeded()
+      await page.goto(`/artifacts/${shotReport}`)
+      await expect(page.locator('[data-shot="artifact-header"]').getByRole('heading', { level: 2 })).toBeVisible()
+      await expect(list(page)).toBeHidden()
+      // nothing of the page ends past the window
+      expect(
+        await page.evaluate<number>('document.documentElement.scrollWidth - window.innerWidth'),
+      ).toBeLessThanOrEqual(0)
+      // an address opened by itself: Back leads to the Library, where documents are
+      await page.getByRole('button', { name: 'Documents' }).click()
+      await expect(page).toHaveURL(/\/documents$/)
+    })
   })
 }
 
 test('the open item leaves the list on the left, each row with the time of its last change beside the title', async ({
   page,
 }) => {
-  const { review } = seeded()
+  const { pinned } = seeded().collections
   await page.setViewportSize({ width: 1800, height: 1200 })
-  await page.goto(`/artifacts/${review}`)
+  await page.goto(`/artifacts/collections/${pinned.id}`)
   await expect(list(page)).toBeVisible()
   const first = list(page)
     .getByRole('row')

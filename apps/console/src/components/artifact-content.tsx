@@ -117,6 +117,8 @@ export interface ContentProps {
   onSection: (id: string | null) => void
   /** a click anywhere in the document */
   onPress?: (() => void) | undefined
+  /** Esc pressed inside an HTML document; it reaches the page only here */
+  onEscape?: (() => void) | undefined
   /** the document is opened at a passage: an HTML frame starts at its top, not at the kept place */
   atPassage?: boolean
   /** a heading to scroll to; `tick` makes the same one scroll twice */
@@ -668,6 +670,7 @@ function HtmlContent({
   onPlaces,
   onView,
   onPress,
+  onEscape,
   atPassage,
   changes = NO_CHANGES,
   step = null,
@@ -682,7 +685,7 @@ function HtmlContent({
   const latestCurrent = useRef<number | null>(null)
   /** the frame names a heading by its index; the page's table of contents by an id */
   const headings = useRef<TocItem[]>([])
-  const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView, onPress })
+  const handlers = useRef({ onOpen, onHeadings, onSection, onPlaces, onView, onPress, onEscape })
   /** the frame's two scripts each report their own places: the passages' and the pictures' */
   const places = useRef({ text: new Map<string, number>(), picture: new Map<string, number>() })
   /** the passage in focus: a frame that was not ready when it was set gets it once it is */
@@ -694,7 +697,7 @@ function HtmlContent({
     latestChanges.current = changes
     latestImages.current = images
     latestCurrent.current = step?.n ?? changes[0]?.n ?? null
-    handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView, onPress }
+    handlers.current = { onOpen, onHeadings, onSection, onPlaces, onView, onPress, onEscape }
     passage.current = focus
   })
 
@@ -714,6 +717,7 @@ function HtmlContent({
           send({ type: 'factory.scroll', quote: at.quote, anchor: hintOf(at), center: at.scroll !== false })
       }
       if (message?.type === 'click' && primary) handlers.current.onPress?.()
+      if (message?.type === 'escape' && primary) handlers.current.onEscape?.()
       if (message?.type === 'scrolled' && primary && place) keepPlace(place, message.top)
       if (message?.type === 'places' && primary) {
         places.current[message.of] = new Map(message.places.map(({ id, top }) => [id, top]))

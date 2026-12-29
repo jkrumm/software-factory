@@ -43,6 +43,7 @@ const ICONS: Record<ActId, Icon> = {
   unpin: PushPinSlashIcon,
   rename: PencilSimpleIcon,
   'mark-new': EyeIcon,
+  'mark-read': CheckIcon,
   'stop-answering': StopIcon,
   end: CheckIcon,
   move: FolderIcon,

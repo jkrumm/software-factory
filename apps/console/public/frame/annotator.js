@@ -314,6 +314,11 @@
     { passive: true },
   )
 
+  // Esc in a page that fills the window brings the Console's page back
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.defaultPrevented) parent.postMessage({ type: 'factory.escape' }, '*')
+  })
+
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null
     // a link does its own thing: telling the page of this click too would undo where it leads

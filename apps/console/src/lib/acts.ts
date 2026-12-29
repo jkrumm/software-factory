@@ -66,6 +66,7 @@ export type ActId =
   | 'unpin'
   | 'rename'
   | 'mark-new'
+  | 'mark-read'
   | 'stop-answering'
   | 'end'
   | 'move'
@@ -276,6 +277,35 @@ export type ChatFacts = Pick<
   ThreadListItemView,
   'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'standing' | 'new' | 'endWhy'
 > & { installed: boolean }
+
+export interface DocumentFacts {
+  id: string
+  title: string
+  revision: number
+  installed: boolean
+}
+
+export function documentActs(document: DocumentFacts): Act[] {
+  const { id, title, revision } = document
+  return [
+    {
+      id: 'mark-read',
+      label: 'Mark as read',
+      does: {
+        kind: 'write',
+        write: { method: 'POST', route: '/v1/artifacts/:id/read', params: { id }, body: {} },
+        done: 'Marked as read',
+        failed: 'It could not be marked as read',
+      },
+    },
+    ...theEnd({
+      path: `/artifacts/${id}`,
+      command: `factory artifact show ${id}`,
+      ask: { label: title, value: `revision ${revision}`, read: 'library', args: [] },
+      installed: document.installed,
+    }),
+  ]
+}
 
 export function chatActs(chat: ChatFacts): Act[] {
   const { thread, title } = chat

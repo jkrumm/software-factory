@@ -391,7 +391,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   }
 
   const view = useMemo(() => viewOf(location.pathname, location.search), [location.pathname, location.search])
-  // the acts of the thing in view lead: the change in the panel, else the page's own change, chat or product
+  // the acts of the thing in view lead: the change in the panel, else the page's own change, chat, product or document
   const peek = peekOf(location.search)
   const thing = !open
     ? null
@@ -456,7 +456,9 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
         ? { type: 'issue' as const, id: String(thing.number) }
         : thing.kind === 'chat'
           ? { type: 'chat' as const, id: String(thing.thread) }
-          : { type: 'product' as const, id: thing.slug }
+          : thing.kind === 'document'
+            ? { type: 'artifact' as const, id: thing.id }
+            : { type: 'product' as const, id: thing.slug }
   const again = againRows(recent, visits, inSight)
   const go = goRows({
     ...figures,
