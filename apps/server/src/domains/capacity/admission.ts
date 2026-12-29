@@ -130,6 +130,20 @@ const drainMessage = (project: string | null, set: QueueSwitch | null): string =
 }
 
 /**
+ * Whether a drain lets a candidate start anyway: never the queue's drain, which passes nothing. A project's drain passes an
+ * incident; a paused project passes only a security fix. Shared by `judge` and the cure read (`app/next-cure.ts`).
+ */
+export function drainPasses(input: {
+  project: string | null
+  paused: boolean
+  urgent: boolean
+  securityFix: boolean
+}): boolean {
+  if (input.project === null) return false
+  return input.paused ? input.securityFix : input.urgent
+}
+
+/**
  * Every rule that says no to a new lead now, in the order of the rules: the queue state (`drain` starts nothing, but an incident passes its project's drain; a paused project starts only a security fix), the host's
  * boot grace, its load (the tripwire: sustained minutes over the ceiling), its memory (the reading), its disk (the learned worktree footprint of the candidate's repo against the free disk), the host's test line (`lineRefusal`), the candidate's lane (the repo's
  * cap on a resource), the repo's claims (`leads: N` plus one for a fix), an account with an open window, and last
@@ -144,8 +158,12 @@ function judge(input: AdmissionInputs): { refusals: Refusal[]; pick: ReturnType<
   // project is the other way round: its incidents wait and only a security fix passes. The queue's drain still starts
   // nothing, and the other rules below still apply to what passes.
   const project = input.stateProject ?? null
-  const paused = project !== null && input.stateSwitch?.paused === true
-  const passesDrain = project !== null && (paused ? input.securityFix === true : input.candidate.urgent)
+  const passesDrain = drainPasses({
+    project,
+    paused: input.stateSwitch?.paused === true,
+    urgent: input.candidate.urgent,
+    securityFix: input.securityFix === true,
+  })
   if (input.quiet) no('drain', input.quiet)
   else if (input.state === 'drain' && !passesDrain) no('drain', drainMessage(project, input.stateSwitch ?? null))
   if (input.doctor) no('doctor', input.doctor)

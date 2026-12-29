@@ -62,7 +62,7 @@ function stepWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Da
   return [{ wake: key('steps', now.getTime()), reason }]
 }
 
-/** The newest judged hours name one limit running, and no open Issue cures it. One wake a day per limit and project. */
+/** The newest judged hours name one limit running, and no Issue at work cures it. One wake a day per limit and project. */
 function limitWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
   const last = facts.hours.slice(0, LIMIT_HOURS_RUNNING)
   const [newest] = last
@@ -76,7 +76,7 @@ function limitWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
   return [
     {
       wake: key('limit', kind, project === null ? 'all' : digest(project), localDay(now)),
-      reason: `the limit ${kind} was named ${LIMIT_HOURS_RUNNING} hours running and no open Issue cures it`,
+      reason: `the limit ${kind} was named ${LIMIT_HOURS_RUNNING} hours running and no Issue at work cures it`,
     },
   ]
 }

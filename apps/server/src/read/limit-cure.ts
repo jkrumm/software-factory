@@ -75,6 +75,10 @@ const IssueRow = z.object({
   started_at: z.date().nullable(),
   next_at: z.date().nullable(),
   next_auto: z.boolean().nullable(),
+  /** its kind: an incident passes its project's drain (`admission.ts`) */
+  kind: z.string().nullable(),
+  /** every finding of it names an advisory: a paused project starts it alone */
+  security: z.boolean(),
 })
 export type CureIssueRow = z.infer<typeof IssueRow>
 
@@ -83,7 +87,9 @@ export async function readCureIssues(sql: SQL, ids: readonly IssueId[], shippedS
   if (ids.length === 0) return []
   return boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const rows: unknown[] = await tx`
-      SELECT i.id, i.repo, i.title, i.name, i.state, i.closed_at, q.at AS next_at, q.auto AS next_auto, s.at AS shipped_at, l.at AS started_at
+      SELECT i.id, i.repo, i.title, i.name, i.state, i.closed_at, i.kind, q.at AS next_at, q.auto AS next_auto,
+        s.at AS shipped_at, l.at AS started_at,
+        coalesce((SELECT bool_and(f.security) FROM factory.loop_findings f WHERE f.issue_id = i.id), false) AS security
       FROM factory.issues i
       LEFT JOIN factory.queue_next q ON q.issue_id = i.id AND q.ended_at IS NULL
       CROSS JOIN LATERAL (SELECT max(e.at) AS at FROM factory.issue_events e
@@ -93,5 +99,35 @@ export async function readCureIssues(sql: SQL, ids: readonly IssueId[], shippedS
       WHERE i.id IN ${tx(ids)}
         AND (i.state <> 'closed' OR (i.outcome IN ('done', 'healed') AND coalesce(s.at, i.closed_at) > ${shippedSince}))`
     return z.array(IssueRow).parse(rows)
+  })
+}
+
+export interface ProjectName {
+  name: string
+  repo: string
+}
+
+/** Each project's name and repo: an Issue's project is the one `projectOf` names for its repo text, not always that text. */
+export async function readProjectNames(sql: SQL): Promise<ProjectName[]> {
+  return boundedRead(sql, TIMEOUT_MS, async (tx) => {
+    const rows: unknown[] = await tx`SELECT name, repo FROM factory.planning_projects`
+    return z.array(z.object({ name: z.string(), repo: z.string() })).parse(rows)
+  })
+}
+
+export interface QueueDrain {
+  /** a project's name, or `''` for the whole queue */
+  project: string
+  until: Date | null
+  paused: boolean
+}
+
+/** The drains that hold at `now`: a lapsed one holds nothing (`drainLapsed`), a pause is a drain with no end. */
+export async function readQueueDrains(sql: SQL, now: Date): Promise<QueueDrain[]> {
+  return boundedRead(sql, TIMEOUT_MS, async (tx) => {
+    const rows: unknown[] = await tx`
+      SELECT project, paused, until FROM factory.capacity_queue_states
+      WHERE state = 'drain' AND (until IS NULL OR until > ${now})`
+    return z.array(z.object({ project: z.string(), paused: z.boolean(), until: z.date().nullable() })).parse(rows)
   })
 }

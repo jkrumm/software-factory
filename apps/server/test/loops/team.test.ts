@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
-import { returnWakePass, teamLoop, type TeamLoopDeps, teamWakePass } from '../../src/app/loops/team.ts'
+import {
+  readThroughputFacts,
+  returnWakePass,
+  teamLoop,
+  type TeamLoopDeps,
+  teamWakePass,
+} from '../../src/app/loops/team.ts'
 import { registerVisit, type VisitMarker, type VisitStore } from '../../src/app/visit.ts'
 import type { AccountReading } from '../../src/domains/capacity/accounts.ts'
 import type { ReachedErrand } from '../../src/domains/improve/errand-repeats.ts'
@@ -9,7 +15,8 @@ import { wakesToday } from '../../src/domains/team/record.ts'
 import { beginShift } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
-import { openCures } from '../../src/app/next-cure.ts'
+import { cureLines, openCures } from '../../src/app/next-cure.ts'
+import { throughputSweepWakes } from '../../src/domains/team/throughput-manager-wakes.ts'
 import { readFiledSince, readLastReadyAt, readLookFacts, readStepAndTestFacts } from '../../src/read/team-wake-facts.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
@@ -588,6 +595,68 @@ describe('the reads, on the database', () => {
     await cluster.sql`INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
       VALUES ('issue_1', 'memory', '', 'owner', ${local(6, 3)}), ('issue_2', 'ci', '', 'owner', ${local(6, 3)})`
     expect(await openCures(cluster.sql, local(7, 12))).toEqual([{ kind: 'memory', project: null }])
+  })
+
+  const project = async (name: string, repo: string) => {
+    await cluster.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES (${name}, ${repo}, 'file', '{}'::jsonb)`
+  }
+
+  test('a cure its project drains holds back is no repair: the wake and the packet line say so', async () => {
+    const now = local(7, 12)
+    await project('app', '/w/app')
+    await issue('issue_1', local(6, 1))
+    await cluster.sql`INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
+      VALUES ('issue_1', 'processor', '', 'owner', ${local(6, 3)})`
+    for (const hour of [9, 10, 11]) {
+      await cluster.sql`INSERT INTO factory.limit_hours (hour, kind, rule_version) VALUES (${local(7, hour)}, 'processor', 2)`
+    }
+    const wakes = async () =>
+      throughputSweepWakes({ events: [], facts: await readThroughputFacts(cluster.sql, now), now }).map(
+        (wake) => wake.reason,
+      )
+    const line = async () => (await cureLines(cluster.sql, now))({ kind: 'processor', project: null })
+
+    expect(await openCures(cluster.sql, now)).toEqual([{ kind: 'processor', project: null }])
+    expect(await wakes()).toEqual([])
+    expect(await line()).toBe(', cured by issue_1 (queued)')
+
+    await cluster.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at)
+      VALUES ('app', 'drain', ${local(7, 1)})`
+    expect(await openCures(cluster.sql, now)).toEqual([])
+    expect(await wakes()).toEqual(['the limit processor was named 3 hours running and no Issue at work cures it'])
+    expect(await line()).toBe(', no repair at work; issue_1 waits for a drain')
+  })
+
+  test("a second directory's project holds its Issues by its name, not by their repo path", async () => {
+    const now = local(7, 12)
+    await project('app~2', '/w/app2')
+    await cluster.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', '/w/app2', 'queued', 1)`
+    await cluster.sql`INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
+      VALUES ('issue_1', 'processor', '', 'owner', ${local(6, 3)})`
+    await cluster.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at)
+      VALUES ('app~2', 'drain', ${local(7, 1)})`
+    expect(await openCures(cluster.sql, now)).toEqual([])
+    const line = await cureLines(cluster.sql, now)
+    expect(line({ kind: 'processor', project: null })).toBe(', no repair at work; issue_1 waits for a drain')
+  })
+
+  test('a paused project starts its security fix alone, and that cure still counts', async () => {
+    const now = local(7, 12)
+    await project('app', '/w/app')
+    await issue('issue_1', local(6, 1))
+    await issue('issue_2', local(6, 1))
+    await cluster.sql`INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
+      VALUES ('issue_1', 'processor', '', 'owner', ${local(6, 3)})`
+    await cluster.sql`INSERT INTO factory.capacity_queue_states (project, state, set_at, paused)
+      VALUES ('app', 'drain', ${local(7, 1)}, true)`
+    const line = async () => (await cureLines(cluster.sql, now))({ kind: 'processor', project: null })
+    expect(await line()).toBe(', no repair at work; issue_1 is paused with its project')
+
+    await cluster.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, security)
+      VALUES ('issue_2', 'throughput', 'app', 'kept_home_minutes', 'kept_home_minutes:app', true)`
+    expect(await line()).toBe(', cured by issue_2 (queued)')
+    expect(await openCures(cluster.sql, now)).toEqual([{ kind: 'processor', project: null }])
   })
 
   test('the last ready instant skips held kinds, and is now while one waits for capacity', async () => {
