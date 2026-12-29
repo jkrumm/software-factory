@@ -1,6 +1,8 @@
 title: "A change opens in the same panel from everywhere"
 repo: "software-factory"
-after: ["cl-acts","cl-cause","cl-base-rows"]
+after: [ "cl-acts", "cl-cause", "cl-base-rows" ]
+issue: 12919
+outcome: done
 facts:
   why: |-
     The panel, the change's page and the agent's page are three designs.
