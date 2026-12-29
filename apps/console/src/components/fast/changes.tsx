@@ -1,4 +1,4 @@
-import { CHANGE_WORDS, type ChangeView } from '@software-factory/contract'
+import { CHANGE_DAYS_MAX, CHANGE_WORDS, type ChangeView } from '@software-factory/contract'
 import { XIcon } from '@phosphor-icons/react'
 import { useControl } from 'basalt-ui'
 import { ControlHome } from 'basalt-ui/controls'
@@ -11,18 +11,16 @@ import { fastFilters } from '@/lib/filters'
 import { open, type Reading } from '@/lib/sealed'
 import { useChangesReading } from '@/queries/now'
 
-/** How far back the factory's own changes are listed. */
-const CHANGE_DAYS = 30
 /** Rows before "Show more". */
 const SHOWN = 40
 
-export const useFactoryChanges = (): Reading<ChangeView[]> => useChangesReading(CHANGE_DAYS)
+export const useFactoryChanges = (): Reading<ChangeView[]> => useChangesReading(CHANGE_DAYS_MAX)
 
-/** The fold's own line: "30 days: 93 of 277 worked". */
+/** The fold's own line: "The last year: 93 of 277 worked". The list reaches as far back as a change is kept. */
 export function changesSummary(reading: Reading<ChangeView[]>): string {
   const changes = open(reading)
-  if (!changes) return `${CHANGE_DAYS} days`
-  return `${CHANGE_DAYS} days: ${changes.filter((change) => change.verdict === 'worked').length} of ${changes.length} worked`
+  if (!changes) return 'The last year'
+  return `The last year: ${changes.filter((change) => change.verdict === 'worked').length} of ${changes.length} worked`
 }
 
 /** What was changed on the machine, newest first, narrowed by verdict (and by the limit a link names). */

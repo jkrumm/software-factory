@@ -12,7 +12,7 @@ const SERIES = [
 /** The parts of the way over every change, the longest first: waiting and work each in their own grey. */
 export function TakesLongest({ model }: { model: WayModel }) {
   const lines = longestOf(model.parts)
-  // a phone has room for the name and the hours only
+  // on a phone the median and the count take their own line, or the name is cut
   const phone = useRoomPhone()
   return (
     <BarList
@@ -26,7 +26,7 @@ export function TakesLongest({ model }: { model: WayModel }) {
         label: line.name,
         value: line.minutes,
         parts: { [line.waits ? 'waits' : 'works']: line.minutes },
-        ...(phone ? {} : { secondary: line.detail }),
+        ...(phone ? { detail: line.detail } : { secondary: line.detail }),
       }))}
       format={hourWords}
     />

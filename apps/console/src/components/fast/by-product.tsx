@@ -48,6 +48,8 @@ export function ByProduct({ model }: { model: WayModel }) {
         getValue={(dot) => dot.minutes}
         getName={(dot) => dot.name}
         scale="log"
+        // room under the first tick, or its word leaves the plot
+        domain={[Math.min(7, ...dots.map((dot) => dot.minutes)), Math.max(1440, ...dots.map((dot) => dot.minutes))]}
         format={axisWords}
         xTicks={LIVE_TICKS}
         xTitle="Filed to live, uneven steps"
@@ -63,6 +65,16 @@ export function ByProduct({ model }: { model: WayModel }) {
         }}
         focus={focus}
       />
+      {/* a phone has no room behind a row: the same words stand under the chart */}
+      {phone ? (
+        <ul className="flex flex-col gap-1 pt-2 text-xs text-muted-foreground tabular-nums">
+          {rows.map((row) => (
+            <li key={row}>
+              <span className="text-foreground">{row}</span> {end[row]}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }
