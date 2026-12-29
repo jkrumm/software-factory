@@ -1,3 +1,4 @@
+import { WENT_ON } from '@software-factory/contract'
 import { ASKED_KINDS, type ThreadMessage } from './thread.ts'
 
 /**
@@ -36,4 +37,4 @@ export const joinText = (input: { from: number; title: string; theirs: string; o
     input.ours,
   ].join('\n')
 
-export const wentOnWords = (title: string): string => `Went on in ${title}`
+export const wentOnWords = (title: string): string => `${WENT_ON}${title}`

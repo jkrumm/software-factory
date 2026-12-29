@@ -24,7 +24,12 @@ import { defaultRank } from 'basalt-ui/ui/combobox'
 import { type ComponentProps, useMemo, useState, useSyncExternalStore } from 'react'
 import type { FindHit, FindKind, FindView, IssueKind } from '@software-factory/contract'
 import { KIND_ICON } from '@/components/kit/kind-badge'
+import { asActions } from '@/components/acts/as-actions'
+import { useActs } from '@/components/acts/context'
+import { useThingActs } from '@/components/acts/use-thing-acts'
 import { consoleCommands } from '@/lib/commands'
+import { peekOf } from '@/lib/peek'
+import { thingAt } from '@/lib/thing'
 import { pinCollection } from '@/lib/api'
 import {
   type CollectionEntry,
@@ -311,6 +316,15 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   }
 
   const view = useMemo(() => viewOf(location.pathname, location.search), [location.pathname, location.search])
+  // the acts of the thing in view lead: the change in the panel, else the page's own change, chat or product
+  const peek = peekOf(location.search)
+  const thing = !open
+    ? null
+    : peek?.kind === 'issue'
+      ? ({ kind: 'change', number: Number(peek.id) } as const)
+      : thingAt(location.pathname)
+  const things = useThingActs(thing)
+  const { run } = useActs()
   const inView = useIssue(view?.type === 'issue' ? view.id : '', open && view?.type === 'issue').data
   const viewFacts = useMemo(() => {
     const facts = { origin: window.location.origin } as ViewFacts
@@ -402,6 +416,14 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
       onOpenChange={onOpenChange}
       placeholder="Find a chat, a change, a document or a command"
       mark
+      {...(thing && things.acts
+        ? {
+            actions: {
+              label: things.name ?? 'This page',
+              actions: asActions(things.acts, (act) => run(act, thing)),
+            },
+          }
+        : {})}
       preview={(row, query) => (
         <PalettePreview
           row={row}
@@ -417,6 +439,9 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
       groups={(query) => {
         typedQuery.note(query)
         const result = searchPalette(query, source, recent)
+        // With a thing in view its acts are all Find shows at rest (basalt-ui draws an app's groups above them);
+        // the recent things come back with the first letter and on every other page.
+        if (query.trim() === '' && thing && things.acts) return []
         const leading = drawable(commands, query.trim(), new Set(result.places.map((place) => place.to))).map(
           ({ command, label }): PaletteRow => ({
             id: command.id,

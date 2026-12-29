@@ -218,13 +218,14 @@ export function useThreadDocuments(thread: number) {
 }
 
 /** For the list of ended chats: the same read, further back. A `thread` change reads it too. */
-export function useEndedThreads() {
-  return useQuery(
-    liveQuery(
+export function useEndedThreads(enabled = true) {
+  return useQuery({
+    ...liveQuery(
       queryOptions({ queryKey: ['threads', 'ended'], queryFn: ({ signal }) => fetchEndedThreads(signal) }),
       fed(THREAD_POLL_MS),
     ),
-  )
+    enabled,
+  })
 }
 
 /** The picture of an Issue's newest ship, with the sha256 his points on it are kept and sent under. */

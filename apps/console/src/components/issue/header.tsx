@@ -1,4 +1,5 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { ThingMore } from '@/components/acts/thing-more'
 import { agentOver } from '@/lib/agent'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
@@ -89,6 +90,7 @@ export function IssueAnswer({ issue, now }: { issue: ReadIssueDetail; now: numbe
   return (
     <Answer
       sentence={issue.title}
+      aside={<ThingMore thing={{ kind: 'change', number: issue.id }} label="Change actions" />}
       facts={[
         <Badges key="state" issue={issue} waiting={waiting !== null} />,
         <span key="filed">

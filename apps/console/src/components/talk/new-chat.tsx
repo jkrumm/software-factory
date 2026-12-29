@@ -14,7 +14,7 @@ import { chipLine, withChip } from '@/lib/about'
 import { ModelChoice, modelNote } from '@/lib/chat-model'
 import { forBody, lastFor } from '@/lib/for-choice'
 import { newNameOf, productOfRepo, usedLast } from '@/lib/for-picker'
-import { draftStore } from '@/lib/talk'
+import { draftStore, useDraftAdded } from '@/lib/talk'
 import { nowQuery } from '@/queries/now'
 import { threadKey, useThreads } from '@/queries/threads'
 
@@ -59,6 +59,7 @@ export function NewChat({
   const fresh = threads.data?.newProducts ?? []
   const draft = draftStore('new')
   const [kept] = useState(() => draft.get())
+  const added = useDraftAdded('new')
   // a choice with nothing written is not kept: the page he comes from next says it better
   const [picked, setPicked] = useState(() => (draft.get() === '' ? null : chosenFor.get()))
   // a new product stands while he writes about it, and as a guess only while a chat still has it open
@@ -106,10 +107,11 @@ export function NewChat({
   return (
     <div ref={ref} className="flex min-w-0 flex-col gap-2" data-testid="new-chat">
       <WritingBox
+        key={added}
         box="new"
         aria-label="New chat"
         placeholder={placeholder}
-        defaultValue={kept}
+        defaultValue={added === 0 ? kept : draft.get()}
         tall={open}
         collapse={!open}
         model={model}

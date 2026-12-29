@@ -1,4 +1,4 @@
-import { DotsThreeIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
+import { CheckIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { notify } from 'basalt-ui'
@@ -6,24 +6,21 @@ import { ControlHome } from 'basalt-ui/controls'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Dialog, DialogContent } from 'basalt-ui/ui/dialog'
 import { Input } from 'basalt-ui/ui/input'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { ForPicker } from '@/components/talk/for-picker'
-import { ApiError, endThread, joinThread, moveThread, pinThread, splitThread, undoThread } from '@/lib/api'
+import { ApiError, joinThread, moveThread, nameThread, splitThread, undoThread } from '@/lib/api'
 import { usedLast } from '@/lib/for-picker'
 import { nowQuery } from '@/queries/now'
-import { threadKey, useThreads } from '@/queries/threads'
+import { threadKey, useEndedThreads, useThreads } from '@/queries/threads'
 
-// What the owner does to a chat, from its header and from its row in the rail. Nothing asks first: a toast says what
-// happened, with Undo where the server can take it back.
+// The dialogs of a chat's acts (rename, join, move) and the split of a message into its own chat. The acts themselves
+// stand in `lib/acts.ts`. Nothing asks first: a toast says what happened, with Undo where the server can take it back.
 
-export interface MenuChat {
+interface MenuChat {
   thread: number
   title: string
   product: string | null
   newProduct: string | null
-  pinned: boolean
-  ended: boolean
 }
 
 const SEVERAL = 'Several products'
@@ -152,9 +149,25 @@ export function ChatFor({ chat, startOpen, onDone }: { chat: MenuChat; startOpen
     void run(
       () => moveThread(chat.thread, product),
       'Not moved',
-      () =>
-        // no Undo: moving back leaves the product in the chat's list and a new product's name gone
-        notify('success', { message: `Moved to ${name}.` }),
+      (moved) =>
+        notify('success', {
+          message: `Moved to ${name}.`,
+          undo: {
+            revert: () =>
+              run(
+                () =>
+                  Promise.all(
+                    moved.was.map((home) =>
+                      moveThread(home.thread, home.product, {
+                        products: home.products,
+                        newProduct: home.newProduct,
+                      }),
+                    ),
+                  ),
+                'Not taken back',
+              ),
+          },
+        }),
     )
   }
   return (
@@ -175,66 +188,70 @@ export function ChatFor({ chat, startOpen, onDone }: { chat: MenuChat; startOpen
   )
 }
 
-/**
- * The items of a chat's menu and the list they open. The list stands outside the menu, which is gone once an item is
- * picked: draw `dialog` beside it.
- */
-export function useChatMenu(chat: MenuChat): { items: ReactNode; dialog: ReactNode } {
-  const run = useWrite(chat.thread)
-  const [choosing, setChoosing] = useState<'join' | 'move' | null>(null)
-  const close = () => setChoosing(null)
-  const pin = (pinned: boolean) =>
-    void run(
-      () => pinThread(chat.thread, pinned),
-      pinned ? 'Not pinned' : 'Not unpinned',
-      () =>
-        notify('success', {
-          message: pinned ? 'Pinned to the list.' : 'Unpinned.',
-          undo: { revert: () => run(() => pinThread(chat.thread, !pinned), 'Not taken back') },
-        }),
-    )
-  const end = () =>
-    void run(
-      () => endThread(chat.thread),
-      'Not ended',
-      () => notify('success', { message: 'Ended. Write in it, and it opens again.' }),
-    )
-  const items = (
-    <>
-      {chat.ended ? null : <MenuItem onClick={() => setChoosing('join')}>Join with another chat</MenuItem>}
-      <MenuItem onClick={() => setChoosing('move')}>Move to another product</MenuItem>
-      {/* the list holds no ended chat, so a pin there would show nothing */}
-      {chat.ended && !chat.pinned ? null : (
-        <MenuItem onClick={() => pin(!chat.pinned)}>{chat.pinned ? 'Unpin' : 'Pin to the list'}</MenuItem>
-      )}
-      {chat.ended ? null : <MenuItem onClick={end}>End</MenuItem>}
-    </>
+function MoveChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
+  return (
+    <DialogContent title={`Move “${chat.title}” to`} form size="sm">
+      <ChatFor chat={chat} startOpen onDone={close} />
+    </DialogContent>
   )
-  const dialog = (
-    <Dialog open={choosing !== null} onOpenChange={(open) => (open ? undefined : close())}>
-      {choosing === 'join' ? <JoinChoices chat={chat} close={close} /> : null}
-      {choosing === 'move' ? (
-        <DialogContent title={`Move “${chat.title}” to`} form size="sm">
-          <ChatFor chat={chat} startOpen onDone={close} />
-        </DialogContent>
-      ) : null}
-    </Dialog>
-  )
-  return { items, dialog }
 }
 
-/** The "..." of the chat on screen. */
-export function ChatMoreButton({ chat }: { chat: MenuChat }) {
-  const { items, dialog } = useChatMenu(chat)
+/** A chat's own name; empty takes it away, and the first message's words stand again. */
+function RenameForm({ chat, close }: { chat: MenuChat; close: () => void }) {
+  const [title, setTitle] = useState(chat.title)
+  const run = useWrite(chat.thread)
+  const save = () => {
+    close()
+    void run(
+      () => nameThread(chat.thread, title.trim() || null),
+      'Not renamed',
+      (named) =>
+        notify('success', {
+          message: `Renamed to “${named.title}”.`,
+          undo: { revert: () => run(() => nameThread(chat.thread, named.was), 'Not taken back') },
+        }),
+    )
+  }
   return (
-    <>
-      <Menu>
-        <MenuTrigger render={<Button variant="ghost" size="sm" aria-label="Chat actions" data-basalt-hit="" />}>
-          <DotsThreeIcon />
-        </MenuTrigger>
-        <MenuContent align="end">{items}</MenuContent>
-      </Menu>
-      {dialog}
-    </>
+    <DialogContent title="Rename the chat" form size="sm">
+      <form
+        className="flex min-w-0 flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          save()
+        }}
+      >
+        <ControlHome home="command">
+          <Input aria-label="Name" autoComplete="off" value={title} onValueChange={setTitle} />
+        </ControlHome>
+        <Button type="submit" variant="primary" className="self-end">
+          <CheckIcon />
+          Rename
+        </Button>
+      </form>
+    </DialogContent>
+  )
+}
+
+/** The dialog an act of a chat opened; `null` draws nothing. */
+export function ChatDialog({
+  open,
+  close,
+}: {
+  open: { go: 'rename' | 'join' | 'move'; thread: number } | null
+  close: () => void
+}) {
+  const listed = useThreads().data?.threads.find((one) => one.thread === open?.thread)
+  // an ended chat is in no list but the ended one
+  const ended = useEndedThreads(open !== null && listed === undefined)
+  const chat = listed ?? ended.data?.threads.find((one) => one.thread === open?.thread)
+  if (open === null || chat === undefined) return null
+  const facts = { thread: chat.thread, title: chat.title, product: chat.product, newProduct: chat.newProduct }
+  return (
+    <Dialog open onOpenChange={(next) => (next ? undefined : close())}>
+      {open.go === 'join' ? <JoinChoices chat={facts} close={close} /> : null}
+      {open.go === 'move' ? <MoveChoices chat={facts} close={close} /> : null}
+      {open.go === 'rename' ? <RenameForm chat={facts} close={close} /> : null}
+    </Dialog>
   )
 }

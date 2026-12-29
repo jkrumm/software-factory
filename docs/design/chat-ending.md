@@ -5,7 +5,7 @@ His chat page and the rows of the rail; `/chats` for the ended ones. Frame: `doc
 - Question: what came of this talk, or, while it runs, what can he do with it.
 - Answer at rest (an ended chat): three named lines as the last entry, "What it left" under them. A joined one: where it went on, as a link.
 - Figures: none of its own; the card's are its own (`components/library/left-card.tsx`).
-- Menu: Join with another chat, Move to another product, Pin, End, from the header's "..." and by right click or long press on a row. "Continue in its own chat" stands on each message of his, since it needs one.
+- The chat's acts are the shared list (`acts.md`): "..." in the header, right click or long press on a row. "Continue in its own chat" stands on each message of his, since it needs one.
 - No question before an act: a toast says what happened, with Undo where the server takes it back (join within the hour, pin).
 - Join and Move open a searchable list; a sheet on a phone.
 

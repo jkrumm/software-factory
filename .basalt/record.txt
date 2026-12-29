@@ -44,6 +44,7 @@ waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx --
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the screen-reader reading of the axis above, hidden from sight: nothing to sort, page or open; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the stem from the axis up to a chip: as long as its lane is high, it states no quantity; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/needs/exhibit.tsx -- the few rows a lead wrote into the exhibit, one per option: fixed content with nothing to sort or page; no basalt-ui gap
+waiver basalt/router-search apps/console/src/components/acts/use-run-act.ts -- `new` and `for` are that route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- revision and compare are this route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/artifact-view.tsx -- the chat route's own fields, written from another page; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/product/sections.tsx -- `for` and `new` are that route's own validated params, no store field holds them; no basalt-ui gap

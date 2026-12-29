@@ -21,6 +21,7 @@ import {
   RHYTHM_IDS,
 } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
+import { useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import { ApiError } from './api.ts'
 import type { DraftPoint } from './points.ts'
@@ -72,6 +73,26 @@ export type Box = number | 'new'
 export const outboxStore = (box: Box) =>
   persisted(`talk:outbox:${box}`, { version: 1, initial: [] as Pending[], schema: z.array(Pending) })
 export const draftStore = (box: Box) => persisted(`talk:draft:${box}`, { version: 1, initial: '', schema: z.string() })
+const added = new Map<Box, number>()
+const boxes = new Set<() => void>()
+/** Puts words into a box after what he has written there; a box on the screen takes them up. */
+export function addToDraft(box: Box, text: string): void {
+  const draft = draftStore(box)
+  const written = draft.get().trimEnd()
+  draft.set(written === '' ? text : `${written}\n\n${text}`)
+  added.set(box, (added.get(box) ?? 0) + 1)
+  for (const tell of boxes) tell()
+}
+/** How often words were put into the box from outside: a writing box reads its text at mount, so this is its key. */
+export const useDraftAdded = (box: Box): number =>
+  useSyncExternalStore(
+    (tell) => {
+      boxes.add(tell)
+      return () => boxes.delete(tell)
+    },
+    () => added.get(box) ?? 0,
+  )
+
 /**
  * A picture in a box that is not sent: `data` until the factory has it, then its `sha`. `why` says why it was not taken,
  * or that the factory no longer has it. It stays with the draft, so a reload keeps it.

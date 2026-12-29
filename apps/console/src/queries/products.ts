@@ -11,8 +11,8 @@ export const productsLiveQuery = liveQuery(
   fed(60_000),
 )
 
-export function useProductsLive() {
-  return useQuery(productsLiveQuery)
+export function useProductsLive(enabled = true) {
+  return useQuery({ ...productsLiveQuery, enabled })
 }
 
 /** The queue as the Queue room reads it, so "Build it next" reads both again. */

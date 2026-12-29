@@ -295,7 +295,9 @@ test('a send whose answer is lost and a server gone for 10 seconds store one mes
 
 const chatMenu = async (page: Page, item: string) => {
   await page.getByRole('button', { name: 'Chat actions' }).click()
-  await page.getByRole('menuitem', { name: item }).click()
+  // moving and joining stand under More
+  if (item === 'Move to' || item === 'Join with') await page.getByRole('menuitem', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: item, exact: true }).click()
 }
 
 /** A message of his that nothing has answered yet. */
@@ -363,7 +365,7 @@ test('a chat joins another, says where it went, and Undo takes it back', async (
   const text = `This belongs with the other one, ${from}.`
   await asked(from, 'join-ask', text)
   await page.goto(`/chats/${from}`)
-  await chatMenu(page, 'Join with another chat')
+  await chatMenu(page, 'Join with')
   await page.getByRole('textbox', { name: 'Search' }).fill(title)
   await page.getByTestId('chat-choices').getByRole('button', { name: title }).click()
   await expect(page.getByTestId('talk-went-on')).toHaveText(`Went on in ${title}`)
@@ -397,7 +399,7 @@ test('a message begins a chat of its own, and one passed on says where it went',
 test('an ended chat keeps its pin, and Move asks for one product', async ({ page }) => {
   const thread = await chatOf('Pinned and ended')
   await page.goto(`/chats/${thread}`)
-  await chatMenu(page, 'Pin to the list')
+  await chatMenu(page, 'Pin')
   await chatMenu(page, 'End')
   await expect(page.getByTestId('talk-ending')).toHaveText('This chat ended. Write, and it goes on.')
   await page.reload()
@@ -405,9 +407,9 @@ test('an ended chat keeps its pin, and Move asks for one product', async ({ page
   await page.getByRole('menuitem', { name: 'Unpin' }).click()
   // an ended chat is in no list: it offers no new pin
   await page.getByRole('button', { name: 'Chat actions' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Move to another product' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Pin to the list' })).toHaveCount(0)
-  await page.getByRole('menuitem', { name: 'Move to another product' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Pin', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await chatMenu(page, 'Move to')
   await page.getByRole('button', { name: 'Several products', exact: true }).click()
   await expect(page.getByText('Moved to Several products.')).toBeVisible()
   const productOf = () =>
@@ -415,7 +417,9 @@ test('an ended chat keeps its pin, and Move asks for one product', async ({ page
       async (sql) => (await sql`SELECT product FROM factory.threads WHERE thread = ${thread}`)[0]?.product ?? null,
     )
   await expect.poll(productOf).toBe(null)
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  // and the move is taken back to where it stood
+  await page.locator('[data-name="toast"]', { hasText: 'Moved to' }).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(productOf).toBe('argo')
 })
 
 /** A small png the browser can draw, as a file of the given colour. */

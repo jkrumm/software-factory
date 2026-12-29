@@ -61,11 +61,11 @@ export default defineConfig({
             { name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ },
             // basalt-ui's parts run on UI SDK: a chunk of its own, or it rides in the basalt chunk past the limit
             { name: 'ui-sdk', test: /node_modules[\\/]@ui-sdk[\\/]/ },
-            // the charts in a chunk of their own, or the rest of basalt-ui comes within the precache floor
-            { name: 'basalt-charts', test: /node_modules[\\/]basalt-ui[\\/]dist[\\/]charts[\\/].*\.[cm]?js$/ },
             // the shipped parts every screen draws with: the entry and they together passed the limit
             // its scripts alone: its stylesheet stays where the app imports it, so the order of rules does not move
             // `content` (the Markdown renderer) stays out: only the artifacts route loads it, in its own chunk
+            // its charts and tables are the heaviest parts: apart, the rest of basalt-ui keeps the room the budget asks
+            { name: 'basalt-charts', test: /node_modules[\\/]basalt-ui[\\/]dist[\\/](charts|table)[\\/].*\.[cm]?js$/ },
             { name: 'basalt', test: /node_modules[\\/]basalt-ui[\\/](?!dist[\\/]content[\\/]).*\.[cm]?js$/ },
             // zod's schemas read its jitless setting when built: its own chunk evaluates before the app's, so zod-csp's config runs first
             { name: 'zod', test: /node_modules[\\/]zod[\\/]|src[\\/]lib[\\/]zod-csp/ },

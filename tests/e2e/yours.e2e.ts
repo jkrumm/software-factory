@@ -304,7 +304,9 @@ test('an answer with the tick is kept to until he takes it back; without the tic
   await open(page, await askDirection(apiUrl, 'Keep the old import?'))
   await tick.click()
   await pick(page, 'keep')
-  await expect(page.getByText('Stored: keep. It holds from now on').first()).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Notifications' }).getByText('Stored: keep. It holds from now on').first(),
+  ).toBeVisible()
   try {
     await page.goto('/yours')
     await keptTo(page).click()
@@ -327,7 +329,11 @@ test('do it yourself holds for the next ask of the thing, and Undo takes that ba
   const self = await ask(apiUrl, 'Restart the bridge', { source: 'agent:argo', thing: 'accessory:e2e-bridge' })
   await open(page, self.id)
   await press(page, 'Do it yourself')
-  await expect(page.getByText('The agent tries. The same thing is tried first from now on.')).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Notifications' })
+      .getByText('The agent tries. The same thing is tried first from now on.'),
+  ).toBeVisible()
   expect(await wordsOf(apiUrl)).toHaveLength(1)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(async () => (await wordsOf(apiUrl)).length).toBe(0)

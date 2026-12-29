@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
+import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
-import { api, yoursCount } from './seed.ts'
+import { yoursCount } from './seed.ts'
 import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
 
 /**
@@ -133,12 +134,27 @@ test('the addresses of before keep opening what they opened', async ({ page }) =
   await expect(page.locator('main [data-activatable][tabindex]').first()).toContainText('argo')
 })
 
-test('Needs you: the page bar narrows to one kind, and a kind with nothing waiting links back', async ({
-  page,
-  apiUrl,
-}) => {
-  const { counts } = await api<{ counts: Record<'decision' | 'review' | 'errand', number> }>(apiUrl, '/v1/needs')
-  expect(counts.decision).toBeGreaterThan(0)
+/** One open Decision as a row, on any Issue the world has. */
+async function plantDecision(): Promise<void> {
+  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+  await sql`INSERT INTO factory.decisions
+    (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
+    SELECT 'decision_frame', 'e2e-frame', id, 'argo', 1, 'Which date format should argo use?', 'ISO', 'Read the export.',
+      '[{"label":"ISO","reversible":true,"cost":"none"},{"label":"local","reversible":true,"cost":"none"}]'::jsonb,
+      '{"consequence":"The lead takes ISO.","default":"ISO","waitMinutes":600}'::jsonb, now()
+    FROM factory.issues WHERE title = 'Pick a database' LIMIT 1 ON CONFLICT DO NOTHING`
+  await sql`INSERT INTO factory.decision_steps (decision_id, step, outcome, at) VALUES ('decision_frame', 'owner', 'open', now())
+    ON CONFLICT DO NOTHING`
+  await sql.end()
+}
+
+test('Needs you: the page bar narrows to one kind, and a kind with nothing waiting links back', async ({ page }) => {
+  // a spec that ran before in this shard may have answered or put off every Decision of the seed
+  await plantDecision()
+  // a row written here goes round the API, so a kept answer from before it would still be served: name the change, as
+  // a page that heard of it on the stream does
+  const read = await page.request.get('/v1/needs', { headers: { 'x-factory-since': String(Date.now()) } })
+  expect(await read.text()).toContain('decision_frame')
   await page.goto('/needs-you')
   await pickFilter(page, 'Kind', /^Decisions/)
   await expect(page).toHaveURL(/kind=decision/)

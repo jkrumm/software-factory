@@ -16,8 +16,8 @@ const projectIndexQuery = liveQuery(
   streamFed,
 )
 
-export function useProjectIndex() {
-  return useQuery(projectIndexQuery)
+export function useProjectIndex(enabled = true) {
+  return useQuery({ ...projectIndexQuery, enabled })
 }
 
 /** One project's page, its plan rows and its hygiene: the route's loader warms them, the hooks keep them current. */

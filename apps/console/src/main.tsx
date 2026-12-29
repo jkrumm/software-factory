@@ -115,7 +115,8 @@ createRoot(root).render(
         timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone}
       >
         <RouterProvider router={router} />
-        <ToastHost />
+        {/* above the writing box of a chat, never over one of its buttons */}
+        <ToastHost position="bottom-center" />
       </BasaltProvider>
     </PersistQueryClientProvider>
   </StrictMode>,

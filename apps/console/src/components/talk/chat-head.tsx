@@ -1,6 +1,6 @@
 import type { ThreadView } from '@software-factory/contract'
+import { ThingMore } from '@/components/acts/thing-more'
 import { Answer } from '@/components/page'
-import { ChatMoreButton } from '@/components/talk/chat-menu'
 
 /** Where a chat stands, as a sentence with its line of facts: the server's own words, and the products it is about. */
 export function ChatHead({ thread, chat, products }: { thread: number; chat: ThreadView; products: string }) {
@@ -16,16 +16,7 @@ export function ChatHead({ thread, chat, products }: { thread: number; chat: Thr
           facts={[chat.headFacts ?? chat.sentence, products, chat.endedAt === null ? null : 'Ended'].filter(Boolean)}
         />
       </div>
-      <ChatMoreButton
-        chat={{
-          thread,
-          title: chat.title,
-          product: chat.product,
-          newProduct: chat.newProduct,
-          pinned: chat.pinned,
-          ended: chat.endedAt !== null,
-        }}
-      />
+      <ThingMore thing={{ kind: 'chat', thread }} label="Chat actions" />
     </div>
   )
 }

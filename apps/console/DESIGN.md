@@ -124,10 +124,10 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   starts: `bottleneck`, `flow`, `queued`) and the acts, then what `GET /v1/find` answers, grouped: chats, changes,
   products, plans, documents and agents at work, at most eight a kind (the kind holding the very name or number leads), then
   collections and the way to all documents with these words. A change by its number opens even when nothing is found. On an
-  empty query it lists the documents he had open (Open again, so Enter brings the last one back), then what was visited
-  last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows it,
-  open it in Work, answer it when it waits on the owner, pin a collection), then the recently active open changes and the
-  commands. Every row marks the typed words and starts its line shortly before them. From 1200 px wide a preview stands
+  empty query with a change, chat or product in view it lists that thing's acts (below, "Acts") and the commands. On every
+  other page it lists the documents he had open (Open again, so Enter brings the last one back), then what was visited
+  last (Recent), then the actions on the page (This page: copy its link, pin a collection), then the recently active open
+  changes and the commands. Every row marks the typed words and starts its line shortly before them. From 1200 px wide a preview stands
   beside the list: the highlighted row's title, product, plan, age and the lines around the word (a document's own, else
   what was filed for a change). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind
   column, and a command's keys stand in the reference column.
@@ -167,6 +167,12 @@ Height and width are `size`'s and `shape`'s: no `className` sets them, except th
 stack in one column. Words too long for one line are text with a button under them (a Decision's option and its
 "Choose this"). A link that looks like a button takes `buttonVariants`. A form built with basalt's `FormFooter` names
 its buttons as `FormAction` data, the commit as `primary`.
+
+## Acts
+
+What can be done with a change, a chat or a product is one list (`lib/acts.ts`; plan `docs/design/acts.md`), the same words in
+the same order on the right click and long press of every link to it, in "..." on its page, at the foot of its panel and as
+Find's first group. `components/acts/` draws it; a page never writes a menu of its own for these three kinds.
 
 ## Components
 
@@ -448,8 +454,7 @@ select; on a phone and an upright tablet it is a sheet from below. "For" in New 
 
 **A row in the rail** is built: its page plan is `docs/design/chat-rail.md`.
 
-**Parts.** A head (where the chat stands as a sentence, one line of facts with its products, menu: Continue in its own chat,
-Join with, Move, End); the talk in one column of at most 76 characters; the writing box at the foot (several lines, a picture,
+**Parts.** A head (where the chat stands as a sentence, one line of facts with its products, "...": the chat's acts); the talk in one column of at most 76 characters; the writing box at the foot (several lines, a picture,
 a link). Only what waits for him is a raised card: a plan the side already shows is one line of 40 px with its stop, a plan held before a
 step began is a card with "Start n steps" and "Change it in words", a running plan has "Stop the plan". The line over the box
 says what the agent is at, with "Stop answering"; where it says nothing, the box's own waiting line says what the chat waits
