@@ -412,8 +412,8 @@ const chatPlanShape = {
   notLookedAt: z.string().optional(),
   /** when it ends, the roadmap's own answer; null: no open row */
   end: PlanEnd.nullable(),
-  /** what comes next, in one short line; null: no open row */
-  next: z.string().nullable(),
+  /** a paused plan none of whose steps has begun: when it would end if it started now */
+  ifStarted: PlanEnd.optional(),
 }
 
 /** A plan a chat holds, as the list of chats shows it. */

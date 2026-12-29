@@ -1,3 +1,4 @@
+import { WAITING_WORDS } from './mark.ts'
 import {
   type ArtifactList,
   PLAN_SHIPPED_OUTCOMES,
@@ -24,7 +25,7 @@ import * as z from 'zod'
 import { ApiError } from './api.ts'
 import type { DraftPoint } from './points.ts'
 import { format } from './format.ts'
-import { endWords } from './plan-roadmap.ts'
+import { endWords, endDay } from './plan-roadmap.ts'
 
 type Message = ThreadView['messages'][number]
 
@@ -196,37 +197,68 @@ export function asLandedWords(detail: ThreadActView['detail']): string {
 }
 
 /** Whether a plan is done, held by him, or neither. */
-export type PlanStand = 'finished' | 'stopped' | 'closed' | 'later' | 'running'
+export type PlanStand = 'finished' | 'proposed' | 'stopped' | 'closed' | 'later' | 'running'
 
-export function planStand(plan: { built: number; total: number }, state: string | null): PlanStand {
+export function planStand(plan: { built: number; total: number; atWork: number }, state: string | null): PlanStand {
   if (plan.total > 0 && plan.built >= plan.total) return 'finished'
-  if (state === 'paused') return 'stopped'
+  // held before a step began: it waits for his start
+  if (state === 'paused') return plan.built === 0 && plan.atWork === 0 ? 'proposed' : 'stopped'
   return state === 'closed' || state === 'later' ? state : 'running'
 }
 
-const STAND_WORDS: Record<PlanStand, string> = {
-  finished: 'Finished',
-  stopped: 'Stopped',
-  closed: 'Closed',
-  later: 'Later',
-  running: 'Started',
+/** The line under a card's outcome: why nothing of the plan moves, or what a stop left running. The head says the rest. */
+export function planWords({ atWork, now }: { atWork: number; now: string | null }, stand: PlanStand): string | null {
+  if (stand === 'finished' || stand === 'proposed') return null
+  if (stand === 'stopped')
+    return atWork > 0
+      ? `Stopped. Agents at work finish what they have: ${stepsWords(atWork)}`
+      : 'Stopped. No step is at work'
+  if (stand !== 'running') return now ?? 'Nothing of it starts now'
+  return atWork > 0 ? null : now
 }
 
-/** A card's state word and the sentence under its outcome: what runs, what is left to run out, or why nothing does. */
-export function planWords(
-  { atWork, total, now }: { atWork: number; total: number; now: string | null },
-  stand: PlanStand,
-): { state: string; stands: string | null } {
-  const state = STAND_WORDS[stand]
-  // the bar under it already says all are built
-  if (stand === 'finished') return { state, stands: null }
-  if (stand === 'stopped') {
-    const stands = atWork > 0 ? `Agents at work finish what they have: ${stepsWords(atWork)}` : 'No step is at work'
-    return { state, stands }
-  }
-  if (stand !== 'running') return { state, stands: now ?? 'Nothing of it starts now' }
-  const runs = atWork > 0 ? `It runs already: ${atWork} of ${stepsWords(total)} at work` : null
-  return { state, stands: runs ?? now ?? 'It runs already' }
+const LEGEND_WORDS = {
+  stuck: 'stuck',
+  at_work: 'at work',
+  can_start: WAITING_WORDS.ready,
+  cannot_yet: WAITING_WORDS.blocked,
+} as const
+
+export type LegendKind = keyof typeof LEGEND_WORDS
+
+/** The key under a plan's marks: the open steps by kind, in the order the marks stand. The count line says the shipped. */
+export function legendOf(steps: readonly { kind: string }[]): { kind: LegendKind; words: string }[] {
+  return (Object.keys(LEGEND_WORDS) as LegendKind[]).flatMap((kind) => {
+    const count = steps.filter((step) => step.kind === kind).length
+    return count === 0 ? [] : [{ kind, words: `${count} ${LEGEND_WORDS[kind]}` }]
+  })
+}
+
+/** How long it runs and how wide, as far as the read knows either. */
+export function takesWords(hoursLeft: number | null, atOnce: number): string | null {
+  const hours =
+    hoursLeft === null
+      ? null
+      : hoursLeft < 1
+        ? 'Under an hour'
+        : `About ${Math.round(hoursLeft)} ${Math.round(hoursLeft) === 1 ? 'hour' : 'hours'}`
+  const agents = atOnce > 0 ? `up to ${atOnce} ${atOnce === 1 ? 'agent' : 'agents'} at once` : null
+  const words = [hours, agents].filter(Boolean).join(', ')
+  return words === '' ? null : words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** The line over the box while the chat waits for what it ordered; null where no agent is at work for it. */
+export function waitingWords(
+  chat: { workCounts: { atWork: number }; work: readonly { group: string; since: string | null }[] },
+  now: number,
+): string | null {
+  const count = chat.workCounts.atWork
+  if (count === 0) return null
+  const since = chat.work.flatMap((one) => (one.group === 'atWork' && one.since ? [Date.parse(one.since)] : []))
+  const agents = `Waits for ${count} ${count === 1 ? 'agent' : 'agents'}`
+  if (since.length === 0) return agents
+  const minutes = Math.max(1, Math.round((now - Math.min(...since)) / 60_000))
+  return `${agents}, ${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`}`
 }
 
 /** Where an Issue stands, in his words; a wait that is `paused` is his Stop. */
@@ -845,6 +877,14 @@ export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string):
 }
 
 const dayWords = (at: number): string => format.date(new Date(at), 'long', { year: undefined })
+
+/** When a held plan would end, started now: "About 18:00 today", else what makes it unknown. */
+export function ifStartedWords(end: { endsAt: string | null; why: string | null }, now: number): string {
+  if (end.endsAt === null) return endWords(end, now)
+  const on = endDay(end.endsAt, now)
+  const day = on === null ? 'today' : `on ${on}`
+  return `About ${clock(end.endsAt)} ${day}, if it starts now`
+}
 
 /** When a plan ends, in the words every page prints; null for one that is over or says nothing. */
 export const planEnd = (figures: Pick<PlanFigures, 'now' | 'end'>, now: number): string | null =>

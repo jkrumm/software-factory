@@ -119,6 +119,10 @@ interface Acted {
   pointed: ((message: number) => void) | null
   /** the title of the result on an Issue */
   titleOf: (issue: number) => string
+  /** the side shows the chat's plans */
+  planBeside: boolean
+  /** he wants to say what is to change in a plan */
+  onChangePlan: (plan: { plan: string; name: string }) => void
 }
 
 /** Opens a shown change on the Result tab; null where the chat's results do not hold it. */
@@ -136,7 +140,16 @@ function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: A
     if (under.kind === 'issue')
       return <IssueCard key={key} thread={acted.thread} act={act} number={under.number} onLook={onLook} />
     return (
-      <PlanCard key={key} thread={acted.thread} act={act} planRef={under.plan} later={under.later} onLook={onLook} />
+      <PlanCard
+        key={key}
+        thread={acted.thread}
+        act={act}
+        planRef={under.plan}
+        later={under.later}
+        beside={acted.planBeside}
+        onLook={onLook}
+        onChange={acted.onChangePlan}
+      />
     )
   })
 }
@@ -308,7 +321,6 @@ function Turn({
           </p>
         ) : null}
       </div>
-      {own ? <TurnWorkView work={own} /> : null}
       <Acts acts={message.acts} acted={acted} cards={false} />
       {replies.map((reply) => {
         const turn = (
@@ -333,6 +345,7 @@ function Turn({
           turn
         )
       })}
+      {own ? <TurnWorkView work={own} /> : null}
       <Acts acts={message.acts} acted={acted} cards />
     </div>
   )

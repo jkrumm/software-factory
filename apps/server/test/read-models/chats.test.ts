@@ -621,7 +621,6 @@ describe('what a chat ordered', () => {
         steps,
         atOnce: 1,
         end: null,
-        next: null,
         notLookedAt: 'Phones.',
       },
     ])
