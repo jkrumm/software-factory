@@ -167,6 +167,15 @@ describe('GET /v1/plan-graph', () => {
     expect(model.edges.filter((edge) => edge.to === 'issue_8')).toEqual([])
   })
 
+  // jsonb gives an object's keys back shortest first, so a stored owner gate starts with `by`
+  test('a stored owner gate with a date to decide by is an owner gate', async () => {
+    await row('asks', { gates: [{ owner: 'Join it?', by: '2027-02-01' }] })
+    const response = await get('plan=app%2Ftables')
+    expect(response.status).toBe(200)
+    const model = PlanGraphModel.parse(await response.json())
+    expect(model.nodes.find((node) => node.key === 'asks')?.gates).toEqual(['owner'])
+  })
+
   test('an unknown plan is 404', async () => {
     expect((await get('plan=app%2Fnone')).status).toBe(404)
     expect((await get('plan=none')).status).toBe(422)

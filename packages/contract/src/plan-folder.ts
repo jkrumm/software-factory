@@ -299,10 +299,17 @@ export const rowEdges = (row: Partial<PlanRowFile>): RowEdge[] => [
   ...(row.supersedes ?? []).map((ref): RowEdge => ({ ref, kind: 'supersedes', days: null })),
 ]
 
+/** By the field that names it, never by key order: a stored row comes out of `jsonb` with its keys shortest first. */
+const gateKind = (gate: Gate): PlanGateKind => {
+  if ('owner' in gate) return 'owner'
+  if ('date' in gate) return 'date'
+  return 'release' in gate ? 'release' : 'pr'
+}
+
 /** The gates a row waits on, each once: a days wait is a date, the taste checkpoint is the owner's. */
 export const rowGates = (row: Partial<PlanRowFile>): PlanGateKind[] => [
   ...new Set<PlanGateKind>([
-    ...(row.gates ?? []).map((gate) => Object.keys(gate)[0] as PlanGateKind),
+    ...(row.gates ?? []).map(gateKind),
     ...(rowEdges(row).some((edge) => edge.days !== null) ? (['date'] as const) : []),
     ...(row.checkpoint === 'gate' ? (['owner'] as const) : []),
   ]),
@@ -537,7 +544,7 @@ export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConve
   const refuse = (message: string): RowConversion<PlanRow> => ({ ok: false, message: `row ${key}: ${message}` })
   const gates = file.gates ?? []
   const other = gates.find((gate) => !('date' in gate))
-  if (other) return refuse(`a ${Object.keys(other)[0]} gate has no legacy form`)
+  if (other) return refuse(`a ${gateKind(other)} gate has no legacy form`)
   const dates = gates.flatMap((gate) => ('date' in gate ? [gate.date] : []))
   const notBefore = dates.sort((a, b) => notBeforeMs(b) - notBeforeMs(a))[0]
 
