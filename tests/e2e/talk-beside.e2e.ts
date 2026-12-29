@@ -128,7 +128,7 @@ test.describe('a room beside a chat', () => {
     await expect(box(page)).toBeVisible()
     await page.keyboard.press('b')
     await page.getByRole('menuitem', { name: 'How fast', exact: true }).click()
-    await room(page).getByText('7 days', { exact: true }).click()
+    await room(page).getByRole('button', { name: '7 days', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/delivery\\?.*window=7d`))
   })
 
