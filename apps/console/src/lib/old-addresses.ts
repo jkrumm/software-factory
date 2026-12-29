@@ -1,6 +1,7 @@
 import { listStateOf } from './flow.ts'
 import { CAUSES } from './work-list.ts'
 import { workSearchOf } from './work.ts'
+import { AT_STATIONS } from './work-url.ts'
 
 type Search = Record<string, unknown>
 
@@ -66,7 +67,7 @@ export function leadsTo(pathname: string, search: Search): Lead | null {
     return { to: '/work', search: { station: 'can_start,cannot', ...rest, ...cause } }
   }
   if (path === '/at-work' || path === '/work/at-work')
-    return { to: '/work', search: { station: 'building,checking,reviewing,landing,going_live', ...search } }
+    return { to: '/work', search: { station: AT_STATIONS, ...search } }
   if (path === '/projects') return { to: '/factory', search: {}, hash: 'projects' }
   if (path === '/flow' && OLD_FLOW.some((key) => key in search)) {
     const work = workSearchOf({ ...search, state: listStateOf(search.state) })

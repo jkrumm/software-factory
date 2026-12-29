@@ -39,7 +39,8 @@ export function shortFilterParams<S>(codec: Codec<S>): Codec<S> {
 /** Work filtered to one project, what a project's page links for its Issues; `done` lists what closed. */
 export const projectWorkSearch = (project: string, tab?: 'done') => (tab ? { station: 'closed', project } : { project })
 
-const AT_STATIONS = 'building,checking,reviewing,landing,going_live'
+// an agent whose station is not known is at work too
+export const AT_STATIONS = 'building,checking,reviewing,landing,going_live,unknown'
 /** The states of the Work list that was, and the Pulse's words, as the stations that hold them now. */
 const STATE_STATIONS: Readonly<Record<string, string>> = {
   running: AT_STATIONS,

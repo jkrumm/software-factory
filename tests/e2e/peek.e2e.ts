@@ -120,7 +120,7 @@ test('the panel steps through the list it was opened from, and a change opens be
   const open = flow.states.working?.issues ?? []
   if (open.length < 2) throw new Error('the seed has fewer than two working Issues')
   await page.goto('/work?state=running')
-  const first = list(page).getByRole('row').getByRole('link').first()
+  const first = list(page).locator('[data-slot="row-list-row"]').getByRole('link').first()
   await first.click()
   const title = panel(page).getByRole('heading', { level: 1 })
   const opened = await title.innerText()
@@ -156,7 +156,7 @@ test('a change picked in Find over an open panel is one step back to the page', 
   const flow = await api<Flow>(apiUrl, '/v1/flow')
   const other = (flow.states.working?.issues ?? []).find((issue) => issue.id !== working.id)
   if (!other) throw new Error('the seed has fewer than two working Issues')
-  await page.goto('/work?state=running')
+  await page.goto('/work')
   await row(page, working.title).getByRole('link', { name: working.title, exact: true }).click()
   await page.keyboard.press('ControlOrMeta+K')
   const find = page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
@@ -166,7 +166,7 @@ test('a change picked in Find over an open panel is one step back to the page', 
   await expect(panel(page).getByRole('heading', { level: 1, name: other.title })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/work\?state=running$/)
+  await expect(page).toHaveURL(/\/work$/)
 
   // Find's own page closes to the Overview, with the panel over it
   await page.goto('/find')
@@ -179,7 +179,7 @@ test('a change picked in Find over an open panel is one step back to the page', 
 test('on a phone, a link inside the panel keeps the list the panel was opened from', async ({ page, apiUrl }) => {
   const working = await firstWorking(apiUrl)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/work?state=running')
+  await page.goto('/work')
   await page.getByRole('link', { name: working.title }).first().click()
   const sheet = page.locator('[data-peek-own]').first()
   await expect(sheet.getByRole('heading', { level: 1 })).toBeVisible()
