@@ -4,7 +4,8 @@ import { noteIssue } from '../../src/app/issue-owner.ts'
 import { chainEdges, planningPass } from '../../src/app/planning-pass.ts'
 import { getQueueStates, setQueueState } from '../../src/app/capacity-queue.ts'
 import { admissionPass, queueView } from '../../src/app/capacity-admit.ts'
-import { addAfter, removeAfter, setPrio, settleIssue } from '../../src/app/planning-chain.ts'
+import { describeEvent } from '../../src/read/describe.ts'
+import { addAfter, removeAfter, setPrio, settleIssue, supersedeIssue } from '../../src/app/planning-chain.ts'
 import { projectSignals } from '../../src/app/planning-signals.ts'
 import { projectStates } from '../../src/app/planning-views.ts'
 import { readChain } from '../../src/read/chain.ts'
@@ -778,6 +779,53 @@ describe('the chain', () => {
       const [woken] = await world.db
         .sql`SELECT payload->>'detail' AS detail FROM factory.issue_events WHERE issue_id = ${lead} AND kind = 'woken'`
       expect(woken?.detail).toBe(`Issue ${issueNumber(blocker)} closed cancelled: superseded by a rewrite`)
+    })
+
+    test('a lead deferred after a superseded Issue waits for the one that replaces it, and is woken once that closes', async () => {
+      const lead = await world.queued({ repo: 'x' })
+      const [old, next, last] = [
+        await world.queued({ repo: 'x' }),
+        await world.queued({ repo: 'x' }),
+        await world.queued({ repo: 'x' }),
+      ]
+      await world.send(lead, 'admitted', 'admitted', {})
+      await world.send(lead, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+      await world.send(lead, 'deferred', 'deferred', { attempt: 1, after: [old] }, 'lead')
+      const replace = async (issue: IssueId, by: IssueId) => {
+        await world.send(issue, 'cancelled', 'cancelled', { reason: 'superseded bump' }, 'factory')
+        value(await supersedeIssue(world.deps, { issue, by, actor: 'owner' }))
+        expect(value(await planningPass(world.deps)).woken).toEqual([])
+      }
+      await replace(old, next)
+      await replace(next, last)
+      const edges = await world.db.sql`SELECT after_issue FROM factory.planning_edges
+        WHERE issue_id = ${lead} AND kind = 'after' AND satisfied_at IS NULL`
+      expect(edges.map((e: { after_issue: string }) => e.after_issue)).toEqual([last])
+      const moves = await world.db.sql`SELECT payload FROM factory.issue_events
+        WHERE issue_id = ${lead} AND kind = 'deferred' AND actor = 'factory' AND result = 'applied' ORDER BY version`
+      expect(describeEvent('deferred', moves[0]?.payload)).toStartWith(
+        `Now follows Issue ${issueNumber(next)}, not Issue ${issueNumber(old)}`,
+      )
+      await world.send(last, 'cancelled', 'cancelled', { reason: 'done elsewhere' }, 'owner')
+      expect(value(await planningPass(world.deps)).woken).toEqual([lead])
+    })
+
+    test('a lead deferred after a split Issue waits for every replacement', async () => {
+      const lead = await world.queued({ repo: 'x' })
+      const [old, one, two] = [
+        await world.queued({ repo: 'x' }),
+        await world.queued({ repo: 'x' }),
+        await world.queued({ repo: 'x' }),
+      ]
+      await world.send(lead, 'admitted', 'admitted', {})
+      await world.send(lead, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+      await world.send(lead, 'deferred', 'deferred', { attempt: 1, after: [old] }, 'lead')
+      await world.send(old, 'cancelled', 'cancelled', { reason: 'split' }, 'owner')
+      for (const by of [one, two]) value(await supersedeIssue(world.deps, { issue: old, by, actor: 'owner' }))
+      await world.send(one, 'cancelled', 'cancelled', { reason: 'done elsewhere' }, 'owner')
+      expect(value(await planningPass(world.deps)).woken).toEqual([])
+      await world.send(two, 'cancelled', 'cancelled', { reason: 'done elsewhere' }, 'owner')
+      expect(value(await planningPass(world.deps)).woken).toEqual([lead])
     })
 
     test('a wake over many dropped Issues keeps every outcome whole and shortens only the reasons', async () => {

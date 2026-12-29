@@ -38,7 +38,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   paused:
     'The owner, or the agent of a chat, paused a started Issue: the `paused` wait, which only his word or the time he gave ends (an agent ends its own, or any on a later message of his); the steward and the lead leave it alone',
   deferred:
-    'The lead waits until a time, until other Issues close, or until a release or pull request it names (`--gate`); the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why',
+    "The factory moved a lead's wait off a superseded Issue to the one that replaces it (`replaced`), or: the lead waits until a time, until other Issues close, or until a release or pull request it names (`--gate`); the steward defers a working or watching Issue behind a queued Issue of its repo that waits for the claim it holds, and says why",
   stalled:
     "A machine cause stopped the work: `wall`, `unreported`, `blocked`; a lead's block may say it is out of its depth (`depth`)",
   moved_up:

@@ -246,6 +246,8 @@ export const PAYLOADS = {
         gates: z.array(text).min(1).max(MAX_DEFER_GATES).optional(),
         why: text.optional(),
         reason: text.optional(),
+        /** the factory's only: a wait that moved off a superseded Issue (`from`) to the one that replaces it */
+        replaced: z.object({ from: issueRef, by: issueRef }).optional(),
       })
       .refine((payload) => payload.after.length > 0 || payload.gates !== undefined, 'name an Issue or a gate'),
     // a pull request or merge request, named by its URL or `#<number>`; the review poll wakes the wait
@@ -396,7 +398,8 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   errand_done: ['owner', 'orchestrator', 'judge', 'factory', ...MEMBERS],
   errand_turned_back: ['owner', 'orchestrator', 'owner:hermes', ...MEMBERS],
   paused: ['owner', 'orchestrator', 'owner:hermes'],
-  deferred: ['lead', 'steward'],
+  // the factory only moves a dependency wait off a superseded Issue
+  deferred: ['lead', 'steward', 'factory'],
   stalled: ['lead', 'factory'],
   moved_up: ['factory'],
   handed_over: ['factory'],

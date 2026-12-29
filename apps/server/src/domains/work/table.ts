@@ -345,16 +345,30 @@ const stewardDefer = (ctx: Ctx<'deferred'>): Cell => {
   if ('review' in payload) return refuse(`the steward defers only behind other Issues, never on a review: ${behind}`)
   return defer(ctx)
 }
+const noWaitToMove = (issue: Issue): Cell =>
+  refuse(`the factory only moves a dependency wait off a superseded Issue: ${show(issue)} says where it stands`)
+
+/** The same wait, after other Issues: it began when it began, so what the lead has not heard yet still reaches it. */
+const moveWait = (ctx: Ctx<'deferred'>): Cell => {
+  const { wait } = ctx.issue
+  const { payload } = ctx.event
+  if (wait?.reason !== 'dependency' || !('after' in payload) || !payload.replaced) return noWaitToMove(ctx.issue)
+  return { to: 'waiting', update: { ...wait, after: payload.after }, effects: [] }
+}
+
 const deferredBy =
   (lead: (ctx: Ctx<'deferred'>) => Cell) =>
-  (ctx: Ctx<'deferred'>): Cell =>
-    ctx.event.actor === 'steward' ? stewardDefer(ctx) : lead(ctx)
+  (ctx: Ctx<'deferred'>): Cell => {
+    if (ctx.event.actor === 'factory') return noWaitToMove(ctx.issue)
+    return ctx.event.actor === 'steward' ? stewardDefer(ctx) : lead(ctx)
+  }
 
 /**
  * From a wait: the steward backs a stall off until a time (a timed wait, so the lead is not woken to stall again), never a
  * lost lead's, which a requeue alone ends; every other deferral is a timed wait's own.
  */
 const heldOrFromTimer = (ctx: Ctx<'deferred'>): Cell => {
+  if (ctx.event.actor === 'factory') return moveWait(ctx)
   const reason = ctx.issue.wait?.reason
   if (ctx.event.actor === 'steward' && 'until' in ctx.event.payload && reason && WAITS[reason].stall) {
     if (reason !== 'lead_gone') return defer(ctx)
