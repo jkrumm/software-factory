@@ -1,10 +1,9 @@
 import { productOfRepo } from '@/lib/product'
-import { queryClient } from './client.ts'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchProduct, fetchProductHeads, fetchProductsLive } from '@/lib/api'
 import { fed } from '@/lib/live'
-import { retryUnlessMissing, warm } from './client.ts'
+import { queryClient, retryUnlessMissing, warm } from './client.ts'
 
 /** One product's page as one read; the answer carries everything its head says. */
 const productQuery = (key: string) =>
