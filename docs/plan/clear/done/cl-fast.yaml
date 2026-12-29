@@ -1,6 +1,8 @@
 title: "How fast work gets live, every change as a dot, and what takes longest"
 repo: "software-factory"
-after: ["cl-frame","cl-fields-work","cl-ui-dots"]
+after: [ "cl-frame", "cl-fields-work", "cl-ui-dots" ]
+issue: 12873
+outcome: done
 facts:
   why: |-
     Delivery, targets, changes to the factory and wasted work stand on four pages with different windows.
