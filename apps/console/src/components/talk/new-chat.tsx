@@ -13,7 +13,7 @@ import { startThread } from '@/lib/api'
 import { chipLine, withChip } from '@/lib/about'
 import { ModelChoice, modelNote } from '@/lib/chat-model'
 import { forBody, lastFor } from '@/lib/for-choice'
-import { newNameOf, usedLast } from '@/lib/for-picker'
+import { newNameOf, productOfRepo, usedLast } from '@/lib/for-picker'
 import { draftStore } from '@/lib/talk'
 import { nowQuery } from '@/queries/now'
 import { threadKey, useThreads } from '@/queries/threads'
@@ -66,9 +66,9 @@ export function NewChat({
     const name = newNameOf(slug)
     return name === null ? on.some((one) => one.product === slug) : picked !== null || fresh.includes(name)
   }
-  const guess = on.find(
-    (one) => one.product === of || one.name === of || (of != null && one.repos.includes(of)),
-  )?.product
+  // the page names its product by slug, by a repo of it or by its name
+  const guess =
+    on.find((one) => one.product === of)?.product ?? productOfRepo(of, on) ?? on.find((one) => one.name === of)?.product
   const chosen = (picked ?? (guess ? [guess] : last)).filter(stands)
   const now = useQuery(nowQuery('24h'))
   const [answers, setAnswers] = useState(() => (draft.get() === '' ? null : modelFor.get()))
