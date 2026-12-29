@@ -6,7 +6,8 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { createApp } from '../../src/api/app.ts'
 import { threads } from '../../src/app/threads.ts'
 import { composeUow } from '../../src/compose-store.ts'
-import { chatsOf, openingOf, readChatFacts } from '../../src/read/chats.ts'
+import { chatsOf, readChatFacts } from '../../src/read/chats.ts'
+import { openingOf } from '../../src/read/plain.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { CHAT_MODEL } from '../support/chat-model.ts'
 

@@ -29,7 +29,7 @@ import {
   WindowRow,
 } from './issue-spans.ts'
 import { readProductRows } from './now.ts'
-import { firstSentence, type OpenStep, stationWords } from './say.ts'
+import { type OpenStep, sayLine, stationWords } from './say.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { percentile } from './stats.ts'
 import { REDACTED_TITLE } from './work.ts'
@@ -363,7 +363,7 @@ function sayOf(options: {
   now: Date
 }): AtWorkSay {
   const { found, repo, quiet, turn, said, step, now } = options
-  const own = !quiet && said && (!turn || said.at >= turn) ? firstSentence(said.text) : null
+  const own = !quiet && said && (!turn || said.at >= turn) ? sayLine(said.text) : null
   if (own && said) return { words: own, at: said.at.toISOString() }
   // a step last heard before this turn began says nothing of it
   const fresh = !quiet && step && (!turn || step.to >= turn) ? step : null

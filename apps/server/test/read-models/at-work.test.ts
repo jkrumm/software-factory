@@ -189,6 +189,19 @@ describe('at work', () => {
     await said(1, 5, '**Reading** `story.ts` now. Then the tests.')
     await said(2, 30, 'A sentence of the turn before this one.')
     await said(11, 1, 'Words of a work repository.')
+    await sql`INSERT INTO factory.session_story_cursors (session, file, read_to, state)
+      VALUES ('lead-6-1', 'f', 0, '{}'::text::jsonb)`
+    const opened: unknown[] = []
+    const openStep = (state: unknown) => {
+      opened.push(state)
+      return { work: 'changing' as const, name: 'src/app.ts', since: ago(3), to: ago(1) }
+    }
+    const stepped = AtWork.parse(await readAtWork(sql, { now: NOW, productsFile, mergeLine: line(), openStep }))
+    expect(stepped.agents.find((a) => a.issue === 'issue_6')?.say).toEqual({
+      words: 'Changing app.ts',
+      at: ago(3).toISOString(),
+    })
+    expect(opened).toHaveLength(1)
     const { agents } = await read(jam)
     const of = (id: string) => agents.find((a) => a.issue === id)?.say
     expect(of('issue_1')).toEqual({ words: 'Reading story.ts now.', at: ago(5).toISOString() })

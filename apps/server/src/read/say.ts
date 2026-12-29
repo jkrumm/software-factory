@@ -1,4 +1,5 @@
 import { AT_WORK_SAY_MAX, type AtWorkStation, type WorkKind } from '@software-factory/contract'
+import { openingOf } from './plain.ts'
 import { plain } from './words.ts'
 
 /** The line an agent at work says: its own last sentence shortened, else what its open step is. Pure. */
@@ -13,25 +14,15 @@ export interface OpenStep {
 }
 
 const BLOCKS = /```[\s\S]*?(?:```|$)/g
-const LINE_MARK = /^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/
-/** A full stop ends a sentence only before a capital or the end: "e.g. this" and "story.ts" go on. */
-const SENTENCE_END = /[.!?](?=["')\]]*(?:\s+["'(`*[]*[A-Z0-9]|\s*$))/
 
 /** The first sentence of a text without its markdown, at most `AT_WORK_SAY_MAX` characters; null when nothing is left. */
-export function firstSentence(text: string): string | null {
-  const line = text
+export function sayLine(text: string): string | null {
+  const prose = text
     .replace(BLOCKS, '\n')
     .split('\n')
-    .map((one) => one.trim().replace(LINE_MARK, ''))
-    .find((one) => one !== '' && !one.startsWith('|') && !/^[-=*_]{3,}$/.test(one))
-  if (!line) return null
-  const bare = line
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1$2')
-    .replace(/`/g, '')
-  const end = SENTENCE_END.exec(bare)
-  const sentence = plain((end ? bare.slice(0, end.index + 1) : bare).replace(/\s*:$/, ''), AT_WORK_SAY_MAX)
+    .filter((one) => !one.trim().startsWith('|'))
+    .join('\n')
+  const sentence = plain(openingOf(prose).replace(/\s*:$/, ''), AT_WORK_SAY_MAX)
   return sentence === '' ? null : sentence
 }
 
