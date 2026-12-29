@@ -2,6 +2,7 @@ import { RHYTHM_IDS } from '@software-factory/contract'
 import { END_IDS } from '../../kernel/end-ids.ts'
 import { PLAN_IDS } from './news.ts'
 import { ORDER_IDS } from './orders.ts'
+import { QUESTION_IDS } from './questions.ts'
 import { OWN_IDS, type ThreadMessage } from './thread.ts'
 
 /**
@@ -50,6 +51,8 @@ export function toldLine(message: Pick<ThreadMessage, 'author' | 'kind' | 'id' |
   if (author !== 'factory' || kind !== 'message') return undefined
   if (id.startsWith(ORDER_IDS)) return orderWords(message)
   if (id.startsWith(PLAN_IDS)) return planWords(message)
+  if (id.startsWith(QUESTION_IDS))
+    return id.endsWith(':asked') ? 'An agent here asks you a question' : 'A question of an agent here is settled'
   if (id.startsWith(RHYTHM_IDS))
     return id.includes(':end:') ? 'Its regular look has ended' : 'Time for its regular look'
   if (id.startsWith(END_IDS)) return 'Nothing is open, so it was asked to close the chat'

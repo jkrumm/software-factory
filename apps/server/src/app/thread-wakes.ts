@@ -1,6 +1,16 @@
 import { hostTimeZone } from '../domains/capacity/away.ts'
 import { type Order, ORDERS_SINCE, orderNews } from '../domains/threads/orders.ts'
 import { type PlanLook, planNewsId, planNewsText } from '../domains/threads/news.ts'
+import {
+  ANSWER_NEWS_MS,
+  answeredId,
+  answeredText,
+  askedId,
+  askedText,
+  byHim,
+  type ChatQuestion,
+  QUESTIONS_SINCE,
+} from '../domains/threads/questions.ts'
 import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads/rhythm.ts'
 import type { PlanHolding, StoredRhythm, Thread, ThreadStore } from '../domains/threads/thread.ts'
 import type { Clock } from '../kernel/clock.ts'
@@ -28,6 +38,8 @@ export interface ThreadWakesDeps {
   chats(): Promise<Result<Thread[], { kind: string; detail?: string }>>
   /** where the plans stand (`read/plan-news.ts`) */
   news(refs: readonly string[]): Promise<PlanLook[]>
+  /** what the agents under these chats asked since then (`read/questions.ts`) */
+  questions(threads: readonly number[], since: Date): Promise<ChatQuestion[]>
 }
 
 /** What a tick stored: the chats that got a message. */
@@ -118,6 +130,31 @@ export function threadWakes(deps: ThreadWakesDeps) {
     })
   }
 
+  /** What the news of one question comes to; true when a message was stored. An ended chat hears none. */
+  async function questionOf(chat: Thread, one: ChatQuestion): Promise<Result<boolean>> {
+    return deps.uow.run(async ({ threads }) => {
+      await threads.lock(chat.thread)
+      if ((await threads.thread(chat.thread))?.endedAt !== null) return ok(false)
+      // nor is a chat nobody has written in: its first message starts its agent
+      if (!(await threads.spoken(chat.thread))) return ok(false)
+      const { reopenedAt } = await threads.ending(chat.thread)
+      // one still open is told however old; a reopened chat hears nothing that was settled before that
+      if (reopenedAt && one.answeredAt && one.answeredAt < reopenedAt) return ok(false)
+      const { id } = one.question
+      const at = deps.clock.now()
+      const message = { thread: chat.thread, plan: one.question.plan, at }
+      if (one.answer === null) {
+        const added = await say(threads, { ...message, id: askedId(chat.thread, id), text: askedText(one.question) })
+        return ok(added !== null)
+      }
+      // a chat that came to hold the work later is told none of the old answers
+      const fresh = byHim(one.settledBy) && at.getTime() - (one.answeredAt?.getTime() ?? 0) < ANSWER_NEWS_MS
+      if (!fresh && !(await threads.byId(askedId(chat.thread, id)))) return ok(false)
+      const added = await say(threads, { ...message, id: answeredId(chat.thread, id), text: answeredText(one) })
+      return ok(added !== null)
+    })
+  }
+
   /**
    * A ship of the chat's own plan that has a picture makes its card, once. The chat's agent is told nothing: the card is
    * for him, so it wakes nobody.
@@ -161,6 +198,18 @@ export function threadWakes(deps: ThreadWakesDeps) {
         const chat = byNumber.get(order.thread)
         if (!chat) continue
         const stored = await orderOf(chat, order)
+        if (!stored.ok) return stored
+        if (stored.value) woken.push(chat.thread)
+      }
+      const open = [...byNumber.values()].filter((chat) => chat.endedAt === null && !chat.standing)
+      const asked = await deps.questions(
+        open.map((chat) => chat.thread),
+        QUESTIONS_SINCE,
+      )
+      for (const one of asked) {
+        const chat = byNumber.get(one.thread)
+        if (!chat) continue
+        const stored = await questionOf(chat, one)
         if (!stored.ok) return stored
         if (stored.value) woken.push(chat.thread)
       }

@@ -6,6 +6,7 @@ import {
   plainAct,
   plainText,
   portalPlace,
+  type Question,
   YOURS_GROUPS,
   YOURS_KINDS,
   type YoursGroup,
@@ -19,6 +20,7 @@ import type { IssueId } from '../kernel/ids.ts'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
 import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
+import { questionsById } from './questions.ts'
 
 /**
  * The owner's list as matters (`GET /v1/yours`), made from what `readNeeds` read: the one count and the one sentence every
@@ -103,8 +105,10 @@ function matterOf(
   members: readonly [Item, ...Item[]],
   words: ReadonlyMap<string, number>,
   now: Date,
+  questions: ReadonlyMap<string, Question> = new Map(),
 ): Matter & { since: string } {
   const [item] = members
+  const question = members.flatMap((one) => questions.get(one.id) ?? [])[0]
   const end = members.flatMap((one) => endOf(one, now) ?? []).toSorted((a, b) => a.at.localeCompare(b.at))[0]
   // one act: a member that names a place says where it is done, else the one that carries the command
   const placed =
@@ -155,6 +159,7 @@ function matterOf(
     atEnd,
     holds: { issues, rows: Math.max(...members.map((one) => one.holds.rows)) },
     about: aboutOf(members),
+    ...(question ? { question } : {}),
   }
 }
 
@@ -269,11 +274,15 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
   const endOrder = (a: string | null, b: string | null): number =>
     a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b)
   const weight = (matter: Matter): number => matter.holds.issues.length + matter.holds.rows
+  const questions = await questionsById(
+    sql,
+    items.flatMap((item) => (item.kind === 'decision' ? item.id : [])),
+  )
   const rests = await postgresLaterStore(sql).open(needs.at)
   const groups = joinByThing(items)
   const membersOf = new Map(groups.flatMap((members) => members.map((one) => [one.id, members] as const)))
   const listed = groups
-    .map((members) => matterOf(members as [Item, ...Item[]], words, needs.at))
+    .map((members) => matterOf(members as [Item, ...Item[]], words, needs.at, questions))
     .toSorted(
       (a, b) =>
         YOURS_GROUPS.indexOf(a.group) - YOURS_GROUPS.indexOf(b.group) ||

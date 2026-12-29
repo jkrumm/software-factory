@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Filer } from './filer.ts'
+import { Question } from './question.ts'
 import { ShipShown } from './quality.ts'
 import { WaitCause } from './wait-cause.ts'
 import { LeadSeat } from './roles.ts'
@@ -452,9 +453,11 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   atOwner: z
     .object({
       decisions: z.array(z.string()),
+      /** the same Decisions as questions, the oldest first */
+      questions: z.array(Question).default([]),
       review: z.object({ artifactId: z.string(), kind: z.string(), since: iso }).nullable(),
     })
-    .default({ decisions: [], review: null }),
+    .default({ decisions: [], questions: [], review: null }),
 }).meta({ id: 'ReadIssueDetail' })
 export type ReadIssueDetail = z.infer<typeof ReadIssueDetail>
 

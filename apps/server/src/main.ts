@@ -16,6 +16,7 @@ import { awayCappedAgw } from './app/away-cap.ts'
 import { casedAgw } from './app/case-agw.ts'
 import { roadmapPlans } from './app/roadmap-plans.ts'
 import { readSessionFacts } from './read/artifact-writers.ts'
+import { readChatQuestions } from './read/questions.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
 import { shipMember } from './app/quality-member.ts'
 import { readCaseFile } from './read/case-file.ts'
@@ -643,6 +644,7 @@ async function serve(booted: Booted): Promise<void> {
     uow,
     chats: conversations.every,
     news: planLooks,
+    questions: (threads, since) => readChatQuestions(sql, threads, since),
   })
   const chatTraces = threadTraces({
     clock: systemClock,

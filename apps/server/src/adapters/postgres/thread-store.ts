@@ -1,5 +1,6 @@
 import { chainOf, joinedChats, standing } from './joined-chats.ts'
 import type { Order } from '../../domains/threads/orders.ts'
+import { questionsOfIssues } from '../../read/questions.ts'
 import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
 import {
   Effort,
@@ -440,6 +441,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         tx,
         read.filter((row) => row.state !== 'closed').map((row) => row.id),
       )
+      const asked = new Set(
+        (
+          await questionsOfIssues(
+            tx,
+            read.filter((row) => row.state !== 'closed').map((row) => row.id),
+          )
+        ).map((question) => question.issue),
+      )
       const orders = new Map<number, Order & { issues: Order['issues'][number][] }>()
       for (const row of read) {
         const order = orders.get(row.message) ?? { thread: row.thread, message: row.message, issues: [] }
@@ -449,6 +458,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           outcome: row.outcome,
           closedAt: row.closed_at,
           waits: waitsOnOwner({ state: row.state, waitReason: row.wait_reason, asking: asking.has(row.id) }),
+          asked: asked.has(row.id),
         })
         orders.set(row.message, order)
       }

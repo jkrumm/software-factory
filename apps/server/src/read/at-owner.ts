@@ -20,7 +20,7 @@ export const reviewAtOwner = (sql: SQL) => sql`
   i.state = 'waiting' AND i.wait_reason = 'review' AND e.wait->>'verdictGiven' IS NULL AND ${specAtOwner(sql)}`
 
 /** One Issue's open Decisions that are with the owner, and the review that is. */
-export async function loadAtOwner(sql: SQL, id: string): Promise<ReadIssueDetail['atOwner']> {
+export async function loadAtOwner(sql: SQL, id: string): Promise<Omit<ReadIssueDetail['atOwner'], 'questions'>> {
   const decisions: { id: string }[] = await sql`
     SELECT d.id FROM factory.decisions d WHERE d.issue_id = ${id} AND ${decisionAtOwner(sql)} ORDER BY d.asked_at`
   const reviews: { artifact_id: string; kind: string; at: Date }[] = await sql`

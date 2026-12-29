@@ -252,7 +252,7 @@ describe('the read token', () => {
       plan: 'work-repo-1/upkeep',
       ranOn: null,
       edges: { after: [], before: [] },
-      atOwner: { decisions: [], review: null },
+      atOwner: { decisions: [], questions: [], review: null },
       shown: { look: 'https://secret', live: 'secret', tried: 'live', picture: true },
       errands: [
         {

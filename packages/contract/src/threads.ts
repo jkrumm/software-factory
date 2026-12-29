@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { Question } from './question.ts'
 import { AtWorkSay, AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
@@ -802,6 +803,8 @@ export const ThreadView = z
     agent: ThreadAgentView.nullable(),
     /** what the chat ordered or holds: asks him, at work, waits, then done newest first */
     work: z.array(ThreadWorkView),
+    /** what the agents under the chat ask him, the oldest first */
+    questions: z.array(Question).default([]),
     workCounts: ThreadWorkCounts,
     /** which model answers, now and next */
     seat: ThreadSeatView,

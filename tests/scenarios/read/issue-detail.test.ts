@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { ReadIssueDetail } from '@software-factory/contract'
+import { type Question, ReadIssueDetail, ThreadView, YoursModel } from '@software-factory/contract'
 import { admitted, must, tick } from '../flow.ts'
 import { bearer } from '../harness.ts'
 import type { LeadsWorld } from '../leads/support.ts'
@@ -19,6 +19,10 @@ let old = ''
 /** what was with the owner while the Decision was open */
 let whileAsked: ReadIssueDetail['atOwner'] | undefined
 let askedId = ''
+/** what the chat that ordered the Issue and Yours give of the question, while it is open and once answered */
+let inChat: Question[] = []
+let inYours: (Question | undefined)[] = []
+let afterwards: { chat: Question[]; yours: number } | undefined
 
 const body = (value: unknown): string[] => ['--body', JSON.stringify(value)]
 const json = async (args: string[]) =>
@@ -31,7 +35,10 @@ const detail = async (as: 'owner' | 'read' = 'owner') => {
 }
 
 beforeAll(async () => {
-  lw = await startQualityWorld({ FACTORY_WATCH_WINDOW_MS: '1500' }, { project: projectMake(1) })
+  lw = await startQualityWorld(
+    { FACTORY_WATCH_WINDOW_MS: '1500', FACTORY_THREADS: 'example' },
+    { project: projectMake(1) },
+  )
   await scriptReview(lw.world, 'covered')
   const signal = async (title: string, text: string) =>
     (await (
@@ -81,8 +88,27 @@ beforeAll(async () => {
     whileAsked = (await detail()).atOwner
     return whileAsked.decisions.length > 0
   })
+  const get = async (path: string) => (await fetch(`${lw.server.url}${path}`, { headers: bearer() })).json()
+  const made = (await (
+    await fetch(`${lw.server.url}/v1/threads`, {
+      method: 'POST',
+      headers: { ...bearer(), 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'question-chat', text: 'fix the login page', products: [] }),
+    })
+  ).json()) as { thread: number | { thread: number } }
+  const chat = typeof made.thread === 'number' ? made.thread : made.thread?.thread
+  if (chat === undefined) throw new Error(`no chat: ${JSON.stringify(made)}`)
+  await lw.world.db
+    .sql`INSERT INTO factory.thread_acts (thread, act, target, at) VALUES (${chat}, 'issue.new', ${issue}, now())`
+  const chatNow = async () => {
+    return ThreadView.parse(await get(`/v1/threads/${chat}`)).questions
+  }
+  const yoursNow = async () => YoursModel.parse(await get('/v1/yours')).matters.filter((m) => m.ids.includes(askedId))
+  inChat = await chatNow()
+  inYours = (await yoursNow()).map((matter) => matter.question)
   await must(lw, ['decision', 'answer', asked.decision.id, 'winston'])
   await tick(lw)
+  afterwards = { chat: await chatNow(), yours: (await yoursNow()).length }
   const submitted = await json([
     'artifact',
     'submit',
@@ -152,8 +178,19 @@ test('asks: the Decision with its id, recommendation, status and who settled it'
 })
 
 test('at the owner: the open Decision while it is with him, nothing once he answered', async () => {
-  expect(whileAsked).toEqual({ decisions: [askedId], review: null })
-  expect((await detail()).atOwner).toEqual({ decisions: [], review: null })
+  expect(whileAsked).toMatchObject({ decisions: [askedId], questions: [{ id: askedId }], review: null })
+  expect((await detail()).atOwner).toEqual({ decisions: [], questions: [], review: null })
+})
+
+test('one question in the chat that ordered it and in Yours, gone from both once answered', () => {
+  expect(inChat).toMatchObject([{ id: askedId, matter: 'Which logging library?', proposed: 0 }])
+  expect(inYours).toEqual(inChat)
+  expect(afterwards).toEqual({ chat: [], yours: 0 })
+})
+
+test('the answer is typed to the lead that asked', async () => {
+  const calls = await lw.world.calls()
+  expect(calls.some((call) => call.tool === 'hc' && JSON.stringify(call).includes('winston'))).toBe(true)
 })
 
 test('artifacts: the Spec with its revisions and the owner’s verdict', async () => {

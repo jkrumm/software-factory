@@ -378,6 +378,7 @@ describe('the standing chat', () => {
       uow: composeUow(db.sql),
       chats: chats.every,
       news: async () => [],
+      questions: async () => [],
     })
     now = new Date(T0.getTime() + 30 * 86_400_000)
     await wakes.tick()
@@ -1210,6 +1211,7 @@ describe('what the agent shows', () => {
       uow: composeUow(db.sql),
       chats: chats.every,
       news: async () => [],
+      questions: async () => [],
     })
     for (const minutes of [0, 2, 4]) {
       now = new Date(T0.getTime() + minutes * 60_000)

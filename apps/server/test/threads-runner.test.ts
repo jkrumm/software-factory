@@ -1404,6 +1404,7 @@ const wakesOf = (listed = ['argo', 'software-factory']) =>
     clock,
     uow: composeUow(db.sql),
     chats: chatsOf(listed).list,
+    questions: async () => [],
     news: async (refs) => {
       reads++
       return looks.filter((look) => refs.includes(look.ref))

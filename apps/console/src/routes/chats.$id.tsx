@@ -17,6 +17,7 @@ import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { ChatMoreButton } from '@/components/talk/chat-menu'
+import { AgentQuestion } from '@/components/talk/agent-question'
 import { Talk } from '@/components/talk/conversation'
 import { ModelMenu } from '@/components/talk/model-menu'
 import { useOutbox } from '@/components/talk/outbox'
@@ -534,6 +535,7 @@ function Chat({ thread }: { thread: number }) {
               }}
             />
           ) : null}
+          <AgentQuestion thread={thread} questions={data.questions} />
           <div ref={boxRef}>
             <WritingBox
               box={thread}
