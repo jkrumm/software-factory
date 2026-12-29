@@ -6,17 +6,18 @@ import { ChangeList } from '@/components/overview/change-list'
 import { HeadPart, Part } from '@/components/overview/part'
 import { Page, PageHead } from '@/components/page'
 import { changesAnswer } from '@/lib/answers'
+import { viewTabs } from '@/components/views'
 import { VERDICT_WORDS } from '@/lib/changes'
 import { changesFilters } from '@/lib/filters'
 import { useChangesOffered, useChangesReading } from '@/queries/now'
 
-export const Route = createFileRoute('/changes/')({
+export const Route = createFileRoute('/results/changes/')({
   validateSearch: changesFilters.validateSearch,
   search: { middlewares: changesFilters.middlewares },
   component: Changes,
 })
 
-/** Every change to the machine, newest first: a count per verdict in the tool row, filtered by limit and verdict. */
+/** Every change to the machine, newest first, filtered by limit and by verdict with its count. */
 function Changes() {
   const reading = useChangesReading(CHANGE_DAYS_MAX)
   const { limits, verdicts } = useChangesOffered(CHANGE_DAYS_MAX)
@@ -25,13 +26,15 @@ function Changes() {
       <PageHead
         title="Changes"
         tools={{
-          tabs: {
-            state: changesFilters.field.verdict,
-            label: 'Verdict',
-            labels: { '': 'All', ...VERDICT_WORDS },
-            badges: Object.fromEntries(verdicts.map(({ verdict, count }) => [verdict, { count }])),
-          },
+          tabs: viewTabs('/results/changes'),
           controls: filters([
+            filter(changesFilters.field.verdict, 'Verdict', {
+              options: [
+                { value: '' as const, label: 'All' },
+                ...verdicts.map(({ verdict }) => ({ value: verdict, label: VERDICT_WORDS[verdict] })),
+              ],
+              facets: verdicts.map(({ verdict, count }) => ({ value: verdict, count })),
+            }),
             filter(changesFilters.field.limit, 'Limit', {
               options: [{ value: '', label: 'All' }, ...limits.map((name) => ({ value: name, label: name }))],
             }),

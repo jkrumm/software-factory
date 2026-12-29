@@ -31,15 +31,19 @@ export const BESIDE = {
 export type RoomPage = { room: Room; place?: string | undefined }
 
 /**
- * The page of a room an address is at, alone (`/machines/<place>`) or beside a chat (`/chats/<id>/machines/<place>`):
+ * The page of a room an address is at, alone (`/limits/machines/<place>`) or beside a chat (`/chats/<id>/machines/<place>`):
  * with `besideAddress` and `aloneAddress` the one mapping between the two.
  */
 export function pageAt(pathname: string): RoomPage | null {
   const beside = /^\/chats\/[^/]+(\/.+)$/.exec(pathname)?.[1]
-  const [, first, place] = /^\/([a-z]*)(?:\/([^/]+))?\/?$/.exec(beside ?? pathname) ?? []
-  const room = ROOMS.find((one) => (beside === undefined ? one.to === `/${first}` : one.id === first))
-  if (!room || (place !== undefined && room.id !== 'machines')) return null
-  return { room, place: place === undefined ? undefined : decodeURIComponent(place) }
+  const path = (beside ?? pathname).replace(/\/+$/, '') || '/'
+  for (const room of ROOMS) {
+    const base = beside === undefined ? room.to : `/${room.id}`
+    if (path === base) return { room, place: undefined }
+    const place = room.id === 'machines' && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : ''
+    if (place !== '' && !place.includes('/')) return { room, place: decodeURIComponent(place) }
+  }
+  return null
 }
 
 export const besideAddress = (chat: string, { room, place }: RoomPage) =>
@@ -48,7 +52,7 @@ export const besideAddress = (chat: string, { room, place }: RoomPage) =>
     : { to: '/chats/$id/machines/$place' as const, params: { id: chat, place } }
 
 export const aloneAddress = ({ room, place }: RoomPage) =>
-  place === undefined ? { to: room.to } : { to: '/machines/$place' as const, params: { place } }
+  place === undefined ? { to: room.to } : { to: '/limits/machines/$place' as const, params: { place } }
 
 /** The room an address has beside its chat. */
 export const besideRoom = (pathname: string): Room | null =>

@@ -7,6 +7,7 @@ import { ProjectsSection } from '@/components/factory/projects'
 import { TargetsSection, FrictionPanel } from '@/components/factory/targets'
 import { TeamSection } from '@/components/factory/team'
 import { Answer, Page, PageHead } from '@/components/page'
+import { viewTabs } from '@/components/views'
 import { factoryFilters } from '@/lib/filters'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { answer } from '@/lib/subscriptions'
@@ -32,7 +33,7 @@ function Factory() {
   const said = accounts.data ? answer(accounts.data, now) : null
   return (
     <Page>
-      <PageHead title="Figures">
+      <PageHead title="Figures" tools={{ tabs: viewTabs('/factory') }}>
         <Answer
           loading={screen === 'loading' && !note}
           sentence={said?.head ?? 'Figures'}
@@ -42,7 +43,7 @@ function Factory() {
               id: 'subscriptions',
               label: 'Subscriptions',
               icon: ArrowRightIcon,
-              href: navTarget(linkOptions({ to: '/subscriptions' })),
+              href: navTarget(linkOptions({ to: '/limits/subscriptions' })),
             },
           ]}
         />

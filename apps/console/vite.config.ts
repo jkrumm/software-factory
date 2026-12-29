@@ -83,7 +83,7 @@ export default defineConfig({
       codeSplittingOptions: {
         defaultBehavior: [],
         splitBehavior: ({ routeId }) =>
-          routeId === '/_reading/artifacts/$id' || routeId === '/work' ? [['component']] : undefined,
+          routeId === '/_reading/artifacts/$id' || routeId === '/work/' ? [['component']] : undefined,
       },
     }),
     react(),

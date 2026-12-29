@@ -26,7 +26,7 @@ const KINDS = [
 for (const [kind, words] of KINDS)
   test(`${kind} has its form, the rest has its figures and what held it back its hours`, async ({ page }) => {
     await serveLimit(page, () => bottleneckFixture(kind))
-    await page.goto('/bottleneck')
+    await page.goto('/limits')
     await expect(part(page, 'uses')).toContainText(words)
     await expect(title(page)).toHaveText(/holds? it back$/)
     await expect(part(page, 'rest')).toContainText('held nothing')
@@ -44,7 +44,7 @@ test('one core is said in the singular', async ({ page }) => {
       uses: { form: 'classes', unit: 'cores', total: 1, rows: [{ name: 'Agents', value: 1 }] },
     }),
   )
-  await page.goto('/bottleneck')
+  await page.goto('/limits')
   await expect(part(page, 'uses')).toContainText('1 core')
   await expect(part(page, 'uses')).not.toContainText('1 cores')
 })
@@ -56,13 +56,13 @@ test('one place is said in the singular, and holds it back', async ({ page }) =>
       uses: { form: 'places', places: 1, ruled: 1, by: 'your project file', override: null, waiting: 22, max: 64 },
     }),
   )
-  await page.goto('/bottleneck')
+  await page.goto('/limits')
   await expect(title(page)).toHaveText(/^1 place for Argo holds it back$/)
 })
 
 test('only a repair that still waits can be built next', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('merge'))
-  await page.goto('/bottleneck')
+  await page.goto('/limits')
   const tried = part(page, 'cure')
   await expect(tried.getByText('A shorter check before the merge window')).toBeVisible()
   await expect(tried.getByText('Being built')).toBeVisible()
@@ -82,7 +82,7 @@ test('an old hour says what it held and both words of a correction', async ({ pa
       },
     }),
   )
-  await page.goto('/bottleneck?at=2026-12-20T03')
+  await page.goto('/limits?at=2026-12-20T03')
   await expect(title(page)).toHaveText("The mini's memory held it back")
   await expect(part(page, 'proof')).toContainText("The rule said the mini's processor. Owner corrected it to")
   await expect(main(page).getByRole('link', { name: 'Now' })).toBeVisible()
@@ -90,7 +90,7 @@ test('an old hour says what it held and both words of a correction', async ({ pa
 
 test('an hour nobody judged is not known, and offers nothing', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('unknown', { hour: '2026-12-20T03:00:00.000Z' }))
-  await page.goto('/bottleneck?at=2026-12-20T03')
+  await page.goto('/limits?at=2026-12-20T03')
   await expect(title(page)).toHaveText('Not known')
   await expect(part(page, 'uses')).toHaveText('Nothing uses it.')
   await expect(main(page).locator('[data-act]')).toHaveCount(0)
@@ -98,7 +98,7 @@ test('an hour nobody judged is not known, and offers nothing', async ({ page }) 
 
 test('a limit without a cure says so', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('ci', { cure: 'none', others: [] }))
-  await page.goto('/bottleneck')
+  await page.goto('/limits')
   await expect(part(page, 'cure')).toContainText('No repair is written yet; the throughput agent is on it.')
 })
 
@@ -126,7 +126,7 @@ test('the four sentences under the head, and Why opens the room', async ({ page 
     await expect(line).toContainText(words)
   }
   await line.getByRole('link', { name: 'Why' }).click()
-  await expect(page).toHaveURL(/\/bottleneck$/)
+  await expect(page).toHaveURL(/\/limits$/)
   await expect(title(page)).toContainText('holds it back')
 })
 
@@ -171,7 +171,7 @@ for (const [button, on, after] of [
       answered = true
       return route.fulfill({ json: { on, project: 'argo', by: 'owner', why: null, at: new Date().toISOString() } })
     })
-    await page.goto('/bottleneck')
+    await page.goto('/limits')
     const lend = page.getByTestId('limit-lend')
     await expect(lend).toContainText('Lend places when nobody else could start?')
     await expect(lend).toContainText('22 changes waited')
@@ -194,7 +194,7 @@ test('3 places until 08:00 is set and taken back', async ({ page }) => {
     override = route.request().method() === 'PUT' ? { places: 3, until: route.request().postDataJSON().until } : null
     return route.fulfill({ json: { project: 'argo', override: null, stored: true, notice: null } })
   })
-  await page.goto('/bottleneck')
+  await page.goto('/limits')
   await main(page).getByRole('button', { name: '3 places until 08:00' }).click()
   await expect(part(page, 'uses')).toContainText('3 places until 08:00')
   await part(page, 'uses').getByRole('button', { name: 'Undo' }).click()
@@ -204,7 +204,7 @@ test('3 places until 08:00 is set and taken back', async ({ page }) => {
 test('at 390 the rest and what held it back are left out', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await serveLimit(page, () => bottleneckFixture('merge'))
-  await page.goto('/bottleneck')
+  await page.goto('/limits')
   await expect(part(page, 'uses')).toBeVisible()
   await expect(part(page, 'rest')).toHaveCount(0)
   await expect(part(page, 'held')).toHaveCount(0)

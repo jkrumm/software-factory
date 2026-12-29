@@ -2,27 +2,31 @@
 
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
-basalt-ui's `AppShell`, the command palette, and the screens (Overview, Documents, Yours, Work, Pulse, Figures
+basalt-ui's `AppShell`, the command palette, and the screens (the Overview, Yours, the views of Work, Results, Limits and Documents,
 and the Issue page; a project opens its product's page (`/products/<name>`, `docs/design/product.md`) from the Figures page's Projects section). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with the Factory card
-(`components/overview/card.tsx`), then Factory `/` (the Overview), Yours `/yours` (with its count), Documents `/library`,
-"Before" folded over Work `/work`, Pulse `/pulse` and Figures `/factory`, New chat and Find, and the chats by product
+(`components/overview/card.tsx`), then Factory `/` (the Overview), Yours `/yours` (with its count), Work `/work`, Results `/results`,
+Limits `/limits` and Documents `/documents`, New chat and Find, and the chats by product
 (`components/talk/chat-rail.tsx`); icons only up to 1199 px. Below 840 px the section bar holds five places and no More:
 Factory, Yours, New chat (on an iPhone whose Iris records for a chat, the microphone), Chats and Find.
 The header holds the page name, "N yours" only while N is not zero, and the live status (`components/header/status.tsx`). No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
 `GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page and, while the forecast
 speaks, on the card.
 
+**Places and views** (`lib/views.ts`, drawn by `components/views.tsx`): each view of a place is an address and a tab. A page that moves
+gets one row in `lib/old-addresses.ts` and no route file: the root route (`routes/__root.tsx`) asks that table first, and
+`tests/e2e/addresses.e2e.ts` opens every old address.
+
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's
-state, reason, project and origin, Reading's kind, project and "Show all", the Figures page's windows. A project or origin choice comes from the
+list, state, reason, project and origin, Reading's reader, kind, project and "Show all", the Figures page's windows. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
 **Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, local matching in `src/lib/palette.ts`,
 commands in `src/lib/commands.ts`): words bring the places and commands first, then what `GET /v1/find` answers (chats,
 changes, products, plans, documents and agents at work, at most eight a kind), collections and "All documents with these
-words" in `/library?q=`. His comments are found as document hits, which open at the commented words. A change by its number
+words" in `/documents?q=`. His comments are found as document hits, which open at the commented words. A change by its number
 opens even when nothing is found. An empty query lists Open again first (the documents he had open), then Recent (the last
 8 Issues, artifacts, collections and projects opened, `src/lib/recent.ts`, `persisted('console-recent')`, kept as
 `basalt:console-recent`), then This page (actions on the thing in view, a peek winning over the page under it: copy its
@@ -45,15 +49,15 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 ## Projects
 
-`/projects` redirects to the Projects section of the Figures page (`components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`), fed by one read, `GET /v1/projects`: a line per project that has Issues left, hygiene findings, checks that did not run or something in production, the worst first, the clean ones folded into one line; each line says production in a sentence, the findings with the age of the oldest and the Issues left. A line opens `/projects/<name>/health`, the repo's Checks. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with the Checks and Setup of each of its repos at its foot. A work repo has no product page; its address leads to its Checks. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Checks, Marks, Setup; a work repo has Checks and Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why), `/health` (Checks) the page and `GET /v1/projects/:name/hygiene` (production and the checks; `/hygiene` redirects to it), `/setup` `GET /v1/projects/:name/setup` (the repo's facts and merge window, the monitors the door routes to it, the plan's keys in a closed fold, and the `project.yaml` as a form or the raw file). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
+The Projects section of the Figures page (`/factory#projects`, `components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`), is fed by one read, `GET /v1/projects`: a line per project that has Issues left, hygiene findings, checks that did not run or something in production, the worst first, the clean ones folded into one line; each line says production in a sentence, the findings with the age of the oldest and the Issues left. A line opens `/projects/<name>/health`, the repo's Checks. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with the Checks and Setup of each of its repos at its foot. A work repo has no product page; its address leads to its Checks. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Checks, Marks, Setup; a work repo has Checks and Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why), `/health` (Checks) the page and `GET /v1/projects/:name/hygiene` (production and the checks; `/hygiene` redirects to it), `/setup` `GET /v1/projects/:name/setup` (the repo's facts and merge window, the monitors the door routes to it, the plan's keys in a closed fold, and the `project.yaml` as a form or the raw file). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
 
 ## Overview
 
 `/` opens on the Overview; its screen plan is `docs/design/overview.md`. The parts are in `src/components/overview/`, the names of the rooms in `src/lib/rooms.ts`, every word and figure in `src/lib/now.ts`, the reads in `src/queries/now.ts` (`GET /v1/now`, `/v1/places`, `/v1/yours`; the words of the meters and the Machines room are in `src/lib/places.ts`).
 A figure leaves `lib/now.ts` sealed with its reading time (`src/lib/sealed.ts`) and only `part.tsx` opens it: old is grey with "read 14:10", never read is a dash. `test/rooms-parts.test.ts` refuses a component that draws a figure another way, `tests/e2e/old.e2e.ts` walks every room with old, refused and missing reads. A new room joins with its line in `lib/rooms.ts` and its components under `src/components/overview/`.
 `GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, at most every second, so a change of station is on screen within 2 seconds.
-An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`), and one on `/flow` comes by here.
-`/flow` is the Flow room (`docs/design/flow.md`): words and geometry in `src/lib/flow-room.ts`, the moving squares in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (paced like `/v1/now`) and `/v1/at-work`.
+An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
+`/work/flow` is the Flow room (`docs/design/flow.md`): words and geometry in `src/lib/flow-room.ts`, the moving squares in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (paced like `/v1/now`) and `/v1/at-work`.
 
 ## Pulse
 
@@ -91,7 +95,7 @@ filter; `?item=` stays the deep link, and the deep-linked item shows even when t
 
 ## Work
 
-`/work` (`routes/work.tsx`) is the one place that lists Issues: five counts, then a tab per list (**Moving**: at work, proving,
+`/work` (`routes/work.index.tsx`) is the one place that lists Issues: five counts, then a tab per list (**Moving**: at work, proving,
 waiting and ready; **Held**; **Done**: what closed in the last day) and the **chain**, picked by `as=`. A list is one line per Issue
 from `GET /v1/flow` (basalt-ui's `DataTable`). The address holds the filters by column name
 (`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
@@ -122,11 +126,11 @@ are computed from the seed time).
 
 ## Subscriptions and Figures
 
-`/subscriptions` (`routes/subscriptions.tsx`; `/accounts` redirects to it) says whether the accounts last: a heading for now
+`/limits/subscriptions` (`routes/limits.subscriptions.tsx`) says whether the accounts last: a heading for now
 with what goes unused under it, the pool chart, one row per account, the offers that run and what ends by itself (`components/capacity/`, the words in `lib/subscriptions.ts` and
 `lib/accounts.ts`; `GET /v1/accounts`). The URL holds the open account (`?account=`); plan `docs/design/subscriptions.md`.
 
-`/factory` (`routes/factory.tsx`; `/capacity`, `/targets`, `/throughput` and `/improve` redirect to it with their filters)
+`/factory` (`routes/factory.tsx`)
 holds that sentence as a link and the Machines section (`components/factory/machines.tsx`, `lib/capacity.ts`) beside
 Targets, Friction and Team. It reads `GET /v1/machines`, `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads.
 Neither page holds a rule: every verdict is the server's or `packages/accounts`'. The URL holds the window (`?hours=`). The
@@ -252,10 +256,10 @@ itself the pages read and a send is refused. Plan: `docs/design/talk.md`.
 
 ## Documents
 
-`/library` is the place (`g l`): search over text and comments, the products, the four documents he had open, the current
+`/documents` is the place (`g l`): search over text and comments, the products, the four documents he had open, the current
 ones under their plan, and beside them what asks him, what became of his comments and what was measured
-(`docs/design/library.md`). `/reading`, the list of every artifact and collection with its document beside it, keeps
-working and is linked at its foot.
+(`docs/design/library.md`). `/documents/reading`, the list of every artifact and collection with its document beside it, is
+its second view.
 
 ## Reading
 

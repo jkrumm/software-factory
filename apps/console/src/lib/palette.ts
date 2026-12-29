@@ -2,8 +2,8 @@ import type { LibraryModel } from '@software-factory/contract'
 import { queryWords } from './highlight.ts'
 import { peekOf } from './peek.ts'
 import type { RecentEntry } from './recent.ts'
-import { ROOMS } from './rooms.ts'
 import { SCREENS } from './screens.ts'
+import { PLACES as VIEWED } from './views.ts'
 
 /** Issues shown for an empty query: the most recently active open ones. */
 const RECENT_ISSUES = 5
@@ -96,21 +96,26 @@ function collectionScore(id: string, title: string, query: string): number {
   return id.toLowerCase() === queryWords(query).join(' ') ? 300 : textScore(title, query)
 }
 
-/** A page of the Console that words name: a room by its name, a screen also by the label it has elsewhere. */
+/** A page of the Console that words name: a view by its name, the first of a place also by the place's. */
 export interface Place {
   to: string
   name: string
 }
 
-const PLACES: ReadonlyArray<Place & { also: readonly string[] }> = [
-  ...ROOMS.map(({ to, name }) => ({
-    to: to as string,
-    name: name as string,
-    also: SCREENS.filter((screen) => (screen.to as string) === (to as string)).map((screen) => screen.label as string),
+type Named = Place & { also: readonly string[] }
+
+const VIEWS: readonly Named[] = VIEWED.flatMap(({ name: place, views }) =>
+  views.map(({ to, name }, index) => (index === 0 ? { to, name: place, also: [name] } : { to, name, also: [] })),
+)
+
+const PLACES: readonly Named[] = [
+  { to: '/', name: 'Overview', also: ['Factory'] },
+  ...VIEWS,
+  ...SCREENS.filter(({ to }) => to !== '/' && !VIEWS.some((view) => view.to === to)).map(({ to, label }) => ({
+    to,
+    name: label,
+    also: [],
   })),
-  ...SCREENS.filter((screen) => !ROOMS.some((room) => (room.to as string) === (screen.to as string))).map(
-    ({ to, label }) => ({ to: to as string, name: label as string, also: [] }),
-  ),
 ]
 
 /** The places whose name a word starts, best first: what Find puts ahead of everything it searched. */

@@ -1,4 +1,4 @@
-# Documents (the Library, `/library`)
+# Documents (the Library, `/documents`)
 
 The page plan of the Console's Documents place (basalt-design's order). The look is the owner's drawing of 2026-12-25; this
 file holds what the page answers and where it departs.
@@ -31,5 +31,5 @@ of steps (amber: a new text would help).
 
 ## Not here
 
-The palette's search (dk-lib-find), the end of the old list at `/reading` (dk-end-reading; linked once at the foot), a
+The palette's search (dk-lib-find), the end of the old list, Reading (dk-end-reading; the second view of Documents), a
 product's documents on its page (ov-product-page).

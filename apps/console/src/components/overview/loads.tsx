@@ -23,7 +23,7 @@ function LoadLine({ load }: { load: Load }) {
 export function Loads({ loads }: { loads: Reading<Load[]> }) {
   return (
     <Link
-      to="/machines"
+      to="/limits/machines"
       aria-label="Load of the machines and GitHub"
       data-testid="overview-loads"
       className="grid min-w-0 grid-cols-2 items-center gap-x-6 gap-y-2 rounded-md text-sm @regular:flex @regular:flex-wrap tabular-nums focus-ring hover:bg-muted"

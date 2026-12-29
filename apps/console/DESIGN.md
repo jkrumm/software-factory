@@ -74,18 +74,21 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
 
 - **Rail** (from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and "Factory"
   (on the open rail), then the Factory card, a link to `/` (`docs/design/overview.md`, "The card in the rail"), outside the
-  scrolling part. Under it: Factory (the Overview), Yours (its count), Documents; "Before", folded until opened, with the
-  pages that are replaced or go (Work, Pulse, Figures); New chat (`n`) and Find (`Mod+K`); then the chats
-  (`components/talk/chat-rail.tsx`, plan `docs/design/chat-rail.md`). The icon rail draws every page as an icon and the
+  scrolling part. Under it the six places: Factory (the Overview), Yours (its count), Work, Results, Limits and Documents
+  (`docs/design/clear.md` "The frame"); New chat (`n`) and Find (`Mod+K`); then the chats
+  (`components/talk/chat-rail.tsx`, plan `docs/design/chat-rail.md`). The icon rail draws every place as an icon and the
   chats behind one "Chats" icon that opens them over the page. A project has no place: its page is reached from its name over
-  its chats, the Figures page's Projects section, the roadmap and the palette. Subscriptions has no rail row.
+  its chats, the Figures page's Projects section, the roadmap and the palette. A place is lit on each of its views and on the pages under them.
+- **Places and views** (`lib/views.ts`). Work, Results, Limits and Documents have views; each view is an address and a tab of the
+  tool row, and the first stands at the place's own address. The rail, the tabs, the keys and Find read this one list; the table is
+  under "The screens".
 - **Chats in the rail** (`components/talk/chat-rail.tsx`): what a row shows, which rows stand and how they move is the page
   plan, `docs/design/chat-rail.md`.
 - **Section bar** (below 840 px): five places and no More: Factory, Yours (its count), the middle act, Chats, Find. The middle
   is New chat with the field focused; on an iPhone whose Iris records for a chat (`basalt:talk:iris`, `lib/iris.ts`) it is the
   microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, the same rows, 44 px high at
-  least. Find opens the palette over the page; its address `/find` does the same from cold. Documents, Work, Pulse and Figures
-  are reached through Find.
+  least. Find opens the palette over the page; its address `/find` does the same from cold. Work, Results, Limits and Documents
+  are reached through Find, their views through the tabs.
 - **Header.** The page's name, "N yours" only while N is not zero (not on a phone, where the bar's badge says it) and the
   status (`components/header/status.tsx`, `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`,
   `Old, 6 min`, `Offline`, `Reconnecting`, the time that of the oldest reading on the screen (the reads that poll and the
@@ -103,8 +106,10 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   document the title is the same `Answer`. The first section starts at 144, with a tool row at 192; a fault of the
   Overview is the first thing under the row, never above the head.
 - **Tool row.** One line under the head (`PageHead` `tools`, basalt-ui's `PageBar`), sticky, only where a page has tools:
-  tabs at the left, then search, filters, the period and a page act at the right. Tabs that are addresses (the rooms, a
-  project's sections, the products of Documents) are links (`linkTabs`): a right click, a new tab and Back work on them; on a
+  tabs at the left, then search, filters, the period and a page act at the right. The tabs are the views of the place
+  (`components/views.tsx`), and the row has no other: what narrows a list is a filter (the verdict of Changes, Reading's "Written for",
+  the product of the Library), and Work's switch of lists stands over its list. The Overview is a place with no views and has none, its row as high
+  as the others. Tabs that are addresses (the views, a project's sections) are links (`linkTabs`): a right click, a new tab and Back work on them; on a
   phone they scroll sideways and the open one stands in view. Filters are written to the address, so a filtered view is a
   link: Needs you's kind and project, Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show
   all". The row folds them: several share a "Filters" button where the container is narrow. The Figures page's windows
@@ -115,8 +120,8 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
 - **Everything that names a thing links to it.** An Issue title or an artifact anywhere opens it in the **peek**, a panel on
   the right of the page you are on (below); a modifier-click, "Open full page" in the panel, or a link on the Issue's own
   page opens the page; an item that waits on you opens its Needs you card there from the Pulse (`?peek=needs/<id>`); a project opens its page (`/projects/<name>`); an origin links out to its source (the GitHub issue, the alert).
-- **The palette** (Find) reaches every navigation target. Words name first the places (a room or screen whose name a word
-  starts: `bottleneck`, `flow`, `queue`) and the acts, then what `GET /v1/find` answers, grouped: chats, changes,
+- **The palette** (Find) reaches every navigation target. Words name first the places (a place or view whose name a word
+  starts: `bottleneck`, `flow`, `queued`) and the acts, then what `GET /v1/find` answers, grouped: chats, changes,
   products, plans, documents and agents at work, at most eight a kind (the kind holding the very name or number leads), then
   collections and the way to all documents with these words. A change by its number opens even when nothing is found. On an
   empty query it lists the documents he had open (Open again, so Enter brings the last one back), then what was visited
@@ -126,8 +131,8 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   beside the list: the highlighted row's title, product, plan, age and the lines around the word (a document's own, else
   what was filed for a change). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind
   column, and a command's keys stand in the reference column.
-- **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
-  (`o y l t c p f`); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
+- **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each place
+  (`o` Factory, `y` Yours, `c` Work, `r` Results, `h` Limits, `l` Documents, `t` the chats; `p` Pulse and `f` Figures); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; `y` opens Yours in a drawer at the right over any page and closes it (on a phone it leads to `/yours`); Escape
   closes the topmost layer only (a popup, the drawer's open matter, the drawer, the peek), then goes back from a page of
   one thing; `j` and `k` move through the
@@ -247,6 +252,19 @@ click, and keeps the working screen where it was.
 
 ## The screens
 
+The places and their views (`lib/views.ts`), the first view at the place's own address:
+
+| Place | Views |
+|-|-|
+| Factory `/` | none |
+| Yours `/yours` | none |
+| Work `/work` | List, Queued `/work/queued`, At work `/work/at-work`, Flow `/work/flow` |
+| Results `/results` | Shipped, Look at `/results/look`, Delivery `/results/delivery`, Impact `/results/impact`, Changes `/results/changes`; Pulse `/pulse` and Figures `/factory` until their parts have moved |
+| Limits `/limits` | Bottleneck, Machines `/limits/machines`, Subscriptions `/limits/subscriptions` |
+| Documents `/documents` | Library, Reading `/documents/reading` |
+
+A change (`/issues/<n>`) and a document (`/artifacts/<id>`) keep their address, as page and as panel.
+
 Each screen answers one question. The question is the design's, and no screen prints it under its title:
 
 | Screen | The question it answers |
@@ -260,26 +278,26 @@ Each screen answers one question. The question is the design's, and no screen pr
 | Reading | What changed since you looked, and what is there to read? |
 | Figures | Is the factory getting better against its targets, and what do its machines and accounts carry? |
 
-- **Overview** (home, `/`; screen plan `docs/design/overview.md`, the rooms below in "The Overview and its rooms"). An old `?show=`, `?state=`, `?project=` or `?origin=` address on `/` or `/flow` redirects to Work.
-- **Pulse** (`/pulse`, under "Before"; screen plan `docs/design/pulse.md`): five blocks named by one word each. At the desk the left column holds **Activity** (shipped per bucket as quiet bars and leads at work as a line on one axis of Issues, Not started on the right axis; the window 24 h, 7 d or 30 d is the one control on the page), **Building** (a table of the plans a lead builds: the plan over its product, its count of rows shipped, where it stands with Needs you in the warn hue, the end, rows in work) and **Done** (a table of the plans finished in 14 days, latest first, then those built, scheduled for a date or stalled by their nearest date) and **Later** (a table of the plans waiting in git: each initiative's, then the rest by product, with what releases each; not drawn when none waits); a row of each opens the plan in a side panel; the right column holds **Runway** (Runs dry in, Leads at work, Shipped in 24 h and Not started as the panel's strip over every project with work filed: Runs dry in against one day, Running, Ready, Blocked, Planned) over Needs you (`docs/design/next-for-you.md`). The tablet and the phone stack them, Needs you first. The page bar holds no action. The page writes nothing and reads no marker. It has no page filters.
+- **Overview** (home, `/`; screen plan `docs/design/overview.md`, the rooms below in "The Overview and its rooms"). An old `?show=`, `?state=`, `?project=` or `?origin=` address on `/` leads to Work.
+- **Pulse** (`/pulse`, a view of Results; screen plan `docs/design/pulse.md`): five blocks named by one word each. At the desk the left column holds **Activity** (shipped per bucket as quiet bars and leads at work as a line on one axis of Issues, Not started on the right axis; the window 24 h, 7 d or 30 d is the one control on the page), **Building** (a table of the plans a lead builds: the plan over its product, its count of rows shipped, where it stands with Needs you in the warn hue, the end, rows in work) and **Done** (a table of the plans finished in 14 days, latest first, then those built, scheduled for a date or stalled by their nearest date) and **Later** (a table of the plans waiting in git: each initiative's, then the rest by product, with what releases each; not drawn when none waits); a row of each opens the plan in a side panel; the right column holds **Runway** (Runs dry in, Leads at work, Shipped in 24 h and Not started as the panel's strip over every project with work filed: Runs dry in against one day, Running, Ready, Blocked, Planned) over Needs you (`docs/design/next-for-you.md`). The tablet and the phone stack them, Needs you first. The page bar holds no action. The page writes nothing and reads no marker. It has no page filters.
 - **Yours** (`/yours`, the rail's place; `docs/design/yours.md`): the read's sentence, the groups and their rows; the open matter beside the list is Needs you's detail. No filter and no kind. The key `y` opens the same over any page, in a drawer (`docs/design/yours.md` "Over any page").
 - **Needs you** (`/needs-you`, linked from the foot of Yours): only what waits on the owner. No band of what happened since his last visit and no line of his load: the shipped count is the Pulse's, dropped and turned-away Issues are Work's Done tab, and the acts-per-100 and Errands-per-day figures are the Figures page's Targets. The inbox groups rows by kind and shows project, title and age: the title has the row's full width, and the project's chip leads the line under it (none for a quarantined signal: its group is the intake and its card body names where it is from), with the age. With nothing selected the list spans the page; a selected row keeps its URL and opens beside the list when there is room, or in a sheet on the phone. J and K move between rows; Enter opens the focused row. A Decision
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
   An Errand says what it is. A quarantined signal shows where it came from, when, and a link to its source. Two views under the page header: Yours, and Back at desk (`mode=desk`), the open Errands grouped by where the hands must be.
-- **Work** (`/work`; `/chain` redirects to its chain tab): designed in the basalt-design order, and kept short: the owner's verdict of
+- **Work** (`/work`, its List): designed in the basalt-design order, and kept short: the owner's verdict of
   2026-12-08 was too much text and too many figures. **Question:** which Issue needs a move, and what holds it. **Surface:** five counts
   on top, factory-wide (At work, Proving, Waiting, Ready, Held: a number and its word, no sub-line; all but Held filter
-  the Moving tab, Held opens its tab). The limit and the stalled leads are the Figures page's, not Work's. Under the counts
-  tabs (`as=`): **Moving** (at work, proving, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
+  Moving, Held opens its own list). The limit and the stalled leads are the Figures page's, not Work's. The switch over
+  the list (`as=`) picks it: **Moving** (at work, proving, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
   **Form:** a list is one line per Issue (a title too long for its column ends in an ellipsis), a chain shows who waits on whom. A line is a state dot with its word, the title with
   its number, the project, why it stands there in a few words (the Pulse's reason, or for a closed Issue how it ended) and its
   age; origin, seat and the age bar are columns the column menu switches on, off on the first visit (a default view of the
-  device holds that). **Parts:** `useDataTable` (one table, its filters, search, sort and saved views in the `PageBar`) and
+  device holds that). **Parts:** `useDataTable` (one table, its filters, search, sort in the `PageBar`, its saved views at the right of the switch) and
   `ChainView`. **Data:** state and reason are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract), so its exceptions
-  link here (`?state=ready&reason=tests`); a tab is the filter on the Issues' state, so a search, a filter or a project
-  narrows the tab that is open. **States and copy:** the table holds its rows' height while loading; each tab says in a line what
-  an empty list means; a filtered empty offers Clear filters. On a phone the rows are list cards (title, state and why under
-  it, age at the right) and the tabs a switch; the chain is its nested list. The chain's seat codes are named over the graph.
+  link here (`?state=ready&reason=tests`); a list is the filter on the Issues' state, so a search, a filter or a project
+  narrows the one that is shown. **States and copy:** the table holds its rows' height while loading; each list says in a line what
+  it means when it is empty; a filtered empty offers Clear filters. On a phone the rows are list cards (title, state and why under
+  it, age at the right); the chain is its nested list. The chain's seat codes are named over the graph.
   Below the regular width the chain's schedule is a list of the same cards.
   The chain view is basalt-ui's `ChainView` (the owner's choice over the 320 x 144 cards, Issue 4455):
   a node is the title, a line with an Issue's number, the project and a started seat's letters, and the state as a word; a blocked
@@ -292,13 +310,13 @@ Each screen answers one question. The question is the design's, and no screen pr
   group opens in place into its rows; "Fold all" closes them. Folds never show an internal id; the note over the graph
   says how many nodes are folded. Under it a schedule puts every row that waits on a date on a time axis from now, with a
   gridline and a label per tick from `chartLabels.axis` (a row past 120 days sits in "Later", after a break mark on the axis).
-- **Documents** (`/library`, the place in the rail; the code calls it the Library): search over text and comments, products as choices, four to open again, the current documents under their plan and what asks him. Its page plan is `docs/design/library.md`.
-- **Reading** (`/reading`, linked at the foot of Documents; `/artifacts` leads there): the index is one table (`DataTable`), two tabs in the page bar: For you (what is addressed to the owner, `forOwner`: a Report no Issue owns that asks for comments or has one of his, or a collection holding one) and Agent output (the rest, lead evidence included), each with its count, and a search over titles. A row is an artifact or a collection (a collection stands for its pages; a pinned one leads and says so, shelves are rows): an unread dot and the title, bold while something in it is unread (the server's `changedSinceSeen`, a never-opened item included), the project, the kind with its pages, pin, author and why Show all brought it back, the revision chip (tinted when a revision exists that his last look did not include), when it last changed, when and at which revision he read it (or Never), and the open comments; a row's menu marks it read or pins a collection. Newest change first. The table keeps what it can at the width: at 1800 all columns; at 1180 the project, when he read it and the comments leave (priority 3); on a phone a row is two lines (title and age; project and kind). Enter or a click opens the item at its own address (`/artifacts/<id>`, `/artifacts/collections/<id>`) and the page becomes a split page (`SplitPage`): the same table, as cards, on the left, the chosen artifact or collection on the right; opening marks it read and the row stays with its dot gone. `j` and `k` move through the rows on the table alone and open each item beside the document. Kind, project and "Show all" are the page bar's; "Show all" brings back the Specs of closed Issues and replaced copies (lead evidence stays in Agent output). Below the wide tier the table shows alone and a chosen item takes the page, with a way back. Nothing here waits for an answer: that is Needs you. Its page plan is `docs/design/reading.md`.
+- **Documents** (`/documents`, its first view the Library): search over text and comments, the product as a filter, four to open again, the current documents under their plan and what asks him. Its page plan is `docs/design/library.md`.
+- **Reading** (`/documents/reading`, the second view of Documents): the index is one table (`DataTable`), its filter "Written for" picks For you (what is addressed to the owner, `forOwner`: a Report no Issue owns that asks for comments or has one of his, or a collection holding one) or Agent output (the rest, lead evidence included), each with its count, and a search over titles. A row is an artifact or a collection (a collection stands for its pages; a pinned one leads and says so, shelves are rows): an unread dot and the title, bold while something in it is unread (the server's `changedSinceSeen`, a never-opened item included), the project, the kind with its pages, pin, author and why Show all brought it back, the revision chip (tinted when a revision exists that his last look did not include), when it last changed, when and at which revision he read it (or Never), and the open comments; a row's menu marks it read or pins a collection. Newest change first. The table keeps what it can at the width: at 1800 all columns; at 1180 the project, when he read it and the comments leave (priority 3); on a phone a row is two lines (title and age; project and kind). Enter or a click opens the item at its own address (`/artifacts/<id>`, `/artifacts/collections/<id>`) and the page becomes a split page (`SplitPage`): the same table, as cards, on the left, the chosen artifact or collection on the right; opening marks it read and the row stays with its dot gone. `j` and `k` move through the rows on the table alone and open each item beside the document. Kind, project and "Show all" are the page bar's; "Show all" brings back the Specs of closed Issues and replaced copies (lead evidence stays in Agent output). Below the wide tier the table shows alone and a chosen item takes the page, with a way back. Nothing here waits for an answer: that is Needs you. Its page plan is `docs/design/reading.md`.
 - **A product's page** (`/products/<name>`; plan `docs/design/product.md`): how one product stands, what its users have, the last 24 hours, what came out, what moves, its way, its chats and documents. `/projects/<name>` of one of its repos leads here.
-- **A repo's screens** (`/projects/<name>/…`; `/projects` redirects to the Figures page's Projects section; plan `docs/design/projects.md`): the name and a switcher between projects (a popover that keeps the tab that is open; the rail has no project list; Escape goes back to the Figures page), a drain in force, then the tabs (Plan with done of total beside it, Checks with the count of findings, Marks with the count of open ones, Setup; a work repo has Checks and Setup) and, at the end of their row, the links to the Pulse, and to Work and Reading with `?project=` (they stand above the tabs on a narrow screen). A `project.yaml` that does not parse is a warn line on Setup. Each tab has its own address and its own reads: Plan (progress and every row with state and why, a row it waits for named by its title; the keys are the agents' and sit on Setup), Checks (below) and Setup (the repo's branch, when its `project.yaml` was last read, whether it is a work project and where CI runs; the merge window's windows, held and waited medians and slowest tenth; the monitors the door routes to the project; a closed fold "Plan keys" with each row's key, what it waits for, the parser's warnings and the pruned rows; and `project.yaml` as a form with each key's meaning from the schema's descriptions and the raw file behind a toggle).
-  **Checks** answers, in words the owner acts on, whether the project is all right: two cards side by side, **Production** (a lamp and a verdict, then each open incident or regression as one row that opens its Issue, what waits on him first; History folded) and **Checks** (the sweep's age and what ran, a lamp and the count, then each finding with its age chip, red over 7 days, and who is on it), and under them, folded, what only the agents need: checks that did not run, what agents did on their own, probe settings. `/hygiene` redirects here.
-- **Subscriptions** (`/subscriptions`; plan `docs/design/subscriptions.md`): whether the accounts last and what would expire: the answer for now as a heading (a run out further ahead than six days reads "Enough until about" a day) with what goes unused under it, what is left in all as one chart 240 px high, one row per account with Fill first (Pause and Hold for a model in the sheet `?account=`), then the order for short weeks, the offers that run and what ends by itself, in a right column where the page is 80 rem wide, and below both where the week went (one bar for the last week or four, by product and per seat closed). At 1280 by 800 the heading, the chart and the accounts are in the first screen. Every verdict is the package's; `lib/subscriptions.ts` words it.
-- **Figures** (`/factory`; `/capacity`, `/targets`, `/throughput` and `/improve` redirect with their filters; plan `docs/design/factory.md`): the agents' side of the factory on one page, six sections in this order, each with its own phase. **Subscriptions**: that heading, a link to the Subscriptions page. **Projects**: the projects that need a look, one line each with, in this order, a production sentence (Incident open since a date, Regressed with where the fix stands, N Issues in Watch, or nothing), the hygiene findings with the age of the oldest (the bad tone past 7 days; checks that did not run are a muted note) and the Issues left; below the regular width each figure is a line behind its column's name; the clean ones are folded into one line (`components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`, the read `GET /v1/projects`); a line opens the project's Checks tab. **Machines**: the likely limit in one line (`GET /v1/pulse`: its name), then two cards side by side where each keeps a readable width: a row per machine (the mini with its load against the ceiling, a step host with CPU and memory, the MacBook and an off host with its last contact, `GET /v1/machines`; each Available, Constrained or Off, why it is held back whole under the list) and the mini's CPU and memory together over the window (24 hours, 7 days, 14 days, in the section's head, where the heading's ⓘ says where counting started, `config/throughput.json`). Behind them the details, each a closed fold (`components/capacity/detail.tsx`): the host over time with its largest processes, the queue over time (`time-chart.tsx`, `?series=` and `?w.trend.window=`), the queue's reasons and where a lead's time goes, the cost and the capacity loop. **Targets**: the six KPIs of the catalogue in one band of compact StatCards (figure, change, the distance to the target when it is missed and the target in the footer; no chart; the sample, the reason for a missing figure and a met target are in the ⓘ), off target first, then those with no target yet (the ⓘ says why), on target and not measured, "N of M targets met" beside the heading and the window (7, 30 or 90 days, `?days=`) in the section's head, its dates in the heading's ⓘ; closed under them the seats, the finders and the judges. **Friction**: a ranked list (the top two with a bar, the count and the change against the window before, the rest folded; the counting lines are in the heading's ⓘ). **Team**: each standing member and the line its last shift ended on. Friction and Team stand side by side from the wide container tier. No figure of pace appears on the page. Every KPI card's ⓘ holds one plain sentence of what it means and which way is good, then what is counted; a KPI with no figure says "Not measured" and, in its ⓘ, why, never a zero. Each KPI card says the change, the last window against the one before, and the distance to its target when it misses; the window is said once, beside the heading.
+- **A repo's screens** (`/projects/<name>/…`; plan `docs/design/projects.md`): the name and a switcher between projects (a popover that keeps the tab that is open; the rail has no project list; Escape goes back to the Figures page), a drain in force, then the tabs (Plan with done of total beside it, Checks with the count of findings, Marks with the count of open ones, Setup; a work repo has Checks and Setup) and, at the end of their row, the links to the Pulse, and to Work and Reading with `?project=` (they stand above the tabs on a narrow screen). A `project.yaml` that does not parse is a warn line on Setup. Each tab has its own address and its own reads: Plan (progress and every row with state and why, a row it waits for named by its title; the keys are the agents' and sit on Setup), Checks (below) and Setup (the repo's branch, when its `project.yaml` was last read, whether it is a work project and where CI runs; the merge window's windows, held and waited medians and slowest tenth; the monitors the door routes to the project; a closed fold "Plan keys" with each row's key, what it waits for, the parser's warnings and the pruned rows; and `project.yaml` as a form with each key's meaning from the schema's descriptions and the raw file behind a toggle).
+  **Checks** answers, in words the owner acts on, whether the project is all right: two cards side by side, **Production** (a lamp and a verdict, then each open incident or regression as one row that opens its Issue, what waits on him first; History folded) and **Checks** (the sweep's age and what ran, a lamp and the count, then each finding with its age chip, red over 7 days, and who is on it), and under them, folded, what only the agents need: checks that did not run, what agents did on their own, probe settings.
+- **Subscriptions** (`/limits/subscriptions`; plan `docs/design/subscriptions.md`): whether the accounts last and what would expire: the answer for now as a heading (a run out further ahead than six days reads "Enough until about" a day) with what goes unused under it, what is left in all as one chart 240 px high, one row per account with Fill first (Pause and Hold for a model in the sheet `?account=`), then the order for short weeks, the offers that run and what ends by itself, in a right column where the page is 80 rem wide, and below both where the week went (one bar for the last week or four, by product and per seat closed). At 1280 by 800 the heading, the chart and the accounts are in the first screen. Every verdict is the package's; `lib/subscriptions.ts` words it.
+- **Figures** (`/factory`, a view of Results; plan `docs/design/factory.md`): the agents' side of the factory on one page, six sections in this order, each with its own phase. **Subscriptions**: that heading, a link to the Subscriptions page. **Projects**: the projects that need a look, one line each with, in this order, a production sentence (Incident open since a date, Regressed with where the fix stands, N Issues in Watch, or nothing), the hygiene findings with the age of the oldest (the bad tone past 7 days; checks that did not run are a muted note) and the Issues left; below the regular width each figure is a line behind its column's name; the clean ones are folded into one line (`components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`, the read `GET /v1/projects`); a line opens the project's Checks tab. **Machines**: the likely limit in one line (`GET /v1/pulse`: its name), then two cards side by side where each keeps a readable width: a row per machine (the mini with its load against the ceiling, a step host with CPU and memory, the MacBook and an off host with its last contact, `GET /v1/machines`; each Available, Constrained or Off, why it is held back whole under the list) and the mini's CPU and memory together over the window (24 hours, 7 days, 14 days, in the section's head, where the heading's ⓘ says where counting started, `config/throughput.json`). Behind them the details, each a closed fold (`components/capacity/detail.tsx`): the host over time with its largest processes, the queue over time (`time-chart.tsx`, `?series=` and `?w.trend.window=`), the queue's reasons and where a lead's time goes, the cost and the capacity loop. **Targets**: the six KPIs of the catalogue in one band of compact StatCards (figure, change, the distance to the target when it is missed and the target in the footer; no chart; the sample, the reason for a missing figure and a met target are in the ⓘ), off target first, then those with no target yet (the ⓘ says why), on target and not measured, "N of M targets met" beside the heading and the window (7, 30 or 90 days, `?days=`) in the section's head, its dates in the heading's ⓘ; closed under them the seats, the finders and the judges. **Friction**: a ranked list (the top two with a bar, the count and the change against the window before, the rest folded; the counting lines are in the heading's ⓘ). **Team**: each standing member and the line its last shift ended on. Friction and Team stand side by side from the wide container tier. No figure of pace appears on the page. Every KPI card's ⓘ holds one plain sentence of what it means and which way is good, then what is counted; a KPI with no figure says "Not measured" and, in its ⓘ, why, never a zero. Each KPI card says the change, the last window against the one before, and the distance to its target when it misses; the window is said once, beside the heading.
 
 **The pages of one thing**, reached from a place, the peek and the palette:
 
@@ -339,28 +357,35 @@ Each screen answers one question. The question is the design's, and no screen pr
   It covers the text under the passage while open; the passage itself stays painted. Revisions side by side stay.
   The shared templates follow these rules.
 
-**Old addresses** redirect with their filters (`tests/e2e/shell.e2e.ts` holds where each leads; `work.e2e.ts`, `capacity.e2e.ts` and `reading.e2e.ts` that the filters come along):
+**Old addresses** lead on with their filters, for good: messages in the database, letters and bookmarks hold them. The table is
+`lib/old-addresses.ts`, asked by the root route before any page opens; `tests/e2e/addresses.e2e.ts` opens every one:
 
 | Old address | Leads to |
 |-|-|
-| `/flow?project=`, `?origin=`, `?state=` | `/work` |
+| `/queue`, `/at-work`, `/flow` | `/work/queued`, `/work/at-work`, `/work/flow` |
+| `/flow?project=`, `?origin=`, `?state=` (the list that stood there once; `?class=` or `?q=` alone: `/`) | `/work` |
+| `/shipped`, `/look`, `/delivery`, `/impact` | `/results`, `/results/look`, `/results/delivery`, `/results/impact` |
+| `/changes`, `/changes/<id>` | `/results/changes`, `/results/changes/<id>` |
+| `/bottleneck`, `/machines`, `/machines/<place>` | `/limits`, `/limits/machines`, `/limits/machines/<place>` |
+| `/subscriptions`, `/accounts` | `/limits/subscriptions` |
+| `/library` | `/documents` |
+| `/reading`, `/artifacts` | `/documents/reading` |
 | `/?show=`, `?state=`, `?project=`, `?origin=` | `/work` |
 | `/chain` | `/work?as=chain` |
 | `/work?as=board`, `?as=list` | `/work` (Moving) |
 | `/work?state=held`, `?state=closed` | `/work?as=held`, `/work?as=done` |
-| `/artifacts` | `/reading` |
 | `/checkpoints/<key>` | `/needs-you?item=<key>` |
 | `/throughput`, `/capacity` | `/factory` |
-| `/accounts` | `/subscriptions` |
 | `/improve`, `/targets` | `/factory` |
 | `/kit` | `/` |
+| `/projects` | `/factory#projects` |
 | `/projects/<name>/work` | `/work?project=<name>` |
 | `/projects/<name>/shipped` | `/work?as=done&project=<name>` |
 | `/projects/<name>/hygiene` | `/projects/<name>/health` |
 
 ## The Overview and its rooms
 
-"Shipped" opens its list, `/shipped` (`docs/design/shipped.md`): from the count on the Overview, from a bar of the clock (a stretch in the address) and from a product's 24 h figure under it (`?product=`).
+"Shipped" opens its list, `/results` (`docs/design/shipped.md`): from the count on the Overview, from a bar of the clock (a stretch in the address) and from a product's 24 h figure under it (`?product=`).
 
 This section and the next four are the new pages, as the owner's prototype draws them ("as drawn, with my comments",
 2026-12-26) with his 13 points of that day; a number in brackets is the point. Where a point and the drawing differ, the point
@@ -373,8 +398,9 @@ holds the factory back, a 24-hour strip with the limit band, then shipped, at wo
 is grey while the factory handles it, amber only when an act of the owner helps, red when something in use is down, with the
 number and names of the faults. The Overview opens first unless a link or a reload names a place.
 
-**Tool row** (4): the rooms are the tabs of the one tool row ("Tool row" above), under the answer; the room's filters and
-"Beside a chat" stand right. Each name's sentence is its tooltip, and no line of text stands under them.
+**Tool row** (4): a room is a view of its place, so its tabs are the views of that place ("Tool row" above); the room's filters and
+"Beside a chat" stand right. Each name's sentence is its tooltip, and no line of text stands under them. Beside a chat a room stands at
+`/chats/<n>/<room>`.
 
 | Name | Sentence |
 |-|-|

@@ -1,4 +1,4 @@
-# Machines (`/machines`)
+# Machines (`/limits/machines`)
 
 - Who: the owner, when the factory is slow and when he wonders whether the VPS and the MacBook help.
 - Question: how loaded is each machine now, what runs there and who waits for it.

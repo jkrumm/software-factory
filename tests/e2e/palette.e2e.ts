@@ -209,7 +209,7 @@ test.describe('the palette', () => {
 
     await open(page, word)
     await option(page, 'All documents with these words').click()
-    await expect(page).toHaveURL(new RegExp(`/library\\?q=${word}`))
+    await expect(page).toHaveURL(new RegExp(`/documents\\?q=${word}`))
     await expect(page.getByRole('list', { name: 'Found' })).toContainText(title)
   })
 

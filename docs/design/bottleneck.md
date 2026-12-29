@@ -1,6 +1,6 @@
 # Bottleneck
 
-The room behind the limit, `/bottleneck` (`?at=<hour>` in UTC for a past one). Its tab in the tool row is Bottleneck.
+The room behind the limit, `/limits` (`?at=<hour>` in UTC for a past one). Its tab in the tool row is Bottleneck.
 
 - Who: the owner, after the Overview named a limit and said what the factory does about it.
 - Question: why this limit, is it really the only one, and what is done against it?

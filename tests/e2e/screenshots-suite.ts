@@ -12,8 +12,8 @@ const SCREENS = [
   { name: 'needs-you', path: '/needs-you' },
   { name: 'yours', path: '/yours' },
   { name: 'overview', path: '/' },
-  { name: 'at-work', path: '/at-work' },
-  { name: 'flow', path: '/flow' },
+  { name: 'at-work', path: '/work/at-work' },
+  { name: 'flow', path: '/work/flow' },
   { name: 'pulse', path: '/pulse' },
   { name: 'work', path: '/work' },
   { name: 'work-waiting', path: '/work?state=waiting' },
@@ -23,9 +23,9 @@ const SCREENS = [
   { name: 'project-argo-setup', path: '/projects/argo/setup' },
   { name: 'chain', path: '/work?as=chain' },
   { name: 'factory', path: '/factory' },
-  { name: 'subscriptions', path: '/subscriptions' },
-  { name: 'machines', path: '/machines' },
-  { name: 'bottleneck', path: '/bottleneck' },
+  { name: 'subscriptions', path: '/limits/subscriptions' },
+  { name: 'machines', path: '/limits/machines' },
+  { name: 'bottleneck', path: '/limits' },
   { name: 'factory-30', path: '/factory?days=30' },
   { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const
@@ -38,8 +38,8 @@ function artifactScreens() {
     collections: { pinned: { id: string } }
   }
   return [
-    { name: 'library', path: '/library' },
-    { name: 'reading', path: '/reading' },
+    { name: 'library', path: '/documents' },
+    { name: 'reading', path: '/documents/reading' },
     { name: 'artifact-collection', path: `/artifacts/collections/${ids.collections.pinned.id}` },
     { name: 'artifact-report', path: `/artifacts/${ids.shotReport}` },
     { name: 'artifact-compare', path: `/artifacts/${ids.revised}?revision=2&compare=1` },

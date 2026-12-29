@@ -1,4 +1,4 @@
-# Delivery (`/delivery`)
+# Delivery (`/results/delivery`)
 
 **Who and what.** The owner, when a change took long. The one question: how long does a change take until it is live, and
 where does the time go?

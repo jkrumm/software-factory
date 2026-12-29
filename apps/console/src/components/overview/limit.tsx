@@ -77,7 +77,7 @@ export function LimitRoom({ at }: { at: string }) {
           WHY_WORDS[model.kind],
         ],
         actions: model.hour
-          ? [{ id: 'now', label: 'Now', icon: ClockCountdownIcon, href: navTarget(linkOptions({ to: '/bottleneck' })) }]
+          ? [{ id: 'now', label: 'Now', icon: ClockCountdownIcon, href: navTarget(linkOptions({ to: '/limits' })) }]
           : undefined,
       })}
     </HeadPart>
@@ -151,7 +151,7 @@ function Uses({ model, old }: { model: BottleneckModel; old: boolean }) {
       return (
         <p className="text-sm">
           The accounts, when each resets and what is left are on{' '}
-          <Link to="/subscriptions" className="underline underline-offset-2">
+          <Link to="/limits/subscriptions" className="underline underline-offset-2">
             Subscriptions
           </Link>
           .

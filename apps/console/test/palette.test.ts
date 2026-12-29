@@ -49,9 +49,9 @@ test('textScore: the whole query as a prefix beats words starting words, which b
 })
 
 test('the places come first: a word of a room or a screen names it', () => {
-  expect(placesFor('bottleneck')[0]).toEqual({ to: '/bottleneck', name: 'Bottleneck' })
-  expect(placesFor('flow')[0]).toEqual({ to: '/flow', name: 'Flow' })
-  expect(placesFor('queue')[0]).toEqual({ to: '/queue', name: 'Queued' })
+  expect(placesFor('bottleneck')[0]).toEqual({ to: '/limits', name: 'Limits' })
+  expect(placesFor('flow')[0]).toEqual({ to: '/work/flow', name: 'Flow' })
+  expect(placesFor('queue')[0]).toEqual({ to: '/work/queued', name: 'Queued' })
   expect(placesFor('figures')[0]).toEqual({ to: '/factory', name: 'Figures' })
   expect(placesFor('ottleneck')).toEqual([])
   expect(searchPalette('flow', source([])).places[0]?.name).toBe('Flow')
@@ -87,7 +87,7 @@ test('a typed number comes back as openNumber; a word and an empty query do not'
 describe('the thing in view', () => {
   test('a peek wins over the page; pages name Issues, artifacts, collections and projects', () => {
     expect(viewOf('/issues/12', {})).toEqual({ type: 'issue', id: '12' })
-    expect(viewOf('/flow', { peek: 'issues/5' })).toEqual({ type: 'issue', id: '5' })
+    expect(viewOf('/work/flow', { peek: 'issues/5' })).toEqual({ type: 'issue', id: '5' })
     expect(viewOf('/issues/12', { peek: 'artifacts/art_1' })).toEqual({ type: 'artifact', id: 'art_1' })
     expect(viewOf('/artifacts/art_1', {})).toEqual({ type: 'artifact', id: 'art_1' })
     expect(pageViewOf('/artifacts/collections/col_1')).toEqual({ type: 'collection', id: 'col_1' })

@@ -167,7 +167,7 @@ export function ClockChart({
   const open = (point: ClockPoint | null | undefined) => setAt(point?.key ?? '')
   const navigate = useNavigate()
   // a bar of what shipped opens the list it counted; the other panes keep the hour open here
-  const listed = (point: ClockPoint) => ({ to: '/shipped' as const, search: point.counted })
+  const listed = (point: ClockPoint) => ({ to: '/results' as const, search: point.counted })
   const panesRef = useRef<HTMLDivElement>(null)
   const [hours, setHours] = useHours()
   // a press that began by touch marks and opens nothing; nor does one beside a marked stretch, which only ends it.

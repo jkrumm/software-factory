@@ -41,7 +41,7 @@ function useOpenPanel() {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || !overview)
       return
     event.preventDefault()
-    if (phone) void navigate({ to: '/changes/$id', params: { id } })
+    if (phone) void navigate({ to: '/results/changes/$id', params: { id } })
     else setChange(id)
   }
 }
@@ -59,7 +59,7 @@ export function ChangeLink({
     // the rest is what a tooltip around the point hands on: its ref, hover and focus
     <Link
       {...rest}
-      to="/changes/$id"
+      to="/results/changes/$id"
       params={{ id }}
       onClick={(event) => {
         onClick?.(event)

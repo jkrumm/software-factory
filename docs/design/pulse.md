@@ -3,7 +3,7 @@
 The owner opens the Pulse to see, in one look, whether the factory has work, what it did, what is being built and what
 needs him. It is a condensed view he keeps open on a landscape tablet and the desk screen at 1800 by 1200.
 
-- Surface: `/pulse`, the Console's home until the Overview took `/` (`docs/design/overview.md`); it stays in the rail under "Before". Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
+- Surface: `/pulse`, the Console's home until the Overview took `/` (`docs/design/overview.md`); it is a view of Results until its parts have moved. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
   The team's lines and the machines are on the Figures page, not here.
 - Question: does the factory have work, and if not, what do I plan next?
 - Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Not started in Activity over time.

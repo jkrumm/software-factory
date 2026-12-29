@@ -1,6 +1,6 @@
 import { NOW_WINDOWS, type NowWindow, type ShippedGroup, type ShippedLine } from '@software-factory/contract'
 
-/** The words of the list behind "shipped" (`routes/shipped.tsx`). */
+/** The words of the list behind "shipped" (`routes/results.index.tsx`). */
 
 export const SEEN_WORDS: Record<ShippedGroup, string> = {
   others: 'Others can see it',
@@ -36,7 +36,7 @@ export const listOf = (search: {
   from?: string
   to?: string
 }) => ({
-  to: '/shipped' as const,
+  to: '/results' as const,
   search,
 })
 

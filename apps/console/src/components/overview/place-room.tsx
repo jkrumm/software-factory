@@ -23,7 +23,7 @@ export function PlaceRoom({ place }: { place: string }) {
           return {
             sentence: `No place is called “${place}”`,
             facts: [
-              <Link key="all" to="/machines" className="rounded-sm underline focus-ring">
+              <Link key="all" to="/limits/machines" className="rounded-sm underline focus-ring">
                 All machines
               </Link>,
             ],

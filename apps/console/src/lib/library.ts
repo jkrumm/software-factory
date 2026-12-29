@@ -2,7 +2,7 @@ import type { LibraryDocument, LibraryModel, LibraryPlan } from '@software-facto
 import { format } from './format.ts'
 import { planCount } from './plan-roadmap.ts'
 
-/** What the Library page (`/library`) makes of `GET /v1/library`: the order, the folds and the words of a row. */
+/** What the Library (`/documents`) makes of `GET /v1/library`: the order, the folds and the words of a row. */
 
 /** Plans with their documents shown at most; the rest fold. */
 const OPEN_PLANS = 10

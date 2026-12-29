@@ -11,34 +11,39 @@ export const ROOMS = [
     id: 'bottleneck',
     name: 'Bottleneck',
     sentence: 'What holds the factory back right now, and its cure',
-    to: '/bottleneck',
+    to: '/limits',
   },
   {
     id: 'subscriptions',
     name: 'Subscriptions',
     sentence: 'Whether the accounts last, and what would expire',
-    to: '/subscriptions',
+    to: '/limits/subscriptions',
   },
-  { id: 'queue', name: 'Queued', sentence: 'What stands in line, and why the rest cannot start yet', to: '/queue' },
+  {
+    id: 'queue',
+    name: 'Queued',
+    sentence: 'What stands in line, and why the rest cannot start yet',
+    to: '/work/queued',
+  },
   {
     id: 'flow',
     name: 'Flow',
     sentence: 'How work comes in and moves through the factory, and which standing agent acts where',
-    to: '/flow',
+    to: '/work/flow',
   },
   {
     id: 'machines',
     name: 'Machines',
     sentence: 'How loaded each machine is, what runs there, who waits',
-    to: '/machines',
+    to: '/limits/machines',
   },
   {
     id: 'delivery',
     name: 'Delivery',
     sentence: 'How long a change takes until it is live, and where the time goes',
-    to: '/delivery',
+    to: '/results/delivery',
   },
-  { id: 'impact', name: 'Impact', sentence: 'Who can see the work, and what came of decisions', to: '/impact' },
+  { id: 'impact', name: 'Impact', sentence: 'Who can see the work, and what came of decisions', to: '/results/impact' },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]

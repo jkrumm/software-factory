@@ -19,7 +19,7 @@ export function Counts({
   return (
     <section aria-label="Counts" data-testid="overview-counts" className="grid min-w-0 grid-cols-3 gap-4">
       {/* the queue behind the figure is the one of now: a stretch opens no list */}
-      <Figure label="Queued" word="queued" reading={now.queued} {...(hours ? {} : { list: { to: '/queue' } })}>
+      <Figure label="Queued" word="queued" reading={now.queued} {...(hours ? {} : { list: { to: '/work/queued' } })}>
         {hours ? null : (
           <Part
             name="split"

@@ -249,12 +249,12 @@ export async function serveFlow(page: Page, fixture: FlowFixture = {}, work?: ()
   )
 }
 
-/** The Flow room's reads for the shots: a jam, on the shots of a `/flow` route only. */
+/** The Flow room's reads for the shots: a jam, on the shots of a `/work/flow` route only. */
 export const shotAnswers: ShotAnswer[] = [
   {
     path: /^\/v1\/(flow-map|at-work)/,
     answer: ({ url, routes }) => {
-      if (!routes.some((route) => route.startsWith('/flow'))) return null
+      if (!routes.some((route) => route.startsWith('/work/flow'))) return null
       const flow = flowAnswer(url.pathname, { jam: true })
       return flow ? Response.json(flow) : null
     },

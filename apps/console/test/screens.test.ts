@@ -13,11 +13,9 @@ describe('shortcuts', () => {
       section.items.filter((item) => !hidden.includes(item.id)).map((item) => item.label),
     )
 
-  test('the rail has three places and, folded under "Before", the three pages that go', () => {
-    expect(drawn(RAIL_HIDDEN)).toEqual(['Factory', 'Yours', 'Documents', 'Work', 'Pulse', 'Figures'])
-    const before = RAIL.sections.find((section) => section.id === 'before')
-    expect(before?.items.map((item): string => item.label)).toEqual(['Work', 'Pulse', 'Figures'])
-    expect(before).toMatchObject({ collapsible: true, defaultCollapsed: true })
+  test('the rail has the six places in one group', () => {
+    expect(drawn(RAIL_HIDDEN)).toEqual(['Factory', 'Yours', 'Work', 'Results', 'Limits', 'Documents'])
+    expect(RAIL.sections).toHaveLength(1)
   })
 
   test("the phone's bar has Factory, Yours, Chats and Find around its middle act", () => {
@@ -48,8 +46,8 @@ describe('shortcuts', () => {
 
   test('Escape leaves a page of one thing for its list, and nothing else', () => {
     expect(parentOf('/issues/12')).toBe('/')
-    expect(parentOf('/artifacts/abc')).toBe('/library')
-    expect(parentOf('/artifacts/collections/x')).toBe('/library')
+    expect(parentOf('/artifacts/abc')).toBe('/documents')
+    expect(parentOf('/artifacts/collections/x')).toBe('/documents')
     expect(parentOf('/projects/argo/plan')).toBe('/factory')
     expect(parentOf('/projects')).toBeNull()
     expect(parentOf('/')).toBeNull()

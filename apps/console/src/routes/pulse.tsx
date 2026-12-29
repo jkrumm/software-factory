@@ -9,6 +9,7 @@ import { Later } from '@/components/pulse/later'
 import { Paused } from '@/components/pulse/paused'
 import { Runway } from '@/components/pulse/runway'
 import { WaitsOnYou } from '@/components/pulse/waits-on-you'
+import { viewTabs } from '@/components/views'
 import { pulseAnswer } from '@/lib/answers'
 import { pulseFilters } from '@/lib/filters'
 import { useNow } from 'basalt-ui'
@@ -39,7 +40,7 @@ function Pulse() {
 
   const said = pulseQuery.data ? pulseAnswer(pulseQuery.data) : null
   const header = (
-    <PageHead title="Pulse">
+    <PageHead title="Pulse" tools={{ tabs: viewTabs('/pulse') }}>
       <Answer
         loading={!said && screen !== 'failed' && !note}
         sentence={said?.sentence ?? 'Pulse'}

@@ -40,9 +40,8 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
   // an empty slot is not drawn: what to look at, his list, what was settled without him and the writing box
   await expect(page.locator('[data-slot-id]')).toHaveCount(4)
-  // the page is named on the rooms' line
-  const rooms = page.getByRole('navigation', { name: 'Rooms' })
-  await expect(rooms.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+  // a place with no views has no tabs
+  await expect(page.getByTestId('view-tabs')).toHaveCount(0)
 })
 
 test('after a night at 08:30: what came out, the clock that needs him and what the chart shows coming', async ({
@@ -197,7 +196,7 @@ test('a bucket opened on the clock stands in the address, and Back takes it and 
   const top = await scroller.evaluate((el) => el.scrollTop)
   expect(top).toBeGreaterThan(0)
   await page.getByRole('link', { name: 'Load of the machines and GitHub' }).click()
-  await expect(page).toHaveURL(/\/machines$/)
+  await expect(page).toHaveURL(/\/limits\/machines$/)
   await page.goBack()
   await expect(page).toHaveURL(/[?&]at=/)
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(top)
@@ -638,7 +637,7 @@ test('look at: five and how many more; a picture that is gone leaves its row', a
   await expect(look(page).getByRole('listitem')).toHaveCount(5)
   await expect(look(page).locator('img')).toHaveCount(4)
   await look(page).getByRole('link', { name: '3 more' }).click()
-  await expect(page).toHaveURL(/\/look$/)
+  await expect(page).toHaveURL(/\/results\/look$/)
   await expect(page.getByRole('list', { name: 'New' }).getByRole('listitem')).toHaveCount(8)
 })
 
@@ -647,7 +646,7 @@ test('look at: none says so', async ({ page }) => {
   await serveLookAt(page, { entries: [] })
   await page.goto('/')
   await expect(look(page)).toContainText('Nothing new to look at.')
-  await page.goto('/look')
+  await page.goto('/results/look')
   await expect(page.getByText('Nothing new to look at.')).toBeVisible()
 })
 
@@ -676,7 +675,7 @@ test('look at: opening the last new one on /look keeps its picture until he clos
   if (!first) throw new Error('no entry to open')
   await serveNow(page)
   await serveLookAt(page, { entries: [first] })
-  await page.goto('/look')
+  await page.goto('/results/look')
   const listed = page.waitForResponse((response) => response.url().includes('/v1/look-at?all=true'))
   await page.getByRole('list', { name: 'New' }).getByRole('link', { name: 'Mail' }).click()
   await listed
@@ -719,11 +718,13 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
   await expect(page.getByRole('link', { name: 'Load of the machines and GitHub' })).toHaveCount(0)
   await expect(part(page, 'queued')).toHaveText(/^about \d+$/)
   await expect(part(page, 'shipped-in')).toHaveText(/^in .*\d\d:\d\d to /)
-  // a room opened from here keeps the stretch
-  await page.getByRole('navigation', { name: 'Rooms' }).getByRole('link', { name: 'Queued' }).click()
-  await expect(page).toHaveURL(/\/queue\?/)
+  // the views of a place keep the stretch from one to the next
+  const stretched = page.url()
+  await page.goto(`/work/queued${new URL(stretched).search}`)
+  await page.getByTestId('view-tabs').getByRole('link', { name: 'Flow' }).click()
+  await expect(page).toHaveURL(/\/work\/flow\?/)
   await expect(page).toHaveURL(marked)
-  await page.goBack()
+  await page.goto(stretched)
   await page.reload()
   await expect(heading).toHaveText(stretchTitle)
   // a panel over the page takes the key first; the stretch stays under it
@@ -749,7 +750,7 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
     .boundingBox()
   if (!inside) throw new Error('the clock is not drawn')
   await page.mouse.click(inside.x + inside.width * 0.4, inside.y + inside.height - 4)
-  await expect(page).toHaveURL(/\/shipped\?|[?&]at=/)
+  await expect(page).toHaveURL(/\/results\?|[?&]at=/)
   await page.goBack()
   // a click beside the stretch ends it and opens nothing
   await drag(page, 0.35, 0.55)
@@ -795,7 +796,7 @@ test.describe('on a phone by touch', () => {
     const stood = box.y
     await page.touchscreen.tap(box.x + box.width * 0.4, box.y + box.height * 0.8)
     await expect(page).toHaveURL(marked)
-    await expect(page).not.toHaveURL(/\/shipped/)
+    await expect(page).not.toHaveURL(/\/results/)
     const { searchParams } = new URL(page.url())
     expect(Date.parse(searchParams.get('to') ?? '') - Date.parse(searchParams.get('from') ?? '')).toBe(3_600_000)
     // the column of the stretch stays inside the phone

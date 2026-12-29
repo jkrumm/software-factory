@@ -3,7 +3,7 @@ import { placesFixture, servePlaces } from './places-fixture.ts'
 
 test('the room says which machine is full, what runs there and who waits, the fullest first', async ({ page }) => {
   await servePlaces(page)
-  await page.goto('/machines')
+  await page.goto('/limits/machines')
   await expect(page.getByTestId('machines-head')).toContainText('The mini is full')
   await expect(page.getByTestId('page-head')).toContainText('3 checks wait for the mini')
   const mini = page.getByTestId('place-mini')
@@ -12,10 +12,9 @@ test('the room says which machine is full, what runs there and who waits, the fu
   await expect(mini).toContainText('1 work step')
   await expect(page.getByTestId('place-macbook')).toContainText('Does not answer')
   await expect(page.locator('[data-testid^="place-"]').first()).toHaveAttribute('data-testid', 'place-mini')
-  await expect(page.getByRole('navigation', { name: 'Rooms' }).getByRole('link', { name: 'Machines' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
+  await expect(
+    page.getByRole('navigation', { name: 'Limits' }).getByRole('link', { name: 'Machines' }),
+  ).toHaveAttribute('aria-current', 'page')
 })
 
 test('idle machines have room and no lists', async ({ page }) => {
@@ -32,7 +31,7 @@ test('idle machines have room and no lists', async ({ page }) => {
       workWaiting: 0,
     })),
   })
-  await page.goto('/machines')
+  await page.goto('/limits/machines')
   await expect(page.getByTestId('machines-head')).toContainText('Every machine has room')
   await expect(page.getByText('Runs now')).toHaveCount(0)
 })
@@ -40,7 +39,7 @@ test('idle machines have room and no lists', async ({ page }) => {
 test('an old reading is grey and says when it was read', async ({ page }) => {
   const model = placesFixture()
   await servePlaces(page, { ...model, at: new Date(Date.now() - 2 * 3_600_000).toISOString() })
-  await page.goto('/machines')
+  await page.goto('/limits/machines')
   await expect(page.locator('[data-part="places-head"]')).toHaveAttribute('data-reading', 'old')
   await expect(page.locator('[data-part="places-head"]')).toContainText(/read .*\d{1,2}:\d\d/)
 })
@@ -50,20 +49,19 @@ test('the Overview draws the same figure and leads to the room', async ({ page }
   await page.goto('/')
   await expect(page.getByTestId('overview-loads')).toContainText(/mini.*92 %/)
   await page.getByRole('link', { name: 'Load of the machines and GitHub' }).click()
-  await expect(page).toHaveURL(/\/machines$/)
+  await expect(page).toHaveURL(/\/limits\/machines$/)
   await expect(page.getByTestId('place-mini')).toContainText('92 %')
 })
 
-test('an hour kept stands in the address and is carried to the other rooms', async ({ page }) => {
+test('an hour kept stands in the address and is carried to the other views', async ({ page }) => {
   await servePlaces(page)
-  await page.goto('/machines')
+  await page.goto('/limits/machines')
   const chart = page.getByTestId('place-mini').getByRole('img', { name: /share of its limit/ })
   await chart.focus()
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/[?&]at=/)
-  await expect(page.getByRole('navigation', { name: 'Rooms' }).getByRole('link', { name: 'Overview' })).toHaveAttribute(
-    'href',
-    /at=/,
-  )
+  await expect(
+    page.getByRole('navigation', { name: 'Limits' }).getByRole('link', { name: 'Bottleneck' }),
+  ).toHaveAttribute('href', /at=/)
 })

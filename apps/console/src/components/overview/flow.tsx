@@ -50,7 +50,7 @@ const SOURCE_ICON = {
   other: QuestionIcon,
 } as const satisfies Record<FlowSourceKey, Icon>
 
-const listLink = (of: FlowListKey) => linkOptions({ to: '/flow', ...flowFilters.field.list.link(of) })
+const listLink = (of: FlowListKey) => linkOptions({ to: '/work/flow', ...flowFilters.field.list.link(of) })
 
 /** The line under a count: it opens the list it counted. */
 const OPENS = 'underline decoration-muted-foreground/40 underline-offset-4'
@@ -77,7 +77,7 @@ function Standing({ card }: { card: StandingCard }) {
   return (
     <Card edge="compact" fill={false}>
       <CardLink
-        href={navTarget(linkOptions({ to: '/flow', ...flowFilters.field.agent.link(card.id) }))}
+        href={navTarget(linkOptions({ to: '/work/flow', ...flowFilters.field.agent.link(card.id) }))}
         label={card.name}
       />
       <div data-standing={card.id} data-state={card.state} className="flex min-w-0 flex-col gap-1">
@@ -192,7 +192,7 @@ function Queue({ queue }: { queue: QueueBox }) {
       <div className="flex min-w-0 flex-col">
         <p className={BOX_NAME}>Queue</p>
         <Link
-          to="/queue"
+          to="/work/queued"
           className={cn(COUNT, 'w-fit text-2xl pointer-coarse:min-w-11', quietZero(queue.count ?? '–'))}
         >
           {queue.count ?? '–'}
@@ -209,13 +209,13 @@ function Queue({ queue }: { queue: QueueBox }) {
           </div>
           {each > 1 ? <p className="text-xs text-muted-foreground">One small square is {each} changes</p> : null}
           <p className="text-xs text-muted-foreground tabular-nums">
-            <Link to="/queue" className={COUNT}>
+            <Link to="/work/queued" className={COUNT}>
               {queue.canStart}
             </Link>{' '}
             can start and wait for a free place
           </p>
           <p className="text-xs text-muted-foreground tabular-nums">
-            <Link to="/queue" className={COUNT}>
+            <Link to="/work/queued" className={COUNT}>
               {queue.cannotYet}
             </Link>{' '}
             wait for a date, a rule or another change
@@ -224,7 +224,7 @@ function Queue({ queue }: { queue: QueueBox }) {
       )}
       {queue.aside > 0 ? (
         <p className="text-xs text-muted-foreground tabular-nums">
-          <Link to="/at-work" className={COUNT}>
+          <Link to="/work/at-work" className={COUNT}>
             {queue.aside}
           </Link>{' '}
           more begun, then set aside
@@ -273,7 +273,7 @@ function Live({ live, old, roving }: { live: FlowPicture['live']; old: boolean; 
       <p className="text-xs text-muted-foreground">Finished within 24 hours</p>
       {live.proving > 0 ? (
         <p className="text-xs text-muted-foreground tabular-nums">
-          <Link to="/at-work" className={cn(COUNT, 'relative z-1')}>
+          <Link to="/work/at-work" className={cn(COUNT, 'relative z-1')}>
             {live.proving}
           </Link>{' '}
           more watched for faults

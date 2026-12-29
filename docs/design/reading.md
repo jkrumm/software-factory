@@ -7,7 +7,7 @@ The page plan of the Console's Reading place (basalt-design's order). Reasoned d
 The owner, opening it at the desk or on the phone: **what is there to read, and what changed since I looked?** He leaves with a
 document open, or with every bold row read. Nothing here waits for an answer: that is Needs you.
 
-The hero is the table of the For you tab: unread rows are bold with a dot, and the tab's count is the length of the list.
+The hero is the table of For you: unread rows are bold with a dot, and the count beside the filter's word is the length of the list.
 
 ## Data
 

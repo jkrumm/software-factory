@@ -9,7 +9,7 @@ test.use({ serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-w
 
 const open = async (page: Page, answers: ImpactAnswers = {}) => {
   await serveImpact(page, answers)
-  await page.goto('/impact')
+  await page.goto('/results/impact')
 }
 
 const sentence = (page: Page) => page.getByTestId('impact-sentence')
@@ -75,7 +75,7 @@ test('a done-twice insight says its share, and Why lists the changes it counted'
 
 test('a part of the bar keeps the window of 4 weeks, and closes again', async ({ page }) => {
   await serveImpact(page)
-  await page.goto('/impact?window=28d')
+  await page.goto('/results/impact?window=28d')
   const you = page.getByTestId('impact-bar').getByRole('link', { name: /You/ }).first()
   await you.click()
   await expect(page).toHaveURL(/part=him/)
@@ -107,7 +107,7 @@ test('a read that fails: its part says so, and the others stand', async ({ page 
   await page.route('**/v1/fix-follow*', (route) =>
     route.fulfill({ status: 500, json: { error: 'no', code: 'internal' } }),
   )
-  await page.goto('/impact')
+  await page.goto('/results/impact')
   await expect(sentence(page)).toBeVisible()
   await expect(insights(page)).toHaveCount(3)
   await expect(page.locator('[data-part="twice"]')).toHaveAttribute('data-reading', 'failed', { timeout: 30_000 })

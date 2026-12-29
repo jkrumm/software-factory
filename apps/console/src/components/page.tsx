@@ -61,17 +61,25 @@ export type Tools<K extends string = string> = Pick<
 >
 
 /** The tabs of a tool row that are addresses: `LINK_TAB` on each link; the open one carries `aria-current`. */
-export const linkTabs = (label: string, links: ReactNode): ControlsSlot => ({
+export const linkTabs = (label: string, links: ReactNode, testId?: string): ControlsSlot => ({
   kind: 'controls-slot',
   count: 1,
   render: () => (
-    <nav aria-label={label} className="flex min-w-0">
+    <nav aria-label={label} data-testid={testId} className="flex min-w-0">
       <ScrollArea orientation="horizontal" ref={showCurrent}>
         <div className="flex gap-1">{links}</div>
       </ScrollArea>
     </nav>
   ),
 })
+
+/** A tool row with no tabs is as high as one with them, so every first section starts at the same line. */
+const NO_TABS: ControlsSlot = {
+  kind: 'controls-slot',
+  // a slot that counts none is not drawn at all
+  count: 1,
+  render: () => <span aria-hidden className="hidden h-8 @regular:block" />,
+}
 
 /** The open one stands in view when the page opens, also at the far end of a phone's row. */
 function showCurrent(row: HTMLElement | null) {
@@ -126,7 +134,7 @@ export function PageHead<K extends string>({
           {children}
         </div>
       ) : null}
-      <PageBar title={title} {...(parent ? { parent } : {})} {...tools} />
+      <PageBar title={title} {...(parent ? { parent } : {})} {...(tools ? { tabs: NO_TABS, ...tools } : {})} />
     </>
   )
 }

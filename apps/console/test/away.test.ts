@@ -24,9 +24,9 @@ test('two hours less a minute keeps nothing', () => {
 })
 
 test('the absence stands on the Overview and on /look, and ends on any other place', () => {
-  expect(endsTheHead('/', '/look')).toBe(false)
-  expect(endsTheHead('/look', '/')).toBe(false)
+  expect(endsTheHead('/', '/results/look')).toBe(false)
+  expect(endsTheHead('/results/look', '/')).toBe(false)
   expect(endsTheHead('/', '/work')).toBe(true)
-  expect(endsTheHead('/look', '/issues/1')).toBe(true)
-  expect(endsTheHead('/work', '/look')).toBe(false)
+  expect(endsTheHead('/results/look', '/issues/1')).toBe(true)
+  expect(endsTheHead('/work', '/results/look')).toBe(false)
 })

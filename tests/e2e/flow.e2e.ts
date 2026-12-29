@@ -18,7 +18,7 @@ const card = (page: Page, id: string) => page.locator(`[data-standing="${id}"]`)
 
 test('a quiet factory: nothing is at work, every place keeps its box', async ({ page }) => {
   await serveFlow(page, { quiet: true })
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await expect(head(page)).toHaveText('Nothing is at work')
   await expect(page.locator('[data-station]')).toHaveCount(5)
   await expect(squares(page)).toHaveCount(0)
@@ -28,18 +28,18 @@ test('a quiet factory: nothing is at work, every place keeps its box', async ({ 
 
 test('a day with work: everything moves, and every count opens the list it counted', async ({ page }) => {
   await serveFlow(page)
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await expect(head(page)).toHaveText('Everything moves')
-  await expect(page.getByRole('navigation', { name: 'Rooms' }).getByRole('link').nth(4)).toHaveText('Flow')
+  await expect(page.getByRole('navigation', { name: 'Work' }).getByRole('link').nth(3)).toHaveText('Flow')
   const href = (name: string | RegExp, within = page.getByTestId('flow-picture')) =>
     within.getByRole('link', { name, exact: true }).first().getAttribute('href')
-  expect(await href('147')).toBe('/queue')
-  expect(await href('11', station(page, 'building'))).toBe('/at-work?station=building')
-  expect(await href('216')).toBe('/shipped')
-  expect(await href('4', page.getByTestId('flow-queue'))).toBe('/at-work')
+  expect(await href('147')).toBe('/work/queued')
+  expect(await href('11', station(page, 'building'))).toBe('/work/at-work?station=building')
+  expect(await href('216')).toBe('/results')
+  expect(await href('4', page.getByTestId('flow-queue'))).toBe('/work/at-work')
 
   await page.locator('[data-source="plans"]').click()
-  await expect(page).toHaveURL(/\/flow\?list=plans/)
+  await expect(page).toHaveURL(/\/work\/flow\?list=plans/)
   await expect(page.getByRole('dialog')).toContainText('Plans')
   await expect(page.getByTestId('flow-list').getByRole('listitem')).toHaveCount(12)
   await expect(page.getByTestId('flow-list')).toContainText('2 of other work')
@@ -50,18 +50,18 @@ test('a day with work: everything moves, and every count opens the list it count
 })
 
 test('the lists and the standing agents of the seeded world answer', async ({ page }) => {
-  await page.goto('/flow?list=all')
+  await page.goto('/work/flow?list=all')
   await expect(page.getByTestId('flow-list')).toContainText('within the last 24 hours')
-  await page.goto('/flow?agent=queue-manager')
+  await page.goto('/work/flow?agent=queue-manager')
   await expect(page.getByTestId('flow-agent')).toContainText('stale waits 28 to 3')
   await expect(page.getByTestId('flow-agent')).toContainText('Its charter')
-  await page.goto('/flow?agent=hygiene')
+  await page.goto('/work/flow?agent=hygiene')
   await expect(page.getByTestId('flow-agent')).toContainText('It has no charter')
 })
 
 test('60 agents: a square each, and one opens its change', async ({ page }) => {
   await serveFlow(page, { crowd: true })
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await expect(squares(page)).toHaveCount(60)
   await expect(squares(page).first()).toHaveAttribute('href', /^\/issues\/\d+$/)
 })
@@ -71,19 +71,19 @@ test.describe('by touch', () => {
 
   test('a tap on a square opens the list of its station', async ({ page }) => {
     await serveFlow(page, { jam: true })
-    await page.goto('/flow')
+    await page.goto('/work/flow')
     const square = station(page, 'landing').locator('[data-square]').first()
     await square.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const box = await square.boundingBox()
     if (!box) throw new Error('no square at landing')
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
-    await expect(page).toHaveURL(/\/at-work\?station=landing/)
+    await expect(page).toHaveURL(/\/work\/at-work\?station=landing/)
   })
 })
 
 test('a jam is named in the head and outlined where it stands', async ({ page }) => {
   await serveFlow(page, { jam: true })
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await expect(head(page)).toHaveText('9 changes at landing are over their usual 8 minutes, the longest 31 minutes')
   await expect(page.locator('[data-jam]')).toHaveCount(1)
   await expect(station(page, 'landing')).toContainText('It jams here')
@@ -93,7 +93,7 @@ test('a standing agent stands at its place; a paused one says why and until when
   page,
 }) => {
   await serveFlow(page)
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   const paused = card(page, 'basalt-maintainer')
   await expect(paused).toHaveAttribute('data-state', 'paused')
   await expect(paused).toContainText('Weekly budget spent')
@@ -109,7 +109,7 @@ test('a standing agent stands at its place; a paused one says why and until when
 test('an old reading is grey with its time', async ({ page }) => {
   const now = Date.now() - 2 * 3_600_000
   await serveFlow(page, { now })
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await expect(page.locator('[data-part="flow"]')).toHaveAttribute('data-reading', 'old')
   await expect(page.locator('[data-part="flow"]')).toContainText(/read .*\d{1,2}:\d\d/)
 })
@@ -120,7 +120,7 @@ async function withMover(page: Page) {
   const issue = first.agents.find((agent) => agent.station === 'going_live')?.issue ?? ''
   let work: AtWork = first
   await serveFlow(page, {}, () => ({ ...work, at: new Date().toISOString() }))
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await expectLive(page)
   await expect(station(page, 'going_live').locator(`[data-square="${issue}"]`)).toBeVisible()
   await networkQuiet(page)
@@ -196,7 +196,7 @@ test('a hidden tab asks nothing, and is right again when it is back', async ({ p
 
 test('the arrow keys walk the squares', async ({ page }) => {
   await serveFlow(page)
-  await page.goto('/flow')
+  await page.goto('/work/flow')
   await squares(page).first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(squares(page).nth(1)).toBeFocused()
@@ -211,7 +211,7 @@ for (const [width, beside] of [
   }) => {
     await page.setViewportSize({ width, height: 1280 })
     await serveFlow(page, { jam: true })
-    await page.goto('/flow')
+    await page.goto('/work/flow')
     const box = async (of: ReturnType<typeof card>) => (await of.boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
     await expect(station(page, 'landing')).toBeVisible()
     const [queue, building, live] = [

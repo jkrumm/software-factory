@@ -2,7 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { ROOMS } from '../../apps/console/src/lib/rooms.ts'
+import { type Room, ROOMS } from '../../apps/console/src/lib/rooms.ts'
+import { placeAt } from '../../apps/console/src/lib/views.ts'
 import { patient } from '../scenarios/patience.ts'
 import { serveBuild } from './build-swap.ts'
 import { expect, suiteNow, test } from './fixtures.ts'
@@ -14,8 +15,11 @@ const TOOL_ROW_TOP = 136
 const FIRST_SECTION_TOP = 193
 
 /** The room's answer, its tool row and its first section stand where every other page has them. */
-async function expectOneHead(page: Page, name: string): Promise<void> {
-  await expect(page.getByRole('navigation', { name: 'Rooms' }).locator('[aria-current="page"]')).toHaveText(name)
+async function expectOneHead(page: Page, { name, to }: Room): Promise<void> {
+  await expect(page).toHaveURL((url) => url.pathname === to)
+  const views = page.getByTestId('view-tabs')
+  if (placeAt(to) === null) await expect(views).toHaveCount(0)
+  else await expect(views.locator('[aria-current="page"]')).toHaveText(name)
   const head = page.getByTestId('page-head')
   await expect(head.getByRole('heading', { level: 2 })).toBeVisible({ timeout: 30_000 })
   const topOf = async (target: Locator) => Math.round((await target.boundingBox())?.y ?? -1)
@@ -31,11 +35,15 @@ async function expectOneHead(page: Page, name: string): Promise<void> {
     .toEqual({ room: name, head: HEAD_TOP, row: TOOL_ROW_TOP, first: FIRST_SECTION_TOP })
 }
 
-/** Every room by its name in the tool row, as he goes from one to the next: no reload. */
+/** Every room by its place in the rail and its name in the tool row, as he goes from one to the next: no reload. */
 async function walkRooms(page: Page): Promise<void> {
   for (const room of ROOMS) {
-    await page.getByRole('navigation', { name: 'Rooms' }).getByRole('link', { name: room.name }).click()
-    await expectOneHead(page, room.name)
+    const place = placeAt(room.to)
+    await nav(page)
+      .getByRole('link', { name: place?.name ?? 'Factory', exact: true })
+      .click()
+    if (place) await page.getByTestId('view-tabs').getByRole('link', { name: room.name, exact: true }).click()
+    await expectOneHead(page, room)
   }
 }
 

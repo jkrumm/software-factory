@@ -231,7 +231,7 @@ function RoomLink({ cell }: { cell: HourCell | undefined }) {
       size="sm"
       variant="secondary"
       className="w-fit"
-      render={<Link to="/bottleneck" {...bottleneckFilters.field.at.link(cell.hour)} />}
+      render={<Link to="/limits" {...bottleneckFilters.field.at.link(cell.hour)} />}
     >
       <ArrowRightIcon />
       Open this hour

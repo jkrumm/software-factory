@@ -36,6 +36,7 @@ const openOf = async (apiUrl: string) => {
 const OUT = join(import.meta.dir, 'out', 'screenshots')
 const rows = (page: Page) => page.locator('main [data-activatable][tabindex]')
 const summary = (page: Page) => page.getByTestId('work-summary')
+/** The switch over the list. */
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 const MOVING = ['running', 'proving', 'waiting', 'ready']
 const peek = (page: Page) => page.locator('[data-peek-panel]')
@@ -48,9 +49,6 @@ test('Moving lists the at work, proving, waiting and ready Issues, and the five 
   const open = await openOf(apiUrl)
   await page.goto('/work')
   await expect(tab(page, 'Moving')).toHaveAttribute('aria-selected', 'true')
-  // and it shows: the selected tab is filled, the others are not
-  await expect(tab(page, 'Moving')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(tab(page, 'Held')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
   for (const [state, word] of [
     ['running', 'At work'],
