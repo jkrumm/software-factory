@@ -14,8 +14,12 @@ import {
   planEnd,
   planFigures,
   plansInOrder,
+  ifStartedWords,
+  legendOf,
   planStand,
   planWords,
+  takesWords,
+  waitingWords,
   stateWords,
   stepLine,
   talkItems,
@@ -119,17 +123,33 @@ describe('the cards under a turn', () => {
     expect(landedWords({})).toBe('Landed again')
   })
 
-  test('says what runs, what a stop leaves running and when all is built', () => {
-    expect(planWords(card, planStand(card, 'active'))).toEqual({
-      state: 'Started',
-      stands: 'It runs already: 2 of 12 steps at work',
-    })
-    expect(planWords(card, planStand(card, 'paused'))).toEqual({
-      state: 'Stopped',
-      stands: 'Agents at work finish what they have: 2 steps',
-    })
-    const all = { ...card, built: 12 }
-    expect(planWords(all, planStand(all, 'active'))).toEqual({ state: 'Finished', stands: null })
+  test('says what a stop leaves running, and that a plan held before its first step waits for his start', () => {
+    expect(planWords(card, planStand(card, 'active'))).toBeNull()
+    expect(planStand(card, 'paused')).toBe('stopped')
+    expect(planWords(card, 'stopped')).toBe('Stopped. Agents at work finish what they have: 2 steps')
+    expect(planStand({ built: 0, total: 12, atWork: 0 }, 'paused')).toBe('proposed')
+    expect(planWords(card, planStand({ ...card, built: 12 }, 'active'))).toBeNull()
+  })
+
+  test('the key under a plan counts the open steps by look', () => {
+    const kinds = ['shipped', 'at_work', 'at_work', 'can_start', 'cannot_yet'].map((kind) => ({ kind }))
+    expect(legendOf(kinds).map((one) => one.words)).toEqual(['2 at work', '1 can start', '1 cannot start yet'])
+  })
+
+  test('a held plan says when it would end and how wide it runs', () => {
+    const now = new Date('2026-12-29T09:39:00').getTime()
+    const end = { endsAt: new Date('2026-12-29T18:00:00').toISOString(), why: null }
+    expect(ifStartedWords(end, now)).toBe('About 18:00 today, if it starts now')
+    expect(takesWords(8.2, 6)).toBe('About 8 hours, up to 6 agents at once')
+    expect(takesWords(null, 0)).toBeNull()
+  })
+
+  test('the line over the box says what an idle chat waits for, and nothing with no agent at work', () => {
+    const now = new Date('2026-12-29T09:42:00').getTime()
+    const since = new Date('2026-12-29T09:40:00').toISOString()
+    const work = [{ group: 'atWork', since }]
+    expect(waitingWords({ workCounts: { atWork: 3 }, work }, now)).toBe('Waits for 3 agents, 2 min')
+    expect(waitingWords({ workCounts: { atWork: 0 }, work: [] }, now)).toBeNull()
   })
 
   test('an Issue says where it stands, and a hold reaches the card on an older page', () => {

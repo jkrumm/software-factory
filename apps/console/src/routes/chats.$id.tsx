@@ -1,5 +1,6 @@
 import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
+import { ClockIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
@@ -13,7 +14,8 @@ import { AddRoom, RoomActs, RoomPane, useBeside } from '@/components/talk/beside
 import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
-import { ChatFor, ChatMoreButton } from '@/components/talk/chat-menu'
+import { ChatHead } from '@/components/talk/chat-head'
+import { ChatFor } from '@/components/talk/chat-menu'
 import { AgentAsked, ChatAsked, QuestionDock, type Step } from '@/components/questions/card'
 import { Talk } from '@/components/talk/conversation'
 import { useModelPicker } from '@/components/talk/model-picker'
@@ -51,6 +53,7 @@ import {
   underOf,
   unseenCount,
   messageBody,
+  waitingWords,
 } from '@/lib/talk'
 import { pointsText } from '@/lib/points'
 import { issueNumber, marksOfResult, resultView } from '@/lib/result'
@@ -169,6 +172,7 @@ function Chat({ thread }: { thread: number }) {
     (choice) => void (data && pickModel(choice, choiceBefore(data.seat))),
   )
   const now = useNow(1_000)
+  const waitsFor = data ? waitingWords(data, now) : null
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const [stopping, setStopping] = useState(false)
   const [ending, setEnding] = useState(false)
@@ -453,6 +457,16 @@ function Chat({ thread }: { thread: number }) {
     )
   }
 
+  const head = data.standing ? null : (
+    <ChatHead
+      thread={thread}
+      chat={data}
+      products={
+        data.newProduct === null ? products.join(', ') || 'Several products' : `${data.newProduct} · no repo yet`
+      }
+    />
+  )
+
   // read as the pane is drawn, not once a visit: a change of tab or a fold draws it again
   const talk = () => (
     <TalkPane thread={thread}>
@@ -462,31 +476,25 @@ function Chat({ thread }: { thread: number }) {
           // a link to a document opens beside the talk, where something stands beside it
           {...(data.standing ? { 'data-shot': 'talk' } : { 'data-documents-here': true })}
         >
-          {data.standing ? null : (
-            <div className="flex items-center gap-2 border-b py-1 pointer-coarse:min-h-14 pointer-coarse:pr-3">
-              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                {data.newProduct === null
-                  ? products.join(', ') || 'Several products'
-                  : `${data.newProduct} · no repo yet`}
-                {data.endedAt === null ? '' : ' · Ended'}
-              </p>
-              <ChatMoreButton
-                chat={{
-                  thread,
-                  title: data.title,
-                  product: data.product,
-                  newProduct: data.newProduct,
-                  pinned: data.pinned,
-                  ended: data.endedAt !== null,
-                }}
-              />
-            </div>
-          )}
+          {/* narrower than the split, the head stands over the tabs */}
+          {wide ? head : null}
           <Talk
             standing={data.standing ? thread : null}
             documents={docs}
             items={items}
-            acted={{ thread, under, look, marked, pointed: lines.length > 0 ? openPoints : null, titleOf }}
+            acted={{
+              thread,
+              under,
+              look,
+              marked,
+              pointed: lines.length > 0 ? openPoints : null,
+              titleOf,
+              planBeside: wide && !folded && !roomShown && side === 'plan',
+              onChangePlan: (plan) => {
+                setChanging(plan)
+                wantsBox.current = true
+              },
+            }}
             work={work}
             refused={refused}
             onDrop={drop}
@@ -510,6 +518,14 @@ function Chat({ thread }: { thread: number }) {
             open={open}
             heardAt={story.data?.heardAt ?? null}
             unreachable={unreachable}
+            idle={
+              data.endedAt === null && waitsFor !== null ? (
+                <span className="flex items-center gap-2">
+                  <ClockIcon className="shrink-0" />
+                  {waitsFor}
+                </span>
+              ) : null
+            }
             stopping={stopping}
             onStop={() => {
               setStopping(true)
@@ -735,6 +751,7 @@ function Chat({ thread }: { thread: number }) {
         </div>
       ) : !wide ? (
         <div className="flex h-full min-h-0 flex-col">
+          {head}
           <div className="border-b px-3 py-1">{tabRow(rowTabs, shownTab)}</div>
           {roomShown ? (
             <RoomPane chat={String(thread)} />

@@ -714,25 +714,36 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
       to: n,
     })
     await storeLanding(sql, thread, n, { plan, commit: 'a'.repeat(40), added: 12, changed: 0, dropped: 0, dollars: 8 })
+    // as a landing does: the chat holds the plan, so its head and its line count its steps
+    await sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', 'phone', ${at})`
     return n
   })
+  // a phone draws no side: the plan is the card there
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/chats/${thread}`)
   const card = page.getByTestId('talk-plan')
   await expect(card).toContainText('Answer mail on the phone')
   await expect(card).toContainText('12 steps, about 8 dollars')
   await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 shipped')
-  await expect(page.getByTestId('talk-plan-state')).toHaveText('Started')
-
-  await expect(page.getByTestId('talk-plan-stands')).toHaveText('It runs already: 2 of 12 steps at work')
+  await expect(page.getByTestId('talk-head')).toContainText('steps are live')
+  await expect(page.getByTestId('plan-legend')).toContainText('2 at work')
+  await expect(page.getByTestId('talk-line')).toContainText('Waits for 2 agents')
   await withSql((sql) => storeStepIssues(sql, 'argo', ['phone-3', 'phone-4', 'phone-5'], 'closed'))
   await expect(page.getByTestId('talk-plan-built')).toHaveText('3 of 12 shipped', { timeout: 30_000 })
 
-  await card.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.getByTestId('talk-plan-state')).toHaveText('Stopped')
-  await expect(page.getByTestId('talk-plan-stands')).toHaveText('Agents at work finish what they have: 2 steps')
+  await card.getByRole('button', { name: 'Stop the plan' }).click()
+  await expect(page.getByTestId('talk-plan-stands')).toHaveText(
+    'Stopped. Agents at work finish what they have: 2 steps',
+  )
   expect(await statusEvents(plan)).toEqual([{ kind: 'paused', actor: 'owner' }])
   await card.getByRole('button', { name: 'Go on' }).click()
-  await expect(page.getByTestId('talk-plan-state')).toHaveText('Started')
+  await expect(card.getByRole('button', { name: 'Stop the plan' })).toBeVisible()
+  // beside the side that shows its steps the plan is one line
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const line = page.getByTestId('talk-plan-line')
+  await expect(line).toContainText('3 of 12')
+  await expect(line.getByRole('button', { name: 'Stop the plan' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
   expect((await statusEvents(plan)).map((event) => event.kind)).toEqual(['paused', 'resumed'])
 
   await withSql((sql) =>
@@ -740,6 +751,45 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   )
   await expect(page.getByTestId('talk-plan-later')).toHaveText('2 steps added, 1 dropped')
   await expect(card).toHaveCount(1)
+})
+
+test('a plan held before its first step waits for his start, and Start lets it go', async ({ page }) => {
+  const thread = await chatOf('Held before it began')
+  const plan = await withSql(async (sql) => {
+    const ref = 'argo/held-start'
+    await storePlan(sql, 'argo', 'held-start', 'Answer mail later', 3)
+    await sql`
+      INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', 'held-start', now())`
+    const at = new Date()
+    const n = await addMessage(sql, thread, {
+      id: 'held-start-said',
+      kind: 'message',
+      author: 'owner',
+      text: 'Plan it.',
+      at,
+      answeredAt: at,
+    })
+    await storeLanding(sql, thread, n, {
+      plan: ref,
+      commit: 'd'.repeat(40),
+      added: 3,
+      changed: 0,
+      dropped: 0,
+      dollars: 3,
+    })
+    return ref
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/chats/${thread}`)
+  const card = page.getByTestId('talk-plan')
+  await card.getByRole('button', { name: 'Stop the plan' }).click()
+  await expect(card).toContainText('if it starts now')
+  await card.getByRole('button', { name: 'Change it in words' }).click()
+  await expect(page.getByRole('button', { name: /Answer mail later/ }).last()).toBeVisible()
+  await card.getByRole('button', { name: 'Start 3 steps' }).click()
+  await expect(card.getByRole('button', { name: 'Stop the plan' })).toBeVisible()
+  expect((await statusEvents(plan)).map((event) => event.kind)).toEqual(['paused', 'resumed'])
+  await withSql((sql) => dropPlans(sql, ['held-start']))
 })
 
 test('a plan landed from Just talk stays a line: the talk shows no plan and no progress', async ({ page }) => {
@@ -885,7 +935,8 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await page.setViewportSize({ width: 390, height: 844 })
   const title = queued.getByRole('link')
   await expect(title).toHaveCSS('text-overflow', 'ellipsis')
-  expect((await title.boundingBox())?.height).toBeLessThan(30)
+  await title.scrollIntoViewIfNeeded()
+  await expect.poll(async () => (await title.boundingBox())?.height).toBeLessThan(30)
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(queued.getByRole('button')).toHaveCount(0)
   await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()

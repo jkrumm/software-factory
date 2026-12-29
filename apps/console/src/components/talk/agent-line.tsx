@@ -4,6 +4,7 @@ import { useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
+import type { ReactNode } from 'react'
 import { agentWords, stoppable } from '@/lib/talk'
 
 type Open = Pick<ThreadView['messages'][number], 'takenAt' | 'heldWhy' | 'state'> & { n?: number }
@@ -27,7 +28,7 @@ export function AgentLine({
   /** absent where the line only tells: it then has no Stop */
   onStop?: () => void
   /** what stands where the agent is at nothing */
-  idle?: string | null
+  idle?: ReactNode
   /** the second copy, beside the talk: it is not announced again */
   beside?: boolean
 }) {
@@ -53,7 +54,7 @@ export function AgentLine({
       {stop ? (
         <Button variant="ghost" size="sm" className="shrink-0" disabled={stopping} onClick={onStop}>
           <StopIcon />
-          Stop
+          Stop answering
         </Button>
       ) : null}
     </div>

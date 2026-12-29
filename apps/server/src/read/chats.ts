@@ -51,7 +51,7 @@ export interface ChatPlan {
   steps: PlanStep[]
   atOnce: number
   end: PlanEnd | null
-  next: string | null
+  ifStarted?: PlanEnd | undefined
   notLookedAt?: string | undefined
   /** null for a plan with no open row */
   now: Pick<PlanNow, 'state' | 'sentence' | 'since' | 'holder' | 'until'> | null
@@ -381,7 +381,7 @@ export function chatsOf(input: {
           ...standingOf(facts, now, zone),
           built: facts.plans.reduce((sum, plan) => sum + plan.built, 0),
           total: facts.plans.reduce((sum, plan) => sum + plan.total, 0),
-          plans: facts.plans.map(({ ref, name, built, total, steps, atOnce, notLookedAt, end, next }) => ({
+          plans: facts.plans.map(({ ref, name, built, total, steps, atOnce, notLookedAt, end, ifStarted }) => ({
             plan: ref,
             name,
             built,
@@ -389,7 +389,7 @@ export function chatsOf(input: {
             steps,
             atOnce,
             end,
-            next,
+            ...(ifStarted ? { ifStarted } : {}),
             ...(notLookedAt ? { notLookedAt } : {}),
           })),
           workCounts: facts.workCounts,
@@ -478,9 +478,19 @@ export async function readChatPlans(
 async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOptions & { slate: SlateOf }) {
   const roadmap = await readPlanRoadmap(sql, { ...options, only: new Set(refs) })
   const found = new Map<string, PlanFigures>(
-    roadmap.entries.map(({ plan, name, built, buildTotal, steps, atOnce, notLookedAt, now, end, next }) => [
-      plan,
-      { name, built, total: buildTotal, steps, atOnce, ...(notLookedAt ? { notLookedAt } : {}), now, end, next },
+    roadmap.entries.map((entry) => [
+      entry.plan,
+      {
+        name: entry.name,
+        built: entry.built,
+        total: entry.buildTotal,
+        steps: entry.steps,
+        atOnce: entry.atOnce,
+        ...(entry.notLookedAt ? { notLookedAt: entry.notLookedAt } : {}),
+        ...(entry.ifStarted ? { ifStarted: entry.ifStarted } : {}),
+        now: entry.now,
+        end: entry.end,
+      },
     ]),
   )
   // a plan with no open row has no entry: its rows are counted as the roadmap counts a group's
@@ -517,7 +527,6 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
       steps,
       atOnce: 0,
       end: null,
-      next: null,
       ...(plan?.not_looked_at ? { notLookedAt: plan.not_looked_at } : {}),
       now: null,
     })

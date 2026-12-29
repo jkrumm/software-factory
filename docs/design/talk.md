@@ -6,8 +6,10 @@
 
 ## Surface
 
-One column of the reading width: title in the page bar with the way back to the list, the products under it, the talk
-(`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` asks "What should happen?", then the box that
+One column of the reading width: title in the page bar with the way back to the list; the head (where the chat stands as a
+sentence, one line of facts under it with its products, the menu at its right end), the talk (`Conversation`), one line
+over the box that says what the agent is at or what it waits for, the box (`Composer`). "Stop answering" stands at that
+line, "Stop looking" at a rhythm's. `/chats` asks "What should happen?", then the box that
 begins a chat, then "Go on with": up to three chats, those that ask, are stuck or work first. Where no open rail stands
 beside it, the chats by product stand there instead (`docs/design/chat-rail.md`).
 
@@ -47,16 +49,18 @@ link to a document opens it here, and comments on one document are one line. The
 
 ## Cards
 
-- Question: what did this turn set going, is it running, and how do I stop it? Answer: the plan's steps built of all, and
-  Stop.
-- A landed plan is a card under the answer of its turn (scene 4 of the second drawing, "It runs already"): name and state,
-  outcome, what runs now, steps and dollars as landed, a progress bar with "n of m built", Stop or Go on. A click opens
-  the project's Plan tab. A later landing of the same plan is one line under the card.
-- An Issue the chat filed is the same card in one line: title, state, Stop. The title is cut to that line, and on a
-  narrow card the buttons are their icons. Stop of an Issue pauses it; he goes on by saying
-  so in the chat.
+- Question: what did this turn set going, is it running, and how do I stop it? Only what waits for him is a raised card.
+- A turn reads: his words, the answer, one line of work ("Worked for 4 min"), then what it set going.
+- A landed plan is one line of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on") while the side shows the plan; a click opens the plan.
+  Without a side (phone, folded talk tab, a room beside) it is a card: name, "Stop the plan" or "Go on", outcome, bar,
+  key of the open steps, when it landed, its steps and dollars. A later landing of the same plan is one line under it.
+- A plan held before a step began waits for his start and is a card everywhere: its end if started now, hours and agents
+  at once, size, what was not looked at, "Start n steps", "Change it in words" (the plan as a chip on the box).
+- An Issue the chat filed is one flat line: title, state, Stop. Stop of an Issue pauses it; he goes on by saying so.
 - Every other act stays a line under the message it follows; the agent's own acts stand under "Its own idea" at their time.
-- No Start and no Approve: the plan runs. The card shows what the record says after a click; the click answers in a toast.
+- No Approve: a plan runs unless it is held. A card shows what the record says after a click; the click answers in a toast.
+- Not built: a tick beside the talk for each turn from the fourth on (no basalt-ui part) and a measured chart (no read
+  says which figure a chat measures).
 
 A question is one card (basalt-ui's `QuestionCard`, `components/questions/card.tsx`), docked over the box until it is
 answered: who asks, the one matter, the answers with what each leads to, the proposed one marked, his own words, what

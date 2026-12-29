@@ -1,4 +1,5 @@
 import type { ThreadView } from '@software-factory/contract'
+import { ClockIcon, StopIcon } from '@phosphor-icons/react'
 import { useNow } from 'basalt-ui'
 import { Button } from 'basalt-ui/ui/button'
 import { format } from '@/lib/format'
@@ -22,11 +23,13 @@ export function RhythmLine({ rhythm, busy, onStop }: { rhythm: Rhythm; busy: boo
   const now = useNow(60_000)
   return (
     <div className="flex min-w-0 items-center gap-2" data-testid="talk-rhythm" data-shot="talk-rhythm">
+      <ClockIcon className="shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1 text-sm text-muted-foreground tabular-nums">
         Looks {everyWords(rhythm.every)} until {untilWords(rhythm.until)}
         {rhythm.next ? `, next ${nextWords(rhythm.next, now)}` : ''}
       </p>
       <Button variant="ghost" size="sm" className="shrink-0" disabled={busy} onClick={onStop}>
+        <StopIcon />
         Stop looking
       </Button>
     </div>

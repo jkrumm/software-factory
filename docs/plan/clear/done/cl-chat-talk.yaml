@@ -1,7 +1,9 @@
 title: "A chat's talk shows its plan, what it waits for and what it does"
 repo: "software-factory"
 prio: 50
-after: ["cl-mark","cl-chat-state","cl-plan-end","cl-fields-work-chat"]
+after: [ "cl-mark", "cl-chat-state", "cl-plan-end", "cl-fields-work-chat" ]
+issue: 12838
+outcome: done
 facts:
   why: |-
     A plan waiting for his start, a chat waiting for builds and its own state do not show in the talk; errand, plan, question and box are four equal cards.

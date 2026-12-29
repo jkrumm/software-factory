@@ -110,10 +110,16 @@ export const endAt = (entry: PlanRoadmapEntry): number | null =>
 /**
  * The end of a plan in the words every page prints: "about 3 January", else what makes it unknown. `now` names today.
  */
-export function endWords({ endsAt, why }: PlanEnd, now: number): string {
+export function endWords({ endsAt, why }: Pick<PlanEnd, 'endsAt' | 'why'>, now: number): string {
   if (endsAt === null) return why ?? 'No estimate'
+  const day = endDay(endsAt, now)
+  return day === null ? 'today' : `about ${day}`
+}
+
+/** The day a plan ends on; null: today. */
+export function endDay(endsAt: string, now: number): string | null {
   const day = format.date(new Date(endsAt), 'long', { year: undefined })
-  return day === format.date(new Date(now), 'long', { year: undefined }) ? 'today' : `about ${day}`
+  return day === format.date(new Date(now), 'long', { year: undefined }) ? null : day
 }
 
 /** One plan the Building table draws. */

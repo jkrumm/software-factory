@@ -529,19 +529,23 @@ function entryOf(
   const standing = planStateOf({ now, parked, rows: stateRows })
   const progress = progressOf(facts, counted, marks)
   const paused = facts.status !== 'active' || facts.drained
-  const { end, decides } = planEndOf({
+  const endFacts = {
     now,
-    unknown: unknownEndOf(paused, classes.held, marks),
     ...endStepsOf(facts, now, waits, dated),
     shipped: shippedOf(facts, counted),
     atOnce: progress.atOnce,
-  })
+  }
+  const { end, decides } = planEndOf({ ...endFacts, unknown: unknownEndOf(paused, classes.held, marks) })
+  // a paused plan holds each step, so "a step is stopped" says nothing about what a start would meet
+  const unbegun = facts.status !== 'active' && !facts.drained && progress.built === 0 && classes.inWork === 0
+  const ifStarted = unbegun ? planEndOf({ ...endFacts, unknown: unknownEndOf(false, 0, marks) }).end : null
   const decided = new Set(graph.nodes.flatMap((node) => (decides.has(node.id) ? [node.issue ?? node.key] : [])))
   const reads = progress.measures.flatMap((measure) => (measure.at ? [Date.parse(measure.at)] : []))
 
   return {
     now: standing,
     end,
+    ...(ifStarted ? { ifStarted } : {}),
     next: planNextOf({
       now,
       steps: progress.steps.map((step) => step.kind),

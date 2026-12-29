@@ -1,10 +1,11 @@
+import type { PlanStep } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { ChangeMark, changeMarkVariants, type ChangeState, useChangeHover } from 'basalt-ui/ui/change-mark'
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useState } from 'react'
-import { planMarks, type PlanMark } from '@/lib/mark'
-import { planCount } from '@/lib/plan-roadmap'
-import type { PlanFigures } from '@/lib/talk'
+import { planMarks, STEP_STATE, type PlanMark } from '@/lib/mark'
+import { planCount, projectOfPlan } from '@/lib/plan-roadmap'
+import { legendOf, type PlanFigures } from '@/lib/talk'
 
 /** One change as its mark. A press opens its panel: the peek takes the click on the link. */
 export function Mark({
@@ -106,6 +107,55 @@ export function PlanBar({
         <span data-testid={countTestId}>{count}</span>
         {end ? <span className="text-muted-foreground">{` · ${end}`}</span> : null}
       </p>
+    </div>
+  )
+}
+
+/** The key under a plan's marks: one mark of each look and its count. */
+export function MarkLegend({ steps }: { steps: readonly PlanStep[] }) {
+  const legend = legendOf(steps)
+  if (legend.length === 0) return null
+  return (
+    <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="plan-legend">
+      {legend.map(({ kind, words }) => (
+        <li key={kind} className="flex items-center gap-1.5">
+          <span aria-hidden className={changeMarkVariants({ state: STEP_STATE[kind] })} />
+          {words}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A plan in one line of 40: its name, its marks and how far it is. A press opens the plan. */
+export function PlanLine({
+  plan,
+  name,
+  figures,
+  act,
+}: {
+  plan: string
+  name: string
+  figures: PlanFigures
+  /** what he can do to the plan from here */
+  act?: ReactNode
+}) {
+  return (
+    <div className="flex h-10 min-w-0 items-center gap-3" data-testid="talk-plan-line" data-shot="plan-line">
+      <Link
+        to="/projects/$name/plan"
+        params={{ name: projectOfPlan(plan) }}
+        className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-2 hover:underline"
+      >
+        {name}
+      </Link>
+      <div className="h-3 w-1/3 shrink-0 overflow-hidden">
+        <Marks name={name} marks={planMarks(plan, figures)} />
+      </div>
+      <p className="shrink-0 text-sm tabular-nums">
+        {figures.built} of {figures.total}
+      </p>
+      {act}
     </div>
   )
 }

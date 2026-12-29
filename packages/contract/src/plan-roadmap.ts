@@ -178,6 +178,8 @@ export const PlanRoadmapEntry = z.strictObject({
   /** rows closed shipped per UTC day, the last 14 days, oldest first, today last */
   closed: z.array(z.strictObject({ day: z.string().describe('a UTC day, YYYY-MM-DD'), rows: z.number().int().min(0) })),
   end: PlanEnd,
+  /** a paused plan none of whose steps has begun: when it would end if it started now */
+  ifStarted: PlanEnd.optional(),
   /** what comes next, in one short line made by code */
   next: z.string(),
   /**

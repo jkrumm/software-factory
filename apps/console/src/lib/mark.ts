@@ -17,7 +17,12 @@ export const SQUARE_STATE = {
   live: 'shipped',
 } as const satisfies Record<Square['tone'], ChangeState>
 
-const STEP_STATE = {
+/** What a key says of a square whose step has not begun, the same on Flow and under a plan's marks. */
+export const WAITING_WORDS = { ready: 'can start', blocked: 'cannot start yet' } as const satisfies Partial<
+  Record<ChangeState, string>
+>
+
+export const STEP_STATE = {
   shipped: 'shipped',
   stuck: 'stuck',
   at_work: 'working',

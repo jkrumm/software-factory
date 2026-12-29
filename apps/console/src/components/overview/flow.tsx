@@ -23,6 +23,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { type Roving, useMarkKeys } from '@/components/mark'
 import { Squares, stationLink } from '@/components/overview/belt'
 import { Part } from '@/components/overview/part'
+import { WAITING_WORDS } from '@/lib/mark'
 import { flowFilters } from '@/lib/filters'
 import { LIVE_PLACE, QUEUE_PLACE, useMoves } from '@/lib/flow-moves'
 import {
@@ -332,8 +333,8 @@ const Legend = () => (
         ['working', 'one agent with its change'],
         ['stuck', 'longer than usual, or waits for you'],
         ['shipped', 'a change that is live'],
-        ['ready', 'can start'],
-        ['blocked', 'cannot start yet'],
+        ['ready', WAITING_WORDS.ready],
+        ['blocked', WAITING_WORDS.blocked],
       ] as const
     ).map(([state, words]) => (
       <li key={words} className="flex items-center gap-2">

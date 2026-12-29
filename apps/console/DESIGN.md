@@ -422,9 +422,12 @@ select; on a phone and an upright tablet it is a sheet from below. "For" in New 
 
 **A row in the rail** is built: its page plan is `docs/design/chat-rail.md`.
 
-**Parts.** A header (ring, title, product, fold, menu: Continue in its own chat, Join with, Move, End); the talk in one column
-of at most 76 characters; the writing box at the foot (several lines, a picture, a link). A plan agreed in the talk runs; Stop
-and Undo stand there, no Start button. After Send there is never an empty place. A handover is one thin line, "A fresh agent goes
+**Parts.** A head (where the chat stands as a sentence, one line of facts with its products, menu: Continue in its own chat,
+Join with, Move, End); the talk in one column of at most 76 characters; the writing box at the foot (several lines, a picture,
+a link). Only what waits for him is a raised card: a plan the side already shows is one line of 40 px with its stop, a plan held before a
+step began is a card with "Start n steps" and "Change it in words", a running plan has "Stop the plan". The line over the box
+says what the agent is at or what the chat waits for, with "Stop answering" or "Stop looking". After Send there is never an
+empty place. A handover is one thin line, "A fresh agent goes
 on", with "What it was told". A chat ends by itself in three lines and keeps its address. Drafts belong to their chat.
 
 **A talk shorter than its pane starts at the top,** and the room stays between it and the box. It is basalt-ui's
