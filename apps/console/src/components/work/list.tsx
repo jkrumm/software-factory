@@ -331,7 +331,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                     <div className="flex min-w-0 flex-col gap-4">
                       {filtered ? null : <QueueSteps series={read.queuedSeries} />}
                       {causes.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Nothing is held back.</p>
+                        <p className="text-sm text-muted-foreground">Nothing waits to start.</p>
                       ) : (
                         causes.map((group) => <Cause key={group.cause} group={group} open={open} />)
                       )}

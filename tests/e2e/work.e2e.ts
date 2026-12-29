@@ -151,6 +151,6 @@ test('on a phone the two parts stand under each other and nothing scrolls sidewa
 
 test('an empty line says so', async ({ page }) => {
   await open(page, '/work', queueFixture({ canStart: 0, cannot: {} }))
-  await expect(page.getByText('Nothing is held back.')).toBeVisible()
+  await expect(page.getByText('Nothing waits to start.')).toBeVisible()
   await expect(page.getByText('Nothing can start now.')).toBeVisible()
 })
