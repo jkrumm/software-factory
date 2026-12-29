@@ -3,6 +3,7 @@ import {
   type CureLimit,
   curesLimit,
   isCureLimit,
+  isPaused,
   LIMIT_NOW_STALE_MS,
   type LimitNowReply,
   UNSTARTED_ISSUE_STATES,
@@ -19,7 +20,19 @@ import {
 } from '../domains/improve/next-cure.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
-import { type CureIssueRow, type CureRows, readCureFacts, readCureIssues } from '../read/limit-cure.ts'
+import {
+  type CureIssueRow,
+  type CureRows,
+  type QueueDrain,
+  readCureFacts,
+  readCureIssues,
+  readProjectNames,
+  readQueueDrains,
+} from '../read/limit-cure.ts'
+import { projectOf } from '../kernel/project-of.ts'
+import { drainPasses } from '../domains/capacity/admission.ts'
+import { WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
+import { isUrgent } from '../domains/planning/queue.ts'
 import type { CureLines } from '../read/packet-throughput-manager.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { putNext } from './queue-next.ts'
@@ -36,12 +49,53 @@ const curesOf = ({ said, found }: CureRows): Cure[] => [
   }),
 ]
 
-/** What the open Issues cure, as said or as their finding's figure says. */
+/** A hold of the queue on an unstarted Issue: its project's pause or drain, or the whole queue's drain. */
+type QueueHold = 'paused' | 'draining'
+
+const HELD_WORDS: Record<QueueHold, string> = {
+  paused: 'is paused with its project',
+  draining: 'waits for a drain',
+}
+
+/**
+ * Why the queue holds back an unstarted Issue of `project` at this minute: the whole queue's drain holds everything, a
+ * project's drain holds unless `drainPasses` lets the Issue through. Null: nothing holds it.
+ */
+function queueHoldOf(
+  row: Pick<CureIssueRow, 'state' | 'kind' | 'security'>,
+  project: string | null,
+  drains: readonly QueueDrain[],
+): QueueHold | null {
+  if (!(UNSTARTED_ISSUE_STATES as readonly string[]).includes(row.state)) return null
+  if (drains.some((drain) => drain.project === WHOLE_QUEUE)) return 'draining'
+  const own = drains.find((drain) => drain.project === project)
+  if (!own) return null
+  const paused = isPaused({ state: 'drain', ...own })
+  const passes = drainPasses({ project, paused, urgent: isUrgent({ kind: row.kind ?? '' }), securityFix: row.security })
+  if (passes) return null
+  return paused ? 'paused' : 'draining'
+}
+
+/** The queue hold of each cure Issue that has one, by the name of its project (`projectOf`, as admission names it). */
+async function holdsOf(sql: SQL, rows: readonly CureIssueRow[], now: Date): Promise<ReadonlyMap<IssueId, QueueHold>> {
+  const projects = await readProjectNames(sql)
+  const drains = await readQueueDrains(sql, now)
+  const holds = new Map<IssueId, QueueHold>()
+  for (const row of rows) {
+    const hold = queueHoldOf(row, projectOf(projects, row.repo)?.name ?? null, drains)
+    if (hold) holds.set(row.id, hold)
+  }
+  return holds
+}
+
+/** What the open Issues cure, as said or as their finding's figure says. An unstarted one its queue holds is no repair at work. */
 export async function openCures(sql: SQL, now: Date): Promise<CureLimit[]> {
   const cures = curesOf(await readCureFacts(sql, 0))
   // nothing shipped after `now`: only the open ones come back
-  const open = new Set((await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)).map((r) => r.id))
-  return cures.flatMap(({ issue, kind, project }) => (open.has(issue) ? [{ kind, project }] : []))
+  const rows = await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)
+  const open = new Set(rows.map((row) => row.id))
+  const holds = await holdsOf(sql, rows, now)
+  return cures.flatMap(({ issue, kind, project }) => (open.has(issue) && !holds.has(issue) ? [{ kind, project }] : []))
 }
 
 export interface NextCureDeps extends PlanningDeps {
@@ -56,20 +110,32 @@ export async function cureIssuesOf(sql: SQL, limit: CureLimit): Promise<Readonly
   return new Set(curesOf(facts).flatMap((cure) => (curesLimit(cure, limit) ? [cure.issue] : [])))
 }
 
-/** What cures each limit: the open Issues a person tied to it or whose finding says so. */
+/**
+ * What cures each limit: the open Issues a person tied to it or whose finding says so. When the only ones are held by their
+ * queue, the line says why: no repair at work.
+ */
 export async function cureLines(sql: SQL, now: Date): Promise<CureLines> {
   const facts = await readCureFacts(sql, JUDGED_HOURS)
   const cures = curesOf(facts)
-  const open = new Map(
-    (await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)).map((row) => [row.id, row.state]),
-  )
+  const rows = await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)
+  const holds = await holdsOf(sql, rows, now)
+  const byId = new Map(rows.map((row) => [row.id, row]))
   return ({ kind, project }) => {
     if (kind === 'quiet' || kind === 'idle') return ''
     if (!isCureLimit(kind)) return ', no repair'
     const limit: CureLimit = { kind, project }
-    const found = [...new Set(cures.filter((c) => curesLimit(c, limit) && open.has(c.issue)).map((c) => c.issue))]
-    if (found.length === 0) return ', no repair'
-    return `, cured by ${found.map((id) => `${id} (${open.get(id)})`).join(', ')}`
+    const ids = [...new Set(cures.flatMap((cure) => (curesLimit(cure, limit) ? [cure.issue] : [])))]
+    const tied = ids.flatMap((id) => {
+      const row = byId.get(id)
+      return row ? [row] : []
+    })
+    const working = tied.filter((row) => !holds.has(row.id))
+    if (working.length > 0) return `, cured by ${working.map((row) => `${row.id} (${row.state})`).join(', ')}`
+    const held = tied.flatMap((row) => {
+      const why = holds.get(row.id)
+      return why ? [`${row.id} ${HELD_WORDS[why]}`] : []
+    })
+    return held.length > 0 ? `, no repair at work; ${held.join(', ')}` : ', no repair'
   }
 }
 
