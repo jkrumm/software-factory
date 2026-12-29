@@ -23,6 +23,8 @@ describe('a command line that stays on the mini', () => {
     'bash -lc "git push" && bunx tsc',
     "'git' commit -m x; bunx tsc",
     'git --git-dir .git --no-pager commit -m x',
+    'git branch -D old && bunx tsc',
+    'git config core.hooksPath x; bunx tsc',
   ])('%s', (line) => {
     expect(keptByWords(wrapped(line))).not.toBeNull()
   })
@@ -32,6 +34,7 @@ describe('a command line that stays on the mini', () => {
     'bunx tsc; git status --short; git log --oneline -3; git diff HEAD',
     'FACTORY_SLOT_REMOTE=1 bunx tsc',
     'cat .gitignore; ls my-git add; bunx tsc',
+    'ls src/adapters/git src; bunx tsc; git -C apps/web rev-parse HEAD',
   ])('leaves %s to the placement', (line) => {
     expect(keptByWords(wrapped(line))).toBeNull()
   })
