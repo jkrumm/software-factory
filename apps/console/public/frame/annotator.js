@@ -186,11 +186,13 @@
 
   /** The numbers at the ends of the passages, drawn outside <body> (the text index never sees them), and where they stand. */
   let numberLayer = null
-  let numberFrame = 0
+  let numberTimer = 0
   let reported = ''
   function placeNumbers() {
-    cancelAnimationFrame(numberFrame)
-    numberFrame = requestAnimationFrame(() => {
+    // a timer, not an animation frame: Chromium runs none in this frame while it is off screen (below the fold on a phone),
+    // and the page needs the places at once
+    clearTimeout(numberTimer)
+    numberTimer = setTimeout(() => {
       if (!numberLayer) {
         const sheet = document.createElement('style')
         sheet.textContent =
@@ -244,7 +246,7 @@
         parent.postMessage({ type: 'factory.places', of: 'text', places }, '*')
       }
       reportView()
-    })
+    }, 16)
   }
 
   let lastView = ''
