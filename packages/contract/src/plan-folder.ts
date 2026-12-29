@@ -232,6 +232,8 @@ export const PlanMdFront = z.strictObject({
     .optional(),
   /** what is true once the plan is built */
   outcome: z.string().trim().min(1).max(200).optional(),
+  /** what the plan did not look at, said before it starts */
+  not_looked_at: z.string().trim().min(1).max(500).optional(),
   /** where the concept lives: a vault page or a Report */
   concept: z.string().trim().min(1).max(500).optional(),
   appetite: z.strictObject({ usd: z.number().min(0), days: z.number().int().min(1).max(3650) }).optional(),

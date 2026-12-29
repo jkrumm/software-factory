@@ -116,7 +116,7 @@ const one = (i: number): WeekPlan => ({
   name: `Plan ${i}`,
   outcome: null,
   group: null,
-  counts: { built: i, total: 20, at: null, open: true },
+  counts: { built: i, total: 20, steps: [], at: null, open: true },
   closed: false,
   filedAt: null,
 })

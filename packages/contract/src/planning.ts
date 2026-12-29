@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { CURE_LIMITS } from './limit-cure.ts'
 import { PlanDocument } from './plan-document.ts'
 import { ISSUE_ID_META, MAX_AFTER_IDS } from './issues.ts'
+import { OrderedBy } from './ordered-by.ts'
 
 /** An Issue as the API names it: `issue_<n>`, the number being "Issue 286". */
 export const IssueRef = z
@@ -99,6 +100,8 @@ export const ProjectPlanModel = z
     rows: z.array(PlanRowView),
     /** the `chunks` of each plan.md that writes any, by plan folder: chunk name to row-key segments; a plan without them is absent */
     chunks: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
+    /** the chat that landed each plan, by plan folder; a plan no chat landed is absent, and the read token gets none */
+    orderedBy: z.record(z.string(), OrderedBy).default({}),
     /** the documents of the one plan asked for (`<project>/<plan>`), newest first; empty for a whole project */
     documents: z.array(PlanDocument).default([]),
   })

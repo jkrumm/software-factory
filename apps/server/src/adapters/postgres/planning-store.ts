@@ -120,6 +120,7 @@ const PlanRow = z.object({
   appetite: z.unknown(),
   decided: z.unknown(),
   chunks: z.unknown(),
+  not_looked_at: z.string().nullable(),
   later: z.unknown(),
   documents: z.array(z.string()).nullable(),
   blob: z.string(),
@@ -469,18 +470,18 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.plans WHERE ${project === undefined ? tx`true` : tx`project = ${project}`} ORDER BY id`
       return rows.map((raw) => {
-        const { parse_error, synced_at, ...row } = PlanRow.parse(raw)
-        return { ...row, parseError: parse_error, syncedAt: synced_at }
+        const { parse_error, synced_at, not_looked_at, ...row } = PlanRow.parse(raw)
+        return { ...row, notLookedAt: not_looked_at, parseError: parse_error, syncedAt: synced_at }
       })
     },
 
     async savePlan(plan) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.plans (id, project, plan, product, title, name, about, outcome, appetite, decided, chunks, later, documents, blob, commit, parse_error, synced_at)
+        INSERT INTO factory.plans (id, project, plan, product, title, name, about, outcome, appetite, decided, chunks, not_looked_at, later, documents, blob, commit, parse_error, synced_at)
         VALUES (${plan.id}, ${plan.project}, ${plan.plan}, ${plan.product}, ${plan.title}, ${plan.name}, ${jsonOf(plan.about)}::text::jsonb, ${plan.outcome}, ${jsonOf(plan.appetite)}::text::jsonb, ${jsonOf(plan.decided)}::text::jsonb,
-          ${jsonOf(plan.chunks)}::text::jsonb, ${jsonOf(plan.later)}::text::jsonb, ${jsonOf(plan.documents)}::text::jsonb, ${plan.blob}, ${plan.commit}, ${plan.parseError}, ${plan.syncedAt})
+          ${jsonOf(plan.chunks)}::text::jsonb, ${plan.notLookedAt}, ${jsonOf(plan.later)}::text::jsonb, ${jsonOf(plan.documents)}::text::jsonb, ${plan.blob}, ${plan.commit}, ${plan.parseError}, ${plan.syncedAt})
         ON CONFLICT (id) DO UPDATE SET
-          product = EXCLUDED.product, title = EXCLUDED.title, name = EXCLUDED.name, about = EXCLUDED.about, outcome = EXCLUDED.outcome, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided, chunks = EXCLUDED.chunks, later = EXCLUDED.later,
+          product = EXCLUDED.product, title = EXCLUDED.title, name = EXCLUDED.name, about = EXCLUDED.about, outcome = EXCLUDED.outcome, appetite = EXCLUDED.appetite, decided = EXCLUDED.decided, chunks = EXCLUDED.chunks, not_looked_at = EXCLUDED.not_looked_at, later = EXCLUDED.later,
           documents = EXCLUDED.documents, blob = EXCLUDED.blob, commit = EXCLUDED.commit, parse_error = EXCLUDED.parse_error, synced_at = EXCLUDED.synced_at
         WHERE (factory.plans.blob, factory.plans.parse_error, factory.plans.title, factory.plans.name, factory.plans.about,
           factory.plans.outcome, factory.plans.later, factory.plans.documents) IS DISTINCT FROM

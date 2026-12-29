@@ -3,6 +3,7 @@ import { Filer } from './filer.ts'
 import { ShipShown } from './quality.ts'
 import { WaitCause } from './wait-cause.ts'
 import { LeadSeat } from './roles.ts'
+import { OrderedBy } from './ordered-by.ts'
 import { SEEN_BY } from './seen-by.ts'
 import { ISSUE_STATES } from './vocab.ts'
 import { Standing, WorkCounts } from './work-words.ts'
@@ -410,6 +411,8 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   facts: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
   /** the Issue's owner gates, oldest first; absent with none */
   ownerGates: z.array(ReadGateLine).optional(),
+  /** the chat that ordered it, by filing it or landing its plan, and his message; null outside a chat, and always for the read token */
+  orderedBy: OrderedBy.nullable().default(null),
   /** who filed it: the calling session and its folder, the plan row or the signal's source; null when the filing said none, and always for the read token */
   filer: Filer.nullable().default(null),
   /** the plan it was filed into, as `<project>/<plan>`; null outside a plan, and always for the read token */

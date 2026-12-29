@@ -1,5 +1,7 @@
 title: "A chat and a change give their plan, order and his words"
 repo: "software-factory"
+issue: 12688
+outcome: done
 facts:
   why: |-
     The drawn chat and change show facts no read gives; each is one field from records that exist.

@@ -19,3 +19,12 @@ export function placesOf(
   const count = stored?.count ?? (landsByPr(project) ? PLACES_START : null)
   return count === null ? null : Math.min(project.leads, count)
 }
+
+/** The places in force: the owner's unexpired `queue places` override before the count. Null: neither. */
+export function placesInForce(
+  project: { leads: number; ship: readonly { via: string }[] },
+  stored: { count: number } | undefined,
+  override: number | undefined,
+): number | null {
+  return override ?? placesOf(project, stored)
+}

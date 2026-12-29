@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { ThreadMarkView, ThreadsView } from '@software-factory/contract'
+import { ThreadMarkView, ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
@@ -7,7 +7,10 @@ import { createApp } from '../../src/api/app.ts'
 import { threads } from '../../src/app/threads.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { type ChatFacts, chatsOf, headOf, readChatFacts, standingOf } from '../../src/read/chats.ts'
+import { orderedByOfIssue, orderedByOfPlans } from '../../src/read/ordered-by.ts'
 import { openingOf } from '../../src/read/plain.ts'
+import { readLeadPlaces } from '../../src/read/plan-roadmap.ts'
+import { loadProjects } from '../../src/read/project-page.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { CHAT_MODEL } from '../support/chat-model.ts'
 
@@ -244,7 +247,7 @@ describe('where a chat stands and its sentence', () => {
           holder: 'you' as const,
           until: null,
         }
-        return new Map([['poker/rooms', { built: 1, total: 3, now }]])
+        return new Map([['poker/rooms', { name: 'Rooms', built: 1, total: 3, steps: [], atOnce: 0, now }]])
       },
     )
     expect(chatsOf({ now: NOW, chats: facts }).threads[0]).toMatchObject({
@@ -344,7 +347,9 @@ describe('the line of what it ordered', () => {
 
   test('the head says how far it has come and what is stuck, the line under it what it works on', () => {
     const of = (over: Partial<ChatFacts>) => headOf(facts(over), stands(over), NOW, 'UTC')
-    const plans = [{ ref: 'poker/rooms', since: ago(60), built: 11, total: 17, now: null }]
+    const plans = [
+      { ref: 'poker/rooms', since: ago(60), name: 'Rooms', built: 11, total: 17, steps: [], atOnce: 0, now: null },
+    ]
     expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1 } }).head).toBe(
       '11 of 17 steps are live, one is stuck',
     )
@@ -357,7 +362,18 @@ describe('the line of what it ordered', () => {
 
   test('a held draft never takes the line of what asks him', () => {
     const now = { state: 'waiting' as const, sentence: 'The rest waits for you.', since: null, holder: 'you' as const }
-    const plans = [{ ref: 'poker/rooms', since: ago(60), built: 1, total: 3, now: { ...now, until: null } }]
+    const plans = [
+      {
+        ref: 'poker/rooms',
+        since: ago(60),
+        name: 'Rooms',
+        built: 1,
+        total: 3,
+        steps: [],
+        atOnce: 0,
+        now: { ...now, until: null },
+      },
+    ]
     expect(stands({ plans, held: { why: 'draft', at: ago(5) } })).toMatchObject({
       state: 'asks',
       sentence: 'The rest waits for you.',
@@ -479,6 +495,113 @@ describe('the list', () => {
     expect((await call('read', '')).status).toBe(403)
     for (const verb of ['read', 'pin', 'unpin'])
       expect((await call('read', `/${thread}/${verb}`, verb === 'read' ? { n: 1 } : {})).status).toBe(403)
+  })
+})
+
+describe('what a chat ordered', () => {
+  /** An Issue the chat filed on his message: started 40 minutes ago, shipped tried live 5 minutes ago. */
+  async function ordered(thread: number): Promise<number> {
+    const n = await say(thread, 'message', 'Please page the export.', { minutes: 60 })
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'poker', 'watching', 3)`
+    let version = 0
+    for (const [kind, minutes, from, to, payload] of [
+      ['filed', 55, null, 'queued', { title: 't', kind: 'feature', origin: 'you' }],
+      ['lead_started', 40, 'queued', 'working', { attempt: 1 }],
+      ['shipped', 5, 'working', 'watching', { tried: 'live' }],
+    ] as const)
+      await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+        VALUES (${`ev_${++version}`}, 'issue_1', ${`k_${version}`}, ${kind}, ${payload}, 'factory', ${ago(minutes)}, 'applied',
+          ${version}, ${from}, ${to})`
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, message, at)
+      VALUES (${thread}, 'issue.new', 'issue_1', ${n}, ${ago(56)})`
+    return n
+  }
+
+  test('its work says when it was ordered, begun and seen live', async () => {
+    const thread = await chat('a')
+    await ordered(thread)
+    const page = ThreadView.parse(await (await call('owner', `/${thread}`)).json())
+    expect(page.work?.[0]).toMatchObject({
+      orderedAt: ago(56).toISOString(),
+      begunAt: ago(40).toISOString(),
+      liveAt: ago(5).toISOString(),
+    })
+  })
+
+  test('a change names the chat that ordered it and his message word for word', async () => {
+    const thread = await chat('a')
+    const n = await ordered(thread)
+    expect(await orderedByOfIssue(db.sql, { id: 'issue_1', plan: null })).toEqual({
+      thread,
+      title: 'Please page the export.',
+      message: { n, text: 'Please page the export.', at: ago(60).toISOString() },
+    })
+  })
+
+  test('a plan names the chat that landed it, and a change filed from it the same; a joined chat stands as the other', async () => {
+    const thread = await chat('a')
+    const into = await chat('b')
+    await say(into, 'message', 'Mail in daily use.')
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, detail, at)
+      VALUES (${thread}, 'plan.landed', 'poker/rooms@abc', ${{ plan: 'poker/rooms' }}, ${ago(20)})`
+    await db.sql`UPDATE factory.threads SET joined_into = ${into} WHERE thread = ${thread}`
+    const by = { thread: into, title: 'Mail in daily use.', message: null }
+    expect((await orderedByOfPlans(db.sql, ['poker/rooms', 'poker/none'])).get('poker/rooms')).toEqual(by)
+    expect(await orderedByOfIssue(db.sql, { id: 'issue_9', plan: 'poker/rooms' })).toEqual(by)
+    expect(await orderedByOfIssue(db.sql, { id: 'issue_9', plan: null })).toBeNull()
+  })
+
+  test('the list shows each plan it holds by its steps, and the sums are theirs', () => {
+    const steps = [
+      { key: 'a', issue: 1, kind: 'shipped' as const },
+      { key: 'b', issue: null, kind: 'cannot_yet' as const },
+    ]
+    const plan = { ref: 'poker/rooms', since: ago(60), name: 'Rooms', built: 1, total: 2, steps, atOnce: 1, now: null }
+    const facts: ChatFacts = {
+      chat: {
+        thread: 1,
+        title: 't',
+        product: 'poker',
+        products: ['poker'],
+        newProduct: null,
+        standing: false,
+        madeAt: ago(100),
+        endedAt: null,
+      },
+      endWhy: null,
+      endWords: null,
+      pinned: false,
+      question: null,
+      held: null,
+      openSince: null,
+      session: null,
+      unread: null,
+      new: false,
+      lastAt: ago(10),
+      hisAt: ago(20),
+      plans: [{ ...plan, notLookedAt: 'Phones.' }],
+      workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
+      workAsk: null,
+      workWait: null,
+      workStuck: 0,
+    }
+    const [item] = chatsOf({ now: NOW, chats: [facts] }).threads
+    expect(item?.plans).toEqual([
+      { plan: 'poker/rooms', name: 'Rooms', built: 1, total: 2, steps, atOnce: 1, notLookedAt: 'Phones.' },
+    ])
+    expect([item?.built, item?.total]).toEqual([1, 2])
+  })
+})
+
+describe('the places a plan counts with', () => {
+  test('an override in force, else the places count under leads:, else leads:', async () => {
+    await db.sql`INSERT INTO factory.repo_places (project, places, checked_at, stepped_at, reason)
+      VALUES ('poker', 2, ${NOW}, ${NOW}, 'test'), ('iris', 2, ${NOW}, ${NOW}, 'test')`
+    await db.sql`INSERT INTO factory.queue_places (project, places, until, by, at)
+      VALUES ('poker', 6, ${ago(-60)}, 'owner', ${NOW}), ('iris', 6, ${ago(1)}, 'owner', ${NOW})`
+    const projects = await loadProjects(db.sql)
+    const places = await readLeadPlaces(db.sql, projects, NOW)
+    expect([places.get('poker'), places.get('iris'), places.get('open-repo')]).toEqual([6, 2, 64])
   })
 })
 

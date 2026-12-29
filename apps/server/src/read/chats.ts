@@ -10,6 +10,7 @@ import {
   RHYTHM_IDS,
   type ChatState,
   type PlanNow,
+  type PlanStep,
   REASON_COUNT_WORDS,
   REASONS,
   reasonOf,
@@ -42,8 +43,12 @@ export interface ChatPlan {
   /** `<project>/<plan>` */
   ref: string
   since: Date
+  name: string
   built: number
   total: number
+  steps: PlanStep[]
+  atOnce: number
+  notLookedAt?: string | undefined
   /** null for a plan with no open row */
   now: Pick<PlanNow, 'state' | 'sentence' | 'since' | 'holder' | 'until'> | null
 }
@@ -372,6 +377,15 @@ export function chatsOf(input: {
           ...standingOf(facts, now, zone),
           built: facts.plans.reduce((sum, plan) => sum + plan.built, 0),
           total: facts.plans.reduce((sum, plan) => sum + plan.total, 0),
+          plans: facts.plans.map(({ ref, name, built, total, steps, atOnce, notLookedAt }) => ({
+            plan: ref,
+            name,
+            built,
+            total,
+            steps,
+            atOnce,
+            ...(notLookedAt ? { notLookedAt } : {}),
+          })),
           workCounts: facts.workCounts,
           new: facts.new,
           pinned: facts.pinned,
@@ -413,6 +427,7 @@ const PlanNameRow = z.object({
   name: z.string().nullable(),
   title: z.string().nullable(),
   outcome: z.string().nullable(),
+  not_looked_at: z.string().nullable(),
 })
 const PlanHeld = z.object({ thread: z.number().int(), project: z.string(), plan: z.string(), since: z.date() })
 
@@ -434,27 +449,19 @@ export async function readChatPlanCards(
   refs: readonly string[],
   options: HorizonOptions & { slate: SlateOf },
 ): Promise<ReadonlyMap<string, ThreadPlanCard>> {
-  const { roadmap, found } = await planFigures(sql, refs, options)
+  const { roadmap, found, named } = await planFigures(sql, refs, options)
   const entries = new Map(roadmap.entries.map((entry) => [entry.plan, entry]))
-  const over = refs.filter((ref) => found.has(ref) && !entries.has(ref))
-  const stored =
-    over.length === 0
-      ? []
-      : ((await sql`SELECT id, plan, name, title, outcome FROM factory.plans WHERE id IN ${sql([...over])}`) as unknown[])
-  const named = new Map(stored.map((row) => PlanNameRow.parse(row)).map((row) => [row.id, row]))
   return new Map(
     refs.flatMap((ref) => {
       const figures = found.get(ref)
       if (!figures) return []
       const entry = entries.get(ref)
-      const plan = named.get(ref)
+      const { now, ...shown } = figures
       const card: ThreadPlanCard = {
-        name: entry?.name ?? storedPlanName(ref, plan),
-        outcome: entry ? entry.outcome : (plan?.outcome ?? null),
-        now: figures.now?.sentence ?? null,
-        built: figures.built,
-        total: figures.total,
-        atWork: entry?.rows.inWork ?? 0,
+        ...shown,
+        outcome: entry ? entry.outcome : (named.get(ref)?.outcome ?? null),
+        now: now?.sentence ?? null,
+        atWork: figures.steps.filter((step) => step.kind === 'at_work').length,
       }
       return [[ref, card] as const]
     }),
@@ -464,16 +471,23 @@ export async function readChatPlanCards(
 async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOptions & { slate: SlateOf }) {
   const roadmap = await readPlanRoadmap(sql, options)
   const found = new Map<string, PlanFigures>(
-    roadmap.entries.map((entry) => [entry.plan, { built: entry.built, total: entry.buildTotal, now: entry.now }]),
+    roadmap.entries.map(({ plan, name, built, buildTotal, steps, atOnce, notLookedAt, now }) => [
+      plan,
+      { name, built, total: buildTotal, steps, atOnce, ...(notLookedAt ? { notLookedAt } : {}), now },
+    ]),
   )
   // a plan with no open row has no entry: its rows are counted as the roadmap counts a group's
   const over = refs.filter((ref) => !found.has(ref))
-  if (over.length === 0) return { roadmap, found }
-  const [plans, shared, projects] = await Promise.all([
+  if (over.length === 0) return { roadmap, found, named: new Map<string, z.infer<typeof PlanNameRow>>() }
+  const [plans, shared, projects, stored] = await Promise.all([
     readPlans(sql, options),
     readPlanGraphShared(sql, { ...options, groups: { order: [], of: () => 'Other' }, redact: true }),
     loadProjects(sql),
+    sql`SELECT id, plan, name, title, outcome, not_looked_at FROM factory.plans WHERE id IN ${sql([...over])}` as Promise<
+      unknown[]
+    >,
   ])
+  const named = new Map(stored.map((row) => PlanNameRow.parse(row)).map((row) => [row.id, row]))
   const counted = new Set(plans.counted.map((issue) => `${issue.id}>${issue.plan}`))
   const rows = await readPlanRows(sql, {
     shared,
@@ -486,9 +500,20 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
   })
   const counts = await readGroupCounts(sql, { plans: over, issues: rows.issues, shared, projects })
   const work = new Set(projects.filter((project) => project.work).map((project) => project.name))
-  for (const [ref, { built, total }] of counts)
-    if (!work.has(ref.slice(0, ref.indexOf('/')))) found.set(ref, { built, total, now: null })
-  return { roadmap, found }
+  for (const [ref, { built, total, steps }] of counts) {
+    if (work.has(ref.slice(0, ref.indexOf('/')))) continue
+    const plan = named.get(ref)
+    found.set(ref, {
+      name: storedPlanName(ref, plan),
+      built,
+      total,
+      steps,
+      atOnce: 0,
+      ...(plan?.not_looked_at ? { notLookedAt: plan.not_looked_at } : {}),
+      now: null,
+    })
+  }
+  return { roadmap, found, named }
 }
 
 /** The facts of the chats given. `planStates` is asked only when one of them holds a plan. */

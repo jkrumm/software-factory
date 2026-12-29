@@ -9,7 +9,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { StretchRow } from '../adapters/postgres/limit-now-rows.ts'
 import type { NowInput, PlaceCount } from '../domains/improve/limit-now.ts'
-import { placesOf } from '../kernel/places.ts'
+import { placesInForce } from '../kernel/places.ts'
 import { boundedRead } from './bounded.ts'
 import { loadSamples, setsOf } from './limit-hours.ts'
 import { loadProjects } from './project-page.ts'
@@ -34,10 +34,13 @@ export async function readNowInput(sql: SQL, now: Date): Promise<Omit<NowInput, 
     const places = new Map(
       projects.flatMap((project): [string, PlaceCount][] => {
         const override = overrides.get(project.name)
-        if (override) return [[project.name, override]]
         const stored = counts.get(project.name)
-        const count = placesOf(project.stored, stored === undefined ? undefined : { count: stored })
-        return count === null ? [] : [[project.name, { places: count, ruled: false }]]
+        const places = placesInForce(
+          project.stored,
+          stored === undefined ? undefined : { count: stored },
+          override?.places,
+        )
+        return places === null ? [] : [[project.name, { places, ruled: override?.ruled ?? false }]]
       }),
     )
     return {

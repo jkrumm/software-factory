@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { AtWorkSay, AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
+import { PlanStep } from './plan-roadmap.ts'
 import { Effort, Tier } from './roles.ts'
 import { isStorable } from './storable.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
@@ -368,6 +369,12 @@ export const ThreadWorkView = z
     station: z.enum([...AT_WORK_STATIONS, 'queued', 'proving', 'set_aside', 'shipped', 'closed']),
     /** since when it stands there; null: a plan step not filed yet */
     since: Iso.nullable(),
+    /** when the chat ordered it: its filing by the chat, else the filing of its Issue; null: a plan step not filed yet */
+    orderedAt: Iso.nullable(),
+    /** when its first lead began; null: none has */
+    begunAt: Iso.nullable(),
+    /** when its first ship that was tried live was accepted; null: none was seen live */
+    liveAt: Iso.nullable(),
     /** of one with an agent at work: what it does now (`say` of `GET /v1/at-work`) */
     say: AtWorkSay.nullable(),
     /** of one with an agent at work: the usual minutes at its station; null: under ten finished changes to say it */
@@ -386,6 +393,30 @@ export const ThreadWorkView = z
   })
   .meta({ id: 'ThreadWorkView' })
 export type ThreadWorkView = z.infer<typeof ThreadWorkView>
+
+/** A plan as a chat shows it: its bar, one cell a step. */
+const chatPlanShape = {
+  name: z.string(),
+  /** the build steps done, of `total` */
+  built: z.number().int(),
+  total: z.number().int(),
+  /** `total` of them, `built` of them shipped */
+  steps: z.array(PlanStep),
+  /** how many agents the plan runs at once; 0: no step is open */
+  atOnce: z.number().int().min(0),
+  /** what the plan says was not looked at; absent where it says none */
+  notLookedAt: z.string().optional(),
+}
+
+/** A plan a chat holds, as the list of chats shows it. */
+export const ThreadChatPlan = z
+  .object({
+    /** `<project>/<plan>` */
+    plan: z.string(),
+    ...chatPlanShape,
+  })
+  .meta({ id: 'ThreadChatPlan' })
+export type ThreadChatPlan = z.infer<typeof ThreadChatPlan>
 
 /**
  * Where a chat stands, computed from the record, the first that fits: it asks him, it is stuck (a message of his is held
@@ -445,6 +476,8 @@ export const ThreadListItemView = z
     /** the build rows done of `total`, over the plans the chat holds */
     built: z.number().int().min(0),
     total: z.number().int().min(0),
+    /** those plans, each with its steps; `built` and `total` above are their sums */
+    plans: z.array(ThreadChatPlan),
     /** what it ordered or holds, by where it stands */
     workCounts: ThreadWorkCounts,
     /** an answer, question or news newer than the owner has read */
@@ -574,13 +607,11 @@ export const ThreadPutView = z
 /** A landed plan as it is now, on the card under the turn that landed it. */
 export const ThreadPlanCard = z
   .object({
-    name: z.string(),
+    ...chatPlanShape,
     outcome: z.string().nullable(),
     /** the roadmap's one line of where it stands; null: no open row */
     now: z.string().nullable(),
-    built: z.number().int(),
-    total: z.number().int(),
-    /** rows a lead has in work */
+    /** steps a lead has in work */
     atWork: z.number().int(),
   })
   .meta({ id: 'ThreadPlanCard' })

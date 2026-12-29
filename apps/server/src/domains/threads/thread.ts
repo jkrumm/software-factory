@@ -1,6 +1,6 @@
 import { ENDED_BY_HIM } from '../../kernel/end-ids.ts'
 import { createHash } from 'node:crypto'
-import { FILING_ACTS } from '../../kernel/filing-acts.ts'
+import { FILING_ACTS, LANDED_ACT } from '../../kernel/filing-acts.ts'
 import {
   type ThreadAuthor,
   type ThreadKind,
@@ -322,7 +322,7 @@ export interface ThreadAct {
 /** An act with its target's title and state as they are now. */
 export type ReadThreadAct = ThreadAct & { title: string | null; state: string | null; wait: string | null }
 
-export const LANDED_ACT = 'plan.landed'
+export { LANDED_ACT }
 /** The act of a write that brought a product into the chat: its target is the product's slug. */
 export const JOIN_ACT = 'thread.product'
 
