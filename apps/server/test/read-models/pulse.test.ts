@@ -255,7 +255,7 @@ describe('the likely limit', () => {
   test('the reason that holds the most ready Issues, with its own figures and the resources that are not the limit', () => {
     const issues = [queued('tests'), queued('tests'), queued('tests'), queued('claim')]
     const model = parse(pulseOf(facts({ issues, tests, host })))
-    expect(model.limit).toMatchObject({ reasons: ['tests'], issues: 3, ready: 4 })
+    expect(model.limit).toMatchObject({ reasons: ['tests'], issues: 3, ready: 3 })
     expect(model.limit?.evidence[0]?.figures).toEqual({
       slotsBusy: 4,
       slotsTotal: 4,
@@ -327,7 +327,7 @@ describe('the flow line', () => {
 
   test('nothing shipped for N h while ready work waits', () => {
     const shipped = [...Array<number>(163).fill(2), 0, 0, 0, 0, 0].slice(0, 168)
-    const ready = pulseOf(facts({ shippedHourly: shipped, issues: [queued('claim')] })).flow
+    const ready = pulseOf(facts({ shippedHourly: shipped, issues: [queued('aim')] })).flow
     expect(ready).toMatchObject({
       pace: 'idle',
       hoursSinceShip: 5,
@@ -335,7 +335,7 @@ describe('the flow line', () => {
     })
     // with no ready work it is not a stall
     expect(pulseOf(facts({ shippedHourly: shipped })).flow.pace).toBe('under')
-    expect(pulseOf(facts({ issues: [queued('claim')] })).flow.line).toBe(
+    expect(pulseOf(facts({ issues: [queued('aim')] })).flow.line).toBe(
       'nothing shipped in 7 days while ready work waits',
     )
   })

@@ -24,6 +24,8 @@ const facts = (patch: Partial<HeadFacts> = {}): HeadFacts => ({
   now: NOW,
   zone: 'UTC',
   away: null,
+  broken: [],
+  stuck: [],
   limit: limit(),
   dates: [],
   ...patch,
@@ -84,7 +86,7 @@ test('without a clock that needs him the limit stands under it, and one that end
   const quiet = { ...reset, needsHim: false }
   for (const dates of [[ended], [quiet], []])
     expect(headOf(facts({ away: night(), dates })).under).toEqual({
-      words: 'Held back by the merge line of Basalt UI',
+      words: 'Limited by the merge line of Basalt UI',
       needsHim: false,
       action: null,
     })
@@ -93,7 +95,7 @@ test('without a clock that needs him the limit stands under it, and one that end
 test('a limit says what it means; what the factory does about it stands in a line of its own', () => {
   expect(headOf(facts())).toEqual({
     kind: 'limit',
-    title: 'Held back by the merge line of Basalt UI',
+    title: 'Limited by the merge line of Basalt UI',
     line: '4 changes stand in line to merge, the oldest for 15 minutes.',
     under: null,
   })
@@ -111,4 +113,17 @@ test('nothing to do, and no reading', () => {
     'Not known since 23:33',
   )
   expect(headOf(facts({ limit: null })).title).toBe('Not known')
+})
+
+test('one verdict, the first that fits: broken, then a stuck change, then the absence', () => {
+  const stuck = [{ short: 'Merge order', station: 'going_live', minutes: 96, usualMinutes: 12 }]
+  const all = facts({ away: night(), broken: ['Argo'], stuck, dates: [reset] })
+  expect(headOf(all)).toMatchObject({ kind: 'broken', title: 'One is broken: Argo', under: { needsHim: true } })
+  expect(headOf({ ...all, broken: [] })).toMatchObject({
+    kind: 'stuck',
+    title: 'One change is stuck',
+    line: 'Merge order: 96 min going live, usually 12.',
+  })
+  expect(headOf({ ...all, broken: [], stuck: [] }).kind).toBe('away')
+  expect(headOf(facts({ broken: null, stuck: null })).kind).toBe('limit')
 })

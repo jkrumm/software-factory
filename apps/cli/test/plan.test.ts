@@ -535,7 +535,7 @@ describe('plain forms', () => {
       ],
     }
     expect(issueListPlain(data)).toBe(
-      'issue_3\tnot started\tthe host\targo\tWait\nissue_2\tin work\trunning\targo\tFix it\nissue_1\tclosed\tdone\tchat\tOther',
+      'issue_3\tqueued\tthe host\targo\tWait\nissue_2\tat work\trunning\targo\tFix it\nissue_1\tclosed\tdone\tchat\tOther',
     )
     expect(issueListPlain({ issues: [] })).toBe('')
   })

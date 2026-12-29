@@ -21,9 +21,9 @@ Fifteen words to learn first; every other word in this file builds on them. Each
 | [Ship](#shipping) | Land and deploy; the **watch** follows, and **Verify** ends it |
 | [Loop](#who-works) | A named recurring job; one run of it is a pass |
 | [Sitting](#december-words) | One planning session with the owner, run by the `/plan` skill |
-| [Not started](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, the test line, a red line, your switch, and more) |
-| [In work](#where-work-stands) | The Issues a lead began and has not shipped: Running, or waiting on a named wait |
-| [Checking](#where-work-stands) | Shipped and deployed, the watch on |
+| [Queued](#where-work-stands) | The Issues no lead has begun, each with the reason that keeps it (the host, the test line, a red line, paused by you, and more) |
+| [At work](#where-work-stands) | The Issues a lead began and has not shipped: Running, or waiting on a named wait |
+| [Proving](#where-work-stands) | Shipped and deployed, the watch on |
 
 Four words are easy to stretch, and each keeps one sense: **seat** is what a lead runs on, **hold** is to keep a
 resource (a claim, a slot, a lock), **settle** is an Issue leaving `settling`, **class** is the group a host process
@@ -100,7 +100,7 @@ Retired by the December design. A word joins the retired-word check only once no
 | **Door route** | The registry that says which repo a monitor files in. The owner's estate, kept by the factory, not by git | |
 | **Work repo** | A repo no `project.yaml` describes, or whose `project.yaml` says `work: true`. The read token never sees its words | |
 | **Issue** | One unit of work: one repo, one branch, one ship. Warp's work item | Item, task, ticket. A GitHub issue is a signal |
-| **State** | The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): `settling` (triage is not done; shown as Not started, cannot run here), `queued` (no lead has started it; shown as Not started with its queue reason), `working` (a lead is running now; shown as In work, Running), `waiting` (a lead started and the Issue waits on a named wait; shown as In work with the wait's reason), `watching` (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as Checking), `closed`. Every count is of Issues, never sessions | Phase, as a field |
+| **State** | The stored name of where an Issue is, never a word a screen shows (screens show the words of "Where work stands" below): `settling` (triage is not done; shown as queued, cannot run here), `queued` (no lead has started it; shown as queued with its queue reason), `working` (a lead is running now; shown as at work), `waiting` (a lead started and the Issue waits on a named wait; shown as at work with the wait's reason), `watching` (shipped and deployed, the watch is on: the factory runs Verify and the probes, and the Issue closes when they pass; shown as proving), `closed`. Every count is of Issues, never sessions | Phase, as a field |
 | **Outcome** | How a closed Issue ended: `done`, `dropped` (given up with a reason, by its lead or, from a stall, by the steward), `healed` (an incident that went away before a lead started), `cancelled` (the owner's stop, or a filer's withdrawal of the Issue its own signal made before a lead took it) | |
 | **Event** | A fact recorded on an Issue, stored with who sent it and what it did. State is derived from events, never the other way | |
 | **Kind** | What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug | |
@@ -145,17 +145,17 @@ Retired by the December design. A word joins the retired-word check only once no
 
 ## Where work stands
 
-Three counts and a reason beside each, defined once here and used on every surface: the Console strip, Flow, Chain, the project pages, the Herdr bar, the CLI's plain output, the Hermes skill and the sentence an Issue's summary carries. They count Issues, never sessions, and `Not started + In work + Checking` is the number of open Issues. Running is not a fourth count: it is the share of In work a lead works on now. The one reason table (`packages/contract/src/reasons.ts`) gives every stored kind a row with its count, its reason word and who ends it, and a kind without a row fails `tsc`; `reasonOf` reads an Issue's row from its stored state, its wait and its queue reason, and `WorkCounts` (`packages/contract/src/work-words.ts`) adds the rows up. `scripts/vocabulary.ts` (in `make check`) fails when a screen, the CLI's plain output or the Hermes skill names a stored state, or labels a count with a word that is not the table's.
+Three counts and a reason beside each, defined once here and used on every surface: the Console strip, Flow, Chain, the project pages, the Herdr bar, the CLI's plain output, the Hermes skill and the sentence an Issue's summary carries. They count Issues, never sessions, and `Queued + At work + Proving` is the number of open Issues. Running is not a fourth count: it is the share of At work a lead works on now. The one reason table (`packages/contract/src/reasons.ts`) gives every stored kind a row with its count, its reason word and who ends it, and a kind without a row fails `tsc`; `reasonOf` reads an Issue's row from its stored state, its wait and its queue reason, and `WorkCounts` (`packages/contract/src/work-words.ts`) adds the rows up. `scripts/vocabulary.ts` (in `make check`) fails when a screen, the CLI's plain output or the Hermes skill names a stored state, or labels a count with a word that is not the table's, or uses a synonym of a state (held, aside, not started, stands, hangs). `NOW_WORDS` (contract) holds the one word for each state: queued, can start, cannot yet, building, checking, reviewing, landing, going live, proving, shipped, set aside, paused by you, stuck, asks you; "live" is said only where a change was seen live.
 
 | Word | Means | Retires |
 |-|-|-|
-| **In work** | The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand, or your own pause), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | Started, Paused |
-| **Not started** | The Issues no lead has begun. Its reasons: the host (load, memory, disk, the lead aim, boot), the test line, the repo (its claims or its lane), the accounts (their window, or only its turn), on another Issue, a red line, your switch (the queue or its project is draining; an incident passes a project's drain, only a security fix a pause), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line | Ready, Held |
-| **Running** | In work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Checking Issue's session is open without being counted here | Running as a count of its own |
-| **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
+| **At work** (count) | The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand), paused by you (never counted as waiting for him), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | Started, In work, Paused |
+| **Queued** | The Issues no lead has begun. Its reasons: the host (load, memory, disk, the lead aim, boot), the test line, agents at once (the product's places all taken), the repo (its lane), the accounts (their window, or only its turn), on another Issue, a red line, paused by you (the queue or its project is draining or a plan is paused or later; an incident passes a project's drain, only a security fix a pause), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line | Not started, Ready, Held |
+| **Running** | At work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Proving Issue's session is open without being counted here | Running as a count of its own |
+| **Proving** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue, in a plan that is not Later: due to be filed, after another Issue, or not before a date. A row of a later plan is Later, never Planned. Never an Issue, so never part of the three counts | |
 
-The Pulse and the Console's Work screen alone split the open Issues into five states, because they ask what keeps each one from moving: **At work** (an agent works on it), **Proving** (shipped, and watched until the change has proved itself), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a gate, a chain, a paused plan). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
+The Pulse and the Console's Work screen alone split the open Issues into five states, because they ask what keeps each one from moving: **At work** (an agent works on it), **Proving** (shipped, and watched until the change has proved itself), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Can start** (queued, only a free agent of the host, an account or the pace of starts is missing) and **Cannot yet** (queued, something else comes first: a place of the product, another change, a date, a gate, a red line, a pause). Can start and Cannot yet together are Queued (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
 
 `factory read ready` (`plan ready`) heads with **ready** and **blocked** (the Pulse's waiting and held together) and puts every blocked Issue under one **root**, the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way: **work**, **gate**, **owner**, **held** or **stranded**, the first that applies (`rootClassOf` in the contract).
 
@@ -167,28 +167,28 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 
 | Queue reason | Means | Shown as | Count | Ended by |
 |-|-|-|-|-|
-| `chain` | an Issue it is after has not closed yet | on another Issue | Not started | machine |
-| `line` | the repo's line is stopped by an incident that is still red: only its fix is admitted | red line | Not started | machine |
-| `finalizing` | the previous attempt is still being finalized | cannot run here | Not started | machine |
-| `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | on you | Not started | you |
-| `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts; with a question to the owner open beside it, only his answer does | not before a date | Not started | clock |
-| `gate` | a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default | on a gate | Not started | machine |
-| `plan_paused` | its plan is paused (`factory plan pause`): `plan resume` ends it | your switch | Not started | you |
-| `plan_shelved` | history: its plan held the old status before later; such a hold is a pause now | your switch | Not started | you |
-| `plan_later` | its plan is later: `factory plan promote` ends it | Later | Not started | you |
-| `unknown_project` | no project describes its repo | cannot run here | Not started | machine |
-| `drain` | the queue or its project is draining; an incident passes a project drain, only a security fix a pause | your switch | Not started | you |
-| `doctor` | the project's `doctor` is red: this host cannot run it yet | cannot run here | Not started | machine |
-| `boot` | the host has just started and is not yet read | the host | Not started | machine |
-| `load` | the host load is over its ceiling | the host | Not started | machine |
-| `memory` | the host is short of memory: swapouts or swap in use are over their ceiling | the host | Not started | machine |
-| `disk` | the repo's worktree, build output included, is learned to take more than the free disk less the headroom | the host | Not started | machine |
-| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes | the test line | Not started | machine |
-| `lane` | the repo's lane (a resource in `lanes:`) has its leads running | the repo | Not started | machine |
-| `claim` | the repo has all the places its `leads:` or, below it, its places count allows | the repo | Not started | machine |
-| `window` | every account's 5-hour or weekly window is used up until its reset | the accounts | Not started | clock |
-| `cap` | history: only intervals stored before 2026-12-01 carry it | the accounts | Not started | machine |
-| `aim` | as many leads run as the lead aim allows by the test line, the load, memory and the test slots, or two just started (its pace) | the host | Not started | machine |
+| `chain` | an Issue it is after has not closed yet | on another Issue | Queued | machine |
+| `line` | the repo's line is stopped by an incident that is still red: only its fix is admitted | red line | Queued | machine |
+| `finalizing` | the previous attempt is still being finalized | cannot run here | Queued | machine |
+| `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | on you | Queued | you |
+| `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts; with a question to the owner open beside it, only his answer does | not before a date | Queued | clock |
+| `gate` | a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default | on a gate | Queued | machine |
+| `plan_paused` | its plan is paused (`factory plan pause`): `plan resume` ends it | paused by you | Queued | you |
+| `plan_shelved` | history: its plan held the old status before later; such a hold is a pause now | paused by you | Queued | you |
+| `plan_later` | its plan is later: `factory plan promote` ends it | paused by you | Queued | you |
+| `unknown_project` | no project describes its repo | cannot run here | Queued | machine |
+| `drain` | the queue or its project is draining; an incident passes a project drain, only a security fix a pause | paused by you | Queued | you |
+| `doctor` | the project's `doctor` is red: this host cannot run it yet | cannot run here | Queued | machine |
+| `boot` | the host has just started and is not yet read | the host | Queued | machine |
+| `load` | the host load is over its ceiling | the host | Queued | machine |
+| `memory` | the host is short of memory: swapouts or swap in use are over their ceiling | the host | Queued | machine |
+| `disk` | the repo's worktree, build output included, is learned to take more than the free disk less the headroom | the host | Queued | machine |
+| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes | the test line | Queued | machine |
+| `lane` | the repo's lane (a resource in `lanes:`) has its leads running | the repo | Queued | machine |
+| `claim` | the repo has all the places its `leads:` or, below it, its places count allows | agents at once | Queued | machine |
+| `window` | every account's 5-hour or weekly window is used up until its reset | the accounts | Queued | clock |
+| `cap` | history: only intervals stored before 2026-12-01 carry it | the accounts | Queued | machine |
+| `aim` | as many leads run as the lead aim allows by the test line, the load, memory and the test slots, or two just started (its pace) | the host | Queued | machine |
 
 <!-- generated:reasons:end -->
 
@@ -319,7 +319,7 @@ The figures the Figures page leads with, read once a minute from the host (`top`
 | **Swap used** | The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Figures page to find what writes memory out; a full but steady swap needs nothing | |
 | **Memory pressure** | The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on the Figures page to see what holds the memory; new test slots are held back until it is normal again | |
 | **Load** | The number of threads that wanted a core, averaged over the last minute (the 1-minute load average). It is a count, not a percentage, and it is not CPU busy: on 12 cores load 4 is a third of the cores' worth of threads, load 12 is one thread for every core, and above that threads wait. It also counts threads waiting on the disk, so it can be high with the CPU quiet. Admission uses load because a storm of waiting processes (git, tests) starves everything on the host whatever the CPU percent says. What to do: above the load ceiling nothing new starts, so wait it out; read CPU busy to tell real work from threads stuck on the disk | |
-| **Load ceiling** | The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Not started Issues waited; a ceiling that is crossed every day is the next improvement to file | |
+| **Load ceiling** | The load above which no new lead is admitted, stored with every minute so the page reads the ceiling that was in force. Under the throughput rule it is 3 per core. What to do: minutes above it are minutes Queued Issues waited; a ceiling that is crossed every day is the next improvement to file | |
 
 ## The figures on a card
 
@@ -331,9 +331,9 @@ Every number on a Console card has a word here or in a table above, and its defi
 | **Turns** | How many times a lead was prompted and worked until it stopped: the brief, each note, each wake. What to do: many turns on a small Issue means the lead was steered a lot; read the notes in History | |
 | **Tokens out** | The tokens a lead's sessions wrote, from the usage data, summed over the attempts; the tokens read in and the cache are beneath it. What to do: a high figure on a small Issue is a lead that rewrote a lot; compare the attempts | |
 | **Cache read share** | The share of prompt tokens a lead read from the cache instead of fresh. What to do: higher is cheaper; a low share on a long attempt means the context was rebuilt, so look in History for a restart or a compaction | |
-| **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Not started means something holds them; open the Figures page and read what keeps Issues from starting | |
+| **Shipped this week** | How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Queued means something holds them; open the Figures page and read what keeps Issues from starting | |
 | **Binding reason** | The queue reason that kept Issues waiting for the most hours in the window, with how many Issues it held. What to do: it is the limit worth lifting; open the Issues it names and read their reason | |
-| **Issues closed** | How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Not started means something holds them; read Binding reason next. | |
+| **Issues closed** | How many Issues closed in the window, whatever the outcome (dropped and cancelled ones too, which the cycle KPI does not time), with the mean per UTC day. What to do: a fall while Issues are Queued means something holds them; read Binding reason next. | |
 | **Test slot wait** | How long a step waited for a test slot before it ran: the median over the window and its 90th percentile. What to do: a 90th percentile past 10 minutes with the load low means the base slots are too few; raise them in the settings in force. | |
 | **Avoidable cost** | The open improvement that costs the factory most, in minutes of queue wait or MiB over the memory budget; without one, the standing tenants' memory against its budget. What to do: it is the next thing worth fixing; open the improvement's Issue | |
 

@@ -311,7 +311,7 @@ export function createApp(deps: ApiDeps) {
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))
     .use(readSpanRoutes(deps.readModels))
-    .use(readNowRoutes(deps.readModels))
+    .use(readNowRoutes(deps.readModels, atWork))
     .use(new Elysia().use(readAtWorkRoutes(atWork)).use(readFlowMapRoutes(deps.readModels, deps.loops, atWork)))
     .use(intakeRoutes(deps.intake ?? unwiredIntake))
     .use(planningRoutes(deps.planning, deps.readModels, line))

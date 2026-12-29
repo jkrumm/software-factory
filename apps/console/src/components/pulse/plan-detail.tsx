@@ -56,7 +56,7 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
       <Facts
         rows={[
           { label: 'Product', value: entry.product },
-          { label: 'Stands', value: standsWords(entry) },
+          { label: 'Now', value: standsWords(entry) },
           { label: 'Ends', value: endWords(entry.end, now) },
           { label: 'Next', value: entry.next },
           { label: 'Builds', value: entry.about.join(', ') || projectOfPlan(entry.plan) },
@@ -142,7 +142,7 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
       <Facts
         rows={[
           { label: 'Product', value: done.product },
-          { label: 'Stands', value: PLAN_WORDS.over },
+          { label: 'Now', value: PLAN_WORDS.over },
           { label: 'Verdict', value: PLAN_VERDICT_WORDS[card.verdict] },
           { label: 'Finished', value: day(Date.parse(done.at)) },
           { label: 'Issues shipped', value: format.number(done.shipped) },
@@ -178,7 +178,7 @@ function GroupOfPlans({ group }: { group: PlanRoadmapInitiative }) {
       <p className="text-sm">{group.outcome}</p>
       <Facts
         rows={[
-          { label: 'Stands', value: groupStandsWords(group) },
+          { label: 'Now', value: groupStandsWords(group) },
           ...(card ? [{ label: 'Verdict', value: PLAN_VERDICT_WORDS[card.verdict] }] : []),
           ...(group.overAt ? [{ label: 'Finished', value: day(Date.parse(group.overAt)) }] : []),
           { label: 'Shipped', value: `${format.number(group.built)} of ${format.number(group.total)} steps` },

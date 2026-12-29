@@ -40,14 +40,14 @@ test('the mod block holds every stored kind with its count and word', () => {
   for (const [kind, row] of Object.entries(REASONS)) {
     expect(block).toContain(`  ${kind}: ['${row.count}', '${row.word}'],`)
   }
-  // the owner's pause reads "on you" in the mod's table, as in the Console's
-  expect(block).toContain("paused: ['inWork', 'on you']")
+  // the owner's pause is no wait for him, in the mod's table as in the Console's
+  expect(block).toContain("paused: ['inWork', 'paused by you']")
   expect(block).not.toMatch(/Ready|Held/)
 })
 
 test('the skill block says each reason word once per count, with its stored kinds', () => {
   const block = renderSkillBlock()
-  expect(block).toContain('| on you | `decision`, `review`, `errand`, `paused` | you |')
+  expect(block).toContain('| on you | `decision`, `review`, `errand` | you |')
   expect(block).toContain('| the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |')
   expect(block).toContain('| the accounts | `window`, no queue reason, `cap` (history) | the machine or the clock |')
   expect(block).not.toMatch(/Ready|Held/)

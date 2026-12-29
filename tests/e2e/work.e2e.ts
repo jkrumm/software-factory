@@ -54,8 +54,8 @@ test('Moving lists the at work, proving, waiting and ready Issues, and the five 
     ['running', 'At work'],
     ['proving', 'Proving'],
     ['waiting', 'Waiting'],
-    ['ready', 'Ready'],
-    ['held', 'Held'],
+    ['ready', 'Can start'],
+    ['held', 'Cannot yet'],
   ] as const) {
     const count = open.filter((item) => item.state === state).length
     await expect(summary(page).getByRole('link', { name: word, exact: true })).toBeVisible()
@@ -208,7 +208,7 @@ test('Held lists the held Issues and Done what closed in the last day, each with
   const open = await openOf(apiUrl)
   const flow = await api<Flow>(apiUrl, '/v1/flow')
   await page.goto('/work')
-  await tab(page, 'Held').click()
+  await tab(page, 'Cannot yet').click()
   await expect(page).toHaveURL(/as=held/)
   await expect(rows(page)).toHaveCount(open.filter((item) => item.state === 'held').length)
   await tab(page, 'Done').click()
@@ -222,9 +222,9 @@ test('Held lists the held Issues and Done what closed in the last day, each with
 
 test('a count opens its list: Held its tab, the others a filter of Moving', async ({ page }) => {
   await page.goto('/work?as=done')
-  await summary(page).getByRole('link', { name: 'Held', exact: true }).click()
+  await summary(page).getByRole('link', { name: 'Cannot yet', exact: true }).click()
   await expect(page).toHaveURL(/as=held/)
-  await summary(page).getByRole('link', { name: 'Ready', exact: true }).click()
+  await summary(page).getByRole('link', { name: 'Can start', exact: true }).click()
   await expect(page).toHaveURL(/state=ready/)
   expect(new URL(page.url()).searchParams.get('as')).toBeNull()
 })

@@ -88,7 +88,7 @@ import { plain } from './output.ts'
 
 /**
  * `issue list --format plain`: one line per Issue, `<ref>\t<count>\t<reason>\t<repoName>\t<title>`; no Issue, no output.
- * An open Issue shows its count (not started, in work, checking) and the reason word beside it ("the host", "your switch");
+ * An open Issue shows its count (queued, at work, proving) and the reason word beside it ("the host", "paused by you");
  * a closed one shows `closed` and how it ended. The JSON keeps the stored state.
  */
 export function issueListPlain(data: unknown): string {
@@ -139,7 +139,7 @@ export function pulsePlain(data: unknown): string {
  */
 export function staleWaitsPlain(data: unknown): string {
   const model = data as StaleWaitsModel
-  const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': held Issues unread'}`
+  const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': queue reasons unread'}`
   const { count, byKind } = model.parked
   const parked = byKind.map((entry) => `${entry.kind} x${entry.count}`).join(', ')
   return [
@@ -151,7 +151,8 @@ export function staleWaitsPlain(data: unknown): string {
 
 const teamFigure = (figure: TeamFigure | null): string => {
   if (!figure) return 'figure -'
-  if (figure.kind === 'stale_waits') return `stale waits ${figure.count}${figure.queueRead ? '' : ' (held unread)'}`
+  if (figure.kind === 'stale_waits')
+    return `stale waits ${figure.count}${figure.queueRead ? '' : ' (queue reasons unread)'}`
   if (figure.kind === 'step_waits') {
     if (figure.minutes === null) return 'step wait on the mini unread'
     return `step wait on the mini 24 h ${figure.minutes} min (before ${figure.before})`
@@ -337,7 +338,7 @@ const cut = (text: string, max = 100): string => {
 function waitsOf(issue: ReadIssueDetail): string | null {
   const open = issue.edges.after.filter((edge) => (edge.open || edge.held) && !edge.satisfied).map((edge) => edge.issue)
   const clauses = [
-    issue.heldBy === null ? null : `held by issue_${issue.heldBy}`,
+    issue.heldBy === null ? null : `waits for issue_${issue.heldBy}`,
     open.length === 0 ? null : `after ${open.join(', ')}`,
     issue.waitingOnOwner ? 'the owner' : null,
     issue.reason,
@@ -420,7 +421,7 @@ export function queuePlain(data: unknown, flags: Invocation['flags']): string {
   const { queued, canStart, cannotYet } = model.counts
   const waits = (model.waits ?? []).map((wait) => `${wait.words}${wait.by === 'you' ? ' (you)' : ''} ${wait.count}`)
   return [
-    `not started ${queued} · can start ${canStart} · cannot yet ${cannotYet}${model.look.state === 'old' ? ' · old look' : ''}`,
+    `queued ${queued} · can start ${canStart} · cannot yet ${cannotYet}${model.look.state === 'old' ? ' · old look' : ''}`,
     ...(waits.length > 0 ? [`waits: ${waits.join(', ')}`] : []),
     ...model.entries.flatMap((entry) => [
       [
@@ -449,7 +450,7 @@ export function readyPlain(data: unknown): string {
     .map(([cls, n]) => `${cls} ${n}`)
   const lines = [
     [`ready ${counts.ready}`, `running ${counts.running}`, `blocked ${counts.waiting}`, ...classes].join(' · '),
-    ...(model.queueRead ? [] : ['queue reasons unread: a held Issue may read as ready']),
+    ...(model.queueRead ? [] : ['queue reasons unread: a change that cannot start yet may read as can start']),
     ...model.ready.map((r) => [numbered(r.issue), r.key ?? '-', r.repo ?? '-', r.title].join('\t')),
   ]
   for (const root of model.roots ?? []) {
@@ -632,7 +633,7 @@ export function horizonPlain(data: unknown): string {
     ].join('\t')
   return [
     line('all', all),
-    ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...(queueRead ? [] : ['queue reasons unread: a change that cannot start yet may count as can start']),
     ...products.map((p) => line(p.product, p)),
   ].join('\n')
 }
@@ -706,7 +707,7 @@ export function runwayPlain(data: unknown): string {
   }
   return [
     line('all', all),
-    ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...(queueRead ? [] : ['queue reasons unread: a change that cannot start yet may count as can start']),
     ...projects.map((p) => line(p.project, p)),
     `dated\t${dated.filter((l) => l.kind !== 'owner' && l.kind !== 'switch').length} wait for a date, ${dated.filter((l) => l.kind === 'owner').length} on the owner, ${dated.filter((l) => l.kind === 'switch').length} on his switch (--format json)`,
   ].join('\n')
@@ -720,7 +721,7 @@ export function planListPlain(data: unknown): string {
   const { plans, queueRead } = data as PlanListModel
   const over = plans.filter((p) => p.state === 'over').length
   return [
-    ...(queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...(queueRead ? [] : ['queue reasons unread: a change that cannot start yet may count as can start']),
     ...plans.map((p) =>
       [
         p.rank ?? '-',
@@ -752,7 +753,7 @@ export function planStatsPlain(data: unknown): string {
   const { followUpsByEdge: follows, fixFollow72h: fixes, firstVerification: first } = s
   return [
     `${s.scope} ${s.name}\t${s.plans.join(' ') || 'no plan'}\t${s.days === null ? 'all time' : `last ${s.days}d`}`,
-    ...(s.queueRead ? [] : ['queue reasons unread: a held Issue may count as ready']),
+    ...(s.queueRead ? [] : ['queue reasons unread: a change that cannot start yet may count as can start']),
     [`rows ${total}`, ...counts.map(([name, n]) => `${name} ${n}`)].join('\t'),
     `follow-ups by edge\t${or(follows.perShippedRow)} per shipped row (${follows.followUps} over ${follows.shippedRows})`,
     `fix-follow 72h\t${or(fixes.share)} (${fixes.followed} of ${fixes.due})`,
@@ -1345,7 +1346,7 @@ export function flowPlain(data: unknown): string {
         shipped.filter((issue) => issue.repo === repo).length,
       ].join('\t')
     }),
-    `work\tnot started ${work.notStarted}, in work ${work.inWork} (running ${work.running}), checking ${work.checking}\t${reasons.join(', ') || '-'}`,
+    `work\tqueued ${work.notStarted}, at work ${work.inWork} (running ${work.running}), proving ${work.checking}\t${reasons.join(', ') || '-'}`,
     `trend\tshipped per day, all repos, oldest first: ${flow.trend.shipped.join(' ')} (the 7 days before: ${flow.trend.shippedBefore})`,
     // the server lists a state's Issues longest in it first
     ...flow.states.waiting.issues
@@ -1400,7 +1401,7 @@ export const atWorkPlain = (data: unknown): string => {
         ].join('\t'),
       ),
       ...proving.map((one) => `${one.issue}\tproving\t${one.until ?? '-'}\t${one.product ?? '-'}`),
-      ...aside.map((one) => `${one.issue}\taside\t${one.reason}\t${one.product ?? '-'}`),
+      ...aside.map((one) => `${one.issue}\tset aside\t${one.reason}\t${one.product ?? '-'}`),
     ].join('\n') || 'no agent at work'
   )
 }
@@ -1410,7 +1411,7 @@ export const productPlacesPlain = (data: unknown): string => {
   const { inUse, products } = data as ProductPlacesModel
   return [
     `at work\t${inUse}`,
-    'product\trepo\tin use/places\tlent\tstopped\tset by\tuntil\theld h of 24',
+    'product\trepo\tin use/places\tlent\tstopped\tset by\tuntil\tfull h of 24',
     ...products.flatMap((product) =>
       product.repos.length === 0
         ? [`work repos\t-\t${product.inUse}/-\t${product.lent}\t${product.stopped}\t-\t-\t${product.heldHours}`]

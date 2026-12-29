@@ -1,7 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
-  pulseStateOf,
   STALE_WAIT_HOURS,
   type StaleWaitEntry,
   type StaleWaitGroup,
@@ -9,6 +8,7 @@ import {
   type StaleWaitParked,
   type StaleWaitsModel,
   holdKindOf,
+  isHoldKind,
 } from '@software-factory/contract'
 import { LOOP_ACTORS } from '../kernel/events.ts'
 import { projectOf } from '../kernel/project-of.ts'
@@ -188,7 +188,8 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
     const leadless = leadlessSince(issue)
     if (leadless) return leadless
     if (issue.state === 'waiting') return facts.waits.get(issue.id)?.began ?? issue.since
-    if (pulseStateOf({ state: issue.state, queueKind: holdKindOf(issue.queue) }) !== 'held') return null
+    // only what is held on purpose goes stale here: a full product or a red line ends by itself
+    if (issue.state !== 'queued' || !isHoldKind(holdKindOf(issue.queue))) return null
     // held since the later of the Issue's own move into the queue and the switch that holds it
     return new Date(Math.max(issue.since.getTime(), Date.parse(holdOf(issue, facts).since)))
   }

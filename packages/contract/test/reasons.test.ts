@@ -32,7 +32,7 @@ describe('the reason table', () => {
     expect(reasonOf({ state: 'queued', queueKind: 'disk' })?.word).toBe('the host')
     expect(reasonOf({ state: 'queued', queueKind: 'cap' })?.word).toBe('the accounts')
     expect(reasonOf({ state: 'queued', queueKind: 'doctor' })?.word).toBe('cannot run here')
-    expect(reasonOf({ state: 'queued', queueKind: 'drain' })).toMatchObject({ word: 'your switch', ends: 'you' })
+    expect(reasonOf({ state: 'queued', queueKind: 'drain' })).toMatchObject({ word: 'paused by you', ends: 'you' })
     expect(reasonOf({ state: 'waiting', waitReason: 'external' })).toMatchObject({
       word: 'on a reviewer',
       ends: 'person',

@@ -858,7 +858,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.flow',
           summary:
-            "the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (not started, in work, checking) each with its reasons and how many in work run, per project and in all, and the queue state per scope; --repo limits the Issues by state, what closed and the projects to one repo (the counts in all, the trend and the queue states stay the factory's)",
+            "the Issues by stored state (settling, queued, working, waiting, watching), what closed in the last day, the three counts (queued, at work, proving) each with its reasons and how many in work run, per project and in all, and the queue state per scope; --repo limits the Issues by state, what closed and the projects to one repo (the counts in all, the trend and the queue states stay the factory's)",
         },
       },
     )
@@ -968,7 +968,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.flow-trend',
           summary:
-            'Issue counts over time: the Issues counted as running, not started, in work (running and the waits), checking, waiting and with a lead (running and checking) over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
+            'Issue counts over time: the Issues counted as running, queued, at work (running and the waits), proving, waiting and with a lead (running and checking) over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
         },
       },
     )
@@ -990,7 +990,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.project-index',
           summary:
-            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found; a project is one repo (how a product of several stands: read product); the read token gets no work project",
+            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts queued, at work, proving with their reasons, and how many at work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found; a project is one repo (how a product of several stands: read product); the read token gets no work project",
         },
       },
     )

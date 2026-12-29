@@ -17,6 +17,7 @@ import { queryClient } from '@/queries/client'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { inTab, stateCounts, WHY_KEYS, workRows, workTabSearch } from '@/lib/work'
 import { filterValues, workColumns, workControls } from '@/lib/work-table'
+import { useWhy } from '@/queries/now'
 
 export const Route = createFileRoute('/work/')({
   /** `/work?state=ready&reason=tests` is a filtered view anyone can link; `as` picks the list. */
@@ -38,7 +39,7 @@ export const Route = createFileRoute('/work/')({
 
 const EMPTY = {
   moving: 'Nothing is moving. An Issue shows here when it is filed.',
-  held: 'No Issue is held.',
+  held: 'Every queued Issue can start.',
   done: 'No Issue has closed in the last day.',
   chain: 'No Issue is open.',
 } as const
@@ -74,6 +75,7 @@ function Work() {
   const open = useMemo(() => (flow.data ? workRows(flow.data, now, false) : undefined), [flow.data, now])
   const all = useMemo(() => (flow.data ? stateCounts(workRows(flow.data, now, true)) : undefined), [flow.data, now])
   const said = all ? workAnswer(all) : null
+  const why = useWhy()
   const states = useMemo(() => new Map((open ?? []).map((row) => [row.id, row.state])), [open])
   const peeked = usePeekedIssue()
   const t = useDataTable({
@@ -129,7 +131,7 @@ function Work() {
         <Answer
           loading={!all && screen === 'loading' && !note}
           sentence={said?.sentence ?? 'Work'}
-          facts={[note, ...(said?.facts ?? [])]}
+          facts={[note, why, ...(said?.facts ?? [])]}
         />
       </PageHead>
       <div className="flex min-w-0 flex-col gap-6">

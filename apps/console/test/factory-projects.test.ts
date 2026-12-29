@@ -46,7 +46,7 @@ test('ages read short, without "ago"', () => {
   expect(ageShort(50 * H)).toBe('2 d')
 })
 
-test('Issues left are the ones not started or in work; Watch is not left, a held queue says so', () => {
+test('Issues left are the ones queued or at work; Watch is not left, a held queue says so', () => {
   const busy = lineOf(
     row('a', { counts: { done7d: 0, work: work({ notStarted: 2, inWork: 1, running: 1, checking: 4 }) } }),
     NOW,
@@ -63,7 +63,7 @@ test('Issues left are the ones not started or in work; Watch is not left, a held
     }),
     NOW,
   )
-  expect(leftWords(held)).toBe('25, held by your switch')
+  expect(leftWords(held)).toBe('25, paused by you')
 })
 
 const checks = (over: Partial<ProjectIndexRow['hygiene']>): ProjectIndexRow['hygiene'] => ({
@@ -124,7 +124,7 @@ test('a regression says where its fix Issue stands', () => {
   const words = (['notStarted', 'inWork', 'checking'] as const).map((regressionFix) =>
     productionWords(productionOf({ regressionAt: ago(30), regressionFix }, 2)),
   )
-  expect(words).toEqual(['Regressed, fix not started', 'Regressed, fix in work', 'Regressed, fix in Watch'])
+  expect(words).toEqual(['Regressed, fix queued', 'Regressed, fix at work', 'Regressed, fix in Watch'])
 })
 
 test('with neither, production is what is in Watch, or nothing', () => {

@@ -17,6 +17,8 @@ import {
   QUEUE_REASONS,
   reasonOf,
   holdKindOf,
+  isHoldKind,
+  PLACE_QUEUE_KINDS,
 } from '@software-factory/contract'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, readShippedHourly, switchesOf } from './flow.ts'
 import { projectOf } from '../kernel/project-of.ts'
@@ -279,13 +281,14 @@ function notLimitsOf(facts: PulseFacts, limiting: ReadonlySet<string>): PulseMod
   return out
 }
 
-/** The ready reason that holds the most ready Issues; `none` and `settling` are Issues nothing keeps out, not a limit. */
+/** The capacity reason that holds the most waiting Issues (can start, or a full product); `none` and `settling` are Issues nothing keeps out, not a limit. */
 function limitOf(
-  ready: readonly PulseIssue[],
+  waiting: readonly PulseIssue[],
+  ready: number,
   facts: PulseFacts,
 ): { limit: PulseModel['limit']; limiting: Set<string> } {
   const counts = new Map<string, { count: number; message: string | null }>()
-  for (const issue of ready) {
+  for (const issue of waiting) {
     const kind = holdKindOf(issue.queue)
     if (!kind) continue
     const seen = counts.get(kind)
@@ -308,7 +311,7 @@ function limitOf(
     limit: {
       reasons,
       issues: top[1].count,
-      ready: ready.length,
+      ready,
       evidence: reasons.map((reason) =>
         evidenceOf(reason, facts, counts.get(reason)?.message ?? null, counts.get(reason)?.count ?? top[1].count),
       ),
@@ -413,7 +416,8 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     }),
   ) as PulseModel['states']
 
-  const holds = by.held.map((issue) => holdOf(issue, facts))
+  // the list of holds is what is held on purpose; a change that cannot start for another reason is only counted
+  const holds = by.held.filter((issue) => isHoldKind(holdKindOf(issue.queue))).map((issue) => holdOf(issue, facts))
   const waits = by.waiting.map((issue) => ({
     issue: issue.id,
     state: 'waiting' as const,
@@ -421,18 +425,21 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     word: wordOf(issue),
     since: iso(issue.since),
   }))
-  const held = by.held.map((issue, i) => ({
+  const held = by.held.map((issue) => ({
     issue: issue.id,
     state: 'held' as const,
     reason: holdKindOf(issue.queue) ?? 'unknown',
     word: wordOf(issue),
-    since: holds[i]?.since ?? iso(issue.since),
+    // a hold kind has its own start, any other the change's
+    since: isHoldKind(holdKindOf(issue.queue)) ? holdOf(issue, facts).since : iso(issue.since),
   }))
   const oldest = [...waits, ...held]
     .sort((a, b) => a.since.localeCompare(b.since) || a.issue.localeCompare(b.issue))
     .slice(0, 3)
 
-  const { limit, limiting } = limitOf(by.ready, facts)
+  // a product with no free agent is a limit too, though its changes cannot start yet
+  const full = by.held.filter((issue) => PLACE_QUEUE_KINDS.has(holdKindOf(issue.queue) ?? ''))
+  const { limit, limiting } = limitOf([...by.ready, ...full], by.ready.length, facts)
   const readingAgeMs = facts.readingAt ? facts.now.getTime() - facts.readingAt.getTime() : null
   return {
     at: iso(facts.now),

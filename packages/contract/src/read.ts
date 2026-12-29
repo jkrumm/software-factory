@@ -112,7 +112,7 @@ export const ReadIssueCard = z
     /** one plain sentence on what the Issue is for */
     about: z.string().nullable(),
     state: z.enum(ISSUE_STATES),
-    /** the count the Issue is in (not started, in work, checking) and its reason (`reasonOf`); null once closed */
+    /** the count the Issue is in (queued, at work, proving) and its reason (`reasonOf`); null once closed */
     stands: Standing.nullable().optional(),
     /** the wait's name while `waiting` (timer, dependency, decision, review ...) */
     reason: z.string().nullable(),

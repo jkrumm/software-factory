@@ -265,7 +265,7 @@ function Live({ live, old, roving }: { live: FlowPicture['live']; old: boolean; 
       className={cn(BOX, 'relative h-full border-transparent')}
     >
       <div className="flex min-w-0 items-baseline justify-between gap-2 @wide:flex-col @wide:gap-0">
-        <p className={BOX_NAME}>Live</p>
+        <p className={BOX_NAME}>Shipped</p>
         <Link {...listOf({ window: '24h' })} className={cn(COUNT, TOUCH_BOX, 'text-2xl', quietZero(live.count))}>
           {live.count}
         </Link>

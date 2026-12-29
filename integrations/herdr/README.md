@@ -5,7 +5,7 @@ nothing to operate. Every popover row is a link into the Console (no button, no 
 title, summary or text, tooltips included): an item that waits on the owner shows as its kind, repo and age, a project as
 its name and a count. **No list of leads anywhere**: the number of running leads is the figure, by project in a popover.
 The words and figures are the factory's three counts and the reason table's words (`packages/contract/src/reasons.ts`):
-Not started, In work (with how many of them run) and Checking, taken from the overview's `counts.work` (the flow's `work`
+Queued, At work (with how many of them run) and Proving, taken from the overview's `counts.work` (the flow's `work`
 is the same counts; one server function builds both). The mod imports nothing, so it holds a generated copy of the table
 (see "The reason table" below). The owner reads the rest in the Console.
 
@@ -20,7 +20,7 @@ One mod, three roles, chosen by the block's props (`props()` in the mod):
 ## Layout
 
 **The bar block: at least 735 px wide (`BAR_W`), 28 px high (`BAR_H`, the status row's height).** The widest it can get, with
-every figure at its longest (Not started names its largest reason, up to `not before a date`), is estimated at 735 px
+every figure at its longest (Queued names its largest reason, up to `not before a date`), is estimated at 735 px
 (`barWidth`, held within `BAR_W` by a test). It was 608 while the bar carried five words, 440 before that, and 780 while it
 carried CPU, RAM, Load and the uptime. A usual bar is far narrower than the worst case.
 The layout (dotfiles, `config/herdr-app/layouts/jk.json`) puts it in the status row of the `work` column as a block beside
@@ -44,7 +44,7 @@ from the window's left and top edge:
 |Item|Shows|Popover|
 |-|-|-|
 |**Needs you N**|the overview's `counts.yours` (Decisions, artifacts awaiting a verdict, owner gates, Errands; the same number as the Console's), the `read needs` `counts.yours` standing in when the overview is missing; red above 0|three groups: what is his, newest first, `review · shutterflow  4h` (kind, repo, age), each opening that item (`/needs-you?item=<id>`); then `intake N` (quarantined signals and long waits, not in the number); then up to three `set by you` rows (a switch that is not run or an Issue he paused, with since when; a switch opens `/yours`, a pause its Issue). The title opens `/needs-you`|
-|**Not started N · reason**, **In work N · M running**, **Checking N** (Checking last and quiet)|the overview's `counts.work` (the flow's own `work` when the overview is missing); Not started names its largest reason, In work how many of its Issues run|one row per reason under the count, the largest first, at most five (`+N more` ends a longer list): from the board's columns when the flow read is fresh, which split a word that stands under two counts (`on another Issue` is a chain hold before a lead has the Issue and a dependency wait after), else from `counts.work.reasons` for the words that stand under this count only (then the bar names no reason when a word that stands under two counts could be the largest). An Issue the owner paused reads `on you`, as in the Console. Then one row per project with its count, the busiest first (the card's `stands.count`, else its stored state; cut to leave the eight rows their room), opening the Console's `/projects/<name>`. Last row: the change against 7 days ago, coloured as the Flow page does (direction times whether more is better; In work is the working and waiting samples added, Not started the queued and settling ones). The title and the reason rows open `/flow`|
+|**Queued N · reason**, **At work N · M running**, **Proving N** (Proving last and quiet)|the overview's `counts.work` (the flow's own `work` when the overview is missing); Queued names its largest reason, At work how many of its Issues run|one row per reason under the count, the largest first, at most five (`+N more` ends a longer list): from the board's columns when the flow read is fresh, which split a word that stands under two counts (`on another Issue` is a chain hold before a lead has the Issue and a dependency wait after), else from `counts.work.reasons` for the words that stand under this count only (then the bar names no reason when a word that stands under two counts could be the largest). An Issue the owner paused reads `paused by you`, as in the Console. Then one row per project with its count, the busiest first (the card's `stands.count`, else its stored state; cut to leave the eight rows their room), opening the Console's `/projects/<name>`. Last row: the change against 7 days ago, coloured as the Flow page does (direction times whether more is better; At work is the working and waiting samples added, Queued the queued and settling ones). The title and the reason rows open `/flow`|
 |**Ship N**|shipped in the last day: the last of the Flow page's 7 daily bars|three bar charts, all of Issues that closed `done` or `healed`: the last 24 hours and the last 7 days **by the hour**, the last 30 days by the day (`trend.shippedHourly` and `trend.shippedDaily30` of `read flow`; no daily bars for 7 days), then the projects that shipped in the last day with their count, each opening `/projects/<name>`. Title: `/flow`|
 |**Prod**, a dot, `N` when red|green, red with the number of red projects, grey while the board's read has not answered (an unknown production is not a green one)|one row per red project, each opening its incident Issue (`/issues/<n>`). A project is red while it has an incident Issue queued or working that nothing blocks and that has not recovered (the flow read's `recovered`: every alert of a monitor's incident is up again), as the server's line does (`stoppedProjects`, `domains/planning/queue.ts`)|
 |**Health N**, a dot|only while there are health lines (hidden at 0 and while unknown); amber when every line is of kind `door` (an alert nobody routed), red for any other kind|the lines by kind. The Console has no health page yet, so the title is inert; `HEALTH_PATH` in `main.js` makes it a link once there is one|
@@ -113,7 +113,7 @@ instead of polling:
   "empty": false,
   "stale": false,
   "items": [{ "group": 0, "key": "needs", "label": "Needs you", "value": "3", "tone": "bad", "dot": null, "dim": false, "tip": "…" }],
-  "details": { "notStarted": { "title": "Not started · 7", "tone": "neutral", "link": "https://factory.<dev domain>/flow",
+  "details": { "notStarted": { "title": "Queued · 7", "tone": "neutral", "link": "https://factory.<dev domain>/flow",
     "rows": [{ "text": "the host", "right": "2", "link": "https://factory.<dev domain>/flow" }, { "text": "weatherorb", "right": "2", "link": "https://factory.<dev domain>/projects/weatherorb" }], "height": 138 } },
   "host": { "load": 14.8, "loadCeiling": 36, "loadPct": 41, "swapPct": 3, "swapCeiling": 75, "tone": "neutral" },
   "side": { "text": "Needs you · 3 · 4 leads", "tone": "bad", "link": "…", "tip": "…" }

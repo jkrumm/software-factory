@@ -99,7 +99,7 @@ export function presentStep(input: {
     }
   }
   if (issue?.state === 'watching' && !present)
-    return { words: 'Checking its change in production', since: station?.since ?? null, tone: 'wait' }
+    return { words: 'Proving its change in production', since: station?.since ?? null, tone: 'wait' }
   if (card && (card.state === 'walled' || card.state === 'blocked' || card.state === 'stuck'))
     return { words: card.summary, since: heardAt, tone: 'wait' }
   const waits = station ? STATION_WORD[station.kind] : undefined

@@ -431,7 +431,7 @@ describe('the work of a chat', () => {
       ['done', 'Step earlier', 'shipped', null],
     ])
     expect(shown.work[0]).toMatchObject({ question: 'Blue or green?', ref: { issue: asking, plan: null } })
-    expect(shown.work.find((item) => item.ref.issue === waiting)?.cause).toStartWith('Not started')
+    expect(shown.work.find((item) => item.ref.issue === waiting)?.cause).toStartWith('Queued')
     expect(shown.work[2]).toMatchObject({ ref: { issue: null, key: 'later', plan: 'poker/dark-mode' } })
 
     const listed = ThreadsView.parse(

@@ -6,10 +6,10 @@ needs him. It is a condensed view he keeps open on a landscape tablet and the de
 - Surface: `/pulse`, the Console's home until the Overview took `/` (`docs/design/overview.md`); it is a view of Results until its parts have moved. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
   The team's lines and the machines are on the Figures page, not here.
 - Question: does the factory have work, and if not, what do I plan next?
-- Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Not started in Activity over time.
+- Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Queued in Activity over time.
 - Rows: a bucket of time (Activity); a project with work filed (Runway); a plan a lead builds (Building); a plan built or
   finished (Done); a plan waiting in git (Later); one act or hold of his (Needs you).
-- Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues not started; build
+- Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues queued; build
   rows done of all per plan.
 - Reference: one day of filed work, under which a project or the whole factory is the one to plan next; the mean of the
   full days before today for what shipped; the 24 h mean for leads at work.
@@ -18,7 +18,7 @@ Five blocks with one word each: **Activity**, **Runway**, **Building**, **Done**
 
 | Region | Desk | Tablet | Phone |
 |-|-|-|-|
-| Activity: shipped bars and leads at work (left axis, Issues), Not started (right axis); 24 h by the hour, 7 d in 3 h, 30 d by the day | left column (6 of 12), 448 px tall | under the runway | under the runway |
+| Activity: shipped bars and leads at work (left axis, Issues), Queued (right axis); 24 h by the hour, 7 d in 3 h, 30 d by the day | left column (6 of 12), 448 px tall | under the runway | under the runway |
 | Building: one row per plan a lead builds | left, under Activity | under Activity | under Activity |
 | Done: plans finished in 14 days, then those built or set for a date | left, under Building | under Building | under Building |
 | Later: plans written and waiting in git, each initiative's in its order, then by product; not drawn when there is none | left, under Done | last | last |
@@ -37,11 +37,11 @@ stand in the row's side panel where the half column has no room, as do the outco
 
 One `ChartCard` with a `CartesianChart` on two axes. The left axis counts Issues: the bars are what shipped per bucket
 (the quiet ink at half strength, the ground the lines read against), the line is leads at work, the bucket's average (series
-slot 1). The right axis is Not started (slot 4): the filed Issues no lead has taken yet, a project drained now left out, the
+slot 1). The right axis is Queued (slot 4): the filed Issues no lead has taken yet, a project drained now left out, the
 bucket's average (`startable` of `GET /v1/flow/trend`). A planning session lifts it; how fast it falls back is how fast the
 leads work it off. The window is the card's own control, kept in the address: 24 hours by the hour, 7 days in 3 hours
 (default), 30 days by the day, so a window draws 24 to 56 bars. The figure is what shipped in the window and the mean per
-bucket. There is no alert above the page: Not started and the runway say when work runs low, and Needs you carries a
+bucket. There is no alert above the page: Queued and the runway say when work runs low, and Needs you carries a
 product that runs dry.
 
 ## Runway
@@ -51,10 +51,10 @@ for one fact:
 
 - **Runs dry in**: all filed work together, at every lead's pace, the low end of its range; its verdict (Supplied, or
   Under a day). Dated checks and what waits on him are not in it.
-- **Leads at work**: Issues a lead works on now, the watch included, against the 24 h mean, with the last 24 hours as a line.
+- **Leads at work**: Issues a lead works on now, the watch left out, against the 24 h mean, with the last 24 hours as a line.
 - **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line. It shows the base on its
   own line and no delta: beside a figure of three digits a delta of any form is cut in a quarter of a narrow card.
-- **Not started**: ready and blocked Issues, with how many are free to start.
+- **Queued**: ready and blocked Issues, with how many are free to start.
 
 Under it a `DataTable` with every project that has work filed, the soonest dry first, none cut: the project (a link to its
 page), Runs dry in as a meter of the low end of its range against one day (warn under a day: the one to plan next), Running, Ready and Blocked as plain counts under their own headers (Blocked, mostly zero, moves to the row's details on a
@@ -68,9 +68,9 @@ minutes.
 
 A `DataTable` of the plans a lead builds (state Building) and the ones waiting for him, in his order: the plan
 (name over product), Shipped as the plan's count ("N of M shipped"), Stands (Building, or Waiting for you in the warn hue), when
-it ends as the read says it ("about 3 January", or what makes it unknown), and the rows in work now. The state is the `now` of the read
+it ends as the read says it ("about 3 January", or what makes it unknown), and the rows at work now. The state is the `now` of the read
 (docs/language.md "Phase"). A plan with no `name:` shows its title when short, else the title's first clause, else its
-folder. The footer counts the rows in work and the plans he paused, which are on neither table.
+folder. The footer counts the rows at work and the plans he paused, which are on neither table.
 
 A group of plans (an initiative, docs/plan.md "An initiative") is one line in the table its state belongs to, here and on
 Done, and its plans stand nowhere else on the page: its name over the number of its plans, Shipped as the count of its steps (build rows,
@@ -88,7 +88,7 @@ still open. A plan stays open while a row is held, also one held for a paused pr
 ## The plan panel
 
 A row of Building or Done opens the plan beside the page (the table's detail door, `detailById`), the page staying live
-under it: the outcome, the rows as one parts meter (done, in work, not started, held) with its key, the facts (product,
+under it: the outcome, the rows as one parts meter (done, at work, queued, cannot yet) with its key, the facts (product,
 standing, build rows, the end or proof date, the projects it builds), the rows shipped per day over 14 days, the chunks
 with their progress, the dates and gates ahead, and a link to every row of the plan. A finished plan shows when it finished
 and the Issues it shipped, then at most three pictures of its changes, the newest ship first, each with its Issue's title as

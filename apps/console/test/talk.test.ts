@@ -153,7 +153,7 @@ describe('the cards under a turn', () => {
   })
 
   test('an Issue says where it stands, and a hold reaches the card on an older page', () => {
-    expect([issueWords('waiting', 'paused'), issueWords('watching', null)]).toEqual(['Stopped', 'Checking'])
+    expect([issueWords('waiting', 'paused'), issueWords('watching', null)]).toEqual(['Paused by you', 'Proving'])
     const filed = (state: string, stops: boolean) =>
       act({ act: 'issue.new', target: 'issue_7', detail: {}, state, stops })
     const at = (n: number, acts: ThreadView['own'], own: ThreadView['own'] = []) =>

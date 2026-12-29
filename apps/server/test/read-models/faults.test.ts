@@ -370,7 +370,7 @@ test('the heading counts an outage that came and went under an Issue still open'
   const id = await incident({ repo: 'app', title: 'Argo does not answer', opened: 10 * HOUR })
   await beat(id, 'up', 9 * HOUR)
   await beat(id, 'down', 2 * HOUR)
-  expect(await headTitle()).toEndWith('one is broken: Argo')
+  expect(await headTitle()).toBe('One is broken: Argo')
   await beat(id, 'up', HOUR)
   await db.sql`UPDATE factory.intake_subjects SET up_at = ${ago(HOUR)} WHERE issue_id = ${id}`
   expect(await headTitle()).toEndWith('one broke and is repaired')
@@ -400,7 +400,7 @@ test('the heading names what is still broken, though it broke before he left', a
     new Request('http://localhost/v1/now', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
   )
   const { head } = (await response.json()) as { head: { title: string } }
-  expect(head.title).toEndWith('one is broken: Argo')
+  expect(head.title).toBe('One is broken: Argo')
 })
 
 test('one GitHub window stored under two reset times a second apart is one fault', async () => {

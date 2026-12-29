@@ -94,11 +94,11 @@ export function sumWorkCounts(a: WorkCounts, b: WorkCounts): WorkCounts {
   return sum
 }
 
-/** The open Issues the three counts hold: Not started + In work + Checking. */
+/** The open Issues the three counts hold: Queued + At work + Checking. */
 export const openOfCounts = (counts: Pick<WorkCounts, 'notStarted' | 'inWork' | 'checking'>): number =>
   counts.notStarted + counts.inWork + counts.checking
 
-/** The stored states each count takes in (the trend is by state: `queued` and `settling` are both Not started, so it shows their sum). */
+/** The stored states each count takes in (the trend is by state: `queued` and `settling` are both Queued, so it shows their sum). */
 export const WORK_TREND_STATES = {
   running: ['working'],
   notStarted: UNSTARTED_ISSUE_STATES,
@@ -107,20 +107,20 @@ export const WORK_TREND_STATES = {
 export const WORK_TREND_KEYS = ['running', 'notStarted', 'checking'] as const
 export type WorkTrendKey = (typeof WORK_TREND_KEYS)[number]
 
-/** The stored states In work counts: a lead has the Issue, running or waiting. */
+/** The stored states At work counts: a lead has the Issue, running or waiting. */
 export const IN_WORK_TREND_STATES = ['working', 'waiting'] as const
 /** The stored states of the Pulse's Waiting: a lead has the Issue and it waits. */
 export const WAITING_TREND_STATES = ['waiting'] as const
 /** The stored states of a lead that has the Issue and works on it, the watch of its ship included: the Pulse's At work and Proving. */
 export const WITH_LEAD_TREND_STATES = ['working', 'watching'] as const
 /**
- * Every series the trend carries: Running, Not started and Checking, In work, which spans Running and the waits, Waiting,
+ * Every series the trend carries: Running, Queued and Checking, At work, which spans Running and the waits, Waiting,
  * the waits alone, and `withLead`, Running and Checking together.
  */
 export const TREND_SERIES_KEYS = [...WORK_TREND_KEYS, 'inWork', 'waiting', 'withLead'] as const
 export type TrendSeriesKey = (typeof TREND_SERIES_KEYS)[number]
 
-/** Every trend series a stored state is counted in (`working` is in Running and In work, `waiting` in Waiting and In work); none for `closed`. */
+/** Every trend series a stored state is counted in (`working` is in Running and At work, `waiting` in Waiting and At work); none for `closed`. */
 export const trendSeriesOfState = (state: string): TrendSeriesKey[] => {
   const word = workTrendOfState(state)
   const series: TrendSeriesKey[] = word ? [word] : []
@@ -130,6 +130,6 @@ export const trendSeriesOfState = (state: string): TrendSeriesKey[] => {
   return series
 }
 
-/** The trend series of the three counts a stored state is in; null for `closed` and `waiting`, which only In work and Waiting count. */
+/** The trend series of the three counts a stored state is in; null for `closed` and `waiting`, which only At work and Waiting count. */
 export const workTrendOfState = (state: string): WorkTrendKey | null =>
   WORK_TREND_KEYS.find((key) => (WORK_TREND_STATES[key] as readonly string[]).includes(state)) ?? null

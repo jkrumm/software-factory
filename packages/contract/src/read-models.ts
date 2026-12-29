@@ -21,6 +21,8 @@ import {
   type OpenIssueState,
 } from './vocab.ts'
 import { Standing, WITH_LEAD_TREND_STATES, WorkCounts } from './work-words.ts'
+import { NOW_CAN_START } from './now.ts'
+import { isQueueKind } from './reasons.ts'
 
 /**
  * The Console's computed screens: what waits on the owner, the Issues by state, the chain, the KPIs and the friction. Each
@@ -671,13 +673,13 @@ export const FlowTrendSeries = z
         running: FlowTrendPoint,
         notStarted: FlowTrendPoint,
         checking: FlowTrendPoint,
-        /** a lead has it, running or waiting: the three counts' second, beside Not started and Checking */
+        /** a lead has it, running or waiting: the three counts' second, beside Queued and Checking */
         inWork: FlowTrendPoint,
-        /** a lead has it and it waits (In work without Running): the Pulse's Waiting */
+        /** a lead has it and it waits (At work without Running): the Pulse's Waiting */
         waiting: FlowTrendPoint,
         /** a lead has it in a turn or in the watch of its ship */
         withLead: FlowTrendPoint,
-        /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Not started over time */
+        /** Queued without the Issues of a project drained now: the filed work a lead may take, the Pulse's Queued over time */
         startable: FlowTrendPoint,
         /** Issues closed done or healed inside the bucket */
         shipped: z.number().int().min(0),
@@ -3290,11 +3292,12 @@ export type RetroModel = z.infer<typeof RetroModel>
 export const PULSE_STATES = ['running', 'proving', 'waiting', 'ready', 'held'] as const
 export type PulseState = (typeof PULSE_STATES)[number]
 
-/** Why an Issue is held on purpose: the queue or its project drains, a filed date, a gate outside the chain, another Issue, or its plan is paused or later. */
+/** Why an Issue is held on purpose, the kinds the Pulse lists and the stale waits judge: the queue or its project drains, a filed date, a gate outside the chain, another Issue, or its plan is paused or later. */
 export const HOLD_KINDS = ['drain', 'date', 'gate', 'chain', 'plan_paused', 'plan_later'] as const
 export type HoldKind = (typeof HOLD_KINDS)[number]
 
 const HELD_KINDS: ReadonlySet<string> = new Set<HoldKind>(HOLD_KINDS)
+export const isHoldKind = (kind: string | null | undefined): kind is HoldKind => HELD_KINDS.has(kind ?? '')
 
 /**
  * The one state an open Issue is in: an agent works on it, it is shipped and watched, it waits, only capacity keeps it, or
@@ -3305,7 +3308,8 @@ export const pulseStateOf = (issue: { state: string; queueKind: string | null })
   // the trend's `withLead` series counts these two states together
   if ((WITH_LEAD_TREND_STATES as readonly string[]).includes(issue.state)) return 'running'
   if (issue.state === 'waiting') return 'waiting'
-  return issue.queueKind !== null && HELD_KINDS.has(issue.queueKind) ? 'held' : 'ready'
+  // ready is `canStart`: only the host, an account or the pace of starts keeps it (`NOW_CAN_START`)
+  return issue.queueKind !== null && isQueueKind(issue.queueKind) && !NOW_CAN_START[issue.queueKind] ? 'held' : 'ready'
 }
 
 /** An agent has it: it works, or the change is shipped and watched. */

@@ -39,7 +39,7 @@ test('read flow prints the counts, a line per project and the five oldest waits'
     'app\t7\t0\t1\t0',
     'lib\t0\t0\t0\t1',
   ])
-  expect(lines[9]).toStartWith('work\tnot started 1, in work 6 (running 0), checking 0')
+  expect(lines[9]).toStartWith('work\tqueued 1, at work 6 (running 0), proving 0')
   const waits = lines.filter((line) => line.startsWith('wait\t'))
   expect(waits).toHaveLength(5)
   expect(waits[0]).toBe('wait\tissue_1\tapp\t3d\treview\tChange 1')

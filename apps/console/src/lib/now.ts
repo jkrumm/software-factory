@@ -292,7 +292,7 @@ const OWN_TITLE: Partial<Record<NowLimit['kind'], string>> = {
 function heldOf({ kind, words }: NowLimit): Held {
   const own = OWN_TITLE[kind]
   if (own) return { lead: '', name: own, his: false, ...(kind === 'unknown' ? { unknown: true } : {}) }
-  return { lead: 'Held back by', name: words, his: words.startsWith(HIS_RULE_WORDS) }
+  return { lead: 'Limited by', name: words, his: words.startsWith(HIS_RULE_WORDS) }
 }
 
 /** One bar of the card: an hour of the last 24; null: nobody read it. */

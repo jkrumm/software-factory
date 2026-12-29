@@ -93,7 +93,7 @@ test('each state is one word and one line', () => {
   expect(standsWords(at('waiting', { holder: 'plan' }))).toBe('Waiting for another plan')
   expect(standsWords(at('waiting', { holder: 'release' }))).toBe('Waiting for a release')
   expect(standsWords(at('waiting', { holder: 'pull_request' }))).toBe('Waiting for a pull request')
-  expect(standsWords(at('waiting', { holder: 'stopped' }))).toBe('Waiting for a held row')
+  expect(standsWords(at('waiting', { holder: 'stopped' }))).toBe('Waiting for a row on hold')
   expect(standsWords(at('waiting', { holder: 'date', until }))).toBe('Waiting until 27 Dec')
   expect(standsWords(at('waiting'))).toBe('Waiting')
   expect(standsWords(at('proving', { until }))).toBe('Proving until 27 Dec')

@@ -207,7 +207,7 @@ const CLOSED_WORDS: Record<NonNullable<AccountRow['closed']>['closed'], string> 
   'session-max': 'its five hours are used up',
   'weekly-ceiling': 'its week is full',
   exhausted: 'it is used up',
-  'reserve-budget': 'it is held back for a model',
+  'reserve-budget': 'it is kept for a model',
   'short-order': 'the week is short',
 }
 

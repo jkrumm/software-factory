@@ -305,7 +305,7 @@ test.describe('steering', () => {
     if (!id) throw new Error('the world has no account in service')
     await page.goto(`/limits/subscriptions?account=${id}`)
     const detail = sheet(page, id)
-    await detail.getByLabel('Model held for').fill('')
+    await detail.getByLabel('Model kept for').fill('')
     await detail.getByRole('button', { name: `Hold for a model ${id}` }).click()
     await expect(detail.getByRole('alert')).toHaveText('Name the model to hold the account for.')
   })

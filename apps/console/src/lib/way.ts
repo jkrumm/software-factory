@@ -108,7 +108,7 @@ const UNKNOWN_WORDS: Record<SpanKind, string> = {
   slot_wait: 'when it waited for a test slot',
   ci: 'every run of the checks at GitHub',
   merge_line: 'where it stood in the merge line',
-  merge_window: 'when it held the merge window',
+  merge_window: 'when it had the merge window',
   live: 'when it went live',
   watch: 'how it was proven',
 }

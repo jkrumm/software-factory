@@ -39,7 +39,7 @@ function WeekBar({ row }: { row: SubscriptionRow }) {
       <span className="sr-only">
         {[
           row.ahead === null ? null : `${row.ahead} % at the reset`,
-          row.even === null ? null : `even use stands at ${row.even} %`,
+          row.even === null ? null : `even use is at ${row.even} %`,
         ]
           .filter((part) => part !== null)
           .join(', ')}

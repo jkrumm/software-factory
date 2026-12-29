@@ -27,7 +27,7 @@ export interface TeamRow {
 
 const STATE_WORD: Partial<Record<NonNullable<TeamMemberView['state']>, string>> = {
   in_shift: 'In shift',
-  paused: 'Stopped',
+  paused: 'Paused by you',
   parked: 'Parked',
 }
 

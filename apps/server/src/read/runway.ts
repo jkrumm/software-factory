@@ -14,6 +14,7 @@ import * as z from 'zod'
 import { type FolderRow, isReadRow } from '@software-factory/contract/plan-folder'
 import { projectOf } from '../kernel/project-of.ts'
 import { type HorizonOptions, readStanding } from './horizon.ts'
+import { readAgentPauses } from './set-by-you.ts'
 import { loadProjects } from './project-page.ts'
 import { readLeadSeats } from './seats.ts'
 import { readShipSplit } from './ship-split.ts'
@@ -157,12 +158,15 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
   }))
 
   const waitOf = new Map(chain.nodes.map((node) => [node.id, node.waitReason]))
+  const agentPauses = await readAgentPauses(sql)
   const waits: RunwayDated[] = nodes.flatMap(({ node, project }): RunwayDated[] => {
     const root = roots.get(node.id)
     if (!root) return []
     const about = { project, ref: node.id, title: node.title, short: node.short, by: root.ref }
-    if (root.class === 'owner') {
-      const kind = waitOf.get(root.ref) === 'paused' ? 'switch' : 'owner'
+    // a chat agent's own pause is not his switch
+    const paused = waitOf.get(root.ref) === 'paused' && !agentPauses.has(root.ref)
+    if (root.class === 'owner' || paused) {
+      const kind = paused ? 'switch' : 'owner'
       return [{ ...about, kind, date: dateOf(root.gate?.nextCheck), why: root.why }]
     }
     if (root.class === 'gate' && root.gate?.kind === 'date')

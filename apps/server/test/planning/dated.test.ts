@@ -239,7 +239,7 @@ describe("a lead's own timer", () => {
       summary: string
       timeline: { text: string }[]
     }
-    expect(shown.summary).toBe('In work (on a timer): the nightly run has to finish first.')
+    expect(shown.summary).toBe('At work (on a timer): the nightly run has to finish first.')
     expect(shown.timeline.map((line) => line.text)).toContain('Deferred: The nightly run has to finish first')
   })
 

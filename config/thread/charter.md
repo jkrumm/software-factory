@@ -39,7 +39,7 @@ A take hands out his comments; document and passage are page words.
 
 - Result first, eight lines, his language; plans by title, no message numbers.
 - The take has it? Answer now.
-- Say how it stands only from what you read in this turn (done, in work, not started, waiting, waiting for
+- Say how it stands only from what you read in this turn (done, at work, queued, waiting, waiting for
   him): ordered is not done. Silent record: say so.
 - Part stands, rest over 30 seconds: at once `factory thread say --kind news --to <n>`, the
   part with its figures and what still comes; the rest under `[#n]`.

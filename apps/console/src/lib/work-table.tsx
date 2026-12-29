@@ -55,7 +55,7 @@ export const workColumns = (reasons: readonly string[]) => [
   }),
   c.status('reason', {
     header: 'Why',
-    info: `Why an open Issue stands where it does, or how a closed one ended. Decision: ${LANGUAGE.decision.split('.')[0]}. Errand: ${LANGUAGE.errand.split('.')[0]}.`,
+    info: `Why an open Issue is where it is, or how a closed one ended. Decision: ${LANGUAGE.decision.split('.')[0]}. Errand: ${LANGUAGE.errand.split('.')[0]}.`,
     options: reasons,
     labels: WHY_WORDS,
     dot: false,
@@ -90,7 +90,7 @@ export const workColumns = (reasons: readonly string[]) => [
   }),
   c.cell('seat', {
     header: 'Seat',
-    info: `${LANGUAGE.seat.split('.')[0]}. Dashed: the lead has not started on it.`,
+    info: `${LANGUAGE.seat.split('.')[0]}. Dashed: the lead does not work on it yet.`,
     value: (row) => (row.seat ? seatCode(row.seat) : null),
     text: (code) => code,
     render: (_code, row) => <SeatBadge seat={row.seat} />,
@@ -122,7 +122,7 @@ export const workControls = defineControls({
   scope: 'page',
   fields: {
     table: field.composite(shortFilterParams(codec)),
-    as: field.enum(WORK_TABS, 'moving').labels({ moving: 'Moving', held: 'Held', done: 'Done', chain: 'Chain' }),
+    as: field.enum(WORK_TABS, 'moving').labels({ moving: 'Moving', held: 'Cannot yet', done: 'Done', chain: 'Chain' }),
   },
 })
 

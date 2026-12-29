@@ -83,7 +83,7 @@ test('an old hour says what it held and both words of a correction', async ({ pa
     }),
   )
   await page.goto('/limits?at=2026-12-20T03')
-  await expect(title(page)).toHaveText("The mini's memory held it back")
+  await expect(title(page)).toHaveText("The mini's memory was in the way")
   await expect(part(page, 'proof')).toContainText("The rule said the mini's processor. Owner corrected it to")
   await expect(main(page).getByRole('link', { name: 'Now' })).toBeVisible()
 })

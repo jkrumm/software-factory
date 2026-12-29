@@ -71,11 +71,11 @@ const numberOf = (id: string): string => id.slice('issue_'.length)
 
 /** A change's state in the words the screens use (`scripts/vocabulary.ts`): the stored state words stay off them. */
 const STATE_SAID: Record<string, string> = {
-  settling: 'not started',
-  queued: 'not started',
-  working: 'in work',
+  settling: 'queued',
+  queued: 'queued',
+  working: 'at work',
   waiting: 'set aside',
-  watching: 'checking',
+  watching: 'proving',
 }
 const CLOSED_SAID: Record<string, string> = { done: 'shipped' }
 const changeState = (state: string, outcome: string | null): string =>

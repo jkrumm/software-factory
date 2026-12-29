@@ -1,5 +1,6 @@
 import {
   countWaits,
+  type AtWork,
   type FaultsModel,
   limitName,
   NOW_BUCKETS,
@@ -18,11 +19,13 @@ import {
   type RunwayModel,
   runwayPaceOf,
   runwayRangeOf,
+  PLACE_QUEUE_KINDS,
 } from '@software-factory/contract'
 import { reportLine, requestPart } from '../kernel/telemetry.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readLimitNow } from './limit-now.ts'
 import { awayFromOf, type NowFactSources, readHeadAndDates } from './now-facts.ts'
+import { whyWords } from './now-why.ts'
 import { readWeek } from './now-week.ts'
 import { meansOf, type NowBucket } from './now-means.ts'
 import { queuedCause } from './wait-cause.ts'
@@ -63,6 +66,8 @@ export interface NowSources extends NowFactSources {
   productsFile: string
   /** what is broken now (`read/faults.ts`, which reads this module's product rows: it is handed in); absent, none is read */
   faults?: ((now: Date) => Promise<FaultsModel>) | undefined
+  /** `read at-work`, for the verdict's stuck changes; absent, none is read */
+  atWork?: (() => Promise<AtWork | null>) | undefined
 }
 
 /** A number per row (a product or `OTHER`); the headline is their sum, so the two cannot disagree. */
@@ -142,8 +147,16 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
     cannotYet: tally(waiting.filter((issue) => issue.holds.length > 0).map((issue) => issue.row)),
     reasons: reasonsOf(tally(waiting.flatMap((issue) => issue.holds.slice(0, 1)))),
     waits: countWaits(waiting.map((issue) => issue.cause)),
+    places: tally(waiting.filter((issue) => PLACE_QUEUE_KINDS.has(issue.holds[0] ?? '')).map((issue) => issue.row)),
     own,
   }
+}
+
+/** The agents at work as a mean over the buckets, each by its length; null: no time was read. */
+function meanAtWork(buckets: NowModel['buckets']): number | null {
+  const lengths = buckets.map((b) => Date.parse(b.to) - Date.parse(b.from))
+  const whole = lengths.reduce((sum, ms) => sum + ms, 0)
+  return whole <= 0 ? null : Math.round(buckets.reduce((sum, b, i) => sum + b.atWork * (lengths[i] ?? 0), 0) / whole)
 }
 
 async function readClock(
@@ -362,6 +375,11 @@ export function nowReader(
       }),
     ])
 
+    // the usual day is of seven days on every window, so the line reads the same wherever it stands
+    const week =
+      window === '7d'
+        ? clock
+        : await part('clock|7d', now, async () => readClock(sources, await rowsRead, { now, window: '7d' }))
     const asked = stretch
       ? await requestPart('now.stretch', () => readStretch(sql, { ...stretch, now, rows: rowsRead }))
       : null
@@ -437,6 +455,7 @@ export function nowReader(
             : undefined,
         rowOf: rows?.rowOf ?? null,
         broken,
+        atWork: sources.atWork,
         dated: lasts.value?.dated ?? [],
       }),
     )
@@ -457,6 +476,16 @@ export function nowReader(
       counts: { ...figures(sumOf), lastsHours: asked ? null : (lasts.value?.all ?? null) },
       cannotYetReasons: asked ? [] : (queue.value?.reasons ?? []),
       waits: asked ? [] : (queue.value?.waits ?? []),
+      why:
+        asked || !work.value || !queue.value
+          ? null
+          : whyWords({
+              atWork: sumOf(work.value.atWork),
+              usual: meanAtWork(week.value?.buckets ?? []),
+              queued: sumOf(work.value.queued),
+              cannotYet: sumOf(queue.value.cannotYet),
+              places: queue.value.places,
+            }),
       buckets: clock.value?.buckets ?? [],
       products: names.map((product) => ({
         product,

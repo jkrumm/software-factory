@@ -775,7 +775,7 @@ export const BoxAnswer = z.discriminatedUnion('answer', [
 export type BoxAnswer = z.infer<typeof BoxAnswer>
 
 /**
- * Whether a run on a step host got as far as its step's command: `POST /slots/:id/start`. Not started: the host's
+ * Whether a run on a step host got as far as its step's command: `POST /slots/:id/start`. Queued: the host's
  * failure (ssh, docker, the image, the install), with its last error in one line.
  */
 export const StepStart = z

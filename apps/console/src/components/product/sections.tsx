@@ -95,7 +95,7 @@ export function UsersHave({ repos }: { repos: readonly RepoLive[] }) {
 const CLOCK_ROWS = [
   { key: 'shipped', label: 'Shipped', figure: 'shipped24h', series: 'shippedPerBucket' },
   { key: 'atWork', label: 'At work', figure: 'atWork', series: 'atWorkPerBucket' },
-  { key: 'queued', label: 'Not started', figure: 'queued', series: 'queuedPerBucket' },
+  { key: 'queued', label: 'Queued', figure: 'queued', series: 'queuedPerBucket' },
 ] as const
 
 /** Shipped, at work and queued on the Overview's hours, one column an hour. */

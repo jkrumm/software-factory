@@ -217,7 +217,7 @@ describe('a held plan', () => {
       by: 'plan.md',
       since: world.clock.now().toISOString(),
     })
-    expect(REASONS.plan_later).toMatchObject({ count: 'notStarted', word: 'Later', ends: 'you' })
+    expect(REASONS.plan_later).toMatchObject({ count: 'notStarted', word: 'paused by you', ends: 'you' })
     expect(value(await capacityFacts(world.deps)).queued).toBe(0)
     expect(value(await admissionPass(world.deps)).admitted).toEqual([])
     expect(await stateOf(issue)).toBe('queued')

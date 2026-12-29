@@ -71,7 +71,7 @@ describe('plain words', () => {
 
   test('state and wait have sentences', () => {
     expect(stateSentence({ state: 'waiting', reason: 'decision', outcome: null })).toBe(
-      'In work (on you): on the owner to decide.',
+      'At work (on you): on the owner to decide.',
     )
   })
 
@@ -84,7 +84,7 @@ describe('plain words', () => {
 
   test('a queued Issue names the reason the queue order gives', () => {
     const queued = { state: 'queued', reason: null, outcome: null }
-    expect(stateSentence(queued)).toBe('Not started: waits only for its turn.')
+    expect(stateSentence(queued)).toBe('Queued: waits only for its turn.')
     expect(
       stateSentence({
         ...queued,
@@ -93,29 +93,29 @@ describe('plain words', () => {
           message: 'weatherorb is draining since 2026-11-22, set by the owner: see issue_12',
         },
       }),
-    ).toBe('Not started (your switch): weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
+    ).toBe('Queued (paused by you): weatherorb is draining since 2026-11-22, set by the owner: see an Issue.')
     expect(
       stateSentence({
         ...queued,
         queue: { kind: 'claim', message: 'the repo is full', repoName: 'argo', heldBy: 7 },
       }),
-    ).toBe('Not started (the repo): another Issue holds argo, it starts when that claim frees.')
+    ).toBe('Queued (agents at once): another Issue holds argo, it starts when that claim frees.')
     expect(stateSentence({ ...queued, queue: { kind: 'claim', message: 'the repo is full', repoName: 'argo' } })).toBe(
-      'Not started (the repo): the claims on argo are full, so it starts when one frees.',
+      'Queued (agents at once): the claims on argo are full, so it starts when one frees.',
     )
     // named by the primary hold, as the counts: the first reason's words are not said for it
     expect(stateSentence({ ...queued, queue: { kind: 'load', kinds: ['load', 'claim'], message: 'busy' } })).toBe(
-      'Not started (the repo): the claims on its repo are full, so it starts when one frees.',
+      'Queued (agents at once): the claims on its repo are full, so it starts when one frees.',
     )
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
-      'Not started (on another Issue): waits for an Issue to close.',
+      'Queued (on another Issue): waits for an Issue to close.',
     )
     expect(
       stateSentence({
         ...queued,
         queue: { kind: 'tests', message: 'the test line is long: more steps wait than run' },
       }),
-    ).toBe('Not started (the test line): the test line is long: more steps wait than run.')
+    ).toBe('Queued (the test line): the test line is long: more steps wait than run.')
   })
 })
 

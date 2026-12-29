@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../pictures/states.dark.svg">
-  <img src="../pictures/states.light.svg" alt="Settling, queued, working, watching and closed, moved by triage done, a lead starts, shipped and verified. Working pauses in waiting; a regression sends watching back to working. A screen says Not started, In work and Checking.">
+  <img src="../pictures/states.light.svg" alt="Settling, queued, working, watching and closed, moved by triage done, a lead starts, shipped and verified. Working pauses in waiting; a regression sends watching back to working. A screen says Queued, At work and Proving.">
 </picture>
 
 State is derived from the events an Issue has stored, never the other way. Select a box to jump to its section.
@@ -51,10 +51,10 @@ A screen never shows the stored names. It shows three counts, and no count stand
 
 | Screen | Stored states |
 |-|-|
-| Not started | settling, queued |
-| In work | working (shown as Running), waiting (with its reason) |
-| Checking | watching |
+| Queued | settling, queued |
+| At work | working (shown as Running), waiting (with its reason) |
+| Proving | watching |
 
-A plan row not yet filed is **Planned** and is never part of a count. One table of reasons says what a screen shows and who ends each, and `make check` fails when a screen says `queued`.
+A plan row not yet filed is **Planned** and is never part of a count. One table of reasons says what a screen shows and who ends each, and `make check` fails when a screen shows a stored name such as `waiting` or `watching`.
 
 Code: [`reasons.ts`](https://github.com/jkrumm/software-factory/blob/master/packages/contract/src/reasons.ts).

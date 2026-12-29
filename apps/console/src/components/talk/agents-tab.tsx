@@ -14,7 +14,7 @@ import { useStory } from '@/queries/story'
 
 const STATE_WORDS: Record<ThreadAgentState, string> = {
   starting: 'Starting',
-  working: 'In work',
+  working: 'At work',
   helpers: 'Waits for its helpers',
   resting: 'Resting',
   error: 'Its model had an error',

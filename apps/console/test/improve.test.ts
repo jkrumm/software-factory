@@ -132,7 +132,7 @@ test('finderWords: a muted finder says when it is asked again, a probation finde
       status: 'open',
       held: [{ repo: 'factory', subject: 'cochange:a|b', until: '2026-11-20T10:00:00.000Z' }],
     }),
-  ).toBe(`cochange:a|b in factory held until ${dayWords('2026-11-20')}`)
+  ).toBe(`cochange:a|b in factory left alone until ${dayWords('2026-11-20')}`)
 })
 
 const AT_LEAST: Kpi['target'] = { kind: 'at_least', min: 0.9, max: null }

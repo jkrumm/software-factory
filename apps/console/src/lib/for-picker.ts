@@ -81,7 +81,7 @@ export function stateOf(
   const row = rows?.find((one) => one.product === name)
   if (!row || row.atWork === null || row.queued === null) return null
   if (row.atWork > 0) return { words: `${row.atWork} at work`, atWork: true }
-  return { words: row.queued > 0 ? `${row.queued} not started` : 'quiet', atWork: false }
+  return { words: row.queued > 0 ? `${row.queued} queued` : 'quiet', atWork: false }
 }
 
 /** What the button says for a choice: its names ("Argo, Factory"), past three "Argo, Factory and 2 more". */

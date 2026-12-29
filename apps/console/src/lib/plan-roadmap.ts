@@ -91,7 +91,7 @@ function stateLine(entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string {
     case 'pull_request':
       return 'for a pull request'
     case 'stopped':
-      return 'for a held row'
+      return 'for a row on hold'
     case 'date':
       return dated(untilOf(entry), 'for a date')
     default:

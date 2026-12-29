@@ -1,6 +1,6 @@
 // jk-glance — the factory at a glance, in three roles of one mod (props():
-//   { bar: true }                a status-bar segment: short items, left to right: Needs you, Not started (with its largest
-//                                reason), In work (with how many run), Checking (the three counts, the reason table's words), Ship (today), Prod, Health (only above 0). The host (CPU, RAM, load) and Uptime Kuma are the mini's chip in
+//   { bar: true }                a status-bar segment: short items, left to right: Needs you, Queued (with its largest
+//                                reason), At work (with how many run), Proving (the three counts, the reason table's words), Ship (today), Prod, Health (only above 0). The host (CPU, RAM, load) and Uptime Kuma are the mini's chip in
 //                                jk-status, not here. It polls the factory and publishes shared("jk.factory.glance"), with the
 //                                host's load as a percent of its ceiling in `host`; a click on an item opens its popover.
 //   { kind: "detail", item }     the popover (an overlay popup of this same mod): the detail of one item, read from
@@ -177,9 +177,9 @@ const REASONS = {
   finalizing: ['notStarted', 'cannot run here'],
   unknown_project: ['notStarted', 'cannot run here'],
   doctor: ['notStarted', 'cannot run here'],
-  drain: ['notStarted', 'your switch'],
-  plan_paused: ['notStarted', 'your switch'],
-  plan_later: ['notStarted', 'Later'],
+  drain: ['notStarted', 'paused by you'],
+  plan_paused: ['notStarted', 'paused by you'],
+  plan_later: ['notStarted', 'paused by you'],
   chain: ['notStarted', 'on another Issue'],
   line: ['notStarted', 'red line'],
   load: ['notStarted', 'the host'],
@@ -188,7 +188,7 @@ const REASONS = {
   disk: ['notStarted', 'the host'],
   tests: ['notStarted', 'the test line'],
   aim: ['notStarted', 'the host'],
-  claim: ['notStarted', 'the repo'],
+  claim: ['notStarted', 'agents at once'],
   lane: ['notStarted', 'the repo'],
   window: ['notStarted', 'the accounts'],
   none: ['notStarted', 'the accounts'],
@@ -196,13 +196,13 @@ const REASONS = {
   gate: ['notStarted', 'on a gate'],
   spec: ['notStarted', 'on you'],
   cap: ['notStarted', 'the accounts'],
-  plan_shelved: ['notStarted', 'your switch'],
+  plan_shelved: ['notStarted', 'paused by you'],
   working: ['inWork', 'running'],
   timer: ['inWork', 'on a timer'],
   decision: ['inWork', 'on you'],
   review: ['inWork', 'on you'],
   errand: ['inWork', 'on you'],
-  paused: ['inWork', 'on you'],
+  paused: ['inWork', 'paused by you'],
   dependency: ['inWork', 'on another Issue'],
   external: ['inWork', 'on a reviewer'],
   wall: ['inWork', 'stalled'],
@@ -213,9 +213,9 @@ const REASONS = {
   watching: ['checking', 'the watch'],
 }
 const COUNT_WORDS = {
-  notStarted: 'not started',
-  inWork: 'in work',
-  checking: 'checking',
+  notStarted: 'queued',
+  inWork: 'at work',
+  checking: 'proving',
 }
 // </reasons>
 
@@ -236,7 +236,7 @@ const SHARED_WORDS = new Set(
 
 const emptyWork = () => ({ notStarted: 0, inWork: 0, checking: 0, running: 0, reasons: {} })
 
-// The server's `counts.work` (and the flow's `work`): the three counts, how many of In work run, and the Issues per reason
+// The server's `counts.work` (and the flow's `work`): the three counts, how many of At work run, and the Issues per reason
 // word. Numbers only. Null when absent.
 function parseWork(w) {
   if (!w || typeof w !== 'object') return null
@@ -370,8 +370,8 @@ function parseJson(text) {
 }
 
 // The Flow page's trend, numbers only (the read also holds Issue titles; they never leave this function): the daily samples
-// (oldest first, the last is now) of Not started (the stored queued and settling states), In work (working and waiting) and
-// Checking, the daily shipped counts and the week before, the shipped
+// (oldest first, the last is now) of Queued (the stored queued and settling states), At work (working and waiting) and
+// Proving, the daily shipped counts and the week before, the shipped
 // Issues by the hour of the last 7 days (168 buckets, the last is the hour ending now) and by the day of the last 30, the
 // work counts, and from what closed in the last day the shipped Issues by project.
 function parseFlow(text) {
@@ -564,9 +564,9 @@ function issueLink(base, issue, needs) {
 
 // `series` is the trend line a count is read from.
 const KPIS = [
-  { key: 'notStarted', label: 'Not started', higherIsBetter: false, series: 'notStarted' },
-  { key: 'inWork', label: 'In work', higherIsBetter: true, series: 'inWork' },
-  { key: 'checking', label: 'Checking', higherIsBetter: false, series: 'checking' },
+  { key: 'notStarted', label: 'Queued', higherIsBetter: false, series: 'notStarted' },
+  { key: 'inWork', label: 'At work', higherIsBetter: true, series: 'inWork' },
+  { key: 'checking', label: 'Proving', higherIsBetter: false, series: 'checking' },
   { key: 'shipped', label: 'Shipped this week', higherIsBetter: true },
 ]
 const KPI_TITLE = Object.fromEntries(KPIS.map((k) => [k.key, k.label]))
@@ -765,7 +765,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
   const count = (key, label, value, tip) =>
     item(1, key, label, typeof value === 'string' ? value : fig(value), 'neutral', tip)
   const work = workOf(overview, trend)
-  // Not started names its largest reason on the bar's one line; In work its running share.
+  // Queued names its largest reason on the bar's one line; At work its running share.
   // Without the board's columns a word under two counts cannot be placed: when one of them could be the largest, no reason is named.
   const largest = reasonsOf('notStarted', work, trend)[0]
   const unplaced = trend?.byCount ? 0 : Math.max(0, ...[...SHARED_WORDS].map((w) => work?.reasons?.[w] ?? 0))
@@ -777,10 +777,10 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
     cells.inWork.value > 0 && work ? `${cells.inWork.value} · ${work.running} running` : fig(cells.inWork.value)
   const items = [
     item(0, 'needs', 'Needs you', fig(n), n > 0 ? 'bad' : 'dim', n > 0 ? `${n} wait on you` : 'Nothing waits on you'),
-    count('notStarted', 'Not started', notStartedFigure, 'No lead has these yet; the largest reason is named'),
-    count('inWork', 'In work', inWorkFigure, 'A lead has these; how many of them run now'),
+    count('notStarted', 'Queued', notStartedFigure, 'No lead has these yet; the largest reason is named'),
+    count('inWork', 'At work', inWorkFigure, 'A lead has these; how many of them run now'),
     {
-      ...count('checking', 'Checking', cells.checking.value, 'Shipped, its check pending'),
+      ...count('checking', 'Proving', cells.checking.value, 'Shipped, its check pending'),
       tone: 'dim', // quiet: last in the strip
     },
     count('shipped', 'Ship', shippedToday, 'Shipped in the last day'),

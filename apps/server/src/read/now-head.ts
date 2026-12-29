@@ -8,8 +8,9 @@ import {
 } from '@software-factory/contract'
 
 /**
- * The largest words of `GET /v1/now` (`NowModel.head`), pure over its figures and in the owner's zone. The first that fits:
- * what came out while he was away, the limit with its proof, nothing to do, no reading.
+ * The one verdict of the factory (`NowModel.head` of `GET /v1/now`), pure over its figures and in the owner's zone. The
+ * first that fits: something is broken, a change is stuck, what came out while he was away, what holds it back, quiet (or no
+ * reading).
  */
 
 export interface AwayFacts {
@@ -32,6 +33,13 @@ export interface StretchFacts {
   limit: LimitKind | null
 }
 
+export interface StuckChange {
+  short: string
+  station: string
+  minutes: number
+  usualMinutes: number
+}
+
 export interface HeadFacts {
   now: Date
   zone: string
@@ -39,6 +47,10 @@ export interface HeadFacts {
   stretch?: StretchFacts | undefined
   /** null: no visit stored, or the figures were not read */
   away: AwayFacts | null
+  /** what somebody cannot use now, as in `AwayFacts.open`; null: not read */
+  broken: AwayFacts['open']
+  /** the agents at work that are far over the usual time of their station (`read at-work`), the longest first; null: not read */
+  stuck: readonly StuckChange[] | null
   limit: NowLimit | null
   dates: readonly NowDate[]
 }
@@ -118,8 +130,8 @@ function meaningOf(limit: NowLimit): string | null {
 
 /** The limit's title; the kinds "Held back by" does not fit have their own. */
 function limitTitle(limit: NowLimit): string {
-  if (limit.kind === 'other') return 'No single limit holds it back'
-  return `Held back by ${limit.words}`
+  if (limit.kind === 'other') return 'No single limit is in the way'
+  return `Limited by ${limit.words}`
 }
 
 function limitHead({ limit, now, zone }: HeadFacts): NowHead {
@@ -150,12 +162,12 @@ function clockUnder(date: NowDate, now: Date): NonNullable<NowHead['under']> {
   return { words, needsHim: true, action: { words: 'Open it', target: date.target } }
 }
 
-/** "held back by …" for a limit that names a thing; the others have their own words. */
+/** "limited by …" for a limit that names a thing; the others have their own words. */
 function heldWords(kind: LimitKind): string {
   if (kind === 'idle') return 'with nothing to do'
   if (kind === 'quiet') return 'in quiet hours'
-  if (kind === 'other') return 'held back by no single limit'
-  return `held back by ${limitNowWords(kind)}`
+  if (kind === 'other') return 'limited by no single limit'
+  return `limited by ${limitNowWords(kind)}`
 }
 
 /** "23:00 to 01:00"; a stretch that began over a day ago, or runs a day or longer, names its days. */
@@ -171,21 +183,46 @@ function stretchHead(stretch: StretchFacts, now: Date, zone: string): NowHead {
   return { kind: 'stretch', title: `${stretchWords(stretch, now, zone)}: ${shipped}${held}`, line: null, under: null }
 }
 
-export function headOf(facts: HeadFacts): NowHead {
-  const { away, now, zone, dates } = facts
-  if (facts.stretch) return stretchHead(facts.stretch, now, zone)
-  if (!away || now.getTime() - away.since.getTime() < NOW_AWAY_MS) return limitHead(facts)
+/** The line under a verdict that is not the limit's: the clock that runs out today and needs him, else the limit in small. */
+function underOf(facts: HeadFacts): NowHead['under'] {
+  const { now, zone, dates } = facts
   const today = dayKey(now, zone)
   const clock = dates.find(
     (date) => date.needsHim && Date.parse(date.at) > now.getTime() && dayKey(new Date(date.at), zone) === today,
   )
-  const limit = limitHead(facts)
+  return clock ? clockUnder(clock, now) : { words: limitHead(facts).title, needsHim: false, action: null }
+}
+
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+
+function stuckHead(stuck: readonly StuckChange[], facts: HeadFacts): NowHead {
+  const [worst] = stuck as [StuckChange, ...StuckChange[]]
+  return {
+    kind: 'stuck',
+    title: stuck.length === 1 ? 'One change is stuck' : `${capital(small(stuck.length))} changes are stuck`,
+    line: `${worst.short}: ${worst.minutes} min ${worst.station.replace('_', ' ')}, usually ${worst.usualMinutes}.`,
+    under: underOf(facts),
+  }
+}
+
+export function headOf(facts: HeadFacts): NowHead {
+  const { away, broken, stuck, now, zone } = facts
+  if (facts.stretch) return stretchHead(facts.stretch, now, zone)
+  if (broken && broken.length > 0)
+    return {
+      kind: 'broken',
+      title: capital(brokenWords({ open: broken, repaired: 0 })),
+      line: null,
+      under: underOf(facts),
+    }
+  if (stuck && stuck.length > 0) return stuckHead(stuck, facts)
+  if (!away || now.getTime() - away.since.getTime() < NOW_AWAY_MS) return limitHead(facts)
   const done = away.plansDone ? [`${away.plansDone} ${away.plansDone === 1 ? 'plan' : 'plans'} done`] : []
-  const broken = away.open ? [brokenWords({ open: away.open, repaired: away.repaired })] : []
+  const mended = away.open ? [brokenWords({ open: away.open, repaired: away.repaired })] : []
   return {
     kind: 'away',
-    title: [`${away.shipped} shipped`, ...done, ...broken].join(', '),
+    title: [`${away.shipped} shipped`, ...done, ...mended].join(', '),
     line: `since ${sinceWords(away.since, now, zone)}`,
-    under: clock ? clockUnder(clock, now) : { words: limit.title, needsHim: false, action: null },
+    under: underOf(facts),
   }
 }

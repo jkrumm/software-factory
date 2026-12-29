@@ -21,7 +21,7 @@ export interface StateInterval {
   state: string
   from: Date
   to: Date | null
-  /** its project is drained now: it counts in Not started, never in what a lead may take */
+  /** its project is drained now: it counts in Queued, never in what a lead may take */
   held?: boolean
 }
 
@@ -42,7 +42,7 @@ export function bucketStarts(
 const round2 = (value: number): number => Math.round(value * 100) / 100
 
 /**
- * The six series per bucket, and what shipped in it (`closes`: the instants Issues closed done or healed) (running, not started, checking, In work, which running and the waits make up, waiting, and with a lead) from the
+ * The six series per bucket, and what shipped in it (`closes`: the instants Issues closed done or healed) (running, not started, checking, At work, which running and the waits make up, waiting, and with a lead) from the
  * Issues' state intervals. An instant counts an Issue once in each series its state belongs to (`trendSeriesOfState`), however many events put it there; the peak is the most at any instant of the
  * bucket, the average the mean over the part of the bucket that has passed. Pure.
  */
@@ -70,7 +70,7 @@ export function trendOf(
     waiting: new Map(),
     withLead: new Map(),
   }
-  // Not started less the Issues of a drained project: what a lead may take
+  // Queued less the Issues of a drained project: what a lead may take
   const startable = new Map<number, number>()
   const step = (map: Map<number, number>, from: number, to: number) => {
     map.set(from, (map.get(from) ?? 0) + 1)

@@ -240,9 +240,9 @@ export function productSentence(facts: ProductHeadFacts, day: (at: string) => st
     const held = limit ? ` ${capital(limit)} holds it back${merge}.` : ''
     return `${plural(atWork, 'agent')} at work.${stopped ? ` ${stopped}` : held}`
   }
-  if (stopped) return queued > 0 ? `${stopped} ${plural(queued, 'change')} not started.` : stopped
+  if (stopped) return queued > 0 ? `${stopped} ${plural(queued, 'change')} queued.` : stopped
   if (queued > 0)
-    return `Nothing at work. ${plural(queued, 'change')} not started${own ? `, mostly held by: ${own}` : ''}.`
+    return `Nothing at work. ${plural(queued, 'change')} queued${own ? `, mostly because of: ${own}` : ''}.`
   if (facts.lastShip === undefined) return 'Quiet now.'
   if (facts.lastShip === null) return 'Quiet for more than a month.'
   return `Quiet since ${day(facts.lastShip)}.`
