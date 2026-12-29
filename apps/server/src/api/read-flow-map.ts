@@ -23,7 +23,7 @@ import type { ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
 /** How long one answer is kept: under the page's pace (`NOW_GAP_MS`), so a read after a change never gets the answer from before it. */
-const FLOW_MAP_FRESH_MS = 3_000
+const FLOW_MAP_FRESH_MS = 750
 
 /** What a station usually takes is a seven-day figure, and the slowest query of the answer. */
 const SAMPLES_FRESH_MS = 5 * 60_000

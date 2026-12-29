@@ -1,13 +1,14 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchProductsLive, fetchShipped } from '@/lib/api'
+import { fed } from '@/lib/live'
 import { shippedSearch } from '@/lib/shipped'
 import { queueQuery, wayQuery } from './now.ts'
 
-/** Which change each product's users have: the loop checks by the minute, and no change of the stream says it. */
+/** Which change each product's users have: the loop checks by the minute. */
 export const productsLiveQuery = liveQuery(
   queryOptions({ queryKey: ['products-live'], queryFn: ({ signal }) => fetchProductsLive(signal) }),
-  { class: 'ticker', every: 60_000 },
+  fed(60_000),
 )
 
 export function useProductsLive() {
@@ -34,7 +35,7 @@ const shippedOfProduct = (product: string, days: 7 | 31) =>
         return fetchShipped(shippedSearch({ window: '7d', from, to: '', product, seenBy: '' }, now, ''), signal)
       },
     }),
-    { class: 'ticker', every: 60_000 },
+    fed(60_000),
   )
 
 /** The newest page of what a product shipped in the last `days`. */

@@ -2,7 +2,7 @@ import type { ChainModel, FlowTrendSeries } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchChain, fetchFlow, fetchFlowTrend } from '@/lib/api'
-import { streamFed } from './client.ts'
+import { fed, streamFed } from './client.ts'
 
 /** The flow, shared by the hook, the boot's prefetch and the Work route's loader. */
 export const flowQuery = liveQuery(
@@ -21,7 +21,7 @@ const flowTrendQuery = (window: FlowTrendSeries['window'], bucket: FlowTrendSeri
       queryKey: ['flow-trend', window, bucket],
       queryFn: ({ signal }) => fetchFlowTrend(window, bucket, signal),
     }),
-    { class: 'pushed', fallback: 60_000, safety: 60_000 },
+    fed(60_000),
   )
 
 export function useFlowTrend(window: FlowTrendSeries['window'], bucket: FlowTrendSeries['bucket']) {

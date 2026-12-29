@@ -155,6 +155,9 @@ afterAll(async () => {
 
 const fill = (text: string) => text.replaceAll('{n}', number(working)).replaceAll('{d}', number(deciding))
 
+/** A change's frame: neither the hello nor the stream's beat. */
+const isChange = (frame: { event: string | null }) => frame.event !== 'hello' && frame.event !== 'beat'
+
 function check(label: string, body: unknown, request: Pick<ClientRequest, 'root' | 'nested' | 'each'>): void {
   const problems: string[] = []
   const add = (where: string, problem: string[]) => problems.push(...problem.map((text) => `${where}${text}`))
@@ -298,7 +301,7 @@ describe('the event stream', () => {
     const issue = await first.until((frame) => frame.event === 'issue')
     expect(JSON.parse(issue.data)).toMatchObject({ kind: 'issue', ref: expect.stringMatching(/^issue_\d+$/) })
     await first.close()
-    const seen = first.seen.filter((frame) => frame.event !== 'hello').map((frame) => frame.id)
+    const seen = first.seen.filter(isChange).map((frame) => frame.id)
     const last = seen.at(-1) ?? ''
 
     await call(v, ['issue', 'new', '--repo', 'example', '--title', 'Stream the second change', '--key', 'stream-2'])
@@ -311,12 +314,12 @@ describe('the event stream', () => {
     await full.close()
     const all = {
       cursor: headCursor,
-      changes: full.seen.filter((frame) => frame.event !== 'hello').map((frame) => ({ cursor: frame.id ?? '' })),
+      changes: full.seen.filter(isChange).map((frame) => ({ cursor: frame.id ?? '' })),
     }
     const second = frames(await http(`/v1/stream?since=${last}`, { headers: { accept: 'text/event-stream' } }))
     await second.until((frame) => frame.id === all.cursor)
     await second.close()
-    const resumed = second.seen.filter((frame) => frame.event !== 'hello').map((frame) => frame.id)
+    const resumed = second.seen.filter(isChange).map((frame) => frame.id)
     expect([...seen, ...resumed]).toEqual(all.changes.map((change) => change.cursor))
     expect(new Set([...seen, ...resumed]).size).toBe(seen.length + resumed.length)
 
@@ -324,7 +327,7 @@ describe('the event stream', () => {
     const header = frames(await http('/v1/stream', { headers: { accept: 'text/event-stream', 'last-event-id': last } }))
     await header.until((frame) => frame.id === all.cursor)
     await header.close()
-    expect(header.seen.filter((frame) => frame.event !== 'hello').map((frame) => frame.id)).toEqual(resumed)
+    expect(header.seen.filter(isChange).map((frame) => frame.id)).toEqual(resumed)
   }, 60_000)
 })
 

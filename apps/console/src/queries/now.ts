@@ -14,7 +14,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
-import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
+import { liveQuery, shotState } from 'basalt-ui/data'
 import {
   dropQueueNext,
   dropQueuePlaces,
@@ -79,7 +79,8 @@ import { FAILED, isOld, join, LOADING, readingOf, seal, timeWords } from '@/lib/
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
-import { streamFed } from './client.ts'
+import { POLL_MS } from '@/lib/policy'
+import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
@@ -107,7 +108,7 @@ export const queueQuery = liveQuery(
   streamFed,
 )
 
-/** Every agent at work; a step's start and a test slot are no change of the stream, the safety read brings them. */
+/** Every agent at work. */
 export const atWorkQuery = liveQuery(
   queryOptions({ queryKey: ['at-work'], queryFn: ({ signal }) => fetchAtWork(signal) }),
   streamFed,
@@ -119,8 +120,8 @@ const flowMapQuery = liveQuery(
   streamFed,
 )
 
-/** Loads move by the second: read again every 5 seconds while the page is on screen, not at all in a hidden tab. */
-const everyFiveSeconds = { class: 'ticker', every: 5_000 } satisfies Freshness
+/** Loads move by the second: the stream says so once a minute; without it, every 5 seconds while the page is on screen. */
+const everyFiveSeconds = fed(5_000)
 const placesQuery = liveQuery(
   queryOptions({ queryKey: ['places'], queryFn: ({ signal }) => fetchPlaces(signal) }),
   everyFiveSeconds,
@@ -128,11 +129,11 @@ const placesQuery = liveQuery(
 
 const faultsQuery = liveQuery(
   queryOptions({ queryKey: ['faults'], queryFn: ({ signal }) => fetchFaults(signal) }),
-  streamFed,
+  fedMinutely(POLL_MS),
 )
 
-/** The limits and the changes: once a minute. */
-const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
+/** The limits and the changes: once a minute while the stream is not on time. */
+const everyMinute = fed(60_000)
 /** A finished stretch does not move: it is read once, and turns old only after an hour on screen. */
 const DONE_OLD_MS = 3_600_000
 
@@ -409,7 +410,7 @@ export function useWhereReading() {
 }
 
 // the host's history and the MacBook (an ssh call) change slowly and cost more to read
-const everyHalfMinute = { class: 'ticker', every: 30_000 } satisfies Freshness
+const everyHalfMinute = fed(30_000)
 
 const hostQuery = liveQuery(
   queryOptions({ queryKey: ['host'], queryFn: ({ signal }) => fetchHost(signal) }),
@@ -682,7 +683,7 @@ export const wayQuery = (window: WayWindow) =>
       queryFn: ({ signal }) => fetchWay(window, signal),
       placeholderData: keepPreviousData,
     }),
-    everyMinute,
+    fed(60_000),
   )
 
 /** Delivery's figures; another window keeps those on screen until its own arrive. */

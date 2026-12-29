@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
-import { type Freshness, liveQuery } from 'basalt-ui/data'
+import { liveQuery } from 'basalt-ui/data'
 import {
   fetchDecisionResults,
   fetchFinders,
@@ -8,11 +8,12 @@ import {
   fetchShipped,
   fetchShipSplit,
 } from '@/lib/api'
+import { fed } from '@/lib/live'
 import { type ImpactWindow, WENT_WEEKS, windowStart } from '@/lib/impact'
 
-// The reads of the Impact page. All move by the ship or by the day, so once a minute is enough and no change refetches them.
+// The reads of the Impact page. All move by the ship or by the day, so an Issue's change reads them again.
 
-const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
+const everyMinute = fed(60_000)
 
 /** The changes of a window: the counts by who sees them, and with `seenBy` the changes of one part, pictured first. */
 export const impactShippedQuery = (window: ImpactWindow, seenBy: string) =>

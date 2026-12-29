@@ -1,4 +1,4 @@
-import { LIVE_SAFETY_MS } from './policy.ts'
+import { heldByStream } from './stream-health.ts'
 import { format } from './format.ts'
 
 /**
@@ -18,13 +18,20 @@ export interface Reading<T> {
   readonly [VALUE]: T | null
 }
 
-/** A page reads at least once a minute; a figure that missed two reads and a grace is old. */
-const OLD_AFTER_MS = 2 * LIVE_SAFETY_MS + 30_000
+/** Without the stream a page reads at least once a minute; a figure that missed two reads and a grace is old. */
+const OLD_AFTER_MS = 150_000
 
 export const LOADING: Reading<never> = { state: 'loading', readAt: null, [VALUE]: null }
 export const FAILED: Reading<never> = { state: 'failed', readAt: null, [VALUE]: null }
 
-export const isOld = (readAt: string, now: number, after = OLD_AFTER_MS): boolean => now - Date.parse(readAt) > after
+/**
+ * Old by its age. While the stream holds the answer it came in (`answeredAt`) current, a figure is as old as it was when
+ * that answer was made: no change means nothing to read again.
+ */
+export function isOld(readAt: string, now: number, after = OLD_AFTER_MS, answeredAt = readAt): boolean {
+  const answered = Date.parse(answeredAt)
+  return (heldByStream(answered, now) ? answered : now) - Date.parse(readAt) > after
+}
 
 /** Seals a value read at `readAt`. No value or no time is a failed reading, whatever `old` says. */
 export function seal<T>(value: T | null, read: { at: string | null; old: boolean }): Reading<T> {

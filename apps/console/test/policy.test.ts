@@ -107,17 +107,22 @@ describe('affected', () => {
   })
 
   test('the readings the stream does not carry are not pushed, so no change can refetch them', () => {
-    for (const root of [
-      'accounts',
-      'machine',
-      'machines',
-      'machine-use',
-      'since',
-      'project-setup',
-      'host',
-      'throughput',
-    ]) {
+    for (const root of ['since', 'project-setup', 'throughput', 'week-spend', 'story', 'screen', 'artifact-view']) {
       expect(STREAM_ROOTS).not.toContain(root)
+    }
+  })
+
+  test('a reading of the host or an account alters the reads drawn from it, and no list of Issues', () => {
+    const load = { kind: 'place', ref: null, subject: 'load' }
+    const account = { kind: 'place', ref: null, subject: 'account' }
+    for (const root of ['places', 'host', 'machines']) {
+      expect(affected(load)([root])).toBe(true)
+      expect(affected(account)([root])).toBe(false)
+    }
+    expect(affected(account)(['accounts'])).toBe(true)
+    for (const root of ['needs', 'yours', 'settled', 'look-at']) {
+      expect(affected(load)([root])).toBe(false)
+      expect(affected(account)([root])).toBe(false)
     }
   })
 
@@ -142,9 +147,10 @@ describe('affected', () => {
       const source = await Bun.file(dir + file).text()
       for (const block of source.split(/liveQuery\(/).slice(1)) {
         const root = /queryKey: \['([a-z-]+)'/.exec(block)?.[1]
-        const freshness = /\b(streamFed|streamFedUnlessMissing|streamInvalidated|debounced)\b|class: 'pushed'/.exec(
-          block.split(/\n(?:export )?(?:const|function) /)[0] ?? '',
-        )
+        const freshness =
+          /\b(streamFed|streamFedUnlessMissing|streamInvalidated|debounced|every(Minute|HalfMinute|FiveSeconds)|stored)\b|\bfed(Minutely)?\(|class: 'pushed'/.exec(
+            block.split(/\n(?:export )?(?:const|function) /)[0] ?? '',
+          )
         if (root && freshness) declared.add(root)
       }
     }

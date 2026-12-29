@@ -15,12 +15,12 @@ import {
   fetchThreadTiers,
   fetchTold,
 } from '@/lib/api'
-import { streamFed } from '@/lib/live'
+import { fed, streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
 
-/** Read every 5 seconds as well as on a `thread` change: the stream can stand still behind another program's transaction. */
+/** How often a chat is read while the stream is not on time. */
 const THREAD_POLL_MS = 5_000
 
 export const threadKey = (thread: number) => ['thread', thread] as const
@@ -28,7 +28,7 @@ export const threadKey = (thread: number) => ['thread', thread] as const
 /** What a chat may be set to: the factory's own choice moves with its role table, the accounts with the hour. */
 export const threadTiersQuery = liveQuery(
   queryOptions({ queryKey: ['thread-tiers'], queryFn: ({ signal }) => fetchThreadTiers(signal) }),
-  { class: 'ticker', every: 60_000 },
+  fed(60_000),
 )
 
 /** The newest messages, put into what is held: the older ones he scrolled up to stay. */
@@ -57,7 +57,7 @@ export function useThread(thread: number) {
         queryFn: ({ signal }) => readThread(client, thread, signal),
         retry: retryUnlessMissing,
       }),
-      { class: 'pushed', fallback: THREAD_POLL_MS, safety: THREAD_POLL_MS },
+      fed(THREAD_POLL_MS),
     ),
   )
 }
@@ -101,7 +101,6 @@ export function useOlder(thread: number) {
 
 const notesKey = (thread: number) => ['thread-notes', thread] as const
 
-/** A write of the notes is no change of the stream: the poll brings the agent's. */
 const notesQuery = (thread: number) =>
   liveQuery(
     queryOptions({
@@ -109,7 +108,7 @@ const notesQuery = (thread: number) =>
       queryFn: ({ signal }) => fetchThreadNotes(thread, signal),
       retry: retryUnlessMissing,
     }),
-    { class: 'pushed', fallback: THREAD_POLL_MS, safety: THREAD_POLL_MS },
+    fed(THREAD_POLL_MS),
   )
 
 export function useThreadNotes(thread: number) {
@@ -153,7 +152,7 @@ const threadsQuery = (ended?: number) =>
       queryKey: ['threads', ...(ended === undefined ? [] : [ended])],
       queryFn: ({ signal }) => fetchThreads(signal, ended),
     }),
-    { class: 'pushed', fallback: THREAD_POLL_MS, safety: THREAD_POLL_MS },
+    fed(THREAD_POLL_MS),
   )
 
 export function useThreads() {
@@ -165,7 +164,6 @@ export function useAllThreads() {
   return useQuery(threadsQuery(365))
 }
 
-/** A ship reaches no chat stream of its own. */
 const RESULTS_POLL_MS = 30_000
 
 /** The query of `GET /v1/shipped` for one chat, as far back as its tab reaches. */
@@ -183,12 +181,12 @@ export function useResults(thread: number) {
         queryKey: ['thread-results', thread],
         queryFn: ({ signal }) => fetchShipped(resultsSearch(thread), signal),
       }),
-      { class: 'ticker', every: RESULTS_POLL_MS },
+      fed(RESULTS_POLL_MS),
     ),
   )
 }
 
-/** The marks one message of the talk carries, or those of one project, every 5 seconds while one is unanswered. */
+/** The marks one message of the talk carries, or those of one project; without the stream every 5 seconds while one is unanswered. */
 export function useTalkMarks(of: { message: number } | { repo: string } | null) {
   return useQuery(
     liveQuery(
@@ -198,8 +196,9 @@ export function useTalkMarks(of: { message: number } | { repo: string } | null) 
         enabled: of !== null,
       }),
       {
-        class: 'ticker',
-        every: (query) => (stillArriving(query.state.data?.marks ?? []) ? THREAD_POLL_MS : RESULTS_POLL_MS),
+        class: 'pushed',
+        fallback: (query) => (stillArriving(query.state.data?.marks ?? []) ? THREAD_POLL_MS : RESULTS_POLL_MS),
+        safety: false,
       },
     ),
   )
@@ -221,11 +220,10 @@ export function useThreadDocuments(thread: number) {
 /** For the list of ended chats: the same read, further back. A `thread` change reads it too. */
 export function useEndedThreads() {
   return useQuery(
-    liveQuery(queryOptions({ queryKey: ['threads', 'ended'], queryFn: ({ signal }) => fetchEndedThreads(signal) }), {
-      class: 'pushed',
-      fallback: THREAD_POLL_MS,
-      safety: THREAD_POLL_MS,
-    }),
+    liveQuery(
+      queryOptions({ queryKey: ['threads', 'ended'], queryFn: ({ signal }) => fetchEndedThreads(signal) }),
+      fed(THREAD_POLL_MS),
+    ),
   )
 }
 

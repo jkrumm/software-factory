@@ -1,3 +1,4 @@
+import { lastChangeAt } from './stream-health.ts'
 import {
   ChangesView,
   LimitsView,
@@ -258,13 +259,19 @@ async function refusedBy(response: Response, path: string): Promise<ApiError> {
   return new ApiError(response.status, path, refusal.success ? refusal.data.error : null)
 }
 
-/** A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one. */
-const POLL_HEADERS = { 'x-factory-poll': '1' }
-export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal, POLL_HEADERS)
+/**
+ * A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one.
+ * `x-factory-since` names the newest change the stream told of: a kept answer from before it would hide it.
+ */
+const pollHeaders = (): Record<string, string> => ({
+  'x-factory-poll': '1',
+  ...(lastChangeAt() > 0 && { 'x-factory-since': String(lastChangeAt()) }),
+})
+export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal, pollHeaders())
 /** The owner's matters with their minutes, the one count and the one sentence (`GET /v1/yours`). */
-export const fetchYours = (signal?: AbortSignal) => getJson('/v1/yours', YoursModel, signal, POLL_HEADERS)
+export const fetchYours = (signal?: AbortSignal) => getJson('/v1/yours', YoursModel, signal, pollHeaders())
 /** The documents in one order (`GET /v1/library`); `past` lists the past ones by month, not their number alone. */
-export const fetchSettled = (signal?: AbortSignal) => getJson('/v1/settled', SettledModel, signal, POLL_HEADERS)
+export const fetchSettled = (signal?: AbortSignal) => getJson('/v1/settled', SettledModel, signal, pollHeaders())
 export const fetchLibrary = ({ product, past }: { product: string; past: boolean }, signal?: AbortSignal) =>
   getJson(
     `/v1/library?${new URLSearchParams({ ...(product ? { product } : {}), ...(past ? { past: 'true' } : {}) })}`,
@@ -289,7 +296,7 @@ export const fetchMarks = (
     signal,
   )
 /** The factory's pulse (`GET /v1/pulse`): pace, limit and the board's lists. */
-export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal, POLL_HEADERS)
+export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseModel, signal, pollHeaders())
 /**
  * The factory now (`GET /v1/now`): the counts, the limit and the clock. No poll header: a kept answer would hide a change
  * the stream just told of.
@@ -323,10 +330,9 @@ export const fetchShipped = (search: string, signal?: AbortSignal) =>
 export const fetchProductsLive = (signal?: AbortSignal) => getJson('/v1/products/live', ProductsLiveModel, signal)
 /** How long a change takes until it is live, and where the time goes. */
 export const fetchWay = (window: WayWindow, signal?: AbortSignal) =>
-  getJson(`/v1/way?window=${window}`, WayModel, signal, POLL_HEADERS)
+  getJson(`/v1/way?window=${window}`, WayModel, signal, pollHeaders())
 /** What is broken now and was in the last day. */
-export const fetchFaults = (signal?: AbortSignal) =>
-  getJson('/v1/faults', FaultsModel, signal, { 'x-factory-poll': '1' })
+export const fetchFaults = (signal?: AbortSignal) => getJson('/v1/faults', FaultsModel, signal, pollHeaders())
 
 /** What there is for him to check out: `search` is the query of `GET /v1/look-at`. */
 export const fetchLookAt = (search: string, signal?: AbortSignal) =>
@@ -353,7 +359,7 @@ export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', Runwa
 export const fetchLeft = (of: LeftOf, signal?: AbortSignal) =>
   getJson(`/v1/left?${new URLSearchParams(of)}`, LeftModel, signal)
 export const fetchPlanRoadmap = (signal?: AbortSignal) =>
-  getJson('/v1/plan-roadmap', PlanRoadmapModel, signal, POLL_HEADERS)
+  getJson('/v1/plan-roadmap', PlanRoadmapModel, signal, pollHeaders())
 /** One plan's steps and what waits on what. */
 export const fetchPlanGraph = (plan: string, signal?: AbortSignal) =>
   getJson(`/v1/plan-graph?${new URLSearchParams({ plan })}`, PlanGraphModel, signal)
@@ -362,7 +368,7 @@ export const fetchPlanWords = (plan: string, signal?: AbortSignal) =>
   getJson(`/v1/plan-words?${new URLSearchParams({ plan })}`, PlanWordsModel, signal)
 export const fetchChain = (signal?: AbortSignal) => getJson('/v1/chain', ChainModel, signal)
 export const fetchProjectIndex = (signal?: AbortSignal) =>
-  getJson('/v1/projects', ProjectIndexModel, signal, POLL_HEADERS)
+  getJson('/v1/projects', ProjectIndexModel, signal, pollHeaders())
 /** One project's page; an unknown project (404) is an `ApiError`. */
 export const fetchProjectPage = (name: string, signal?: AbortSignal) =>
   getJson(`/v1/projects/${encodeURIComponent(name)}`, ProjectPageModel, signal)
@@ -374,7 +380,7 @@ export const fetchProjectHygiene = (name: string, signal?: AbortSignal) =>
 /** The project's plan rows with their derived state (`done`, `open`, `filable`, `waiting`). */
 export const fetchProjectPlan = (name: string, signal?: AbortSignal) =>
   getJson(`/v1/projects/${encodeURIComponent(name)}/plan`, ProjectPlanModel, signal)
-export const fetchFlow = (signal?: AbortSignal) => getJson('/v1/flow', FlowModel, signal, POLL_HEADERS)
+export const fetchFlow = (signal?: AbortSignal) => getJson('/v1/flow', FlowModel, signal, pollHeaders())
 /** The three counts per bucket, peak and average, over a window (`/v1/flow/trend`). */
 export const fetchFlowTrend = (
   window: FlowTrendSeries['window'],
@@ -389,16 +395,16 @@ export const fetchCapacityLoop = (days: number, signal?: AbortSignal) =>
 export const fetchThroughput = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/throughput?hours=${hours}`, ThroughputModel, signal)
 export const fetchFriction = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/friction?days=${days}`, FrictionModel, signal, POLL_HEADERS)
+  getJson(`/v1/friction?days=${days}`, FrictionModel, signal, pollHeaders())
 /** What each loop and team member filed over the last `days` days and what became of it. */
 export const fetchAgents = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/agents?days=${days}`, AgentsModel, signal)
-export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal, POLL_HEADERS)
-export const fetchInsights = (signal?: AbortSignal) => getJson('/v1/insights', InsightsModel, signal, POLL_HEADERS)
+export const fetchFinders = (signal?: AbortSignal) => getJson('/v1/finders', FindersModel, signal, pollHeaders())
+export const fetchInsights = (signal?: AbortSignal) => getJson('/v1/insights', InsightsModel, signal, pollHeaders())
 export const fetchDecisionResults = (signal?: AbortSignal) =>
-  getJson('/v1/decision-results', DecisionResultsModel, signal, POLL_HEADERS)
+  getJson('/v1/decision-results', DecisionResultsModel, signal, pollHeaders())
 export const fetchFixFollow = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/fix-follow?days=${days}`, FixFollowModel, signal, POLL_HEADERS)
+  getJson(`/v1/fix-follow?days=${days}`, FixFollowModel, signal, pollHeaders())
 export const fetchShipSplit = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/ship-split?days=${days}`, ShipSplitModel, signal)
 /** What became of each judge's answers over the last `days` days. */
@@ -418,7 +424,7 @@ export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/machine-use?hours=${hours}`, MachineUseModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */
 export const fetchIssueCards = (signal?: AbortSignal, scope: 'all' | 'open' = 'all') =>
-  getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal, POLL_HEADERS)
+  getJson(`/v1/issues?state=${scope}&limit=500`, ReadIssueCards, signal, pollHeaders())
 /** The newest page of artifacts: what the first paint of Reading and the command palette shows. */
 export const fetchArtifacts = (signal?: AbortSignal) =>
   getJson(`/v1/artifacts?limit=${ARTIFACT_PAGE}`, ArtifactList, signal)
@@ -527,7 +533,7 @@ export const fetchSpans = (id: string, signal?: AbortSignal) =>
 export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/threads/${thread}`, ThreadView, signal)
 /** `ended`: also the chats that ended in the last so many days; without it only those with something new. */
 export const fetchThreads = (signal?: AbortSignal, ended?: number) =>
-  getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal, POLL_HEADERS)
+  getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal, pollHeaders())
 /** Everything that holds these words: chats, changes, products, plans, documents and agents at work. */
 export const fetchFind = (q: string, signal?: AbortSignal) =>
   getJson(`/v1/find?${new URLSearchParams({ q })}`, FindView, signal)
@@ -535,7 +541,7 @@ export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}/notes`, ThreadNotesView, signal)
 /** The chats with the ones that ended in the last year. */
 export const fetchEndedThreads = (signal?: AbortSignal) =>
-  getJson('/v1/threads?ended=365', ThreadsView, signal, POLL_HEADERS)
+  getJson('/v1/threads?ended=365', ThreadsView, signal, pollHeaders())
 export const fetchThreadPage = (thread: number, before?: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */
@@ -693,7 +699,7 @@ export const pinCollection = (id: string, pinned: boolean) =>
   postJson(`/v1/artifact-collections/${encodeURIComponent(id)}/${pinned ? 'pin' : 'unpin'}`, {}, CollectionReply)
 /** The owner's mode on an account (Fill first, Hold for a model, Pause) and its clear (Back to normal); the answer is the mode now in force. */
 export const fetchWeekSpend = (weeks: number, signal?: AbortSignal) =>
-  getJson(`/v1/week-spend?weeks=${weeks}`, WeekSpendModel, signal, POLL_HEADERS)
+  getJson(`/v1/week-spend?weeks=${weeks}`, WeekSpendModel, signal, pollHeaders())
 export const setShortOrder = (body: ShortOrderBody) => postJson('/v1/accounts/short-order', body, ShortOrderView)
 export const setAccountMode = (id: string, body: AccountModeBody) =>
   postJson(`/v1/accounts/${encodeURIComponent(id)}/mode`, body, AccountModeAnswer)

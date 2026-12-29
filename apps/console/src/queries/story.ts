@@ -1,8 +1,9 @@
 import type { SessionStory } from '@software-factory/contract'
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
+import { POLL_MS } from '@/lib/policy'
 import { fetchLeadChanges, fetchChat, fetchScreen, fetchSpans, fetchStory } from '@/lib/api'
-import { polled, retryUnlessMissing } from './client.ts'
+import { fed, retryUnlessMissing } from './client.ts'
 
 /** How often an agent at work is read; the hooks write as it works. Hidden tabs ask nothing (a ticker skips them). */
 const AT_WORK_MS = 1_000
@@ -74,7 +75,7 @@ export function useSpans(issue: number | null) {
         queryFn: ({ signal }) => fetchSpans(String(issue), signal),
         enabled: issue !== null,
       }),
-      polled,
+      fed(POLL_MS),
     ),
   )
 }
@@ -88,7 +89,7 @@ export function useAgentChat(thread: number | null) {
         enabled: thread !== null,
         retry: retryUnlessMissing,
       }),
-      polled,
+      fed(POLL_MS),
     ),
   )
 }

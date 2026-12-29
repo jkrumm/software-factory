@@ -13,8 +13,9 @@ import {
   fetchSeats,
   fetchThroughput,
 } from '@/lib/api'
+import { POLL_MS } from '@/lib/policy'
 import { SPEND_WEEKS } from '@/lib/week-spend'
-import { polled, streamFed } from './client.ts'
+import { fed, polled, streamFed } from './client.ts'
 
 /** The KPIs of the last `days` days. */
 const kpisQuery = (days: number) =>
@@ -58,7 +59,7 @@ export function useThroughput(hours: number) {
 const machineUseQuery = (hours: number) =>
   liveQuery(
     queryOptions({ queryKey: ['machine-use', hours], queryFn: ({ signal }) => fetchMachineUse(hours, signal) }),
-    polled,
+    fed(POLL_MS),
   )
 
 export function useMachineUse(hours: number) {
@@ -79,7 +80,7 @@ export function useFriction(days: number) {
 /** Every finder the loops file for with its figure, verdicts and cost, muted ones first. */
 const findersQuery = liveQuery(
   queryOptions({ queryKey: ['finders'], queryFn: ({ signal }) => fetchFinders(signal) }),
-  streamFed,
+  fed(POLL_MS),
 )
 
 export function useFinders() {
@@ -97,10 +98,10 @@ export function useJudgments(days: number) {
   return useQuery(judgmentsQuery(days))
 }
 
-/** Each account's newest reading: the weekly figure first, the 5-hour window where the account has one. A reading is not a change in the stream, so it polls whether or not the stream is open. */
+/** Each account's newest reading: the weekly figure first, the 5-hour window where the account has one. */
 const accountsQuery = liveQuery(
   queryOptions({ queryKey: ['accounts'], queryFn: ({ signal }) => fetchAccounts(signal) }),
-  polled,
+  fed(POLL_MS),
 )
 
 export function useAccounts() {
@@ -117,10 +118,10 @@ export function useWeekSpend() {
   return useQuery(weekSpendQuery)
 }
 
-/** The machines that run work. A reading is not a change in the stream, so it polls. */
+/** The machines that run work. */
 const machinesQuery = liveQuery(
   queryOptions({ queryKey: ['machines'], queryFn: ({ signal }) => fetchMachines(signal) }),
-  polled,
+  fed(POLL_MS),
 )
 
 export function useMachines() {

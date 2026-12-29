@@ -386,7 +386,7 @@ export const agentsOld = (now: NowModel, work: AtWork, clock: number): boolean =
   isOld(now.at, clock) ||
   isOld(work.at, clock) ||
   [now.parts.work, now.parts.queue, now.parts.clock].some(
-    (part) => part.state !== 'ok' || (part.readAt !== null && isOld(part.readAt, clock)),
+    (part) => part.state !== 'ok' || (part.readAt !== null && isOld(part.readAt, clock, undefined, now.at)),
   )
 
 /** The Overview's figures, each with the reading it came from: a part that failed or grew old takes only its own along. */
@@ -401,18 +401,18 @@ export function nowReadings(
   const of = <T>(part: NowPart, value: T | null): Reading<T> =>
     seal(part.state === 'failed' ? null : value, {
       at: part.readAt,
-      old: part.state === 'old' || (part.readAt !== null && isOld(part.readAt, now)),
+      old: part.state === 'old' || (part.readAt !== null && isOld(part.readAt, now, undefined, model.at)),
     })
   // a limit's look is taken every few minutes, so its own time is judged by the server's rule for it
   const limited = model.head.kind === 'limit' ? limit : null
   const headline = seal(model.head, {
     at: limited?.readAt ?? model.at,
-    old: isOld(model.at, now) || (limited !== null && isOld(limited.readAt, now, LIMIT_NOW_STALE_MS)),
+    old: isOld(model.at, now) || (limited !== null && isOld(limited.readAt, now, LIMIT_NOW_STALE_MS, model.at)),
   })
   const held = limit
     ? seal(heldOf(limit), {
         at: limit.readAt,
-        old: isOld(model.at, now) || isOld(limit.readAt, now, LIMIT_NOW_STALE_MS),
+        old: isOld(model.at, now) || isOld(limit.readAt, now, LIMIT_NOW_STALE_MS, model.at),
       })
     : of(parts.work, NOT_NAMED)
   // the agents at work and the changes in their Watch are counted by the belt's answer, so head and belt agree
@@ -426,7 +426,8 @@ export function nowReadings(
   const mean_ = (part: NowPart, value: number | null) => of(part, value === null ? null : `about ${count(value)}`)
   const clock = clockOf(model, now)
   // an old reading keeps its hours up to now: the ones after it stay empty
-  const clockOld = parts.clock.state === 'old' || (parts.clock.readAt !== null && isOld(parts.clock.readAt, now))
+  const clockOld =
+    parts.clock.state === 'old' || (parts.clock.readAt !== null && isOld(parts.clock.readAt, now, undefined, model.at))
   return {
     page: seal(true as const, { at: model.at, old: isOld(model.at, now) }),
     headline,

@@ -189,6 +189,11 @@ export async function follow(
       })
       for await (const frame of events) {
         connected = true
+        // the server's beat says the stream is alive: no change, so no line and no end of a quiet
+        if (frame.event === 'beat') {
+          wait = backoff.firstMs
+          continue
+        }
         if (frame.event !== 'hello') wait = backoff.firstMs
         if (frame.id !== null) cursor = frame.id
         const shown = show(frame)

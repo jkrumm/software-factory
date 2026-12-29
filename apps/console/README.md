@@ -51,7 +51,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 `/` opens on the Overview; its screen plan is `docs/design/overview.md`. The parts are in `src/components/overview/`, the names of the rooms in `src/lib/rooms.ts`, every word and figure in `src/lib/now.ts`, the reads in `src/queries/now.ts` (`GET /v1/now`, `/v1/places`, `/v1/yours`; the words of the meters and the Machines room are in `src/lib/places.ts`).
 A figure leaves `lib/now.ts` sealed with its reading time (`src/lib/sealed.ts`) and only `part.tsx` opens it: old is grey with "read 14:10", never read is a dash. `test/rooms-parts.test.ts` refuses a component that draws a figure another way, `tests/e2e/old.e2e.ts` walks every room with old, refused and missing reads. A new room joins with its line in `lib/rooms.ts` and its components under `src/components/overview/`.
-`GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, at most every 4 seconds, once a minute without one.
+`GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, at most every second, so a change of station is on screen within 2 seconds.
 An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`), and one on `/flow` comes by here.
 `/flow` is the Flow room (`docs/design/flow.md`): words and geometry in `src/lib/flow-room.ts`, the moving squares in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (paced like `/v1/now`) and `/v1/at-work`.
 
@@ -171,12 +171,17 @@ file an Issue. And
 `/checkpoints/<id>` (the link of the owner's pages) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
-alters every one). The account and machine readings, the host history, the visit band and a project setup are not pushed.
-A new stream-fed query takes `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
-row in `policy.ts`. While the stream is not open the stream-fed queries poll every 15 s and the header says `Polling`, and
-while it is open they still poll once a minute. A `debounced` one (the roadmap, which reads every Issue and plan) is
-refetched by no change: it is read every 60 s, stream open or not, and after a gap in the stream. The channel replaces a connection that stayed silent for 45 s (the keepalive
-comes every 15 s: a half-open socket, or a machine that slept) and starts over on a 410. The listener marks every API answer `no-store`,
+alters every one). The host's readings (`place`, `load`: once a minute) and the accounts' (`place`, `account`: every 5 minutes) are changes too; the terminal of an agent, the throughput read, the week's spend and a project setup are not pushed.
+A new stream-fed query takes `fed(every)`, `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
+row in `policy.ts`. While the stream is on time a stream-fed query is read again only every 5 minutes, the faults every minute, as not all a page shows moves by a change (a sample, a time that passed, a sum that may
+get the sum from before it). The server sends a `beat` every 5 seconds with
+how long its oldest held change has waited; while that is over 10 s, or no frame came for 11 s, or the stream is not open
+(`src/lib/stream-health.ts`), they poll at their `every` (15 s unless said) and the header says `Polling` and why, and a
+read once on time again catches up. A `debounced` one (the roadmap, which reads every Issue and plan), the Overview's read and
+the chat list are refetched at their own pace after a change (`PACED` in `src/lib/live.ts`). The page names the newest change
+it heard of (`x-factory-since`) on its polled reads, so the server's kept answers never hide it. A reading the stream holds
+current is never shown as old. The channel replaces a connection that stayed silent for 15 s (a half-open socket, or a
+machine that slept) and starts over on a 410. The listener marks every API answer `no-store`,
 and the app fetches with `cache: 'no-store'`. A restored snapshot is a first paint only: restoring it refetches everything.
 
 ## Staying current
