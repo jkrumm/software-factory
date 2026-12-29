@@ -7,9 +7,10 @@ import { Heading, Prose, Section } from 'basalt-ui/page'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Part } from '@/components/overview/part'
 import { flowFilters } from '@/lib/filters'
-import { type FlowPicture, listTitle, shiftWords } from '@/lib/flow-room'
+import type { FlowPicture } from '@/lib/flow-picture'
+import { listTitle, shiftWords } from '@/lib/flow-room'
 import type { Reading } from '@/lib/sealed'
-import { useFlowListReading, useStandingReading } from '@/queries/now'
+import { useBudgetReading, useFlowListReading, useStandingReading } from '@/queries/now'
 
 function Listed({ of }: { of: FlowListKey }) {
   return (
@@ -70,20 +71,32 @@ const CHARTER_PARTS = {
   ),
 }
 
+/** What its week has cost; a loop keeps no cost, so nothing is said for it. */
+function Budget({ id }: { id: string }) {
+  return (
+    <Part name="flow-budget" reading={useBudgetReading(id)} height={20}>
+      {(words) => (words === '' ? null : <p className="text-sm text-muted-foreground tabular-nums">{words}</p>)}
+    </Part>
+  )
+}
+
 function FromNear({ id, reading }: { id: string; reading: Reading<FlowPicture> }) {
   const near = useStandingReading(id)
   return (
     <div data-testid="flow-agent" className="flex flex-col gap-4">
       <Part name="standing-agent" reading={reading} height={96}>
         {({ standing }) => {
-          const card = standing.flatMap((panel) => panel.cards).find((one) => one.id === id)
+          const card = standing.find((one) => one.id === id)
           if (!card) return <p>No standing agent has this name.</p>
           return (
             <div className="flex flex-col gap-1">
               <p className="text-lg font-semibold">{card.name}</p>
               <p className="text-sm text-muted-foreground tabular-nums">{card.stateWords}</p>
               {card.reason ? <p className="text-sm font-medium">{card.reason}</p> : null}
-              {card.chartered ? null : <p className="text-sm">{card.does}</p>}
+              {card.chartered ? <Budget id={card.id} /> : <p className="text-sm">{card.does}</p>}
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {card.acts} {card.acts === 1 ? 'act' : 'acts'} in 24 hours
+              </p>
             </div>
           )
         }}

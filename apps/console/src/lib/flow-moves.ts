@@ -15,14 +15,15 @@ export type Spots = ReadonlyMap<string, Spot>
 export const MOVES_MOST = 10
 
 /** The name of the queue's box among the places: a change that was nowhere before comes from there. */
-export const QUEUE_PLACE = 'queue'
-export const LIVE_PLACE = 'live'
+const QUEUE_PLACE = 'queue'
+/** Where a change stands once it is live. */
+const LIVE_PLACES = new Set(['proving', 'shipped'])
 
 /** Who moved between two pictures, and from where. A change first seen once it is live moved unseen. */
 export function movedOf(before: Spots, after: Spots, queue: Spot | null): { issue: string; from: Spot; to: Spot }[] {
   return [...after]
     .flatMap(([issue, to]) => {
-      const from = before.get(issue) ?? (to.place === LIVE_PLACE ? null : queue)
+      const from = before.get(issue) ?? (LIVE_PLACES.has(to.place) ? null : queue)
       return from && from.place !== to.place ? [{ issue, from, to }] : []
     })
     .slice(0, MOVES_MOST)
@@ -64,7 +65,7 @@ export function useMoves(root: RefObject<HTMLElement | null>, picture: unknown, 
   const seen = useRef<Map<string, Spot> | null>(null)
   useLayoutEffect(() => {
     const element = root.current
-    if (!element) return
+    if (!element || picture === null) return
     const before = seen.current
     const after = spotsIn(element)
     // the first squares, and those after a stretch with none on screen, stand where they stand

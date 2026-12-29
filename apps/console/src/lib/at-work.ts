@@ -88,9 +88,8 @@ export interface Square {
   /** what a pointer on it reads: title, product, since when */
   words: string
   /** `act`: stuck where an act of his helps; `stuck`: longer than usual and nothing for him to do */
-  /** `live`: the Flow room's, a change that arrived; no agent is on it */
   /** `ready` and `blocked`: a queued change that can or cannot start yet */
-  tone: 'plain' | 'stuck' | 'act' | 'live' | 'ready' | 'blocked'
+  tone: 'plain' | 'stuck' | 'act' | 'ready' | 'blocked'
 }
 
 export interface Station {
@@ -110,7 +109,7 @@ export interface Station {
   window: NowModel['window']
 }
 
-export function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): Square {
+function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): Square {
   const since = agent.since === null ? 'since when is not known' : `since ${timeWords(agent.since, now)}`
   return {
     issue: agent.issue,

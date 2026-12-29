@@ -2,52 +2,51 @@ import type { Page } from '@playwright/test'
 import type { AtWork } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { flowWorkFixture, movedOn, serveFlow } from './flow-map-fixture.ts'
+import { shippedFixture } from './shipped-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { expectLive } from './shell-support.ts'
 import { ship } from './ship.ts'
 import { pushAtWork } from './stream-at-work.ts'
 
-/** The Flow room (`docs/design/flow.md`): the factory as one picture that moves when the record does. */
+/** Flow (`docs/design/flow.md`): the factory as one band that moves when the record does. */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
 
-const head = (page: Page) => page.getByTestId('flow-head')
 const station = (page: Page, id: string) => page.locator(`[data-station="${id}"]`)
-const squares = (page: Page) => page.locator('[data-station] [data-square]')
-const card = (page: Page, id: string) => page.locator(`[data-standing="${id}"]`).filter({ visible: true })
+const dots = (page: Page) => page.locator('[data-station] [data-square]')
+const card = (page: Page, id: string) => page.locator(`[data-standing="${id}"]`)
 
-test('a quiet factory: nothing is at work, every place keeps its box', async ({ page }) => {
+test('a quiet factory: nothing is at work, every station stands', async ({ page }) => {
   await serveFlow(page, { quiet: true })
   await page.goto('/work/flow')
-  await expect(head(page)).toHaveText('Nothing is at work')
-  await expect(page.locator('[data-station]')).toHaveCount(5)
-  await expect(squares(page)).toHaveCount(0)
-  await expect(page.locator('[data-jam]')).toHaveCount(0)
-  await expect(page.getByTestId('flow-came-in')).toHaveText('0')
+  await expect(page.locator('[data-station]')).toHaveCount(6)
+  await expect(dots(page)).toHaveCount(0)
 })
 
-test('a day with work: everything moves, and every count opens the list it counted', async ({ page }) => {
+test('a day with work: the counts are the Overview’s and every one opens its list', async ({ page }) => {
   await serveFlow(page)
   await page.goto('/work/flow')
-  await expect(head(page)).toHaveText('Everything moves')
+  await expect(page.getByTestId('flow-queue')).toContainText('212')
+  await expect(page.getByTestId('flow-live')).toContainText('216')
+  await expect(station(page, 'building')).toContainText('11')
   await expect(page.getByRole('navigation', { name: 'Work' }).getByRole('link').nth(3)).toHaveText('Flow')
-  const href = (name: string | RegExp, within = page.getByTestId('flow-picture')) =>
-    within.getByRole('link', { name, exact: true }).first().getAttribute('href')
-  expect(await href('147')).toBe('/work/queued')
-  expect(await href('11', station(page, 'building'))).toBe('/work/at-work?station=building')
-  expect(await href('216')).toBe('/results')
-  expect(await href('4', page.getByTestId('flow-queue'))).toBe('/work/at-work')
 
   await page.locator('[data-source="plans"]').click()
   await expect(page).toHaveURL(/\/work\/flow\?list=plans/)
-  await expect(page.getByRole('dialog')).toContainText('Plans')
   await expect(page.getByTestId('flow-list').getByRole('listitem')).toHaveCount(12)
-  await expect(page.getByTestId('flow-list')).toContainText('2 of other work')
   await page.goBack()
   await expect(page.getByTestId('flow-list')).toHaveCount(0)
   await page.locator('[data-back="red_landings"]').click()
   await expect(page.getByRole('dialog')).toContainText('Landings refused by their tests')
+})
+
+test('what just moved stands below, and a row opens its change', async ({ page }) => {
+  await serveFlow(page)
+  await page.goto('/work/flow')
+  await expect(page.getByTestId('flow-moved')).toContainText('Change 911')
+  await page.getByTestId('flow-moved').getByText('Change 911').click()
+  await expect(page).toHaveURL(/peek=issues%2F911|peek=issues\/911/)
 })
 
 test('the lists and the standing agents of the seeded world answer', async ({ page }) => {
@@ -60,48 +59,20 @@ test('the lists and the standing agents of the seeded world answer', async ({ pa
   await expect(page.getByTestId('flow-agent')).toContainText('It has no charter')
 })
 
-test('60 agents: a square each, and one opens its change', async ({ page }) => {
+test('40 agents: a dot each, and one opens its change', async ({ page }) => {
   await serveFlow(page, { crowd: true })
   await page.goto('/work/flow')
-  await expect(squares(page)).toHaveCount(60)
-  await expect(squares(page).first()).toHaveAttribute('href', /^\/issues\/\d+$/)
+  await expect(page.locator('[data-station]:not([data-station="proving"]) [data-square]')).toHaveCount(40)
+  await expect(dots(page).first()).toHaveAttribute('href', /^\/issues\/\d+$/)
 })
 
-test.describe('by touch', () => {
-  test.use({ viewport: { width: 800, height: 1280 }, hasTouch: true })
-
-  test('a tap on a square opens the list of its station', async ({ page }) => {
-    await serveFlow(page, { jam: true })
-    await page.goto('/work/flow')
-    const square = station(page, 'landing').locator('[data-square]').first()
-    await square.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-    const box = await square.boundingBox()
-    if (!box) throw new Error('no square at landing')
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
-    await expect(page).toHaveURL(/\/work\/at-work\?station=landing/)
-  })
-})
-
-test('a jam is named in the head and outlined where it stands', async ({ page }) => {
-  await serveFlow(page, { jam: true })
-  await page.goto('/work/flow')
-  await expect(head(page)).toHaveText('9 changes at landing are stuck, the longest 31 minutes, usually 8 minutes')
-  await expect(page.locator('[data-jam]')).toHaveCount(1)
-  await expect(station(page, 'landing')).toContainText('It jams here')
-})
-
-test('a standing agent stands at its place; a paused one says why and until when; a click opens it', async ({
-  page,
-}) => {
+test('a standing agent says why it is paused, and a press opens its panel', async ({ page }) => {
   await serveFlow(page)
   await page.goto('/work/flow')
   const paused = card(page, 'basalt-maintainer')
   await expect(paused).toHaveAttribute('data-state', 'paused')
   await expect(paused).toContainText('Weekly budget spent')
-  await expect(paused).toContainText('until Monday 00:00')
-  await expect(page.locator('[data-panel="queue"]').filter({ visible: true })).toContainText('Queue Manager')
-  await expect(card(page, 'queue-manager')).toContainText('Awake')
-  await page.getByRole('link', { name: 'Queue Manager' }).filter({ visible: true }).click()
+  await card(page, 'queue-manager').click()
   await expect(page).toHaveURL(/agent=queue-manager/)
   await expect(page.getByTestId('flow-agent')).toContainText('Its last shifts')
   await expect(page.getByTestId('flow-agent')).toContainText('Its charter')
@@ -141,16 +112,16 @@ async function withMover(page: Page) {
   }
 }
 
-test('a change that ships while the page is open moves to live within 5 seconds', async ({ page }) => {
+test('a change that ships while the page is open moves to proving within 5 seconds', async ({ page }) => {
   const { issue, move, moved } = await withMover(page)
   await move((work) => movedOn(work, issue, 'live'))
-  await expect(page.getByTestId('flow-live').locator(`[data-square="${issue}"]`)).toBeVisible({ timeout: 5_000 })
+  await expect(station(page, 'proving').locator(`[data-square="${issue}"]`)).toBeVisible({ timeout: 5_000 })
   expect(await moved()).toEqual([`${issue} from going_live`])
   // it arrives and stands
   await expect(page.locator('[data-moving]')).toHaveCount(0)
 })
 
-test('at most ten squares move at once', async ({ page }) => {
+test('at most ten marks move at once', async ({ page }) => {
   const { move, moved } = await withMover(page)
   await move((work) => ({
     ...work,
@@ -163,20 +134,12 @@ test('at most ten squares move at once', async ({ page }) => {
   expect(await moved()).toHaveLength(10)
 })
 
-test('held still, a square changes place without a move', async ({ page }) => {
-  const { issue, move, moved } = await withMover(page)
-  await page.getByRole('button', { name: 'Hold still' }).click()
-  await move((work) => movedOn(work, issue, 'live'))
-  await expect(page.getByTestId('flow-live').locator(`[data-square="${issue}"]`)).toBeVisible()
-  expect(await moved()).toEqual([])
-})
-
 test.describe('reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
   test('nothing moves', async ({ page }) => {
     const { issue, move, moved } = await withMover(page)
     await move((work) => movedOn(work, issue, 'live'))
-    await expect(page.getByTestId('flow-live').locator(`[data-square="${issue}"]`)).toBeVisible()
+    await expect(station(page, 'proving').locator(`[data-square="${issue}"]`)).toBeVisible()
     expect(await moved()).toEqual([])
   })
 })
@@ -193,37 +156,80 @@ test('a hidden tab asks nothing, and is right again when it is back', async ({ p
   await page.waitForTimeout(6_000)
   expect(asked.filter((path) => path.startsWith('/v1/flow-map') || path === '/v1/at-work')).toEqual([])
   await show('visible')
-  await expect(page.getByTestId('flow-live').locator(`[data-square="${issue}"]`)).toBeVisible()
+  await expect(station(page, 'proving').locator(`[data-square="${issue}"]`)).toBeVisible()
 })
 
-test('the arrow keys walk the squares', async ({ page }) => {
+test('a right click on a dot gives the acts of its change', async ({ page }) => {
   await serveFlow(page)
   await page.goto('/work/flow')
-  await squares(page).first().focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(squares(page).nth(1)).toBeFocused()
+  await dots(page).first().click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
 })
 
-for (const [width, beside] of [
-  [800, true],
-  [390, false],
-] as const)
-  test(`at ${width} the picture runs from top to bottom, the standing agents ${beside ? 'beside' : 'under'} their place`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 1280 })
+test('each ribbon of what shipped ends at its name, also with few groups', async ({ page }) => {
+  await serveFlow(page)
+  await page.route('**/v1/shipped*', (route) => {
+    const none = { others: 0, him: 2, library: 0, notSaid: 0, agents: 1, nobody: 0 }
+    const shipped = shippedFixture(new URL(route.request().url()).searchParams)
+    return route.fulfill({ json: { ...shipped, total: 3, otherWork: 0, counts: none, lines: [] } })
+  })
+  await page.goto('/work/flow')
+  const live = page.getByTestId('flow-live')
+  await expect(live.locator('[data-out]')).toHaveCount(2)
+  const names = await live.locator('ul').boundingBox()
+  const ribbons = await live.locator('svg').boundingBox()
+  expect(names?.y).toBeCloseTo(ribbons?.y ?? 0, 0)
+  // no ribbon leaves the fan upwards, however large its group
+  for (const path of await live.locator('svg path').all())
+    expect((await path.boundingBox())?.y).toBeGreaterThanOrEqual((ribbons?.y ?? 0) - 0.5)
+})
+
+test('a failed read of who sees what shipped leaves the picture and says so', async ({ page }) => {
+  await serveFlow(page)
+  await page.route('**/v1/shipped*', (route) => route.fulfill({ status: 500, json: {} }))
+  await page.goto('/work/flow')
+  await expect(page.getByTestId('flow-live')).toContainText('who sees it: not read')
+  await expect(page.getByTestId('flow-queue')).toBeVisible()
+})
+
+test('the head is the Overview’s sentence, word for word', async ({ page }) => {
+  await serveFlow(page)
+  const head = page.getByTestId('overview-sentence').getByRole('heading', { level: 2 })
+  await page.goto('/')
+  const words = await head.innerText()
+  await page.goto('/work/flow')
+  await expect(head).toHaveText(words)
+})
+
+test('the arrow keys walk the dots', async ({ page }) => {
+  await serveFlow(page)
+  await page.goto('/work/flow')
+  await dots(page).first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(dots(page).nth(1)).toBeFocused()
+})
+
+test.describe('by touch on a tablet', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true })
+
+  test('a tap on the refused landings opens their list, not the station under them', async ({ page }) => {
+    await serveFlow(page)
+    await page.goto('/work/flow')
+    await page.locator('[data-back="red_landings"]').tap()
+    await expect(page).toHaveURL(/list=red_landings/)
+  })
+})
+
+test.describe('by touch', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('the picture runs from top to bottom and a tap on a source opens its list', async ({ page }) => {
     await serveFlow(page, { jam: true })
     await page.goto('/work/flow')
-    const box = async (of: ReturnType<typeof card>) => (await of.boundingBox()) ?? { x: -1, y: -1, width: 0, height: 0 }
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox()) ?? { y: -1 }
     await expect(station(page, 'landing')).toBeVisible()
-    const [queue, building, live] = [
-      await box(page.getByTestId('flow-queue')),
-      await box(station(page, 'building')),
-      await box(page.getByTestId('flow-live')),
-    ]
-    expect(queue.y).toBeLessThan(building.y)
-    expect(building.y).toBeLessThan(live.y)
-    const manager = await box(card(page, 'queue-manager'))
-    if (beside) expect(manager.x).toBeGreaterThan(queue.x + queue.width)
-    else expect(manager.y).toBeGreaterThan(queue.y + queue.height)
+    expect((await box('flow-queue')).y).toBeLessThan((await box('flow-live')).y)
+    await page.locator('[data-source="plans"]').tap()
+    await expect(page).toHaveURL(/list=plans/)
   })
+})

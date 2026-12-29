@@ -56,7 +56,7 @@ The Projects section of the Figures page (`/factory#projects`, `components/facto
 A figure leaves `lib/now.ts` sealed with its reading time (`src/lib/sealed.ts`) and only `part.tsx` opens it: old is grey with "read 14:10", never read is a dash. `test/rooms-parts.test.ts` refuses a component that draws a figure another way, `tests/e2e/old.e2e.ts` walks every room with old, refused and missing reads. A new room joins with its line in `lib/rooms.ts` and its components under `src/components/overview/`.
 `GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, then at most every 4 seconds. No station travels with it: the stream carries the agents at work (`?at-work=1`, `src/lib/at-work-push.ts`) and the page puts them into its cache and onto a chat's cards, so a change of station is on screen within 2 seconds with no read.
 An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
-`/work/flow` is the Flow room (`docs/design/flow.md`): words and geometry in `src/lib/flow-room.ts`, the moving squares in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (at most every second after changes) and `/v1/at-work`.
+`/work/flow` is Flow (`docs/design/flow.md`): the figures in `src/lib/flow-picture.ts`, the drawing in `src/components/flow/`, the moving marks in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (at most every second after changes), `/v1/at-work`, `/v1/now` and `/v1/shipped`.
 
 ## Pulse
 

@@ -13,7 +13,8 @@
     },
     {
       "files": [
-        "apps/console/src/components/marks-margin/**"
+        "apps/console/src/components/marks-margin/**",
+        "apps/console/src/components/flow/**"
       ],
       "rules": {
         "declaration-property-value-disallowed-list": [

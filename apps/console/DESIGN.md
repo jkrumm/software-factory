@@ -419,7 +419,7 @@ number and names of the faults. The Overview opens first unless a link or a relo
 | Machines | How loaded each machine is, what runs there and who waits |
 | Subscriptions | Whether the accounts last, and what would expire |
 | Impact | Who can see the work, and what came of decisions |
-| Flow | How work comes in and moves through the factory, and which standing agent acts where |
+| Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
 
 **The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours
 beside Look at (from 1200 px; Yours first below); the one change long at its station and a small meter each for the mini, the MacBook, the
@@ -430,8 +430,9 @@ wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours a
 column. Bottleneck: hours by cause at the left, then the sentence, the hours strip, today against the cure, what was changed for
 it. Delivery: filed to live, median, split into worked and waited, by product. Subscriptions: the accounts against the forecast
 and what would expire. Machines: one row per place (GitHub's jobs and reads are places), load and limit, 24 hours, what runs, who waits and
-why not elsewhere; a silent machine is hatched and its row says what happened to its work. Flow (13): sources, queue, the five
-stations, repairs coming back, standing agents tied to where they act; the jam is framed and named; "Hold still" stops motion.
+why not elsewhere; a silent machine is hatched and its row says what happened to its work. Flow (13): sources, queue, one band
+of stations with a mark an agent placed by its time against the usual (in Proving by the share of its watch), the returns drawn, the standing agents in one strip below
+and what just moved; its head is the Overview's verdict (`docs/design/flow.md`).
 Impact shows the links a product's project names; the factory asks for no analytics tool (6).
 
 **Fresh** (2): every page is fed by the change stream (`apps/console/src/lib/live.ts`); while the stream is open a figure on screen

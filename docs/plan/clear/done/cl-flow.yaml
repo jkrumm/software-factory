@@ -1,6 +1,8 @@
 title: "Flow reads from two metres: where work comes from, stands and goes"
 repo: "software-factory"
-after: ["cl-frame","cl-mark","cl-fields-work"]
+after: [ "cl-frame", "cl-mark", "cl-fields-work" ]
+issue: 12874
+outcome: done
 facts:
   why: |-
     He asked for this picture; today it is small, its agents are squares without place in time, and its head contradicts the Overview.
