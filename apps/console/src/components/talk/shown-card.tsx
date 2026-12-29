@@ -17,18 +17,22 @@ type Shown = NonNullable<ThreadView['messages'][number]['shown']>
 
 const TRIED = { live: 'Tried live', tested: 'Tested, not tried live' } as const
 
-/** A picture in a card: never wider than the card, and one that cannot be read says so. */
+/** A picture in a card: never wider than the card, a portrait one whole, and one that cannot be read says so. */
 function Shot({ src, alt, opens = false }: { src: string; alt: string; opens?: boolean }) {
   const [failed, setFailed] = useState(false)
+  const [upright, setUpright] = useState(false)
   if (failed) return <p className="text-sm text-muted-foreground">The picture could not be read.</p>
   return (
     <img
       src={src}
       alt={alt}
       onError={() => setFailed(true)}
-      // a box of a fixed shape, filled from the picture's top: one that loads late moves no line he reads
+      onLoad={({ currentTarget: it }) => setUpright(it.naturalHeight >= it.naturalWidth)}
+      // a box of a fixed shape, so one that loads late moves no line he reads: a landscape picture fills it from its
+      // top, a square or portrait one would lose most of itself that way and is contained
       className={cn(
-        'aspect-video w-full max-w-full rounded-md object-cover object-top',
+        'aspect-video w-full max-w-full rounded-md',
+        upright ? 'bg-muted object-contain' : 'object-cover object-top',
         opens && 'transition-opacity group-hover:opacity-80',
       )}
     />

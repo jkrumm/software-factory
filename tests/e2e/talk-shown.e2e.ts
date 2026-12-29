@@ -69,6 +69,29 @@ test('the card of a document the chat lists opens it in the Documents tab', asyn
   await expect(page.getByTestId('chat-document-open')).toContainText('One line of it.')
 })
 
+test('a portrait picture stands whole in its card, a landscape one fills it from the top', async ({ page }) => {
+  // a book cover, drawn here: title at the top, author at the bottom
+  await page.setViewportSize({ width: 334, height: 500 })
+  await page.setContent(
+    '<body style="margin:0;height:500px;display:flex;flex-direction:column;justify-content:space-between;background:#234;color:#fff;font:700 40px sans-serif;text-align:center"><p>THE TITLE</p><p>The Author</p></body>',
+  )
+  const bytes = await page.screenshot()
+  const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+  await Bun.write(`${process.env.E2E_DATA_DIR}/thread-files/${sha}.png`, bytes)
+  const thread = await chatOf('The book')
+  await withSql(
+    (sql) => sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, files, stored_at)
+      VALUES (${`shown-cover-${thread}`}, ${thread}, 'thread', 'news', 'The cover', ${JSON.stringify([sha])}::text::jsonb, now())`,
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/chats/${thread}`)
+  const cover = page.getByTestId('talk-picture').getByRole('img')
+  await expect(cover).toHaveCSS('object-fit', 'contain')
+  await page.goto(`/chats/${seeded().shown}`)
+  await expect(page.getByTestId('talk-picture').getByRole('img')).toHaveCSS('object-fit', 'cover')
+})
+
 test.describe('on a wide window', () => {
   test.use({ viewport: { width: 1800, height: 1200 } })
 
