@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { expect, test } from './fixtures.ts'
+import type { BrowserContext, Page } from '@playwright/test'
+import { expect, preparePage, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { networkQuiet, watchNetwork } from './network.ts'
 import { SPEC_QUOTE } from './seed-artifacts.ts'
@@ -74,6 +75,17 @@ const VARIANTS = [
 export type VariantName = (typeof VARIANTS)[number]['name']
 
 /**
+ * One tab per screen: a tab walked over every screen keeps what it painted for them, and its renderer grew past 900 MiB,
+ * which put the whole suite over its 4 GiB. Closed before the next opens, so its process goes with it.
+ */
+async function freshPage(context: BrowserContext, last?: Page): Promise<Page> {
+  await last?.close()
+  const page = await context.newPage()
+  await preparePage(page)
+  return page
+}
+
+/**
  * The screenshots of one viewport and theme. One file per variant (`screenshots-<variant>.e2e.ts`) calls this, so the
  * variants are units the shard planner (`scripts/shard.ts`) can spread over the CI shards.
  */
@@ -83,12 +95,14 @@ export function screenshotSuite(variantName: VariantName) {
   test.describe(variant.name, () => {
     test.use({ viewport: variant.viewport, colorScheme: variant.colorScheme })
 
-    test('the screens, the artifact page and the open palette', async ({ page, apiUrl }) => {
+    test('the screens, the artifact page and the open palette', async ({ context, apiUrl }) => {
       // one walk over every screen: its 23 to 32 s on a CI runner stand at the 30 s budget of a test
       test.slow()
+      let page = await freshPage(context)
       const shot = (name: string) =>
         page.screenshot({ path: join(OUT, `${variant.name}-${name}.png`), fullPage: true, animations: 'disabled' })
       for (const { name, path } of [...SCREENS, ...artifactScreens()]) {
+        page = await freshPage(context, page)
         await page.goto(path)
         await shellReady(page)
         await networkQuiet(page)
@@ -140,6 +154,7 @@ export function screenshotSuite(variantName: VariantName) {
       // a Decision while one waits: a world whose files answered theirs has none left, and any item opens the same way
       const opened = items.find((item) => item.kind === 'decision') ?? items[0]
       if (!opened) throw new Error('nothing waits on the owner')
+      page = await freshPage(context, page)
       await page.goto(`/needs-you?item=${opened.id}`)
       await expect(page.getByTestId('need-detail')).toBeVisible()
       await networkQuiet(page)
@@ -213,8 +228,10 @@ export function screenshotSuite(variantName: VariantName) {
       expect(widths.scroll).toBeLessThanOrEqual(widths.client)
     })
 
-    test('the Issue page: every tab of the rich Issue, the working one and the chained one', async ({ page }) => {
+    test('the Issue page: every tab of the rich Issue, the working one and the chained one', async ({ context }) => {
+      let page = await freshPage(context)
       for (const { name, path } of issueScreens()) {
+        page = await freshPage(context, page)
         await page.goto(path)
         await shellReady(page)
         await networkQuiet(page)

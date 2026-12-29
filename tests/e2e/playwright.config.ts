@@ -40,5 +40,10 @@ export default defineConfig({
     // the tests are the owner's browser behind the tailnet's proxy: without its header a write carries no owner token
     extraHTTPHeaders: PROXIED,
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+  // The screenshot files walk every screen in full-page shots, which grow a renderer to 700 MiB and more: three at once put
+  // the whole suite over its 4 GiB (project.yaml `budgets.peak`). One at a time, listed first so it runs beside the rest.
+  projects: [
+    { name: 'screenshots', testMatch: 'screenshots-*.e2e.ts', workers: 1, use: { browserName: 'chromium' } },
+    { name: 'chromium', testIgnore: 'screenshots-*.e2e.ts', use: { browserName: 'chromium' } },
+  ],
 })
