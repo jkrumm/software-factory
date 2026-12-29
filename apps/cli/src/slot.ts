@@ -43,6 +43,7 @@ import {
 } from './remote-step.ts'
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
+import { keptByWords } from './command-home.ts'
 import { declaredRemote, ownSlotsCheck } from './own-slots.ts'
 import { answeredByRun, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
@@ -767,6 +768,8 @@ async function slotRun(
     if (kept !== null) return `the command redirects a part of its line to ${kept}, which a step host does not return`
     if (url !== null) return `the command reaches ${url}, and a step off the mini has no network`
     if (io.env.FACTORY_SLOT_REMOTE === '0') return 'the call sets FACTORY_SLOT_REMOTE=0'
+    const worded = keptByWords(command)
+    if (worded !== null) return worded
     return miniOnly ? offWhy : null
   }
   const home = offMini ? keptHome() : null

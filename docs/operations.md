@@ -509,6 +509,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   after any run, deletions inside a returned directory only after exit 0. A path the worktree changed since the snapshot is
   kept and named on stderr. Links that leave the returned directory are not copied; over 500 MiB fails the step with the
   sizes. A host that fails a step with `returns` sends it to the mini, not to another host.
+- **Uncommitted work and command lines** (`apps/cli/src/box/step.ts`, `command-home.ts`): a warm box run that changed or
+  removed (green) a file that held uncommitted work when the step left copies no changed file and runs on the mini. A
+  command stays on the mini when its words set `FACTORY_SLOT_REMOTE=0` or `FACTORY_SLOT_HOST=mini`, also inside a shell
+  line, or run a git command that changes the repository (a commit or rebase on a host never comes back).
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test), and a red whose output says a process could not be spawned for want of memory (ENOMEM; `ranOutOfSpawnMemory`), goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it (bar `slot run --off-mini`, which has no second run: "Merging", NL88; a full disk is a placement fault, above; and bar a trusted red, below).
 - **Confirming a red**: a red off the mini is not yet a red. The call asks once more (`confirms`), and another step host that takes the step at that moment runs it, worth it or not, on trial or not; no host confirms itself and the caller never waits for one. Red again there is the answer, with no mini run, and records `disagreed: false` against the first host (on the same tree).

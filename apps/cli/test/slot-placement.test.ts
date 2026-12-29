@@ -154,6 +154,15 @@ describe('where factory slot run runs a command', () => {
     expect(asked.map((body) => body.landing)).toEqual(['window', undefined, undefined])
   })
 
+  test('a compound line with tsc that sets FACTORY_SLOT_REMOTE=0 inside runs on the mini', async () => {
+    const line = '(true && echo tsc) > seen.txt; FACTORY_SLOT_REMOTE=0 true'
+    const run = await slotRun(['env', 'FACTORY_SLOT_ACTIVE=1', '/bin/sh', '-c', line], { exit: 9, output: '' })
+    expect(run.exitCode).toBe(0)
+    expect(asked[0]?.remote).toBeUndefined()
+    expect(asked[0]?.stays).toBe('the command sets FACTORY_SLOT_REMOTE=0')
+    expect(readFileSync(join(repo, 'seen.txt'), 'utf8')).toBe('tsc\n')
+  })
+
   test('--mac keeps a run on the mini with a reason that names macOS', async () => {
     expect((await slotRun(['true'], undefined, {}, ['--mac'])).exitCode).toBe(0)
     expect(asked[0]?.remote).toBeUndefined()

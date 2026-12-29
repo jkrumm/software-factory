@@ -34,6 +34,17 @@ describe('a step in a warm box', () => {
     expect(third.run.output).toEqual(['end'])
   }, 60_000)
 
+  test('a dirty worktree survives a step that changes its uncommitted files, and the mini is asked to run it', async () => {
+    write('a.txt', 'uncommitted\n')
+    write('mine.txt', 'untracked\n')
+    const { run } = await step('echo host > a.txt; rm mine.txt; echo made > made.txt')
+    expect(run).toMatchObject({ exitCode: 255, hostFailed: true, stayHome: true })
+    expect(run.why).toContain('uncommitted work (a.txt, mine.txt)')
+    expect(readFileSync(join(worktree, 'a.txt'), 'utf8')).toBe('uncommitted\n')
+    expect(readFileSync(join(worktree, 'mine.txt'), 'utf8')).toBe('untracked\n')
+    expect(existsSync(join(worktree, 'made.txt'))).toBe(false)
+  }, 60_000)
+
   test('copies back what the step returns, and nothing an earlier run left there', async () => {
     await step('mkdir -p out && echo stale > out/stale')
     const { run, said } = await step('mkdir -p out && echo fresh > out/fresh', { returns: ['out'] })

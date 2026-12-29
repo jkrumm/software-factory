@@ -1,0 +1,33 @@
+import { describe, expect, test } from 'bun:test'
+import { keptByWords } from '../src/command-home.ts'
+
+const wrapped = (line: string) => ['env', 'FACTORY_SLOT_ACTIVE=1', '/bin/zsh', '-c', line]
+
+describe('a command line that stays on the mini', () => {
+  test.each([
+    '(cd packages/ui && bunx tsc --noEmit); FACTORY_SLOT_REMOTE=0 make check-fast > .check.log 2>&1',
+    "export FACTORY_SLOT_REMOTE='0'; bunx tsc --noEmit",
+    'bunx tsc && FACTORY_SLOT_HOST=mini make test',
+    '(bunx tsc); git add packages && git commit -q --fixup=HEAD~1',
+    'bunx tsc; GIT_SEQUENCE_EDITOR=true git rebase -q --autosquash origin/master',
+    'bunx tsc | head; git -C apps/web checkout -- .',
+    'for f in a b; do git restore $f; done; bunx tsc',
+  ])('%s', (line) => {
+    expect(keptByWords(wrapped(line))).not.toBeNull()
+  })
+
+  test.each([
+    'bunx tsc --noEmit -p .',
+    'bunx tsc; git status --short; git log --oneline -3; git diff HEAD',
+    'FACTORY_SLOT_REMOTE=1 bunx tsc',
+    'echo "run git commit later" && bunx tsc',
+  ])('leaves %s to the placement', (line) => {
+    expect(keptByWords(wrapped(line))).toBeNull()
+  })
+
+  test('a git command given as words, and a variable among them', () => {
+    expect(keptByWords(['git', 'commit', '-m', 'x'])).toContain('git commit')
+    expect(keptByWords(['env', 'FACTORY_SLOT_REMOTE=0', 'bunx', 'tsc'])).toBe('the command sets FACTORY_SLOT_REMOTE=0')
+    expect(keptByWords(['git', 'diff', '--check'])).toBeNull()
+  })
+})
