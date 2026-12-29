@@ -122,10 +122,11 @@ test('Building lists the plans a lead builds in the owner order, with the end or
       entry({ plan: 'app/b', name: 'B', now: { ...now, state: 'waiting', holder: 'date' } }),
       entry({ plan: 'app/c', name: 'C', now: { ...now, state: 'waiting', holder: 'you' } }),
     ]),
+    NOW,
   )
   expect(rows.map((row) => [row.name, row.built, row.total, row.atWork, row.ends, row.stands])).toEqual([
-    ['A', 2, 4, 1, '12 Dec', 'building'],
-    ['C', 2, 4, 1, 'No estimate', 'waiting'],
+    ['A', 2, 4, 1, 'about 12 December', 'building'],
+    ['C', 2, 4, 1, 'Paused', 'waiting'],
   ])
 })
 
@@ -256,7 +257,7 @@ const withGroup = (one: PlanRoadmapModel['initiatives'][number]): PlanRoadmapMod
 
 test('a group is one line in the table of its state, and its plans stand nowhere else', () => {
   const read = withGroup(group())
-  expect(buildingRows(read).map((row) => [row.plan, row.built, row.total, row.atWork])).toEqual([
+  expect(buildingRows(read, NOW).map((row) => [row.plan, row.built, row.total, row.atWork])).toEqual([
     ['group:app/sweep', 287, 718, 2],
     ['app/alone', 2, 4, 1],
   ])
@@ -277,7 +278,7 @@ test('an over group stays 14 days; a later one has no line and its plans stand a
   expect(doneRows(withGroup(over('2026-12-01T00:00:00Z'))).map((row) => row.plan)).toEqual(['group:app/sweep'])
   expect(planDetailOf(withGroup(over('2026-11-01T00:00:00Z')), 'group:app/sweep')).toBeNull()
   const later = withGroup(group({ now: { ...now, state: 'later' } }))
-  expect(buildingRows(later).map((row) => row.plan)).toEqual(['app/a', 'app/alone'])
+  expect(buildingRows(later, NOW).map((row) => row.plan)).toEqual(['app/a', 'app/alone'])
 })
 
 const later = (

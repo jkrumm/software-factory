@@ -122,7 +122,7 @@ export interface BuildingRow {
   total: number
   /** its rows a lead works on now */
   atWork: number
-  /** "25 Dec" or "No estimate" */
+  /** `endWords`: "about 25 December", or what makes it unknown */
   ends: string
   stands: BuildingStands
 }
@@ -157,13 +157,16 @@ function openLines(model: PlanRoadmapModel): OpenLine[] {
   })
 }
 
-const endsWords = (ends: readonly (number | null)[]): string => {
-  const known = ends.flatMap((at) => (at === null ? [] : [at]))
-  return known.length === 0 || known.length < ends.length ? 'No estimate' : dayWords(Math.max(...known))
+/** The end of several plans as one: the first unknown names what, else the latest of them. */
+const endsWords = (ends: readonly PlanEnd[], now: number): string => {
+  const latest =
+    ends.find((end) => end.endsAt === null) ??
+    ends.toSorted((a, b) => Date.parse(b.endsAt ?? '') - Date.parse(a.endsAt ?? ''))[0]
+  return latest ? endWords(latest, now) : 'No estimate'
 }
 
 /** The plans a lead builds and the ones that wait for the owner, in the owner's order; a group is one line. */
-export const buildingRows = (model: PlanRoadmapModel): BuildingRow[] =>
+export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[] =>
   openLines(model).flatMap((line): BuildingRow[] => {
     if ('entry' in line) {
       const { entry } = line
@@ -177,7 +180,7 @@ export const buildingRows = (model: PlanRoadmapModel): BuildingRow[] =>
           built: entry.built,
           total: entry.buildTotal,
           atWork: entry.rows.inWork,
-          ends: endsWords([endAt(entry)]),
+          ends: endWords(entry.end, now),
           stands: planState(entry) === 'waiting' ? 'waiting' : 'building',
         },
       ]
@@ -195,7 +198,10 @@ export const buildingRows = (model: PlanRoadmapModel): BuildingRow[] =>
         built: group.built,
         total: group.total,
         atWork: entries.reduce((sum, entry) => sum + entry.rows.inWork, 0),
-        ends: endsWords(entries.filter(isBuilding).map((entry) => endAt(entry))),
+        ends: endsWords(
+          entries.filter(isBuilding).map((entry) => entry.end),
+          now,
+        ),
         stands: planState(asEntry(group)) === 'waiting' ? 'waiting' : 'building',
       },
     ]
