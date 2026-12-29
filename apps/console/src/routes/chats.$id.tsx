@@ -41,6 +41,7 @@ import {
   CHATS_OFF,
   draftStore,
   openMessage,
+  agentWords,
   openPlan,
   placeStore,
   plansInOrder,
@@ -171,12 +172,6 @@ function Chat({ thread }: { thread: number }) {
     (choice) => void (data && pickModel(choice, choiceBefore(data.seat))),
   )
   const now = useNow(1_000)
-  // one line in the box: the agents it waits for, else the chat's own sentence where the head does not say it already
-  const waitsFor = data?.endedAt === null && data.agent?.state !== 'working' ? waitingWords(data, now) : null
-  const heldBy =
-    waitsFor ??
-    (data?.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null) ??
-    undefined
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const [stopping, setStopping] = useState(false)
   const [ending, setEnding] = useState(false)
@@ -451,6 +446,14 @@ function Chat({ thread }: { thread: number }) {
   const open = waiting
     ? { storedAt: new Date(waiting.at).toISOString(), takenAt: null, heldWhy: null, state: 'received' as const }
     : openMessage(data.messages)
+  // one waiting line in a chat: the box's, and only where the talk line has no words of its own. It names the agents
+  // the chat waits for, else the chat's own sentence where the head does not say it already
+  const quiet = agentWords({ agent: data.agent, open, heardAt: story.data?.heardAt ?? null, now }) === null
+  const waitsFor = quiet && data.endedAt === null ? waitingWords(data, now) : null
+  const heldBy =
+    waitsFor ??
+    (data.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null) ??
+    undefined
   /** A press on the chat: the read follows at once, and a refusal is said under the talk. */
   const act = (press: Promise<unknown>, failed: string): Promise<unknown> => {
     setNotRetried(null)
