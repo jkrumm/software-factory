@@ -8,7 +8,7 @@
 
 One column of the reading width: title in the page bar with the way back to the list; the head (where the chat stands as a
 sentence, one line of facts under it with its products, the menu at its right end), the talk (`Conversation`), one line
-over the box that says what the agent is at or what it waits for, the box (`Composer`; what it waits for is the box's own waiting line). "Stop answering" stands at that
+over the box that says what the agent is at or what it waits for, the box (`Composer`; what it waits for is the box's own waiting line, only where the line over it says nothing). "Stop answering" stands at that
 line, "Stop looking" at a rhythm's. `/chats` asks "What should happen?", then the box that
 begins a chat, then "Go on with": up to three chats, those that ask, are stuck or work first. Where no open rail stands
 beside it, the chats by product stand there instead (`docs/design/chat-rail.md`).

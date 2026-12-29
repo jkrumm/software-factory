@@ -448,12 +448,10 @@ function Chat({ thread }: { thread: number }) {
     : openMessage(data.messages)
   // one waiting line in a chat: the box's, and only where the talk line has no words of its own. It names the agents
   // the chat waits for, else the chat's own sentence where the head does not say it already
-  const quiet = agentWords({ agent: data.agent, open, heardAt: story.data?.heardAt ?? null, now }) === null
-  const waitsFor = quiet && data.endedAt === null ? waitingWords(data, now) : null
-  const heldBy =
-    waitsFor ??
-    (data.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null) ??
-    undefined
+  const quiet =
+    !unreachable && agentWords({ agent: data.agent, open, heardAt: story.data?.heardAt ?? null, now }) === null
+  const said = data.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null
+  const heldBy = quiet && data.endedAt === null ? (waitingWords(data, now) ?? said ?? undefined) : undefined
   /** A press on the chat: the read follows at once, and a refusal is said under the talk. */
   const act = (press: Promise<unknown>, failed: string): Promise<unknown> => {
     setNotRetried(null)
