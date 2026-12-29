@@ -351,7 +351,7 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   expect(interval(client, 'yours')).toBe(300_000)
 })
 
-test('a list a change alters is read at once, then no sooner than its old poll, however busy the factory is', async () => {
+test('a list a change alters is read at once, then no more than once a minute, however busy the factory is', async () => {
   const clock = fakeClock()
   let send = () => {}
   const transport: Transport = async function* ({ signal }) {
@@ -380,8 +380,8 @@ test('a list a change alters is read at once, then no sooner than its old poll, 
   await until(() => seen.greeted === 1 && needs.fetches > 0)
   await until(() => client.isFetching() === 0)
   const before = needs.fetches
-  // a change every second for 30 seconds
-  for (let i = 0; i < 30; i += 1) {
+  // a change every second for two minutes
+  for (let i = 0; i < 120; i += 1) {
     send()
     await Bun.sleep(1)
     clock.advance(1_000)
