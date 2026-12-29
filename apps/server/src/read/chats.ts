@@ -81,7 +81,7 @@ function causeOf({ issue }: WorkEntry): WaitCause {
 }
 
 /** The oldest thing of its work that asks him. */
-export function workAskOf(entries: readonly WorkEntry[]): Said | null {
+function workAskOf(entries: readonly WorkEntry[]): Said | null {
   const asks = entries.flatMap((entry) =>
     entry.group === 'asks' && entry.question !== null && entry.issue?.since
       ? [{ text: entry.question, at: entry.issue.since }]
@@ -90,7 +90,7 @@ export function workAskOf(entries: readonly WorkEntry[]): Said | null {
   return asks.toSorted((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null
 }
 
-export function workWaitOf(entries: readonly WorkEntry[]): WorkWait | null {
+function workWaitOf(entries: readonly WorkEntry[]): WorkWait | null {
   const waiting = entries.filter((entry) => entry.group === 'waits').map((entry) => ({ entry, cause: causeOf(entry) }))
   const cause = CAUSES.find((one) => waiting.some((each) => each.cause === one))
   if (!cause) return null
