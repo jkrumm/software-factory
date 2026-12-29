@@ -120,10 +120,10 @@ import {
   ThreadUnsaidView,
   ThreadView,
   FindView,
-  ThreadEndedView,
   ThreadJoinedView,
   ThreadUndoView,
   ThreadMovedView,
+  ThreadNamedView,
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
@@ -466,6 +466,10 @@ async function sendJson<T>(
 
 const postJson = <T>(path: string, body: unknown, schema: Schema<T>) => sendJson('POST', path, body, schema)
 
+/** The write of an act (`lib/acts.ts`): its route with the params put in; the answer is read by the act that needs it. */
+export const sendAct = <T>(method: 'POST' | 'DELETE', path: string, body: unknown, schema: Schema<T>) =>
+  sendJson(method, path, body, schema)
+
 /** The limit of this minute and its cure. */
 export const fetchLimit = (signal?: AbortSignal) => getJson('/v1/limit', LimitNowReply, signal)
 /** The room behind the limit, of this minute or of the hour `at`. */
@@ -631,13 +635,16 @@ export const pauseIssue = (number: string) =>
 const chatVerb = <T>(thread: number, verb: string, body: unknown, schema: Schema<T>) =>
   postJson(`/v1/threads/${thread}/${verb}`, body, schema)
 /** End, split, join, its undo, move and pin: the writes of a chat's menu. */
-export const endThread = (thread: number) => chatVerb(thread, 'end', {}, ThreadEndedView)
 export const joinThread = (thread: number, into: number) => chatVerb(thread, 'join', { into }, ThreadJoinedView)
 export const undoThread = (thread: number) => chatVerb(thread, 'undo', {}, ThreadUndoView)
-export const moveThread = (thread: number, product: string | null) =>
-  chatVerb(thread, 'move', { product }, ThreadMovedView)
-export const pinThread = (thread: number, pinned: boolean) =>
-  chatVerb(thread, pinned ? 'pin' : 'unpin', {}, ThreadMarkView)
+export const moveThread = (
+  thread: number,
+  product: string | null,
+  /** to put a chat back: what `was` of the move named */
+  back?: { products: string[]; newProduct: string | null },
+) => chatVerb(thread, 'move', { product, ...back }, ThreadMovedView)
+/** `null`: no name of its own; `was` sent back puts the old one back. */
+export const nameThread = (thread: number, title: string | null) => chatVerb(thread, 'name', { title }, ThreadNamedView)
 export const markThreadRead = (thread: number, n: number) =>
   postJson(`/v1/threads/${thread}/read`, { n }, ThreadMarkView)
 export const fetchErrands = (signal?: AbortSignal) => getJson('/v1/errands', ErrandList, signal)

@@ -4,10 +4,8 @@ import { Link, useLocation } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from 'basalt-ui/ui/context-menu'
 import { Kbd } from 'basalt-ui/ui/kbd'
 import { useState } from 'react'
-import { useChatMenu } from '@/components/talk/chat-menu'
 import { chatTime, dotOf, type RailGroup, railGroups } from '@/lib/chat-rail'
 import { chatOfPath } from '@/lib/iris'
 import { planCount } from '@/lib/plan-roadmap'
@@ -76,15 +74,7 @@ export function ChatRow({
   now: Date
 }) {
   const dot = dotOf(chat)
-  const { items, dialog } = useChatMenu({
-    thread: chat.thread,
-    title: chat.title,
-    product: chat.product,
-    newProduct: chat.newProduct,
-    pinned: chat.pinned,
-    ended: chat.state === 'ended',
-  })
-  const link = (
+  return (
     <Link
       to="/chats/$id"
       params={{ id: chat.standing ? 'talk' : String(chat.thread) }}
@@ -95,63 +85,51 @@ export function ChatRow({
         'flex min-w-0 gap-2 rounded-ctrl px-2 py-1 outline-none hover:bg-accent focus-ring aria-[current=page]:bg-selected data-open:bg-accent',
         large && 'min-h-11 py-2',
       )}
-    />
-  )
-  return (
-    <>
-      {/* the standing chat cannot be ended, joined or moved */}
-      <ContextMenu disabled={chat.standing}>
-        <ContextMenuTrigger render={link}>
-          {chat.standing ? (
-            <CoffeeIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-          ) : (
-            <Ring chat={chat} />
-          )}
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline gap-2">
-              <span
-                data-slot="chat-title"
-                data-shot-cut="a title holds one line"
-                className={cn(
-                  'min-w-0 flex-1 truncate text-sm',
-                  dot === 'new' ? 'font-bold' : 'font-medium',
-                  chat.state === 'ended' && 'text-muted-foreground',
-                )}
-              >
-                {chat.title}
-              </span>
-              {/* a pin stands where the time would: what he keeps at hand needs no age */}
-              {chat.pinned && chat.state !== 'works' ? (
-                <span className="self-center text-muted-foreground">
-                  <PushPinIcon aria-hidden className="size-3" />
-                  <span className="sr-only">Pinned</span>
-                </span>
-              ) : (
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{chatTime(chat, now)}</span>
-              )}
-            </span>
-            <span
-              data-slot="chat-sentence"
-              data-shot-cut={oneLine ? 'one line past 30 open chats, so 80 fit a screen' : 'two lines at most'}
-              className={cn(
-                'text-xs wrap-anywhere',
-                oneLine ? 'block truncate' : 'line-clamp-2',
-                dot === 'new' ? 'text-foreground' : 'text-muted-foreground',
-              )}
-            >
-              {chat.sentence}
-            </span>
-            <span className="sr-only">
-              {[dot === null ? null : DOT_WORDS[dot], chat.total > 0 ? planCount(chat) : null]
-                .filter(Boolean)
-                .join(', ')}
-            </span>
+    >
+      {chat.standing ? (
+        <CoffeeIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+      ) : (
+        <Ring chat={chat} />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span
+            data-slot="chat-title"
+            data-shot-cut="a title holds one line"
+            className={cn(
+              'min-w-0 flex-1 truncate text-sm',
+              dot === 'new' ? 'font-bold' : 'font-medium',
+              chat.state === 'ended' && 'text-muted-foreground',
+            )}
+          >
+            {chat.title}
           </span>
-        </ContextMenuTrigger>
-        <ContextMenuContent>{items}</ContextMenuContent>
-      </ContextMenu>
-      {dialog}
-    </>
+          {/* a pin stands where the time would: what he keeps at hand needs no age */}
+          {chat.pinned && chat.state !== 'works' ? (
+            <span className="self-center text-muted-foreground">
+              <PushPinIcon aria-hidden className="size-3" />
+              <span className="sr-only">Pinned</span>
+            </span>
+          ) : (
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{chatTime(chat, now)}</span>
+          )}
+        </span>
+        <span
+          data-slot="chat-sentence"
+          data-shot-cut={oneLine ? 'one line past 30 open chats, so 80 fit a screen' : 'two lines at most'}
+          className={cn(
+            'text-xs wrap-anywhere',
+            oneLine ? 'block truncate' : 'line-clamp-2',
+            dot === 'new' ? 'text-foreground' : 'text-muted-foreground',
+          )}
+        >
+          {chat.sentence}
+        </span>
+        <span className="sr-only">
+          {[dot === null ? null : DOT_WORDS[dot], chat.total > 0 ? planCount(chat) : null].filter(Boolean).join(', ')}
+        </span>
+      </span>
+    </Link>
   )
 }
 

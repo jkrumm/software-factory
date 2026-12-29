@@ -40,6 +40,7 @@ import {
   askedOf,
   CHATS_OFF,
   draftStore,
+  useDraftAdded,
   openMessage,
   agentWords,
   openPlan,
@@ -125,6 +126,7 @@ const NO_PLAN = 'Say what you want built, and the plan appears here.'
 function Chat({ thread }: { thread: number }) {
   const client = useQueryClient()
   const query = useThread(thread)
+  const added = useDraftAdded(thread)
   const older = useOlder(thread)
   const threads = useThreads().data
   const names = threads?.on
@@ -542,6 +544,7 @@ function Chat({ thread }: { thread: number }) {
           {cardsShown ? <QuestionDock cards={cards} /> : null}
           <div ref={boxRef}>
             <WritingBox
+              key={added}
               box={thread}
               aria-label="Message"
               placeholder={
@@ -553,7 +556,7 @@ function Chat({ thread }: { thread: number }) {
                       ? 'Say anything'
                       : `Write to ${data.title}`
               }
-              defaultValue={kept}
+              defaultValue={added === 0 ? kept : draft.get()}
               onDraftChange={(text) => draft.set(text)}
               collapse
               // an ended chat takes no choice until a message opens it again
@@ -569,8 +572,6 @@ function Chat({ thread }: { thread: number }) {
                           title: data.title,
                           product: data.product,
                           newProduct: data.newProduct,
-                          pinned: data.pinned,
-                          ended: data.endedAt !== null,
                         }}
                       />
                     ),

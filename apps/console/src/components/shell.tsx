@@ -7,6 +7,7 @@ import {
   QuestionIcon,
   WarningIcon,
 } from '@phosphor-icons/react'
+import { ActsHost } from '@/components/acts/host'
 import { linkOptions, Outlet, useLocation, useRouter } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { useSizeClass } from 'basalt-ui/page'
@@ -176,35 +177,37 @@ export function Shell() {
   const mobileBar = useMobileBar(path)
 
   return (
-    <AppShell
-      nav={NAV}
-      hidden={bar ? [] : RAIL_HIDDEN}
-      mobileBar={mobileBar}
-      brand={BRAND}
-      storageKey={RAIL_KEY}
-      // 24 px of page inset from the tablet up, 16 on a phone: the place every head starts from
-      roomy
-      badges={{
-        ...(count > 0 ? { yours: { count } } : {}),
-        ...(dot ? { overview: dot } : {}),
-      }}
-      // a phone has no rail to draw them in
-      blocks={bar ? [] : [cardBlock(card, path === '/'), chatsBlock(openPalette)]}
-      globalActions={HEADER_ACTIONS}
-      titleCount={count > 0 ? count : undefined}
-    >
-      <CardWatch onChange={setCard} />
-      <Outlet />
-      <PeekSurface />
-      <YoursDrawer />
-      <ConsolePalette
-        open={paletteOpen || path === '/find'}
-        onOpenChange={(open) => {
-          setPaletteOpen(open)
-          // closed with nothing picked on the page that is only Find
-          if (!open && router.state.location.pathname === '/find') void router.navigate({ to: '/', replace: true })
+    <ActsHost>
+      <AppShell
+        nav={NAV}
+        hidden={bar ? [] : RAIL_HIDDEN}
+        mobileBar={mobileBar}
+        brand={BRAND}
+        storageKey={RAIL_KEY}
+        // 24 px of page inset from the tablet up, 16 on a phone: the place every head starts from
+        roomy
+        badges={{
+          ...(count > 0 ? { yours: { count } } : {}),
+          ...(dot ? { overview: dot } : {}),
         }}
-      />
-    </AppShell>
+        // a phone has no rail to draw them in
+        blocks={bar ? [] : [cardBlock(card, path === '/'), chatsBlock(openPalette)]}
+        globalActions={HEADER_ACTIONS}
+        titleCount={count > 0 ? count : undefined}
+      >
+        <CardWatch onChange={setCard} />
+        <Outlet />
+        <PeekSurface />
+        <YoursDrawer />
+        <ConsolePalette
+          open={paletteOpen || path === '/find'}
+          onOpenChange={(open) => {
+            setPaletteOpen(open)
+            // closed with nothing picked on the page that is only Find
+            if (!open && router.state.location.pathname === '/find') void router.navigate({ to: '/', replace: true })
+          }}
+        />
+      </AppShell>
+    </ActsHost>
   )
 }

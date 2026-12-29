@@ -1,0 +1,72 @@
+import {
+  ArrowCounterClockwiseIcon,
+  ArrowLineUpIcon,
+  ArrowRightIcon,
+  ArrowSquareOutIcon,
+  ArrowUpRightIcon,
+  ChatCircleIcon,
+  CheckIcon,
+  EyeIcon,
+  FolderIcon,
+  GitBranchIcon,
+  type Icon,
+  LinkSimpleIcon,
+  PauseCircleIcon,
+  PencilSimpleIcon,
+  PlayIcon,
+  PushPinIcon,
+  PushPinSlashIcon,
+  StackIcon,
+  StopIcon,
+  TerminalWindowIcon,
+  UserIcon,
+  XIcon,
+} from '@phosphor-icons/react'
+import type { Action } from 'basalt-ui'
+import type { Act, ActId } from '@/lib/acts'
+
+const ICONS: Record<ActId, Icon> = {
+  'build-next': ArrowLineUpIcon,
+  drop: XIcon,
+  write: PencilSimpleIcon,
+  stop: StopIcon,
+  'go-on': PlayIcon,
+  'live-page': ArrowUpRightIcon,
+  differently: ArrowCounterClockwiseIcon,
+  'order-again': ArrowCounterClockwiseIcon,
+  pin: PushPinIcon,
+  unpin: PushPinSlashIcon,
+  rename: PencilSimpleIcon,
+  'mark-new': EyeIcon,
+  'stop-answering': StopIcon,
+  end: CheckIcon,
+  move: FolderIcon,
+  join: GitBranchIcon,
+  'earlier-agents': UserIcon,
+  'open-again': ArrowCounterClockwiseIcon,
+  continue: PencilSimpleIcon,
+  'new-chat': PencilSimpleIcon,
+  'what-waits': StackIcon,
+  'stop-work': PauseCircleIcon,
+  'work-again': PlayIcon,
+  ask: ChatCircleIcon,
+  open: ArrowRightIcon,
+  'copy-link': LinkSimpleIcon,
+  'open-tab': ArrowSquareOutIcon,
+  'copy-command': TerminalWindowIcon,
+}
+
+/**
+ * The acts as basalt actions, one list for the menu, a panel's foot and Find. `chords`: only the menu prints the keys;
+ * the palette would bind them for the whole page.
+ */
+export const asActions = (acts: readonly Act[], run: (act: Act) => void, chords = false): Action[] =>
+  acts.map((act) => ({
+    id: act.id,
+    label: act.label,
+    icon: ICONS[act.id],
+    ...(chords && act.key !== undefined ? { chord: act.key } : {}),
+    ...(act.grey === undefined ? {} : { enabled: () => act.grey as string }),
+    toChat: act.does.kind === 'say' || act.does.kind === 'box',
+    run: () => run(act),
+  }))

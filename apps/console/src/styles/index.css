@@ -67,6 +67,18 @@
 }
 
 @layer base {
+  /* a long press on a change, chat or product opens its menu (`components/acts`), not the system's link callout */
+  a[href^='/issues/'],
+  a[href^='/chats/']:not([href='/chats/talk']),
+  a[href^='/products/'] {
+    -webkit-touch-callout: none;
+  }
+
+  /* in running text the press stays the browser's (basalt-ui's context trigger), so its callout stays too */
+  :is(.basalt-prose, pre, code, [data-slot='code-block']) a[href] {
+    -webkit-touch-callout: default;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }

@@ -3,6 +3,7 @@ import type { ProductsLiveModel } from '@software-factory/contract'
 import { ChatCircleIcon, CopyIcon } from '@phosphor-icons/react'
 import { notify, useNow } from 'basalt-ui'
 import { useSizeClass, usePhone } from 'basalt-ui/page'
+import { ThingMore } from '@/components/acts/thing-more'
 import { FaultCards } from '@/components/overview/faults'
 import { PageBox } from '@/components/talk/page-box'
 import { CameOut, ItsWay, Moves, ProductChats, ProductClock, ProductDocuments, UsersHave, unread } from './sections'
@@ -85,6 +86,9 @@ function Head({
       loading={sentence === null}
       sentence={sentence}
       facts={[words]}
+      {...(target
+        ? { aside: <ThingMore thing={{ kind: 'product', slug: target.slug }} label="Product actions" /> }
+        : {})}
       actions={headActs(acts)}
     />
   )

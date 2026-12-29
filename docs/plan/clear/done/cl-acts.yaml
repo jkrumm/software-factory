@@ -1,5 +1,7 @@
 title: "Right click gives the same acts on every change, chat and product"
 repo: "software-factory"
+issue: 12738
+outcome: done
 after: ["cl-ui-acts","cl-acts-ground","cl-chat-pause"]
 facts:
   why: |-

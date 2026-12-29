@@ -27,13 +27,18 @@ export function useSayInChat() {
   const navigate = useNavigate()
   const sent = useRef<{ id: string; at: number; text: string } | null>(null)
   // the chats held read again too: a message taken back leaves the page he is on
-  const refresh = () => Promise.all([['threads'], ['thread']].map((queryKey) => client.invalidateQueries({ queryKey })))
-  const undo = async (id: string) => {
+  const refresh = () => client.invalidateQueries()
+  const open = (thread: number) => navigate({ to: '/chats/$id', params: { id: String(thread) } })
+  const undo = async (id: string, thread: number) => {
     try {
       const { undone } = await unsayInChat(id)
       sent.current = null
       if (undone) await refresh()
-      else notify('warning', { message: 'Too late to take back: the agent has read it' })
+      else
+        notify('warning', {
+          message: 'It was already read. Say it in the chat',
+          action: { label: 'Open', run: () => open(thread) },
+        })
     } catch (error) {
       // the toast drops a failed Undo, and the agent would act on what he believes withdrawn
       notify('error', {
@@ -45,13 +50,14 @@ export function useSayInChat() {
   const say = useMutation({
     mutationFn: ({ to, text, about, id }: Said & { id: string }) =>
       sayInChat({ to, text, id, ...(about === undefined ? {} : { about }) }),
-    onSuccess: (said) => {
+    onSuccess: (said, { text }) => {
       notify('success', {
-        message: `Said in ${said.title}`,
+        title: `Said in ${said.title}`,
+        message: text,
         key: `said:${said.id}`,
         autoClose: UNDO_MS,
-        action: { label: 'Open', run: () => navigate({ to: '/chats/$id', params: { id: String(said.thread) } }) },
-        undo: { windowMs: UNDO_MS, revert: () => undo(said.id) },
+        action: { label: 'Open', run: () => open(said.thread) },
+        undo: { windowMs: UNDO_MS, revert: () => undo(said.id, said.thread) },
       })
       return refresh()
     },

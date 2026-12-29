@@ -18,6 +18,8 @@ export interface PeekProps {
   /** Escape, the close button, and back: the caller decides how the address changes. */
   onClose: () => void
   children: ReactNode
+  /** what stands under the scrolling body: the record's acts */
+  footer?: ReactNode
   className?: string
 }
 
@@ -38,7 +40,7 @@ const HEADER_BUTTON = buttonVariants({ variant: 'ghost', size: 'sm' })
  * phone) and takes the right part of it from the `wide` container tier. It is a surface step with the overlay shadow, never a border. Focus moves in when it opens
  * and back to what opened it when it closes; Escape is the caller's (it must know about popovers and fields).
  */
-export function Peek({ label, tag, page, onClose, children, className }: PeekProps) {
+export function Peek({ label, tag, page, onClose, children, footer, className }: PeekProps) {
   const panel = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const opener = document.activeElement
@@ -89,6 +91,7 @@ export function Peek({ label, tag, page, onClose, children, className }: PeekPro
         <ScrollArea className="overscroll-contain" data-peek-body="" data-scroll-restoration-id="peek">
           {children}
         </ScrollArea>
+        {footer ? <footer className="shrink-0 px-4 pt-2 pb-3">{footer}</footer> : null}
       </dialog>
     </div>
   )

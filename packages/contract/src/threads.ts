@@ -473,6 +473,9 @@ export const ThreadFindView = z
   .meta({ id: 'ThreadFindView' })
 export type ThreadFindView = z.infer<typeof ThreadFindView>
 
+/** How `endWhy` of a chat that was joined into another begins: such a chat is not reopened, the join is undone. */
+export const WENT_ON = 'Went on in '
+
 export const ThreadListItemView = z
   .object({
     ...chatShape,

@@ -1,5 +1,6 @@
 import { Link, useRouter, useRouterState } from '@tanstack/react-router'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { ThingFoot } from '@/components/acts/thing-foot'
 import { Peek as PeekPanel } from '@/components/kit/peek'
 import { Skeleton } from '@/components/kit/skeleton'
 import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget, setPeekOpener } from '@/lib/peek'
@@ -120,6 +121,7 @@ export function PeekHost() {
       tag={labelOf(peek)}
       onClose={close}
       page={(props) => <Link to={page.to} params={page.params} search={page.search as never} {...props} />}
+      footer={peek.kind === 'issue' ? <ThingFoot thing={{ kind: 'change', number: Number(peek.id) }} /> : null}
     >
       <Suspense
         fallback={
