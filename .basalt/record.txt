@@ -24,7 +24,6 @@ seam frame-region apps/console/src/components/issue/agent.tsx
 seam frame-region apps/console/src/components/kit/stat-card.tsx
 seam hand-frame apps/console/src/components/library/left-card.tsx
 seam hand-frame apps/console/src/components/needs/desk.tsx
-seam hand-frame apps/console/src/components/project/health.tsx
 seam hand-frame apps/console/src/components/pulse/list-card.tsx
 seam shell-custom apps/console/src/components/shell.tsx
 seam shell-custom apps/console/src/components/shell.tsx
@@ -38,7 +37,6 @@ waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a d
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens; no basalt-ui gap
 waiver basalt/page-root apps/console/src/components/page.tsx -- a head inside a chat's pane, no page: no basalt-ui gap
 waiver basalt/page-root apps/console/src/components/page.tsx -- a page's head, drawn inside Page, which holds the bar; no basalt-ui gap
-waiver basalt/page-root apps/console/src/routes/projects.$name.setup.tsx -- a project tab inside its page's own Page; rebuilt by its own row; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the Later cell stands as tall as the plot beside it, not sized by a value; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the plot of the time axis, as tall as its lanes of chips need: a box for them, not a bar sized by a value; no basalt-ui gap
 waiver basalt/primitive-bypass apps/console/src/components/chain/schedule.tsx -- the screen-reader reading of the axis above, hidden from sight: nothing to sort, page or open; no basalt-ui gap
@@ -54,6 +52,8 @@ waiver basalt/router-search apps/console/src/components/talk/chat-rail.tsx -- `n
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/routes/_reading.artifacts.$id.tsx -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
+waiver basalt/router-search apps/console/src/routes/products.$name_.setup.tsx -- the one key of this route, no basalt-ui gap
+waiver basalt/router-search apps/console/src/routes/projects.$name.setup.tsx -- the one key of the target route, no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
