@@ -1,4 +1,11 @@
-import type { ProjectSetupField, ProjectSetupModel } from '@software-factory/contract'
+import {
+  childKeys,
+  isMap,
+  type ProjectSetupField,
+  type ProjectSetupModel,
+  type SettingNode,
+  settingForm,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { stringify } from 'yaml'
 import * as z from 'zod'
@@ -11,34 +18,21 @@ import { loadProjects } from './project-page.ts'
  * caller (`projectJsonSchema()` of the contract): `read/` holds no code of a domain. Read-only SQL.
  */
 
-interface Node {
-  description?: string
-  /** a retired key: accepted and dropped, read by nothing */
-  deprecated?: boolean
-  default?: unknown
-  properties?: Record<string, Node>
-  anyOf?: Node[]
-}
-
-const JsonNode: z.ZodType<Node> = z.lazy(() =>
+const JsonNode: z.ZodType<SettingNode> = z.lazy(() =>
   z.looseObject({
+    type: z.unknown().optional(),
+    enum: z.array(z.unknown()).optional(),
+    const: z.unknown().optional(),
+    pattern: z.string().optional(),
     description: z.string().optional(),
     deprecated: z.boolean().optional(),
     default: z.unknown().optional(),
+    items: JsonNode.optional(),
     properties: z.record(z.string(), JsonNode).optional(),
+    additionalProperties: z.union([z.boolean(), JsonNode]).optional(),
     anyOf: z.array(JsonNode).optional(),
   }),
 )
-
-/** The object a node describes: itself, or the object branch of `object | null`. */
-const objectOf = (node: Node): Node | null => {
-  if (node.properties) return node
-  for (const branch of node.anyOf ?? []) {
-    const found = objectOf(branch)
-    if (found) return found
-  }
-  return null
-}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -68,23 +62,29 @@ const plainText = (text: string): string => {
   return `${plain.charAt(0).toUpperCase()}${plain.slice(1)}`
 }
 
-function fieldsOf(node: Node, value: unknown, prefix: string): ProjectSetupField[] {
-  const properties = objectOf(node)?.properties ?? {}
+function fieldsOf(node: SettingNode, value: unknown, prefix: string): ProjectSetupField[] {
   const values = isRecord(value) ? value : {}
   const rows: ProjectSetupField[] = []
-  for (const [key, child] of Object.entries(properties)) {
+  for (const [key, child] of Object.entries(childKeys(node) ?? {})) {
     // a key with no description, or a retired one (accepted and dropped, read by nothing), is not part of the form
     if (child.description === undefined || child.deprecated === true) continue
     const path = `${prefix}${key}`
     const own = values[key]
-    const isDefault = same(own, child.default)
-    const nested = objectOf(child) && isRecord(own) ? fieldsOf(child, own, `${path}.`) : []
-    rows.push({
-      path,
-      description: plainText(child.description),
-      value: nested.length > 0 ? '' : render(own),
-      isDefault,
-    })
+    const keys = childKeys(child)
+    const map = isMap(child)
+    const nested = keys && (map || isRecord(own)) ? fieldsOf(child, own, `${path}.`) : []
+    // a set key with keys of its own is those keys; a map is also the entries under names of its own
+    if (nested.length === 0 || map) {
+      const entries =
+        keys && isRecord(own) ? Object.fromEntries(Object.entries(own).filter(([name]) => !(name in keys))) : own
+      rows.push({
+        path,
+        ...settingForm(path, child),
+        description: plainText(child.description),
+        value: render(entries),
+        isDefault: same(entries, child.default),
+      })
+    }
     rows.push(...nested)
   }
   return rows
@@ -104,12 +104,18 @@ export async function readProjectSetup(
   const project = projectOf(await loadProjects(sql), options.name)
   if (!project || (options.redact && project.work)) return null
   const root = JsonNode.parse(options.schema)
+  // the file's `steps.defaults` is stored beside the steps, not among them
+  const { stepDefaults, ...raw } = project.raw
+  const values = {
+    ...raw,
+    steps: { ...(isRecord(raw.steps) ? raw.steps : {}), ...(stepDefaults ? { defaults: stepDefaults } : {}) },
+  }
   return {
     at: options.now.toISOString(),
     project: project.name,
     source: project.source,
     projectError: project.error,
-    fields: fieldsOf(root, project.raw, ''),
+    fields: fieldsOf(root, values, ''),
     yaml: stringify(project.raw, { indent: 2 }).trimEnd(),
   }
 }

@@ -372,11 +372,9 @@ test("the setup is the project.yaml in force as a form with the schema's descrip
   expect(field('deploy.hold')?.description).toContain('watched')
   expect(field('deploy.targets')?.value).toContain('verify: make verify')
   expect(field('lanes')?.value).toContain('apple')
-  // a parent whose children are listed carries no value of its own, and the children follow it in order
-  expect(field('deploy')?.value).toBe('')
-  expect(setup.fields.findIndex((f) => f.path === 'deploy')).toBeLessThan(
-    setup.fields.findIndex((f) => f.path === 'deploy.hold'),
-  )
+  // a set key with keys of its own is those keys: the group stands for it
+  expect(field('deploy')).toBeUndefined()
+  expect(field('deploy.hold')).toMatchObject({ kind: 'time', label: 'Watch time', group: 'Deploy' })
   // a key the file does not set reads as unset and default; the dropped legacy keys are not part of the form
   expect(field('host')).toMatchObject({ value: '', isDefault: true })
   expect(field('jobs')).toBeUndefined()

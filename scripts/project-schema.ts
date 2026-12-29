@@ -8,6 +8,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { aboutJsonSchema } from '../packages/contract/src/about-list.ts'
+import { unworded } from '../packages/contract/src/project-form.ts'
 import { projectJsonSchema } from '../packages/contract/src/project-file.ts'
 
 const ROOT = join(import.meta.dir, '..')
@@ -169,6 +170,11 @@ async function main(check: boolean): Promise<number> {
   const nextAbout = aboutSchemaText()
   const currentAbout = await readFile(ABOUT_SCHEMA_FILE, 'utf8').catch(() => '')
   if (check) {
+    const missing = unworded(projectJsonSchema())
+    if (missing.length > 0)
+      console.error(
+        `notice: the setup form has no words for ${missing.join(', ')}; add them in packages/contract/src/project-form.ts`,
+      )
     const stale = [
       ...(currentSchema === nextSchema ? [] : ['schema/project.schema.json']),
       ...(currentAbout === nextAbout ? [] : ['schema/about.schema.json']),

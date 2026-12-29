@@ -1,5 +1,7 @@
 title: "The setup of a product says how each setting is edited"
 repo: "software-factory"
+issue: 12666
+outcome: done
 facts:
   why: |-
     The setup is a raw list. A form needs to know the kind of each field; hard coded in a page it breaks with the next key.

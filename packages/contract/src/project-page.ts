@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { HygieneCatalogueEntry } from './hygiene-catalogue.ts'
 import { IssueRef } from './planning.ts'
+import { SETTING_KINDS } from './project-form.ts'
 import { REASON_COUNTS } from './reasons.ts'
 import { Standing, WorkCounts } from './work-words.ts'
 
@@ -374,6 +375,14 @@ export const ProjectSetupField = z
     value: z.string(),
     /** the value is the schema's default (the file does not set it, or sets what the default is) */
     isDefault: z.boolean(),
+    /** how the key is edited (`project-form.ts`) */
+    kind: z.enum(SETTING_KINDS),
+    choices: z.array(z.strictObject({ value: z.string(), label: z.string() })),
+    /** of a number; null: it has none */
+    unit: z.string().nullable(),
+    /** at most four words; the key's own name where the schema has none */
+    label: z.string(),
+    group: z.string(),
   })
   .meta({ id: 'ProjectSetupField' })
 export type ProjectSetupField = z.infer<typeof ProjectSetupField>
@@ -386,7 +395,7 @@ export const ProjectSetupModel = z
     source: z.enum(['file', 'local', 'defaults']),
     /** the `project.yaml` now on the default branch does not parse; the fields are the last valid one's */
     projectError: z.string().nullable(),
-    /** the keys in the schema's order; a key with children is followed by them */
+    /** the settings in the schema's order; a set key with keys of its own is its children only (`deploy.hold`), a map both */
     fields: z.array(ProjectSetupField),
     /** the file in force with its defaults filled in, as YAML */
     yaml: z.string(),
