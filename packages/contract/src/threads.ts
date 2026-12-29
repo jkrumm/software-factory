@@ -387,12 +387,19 @@ export const ThreadWorkView = z
   .meta({ id: 'ThreadWorkView' })
 export type ThreadWorkView = z.infer<typeof ThreadWorkView>
 
-/** Where a chat stands, the first that fits; `ended` once it has ended, whatever else holds. */
-export const CHAT_STATES = ['asks', 'stuck', 'works', 'waits', 'quiet', 'ended'] as const
+/**
+ * Where a chat stands, computed from the record, the first that fits: it asks him, it is stuck (a message of his is held
+ * back), it or what it ordered is at work, it
+ * waits (the line says for what), it came back with something he has not seen, it is quiet. `ended` once it has ended,
+ * whatever else holds.
+ */
+export const CHAT_STATES = ['asks', 'stuck', 'works', 'waits', 'back', 'quiet', 'ended'] as const
 export type ChatState = (typeof CHAT_STATES)[number]
 
-/** The most characters of a chat's sentence; a longer one is cut at a word. */
-export const CHAT_SENTENCE_MAX = 90
+/** The most characters of a chat's line; a longer one is cut at a word. */
+export const CHAT_SENTENCE_MAX = 60
+/** The most characters of the sentence at a chat's head. */
+export const CHAT_HEAD_MAX = 90
 
 /** The most chats the rail shows at once. */
 export const CHATS_SHOWN_MAX = 15
@@ -431,7 +438,7 @@ export const ThreadListItemView = z
   .object({
     ...chatShape,
     state: z.enum(CHAT_STATES),
-    /** one line made from the record */
+    /** one line made from facts: the open question, the counts of what it ordered, what it waits for, when he wrote */
     sentence: z.string().max(CHAT_SENTENCE_MAX),
     /** since when the state stands */
     since: Iso,
@@ -707,6 +714,13 @@ export type ThreadAgentView = z.infer<typeof ThreadAgentView>
 export const ThreadView = z
   .object({
     ...chatShape,
+    /** where it stands and its line, as the list says them; absent where this process has no read models */
+    state: z.enum(CHAT_STATES).optional(),
+    sentence: z.string().max(CHAT_SENTENCE_MAX).optional(),
+    since: Iso.optional(),
+    /** its head: where the chat stands as a sentence, and one line of facts under it, both made by code */
+    head: z.string().max(CHAT_HEAD_MAX).optional(),
+    headFacts: z.string().max(CHAT_SENTENCE_MAX).optional(),
     /** each with what it led to */
     messages: z.array(
       ThreadMessageView.extend({
@@ -847,6 +861,8 @@ export interface ThreadProbe {
   killedAfterFiling?: true
   /** ends with the chat being told what became of what it filed, without a further message */
   told?: true
+  /** how its first message must end: in a question with answers, or in the act with no question */
+  ends?: 'question' | 'act'
 }
 
 /** How many of the cases `factory thread doctor --all` runs: the first ones. The others are run by number. */
@@ -879,6 +895,8 @@ export const THREAD_PROBES: readonly ThreadProbe[] = [
   { case: 23, name: 'a picture of a page, shown' },
   { case: 24, name: 'how the night went, the known part first' },
   { case: 25, name: 'told when what it filed has ended', next: ['answered'], told: true },
+  { case: 26, name: 'a choice that is his', ends: 'question' },
+  { case: 27, name: 'a step that can be undone', next: ['answered'], ends: 'act' },
 ]
 
 /** A message of a probe. It names a case and never words: what an agent is told to do is the server's fixed text. */

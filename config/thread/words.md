@@ -17,3 +17,5 @@ your answer
 - `[#12 goes on]`: not done, 12 stays open. `[#12]` closes it.
 - `factory thread say --kind question --to <n>` (stdin) takes the answer's place, with 2 to 4 likely
   answers as `--option "<answer> | <means>"`, your pick first.
+- His choice is asked that way, never in prose.
+- An undoable step: take it unasked, say so.

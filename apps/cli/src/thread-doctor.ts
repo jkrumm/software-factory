@@ -167,6 +167,21 @@ function probes(context: ThreadDoctorContext) {
     )
   }
 
+  /** Whether the first message ended as the case says: in a question with answers, or in the act with no question. */
+  async function endedAs(spec: ThreadProbe, thread: number, n: number): Promise<void> {
+    const chat = await read(thread)
+    const asked = chat.messages.some(
+      (one) => one.to === n && one.kind === 'question' && (one.options?.length ?? 0) >= 2,
+    )
+    if (spec.ends === 'question') {
+      if (!asked) miss(`case ${spec.case}: it did not end in a question with answers`)
+      return
+    }
+    const acted = [...chat.own, ...chat.messages.flatMap((one) => one.acts)].some((act) => act.act === 'issue.new')
+    if (asked || !acted)
+      miss(`case ${spec.case}: it did not take the step, ${asked ? 'it asked' : 'nothing was filed'}`)
+  }
+
   /** Sends the messages of one case and waits for their answers. A new chat is made where none is given. */
   async function runCase(spec: ThreadProbe, warmIn: number | null): Promise<{ thread: number; asked: Asked[] }> {
     const asked: Asked[] = []
@@ -203,6 +218,8 @@ function probes(context: ThreadDoctorContext) {
       one.firstWord = await firstWordOf(thread, one.n)
     }
     if (spec.told) await told(spec, thread)
+    const first = asked[0]
+    if (spec.ends && first) await endedAs(spec, thread, first.n)
     return { thread, asked }
   }
 

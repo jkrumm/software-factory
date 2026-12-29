@@ -5178,7 +5178,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/threads',
     summary:
-      'the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended <days> adds the ended ones',
+      'the chats by product, each with its state, one line, progress and whether the rail shows it; --ended <days> adds the ended ones',
     pathParams: [],
     queryParams: ['ended'],
     body: false,

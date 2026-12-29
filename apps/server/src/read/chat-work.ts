@@ -53,6 +53,8 @@ const IssueRow = z.object({
   plan: z.string().nullable(),
   closed_at: nullDate,
   since: nullDate,
+  /** of a timed wait: when it ends */
+  wait_until: nullDate,
 })
 type IssueRow = z.infer<typeof IssueRow>
 const Question = z.object({ issue_id: z.string(), question: z.string() })
@@ -149,7 +151,8 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
     ids.length === 0
       ? Promise.resolve([] as unknown[])
       : (sql`
-          SELECT i.id, i.repo, i.state, i.wait_reason, i.outcome, i.title, issue_plan.plan, i.closed_at, s.at AS since
+          SELECT i.id, i.repo, i.state, i.wait_reason, i.outcome, i.title, issue_plan.plan, i.closed_at, s.at AS since,
+            i.wait->>'until' AS wait_until
           FROM factory.issues i
           JOIN ${issuePlanRows(sql)} ON issue_plan.issue_id = i.id
           LEFT JOIN LATERAL (
