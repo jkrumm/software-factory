@@ -16,7 +16,7 @@ export function ChatFigure({ figure }: { figure: ThreadFigureView }) {
   return (
     <div data-testid="talk-figure">
       <StatCard
-        title={figure.title}
+        title={figure.name}
         headingLevel={2}
         value={many(last.value)}
         unit={unit}
@@ -32,10 +32,11 @@ export function ChatFigure({ figure }: { figure: ThreadFigureView }) {
         height={120}
         chart={(box) => (
           <MiniBars
-            height={box.height}            points={figure.days.map((day) => ({ value: day.value, label: dayWords(day.day) }))}
+            height={box.height}
+            points={figure.days.map((day) => ({ value: day.value, label: dayWords(day.day) }))}
             format={(value) => `${many(value)} ${unit}`}
             axisLabels={[dayWords(first.day), '', dayWords(last.day)]}
-            sentence={`${figure.title}, ${unit} a day from ${dayWords(first.day)} to ${dayWords(last.day)}`}
+            sentence={`${figure.name}, ${unit} a day from ${dayWords(first.day)} to ${dayWords(last.day)}`}
           />
         )}
       />

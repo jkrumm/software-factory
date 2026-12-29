@@ -13,14 +13,14 @@ type Key = ThreadFigureView['key']
 
 /** The words that name a figure in a rhythm or a row's `measures`; the earliest named one of a text wins. */
 const FIGURES = {
-  step_wait: { title: 'Step wait on the mini', unit: 'minutes', better: 'down', words: /\bstep[ -]waits?\b/i },
+  step_wait: { name: 'Step wait on the mini', unit: 'minutes', better: 'down', words: /\bstep[ -]waits?\b/i },
   shipped: {
-    title: 'Changes shipped',
+    name: 'Changes shipped',
     unit: 'changes',
     better: 'up',
     words: /\b(shipped|closed issues|issues closed)\b/i,
   },
-} as const satisfies Record<Key, Pick<ThreadFigureView, 'title' | 'unit' | 'better'> & { words: RegExp }>
+} as const satisfies Record<Key, Pick<ThreadFigureView, 'name' | 'unit' | 'better'> & { words: RegExp }>
 
 export function figureNamed(texts: readonly string[]): Key | null {
   for (const text of texts) {
@@ -74,10 +74,10 @@ export function figureSeries(
     sums.set(day, (sums.get(day) ?? 0) + amount)
   }
   const of = (day: string): number => Math.round(sums.get(day) ?? 0)
-  const { title, unit, better } = FIGURES[key]
+  const { name, unit, better } = FIGURES[key]
   return {
     key,
-    title,
+    name,
     unit,
     better,
     days: days.shown.map((day) => ({ day, value: of(day) })),

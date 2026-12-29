@@ -760,7 +760,7 @@ export type ThreadAgentView = z.infer<typeof ThreadAgentView>
 export const ThreadFigureView = z
   .object({
     key: z.enum(['step_wait', 'shipped']),
-    title: z.string(),
+    name: z.string(),
     unit: z.enum(['minutes', 'changes']),
     /** which way is the good one */
     better: z.enum(['up', 'down']),
