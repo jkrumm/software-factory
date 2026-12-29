@@ -35,9 +35,9 @@ export function markOf(document: LibraryDocument, sent: number, planSteps: numbe
   return null
 }
 
-/** "52 of 72 built", with the plan's state where it says more than the figure. */
+/** "52 of 72 shipped", with the plan's state where it says more than the figure. */
 export function planStateWords(plan: Pick<LibraryPlan, 'state' | 'built' | 'total'>): string {
-  const figure = plan.total > 0 ? `${plan.built} of ${plan.total} built` : null
+  const figure = plan.total > 0 ? `${plan.built} of ${plan.total} shipped` : null
   const word = { later: 'later', proving: 'being measured', waiting: 'waiting', building: null, over: null }[
     plan.state ?? 'building'
   ]

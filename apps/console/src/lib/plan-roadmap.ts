@@ -1,6 +1,7 @@
 import {
   type PlanClosingCard,
   type PlanRoadmapDone,
+  type PlanEnd,
   type PlanRoadmapEntry,
   type PlanRoadmapInitiative,
   type PlanRoadmapLater,
@@ -11,8 +12,6 @@ import {
   shownPlanGroups,
 } from '@software-factory/contract'
 import { format } from './format.ts'
-
-const DAY = 86_400_000
 
 /** The project of a plan id (`<project>/<plan>`), where its Plan tab is. */
 export const projectOfPlan = (plan: string): string => plan.split('/')[0] ?? plan
@@ -100,10 +99,17 @@ function stateLine(entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string {
 export const standsWords = (entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string =>
   [PLAN_WORDS[planState(entry)], stateLine(entry)].filter(Boolean).join(' ')
 
-/** When the plan ends by the estimate of the work left, counted from now; null where the read knows none. */
-export function endAt(entry: PlanRoadmapEntry, now: number): number | null {
-  if (entry.estimateDays === null || entry.estimateDays <= 0) return null
-  return now + entry.estimateDays * DAY
+/** When the plan ends, as the read says it; null where it knows none. */
+export const endAt = (entry: PlanRoadmapEntry): number | null =>
+  entry.end.endsAt === null ? null : Date.parse(entry.end.endsAt)
+
+/**
+ * The end of a plan in the words every page prints: "about 3 January", else what makes it unknown. `now` names today.
+ */
+export function endWords({ endsAt, why }: PlanEnd, now: number): string {
+  if (endsAt === null) return why ?? 'No estimate'
+  const day = format.date(new Date(endsAt), 'long', { year: undefined })
+  return day === format.date(new Date(now), 'long', { year: undefined }) ? 'today' : `about ${day}`
 }
 
 /** One plan the Building table draws. */
@@ -116,7 +122,7 @@ export interface BuildingRow {
   total: number
   /** its rows a lead works on now */
   atWork: number
-  /** "25 Dec" or "No estimate" */
+  /** `endWords`: "about 25 December", or what makes it unknown */
   ends: string
   stands: BuildingStands
 }
@@ -151,9 +157,12 @@ function openLines(model: PlanRoadmapModel): OpenLine[] {
   })
 }
 
-const endsWords = (ends: readonly (number | null)[]): string => {
-  const known = ends.flatMap((at) => (at === null ? [] : [at]))
-  return known.length === 0 || known.length < ends.length ? 'No estimate' : dayWords(Math.max(...known))
+/** The end of several plans as one: the first unknown names what, else the latest of them. */
+const endsWords = (ends: readonly PlanEnd[], now: number): string => {
+  const latest =
+    ends.find((end) => end.endsAt === null) ??
+    ends.toSorted((a, b) => Date.parse(b.endsAt ?? '') - Date.parse(a.endsAt ?? ''))[0]
+  return latest ? endWords(latest, now) : 'No estimate'
 }
 
 /** The plans a lead builds and the ones that wait for the owner, in the owner's order; a group is one line. */
@@ -171,7 +180,7 @@ export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[
           built: entry.built,
           total: entry.buildTotal,
           atWork: entry.rows.inWork,
-          ends: endsWords([endAt(entry, now)]),
+          ends: endWords(entry.end, now),
           stands: planState(entry) === 'waiting' ? 'waiting' : 'building',
         },
       ]
@@ -189,7 +198,10 @@ export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[
         built: group.built,
         total: group.total,
         atWork: entries.reduce((sum, entry) => sum + entry.rows.inWork, 0),
-        ends: endsWords(entries.filter(isBuilding).map((entry) => endAt(entry, now))),
+        ends: endsWords(
+          entries.filter(isBuilding).map((entry) => entry.end),
+          now,
+        ),
         stands: planState(asEntry(group)) === 'waiting' ? 'waiting' : 'building',
       },
     ]

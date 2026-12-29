@@ -13,6 +13,12 @@ const closes = (now: number, byBack: Record<number, number>): { day: string; row
 /** Where each plan stands: the page draws the older fields, the contract asks for it. */
 const stands = { state: 'building', holder: null, since: null, until: null, sentence: 'Work is under way.' }
 const over = { ...stands, state: 'over', sentence: 'Finished.' }
+const endsIn = (now: number, days: number) => ({
+  endsAt: new Date(now + days * DAY).toISOString(),
+  hoursLeft: days * 24,
+  by: 'pace' as const,
+  why: null,
+})
 
 const emptyCard = { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [] }
 /** A closing card with something in each part. */
@@ -60,7 +66,8 @@ const plan = (
   measures: [],
   chunks: [],
   closed: [],
-  estimateDays: null,
+  end: { endsAt: null, hoursLeft: null, by: 'unknown' as const, why: 'Paused' },
+  next: '1 at work, the last one',
   pending: null,
   marks: [],
   initiative: null,
@@ -181,7 +188,7 @@ export const roadmapOf = (now: number) => ({
         { name: 'Rollout', done: 2, total: 5 },
       ],
       closed: closes(now, { 0: 2, 1: 1, 3: 3, 6: 1 }),
-      estimateDays: 4.5,
+      end: endsIn(now, 4.5),
       documentCount: 3,
       documents: [
         {
@@ -213,7 +220,7 @@ export const roadmapOf = (now: number) => ({
       state: 'waits_on_you',
       rows: { done: 1, inWork: 0, waiting: 3, held: 0, total: 4 },
       chunks: [{ name: 'Ledger', done: 1, total: 4 }],
-      estimateDays: 6,
+      end: endsIn(now, 6),
       marks: [
         {
           kind: 'date',
@@ -293,7 +300,7 @@ export const manyPlansOf = (now: number) => {
     title: `Plan ${at + 1}: usage and quota, cheaper judges and one self-healing source`,
     name: `Plan ${at + 1}`,
     // work past the last day and a read with no date: the estimate runs to the axis's end beside the count
-    estimateDays: 40,
+    end: endsIn(now, 40),
     marks: [
       {
         kind: 'date',
@@ -319,7 +326,7 @@ export const shotAnswers: ShotAnswer[] = [
       // the seeded world has no working times, so the seeded plans are given days left
       const own = PlanRoadmapModel.parse(await read.json())
         .entries.filter((entry) => entry.plan.startsWith('argo/'))
-        .map((entry) => ({ ...entry, estimateDays: 2 }))
+        .map((entry) => ({ ...entry, end: endsIn(Date.now(), 2) }))
       const fixture = roadmapOf(Date.now())
       return Response.json({ ...fixture, entries: [...fixture.entries, ...own] })
     },

@@ -27,7 +27,7 @@ describe('planStateOf', () => {
       holder: null,
       since: '2026-12-20T10:00:00.000Z',
       until: null,
-      sentence: 'All 2 built. Finished on 20 December.',
+      sentence: 'All 2 shipped. Finished on 20 December.',
     })
   })
 

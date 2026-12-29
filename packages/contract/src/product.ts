@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { PlanEnd } from './plan-roadmap.ts'
 import type { ProjectQueue } from './project-page.ts'
 import { RepoLive } from './product-live.ts'
 import { CHAT_STATES } from './threads.ts'
@@ -72,6 +73,9 @@ export const ProductPlan = z.strictObject({
   total: count,
   /** where it stands, in one sentence */
   standing: z.string(),
+  end: PlanEnd,
+  /** what comes next, in one short line */
+  next: z.string(),
 })
 export type ProductPlan = z.infer<typeof ProductPlan>
 

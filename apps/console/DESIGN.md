@@ -441,7 +441,7 @@ unanswered takes the reversible step and says so.
 
 The Library, a place in the rail, the same Cmd K finds. **Order:** title; one search over text and comments; the product filter
 (a searchable list, 3); "Open again" (up to four cards); "Current", by plan, comments as work. Every document row and reader
-carries the live line of its plan (ring and "4 of 17 built"). **The reader** is the document in the reading measure, with "Where
+carries the live line of its plan (ring and "4 of 17 shipped"). **The reader** is the document in the reading measure, with "Where
 it stands" (product, kind, date, comments) beside it and each comment at the height of its place; answered ones fold.
 
 **At 1800** two columns below "Open again"; document and its side column in the reader. **At 1280x800** the same. **At

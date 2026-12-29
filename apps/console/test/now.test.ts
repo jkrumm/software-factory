@@ -270,7 +270,7 @@ describe('the products under the clock', () => {
     expect([got.folded, got.other, got.plans]).toEqual([null, null, true])
     const plans = plansByProduct(PlanRoadmapModel.parse(roadmapOf(NOW)))
     expect(must(plans.alpha).map((line) => line.name)).toContain('Launch the export')
-    expect(must(must(plans.alpha)[0]).words).toMatch(/^\d+ of \d+ built\. /)
+    expect(must(must(plans.alpha)[0]).words).toMatch(/^\d+ of \d+ shipped\. /)
   })
 
   test('a Sunday without a ship keeps those at work and folds the rest', () => {

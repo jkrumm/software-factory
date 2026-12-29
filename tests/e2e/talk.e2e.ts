@@ -707,12 +707,12 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   const card = page.getByTestId('talk-plan')
   await expect(card).toContainText('Answer mail on the phone')
   await expect(card).toContainText('12 steps, about 8 dollars')
-  await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 built')
+  await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 shipped')
   await expect(page.getByTestId('talk-plan-state')).toHaveText('Started')
 
   await expect(page.getByTestId('talk-plan-stands')).toHaveText('It runs already: 2 of 12 steps at work')
   await withSql((sql) => storeStepIssues(sql, 'argo', ['phone-3', 'phone-4', 'phone-5'], 'closed'))
-  await expect(page.getByTestId('talk-plan-built')).toHaveText('3 of 12 built', { timeout: 30_000 })
+  await expect(page.getByTestId('talk-plan-built')).toHaveText('3 of 12 shipped', { timeout: 30_000 })
 
   await card.getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByTestId('talk-plan-state')).toHaveText('Stopped')

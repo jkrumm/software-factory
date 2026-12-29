@@ -252,7 +252,7 @@ function Current({ model, product, now }: CurrentProps) {
       {shelves.measuring.length > 0 ? (
         <Unfold
           name="measuring"
-          title="Built and being measured"
+          title="Shipped and being measured"
           summary={shelves.measuring.map((g) => g.name).join(', ')}
         >
           {(open) => (open ? <Plans groups={shelves.measuring} sent={sent} now={now} /> : null)}

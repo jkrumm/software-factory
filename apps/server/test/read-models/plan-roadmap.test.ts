@@ -201,8 +201,9 @@ describe('planRoadmapOf: four plans of 9 December', () => {
         { name: 'Launch', done: 3, total: 4 },
         { name: 'docs', done: 0, total: 1 },
       ],
-      // the running row and the one behind it: (60 + 120) minutes of a day
-      estimateDays: 0.1,
+      // no filing times here, so no pace: the running row and the one behind it, (60 + 120) minutes
+      end: { hoursLeft: 3, by: 'chain' },
+      next: '1 at work, then the last one',
       marks: [],
     })
     expect(entry?.closed).toHaveLength(14)
@@ -227,7 +228,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
         },
       ],
       // the default is taken 2.5 days from now, then the two rows of an hour each
-      estimateDays: 2.6,
+      end: { by: 'date', why: null },
     })
   })
 
@@ -235,7 +236,7 @@ describe('planRoadmapOf: four plans of 9 December', () => {
     expect(by.get('app/held')).toMatchObject({
       state: 'paused',
       rows: { done: 1, inWork: 0, waiting: 0, held: 1, total: 2 },
-      estimateDays: null,
+      end: { endsAt: null, hoursLeft: null, by: 'unknown', why: 'Paused' },
     })
   })
 })
@@ -265,7 +266,7 @@ describe('planRoadmapOf: now, where a plan stands', () => {
       holder: 'date',
       since: null,
       until: '2026-12-25T00:00:00.000Z',
-      sentence: '1 of 3 built. The rest starts on 25 December.',
+      sentence: '1 of 3 shipped. The rest starts on 25 December.',
     })
   })
 
@@ -283,12 +284,12 @@ describe('planRoadmapOf: now, where a plan stands', () => {
 
   test('paused reads later and waits for him', () => {
     const f = facts('p', { status: 'paused', nodes: [issue(1, 'a-b-c', { state: 'working' })] })
-    expect(nowOf(f)).toMatchObject({ state: 'later', holder: 'you', sentence: 'Paused by you. 0 of 1 built.' })
+    expect(nowOf(f)).toMatchObject({ state: 'later', holder: 'you', sentence: 'Paused by you. 0 of 1 shipped.' })
   })
 
   test("a pause of a chat agent's own is not said to be his", () => {
     const f = facts('p', { status: 'paused', agentPause: true, nodes: [issue(1, 'a-b-c', { state: 'working' })] })
-    expect(nowOf(f)).toMatchObject({ holder: null, sentence: "Paused by a chat's agent. 0 of 1 built." })
+    expect(nowOf(f)).toMatchObject({ holder: null, sentence: "Paused by a chat's agent. 0 of 1 shipped." })
   })
 
   test('one open measurement proves, even while its lead reads it', () => {
@@ -296,7 +297,7 @@ describe('planRoadmapOf: now, where a plan stands', () => {
       nodes: [closedIssue(1, 'a-b-done'), issue(2, 'a-b-read', { state: 'working' })],
       measures: new Map([['a-b-read', 'lead time']]),
     })
-    expect(nowOf(f)).toMatchObject({ state: 'proving', holder: null, sentence: '1 of 1 built. Measuring.' })
+    expect(nowOf(f)).toMatchObject({ state: 'proving', holder: null, sentence: '1 of 1 shipped. Measuring.' })
   })
 
   test('building: a row to be filed can start', () => {
@@ -315,7 +316,7 @@ describe('planRoadmapOf: now, where a plan stands', () => {
     })
     expect(nowOf(f)).toMatchObject({
       holder: 'stopped',
-      sentence: '0 of 2 built. The rest is stopped: its lead is gone.',
+      sentence: '0 of 2 shipped. The rest is stopped: its lead is gone.',
     })
   })
 })
@@ -423,7 +424,7 @@ describe('planRoadmapOf: state words', () => {
       },
     ])
     // an hour of work, then the fourteen days after it
-    expect(entry?.estimateDays).toBe(14.1)
+    expect(entry?.end).toMatchObject({ hoursLeft: 338, by: 'date' })
   })
 
   test('pending: what a plan waits on while nothing of it is built', () => {
@@ -792,7 +793,12 @@ describe('GET /v1/plan-roadmap', () => {
       await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
         VALUES (${`ev_${issue}`}, ${issue}, ${`k_${issue}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 2, 'working', 'closed')`
     }
-    const read = async () => PlanRoadmapModel.parse(await (await get(TOKENS.owner)).json())
+    const read = async () => {
+      const r = await get(TOKENS.owner)
+      const body = await r.json()
+      if (r.status !== 200) console.log(r.status, JSON.stringify(body))
+      return PlanRoadmapModel.parse(body)
+    }
     const count = async () => (await read()).doneRecently
     expect(await count()).toBe(0)
     await done('app/fresh', 'issue_9001', days(3))

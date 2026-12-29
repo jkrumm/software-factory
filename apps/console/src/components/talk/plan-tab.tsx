@@ -38,7 +38,7 @@ function Bar({ name, figures, end }: { name: string; figures: PlanFigures; end: 
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Progress
-        aria-label={`Steps built of ${name}`}
+        aria-label={`Steps shipped of ${name}`}
         tone="neutral"
         value={figures.total ? ((figures.built ?? 0) / figures.total) * 100 : 0}
         className="min-w-0 flex-1"
@@ -184,7 +184,7 @@ function OnePlan({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <AskAbout
             label={plan.name}
-            value={`${countWords(figures)} steps built`}
+            value={`${countWords(figures)} steps shipped`}
             read="plan-roadmap"
             at={roadmap?.at ?? null}
           />

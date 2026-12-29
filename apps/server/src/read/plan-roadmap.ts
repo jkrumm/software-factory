@@ -19,17 +19,19 @@ import {
   type PlanRoadmapState,
   pulseStateOf,
   type PlanHolder,
+  type PlanNow,
 } from '@software-factory/contract'
 import { Gate } from '@software-factory/contract/plan-folder'
 import { DEFAULT_LEADS } from '@software-factory/contract/project'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { planOver, planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
+import { type PlanEndFacts, planEndOf, planNextOf } from '../kernel/plan-end.ts'
+import { dayOf as dayWords, planOver, planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
 import type { PlanStatus } from '../kernel/plan-status.ts'
 import type { QueueReasons } from './flow.ts'
 import { placesInForce } from '../kernel/places.ts'
 import { projectOf } from '../kernel/project-of.ts'
-import { type HorizonOptions, pathDaysOf, type PathNode, readPlans, readSlate, type SlateOf } from './horizon.ts'
+import { type HorizonOptions, readPlans, readSlate, type SlateOf } from './horizon.ts'
 import {
   type InitiativeFacts,
   type LaterPlanFacts,
@@ -61,8 +63,6 @@ export { shortNameOf }
 const DAY_MS = 86_400_000
 /** the drains' key of the whole queue (`WHOLE_QUEUE` of the capacity domain) */
 const WHOLE_QUEUE = ''
-/** a seat's median working minutes over this are one day of the plan's critical path, as the horizon counts them */
-const DAY_MINUTES = 1440
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
 /** One gate that holds a row, with what it names and when it ends. */
@@ -104,6 +104,8 @@ export interface PlanRoadmapFacts {
   graph: PlanGraphModel
   /** when each closed Issue closed, the plan's and those its rows wait for */
   closedAt: ReadonlyMap<string, Date>
+  /** when each of those Issues was filed */
+  filedAt?: ReadonlyMap<string, Date>
   /** the open gates of each node */
   gates: ReadonlyMap<string, readonly GateFact[]>
 }
@@ -126,7 +128,6 @@ const segmentOf = (key: string): string => {
 }
 
 const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
-const round = (value: number): number => Math.round(value * 10) / 10
 
 const byDate = (a: PlanRoadmapMark, b: PlanRoadmapMark): number =>
   (a.at === null ? Infinity : Date.parse(a.at)) - (b.at === null ? Infinity : Date.parse(b.at)) ||
@@ -278,6 +279,84 @@ function stateRowOf(
   }
 }
 
+/** What stops anyone from saying when the plan ends; null: an end can be said. */
+function unknownEndOf(paused: boolean, held: number, marks: readonly PlanRoadmapMark[]): string | null {
+  if (paused) return 'Paused'
+  if (held > 0) return 'A step is stopped'
+  const undated = new Set(marks.flatMap((mark) => (mark.at === null && mark.days === null ? [mark.kind] : [])))
+  if (undated.has('owner')) return 'A step waits for your answer'
+  if (undated.has('release')) return 'A step waits for a release'
+  return undated.has('pr') ? 'A step waits for a pull request' : null
+}
+
+/** Every open node of the graph as the end reads it, and the build steps the pace is of. */
+function endStepsOf(
+  facts: PlanRoadmapFacts,
+  now: Date,
+  waits: ReadonlyMap<string, PlanGraphModel['edges']>,
+  dated: (id: string) => boolean,
+): Pick<PlanEndFacts, 'open' | 'paced'> {
+  const { graph, closedAt, gates } = facts
+  const open = graph.nodes.filter((node) => !node.closed)
+  const steps = open.map((node): PlanEndFacts['open'][number] => {
+    const ups = waits.get(node.id) ?? []
+    const notBefore = [
+      ...(gates.get(node.id) ?? []).flatMap((gate) => (gate.at ? [gate.at.getTime()] : [])),
+      ...ups.flatMap((edge) => {
+        const at = closedAt.get(edge.from)
+        return edge.days !== null && at ? [at.getTime() + edge.days * DAY_MS] : []
+      }),
+    ].filter((at) => at > now.getTime())
+    return {
+      id: node.id,
+      // what is in its Watch has shipped: nothing of its work is left
+      minutes: node.state === 'watching' ? 0 : node.minutes,
+      notBefore: notBefore.length > 0 ? Math.max(...notBefore) : null,
+      after: ups.map((edge) => ({ id: edge.from, days: closedAt.has(edge.from) ? 0 : (edge.days ?? 0) })),
+    }
+  })
+  const paced = open.filter(
+    (node) =>
+      node.state !== 'watching' &&
+      standingOf(node) !== 'stopped' &&
+      !(node.key !== null && facts.measures.has(node.key)) &&
+      !dated(node.id),
+  )
+  return { open: steps, paced: new Set(paced.map((node) => node.id)) }
+}
+
+/** The pace the plan has shipped its build steps at; null: none yet. */
+function shippedOf(
+  facts: PlanRoadmapFacts,
+  counted: readonly { node: PlanGraphNode; standing: Standing }[],
+): PlanEndFacts['shipped'] {
+  const done = counted.filter(
+    ({ node, standing }) => standing === 'done' && !(node.key !== null && facts.measures.has(node.key)),
+  )
+  const filed = done.flatMap(({ node }) => facts.filedAt?.get(node.id)?.getTime() ?? [])
+  const closed = done.flatMap(({ node }) => facts.closedAt.get(node.id)?.getTime() ?? [])
+  if (filed.length === 0 || closed.length === 0) return null
+  return { steps: closed.length, since: Math.min(...filed), until: Math.max(...closed) }
+}
+
+/** Why nothing of a plan moves, in the line of what comes next. */
+function waitsWords({ holder, until }: PlanNow, now: Date): string | null {
+  switch (holder) {
+    case 'you':
+      return 'Waits for your answer'
+    case 'release':
+      return 'Waits for a release'
+    case 'pull_request':
+      return 'Waits for a pull request'
+    case 'plan':
+      return 'Waits for work outside this plan'
+    case 'date':
+      return until ? `Waits until ${dayWords(new Date(until), now)}` : 'Waits for a date'
+    default:
+      return null
+  }
+}
+
 /** The entry of a plan; null when it has no open row. */
 function entryOf(
   facts: PlanRoadmapFacts,
@@ -410,33 +489,6 @@ function entryOf(
   else if (open.some(({ node }) => dated(node.id))) state = 'waiting_for_date'
   else state = 'runs_dry'
 
-  // the remaining critical path: every open node at its seat's median, after its blockers, not before its dates
-  const pathNodes = new Map<string, PathNode>(
-    graph.nodes
-      .filter((node) => !node.closed)
-      .map((node) => {
-        const ups = waits.get(node.id) ?? []
-        const notBefore = [
-          ...(gates.get(node.id) ?? []).flatMap((gate) => (gate.at ? [gate.at.getTime()] : [])),
-          ...ups.flatMap((edge) => {
-            const at = closedAt.get(edge.from)
-            return edge.days !== null && at ? [at.getTime() + edge.days * DAY_MS] : []
-          }),
-        ].map((at) => (at - now.getTime()) / DAY_MS)
-        const lags = ups.flatMap((edge) =>
-          edge.days !== null && !closedAt.has(edge.from) ? [[edge.from, edge.days] as const] : [],
-        )
-        return [
-          node.id,
-          {
-            days: node.minutes / DAY_MINUTES,
-            notBefore: Math.max(0, ...notBefore),
-            blockers: ups.map((edge) => edge.from),
-            lags: new Map(lags),
-          },
-        ]
-      }),
-  )
   // what holds it while nothing of it is being built: rows in their Watch, dated reads, or a row of another plan
   const watching = open.filter(({ node }) => node.state === 'watching').length
   const building = classes.inWork - watching
@@ -448,11 +500,6 @@ function entryOf(
     else if (allDated) pending = 'date'
     else if (behindAnother) pending = 'programme'
   }
-  const finish = pathDaysOf(pathNodes)
-  const unknown =
-    facts.status !== 'active' || classes.held > 0 || marks.some((mark) => mark.kind === 'owner' && mark.at === null)
-  const estimateDays = unknown ? null : round(Math.max(...open.map(({ node }) => finish(node.id))))
-
   const members = new Set(counted.map(({ node }) => node.id))
   // the marks are sorted by date: the first dated one of a row is its next date, the last its latest
   const datesOf = (key: string | null): Date[] =>
@@ -469,9 +516,29 @@ function entryOf(
     })
   })
   const parked = facts.status === 'active' ? null : { kind: facts.status, agent: facts.agentPause === true }
+  const standing = planStateOf({ now, parked, rows: stateRows })
+  const progress = progressOf(facts, counted, marks)
+  const paused = facts.status !== 'active' || facts.drained
+  const { end, decides } = planEndOf({
+    now,
+    unknown: unknownEndOf(paused, classes.held, marks),
+    ...endStepsOf(facts, now, waits, dated),
+    shipped: shippedOf(facts, counted),
+    atOnce: progress.atOnce,
+  })
+  const decided = new Set(graph.nodes.flatMap((node) => (decides.has(node.id) ? [node.issue ?? node.key] : [])))
+  const reads = progress.measures.flatMap((measure) => (measure.at ? [Date.parse(measure.at)] : []))
 
   return {
-    now: planStateOf({ now, parked, rows: stateRows }),
+    now: standing,
+    end,
+    next: planNextOf({
+      now,
+      steps: progress.steps.map((step) => step.kind),
+      paused,
+      waits: waitsWords(standing, now),
+      read: reads.length > 0 ? new Date(Math.min(...reads)) : null,
+    }),
     plan: facts.plan,
     product: facts.product,
     title: facts.title,
@@ -479,7 +546,8 @@ function entryOf(
     about: [...facts.about],
     unknownAbout: [...facts.unknownAbout],
     outcome: facts.outcome,
-    ...progressOf(facts, counted, marks),
+    ...progress,
+    steps: progress.steps.map((step) => (decided.has(step.issue ?? step.key) ? { ...step, decides: true } : step)),
     ...(facts.notLookedAt ? { notLookedAt: facts.notLookedAt } : {}),
     state,
     rows: {
@@ -491,7 +559,6 @@ function entryOf(
     },
     chunks: [...chunks.values()],
     closed: closesOf(now, closed),
-    estimateDays,
     pending,
     marks,
   }
@@ -780,7 +847,7 @@ export async function readPlanRoadmap(
     ),
   ].filter((id) => id.startsWith('issue_'))
   const agentPaused = await readAgentPausedPlans(sql)
-  const [planRows, drains, gateRows, closeRows] = await Promise.all([
+  const [planRows, drains, gateRows, closeRows, filedRows] = await Promise.all([
     sql`SELECT id, title, name, about, outcome, not_looked_at FROM factory.plans` as Promise<unknown[]>,
     readDrains(sql, now),
     issueIds.length === 0
@@ -795,6 +862,11 @@ export async function readPlanRoadmap(
           JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
           WHERE e.result = 'applied' AND e.to_state = 'closed' AND e.issue_id IN ${sql(issueIds)}
           GROUP BY e.issue_id` as Promise<unknown[]>),
+    issueIds.length === 0
+      ? []
+      : (sql`
+          SELECT issue_id, min(at) AS at FROM factory.issue_events WHERE issue_id IN ${sql(issueIds)}
+          GROUP BY issue_id` as Promise<unknown[]>),
   ])
   const projects = allProjects
   const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
@@ -802,6 +874,7 @@ export async function readPlanRoadmap(
   const projectName = projectNameOf(projects)
   const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
+  const filedAt = new Map(filedRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const stored = new Map<string, GateFact[]>()
   for (const row of gateRows.map((raw) => GateRow.parse(raw))) {
     const gate: GateFact =
@@ -911,6 +984,7 @@ export async function readPlanRoadmap(
         agentPause: agentPaused.has(plan.plan),
         graph,
         closedAt,
+        filedAt,
         gates,
       }
     }),

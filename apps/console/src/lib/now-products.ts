@@ -161,7 +161,7 @@ export function plansByProduct({ entries }: Pick<PlanRoadmapModel, 'entries'>): 
       plan: entry.plan,
       project: entry.plan.split('/')[0] ?? entry.plan,
       name: entry.name,
-      words: `${count(entry.built)} of ${count(entry.buildTotal)} built. ${stands}`,
+      words: `${count(entry.built)} of ${count(entry.buildTotal)} shipped. ${stands}`,
     })
   }
   return lines

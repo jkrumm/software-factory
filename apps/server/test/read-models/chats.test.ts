@@ -242,17 +242,19 @@ describe('where a chat stands and its sentence', () => {
         expect(refs).toEqual(['poker/rooms'])
         const now = {
           state: 'waiting' as const,
-          sentence: '1 of 3 built. The rest waits for you.',
+          sentence: '1 of 3 shipped. The rest waits for you.',
           since: ago(50).toISOString(),
           holder: 'you' as const,
           until: null,
         }
-        return new Map([['poker/rooms', { name: 'Rooms', built: 1, total: 3, steps: [], atOnce: 0, now }]])
+        return new Map([
+          ['poker/rooms', { name: 'Rooms', built: 1, total: 3, steps: [], atOnce: 0, end: null, next: null, now }],
+        ])
       },
     )
     expect(chatsOf({ now: NOW, chats: facts }).threads[0]).toMatchObject({
       state: 'asks',
-      sentence: '1 of 3 built. The rest waits for you.',
+      sentence: '1 of 3 shipped. The rest waits for you.',
       since: ago(50).toISOString(),
       built: 1,
       total: 3,
@@ -348,7 +350,18 @@ describe('the line of what it ordered', () => {
   test('the head says how far it has come and what is stuck, the line under it what it works on', () => {
     const of = (over: Partial<ChatFacts>) => headOf(facts(over), stands(over), NOW, 'UTC')
     const plans = [
-      { ref: 'poker/rooms', since: ago(60), name: 'Rooms', built: 11, total: 17, steps: [], atOnce: 0, now: null },
+      {
+        ref: 'poker/rooms',
+        since: ago(60),
+        name: 'Rooms',
+        built: 11,
+        total: 17,
+        steps: [],
+        atOnce: 0,
+        end: null,
+        next: null,
+        now: null,
+      },
     ]
     expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1 } }).head).toBe(
       '11 of 17 steps are live, one is stuck',
@@ -371,6 +384,8 @@ describe('the line of what it ordered', () => {
         total: 3,
         steps: [],
         atOnce: 0,
+        end: null,
+        next: null,
         now: { ...now, until: null },
       },
     ]
@@ -556,7 +571,18 @@ describe('what a chat ordered', () => {
       { key: 'a', issue: 1, kind: 'shipped' as const },
       { key: 'b', issue: null, kind: 'cannot_yet' as const },
     ]
-    const plan = { ref: 'poker/rooms', since: ago(60), name: 'Rooms', built: 1, total: 2, steps, atOnce: 1, now: null }
+    const plan = {
+      ref: 'poker/rooms',
+      since: ago(60),
+      name: 'Rooms',
+      built: 1,
+      total: 2,
+      steps,
+      atOnce: 1,
+      end: null,
+      next: null,
+      now: null,
+    }
     const facts: ChatFacts = {
       chat: {
         thread: 1,
@@ -587,7 +613,17 @@ describe('what a chat ordered', () => {
     }
     const [item] = chatsOf({ now: NOW, chats: [facts] }).threads
     expect(item?.plans).toEqual([
-      { plan: 'poker/rooms', name: 'Rooms', built: 1, total: 2, steps, atOnce: 1, notLookedAt: 'Phones.' },
+      {
+        plan: 'poker/rooms',
+        name: 'Rooms',
+        built: 1,
+        total: 2,
+        steps,
+        atOnce: 1,
+        end: null,
+        next: null,
+        notLookedAt: 'Phones.',
+      },
     ])
     expect([item?.built, item?.total]).toEqual([1, 2])
   })

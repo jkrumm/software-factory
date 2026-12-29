@@ -2,12 +2,13 @@ import type { ThreadActView } from '@software-factory/contract'
 import { EyeIcon, PlayIcon, SquareIcon } from '@phosphor-icons/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, linkOptions } from '@tanstack/react-router'
-import { notify } from 'basalt-ui'
+import { notify, useNow } from 'basalt-ui'
 import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Card, CardLink } from 'basalt-ui/ui/card'
 import { Progress } from 'basalt-ui/ui/progress'
 import { pauseIssue, pausePlan, resumePlan } from '@/lib/api'
+import { endWords } from '@/lib/plan-roadmap'
 import { asLandedWords, issueWords, planStand, planWords } from '@/lib/talk'
 import { readHeld } from '@/queries/threads'
 
@@ -59,12 +60,14 @@ export function PlanCard({
   later: readonly string[]
   onLook: (() => void) | null
 }) {
+  const now = useNow(60_000)
   const stop = useHold(thread, () => pausePlan(planRef), { done: 'Stopped. No new step starts', failed: 'Not stopped' })
   const goOn = useHold(thread, () => resumePlan(planRef), { done: 'Its steps may start again', failed: 'Not resumed' })
   const plan = act.plan
   if (!plan) return null
   const stand = planStand(plan, act.state)
   const words = planWords(plan, stand)
+  const ends = plan.end && stand !== 'finished' ? endWords(plan.end, now) : null
   const project = planRef.split('/')[0] ?? planRef
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="talk-plan" data-plan={planRef} data-shot="plan-card">
@@ -86,12 +89,17 @@ export function PlanCard({
               {words.stands}
             </p>
           ) : null}
+          {plan.next ? (
+            <p className="text-sm text-muted-foreground" data-testid="talk-plan-next">
+              {[plan.next, ends && (plan.end?.endsAt ? `ends ${ends}` : null)].filter(Boolean).join(' · ')}
+            </p>
+          ) : null}
           <p className="text-sm text-muted-foreground tabular-nums">{asLandedWords(act.detail)}</p>
           {plan.total > 0 ? (
             <div className="flex items-center gap-3">
-              <Progress aria-label="Steps built" value={plan.built} max={plan.total} className="flex-1" />
+              <Progress aria-label="Steps shipped" value={plan.built} max={plan.total} className="flex-1" />
               <span className="shrink-0 text-sm tabular-nums" data-testid="talk-plan-built">
-                {plan.built} of {plan.total} built
+                {plan.built} of {plan.total} shipped
               </span>
             </div>
           ) : null}

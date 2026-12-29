@@ -9,7 +9,8 @@ test('a group prints one line and none of its plans’', () => {
     title: plan,
     now,
     rows: { done: 1, total: 2, inWork: 1, waiting: 0, held: 0 },
-    estimateDays: null,
+    end: { endsAt: null, hoursLeft: null, by: 'unknown', why: 'Paused' },
+    next: '1 at work, the last one',
     marks: [],
   })
   const out = planRoadmapPlain({

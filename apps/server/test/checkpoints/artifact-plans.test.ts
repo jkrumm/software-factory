@@ -99,8 +99,8 @@ describe('how the plans of a document stand', () => {
       ['app/gone', 1, 1],
       ['app/see', 1, 2],
     ])
-    expect(plans[0]).toMatchObject({ state: 'over', sentence: expect.stringMatching(/^(Over since|All 1 built)/) })
-    expect(plans[1]?.sentence).toContain('1 of 2 built')
+    expect(plans[0]).toMatchObject({ state: 'over', sentence: expect.stringMatching(/^(Over since|All 1 shipped)/) })
+    expect(plans[1]?.sentence).toContain('1 of 2 shipped')
     expect(unread).toEqual([])
   })
 
@@ -166,6 +166,6 @@ test("a stopped row's reason and the plan paths a later plan waits for stay off 
   const said = (state: 'waiting' | 'later', holder: 'stopped' | 'plan', sentence: string) =>
     plainSentence({ now: { state, holder, sentence }, built: 3, buildTotal: 5 } as Parameters<typeof plainSentence>[0])
 
-  expect(said('waiting', 'stopped', 'Stopped: ledger note.')).toBe('3 of 5 built. The rest is stopped.')
-  expect(said('later', 'plan', 'Starts after app/first.')).toBe('Later, after another plan. 3 of 5 built.')
+  expect(said('waiting', 'stopped', 'Stopped: ledger note.')).toBe('3 of 5 shipped. The rest is stopped.')
+  expect(said('later', 'plan', 'Starts after app/first.')).toBe('Later, after another plan. 3 of 5 shipped.')
 })

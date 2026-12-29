@@ -30,7 +30,7 @@ const COLUMNS = [
     wrap: false,
   }),
   c.meter('built', {
-    header: 'Built',
+    header: 'Shipped',
     priority: 1,
     card: 'value',
     width: 12,
