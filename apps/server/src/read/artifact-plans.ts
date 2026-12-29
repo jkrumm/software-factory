@@ -38,10 +38,10 @@ function figureWords({ card }: Done): string {
   return card.verdict === 'missed' ? 'a figure missed' : ''
 }
 
-/** "Over since 21 December: all built, both figures met." */
+/** "Over since 21 December: all shipped, both figures met." */
 function overSentence(now: Date, at: Date | null, built: number, total: number, figures = ''): string {
   if (at === null) return planOver({ now, at, built }).sentence
-  const rows = total === 0 ? '' : built === total ? 'all built' : `${built} of ${total} built`
+  const rows = total === 0 ? '' : built === total ? 'all shipped' : `${built} of ${total} shipped`
   const tail = [rows, figures].filter(Boolean).join(', ')
   return `Over since ${dayOf(at, now)}${tail ? `: ${tail}` : ''}.`
 }

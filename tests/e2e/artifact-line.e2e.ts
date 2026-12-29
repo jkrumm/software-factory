@@ -77,13 +77,13 @@ test('a plan that is over, one written for another number, two plans, a newer do
   await declarePlans(page, spec, ['argo/mail', 'argo/search'])
   await answerWith(page, spec, () => ({
     plans: [
-      plan({ state: 'over', sentence: 'Over since 21 December: all built, both figures met.', built: 72 }),
+      plan({ state: 'over', sentence: 'Over since 21 December: all shipped, both figures met.', built: 72 }),
       plan({ plan: 'argo/search', name: 'Search', writtenFor: 67, state: 'waiting', holder: 'you' }),
     ],
     newer: { id: report, title: 'The newer plan page' },
   }))
   await page.goto(`/artifacts/${spec}`)
-  await expect(today(page)).toContainText(/Mail\.\s*Over since 21 December: all built, both figures met\./)
+  await expect(today(page)).toContainText(/Mail\.\s*Over since 21 December: all shipped, both figures met\./)
   await expect(today(page)).toContainText('This page was written for 67 steps.')
   await expect(today(page)).toContainText('A newer spec of this plan exists:')
   await expect(today(page).getByRole('link', { name: /^Open plan/ })).toHaveCount(2)
