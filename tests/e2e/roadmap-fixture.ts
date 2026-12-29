@@ -43,6 +43,8 @@ const plan = (
   phase: 'building',
   built: over.rows.done,
   buildTotal: over.rows.total,
+  steps: [],
+  atOnce: 0,
   proofDate: null,
   measures: [],
   chunks: [],
