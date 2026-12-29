@@ -454,7 +454,7 @@ test('what it left: the pictures first and large on a click, then pages, documen
   expect((await thumb.boundingBox())?.height).toBeLessThanOrEqual(128)
   await expect(card.getByRole('link', { name: /app\.example\.com\/export/ })).toBeVisible()
   await expect(card).toContainText('3 min read')
-  await expect(card).toContainText('Over, 5 of 5 built · 1 figure met · 1 missed')
+  await expect(card).toContainText('Over, 5 of 5 shipped · 1 figure met · 1 missed')
   await expect(card).toContainText('Approve the larger search index')
   const pull = card.getByRole('link', { name: '#2046' })
   await expect(pull).toBeHidden()
