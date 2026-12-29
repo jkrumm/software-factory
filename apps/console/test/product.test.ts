@@ -10,6 +10,7 @@ import {
   seenLines,
   stoppedOf,
   switchActs,
+  goOnFor,
   type HeadFacts,
 } from '../src/lib/product.ts'
 
@@ -119,4 +120,14 @@ test('a product is found by its key or its name in any case, and the nearest key
   expect(productAt(products, 'Planning Poker')?.product).toBe('Planning Poker')
   expect(productAt(products, 'arg')).toBeUndefined()
   expect(nearestProducts(products, 'argu', 2).map((one) => one.product)).toEqual(['Argo', 'Iris'])
+})
+
+test("Undo of a repo's switch goes into its product's chat, and nowhere when none takes it", () => {
+  const on = [{ product: 'pp', name: 'Planning Poker', repos: ['poker'] }] as Parameters<typeof goOnFor>[1]
+  expect(goOnFor('poker', on)).toEqual({
+    product: 'pp',
+    text: 'Go on with Planning Poker: run the queue of poker again.',
+  })
+  expect(goOnFor('iris', on)).toBeNull()
+  expect(goOnFor(null, on)).toBeNull()
 })

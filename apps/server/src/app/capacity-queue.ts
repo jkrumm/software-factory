@@ -1,3 +1,4 @@
+import { QUEUE_REASON_MAX } from '@software-factory/contract'
 import {
   DRAIN_UNTIL_MAX_MS,
   PROJECT_PRIO_MAX,
@@ -31,6 +32,22 @@ function drainEnd(until: string, now: Date): Result<Date, PortError> {
   return ok(at)
 }
 
+/** A message of his that a chat's agent acts on. */
+export interface HisWord {
+  n: number
+  text: string
+  at: Date
+}
+
+/** Why a chat's agent may not make this switch, or null: it pauses one project or runs it again, on a message of his. */
+function agentRefusal(input: { project: string | null; state: QueueState; paused?: boolean }, his: HisWord | null) {
+  if (input.project === null) return "a chat's agent pauses one project at a time, never the whole queue: add --project"
+  if (input.state === 'drain' && input.paused !== true)
+    return "a chat's agent only pauses: factory queue set drain --project <name> --paused"
+  if (!his) return "a chat's agent switches a queue only on a message of his: set FACTORY_MESSAGE to its number"
+  return null
+}
+
 /**
  * Sets the state of a scope: the whole queue (`project` null) or one project, and keeps who set it (`by`), when, why and
  * until when; the reason is one line, null when blank. `until` ends a drain at that time and is for a drain only. A lifted
@@ -45,9 +62,15 @@ export async function setQueueState(
     reason?: string | null
     until?: string | null
     paused?: boolean
+    onHisWord?: { his: HisWord | null }
   },
 ): Promise<Result<{ states: QueueStates; notice: string | null }, PortError>> {
-  const reason = input.reason?.replace(/\s+/g, ' ').trim() || null
+  const his = input.onHisWord?.his ?? null
+  const refusal = input.onHisWord ? agentRefusal(input, his) : null
+  if (refusal) return err(portError('refused', refusal))
+  // a switch made on his word carries his words, never the agent's
+  const said = his ? `message ${his.n}: ${his.text}` : input.reason
+  const reason = said?.replace(/\s+/g, ' ').trim().slice(0, QUEUE_REASON_MAX) || null
   const now = deps.clock.now()
   if (input.until && input.state !== 'drain') return err(portError('refused', 'until ends a drain: it is not for run'))
   const paused = input.paused === true
@@ -65,6 +88,21 @@ export async function setQueueState(
   const notice = input.state === 'drain' && !paused && reason === null && end.value === null ? DRAIN_BARE_NOTICE : null
   return deps.uow.run(async ({ capacity }) => {
     await capacity.lock()
+    if (his && input.project !== null) {
+      const states = await capacity.queueStates(now)
+      const held = states.switches.get(input.project)
+      // the same call again, or a switch that stands so already, keeps what is stored
+      const stands =
+        input.state === 'run' ? (states.projects.get(input.project) ?? 'run') === 'run' : held?.paused === true
+      if (stands) return ok({ states, notice })
+      if (held && his.at <= held.setAt)
+        return err(
+          portError(
+            'refused',
+            `the switch of ${input.project} was set after message ${his.n}: only a later message of his changes it`,
+          ),
+        )
+    }
     await capacity.setQueueState(input.project, input.state, {
       setAt: now,
       setBy: input.by,

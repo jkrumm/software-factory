@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { hisHold, PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
 import type { TimedSetting } from '../kernel/until.ts'
-import { drainLapsed, queueSwitchWords, type SetByYou, whenWords } from '@software-factory/contract'
+import { drainLapsed, isPaused, queueSwitchWords, type SetByYou, whenWords } from '@software-factory/contract'
 import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
@@ -17,6 +17,7 @@ const SwitchRow = z.object({
   set_by: z.enum(['owner', 'orchestrator', 'owner:hermes']).nullable(),
   reason: z.string().nullable(),
   until: z.date().nullable(),
+  paused: z.boolean(),
 })
 const PlanEventRow = z.object({
   plan_id: z.string(),
@@ -40,9 +41,11 @@ const PauseRow = z.object({
 const switchWords = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, wholeDrained: boolean): string =>
   row.lapsed
     ? 'Its end has passed: it holds nothing now.'
-    : row.project !== '' && !wholeDrained
-      ? 'No new lead starts here, except an incident, until you set it to run.'
-      : 'No new lead starts here until you set it to run.'
+    : isPaused(row)
+      ? 'Nothing starts here but security fixes until you set it to run.'
+      : row.project !== '' && !wholeDrained
+        ? 'No new lead starts here, except an incident, until you set it to run.'
+        : 'No new lead starts here until you set it to run.'
 
 /** Since when, by whom and why, then what the switch does. */
 const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, wholeDrained: boolean): string => {
@@ -101,7 +104,7 @@ export async function readSetByYou(
   timed: readonly TimedSetting[] = [],
 ): Promise<ScopedSetting[]> {
   const switches: unknown[] = await sql`
-    SELECT project, state, set_at, set_by, reason, until FROM factory.capacity_queue_states
+    SELECT project, state, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states
     WHERE state <> 'run' ORDER BY set_at, project`
   const pauses: unknown[] = await sql`
     SELECT i.id, i.repo, f.payload->>'title' AS title, e.wait->>'detail' AS detail, e.wait->>'until' AS until, s.at AS began
@@ -127,7 +130,10 @@ export async function readSetByYou(
         repo,
         issue: null,
         state: row.state,
-        title: repo === null ? `The whole queue is set to ${row.state}` : plain(`${repo} is set to ${row.state}`, 120),
+        title:
+          repo === null
+            ? `The whole queue is set to ${row.state}`
+            : plain(`${repo} is ${isPaused(row) ? 'paused' : `set to ${row.state}`}`, 120),
         summary: switchSummary(row, wholeDrained),
         since: row.set_at.toISOString(),
         until,

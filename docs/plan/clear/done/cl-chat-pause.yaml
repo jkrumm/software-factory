@@ -1,5 +1,7 @@
 title: "A chat may pause a product and let it work again on his word"
 repo: "software-factory"
+issue: 12660
+outcome: done
 facts:
   why: |-
     'Stop all work here' on a product sends a sentence to its chat, but by the policy the chat's agent may not carry it out (policy.ts 453: PUT /queue is the owner's alone), so the act probably leads nowhere.

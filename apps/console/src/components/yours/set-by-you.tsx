@@ -4,7 +4,10 @@ import { Link } from '@tanstack/react-router'
 import { DividedItem, DividedList } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { InfoHint } from '@/components/kit'
+import { SayInChat } from '@/components/talk/say-in-chat'
 import { issueNumber, setWords } from '@/lib/needs'
+import { goOnFor } from '@/lib/product'
+import { useThreads } from '@/queries/threads'
 
 /** The paused Issue or the switched project opens its page; the whole queue's switch has none. */
 function Title({ setting }: { setting: SetByYou }) {
@@ -30,9 +33,11 @@ const copy = (command: string) =>
 
 /**
  * What the owner set himself, in the form of the standing words above it: the whole title and reason at every width, since
- * when, and the command that lifts it. Nothing here asks anything of him.
+ * when, and the way to lift it: Undo into the product's chat for a repo's switch, else the command. Nothing here asks
+ * anything of him.
  */
 export function SetByYouList({ settings, now }: { settings: readonly SetByYou[]; now: number }) {
+  const threads = useThreads()
   if (settings.length === 0) return null
   return (
     <section aria-label="Set by you" className="grid min-w-0 gap-1">
@@ -43,6 +48,7 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
       <DividedList padding="none">
         {settings.map((setting) => {
           const command = setting.doThis.command
+          const goOn = setting.kind === 'switch' && threads.data ? goOnFor(setting.repo, threads.data.on) : null
           return (
             <DividedItem key={setting.id}>
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 py-3">
@@ -53,7 +59,9 @@ export function SetByYouList({ settings, now }: { settings: readonly SetByYou[];
                   ) : null}
                   <p className="text-sm text-muted-foreground">{setWords(setting, now)}</p>
                 </div>
-                {command === null || command === undefined ? null : (
+                {goOn ? (
+                  <SayInChat to={{ product: goOn.product }} text={goOn.text} label="Undo" />
+                ) : command === null || command === undefined ? null : (
                   <Button variant="ghost" size="sm" onClick={() => void copy(command)}>
                     <CopyIcon />
                     Copy the command

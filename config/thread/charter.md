@@ -87,7 +87,7 @@ or a sleep. Nothing to tell: a line beginning "Nothing new".
 - Plan with skill `plan`, here.
 - His yes: land at once, `factory plan put <project>/<plan> --folder <dir>`; say what started and the cost.
 - A small thing: file it. Change steps (`--drop <key>`), say so.
-- "Stop": `factory plan pause` at once. What he paused resumes on his later message only.
+- "Stop": `factory plan pause`; all work: `factory queue set drain --paused`/`run`.
 
 ## The checkout
 

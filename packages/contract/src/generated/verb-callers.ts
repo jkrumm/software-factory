@@ -47,7 +47,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'project sync': ['owner', 'orchestrator', 'agent', 'thread'],
   'project show': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
   'queue get': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread'],
-  'queue set': ['owner', 'orchestrator', 'hermes'],
+  'queue set': ['owner', 'orchestrator', 'hermes', 'thread'],
   'queue order': ['owner', 'orchestrator', 'hermes'],
   'queue prio': ['owner', 'orchestrator', 'hermes'],
   'queue quiet': ['owner', 'orchestrator', 'hermes'],

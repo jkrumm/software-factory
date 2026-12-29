@@ -9,6 +9,8 @@ import { filePictureCopies } from '../src/adapters/blobs/picture-copies.ts'
 import { postgresThreadStore } from '../src/adapters/postgres/thread-store.ts'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { createApp } from '../src/api/app.ts'
+import type { CapacityApi } from '../src/api/capacity.ts'
+import { setQueueState } from '../src/app/capacity-queue.ts'
 import { ruleFor } from '../src/api/policy.ts'
 import { type NewIssueDeps } from '../src/app/issue-new.ts'
 import { recordIssueEvent } from '../src/app/issues.ts'
@@ -596,6 +598,64 @@ describe('notes and pauses', () => {
   })
 })
 
+describe('the queue switch', () => {
+  beforeEach(() => {
+    const capacity = {
+      setQueueState: (input: Parameters<CapacityApi['setQueueState']>[0]) => setQueueState(writes, input),
+    } as unknown as CapacityApi
+    wire({ capacity })
+  })
+  const put = (body: Record<string, unknown>, options: { message?: number; owner?: true } = {}) =>
+    post('/queue', body, { ...options, method: 'PUT' })
+  const pause = (project: string | null, more: Record<string, unknown> = {}) => ({
+    project,
+    state: 'drain',
+    paused: true,
+    ...more,
+  })
+  const switchOf = async (repo: string) => (await readSetByYou(db.sql, [], clock.now())).find((s) => s.repo === repo)
+
+  test('refused without a message of his, and for the whole queue, a plain drain or a work repo', async () => {
+    const message = await said('stop all work here')
+    for (const [body, options] of [
+      [pause('poker'), {}],
+      [pause('poker'), { message: 999 }],
+      [{ project: 'poker', state: 'run' }, {}],
+      [pause(null), { message }],
+      [{ project: 'poker', state: 'drain' }, { message }],
+    ] as const) {
+      expect((await put(body, options)).status).toBe(422)
+    }
+    expect((await put(pause('day-job'), { message })).status).toBe(403)
+    expect(await switchOf('poker')).toBeUndefined()
+  })
+
+  test('each repo paused on one message is its own act of the chat, under its name', async () => {
+    const message = await said('stop all work on poker and iris')
+    for (const repo of ['poker', 'iris']) expect((await put(pause(repo), { message })).status).toBe(200)
+    const acts = await db.sql`SELECT act, target FROM factory.thread_acts WHERE act LIKE 'queue.%' ORDER BY target`
+    expect([...acts]).toEqual([
+      { act: 'queue.pause', target: 'iris' },
+      { act: 'queue.pause', target: 'poker' },
+    ])
+  })
+
+  test('a message of his pauses a repo with his words and only a later one runs it again', async () => {
+    const stop = await said('stop all work on poker')
+    expect((await put(pause('poker', { reason: 'my own words' }), { message: stop })).status).toBe(200)
+    const held = await switchOf('poker')
+    expect(held?.title).toBe('poker is paused')
+    expect(held?.summary).toContain(`set by the owner: message ${stop}: stop all work on poker.`)
+    // the same call again keeps what is stored
+    expect((await put(pause('poker'), { message: stop })).status).toBe(200)
+    expect((await put({ project: 'poker', state: 'run' }, { message: stop })).status).toBe(422)
+    expect((await put({ project: 'poker', state: 'run' }, { message: await said('go on') })).status).toBe(200)
+    expect(await switchOf('poker')).toBeUndefined()
+    // the old order does not pause it anew
+    expect((await put(pause('poker'), { message: stop })).status).toBe(422)
+  })
+})
+
 describe('his hands', () => {
   const errandRow = async (id: string) =>
     (
@@ -765,7 +825,6 @@ test('nothing that answers, approves or steers the factory itself is open to the
     ['POST', '/v1/artifact-collections/:id/read'],
     ['POST', '/v1/errands/:id/approve'],
     ['POST', '/v1/since/visit'],
-    ['PUT', '/queue'],
     ['PUT', '/queue/prio'],
     ['PUT', '/queue/quiet'],
     ['POST', '/v1/queue/next'],

@@ -1219,7 +1219,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'paused', flag: 'paused', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: ['state'],
-    callers: ['owner', 'orchestrator', 'hermes'],
+    callers: ['owner', 'orchestrator', 'hermes', 'thread'],
     bodySchema: QueueSetBody,
     responses: {
       200: QueueStatesView,
