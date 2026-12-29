@@ -2,7 +2,7 @@ import { Badge } from 'basalt-ui/ui/badge'
 import { countLabel } from '@/lib/standing'
 import type { Tone } from './tone'
 
-/** Where an Issue stands (`docs/language.md` "Where work stands": Running is In work's share a lead works on now; Planned is a plan row) or, once closed, its outcome (Outcome). */
+/** Where an Issue stands (`docs/language.md` "Where work stands": Running is At work's share a lead works on now; Planned is a plan row) or, once closed, its outcome (Outcome). */
 export type LozengeState =
   | 'running'
   | 'inWork'

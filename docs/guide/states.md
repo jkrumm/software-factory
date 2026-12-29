@@ -51,9 +51,9 @@ A screen never shows the stored names. It shows three counts, and no count stand
 
 | Screen | Stored states |
 |-|-|
-| Not started | settling, queued |
-| In work | working (shown as Running), waiting (with its reason) |
-| Checking | watching |
+| Queued | settling, queued |
+| At work | working (shown as Running), waiting (with its reason) |
+| Proving | watching |
 
 A plan row not yet filed is **Planned** and is never part of a count. One table of reasons says what a screen shows and who ends each, and `make check` fails when a screen says `queued`.
 

@@ -365,6 +365,12 @@ export function useFaultReadings() {
   }
 }
 
+/** The server's line of why so little runs, the same on the Overview, Limits and Work; absent until it is read. */
+export function useWhy(): string | undefined {
+  const since = useAwaySince()
+  return useQuery(nowQuery('24h', since)).data?.why ?? undefined
+}
+
 /** The products nobody can use now: the names of `/v1/now`'s faults, the figure the card and the heading read. */
 export function useDownProducts(): ReadonlySet<string> {
   const since = useAwaySince()

@@ -15,9 +15,9 @@ export type ReasonCount = (typeof REASON_COUNTS)[number]
 
 /** The count in the words a screen shows. */
 export const REASON_COUNT_WORDS: Record<ReasonCount, string> = {
-  notStarted: 'not started',
-  inWork: 'in work',
-  checking: 'checking',
+  notStarted: 'queued',
+  inWork: 'at work',
+  checking: 'proving',
 }
 
 /** Who ends a reason: the owner, a machine, the clock, another person. */
@@ -54,7 +54,7 @@ const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
   disk: 'Free disk',
   tests: 'The test line',
   lane: "A lane's cap",
-  claim: "The repo's own limit",
+  claim: 'Agents at once',
   window: 'An account whose window is closed',
   cap: 'An account at its lead cap',
   aim: 'The lead aim',
@@ -81,7 +81,7 @@ export const QUEUE_ENDS: Record<QueueKind | 'settling', string> = {
   disk: 'starts when the disk has room',
   tests: 'starts when the test line is short',
   lane: 'starts when the lane is free',
-  claim: 'starts when a place in the repo is free',
+  claim: "starts when one of the product's agents ends",
   window: 'starts when an account window opens',
   cap: 'starts when an account has room',
   aim: 'starts when a running agent ends',
@@ -111,20 +111,26 @@ export interface ReasonRow {
   history?: true
 }
 
+/** What the owner paused or put off shows; it never counts as waiting for him. */
+export const PAUSED_WORD = 'paused by you'
+
+/** What waits for the owner's act shows. */
+export const ON_YOU_WORD = 'on you'
+
 /** The word a host-held Issue shows: the one the queue counts as waiting on the host (`planContextOf`). */
 export const HOST_WAIT_WORD = 'the host'
 
 const row = (count: ReasonCount, word: string, ends: ReasonEnder): ReasonRow => ({ count, word, ends })
 
 export const REASONS: Record<ReasonKind, ReasonRow> = {
-  // Not started
+  // Queued
   settling: row('notStarted', 'cannot run here', 'machine'),
   finalizing: row('notStarted', 'cannot run here', 'machine'),
   unknown_project: row('notStarted', 'cannot run here', 'machine'),
   doctor: row('notStarted', 'cannot run here', 'machine'),
-  drain: row('notStarted', 'your switch', 'you'),
-  plan_paused: row('notStarted', 'your switch', 'you'),
-  plan_later: row('notStarted', 'Later', 'you'),
+  drain: row('notStarted', PAUSED_WORD, 'you'),
+  plan_paused: row('notStarted', PAUSED_WORD, 'you'),
+  plan_later: row('notStarted', PAUSED_WORD, 'you'),
   chain: row('notStarted', 'on another Issue', 'machine'),
   line: row('notStarted', 'red line', 'machine'),
   load: row('notStarted', HOST_WAIT_WORD, 'machine'),
@@ -133,7 +139,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   disk: row('notStarted', HOST_WAIT_WORD, 'machine'),
   tests: row('notStarted', 'the test line', 'machine'),
   aim: row('notStarted', HOST_WAIT_WORD, 'machine'),
-  claim: row('notStarted', 'the repo', 'machine'),
+  claim: row('notStarted', 'agents at once', 'machine'),
   lane: row('notStarted', 'the repo', 'machine'),
   window: row('notStarted', 'the accounts', 'clock'),
   none: row('notStarted', 'the accounts', 'machine'),
@@ -142,14 +148,14 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   // history: stored intervals and older reads still carry these
   spec: { ...row('notStarted', 'on you', 'you'), history: true },
   cap: { ...row('notStarted', 'the accounts', 'machine'), history: true },
-  plan_shelved: { ...row('notStarted', 'your switch', 'you'), history: true },
-  // In work
+  plan_shelved: { ...row('notStarted', PAUSED_WORD, 'you'), history: true },
+  // At work
   working: row('inWork', 'running', 'machine'),
   timer: row('inWork', 'on a timer', 'clock'),
   decision: row('inWork', 'on you', 'you'),
   review: row('inWork', 'on you', 'you'),
   errand: row('inWork', 'on you', 'you'),
-  paused: row('inWork', 'on you', 'you'),
+  paused: row('inWork', PAUSED_WORD, 'you'),
   dependency: row('inWork', 'on another Issue', 'machine'),
   external: row('inWork', 'on a reviewer', 'person'),
   wall: row('inWork', 'stalled', 'clock'),

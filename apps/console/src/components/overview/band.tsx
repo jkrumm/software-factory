@@ -65,7 +65,7 @@ function Strip({ band, clock, cursor, gutter, open }: Omit<BandProps, 'limits'> 
       style={vars({ '--gutter': `${gutter}px`, '--ahead': `${ahead}` })}
     >
       <BandStrip
-        label="What held each hour back"
+        label="What limited each hour"
         data={band.buckets}
         x={{
           value: (bucket) => bucket.from,
@@ -149,7 +149,7 @@ export function BandLine({ buckets }: { buckets: readonly BandBucket[] | null })
         })}
       </div>
       <ul
-        aria-label="What held each hour back"
+        aria-label="What limited each hour"
         className="flex min-w-0 flex-wrap gap-x-3 text-xs whitespace-nowrap text-muted-foreground"
       >
         {causes.map((state) => {
@@ -175,8 +175,8 @@ export function HeldLegend({ clock, limits }: { clock: ClockModel; limits: Readi
         if (causes.length === 0) return null
         return (
           <div data-testid="overview-held" className={cn('flex flex-col gap-1 text-sm', old && 'grayscale')}>
-            <p className="text-muted-foreground">What held it back</p>
-            <ul aria-label="What held it back" className="flex flex-col gap-1">
+            <p className="text-muted-foreground">What limited it</p>
+            <ul aria-label="What limited it" className="flex flex-col gap-1">
               {causes.map(({ state, label, words }) => {
                 return (
                   <li key={state} className="flex items-center gap-2">
@@ -244,7 +244,7 @@ export function StretchPanel({ clock, limits }: { clock: ClockModel; limits: Rea
   const [stretch] = useControl(overviewFilters.field.stretch)
   return (
     <Sheet state={overviewFilters.field.stretch}>
-      <SheetContent title="What held it back">
+      <SheetContent title="What limited it">
         {stretch === '' ? null : (
           <Part name="stretch" reading={limits} height={200}>
             {(views) => {

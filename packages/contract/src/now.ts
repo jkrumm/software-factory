@@ -23,7 +23,19 @@ export const NOW_WORDS = {
   },
   shipped: { word: 'shipped', sentence: 'Changes that closed as done or healed in this window.' },
   lasts: { word: 'lasts', sentence: 'How long the filed work keeps the agents busy at the recent pace.' },
+  building: { word: 'building', sentence: 'The agent writes the change.' },
+  checking: { word: 'checking', sentence: 'Its tests run, or wait for a slot.' },
+  reviewing: { word: 'reviewing', sentence: 'A second agent reads the change.' },
+  landing: { word: 'landing', sentence: 'It is being merged.' },
+  goingLive: { word: 'going live', sentence: 'It is being deployed.' },
+  setAside: { word: 'set aside', sentence: 'Started, then it waits for something that is not him.' },
+  pausedByYou: { word: 'paused by you', sentence: 'He paused it or put it off: it never counts as waiting for him.' },
+  stuck: { word: 'stuck', sentence: 'Far longer at its station than a visit there usually takes.' },
+  asksYou: { word: 'asks you', sentence: 'It waits for his answer or his hands.' },
 } as const satisfies Record<string, { word: string; sentence: string }>
+
+/** The queue reasons of a product with no free agent: its own places or its lane are all taken. */
+export const PLACE_QUEUE_KINDS: ReadonlySet<string> = new Set<StoredQueueKind>(['claim', 'lane'])
 
 /** Whether a queue reason leaves an Issue in `canStart`: only the host, an account or the pace of starts keeps it. A new kind fails `tsc` until it has its line. */
 export const NOW_CAN_START: Record<StoredQueueKind, boolean> = {
@@ -200,11 +212,12 @@ export const NowWeek = z.strictObject({
 export type NowWeek = z.infer<typeof NowWeek>
 
 /**
- * The largest words of the page, built in code (`read/now-head.ts`): `stretch` when one is asked, else `away` after an absence of two hours or more, else
- * the limit of the minute, `idle` with nothing to do, `unknown` without a reading.
+ * The one verdict, built in code (`read/now-head.ts`): `stretch` when one is asked, else the first that fits: `broken`,
+ * `stuck`, `away` after an absence of two hours or more, the limit of the minute, `idle` with nothing to do, `unknown`
+ * without a reading.
  */
 export const NowHead = z.strictObject({
-  kind: z.enum(['away', 'limit', 'idle', 'unknown', 'stretch']),
+  kind: z.enum(['broken', 'stuck', 'away', 'limit', 'idle', 'unknown', 'stretch']),
   title: z.string(),
   /** one plain sentence under it; null: the title says it all */
   line: z.string().nullable(),
@@ -297,6 +310,8 @@ export const NowModel = z
       /** the runway's whole hours, work repos left out; null: not read, or no pace to say it by */
       lastsHours: count.nullable(),
     }),
+    /** the one line of why so little runs, with its counts; null: not read, or a stretch is asked; absent from an older server */
+    why: z.string().nullable().optional(),
     /** `cannotYet` by its first reason, the largest first: they add up to it */
     cannotYetReasons: z.array(NowReason),
     /** the whole queue's causes by kind and by who ends them, counted as `read queue` counts them; empty: unread */

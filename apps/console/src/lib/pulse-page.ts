@@ -8,8 +8,8 @@ export const STATE_WORD = {
   running: 'At work',
   proving: 'Proving',
   waiting: 'Waiting',
-  ready: 'Ready',
-  held: 'Held',
+  ready: 'Can start',
+  held: 'Cannot yet',
 } as const satisfies Record<PulseState, string>
 
 // -- ages ------------------------------------------------------------------------------------------------------------------
@@ -33,7 +33,7 @@ export const SERIES_WORD = {
   shipped: 'Shipped',
   running: 'Running',
   waiting: 'Waiting',
-  notStarted: 'Not started',
+  notStarted: 'Queued',
 } as const satisfies Record<ChartSeries, string>
 
 export const WINDOW_WORD = { '24h': '24 h', '7d': '7 d', '30d': '30 d' } as const satisfies Record<ChartWindow, string>
@@ -91,7 +91,7 @@ export interface ActivityPoint {
   running: number
   /** Issues closed done or healed in the bucket */
   shipped: number
-  /** Issues filed and not started, a drained project's left out, on average over the bucket: the Pulse's Not started over time */
+  /** Issues filed and not started, a drained project's left out, on average over the bucket: the Pulse's Queued over time */
   startable: number
 }
 

@@ -34,7 +34,7 @@ test('the sentence says the fault first, then what moves and what holds it, then
     '3 agents at work. The merge line of alpha holds it back, about 18 minutes each.',
   )
   expect(say({ atWork: 1, stopped: { all: true, whole: false } })).toBe('1 agent at work. Work is stopped here.')
-  expect(say({ queued: 2, own: 'a date' })).toBe('Nothing at work. 2 changes not started, mostly held by: a date.')
+  expect(say({ queued: 2, own: 'a date' })).toBe('Nothing at work. 2 changes queued, mostly because of: a date.')
   expect(say({ lastShip: '2026-11-10T12:00:00Z' })).toBe('Quiet since 10 Nov.')
   expect(say({ lastShip: '2026-11-13T12:00:00Z' })).toBe('Quiet since Friday.')
   expect(say({})).toBe('Quiet for more than a month.')

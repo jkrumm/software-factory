@@ -167,7 +167,7 @@ export const shotChips = (now: Date) =>
       read: 'plan-graph',
       args: ['--plan', 'argo/phone-mail'],
     },
-    { label: 'Held back by the merge line', value: '12 changes wait to merge', read: 'now', args: ['--window', '24h'] },
+    { label: 'Limited by the merge line', value: '12 changes wait to merge', read: 'now', args: ['--window', '24h'] },
     {
       label: 'Answer mail on the phone',
       value: '1 of 5 steps built',

@@ -161,8 +161,9 @@ export async function readRunway(sql: SQL, options: HorizonOptions): Promise<Run
     const root = roots.get(node.id)
     if (!root) return []
     const about = { project, ref: node.id, title: node.title, short: node.short, by: root.ref }
-    if (root.class === 'owner') {
-      const kind = waitOf.get(root.ref) === 'paused' ? 'switch' : 'owner'
+    const paused = waitOf.get(root.ref) === 'paused'
+    if (root.class === 'owner' || paused) {
+      const kind = paused ? 'switch' : 'owner'
       return [{ ...about, kind, date: dateOf(root.gate?.nextCheck), why: root.why }]
     }
     if (root.class === 'gate' && root.gate?.kind === 'date')

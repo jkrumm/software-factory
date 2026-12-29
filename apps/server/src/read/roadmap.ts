@@ -21,6 +21,8 @@ import {
   type RoadmapToPlan,
   type ShipSplitModel,
   type WorkInput,
+  isHoldKind,
+  ON_YOU_WORD,
 } from '@software-factory/contract'
 import { projectOf } from '../kernel/project-of.ts'
 import { readChain } from './chain.ts'
@@ -127,11 +129,12 @@ function issueClass(issue: RoadmapIssue, gated: boolean): StripClass {
     case 'proving':
       return 'inWork'
     case 'held':
-      return 'held'
+      // held on purpose; another thing it cannot start for yet is the factory's to end
+      return isHoldKind(issue.queueKind) ? 'held' : 'waitingFactory'
     case 'ready':
       return 'ready'
     case 'waiting':
-      return reasonRow(issue)?.ends === 'you' ? 'onYou' : 'waitingFactory'
+      return reasonRow(issue)?.word === ON_YOU_WORD ? 'onYou' : 'waitingFactory'
   }
 }
 

@@ -56,7 +56,7 @@ const PLANNED_WORD: Record<string, string> = {
   date: 'Not before a set date',
 }
 
-/** A node's place as the word the owner reads: an Issue's count (Not started, In work, Checking) or Running, a plan row's Planned with why. */
+/** A node's place as the word the owner reads: an Issue's count (Queued, At work, Proving) or Running, a plan row's Planned with why. */
 export function stateWord(node: Pick<ChainNode, 'state' | 'stands' | 'planned'>): string {
   if (node.planned) return `Planned, ${lowerFirst(PLANNED_WORD[node.planned] ?? node.planned)}`
   const standing = standingState(node.stands)

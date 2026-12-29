@@ -15,12 +15,12 @@
   <a data-to="limits#your-switch">
   <rect class="step" x="30" y="112" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="134">its plan is paused</text>
-  <text class="title" data-reason="plan_paused" x="436" y="134" text-anchor="end">your switch</text>
+  <text class="title" data-reason="plan_paused" x="436" y="134" text-anchor="end">paused by you</text>
   </a>
   <a data-to="limits#your-switch">
   <rect class="step" x="30" y="154" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="176">its plan is later</text>
-  <text class="title" data-reason="plan_later" x="436" y="176" text-anchor="end">Later</text>
+  <text class="title" data-reason="plan_later" x="436" y="176" text-anchor="end">paused by you</text>
   </a>
   <a data-to="limits#on-another-issue">
   <rect class="step" x="30" y="196" width="420" height="34" rx="8"/>
@@ -55,7 +55,7 @@
   <a data-to="limits#your-switch">
   <rect class="step" x="30" y="448" width="420" height="34" rx="8"/>
   <text class="sub" x="44" y="470">the queue or its project drains</text>
-  <text class="title" data-reason="drain" x="436" y="470" text-anchor="end">your switch</text>
+  <text class="title" data-reason="drain" x="436" y="470" text-anchor="end">paused by you</text>
   </a>
   <a data-to="limits#cannot-run-here">
   <rect class="step" x="30" y="490" width="420" height="34" rx="8"/>
@@ -95,7 +95,7 @@
   <a data-to="limits#the-repo">
   <rect class="step" x="510" y="364" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="386">all the repo's places are taken</text>
-  <text class="title" data-reason="claim" x="916" y="386" text-anchor="end">the repo</text>
+  <text class="title" data-reason="claim" x="916" y="386" text-anchor="end">agents at once</text>
   </a>
   <a data-to="limits#the-accounts">
   <rect class="step" x="510" y="406" width="420" height="34" rx="8"/>

@@ -23,7 +23,7 @@ export function WorkSummary({
   const counts = rows ? stateCounts(rows) : null
   const phase = rows ? 'ready' : failed ? ({ tag: 'error', message: 'Not loaded' } as const) : 'loading'
   return (
-    <section aria-label="Where the work stands" data-testid="work-summary" data-shot="work-summary">
+    <section aria-label="Where the work is" data-testid="work-summary" data-shot="work-summary">
       <StatGroup variant="strip" label="Open Issues by state">
         {OPEN.map((state) => {
           const on = state === 'held' ? tab === 'held' : tab === 'moving' && picked.length === 1 && picked[0] === state

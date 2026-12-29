@@ -1,4 +1,4 @@
-import { ISSUE_OUTCOMES, QUEUE_REASON_MEANS, REASONS, type ReasonCount } from '@software-factory/contract'
+import { ISSUE_OUTCOMES, QUEUE_REASON_MEANS, REASONS, REASON_COUNT_WORDS } from '@software-factory/contract'
 import { ACTORS } from '../../kernel/events.ts'
 import { EVENT_MEANS } from './event-means.ts'
 import { EVENT_KINDS, PLAN_SENDS, SENDERS, THREAD_SENDS } from './events.ts'
@@ -81,14 +81,14 @@ const events = (): string[] =>
     ]),
   )
 
-const COUNTS: Record<ReasonCount, string> = { notStarted: 'Not started', inWork: 'In work', checking: 'Checking' }
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
 const reasons = (): string[] =>
   table(
     ['Queue reason', 'Means', 'Shown as', 'Count', 'Ended by'],
     (Object.keys(QUEUE_REASON_MEANS) as (keyof typeof QUEUE_REASON_MEANS)[]).map((kind) => {
       const row = REASONS[kind]
-      return [code(kind), QUEUE_REASON_MEANS[kind], row.word, COUNTS[row.count], row.ends]
+      return [code(kind), QUEUE_REASON_MEANS[kind], row.word, capital(REASON_COUNT_WORDS[row.count]), row.ends]
     }),
   )
 

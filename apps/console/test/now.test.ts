@@ -319,7 +319,7 @@ describe('the card in the rail', () => {
   test('is grey while the factory handles it, amber for a rule of his own, red while something is down', () => {
     const limit = limitFixture(NOW)
     const his = { ...limit, kind: 'places', words: 'your rule: 2 places for argo' }
-    expect(signal(limit)).toEqual({ tone: 'calm', words: 'Held back by the merge line' })
+    expect(signal(limit)).toEqual({ tone: 'calm', words: 'Limited by the merge line' })
     expect(signal(his).tone).toBe('act')
     // an old reading asks nothing of him, and it is not calm either
     expect(signal(his, [], 2 * HOUR).tone).toBe('unread')

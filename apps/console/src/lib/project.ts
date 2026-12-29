@@ -11,7 +11,7 @@ import type {
 } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 import { drainWords } from '@/lib/standing'
-import { queueSwitchWords } from '@software-factory/contract'
+import { queueSwitchWords, ON_YOU_WORD } from '@software-factory/contract'
 
 /** The pure logic of the project screens: words, tones and sums. The reads are `lib/api.ts`, the screens `routes/projects.*`. */
 
@@ -167,7 +167,7 @@ const PLAN_ROW_WORDS: Record<Exclude<PlanRowView['state'], 'open'>, string> = {
 
 const OPEN_ROW_WORDS: Record<NonNullable<PlanRowView['stands']>, string> = {
   later: 'Later',
-  work: 'In work',
+  work: 'At work',
   waits: 'Waits',
 }
 
@@ -232,11 +232,11 @@ const STANDING_MS = 7 * DAY
 
 /** Where an open Issue stands, in the words of the person who may have to act. */
 export function standingWords({ count, reason }: Standing): { text: string; tone: Tone } {
-  if (reason === 'on you') return { text: 'Waits on you', tone: 'warn' }
+  if (reason === ON_YOU_WORD) return { text: 'Waits on you', tone: 'warn' }
   if (reason === 'stalled') return { text: 'Stalled', tone: 'warn' }
   if (count === 'checking') return { text: 'In Watch', tone: 'neutral' }
-  if (count === 'notStarted') return { text: 'Not started', tone: 'neutral' }
-  return { text: reason === 'running' ? 'In work' : `In work, ${reason}`, tone: 'neutral' }
+  if (count === 'notStarted') return { text: 'Queued', tone: 'neutral' }
+  return { text: reason === 'running' ? 'At work' : `At work, ${reason}`, tone: 'neutral' }
 }
 
 /** How long a finding has stood, as its chip: red over 7 days. */
@@ -293,7 +293,7 @@ export function productionProblems(production: Production) {
     .filter((regression) => !named.has(regression.id))
     .map((regression) => ({ ...regression, what: 'regression' as const, since: regression.at }))
   // what waits on the owner leads: it is the one he can act on
-  const waits = (problem: { standing: Standing | null }) => (problem.standing?.reason === 'on you' ? 0 : 1)
+  const waits = (problem: { standing: Standing | null }) => (problem.standing?.reason === ON_YOU_WORD ? 0 : 1)
   return [...incidents, ...regressions].sort((a, b) => waits(a) - waits(b))
 }
 

@@ -144,7 +144,7 @@ export function stateWords(message: Message): string | null {
 /** Why the agent has not been handed the message, in words. */
 export function heldWords(why: string): string {
   if (why === 'draft')
-    return 'An unsent text stands in the terminal of its agent. Yours goes in once that is sent or removed.'
+    return 'An unsent text is in the terminal of its agent. Yours goes in once that is sent or removed.'
   if (why.startsWith('no account')) {
     // the server's own time text: `14:30`, or with the date when it is another day
     const until = /^no account until (.+)$/.exec(why)?.[1]
@@ -282,12 +282,12 @@ export function waitingWords(
   return `${agents}, ${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`}`
 }
 
-/** Where an Issue stands, in his words; a wait that is `paused` is his Stop. */
+/** Where an Issue stands, in his words; a wait that is `paused` is his own Stop. */
 export function issueWords(state: string, wait: string | null): string {
-  if (state === 'settling' || state === 'queued') return 'Not started'
-  if (state === 'watching') return 'Checking'
+  if (state === 'settling' || state === 'queued') return 'Queued'
+  if (state === 'watching') return 'Proving'
   if (state === 'closed') return 'Closed'
-  return wait === 'paused' ? 'Stopped' : 'In work'
+  return wait === 'paused' ? 'Paused by you' : 'At work'
 }
 
 /** What stands under a turn: an act as a line, a plan as its card (once, at its first landing) or a filed Issue as its card. */

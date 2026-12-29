@@ -19,7 +19,7 @@ import { capital, cureSentence, figureWords, limitColor, nextMorning, WHY_WORDS 
 import { CAUSE_WORDS } from '@/lib/machines'
 import { ROOMS } from '@/lib/rooms'
 import { hhmm, timeWords } from '@/lib/sealed'
-import { useBottleneckReading, useBuildNext, useLimitActs, useStayedReading } from '@/queries/now'
+import { useBottleneckReading, useBuildNext, useLimitActs, useStayedReading, useWhy } from '@/queries/now'
 
 const [, ROOM] = ROOMS
 
@@ -33,6 +33,7 @@ export function LimitRoom({ at }: { at: string }) {
   const phone = useRoomPhone()
   const wide = useRoomSize() === 'expanded'
   const now = useNow(30_000)
+  const why = useWhy()
   const main = (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="min-w-0">
@@ -57,7 +58,7 @@ export function LimitRoom({ at }: { at: string }) {
           {(model) => <Rest model={model} />}
         </Part>
       </Section>
-      <Section title="What held it back">
+      <Section title="What limited it">
         <Part name="held" reading={reading} height={160}>
           {(model) => <Held model={model} />}
         </Part>
@@ -75,6 +76,7 @@ export function LimitRoom({ at }: { at: string }) {
               ? `Since ${timeWords(model.since, now)}`
               : null,
           WHY_WORDS[model.kind],
+          model.hour ? null : why,
         ],
         actions: model.hour
           ? [{ id: 'now', label: 'Now', icon: ClockCountdownIcon, href: navTarget(linkOptions({ to: '/limits' })) }]
@@ -107,11 +109,12 @@ export function LimitRoom({ at }: { at: string }) {
 function titleOf({ kind, words, hour }: BottleneckModel): string {
   if (kind === 'idle') return 'Nothing holds it back. It has no work.'
   if (kind === 'unknown') return 'Not known'
-  if (kind === 'other') return hour ? 'No single limit held it back' : 'No single limit holds it back'
+  if (kind === 'other') return hour ? 'No single limit was in the way' : 'No single limit is in the way'
   // a count of one and his rule are a singular subject: "1 place for Argo holds it back"
   const singular = words.startsWith(HIS_RULE_WORDS) || words.startsWith('1 place ')
   const plural = !singular && (kind === 'places' || kind === 'ci' || kind === 'accounts')
-  return `${capital(words)} ${hour ? 'held' : plural ? 'hold' : 'holds'} it back`
+  if (hour) return `${capital(words)} ${plural ? 'were' : 'was'} in the way`
+  return `${capital(words)} ${plural ? 'hold' : 'holds'} it back`
 }
 
 /** The figures behind the answer, and what a person corrected in it. */
@@ -461,7 +464,7 @@ function Held({ model }: { model: BottleneckModel }) {
         getBand={(one) => ({ state: one.kind ?? 'none' })}
       />
       {totals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No limit held in these hours.</p>
+        <p className="text-sm text-muted-foreground">No limit in these hours.</p>
       ) : (
         <BarList
           title="Hours by limit"

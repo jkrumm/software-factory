@@ -43,9 +43,10 @@ describe('reasonOf', () => {
     }
   })
 
-  test('every owner wait is on you', () => {
-    for (const reason of ['decision', 'review', 'errand', 'paused'])
+  test('every owner wait is on you, his own pause never', () => {
+    for (const reason of ['decision', 'review', 'errand'])
       expect(standing({ state: 'waiting', waitReason: reason })?.reason).toBe('on you')
+    expect(standing({ state: 'waiting', waitReason: 'paused' })?.reason).toBe('paused by you')
   })
 
   test('settling and a queued Issue are Not started, with the reason that keeps them', () => {
@@ -53,7 +54,7 @@ describe('reasonOf', () => {
     expect(standing({ state: 'queued' })).toEqual({ count: 'notStarted', reason: 'the accounts' })
     expect(standing({ state: 'queued', queueKind: 'chain' })?.reason).toBe('on another Issue')
     expect(standing({ state: 'queued', queueKind: 'line' })?.reason).toBe('red line')
-    expect(standing({ state: 'queued', queueKind: 'drain' })?.reason).toBe('your switch')
+    expect(standing({ state: 'queued', queueKind: 'drain' })?.reason).toBe('paused by you')
     expect(standing({ state: 'queued', queueKind: 'spec' })?.reason).toBe('on you')
     for (const kind of ['memory', 'disk', 'load', 'aim', 'boot'])
       expect(standing({ state: 'queued', queueKind: kind })?.reason).toBe('the host')

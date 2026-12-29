@@ -93,7 +93,7 @@ test('the header shows title, kind, state, project, regressions and the facts', 
       page.getByText(issue.kind.charAt(0).toUpperCase() + issue.kind.slice(1), { exact: true }).first(),
     ).toBeVisible()
   const header = page.getByTestId('page-head')
-  await expect(header.getByText(/^(Running|In work|Not started|Checking|Done|Closed)/).first()).toBeVisible()
+  await expect(header.getByText(/^(Running|At work|Queued|Proving|Done|Closed)/).first()).toBeVisible()
   const project = page.getByRole('link', { name: issue.repoName, exact: true }).first()
   await expect(project).toHaveAttribute('href', `/projects/${issue.repoName}`)
   await project.click()
@@ -147,7 +147,7 @@ test('the overview opens with the milestones, the next one marked', async ({ pag
   await open(page, working)
   const standing = page
     .locator('[data-slot="row-list"]')
-    .filter({ has: page.getByRole('heading', { level: 2, name: 'Where it stands' }) })
+    .filter({ has: page.getByRole('heading', { level: 2, name: 'Where it is' }) })
   const rows = standing.getByRole('listitem')
   await expect(rows.first()).toContainText('Filed')
   await expect(rows.last()).toContainText(/It ships\s*next/)

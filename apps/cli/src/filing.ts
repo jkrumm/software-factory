@@ -442,7 +442,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     narrow: '--issue or --repo',
   },
   'read.queue': {
-    help: '--format plain prints the counts, the causes counted, and one line per Issue not started with why it waits; --full adds what admission said under each.',
+    help: '--format plain prints the counts, the causes counted, and one line per queued Issue with why it waits; --full adds what admission said under each.',
     plain: queuePlain,
     full: true,
     narrow: '--product, --reason or --limit',

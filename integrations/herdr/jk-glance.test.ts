@@ -37,7 +37,7 @@ test('parseNeeds: valid, invalid, empty', () => {
   expect(lib.parseNeeds(needs({})).counts.yours).toBe(0)
 })
 
-// The server's `counts.work`: the three counts, how many of In work run, and the Issues per reason word; the same shape in
+// The server's `counts.work`: the three counts, how many of At work run, and the Issues per reason word; the same shape in
 // the overview and the flow.
 const workBody = (over: object = {}) => ({
   notStarted: 5,
@@ -143,7 +143,7 @@ test('parseFlow: the trend as numbers, nothing else', () => {
   })
   // NaN and negatives are zero
   expect(lib.parseFlow('{"trend":{"states":{"working":[1,-3,null,4]}}}').inWork).toEqual([1, 0, 0, 4])
-  // Not started is the stored queued and settling samples added
+  // Queued is the stored queued and settling samples added
   expect(lib.parseFlow('{"trend":{"states":{"queued":[1,2],"settling":[3,4]}}}').notStarted).toEqual([4, 6])
   expect(lib.parseFlow('{"trend":{"states":{"working":[7]}}}')).toBeNull()
 })
@@ -168,7 +168,7 @@ test('kpiCells: the three counts and what shipped', () => {
   )
   const cells = lib.kpiCells(o, lib.parseFlow(JSON.stringify(trend)))
   const by = Object.fromEntries(cells.map((c: any) => [c.key, c]))
-  expect(cells.map((c: any) => c.label)).toEqual(['Not started', 'In work', 'Checking', 'Shipped this week'])
+  expect(cells.map((c: any) => c.label)).toEqual(['Queued', 'At work', 'Proving', 'Shipped this week'])
   expect([by.notStarted.value, by.notStarted.delta, by.notStarted.tone]).toEqual([19, 9, 'bad'])
   expect([by.inWork.value, by.inWork.delta, by.inWork.tone]).toEqual([9, 5, 'good'])
   expect([by.checking.value, by.checking.delta, by.checking.tone]).toEqual([1, 0, 'neutral'])
@@ -186,7 +186,7 @@ test('kpiCells: the three counts and what shipped', () => {
   expect(lib.kpiCells(null, null).map((c: any) => c.value)).toEqual([null, null, null, null])
 })
 
-test('a dated incident stops no line, and a dated Issue is not started, not before a date', () => {
+test('a dated incident stops no line, and a dated Issue is queued, not before a date', () => {
   const states = { queued: { issues: [{ id: 'issue_5', kind: 'incident', repo: 'app', queue: { kind: 'date' } }] } }
   expect(lib.queueReasons(states)).toEqual({ red: [] })
   expect(lib.workFromColumns(states)).toMatchObject({ notStarted: 1, reasons: { 'not before a date': 1 } })
@@ -242,9 +242,9 @@ test('one set of figures: the overview and the flow count the same Issues to the
       stalled: 1,
     },
   })
-  // an Issue the owner paused is on him, in the one table's word
+  // an Issue the owner paused does not wait for him, in the one table's word
   expect(lib.workFromColumns({ waiting: { issues: [{ id: 'issue_1', waitReason: 'paused' }] } }).reasons).toEqual({
-    'on you': 1,
+    'paused by you': 1,
   })
   // a server that sends `work` is believed over the columns; both parts hold the same figures for the same fixture
   const overview = lib.parseOverview(JSON.stringify({ counts: { work: counted } }))
@@ -254,9 +254,9 @@ test('one set of figures: the overview and the flow count the same Issues to the
   const b = lib.glanceModel({ ...full(), overview: null, flow })
   const figures = (m: any) => m.items.slice(1, 4).map((i: any) => [i.label, i.value])
   expect(figures(a)).toEqual([
-    ['Not started', '7 · the accounts'],
-    ['In work', '6 · 2 running'],
-    ['Checking', '1'],
+    ['Queued', '7 · the accounts'],
+    ['At work', '6 · 2 running'],
+    ['Proving', '1'],
   ])
   expect(figures(b)).toEqual(figures(a))
 })
@@ -597,11 +597,11 @@ test('parseFlow: the work counts of the columns and which projects are red', () 
     notStarted: 7,
     inWork: 2,
     running: 2,
-    reasons: { 'on another Issue': 2, 'red line': 2, 'your switch': 1, 'the accounts': 2, running: 2 },
+    reasons: { 'on another Issue': 2, 'red line': 2, 'paused by you': 1, 'the accounts': 2, running: 2 },
   })
   // a word under two counts is split in the columns' own breakdown
   expect(f.byCount).toEqual({
-    notStarted: { 'on another Issue': 2, 'red line': 2, 'your switch': 1, 'the accounts': 2 },
+    notStarted: { 'on another Issue': 2, 'red line': 2, 'paused by you': 1, 'the accounts': 2 },
     inWork: { running: 2 },
     checking: {},
   })
@@ -668,7 +668,7 @@ const essentials = () => ({
             'red line': 2,
             'the accounts': 2,
             'on another Issue': 2,
-            'your switch': 1,
+            'paused by you': 1,
             running: 2,
             'on you': 1,
           },
@@ -688,7 +688,7 @@ const essentials = () => ({
           ['dotfiles', 'the accounts'],
           ['basalt-ui', 'on another Issue'],
           ['iris', 'on another Issue'],
-          ['argo', 'your switch'],
+          ['argo', 'paused by you'],
           ['home', 'the accounts'],
         ].map(([repoName, reason], i) => ({
           id: 40 + i,
@@ -718,12 +718,12 @@ test('ageText: minutes, hours, days', () => {
 
 test('the bar: short items left to right, no host and no uptime, no list of leads', () => {
   const m = lib.glanceModel(essentials())
-  // Not started names its largest reason on its one line (a tie goes to the word first in the alphabet); In work its running share
+  // Queued names its largest reason on its one line (a tie goes to the word first in the alphabet); At work its running share
   expect(m.items.map((i: any) => [i.key, i.label, i.value])).toEqual([
     ['needs', 'Needs you', '1'],
-    ['notStarted', 'Not started', '7 · on another Issue'],
-    ['inWork', 'In work', '3 · 2 running'],
-    ['checking', 'Checking', '1'],
+    ['notStarted', 'Queued', '7 · on another Issue'],
+    ['inWork', 'At work', '3 · 2 running'],
+    ['checking', 'Proving', '1'],
     ['shipped', 'Ship', '89'],
     ['production', 'Prod', '3'],
   ])
@@ -802,21 +802,21 @@ test('the popovers: the reasons under each count, then a row per project with it
   const m = lib.glanceModel(essentials())
   expect(m.details.needs).toMatchObject({ title: 'Needs you · 1', tone: 'bad', link: `${base}/needs-you?item=it1` })
   expect(rowsOf(m, 'needs')).toEqual([{ text: 'item', right: '1m', link: `${base}/needs-you?item=it1` }])
-  // Not started: one row per reason, the largest first (the board's own split), then its projects, then the change against 7 days ago
-  expect(m.details.notStarted.title).toBe('Not started · 7')
+  // Queued: one row per reason, the largest first (the board's own split), then its projects, then the change against 7 days ago
+  expect(m.details.notStarted.title).toBe('Queued · 7')
   expect(m.details.notStarted.link).toBe(`${base}/flow`)
   expect(rowsOf(m, 'notStarted').map((r: any) => [r.text, r.right])).toEqual([
     ['on another Issue', '2'],
     ['red line', '2'],
     ['the accounts', '2'],
-    ['your switch', '1'],
+    ['paused by you', '1'],
     ['weatherorb', '2'],
     ['argo', '1'],
     ['+4 more', undefined],
     ['Change in 7 days', '▲ +9'],
   ])
-  // In work: the Issues that run are a row of their own, an Issue the owner paused reads "on you"
-  expect(m.details.inWork.title).toBe('In work · 3')
+  // At work: the Issues that run are a row of their own, an Issue the owner paused reads "on you"
+  expect(m.details.inWork.title).toBe('At work · 3')
   expect(rowsOf(m, 'inWork')).toEqual([
     { text: 'running', right: '2', link: `${base}/flow` },
     { text: 'dotfiles', right: '1', link: `${base}/projects/dotfiles` },
@@ -824,7 +824,7 @@ test('the popovers: the reasons under each count, then a row per project with it
     { text: 'weatherorb', right: '1', link: `${base}/projects/weatherorb` },
     { text: 'Change in 7 days', right: '▲ +5', tone: 'good' },
   ])
-  expect(m.details.checking.title).toBe('Checking · 1')
+  expect(m.details.checking.title).toBe('Proving · 1')
   expect(m.details.checking.link).toBe(`${base}/flow`)
   expect(rowsOf(m, 'checking')).toEqual([
     { text: 'argo', right: '1', link: `${base}/projects/argo` },
@@ -966,8 +966,8 @@ test('no retired state word is drawn: item labels, titles, rows and tooltips', (
     Object.values(m.details).map((d: any) => [d.title, d.rows.map((r: any) => [r.text, r.right])]),
     m.side,
   ])
-  expect(drawn).not.toMatch(/queued|waiting|working|watching|settling/i)
-  expect(m.items.map((i: any) => i.label).slice(0, 4)).toEqual(['Needs you', 'Not started', 'In work', 'Checking'])
+  expect(drawn).not.toMatch(/waiting|working|watching|settling/i)
+  expect(m.items.map((i: any) => i.label).slice(0, 4)).toEqual(['Needs you', 'Queued', 'At work', 'Proving'])
 })
 
 test('the model degrades per part', () => {
@@ -980,14 +980,14 @@ test('the model degrades per part', () => {
   expect(rowsOf(noFlow, 'notStarted').map((r: any) => r.text)).toEqual([
     'red line',
     'the accounts',
-    'your switch',
     'weatherorb',
     'argo',
     'basalt-ui',
     'dotfiles',
-    '+2 more',
+    'home',
+    'iris',
   ])
-  // 'on another Issue' (2) could be the largest reason under Not started: the bar names none rather than a smaller one
+  // 'on another Issue' (2) could be the largest reason under Queued: the bar names none rather than a smaller one
   expect(itemOf(noFlow, 'notStarted').value).toBe('7')
   const clear = lib.parseOverview(
     JSON.stringify({
@@ -1056,10 +1056,10 @@ test('projectRows: by project, the busiest first, a count, a link to the project
 
 test('the reason table: every stored kind has its row and the counts hold the words the table gives', () => {
   // the generated copy is the contract's table (scripts/reason-clients.ts --check holds it): spot-check the words a screen shows
-  expect(lib.REASONS.paused).toEqual(['inWork', 'on you'])
+  expect(lib.REASONS.paused).toEqual(['inWork', 'paused by you'])
   expect(lib.REASONS.disk).toEqual(['notStarted', 'the host'])
   expect(lib.REASONS.tests).toEqual(['notStarted', 'the test line'])
-  expect(lib.COUNT_WORDS).toEqual({ notStarted: 'not started', inWork: 'in work', checking: 'checking' })
+  expect(lib.COUNT_WORDS).toEqual({ notStarted: 'queued', inWork: 'at work', checking: 'proving' })
   expect(lib.wordsOf('checking')).toEqual(['the watch'])
   expect(lib.wordsOf('inWork')).toContain('on you')
   // a word that stands under two counts is placed only by the board's columns
@@ -1077,11 +1077,12 @@ test('the reason table: every stored kind has its row and the counts hold the wo
   const counted = lib.workFromColumns({ queued: { issues: kinds.map((kind) => ({ queue: { kind } })) } })
   expect(counted.reasons).toEqual({
     'on another Issue': 1,
-    'your switch': 1,
+    'paused by you': 1,
     'cannot run here': 2,
     'the host': 5,
     'the test line': 1,
-    'the repo': 2,
+    'agents at once': 1,
+    'the repo': 1,
     'the accounts': 2,
     'on you': 1,
     'red line': 1,

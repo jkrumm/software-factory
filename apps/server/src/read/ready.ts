@@ -229,7 +229,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
       })
     }
     const since = node.since ? `, since ${day(new Date(node.since))}` : ''
-    if (byReason === 'owner' || byReason === 'held')
+    if (byReason === 'owner' || byReason === 'held' || reason === 'paused')
       return found(node, byReason, `${WAIT_WORDS[reason ?? ''] ?? reason}${since}`)
     if (queued === 'drain') return found(node, 'stranded', `project ${node.repo} is drained`)
     if (queued === 'plan_paused' || queued === 'plan_later') {

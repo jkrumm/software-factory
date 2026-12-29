@@ -6,6 +6,7 @@ import {
   type NowLimit,
   type NowModel,
   type NowWindow,
+  type AtWork,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -13,7 +14,7 @@ import type { PortError, Result } from '../kernel/result.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { boundedRead } from './bounded.ts'
 import { readGithubBudget } from './github-budget.ts'
-import { type AwayFacts, type HeadFacts, headOf } from './now-head.ts'
+import { type AwayFacts, type HeadFacts, headOf, type StuckChange } from './now-head.ts'
 import { datesOf, type DateFacts } from './now-dates.ts'
 import { readOutages } from './outages.ts'
 import { shippedSince } from './ship-split.ts'
@@ -61,6 +62,20 @@ export async function awayFromOf(sql: SQL, since: Date | undefined, now: Date): 
   })
 }
 
+const openNames = (broken: Broken): AwayFacts['open'] =>
+  broken
+    ?.filter((fault) => fault.endedAt === null)
+    .map((fault) => (fault.name === FAULT_WORK_NAME ? null : fault.name)) ?? null
+
+const stuckOf = (model: AtWork): StuckChange[] =>
+  model.agents
+    .flatMap((agent): StuckChange[] =>
+      agent.stuck && agent.hereMinutes !== null && agent.usualMinutes !== null
+        ? [{ short: agent.short, station: agent.station, minutes: agent.hereMinutes, usualMinutes: agent.usualMinutes }]
+        : [],
+    )
+    .sort((a, b) => b.minutes - a.minutes)
+
 /**
  * What came out and what broke since `since`; `rowOf`: the product of a repo, '' for a work repo's, null for no project.
  * Broken is what the faults read says nobody can use now; repaired, an Issue with an outage that began since then and is
@@ -79,10 +94,7 @@ async function readAway(
     plansDone,
     shipped: closed.filter((issue) => rowOf(issue.repo) !== null).length,
     // broken is about now, however long ago it began
-    open:
-      broken
-        ?.filter((fault) => fault.endedAt === null)
-        .map((fault) => (fault.name === FAULT_WORK_NAME ? null : fault.name)) ?? null,
+    open: openNames(broken),
     repaired: outages.filter(
       (one) =>
         one.spells.every((spell) => spell.to !== null) &&
@@ -118,18 +130,24 @@ export interface NowFactsInput {
   rowOf: ((repo: string) => string | null) | null
   /** the faults of `read faults`; null: not read */
   broken: Broken
+  /** the read of `read at-work`, its stuck agents for the verdict; absent: none is read */
+  atWork?: (() => Promise<AtWork | null>) | undefined
   dated: DateFacts['dated']
 }
 
 export async function readHeadAndDates(
   sources: NowFactSources,
-  { now, aheadMs, from, plansDone, limit, rowOf, dated, broken, stretch }: NowFactsInput,
+  { now, aheadMs, from, plansDone, limit, rowOf, dated, broken, atWork, stretch }: NowFactsInput,
 ): Promise<Pick<NowModel, 'head' | 'dates'>> {
   const { sql } = sources
   // the host's zone is his (`hostTimeZone` of the capacity domain, which `read/` may not import)
   const zone = sources.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const [away, accounts, github, gates] = await Promise.all([
+  const [away, stuck, accounts, github, gates] = await Promise.all([
     orLog('away', async () => (from && rowOf ? readAway(sql, from, rowOf, broken, plansDone) : null)),
+    orLog('at-work', async () => {
+      const model = await atWork?.()
+      return model ? stuckOf(model) : null
+    }),
     orLog('accounts', async () => {
       const view = await sources.accounts?.()
       if (view && !view.ok) throw new Error(view.error.detail)
@@ -139,5 +157,5 @@ export async function readHeadAndDates(
     orLog('gates', () => readGates(sql, now)),
   ])
   const dates = datesOf({ now, aheadMs, zone, accounts, github: github ?? [], gates: gates ?? [], dated })
-  return { head: headOf({ now, zone, away, limit, dates, stretch }), dates }
+  return { head: headOf({ now, zone, away, broken: openNames(broken), stuck, limit, dates, stretch }), dates }
 }

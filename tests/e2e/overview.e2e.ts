@@ -142,7 +142,7 @@ test('a limit is the largest words with one line of proof; an unknown one says i
   let limit = limitFixture()
   await serveNow(page, () => nowFixture({ limit }))
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Held back by the merge line')
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Limited by the merge line')
   await expect(sentence(page)).toContainText('7 changes stand in line to merge, the oldest for 41 minutes.')
   limit = unknownLimitFixture()
   await page.reload()
@@ -445,7 +445,7 @@ test('the card in the rail shows the figures of the Overview, is the way there a
     ['card-queued', 'queued'],
   ] as const)
     await expect(part(page, mine)).toHaveText(await part(page, theirs).innerText())
-  await expect(part(page, 'card-limit')).toHaveText(/Held back by\s*the merge line/)
+  await expect(part(page, 'card-limit')).toHaveText(/Limited by\s*the merge line/)
   await expect(card(page)).toHaveAttribute('data-tone', 'calm')
   await expect(cardLink(page)).toHaveAttribute('aria-current', 'page')
   // the card is always the last day, and says so beside a page that counts another window

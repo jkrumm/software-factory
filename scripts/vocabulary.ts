@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * The words on a screen (`docs/language.md` "Where work stands"): the stored states are `settling`, `queued`,
- * `working`, `waiting` and `watching`, and no surface shows them as words. The owner reads three counts (Not started, In
- * work, Checking, with Running as In work's share) and the reason beside each, from the contract's one table
+ * `working`, `waiting` and `watching`, and no surface shows them as words. The owner reads three counts (Queued, At work,
+ * Proving, with Running as At work's share) and the reason beside each, from the contract's one table
  * (`packages/contract/src/reasons.ts`). This script finds, in text a person reads, a stored state word and a count label that
  * is not the table's (the retired Ready, Held and Paused, as a bare label, beside a number or in a list of counts). It reads
  * the Console (`apps/console/src`), the Herdr bar (`integrations/herdr/jk-glance/main.js`), the sentences the server writes
@@ -18,8 +18,13 @@ import { join, relative } from 'node:path'
 import { REASON_COUNT_WORDS } from '../packages/contract/src/reasons.ts'
 
 /** The stored state words no screen shows. */
-export const STATE_WORDS = ['queued', 'waiting', 'working', 'watching', 'settling'] as const
+export const STATE_WORDS = ['waiting', 'working', 'watching', 'settling'] as const
 const BANNED = new RegExp(`\\b(${STATE_WORDS.join('|')})\\b`, 'i')
+
+/** Other words for a state that has its one word (`NOW_WORDS`): cannot yet, set aside, queued, stuck. */
+export const SYNONYM_WORDS = ['held', 'aside', 'not started', 'stands', 'hangs'] as const
+// 'set aside' is the word itself
+const SYNONYM = new RegExp(`\\b(${SYNONYM_WORDS.join('|').replace('aside', '(?<!set )aside')})\\b`, 'i')
 
 /** The retired labels of a count: each was a count of its own before the three counts of the reason table. */
 export const RETIRED_COUNT_WORDS = ['ready', 'held', 'paused'] as const
@@ -51,6 +56,7 @@ export const SURFACES = [
   'apps/console/src',
   'integrations/herdr/jk-glance/main.js',
   'apps/server/src/read/describe.ts',
+  'packages/contract/src/product.ts',
   'apps/cli/src/plain-forms.ts',
   'integrations/hermes',
 ] as const
@@ -60,8 +66,8 @@ export interface Finding {
   line: number
   word: string
   text: string
-  /** a stored state word, or a retired count label */
-  kind: 'state' | 'count'
+  /** a stored state word, a retired count label or a synonym of a state's one word */
+  kind: 'state' | 'count' | 'synonym'
 }
 
 export interface Exception {
@@ -182,7 +188,9 @@ const lineOf = (source: string, at: number): number => source.slice(0, at).split
 export function findingsIn(file: string, source: string): Finding[] {
   const pieces = [...literalsOf(source), ...(file.endsWith('.tsx') ? jsxTextsOf(source) : [])]
   const findings: Finding[] = []
-  for (const piece of pieces) {
+  for (const raw of pieces) {
+    // an escaped tab or newline parts two words; two spaces keep the positions
+    const piece = { ...raw, text: raw.text.replace(/\\[tn]/g, '  ') }
     const read = piece.jsx || /\s/.test(piece.text) || /^[A-Z]/.test(piece.text.trim())
     if (!read) continue
     const text = piece.text.trim().replace(/\s+/g, ' ').slice(0, 80)
@@ -197,6 +205,18 @@ export function findingsIn(file: string, source: string): Finding[] {
         kind: 'state',
       })
     }
+    // the loose matches also read code and comments, where `held` and `aside` are names
+    const code = /[={}]|;\s*$|\?\?|=>|\/\/|\*\//.test(piece.text)
+    const synonym = code ? null : SYNONYM.exec(piece.text)
+    // a retired count label says it already
+    if (synonym && synonym[1]?.toLowerCase() !== countLabelIn(piece.text, !piece.jsx))
+      findings.push({
+        file,
+        line: lineOf(source, piece.at + synonym.index),
+        word: synonym[1]?.toLowerCase() ?? '',
+        text,
+        kind: 'synonym',
+      })
     const retired = countLabelIn(piece.text, !piece.jsx)
     if (retired) {
       const at = piece.text.toLowerCase().indexOf(retired)
@@ -233,7 +253,11 @@ export function markdownFindingsIn(file: string, source: string): Finding[] {
 export function parseExceptions(text: string): { exceptions: Exception[]; problems: string[] } {
   const exceptions: Exception[] = []
   const problems: string[] = []
-  const words = new Set<string>([...STATE_WORDS, ...RETIRED_COUNT_WORDS])
+  const words = new Set<string>([
+    ...STATE_WORDS,
+    ...RETIRED_COUNT_WORDS,
+    ...SYNONYM_WORDS.map((word) => word.replace(' ', '-')),
+  ])
   text.split('\n').forEach((raw, i) => {
     const line = raw.trim()
     if (!line || line.startsWith('#')) return
@@ -248,7 +272,7 @@ export function parseExceptions(text: string): { exceptions: Exception[]; proble
       problems.push(`vocabulary.allow:${i + 1}: "${match[2]}" is not a state word or a retired count label`)
       return
     }
-    exceptions.push({ file: match[1], word: match[2], reason, at: i + 1 })
+    exceptions.push({ file: match[1], word: match[2].replace('-', ' '), reason, at: i + 1 })
   })
   return { exceptions, problems }
 }
@@ -291,7 +315,7 @@ export async function checkVocabulary(root: string, allowText: string, surfaces:
   return out
 }
 
-/** The counts as the contract's table words them, for the messages: "Not started, In work or Checking". */
+/** The counts as the contract's table words them, for the messages: "Queued, At work or Proving". */
 const COUNT_WORDS = Object.values(REASON_COUNT_WORDS)
   .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
   .join(', ')

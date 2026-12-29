@@ -10,6 +10,7 @@ import { HeadPart } from '@/components/overview/part'
 import { headActs } from '@/components/page'
 import { AskAbout } from '@/components/talk/ask-about'
 import type { Reading } from '@/lib/sealed'
+import { useWhy } from '@/queries/now'
 
 /** An address outside the Console opens beside it, a path of its own in place. */
 const actOf = ({ words, target }: NonNullable<NonNullable<NowHead['under']>['action']>): HeadAction => ({
@@ -36,6 +37,7 @@ export function Sentence({
 }) {
   const [held, setHeld] = useState<Reading<NowHead> | null>(null)
   const shown = held ?? reading
+  const why = useWhy()
   return (
     <div
       data-testid="overview-sentence"
@@ -48,6 +50,7 @@ export function Sentence({
           sentence: title,
           facts: [
             line,
+            onNow ? undefined : why,
             under?.needsHim ? (
               <Status key="under" tone="warn">
                 {under.words}

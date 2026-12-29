@@ -59,7 +59,7 @@ function Standing({ issue, now }: { issue: Issue; now: number }) {
   const rows = milestones(issue)
   return (
     <RowList
-      title="Where it stands"
+      title="Where it is"
       headingLevel={2}
       separator="hairline"
       bodyRows={rows.length}

@@ -15,7 +15,7 @@ import { useFlowTrend } from '@/queries/work'
 
 const INFO = [
   `${LANGUAGE.runway}. The figures: how long all the work filed now lasts at every lead's pace together, how many leads work now against their 24-hour mean, what shipped in 24 hours against the mean day, and what a lead can take next.`,
-  'The table: one row per project with work filed, the soonest dry first, each at its own pace, against one day. Running: a lead works on it. Ready: only capacity keeps it. Blocked: behind other work. Planned: rows of an active plan not filed yet, in no runway until they are; a project with only planned rows has no row. Dated checks and what needs you are in no figure.',
+  'The table: one row per project with work filed, the soonest dry first, each at its own pace, against one day. At work: a lead works on it. Can start: only a free agent of the host is missing. Blocked: behind other work. Planned: rows of an active plan not filed yet, in no runway until they are; a project with only planned rows has no row. Dated checks and what needs you are in no figure.',
 ]
 
 /** The empty card's cause, the table's and the panel's. */
@@ -77,8 +77,8 @@ const columnsOf = (trackHours: number) =>
       format: (hours: number | null) => (hours === null ? '–' : hoursWords(hours)),
       sentence: (row) => `${row.project} runs dry in ${row.range}`,
     }),
-    c.number('running', { header: 'Running', priority: 2, card: 'meta', ...plain }),
-    c.number('ready', { header: 'Ready', priority: 2, card: 'meta', ...plain }),
+    c.number('running', { header: 'At work', priority: 2, card: 'meta', ...plain }),
+    c.number('ready', { header: 'Can start', priority: 2, card: 'meta', ...plain }),
     // blocked is mostly zero: on a card too narrow for every count it is the one that moves to the row's details
     c.number('blocked', { header: 'Blocked', priority: 3, ...plain }),
     c.number('planned', { header: 'Planned', priority: 2, card: 'meta', ...plain }),
@@ -185,7 +185,7 @@ export function Runway() {
             ),
           },
           {
-            label: 'Not started',
+            label: 'Queued',
             value: toStart,
             sub: all ? (toStart === 0 ? 'Nothing to start' : `${all.ready} free to start`) : undefined,
           },

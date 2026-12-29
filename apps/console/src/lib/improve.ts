@@ -207,7 +207,7 @@ export const finderIsQuiet = (finder: Finder): boolean => finder.status !== 'ope
 /** What a muted or probation finder says about itself, in the owner's words. */
 export function finderWords(finder: Finder): string {
   const outcomes = `${finder.noise} of ${finder.decided} dropped, cancelled or flat`
-  const held = finder.held.map((hold) => `${hold.subject} in ${hold.repo} held until ${dayWords(hold.until)}`)
+  const held = finder.held.map((hold) => `${hold.subject} in ${hold.repo} left alone until ${dayWords(hold.until)}`)
   const own =
     finder.status === 'muted'
       ? `${outcomes}, asked again ${finder.mutedUntil === null ? 'later' : dayWords(finder.mutedUntil)}`

@@ -100,8 +100,9 @@ const onGate: QueueRule = ({ product }, reason) => {
   return wait('elsewhere', gate, { until })
 }
 
-const held: QueueRule = ({ product }, reason) =>
-  wait('your_word', reason.ref === undefined ? [] : [planRef(reason.ref, product)], { by: 'you' })
+/** A plan he put off himself: a later plan, never a wait for his word. */
+const putOff: QueueRule = ({ product }, reason) =>
+  wait('later_plan', reason.ref === undefined ? [] : [planRef(reason.ref, product)], { by: 'you' })
 
 const places: QueueRule = ({ product }) => wait('agents_at_once', [productRef(product)])
 
@@ -120,10 +121,9 @@ const QUEUE_RULES: Record<StoredQueueKind, QueueRule> = {
       ? onGate(input, { ...reason, opensAt: null })
       : wait('date', [], { until: iso(reason.opensAt) }),
   gate: onGate,
-  plan_paused: held,
-  plan_shelved: held,
-  plan_later: ({ product }, { ref: plan }) =>
-    wait('later_plan', plan === undefined ? [] : [planRef(plan, product)], { by: 'you' }),
+  plan_paused: putOff,
+  plan_shelved: putOff,
+  plan_later: putOff,
   unknown_project: ({ product }) => wait('stopped_product', [productRef(product)]),
   drain: ({ product }) => wait('stopped_product', [productRef(product)], { by: 'you' }),
   doctor: ({ product }) => wait('test', [productRef(product)]),
@@ -183,7 +183,7 @@ const STARTED_RULES: Record<WaitKind, (input: StartedWait) => WaitCause> = {
   decision: () => yours(null),
   review: () => yours(null),
   errand: () => yours(null),
-  paused: ({ until }) => yours(until ?? null),
+  paused: ({ until }) => wait('paused', [], { until: until ?? null, by: 'you' }),
   external: ({ holds, product }) =>
     wait('elsewhere', holds?.id === undefined ? [] : [awaited(`pr:${holds.id}`, product)]),
   wall: ({ until }) => room(until),

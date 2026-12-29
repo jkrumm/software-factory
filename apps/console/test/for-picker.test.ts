@@ -51,7 +51,7 @@ describe('the "For" list', () => {
   test('one word of state, none where it was not read', () => {
     const row = (atWork: number | null, queued: number | null) => [{ product: 'A', atWork, queued }] as never
     expect(stateOf('A', row(3, 12))).toEqual({ words: '3 at work', atWork: true })
-    expect(stateOf('A', row(0, 12))?.words).toBe('12 not started')
+    expect(stateOf('A', row(0, 12))?.words).toBe('12 queued')
     expect(stateOf('A', row(0, 0))?.words).toBe('quiet')
     expect(stateOf('A', row(null, 1))).toBeNull()
     expect(stateOf('B', row(1, 1))).toBeNull()

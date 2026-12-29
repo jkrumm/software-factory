@@ -37,7 +37,7 @@ export const inTab = (row: Pick<WorkRow, 'state'>, tab: WorkTab): boolean =>
   tab === 'chain' ? row.state !== 'closed' : TAB_STATES[tab].includes(row.state)
 /** The reason in the words the list shows: one word per stored kind, so the filter's choices are told apart. */
 export const REASON_WORDS: Record<ReasonKind, string> = {
-  working: 'In work',
+  working: 'At work',
   watching: 'In its watch',
   settling: limitName('settling'),
   none: 'Next in line',
@@ -55,7 +55,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   disk: 'Host disk',
   tests: 'Test slots',
   aim: 'Run aim',
-  claim: 'Repo is full',
+  claim: 'Agents at once',
   lane: 'Repo lane',
   window: 'Account window',
   date: 'Not before its date',

@@ -21,13 +21,11 @@ import {
   queueViewOf,
   ROWS_SHOWN,
 } from '@/lib/queue'
+import { PLACE_QUEUE_KINDS } from '@software-factory/contract'
 import { ROOMS } from '@/lib/rooms'
 import { useLastsReading, useQueueReading } from '@/queries/now'
 
 const [, , , ROOM] = ROOMS
-
-/** The groups that wait for a place in a repo or a lane: the room of that limit says why. */
-const PLACE_KINDS: ReadonlySet<string> = new Set(['claim', 'lane'])
 
 interface RowProps {
   entry: QueueListEntry
@@ -97,7 +95,7 @@ function Group({
         <span className="text-sm font-semibold">{group.words}</span>
         {counted ? <span className="text-sm text-muted-foreground tabular-nums">{group.entries.length}</span> : null}
         <span className="text-xs text-muted-foreground">{group.ends}</span>
-        {PLACE_KINDS.has(group.kind) ? (
+        {PLACE_QUEUE_KINDS.has(group.kind) ? (
           <Link to="/factory" className="py-1 text-xs underline underline-offset-4 focus-ring">
             Why this limit
           </Link>

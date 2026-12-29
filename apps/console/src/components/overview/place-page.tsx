@@ -100,7 +100,7 @@ function Work({ view }: { view: PlaceView }) {
       <div className="grid min-w-0 grid-cols-1 items-start gap-x-8 gap-y-6 @regular:grid-cols-2">
         <Products title="Runs now" groups={view.running} work={view.workRunning} empty="Nothing runs here." />
         <Products
-          title="Stands in line"
+          title="In line"
           groups={view.waiting}
           work={view.workWaiting}
           empty="Nothing waits for it."

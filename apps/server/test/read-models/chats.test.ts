@@ -311,14 +311,14 @@ describe('the line of what it ordered', () => {
   const stands = (over: Partial<ChatFacts>) => standingOf(facts(over), NOW, 'UTC')
 
   test('at work, then waiting, then done, and the line moves as the work ends', () => {
-    const wait = { word: 'not started', count: 2, until: null }
+    const wait = { word: 'queued', count: 2, until: null }
     expect(stands({ workCounts: { ...NONE, atWork: 3, waits: 2, done: 4 }, workWait: wait })).toMatchObject({
       state: 'works',
       sentence: '3 at work, 2 wait',
     })
     expect(stands({ workCounts: { ...NONE, waits: 2, done: 7 }, workWait: wait })).toMatchObject({
       state: 'waits',
-      sentence: '2 wait: not started',
+      sentence: '2 wait: queued',
     })
     expect(stands({ workCounts: { ...NONE, done: 9 } })).toMatchObject({ state: 'quiet', sentence: '9 done' })
     expect(stands({})).toMatchObject({ state: 'quiet', sentence: 'You wrote 11:40' })
@@ -341,9 +341,9 @@ describe('the line of what it ordered', () => {
       return standingOf(defined(read), NOW, 'UTC').sentence
     }
     expect(await line()).toBe('1 waits: reason unread')
-    expect(await line(async () => new Map())).toBe('1 waits: not started')
+    expect(await line(async () => new Map())).toBe('1 waits: queued')
     expect(await line(async () => new Map([['issue_1', { kind: 'drain', message: 'drained', opensAt: null }]]))).toBe(
-      '1 waits: your switch',
+      '1 waits: paused by you',
     )
   })
 

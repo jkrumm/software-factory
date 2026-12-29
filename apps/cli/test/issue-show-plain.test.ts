@@ -22,14 +22,14 @@ describe('issue show --format plain', () => {
 
   test('a queued Issue shows its state, what it waits on and its newest event', () => {
     const lines = issueShowPlain(recorded('queued-5248')).split('\n')
-    expect(lines[0]).toBe('issue_5248\tnot started\tthe host\tfinances\thaiku high (light)')
+    expect(lines[0]).toBe('issue_5248\tqueued\tthe host\tfinances\thaiku high (light)')
     expect(lines).toContain('waits:\tthe host')
     expect(lines[2]).toMatch(/^2026-12-06 15:37\tsettled\tSettled; not started yet\.$/)
   })
 
   test('a held Issue shows its timer wait and its newest event', () => {
     const lines = issueShowPlain(recorded('held-4783')).split('\n')
-    expect(lines[0]).toBe('issue_4783\tin work\ton a timer\tlinewatch\tsonnet high (lead)')
+    expect(lines[0]).toBe('issue_4783\tat work\ton a timer\tlinewatch\tsonnet high (lead)')
     expect(lines[1]).toBe('waits:\ttimer')
     expect(lines.some((line) => line.startsWith('errand:'))).toBe(false)
     expect(lines[2]).toMatch(/^2026-12-04 03:31\tdeferred\tDeferred: Gate unmet/)

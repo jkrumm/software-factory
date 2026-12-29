@@ -59,7 +59,7 @@ export function describeEvent(kind: string, payload: unknown, actor?: string): s
     case 'filed':
       return 'Filed.'
     case 'settled':
-      return 'Settled; not started yet.'
+      return 'Settled and queued.'
     case 'admitted':
       return 'A lead was admitted.'
     case 'lead_started':
@@ -178,13 +178,13 @@ export function stateSentence(input: {
 }): string {
   switch (input.state) {
     case 'settling':
-      return 'Not started: being settled.'
+      return 'Queued: being settled.'
     case 'queued':
       return queueSentence(input.queue ?? null)
     case 'working':
       return 'Running: a lead is on it.'
     case 'watching':
-      return 'Checking: shipped, its check is pending.'
+      return 'Proving: shipped, its check is pending.'
     case 'waiting':
       if (input.reason === 'timer' && input.waitDetail) {
         const words = plain(input.waitDetail, 240)
@@ -222,7 +222,7 @@ interface QueueSaid {
  * order's own words, or its turn.
  */
 function queueSentence(queue: QueueSaid | null): string {
-  if (!queue) return 'Not started: waits only for its turn.'
+  if (!queue) return 'Queued: waits only for its turn.'
   // the hold every count names it by; the queue's words belong to its first reason, so they stand only for that one
   const kind = holdKindOf(queue) ?? queue.kind
   const said = kind === queue.kind ? queue.message : ''

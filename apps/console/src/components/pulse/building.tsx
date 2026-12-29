@@ -14,7 +14,7 @@ import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
-  'A group of plans is one line that opens its plans. Plans being built or waiting for you, in your order: build rows done of all, where each stands, estimated end, rows in work now. Others are under Done; paused plans are on neither.',
+  'A group of plans is one line that opens its plans. Plans being built or waiting for you, in your order: build rows done of all, where each is, estimated end, rows at work now. Others are under Done; paused plans are on neither.',
   'Waiting for you: what is left needs a gate or question of yours. Answer it under Needs you and it moves on.',
 ]
 
@@ -33,7 +33,7 @@ const COLUMNS = [
   c.text('shipped', { header: 'Shipped', priority: 1 }),
   // the one hue is spent on the plans held by him: a gate or a question on Needs you stands in front of their rows
   c.status('stands', {
-    header: 'Stands',
+    header: 'Now',
     priority: 2,
     card: 'meta',
     options: BUILDING_STANDS,
@@ -42,7 +42,7 @@ const COLUMNS = [
   }),
   c.text('ends', { header: 'Ends', priority: 2 }),
   // the rows in work stand in the footer too, so they give way first on a narrow card
-  c.number('atWork', { header: 'In work', priority: 3 }),
+  c.number('atWork', { header: 'At work', priority: 3 }),
 ] as const
 
 /**
@@ -80,7 +80,7 @@ export function Building({ now }: { now: number }) {
         footer={
           model && rows
             ? ([
-                { label: 'Rows in work', value: format.number(rows.reduce((sum, row) => sum + row.atWork, 0)) },
+                { label: 'Rows at work', value: format.number(rows.reduce((sum, row) => sum + row.atWork, 0)) },
                 { label: 'Plans paused', value: format.number(pausedCount(model)) },
               ] as const)
             : undefined

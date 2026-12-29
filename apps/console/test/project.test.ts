@@ -74,7 +74,7 @@ test('a finding older than 7 days is red, and its title drops the prefix the car
   expect(standingAge('2026-11-16T09:00:00Z', NOW)).toEqual({ text: '3 h', tone: 'warn' })
   expect(findingTitle('Hygiene: broken links')).toBe('Broken links')
   expect(standingWords({ count: 'inWork', reason: 'on you' })).toEqual({ text: 'Waits on you', tone: 'warn' })
-  expect(standingWords({ count: 'inWork', reason: 'running' }).text).toBe('In work')
+  expect(standingWords({ count: 'inWork', reason: 'running' }).text).toBe('At work')
   expect(checksHeadline({ lastPassAt: '2026-11-16T10:00:00Z', outcome: 'answered', findings: 2, notRun: 1 })).toEqual({
     tone: 'warn',
     text: '2 findings need a look',
@@ -91,7 +91,7 @@ test("a plan row's reason names the rows it waits for by title and a time as a d
 
 test('an open plan row is a word for what holds its Issue, and Open where the read does not say', () => {
   expect(planRowWord({ state: 'open', stands: 'later' })).toBe('Later')
-  expect(planRowWord({ state: 'open', stands: 'work' })).toBe('In work')
+  expect(planRowWord({ state: 'open', stands: 'work' })).toBe('At work')
   expect(planRowWord({ state: 'open', stands: 'waits' })).toBe('Waits')
   expect(planRowWord({ state: 'open' })).toBe('Open')
   expect(planRowWord({ state: 'done' })).toBe('Done')

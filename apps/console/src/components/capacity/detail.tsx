@@ -311,7 +311,7 @@ function Tenants({ model }: { model: Model }) {
           columns={TENANT_COLUMNS}
           rows={tenants}
           rowId={(r) => r.key}
-          empty="No tenant held memory."
+          empty="No tenant used memory."
         />
       </Part>
       <Part title="Projects" summary="Leads and check steps, largest first">
@@ -321,7 +321,7 @@ function Tenants({ model }: { model: Model }) {
           columns={REPO_COLUMNS}
           rows={repos}
           rowId={(r) => r.key}
-          empty="No lead or step held memory."
+          empty="No lead or step used memory."
         />
       </Part>
     </>

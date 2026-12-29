@@ -7,7 +7,7 @@ import { timeWords } from './sealed.ts'
 export const CARDS_SHOWN = 3
 
 const STATION_WORDS = {
-  unstarted: 'an agent has not started on it',
+  unstarted: 'no agent works on it yet',
   working: 'an agent is on it',
   waiting: 'the agent on it waits',
   watching: 'an agent checks the repair',

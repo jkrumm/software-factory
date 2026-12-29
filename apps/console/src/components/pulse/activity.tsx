@@ -13,8 +13,8 @@ import { useFlowTrend } from '@/queries/work'
 const one = (v: number): string => format.number(v, { maximumFractionDigits: 1 })
 
 const INFO = [
-  'Left axis, Issues: the bars are what shipped in each bucket, the blue line the leads at work, its average over the bucket. Right axis: Not started, the filed Issues no lead has taken yet, a drained project left out.',
-  'A planning session lifts Not started; how fast it falls back is how fast the leads work it off. Near zero while the bars stay high: the factory is running out of planned work.',
+  'Left axis, Issues: the bars are what shipped in each bucket, the blue line the leads at work, its average over the bucket. Right axis: Queued, the filed Issues no lead has taken yet, a drained project left out.',
+  'A planning session lifts Queued; how fast it falls back is how fast the leads work it off. Near zero while the bars stay high: the factory is running out of planned work.',
 ]
 
 /**
@@ -51,12 +51,12 @@ export function Activity() {
         chart={(box) =>
           points ? (
             <CartesianChart
-              label={`Issues shipped per ${BUCKET_WORD[bucket]}, leads at work and the Issues not started, the last ${WINDOW_WORD[window]}`}
+              label={`Issues shipped per ${BUCKET_WORD[bucket]}, leads at work and the Issues queued, the last ${WINDOW_WORD[window]}`}
               height={box.height}
               data={points}
               x={{ value: (p) => p.at, format: (at) => bucketWords(+at, bucket) }}
               y={{ title: 'Issues', domain: { floor: 0, ceil: issueTicks.at(-1) ?? 1 }, ticks: issueTicks }}
-              y2={{ title: 'Not started', domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
+              y2={{ title: 'Queued', domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
               naming="legend"
               series={[
                 {
@@ -77,7 +77,7 @@ export function Activity() {
                 {
                   mark: 'line',
                   key: 'startable',
-                  label: 'Not started',
+                  label: 'Queued',
                   axis: 'right',
                   color: tokens.series.console.s4,
                   format: one,

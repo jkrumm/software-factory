@@ -56,8 +56,8 @@ test('one node per linked API node, with its title, project, number and state as
       await expect(card).toContainText('Planned')
     }
   }
-  await expect(node(page, 'Choose the export format')).toContainText('Ready')
-  await expect(node(page, 'Add a retry to the export job')).toContainText('Held')
+  await expect(node(page, 'Choose the export format')).toContainText('Can start')
+  await expect(node(page, 'Add a retry to the export job')).toContainText('Cannot yet')
 })
 
 test('one edge per API edge; a blocked edge reads differently from a satisfied one', async ({ page, apiUrl }) => {

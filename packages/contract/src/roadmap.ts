@@ -59,7 +59,8 @@ const REASON_CLASS: Record<ReasonKind, ReadyClass> = {
   decision: 'owner',
   review: 'owner',
   errand: 'owner',
-  paused: 'owner',
+  // his own pause stops it like a paused plan: it never waits for him
+  paused: 'stranded',
   dependency: 'work',
   external: 'gate',
   wall: 'gate',

@@ -37,7 +37,7 @@ export function WaitsOnYou({ now }: { now: number }) {
     <ListCard
       name="pulse-waits"
       title="Needs you"
-      info="What needs your answer or your hands, the most blocking first. Held: Issues that wait behind these items."
+      info="What needs your answer or your hands, the most blocking first. Behind them: Issues that wait for these items."
       label="what needs you"
       query={query}
       empty={lines.length === 0}
@@ -65,7 +65,7 @@ export function WaitsOnYou({ now }: { now: number }) {
       {more > 0 ? <MoreLink to="/needs-you">{more} more on Needs you</MoreLink> : null}
       {held > 0 ? (
         <p data-testid="waits-held" className="px-2 text-xs text-muted-foreground">
-          {held === 1 ? '1 Issue is held behind them' : `${held} Issues are held behind them`}
+          {held === 1 ? '1 Issue waits behind them' : `${held} Issues wait behind them`}
         </p>
       ) : null}
     </ListCard>

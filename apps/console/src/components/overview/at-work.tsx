@@ -6,6 +6,8 @@ import { Part } from '@/components/overview/part'
 import type { AtWorkList, WaitingRow } from '@/lib/at-work'
 import { atWorkColumns, atWorkControls } from '@/lib/at-work-table'
 import type { Reading } from '@/lib/sealed'
+import { capital } from '@/lib/standing'
+import { NOW_WORDS } from '@software-factory/contract'
 
 function Agents({ rows }: { rows: AtWorkList['rows'] }) {
   const table = useDataTable({
@@ -53,8 +55,8 @@ export function AtWorkLists({ reading }: { reading: Reading<AtWorkList> }) {
       {({ rows, aside, proving }) => (
         <>
           <Agents rows={rows} />
-          <Waiting title="Aside" rows={aside} />
-          <Waiting title="Proving" rows={proving} timed />
+          <Waiting title={capital(NOW_WORDS.setAside.word)} rows={aside} />
+          <Waiting title={capital(NOW_WORDS.proving.word)} rows={proving} timed />
         </>
       )}
     </Part>

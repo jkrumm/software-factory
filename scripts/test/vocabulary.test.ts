@@ -37,9 +37,9 @@ describe('what counts as text a person reads', () => {
   })
 
   test('a sentence or a capitalised word with a state word in it is text', () => {
-    const source = `const a = 'Queued'\nconst b = 'nothing is working now'\nconst c = \`\${n} waiting\`\nconst d = "Watching 3"`
+    const source = `const a = 'Settling'\nconst b = 'nothing is working now'\nconst c = \`\${n} waiting\`\nconst d = "Watching 3"`
     expect(findingsIn('a.ts', source).map((f) => [f.line, f.word])).toEqual([
-      [1, 'queued'],
+      [1, 'settling'],
       [2, 'working'],
       [3, 'waiting'],
       [4, 'watching'],
@@ -52,8 +52,25 @@ describe('what counts as text a person reads', () => {
   })
 
   test('the words of the three counts are not state words', () => {
-    expect(findingsIn('a.tsx', `<p>Not started, In work (3 running) and Checking</p>`)).toEqual([])
-    expect([...STATE_WORDS].sort()).toEqual(['queued', 'settling', 'waiting', 'watching', 'working'])
+    expect(findingsIn('a.tsx', `<p>Queued, At work (3 running) and Proving</p>`)).toEqual([])
+    // "queued" is the one word for a change no agent has yet (`NOW_WORDS`)
+    expect([...STATE_WORDS].sort()).toEqual(['settling', 'waiting', 'watching', 'working'])
+  })
+})
+
+describe('a synonym of a state', () => {
+  test('held, aside, not started, stands and hangs are findings; set aside, code and comments are not', () => {
+    const source = `const a = 'Where it stands'\nconst b = <p>Not started</p>\nconst c = 'Set aside'\n// it hangs\nconst d = <p>Aside</p>`
+    expect(
+      findingsIn('a.tsx', source)
+        .filter((f) => f.kind === 'synonym')
+        .map((f) => [f.line, f.word])
+        .sort((a, b) => Number(a[0]) - Number(b[0])),
+    ).toEqual([
+      [1, 'stands'],
+      [2, 'not started'],
+      [5, 'aside'],
+    ])
   })
 })
 
@@ -116,7 +133,7 @@ describe('a count label that is not the contract table', () => {
   test('the surfaces name the contract table in the message', async () => {
     const out = await check({ 'src/a.ts': `export const s = '4 held'\n` })
     expect(out).toHaveLength(1)
-    expect(out[0]).toContain('Not started, In work, Checking')
+    expect(out[0]).toContain('Queued, At work, Proving')
   })
 })
 

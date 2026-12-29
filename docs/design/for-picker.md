@@ -8,7 +8,7 @@
 
 A button at the foot of the writing box that reads "For" and the chosen names (at most three, then "and n more"),
 basalt-ui's Combobox. It opens a list with a search field on top: "Used last" (at most four), then his sidebar groups in
-their order. A row is icon, name, one word of state (3 at work, 12 not started, quiet) and the check; a tap ticks or
+their order. A row is icon, name, one word of state (3 at work, 12 queued, quiet) and the check; a tap ticks or
 unticks, so one or several are chosen the same way (tick boxes are issue_12833, basalt-ui draws check marks). On a phone and an upright
 tablet it is a sheet from below, elsewhere a popover; rows are 44 px by touch. A chat's "Move" opens the same
 list in its dialog. The drawing is scene 4 of the second prototype.
@@ -32,7 +32,7 @@ are next touched.
 
 Round: 1800x1200, 1280x800, 800x1280 by touch and 390, dark and light, list open.
 
-Round 1: the sheet is at most 640 px wide and its names are one size larger. The row's "12 waiting" reads "12 not started", the Console's word
+Round 1: the sheet is at most 640 px wide and its names are one size larger. The row's "12 waiting" reads "12 queued", the Console's word
 for it. Since basalt-ui 3.75 the composer's foot takes an app's control, and "For" stands there.
 
 Round 2 (a new product): 1800x1200, 1280x800, 800x1280 by touch and 390, dark and light, list open, a name typed,
