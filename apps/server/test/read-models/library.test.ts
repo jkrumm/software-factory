@@ -546,6 +546,28 @@ describe('mark as new', () => {
     expect(await mark('asks')).not.toBe('new')
   })
 
+  test('reading a lead page ends the mark it put on its collection', async () => {
+    const shelfId = 'collection_led' as CollectionId
+    const collections = postgresCollectionStore(sql)
+    await collections.insertCollection({
+      id: shelfId,
+      key: 'k-led' as Key,
+      title: 'Led',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: at,
+    })
+    await file('lead', { plans: [], collection: shelfId })
+    await collections.updateCollection(shelfId, { leadArtifactId: id('lead') })
+    await collections.markCollectionSeen(shelfId, at)
+    const store = postgresCheckpointStore(sql)
+    await store.markArtifactUnread(id('lead'), at)
+    await store.markArtifactSeen(id('lead'), null, at, undefined, false)
+    const left = await sql`SELECT subject_id FROM factory.marked_new`
+    expect(left).toHaveLength(0)
+  })
+
   test('reading it again takes the mark back too', async () => {
     await file('one', { plans: [] })
     const store = postgresCheckpointStore(sql)

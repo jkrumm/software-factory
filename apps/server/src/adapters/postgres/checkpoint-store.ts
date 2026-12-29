@@ -721,7 +721,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           relayed_by = CASE WHEN EXCLUDED.revision_seen >= factory.artifact_seen.revision_seen
             THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END
         RETURNING subject_id`
-      await tx`DELETE FROM factory.marked_new WHERE subject_id = ${artifact}`
+      await tx`DELETE FROM factory.marked_new WHERE subject_id = ${artifact} OR marked_by = ${artifact}`
       return rows.length === 1
     },
 
