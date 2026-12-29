@@ -311,12 +311,13 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     const work = await readWorkViews(reads.sql, entries, {
       // a finished answer is good enough for a chat's page
       atWork: () => atWork('at-work|poll'),
-      queue: async () => (await reads.queueReasons?.().catch(() => null)) ?? null,
+      queue: queueNow,
       seatTable: reads.seatTable,
       keptPicture: reads.keptPicture,
     })
     return { work, workCounts: workCounts(entries) }
   }
+  const queueNow = async () => (await reads?.queueReasons?.().catch(() => null)) ?? null
   /** The chat's state and line, from the same facts as the list's. */
   const standingNow = async (thread: Thread): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since'>> => {
     if (!reads) return {}
@@ -324,6 +325,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       reads.sql,
       [thread],
       async (refs) => new Map(await planStates(JSON.stringify(refs.toSorted()))),
+      queueNow,
     )
     return facts ? standingOf(facts, now()) : {}
   }
@@ -394,6 +396,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           reads.sql,
           done.value,
           async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
+          queueNow,
         )
         const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
         const [seats, factory] = await Promise.all([

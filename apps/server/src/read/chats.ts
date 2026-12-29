@@ -22,6 +22,7 @@ import * as z from 'zod'
 import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
 import { readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
+import type { QueueReasons } from './flow.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
 import { readPlanGraphShared } from './plan-graph.ts'
@@ -60,10 +61,16 @@ export interface WorkWait {
   until: Date | null
 }
 
-/** A change's word of the reason table; one with no lead yet, filed or not, is not started. */
-function wordOf({ issue }: WorkEntry): string {
-  const waiting = issue?.state === 'waiting' ? reasonOf({ state: 'waiting', waitReason: issue.wait_reason }) : null
-  return waiting?.word ?? REASON_COUNT_WORDS.notStarted
+/** A change's word of the reason table; one not filed, or queued with its reason unread, is not started. */
+function wordOf({ issue }: WorkEntry, queue: QueueReasons | null): string {
+  const queueKind = issue?.state === 'queued' ? queue?.get(issue.id)?.kind : undefined
+  const reason =
+    issue?.state === 'waiting'
+      ? reasonOf({ state: 'waiting', waitReason: issue.wait_reason })
+      : queueKind === undefined
+        ? null
+        : reasonOf({ state: 'queued', queueKind })
+  return reason?.word ?? REASON_COUNT_WORDS.notStarted
 }
 
 /** The oldest thing of its work that asks him. */
@@ -76,11 +83,11 @@ function workAskOf(entries: readonly WorkEntry[]): Said | null {
   return asks.toSorted((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null
 }
 
-function workWaitOf(entries: readonly WorkEntry[]): WorkWait | null {
+function workWaitOf(entries: readonly WorkEntry[], queue: QueueReasons | null): WorkWait | null {
   const waiting = entries.filter((entry) => entry.group === 'waits')
   if (waiting.length === 0) return null
   // a date he can read says the most, then whatever holds the most of them
-  const byWord = [...Map.groupBy(waiting, wordOf)].map(([word, same]) => {
+  const byWord = [...Map.groupBy(waiting, (entry) => wordOf(entry, queue))].map(([word, same]) => {
     const ends = same.flatMap((entry) => entry.issue?.wait_until ?? [])
     return { word, count: same.length, until: ends.toSorted((a, b) => a.getTime() - b.getTime())[0] ?? null }
   })
@@ -439,6 +446,8 @@ export async function readChatFacts(
   sql: SQL,
   chats: readonly Thread[],
   planStates: (refs: readonly string[]) => Promise<ReadonlyMap<string, PlanFigures>>,
+  /** why each queued change stays queued; asked only when a chat has one */
+  queueReasons?: () => Promise<QueueReasons | null>,
 ): Promise<ChatFacts[]> {
   if (chats.length === 0) return []
   const ids = chats.map((chat) => chat.thread)
@@ -499,6 +508,8 @@ export async function readChatFacts(
   const held = planRows.map((raw) => PlanHeld.parse(raw))
   const work = await readChatWork(sql, ids)
   const states = held.length === 0 ? new Map<string, PlanFigures>() : await planStates([...new Set(held.map(refOf))])
+  const queued = [...work.values()].some((entries) => entries.some((entry) => entry.issue?.state === 'queued'))
+  const queue = queued ? ((await queueReasons?.()) ?? null) : null
   const rows = new Map(factRows.map((raw) => FactRow.parse(raw)).map((row) => [row.thread, row] as const))
   return chats.flatMap((chat) => {
     const row = rows.get(chat.thread)
@@ -525,7 +536,7 @@ export async function readChatFacts(
         plans,
         workCounts: workCounts(work.get(chat.thread) ?? []),
         workAsk: workAskOf(work.get(chat.thread) ?? []),
-        workWait: workWaitOf(work.get(chat.thread) ?? []),
+        workWait: workWaitOf(work.get(chat.thread) ?? [], queue),
       },
     ]
   })

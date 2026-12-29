@@ -325,6 +325,21 @@ describe('the line of what it ordered', () => {
     ).toBe('7 wait, 1 on a timer until 2 Jan')
   })
 
+  test('a filed change that waits says the word of the reason table, a queued one its queue reason', async () => {
+    const thread = await chat('a')
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'poker', 'queued', 1)`
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, at) VALUES (${thread}, 'issue.new', 'issue_1', ${NOW})`
+    const chats = [facts({}).chat].map((one) => ({ ...one, thread }))
+    const line = async (queue?: () => Promise<Map<string, { kind: 'drain'; message: string }>>) => {
+      const [read] = await readChatFacts(db.sql, chats, async () => new Map(), queue)
+      return standingOf(defined(read), NOW, 'UTC').sentence
+    }
+    expect(await line()).toBe('1 waits: not started')
+    expect(await line(async () => new Map([['issue_1', { kind: 'drain', message: 'drained' }]]))).toBe(
+      '1 waits: your switch',
+    )
+  })
+
   test('a question of its work asks him before any count', () => {
     const workAsk = { text: 'May the old list go?', at: ago(5) }
     expect(stands({ workAsk, workCounts: { ...NONE, asks: 1, atWork: 2 } })).toMatchObject({
