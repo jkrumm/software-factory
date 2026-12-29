@@ -231,6 +231,13 @@ describe('look at', () => {
     expect((await look('?all=true')).entries.filter((entry) => entry.members)).toEqual([])
   })
 
+  test('equal bumps of one plan count as that plan’s one entry', async () => {
+    for (const title of ['basalt-ui 3.69.0', 'basalt-ui 3.69.0', 'react 19.1.0', 'react 19.1.0'])
+      await ship({ plan: 'app/kit', title })
+    await building('app/kit')
+    expect((await look()).entries).toHaveLength(1)
+  })
+
   test('the line is the ship’s result, never the title again', async () => {
     await ship({ title: 'Search', result: 'The list is searched as you type.' })
     await ship({ title: 'Same words', result: 'Same words', at: ago(2) })

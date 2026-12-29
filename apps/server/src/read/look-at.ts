@@ -409,7 +409,8 @@ function folded(candidates: readonly Candidate[]): Candidate[] {
       line: of.find((one) => one.line !== '' && one.line !== one.title)?.line ?? '',
       members,
       product: new Set(members.map((member) => member.product)).size > 1 ? null : stands.product,
-      plan: null,
+      // of one plan, it still counts as that plan's one entry
+      plan: of.every((one) => one.plan === stands.plan) ? stands.plan : null,
       at: newest.at,
       openedAt: opened.length === 0 ? null : new Date(Math.max(...opened)),
       quiet: of.every((one) => one.quiet === true),
