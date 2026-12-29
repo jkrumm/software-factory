@@ -6,8 +6,8 @@ Part of [architecture.md](architecture.md). Paths not starting with `apps/`, `pa
 Router, Query and Table, a PWA. The server's second loopback listener serves the build, published by
 the mini's dev door (`docs/operations.md` "The Console listener"). It is read-only apart from the writes of
 `WRITES` (`api/console.ts`) and the toolbar's `/marks` (Perimeter); it starts no session bar a chat's agent. The screens are those of `apps/console/src/lib/screens.ts` plus the
-pages an Issue, a project, an artifact and a collection each have; `/checkpoints/<id>`, the link of the owner's pages,
-lands on its item. A product's page is `/products/<name>`, with the Checks and Setup of each of its repos linked at
+pages an Issue, a project, an artifact and a collection each have; the owner's pages link `/yours?item=<id>`, and
+`/checkpoints/<id>`, the link of pages already sent, lands on its item. A product's page is `/products/<name>`, with the Checks and Setup of each of its repos linked at
 its foot; `/projects/<repo>` leads there, and a work repo has no product page, only its Checks and Setup. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 
 The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, queued, at work (running and the waits),

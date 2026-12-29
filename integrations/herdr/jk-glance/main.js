@@ -558,7 +558,7 @@ function consoleLink(base, kind, item) {
 // page (`/issues/<n>`). Null when the base is not an http(s) URL.
 function issueLink(base, issue, needs) {
   const ref = `issue_${issue}`
-  const own = { items: asArray(needs?.items).filter((i) => i.issue === ref) }
+  const own = { items: yoursItems(needs).filter((i) => i.issue === ref) }
   const item = newestItem(own)
   return item ? consoleLink(base, 'yours', item) : consoleLink(base, 'issue', issue)
 }

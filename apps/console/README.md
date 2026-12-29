@@ -172,7 +172,7 @@ invalidated by the build id; artifact and Issue detail queries stay out of it, b
 the app posts JSON to them same-origin. Apart from those, `/marks/toolbar.js` and `/marks/r/*` go to the server's marks handler: an address with `?marks=on` puts
 the marks toolbar on the page (kept on the device, `?marks=off` removes it; `src/lib/marks-switch.ts`), and its Send may
 file an Issue. And
-`/checkpoints/<id>` (the link of the owner's pages) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
+`/checkpoints/<id>` (in pages already sent; a new page links `/yours?item=<id>`) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
 alters every one). The host's readings (`place`, `load`: once a minute) and the accounts' (`place`, `account`: every 5 minutes) are changes too; the terminal of an agent, the throughput read, the week's spend and a project setup are not pushed.

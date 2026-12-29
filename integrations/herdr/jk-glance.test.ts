@@ -331,6 +331,8 @@ test("issueLink: the Issue's newest Needs you item, else the flow, else nothing"
       { id: 'old', issue: 'issue_7', ageMs: 90 },
       { id: 'new', issue: 'issue_7', ageMs: 10 },
       { id: 'other', issue: 'issue_8', ageMs: 1 },
+      { id: 'sig_1', issue: 'issue_7', ageMs: 1, kind: 'held_signal' },
+      { id: 'issue_9', issue: 'issue_9', ageMs: 1, kind: 'long_wait' },
     ]),
   )
   expect(lib.issueLink('https://c.example.com/', 7, n)).toBe('https://c.example.com/yours?item=new')
