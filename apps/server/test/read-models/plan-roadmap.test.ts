@@ -905,3 +905,52 @@ test('a plan with no name shows its short title, else the title up to its first 
   )
   expect(shortNameOf('A'.repeat(60), 'site-night')).toBe('Site night')
 })
+
+describe('GET /v1/plan-roadmap: a stored gate of a kind the contract does not list', () => {
+  let db: TestCluster
+  let app: ReturnType<typeof createApp>
+  const TOKENS = { owner: 'owner-token-0123456789', read: 'read-token-0123456789' }
+
+  beforeAll(async () => {
+    db = await startMigratedCluster()
+    const { sql } = db
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/src/app', 'file', '{}'::jsonb)`
+    await sql`INSERT INTO factory.plans (id, project, plan, product, title, chunks, blob, commit, synced_at) VALUES
+      ('app/tables', 'app', 'tables', 'app', 'The tables', NULL, 'b', 'c', ${NOW})`
+    await sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at) VALUES
+      ('app', 'tb-one-gated', 'tables', 'docs/plan/tables/tb-one-gated.yaml', true, 'b', 'c',
+        '{"title": "gated"}'::jsonb, '{}'::jsonb, ${NOW})`
+    await sql`INSERT INTO factory.issues (id, repo, state, version, plan) VALUES ('issue_7001', 'app', 'queued', 1, 'app/tables')`
+    await sql`INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at, plan)
+      VALUES ('app', 'tb-one-gated', 'issue_7001', ${NOW}, 'app/tables')`
+    await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at) VALUES
+      ('issue_7001', 'owner', 'Ship it?', 'row', ${NOW})`
+    app = createApp({
+      tokens: TOKENS,
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      readModels: { sql, now: () => NOW },
+    })
+  }, 120_000)
+
+  afterAll(async () => {
+    await db?.stop()
+  })
+
+  const read = async () => {
+    const response = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+    )
+    expect(response.status).toBe(200)
+    return JSON.stringify(PlanRoadmapModel.parse(await response.json()))
+  }
+
+  test('an unpassed gate of an unlisted kind is left out; the plan roadmap reads as it does without it', async () => {
+    const { sql } = db
+    const withoutTimer = await read()
+    await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at)
+      VALUES ('issue_7001', 'timer', 'a kind no contract lists', 'row', ${NOW})`
+    expect(await read()).toBe(withoutTimer)
+    await sql`DELETE FROM factory.planning_gates WHERE kind = 'timer'`
+  })
+})
