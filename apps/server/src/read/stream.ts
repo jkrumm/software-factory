@@ -1,7 +1,8 @@
-import type { AtWorkPush, ChangeKind, ReadChange } from '@software-factory/contract'
+import type { AtWorkPush, ChangeKind, NowPush, ReadChange } from '@software-factory/contract'
 import { CHANGE_KINDS, READ_API_VERSION } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { AtWorkFeed } from './at-work-push.ts'
+import type { NowFeed } from './now-push.ts'
 
 /**
  * The change stream: `factory.changes` rows (written by triggers, `0800_changes.sql`) read in the order of a cursor.
@@ -170,13 +171,15 @@ export type StreamEvent =
   | { type: 'change'; change: ReadChange }
   | { type: 'beat'; lagMs: number }
   | { type: 'at-work'; push: AtWorkPush }
+  | { type: 'now'; push: NowPush }
 
 /** A frame as SSE text. A change's `data:` carries no cursor of its own: the `id:` line is the cursor. */
 export function encodeFrame(event: StreamEvent): string {
   switch (event.type) {
     case 'at-work':
+    case 'now':
       // no `id:`: it moves no cursor, a reconnect gets the whole answer again
-      return `event: at-work\ndata: ${JSON.stringify(event.push)}\n\n`
+      return `event: ${event.type}\ndata: ${JSON.stringify(event.push)}\n\n`
     case 'beat':
       // no `id:`: a beat moves no cursor
       return `event: beat\ndata: ${JSON.stringify({ lagMs: event.lagMs })}\n\n`
@@ -220,9 +223,11 @@ export async function* follow(
     batch?: number
     /** the agents at work, sent as they move */
     atWork?: AtWorkFeed | undefined
+    /** the counts, sent as they move */
+    now?: NowFeed | undefined
   },
 ): AsyncGenerator<StreamEvent> {
-  const { signal, pollMs, issue, atWork } = input
+  const { signal, pollMs, issue, atWork, now: counts } = input
   const beatMs = input.beatMs ?? BEAT_MS
   const batch = input.batch ?? BATCH
   let cursor = input.cursor
@@ -238,11 +243,13 @@ export async function* follow(
     cursor = next
     const push = atWork?.poll(changes)
     if (push) yield { type: 'at-work', push }
+    const moved = counts?.poll(changes)
+    if (moved) yield { type: 'now', push: moved }
     if (changes.length === batch) continue
     const waited = sleep(Math.min(pollMs, beatMs), signal)
-    const reading = atWork?.reading()
+    const reads = [atWork?.reading(), counts?.reading()].filter((read) => read !== null && read !== undefined)
     // a read that ends wakes the stream: the station is on screen without waiting the poll out
-    await (reading ? Promise.race([waited, reading]) : waited)
+    await Promise.race([waited, ...reads])
   }
 }
 

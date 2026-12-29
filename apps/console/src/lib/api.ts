@@ -138,6 +138,7 @@ import type { LeftOf } from './left.ts'
 import { ARTIFACT_PAGE, artifactsAfter } from './artifacts.ts'
 import type { ImageTarget, VERDICT_WORDS } from './artifact.ts'
 import { isNetworkError, markFailing, markRecovered } from './restart.ts'
+import { collect } from './batch.ts'
 
 let newerServer: (() => void) | undefined
 
@@ -244,11 +245,9 @@ async function getJson<T>(
   signal?: AbortSignal,
   headers: Record<string, string> = {},
 ): Promise<T> {
-  const response = await fetchOrMark(path, {
-    signal,
-    cache: 'no-store',
-    headers: { accept: 'application/json', ...headers },
-  })
+  // before any await: a batch collects what starts while it is open
+  const response = await (collect({ path, headers, signal }, fetchOrMark) ??
+    fetchOrMark(path, { signal, cache: 'no-store', headers: { accept: 'application/json', ...headers } }))
   if (!response.ok) throw await refusedBy(response, path)
   return parseShape(path, schema, await response.json(), () => newerServer?.())
 }

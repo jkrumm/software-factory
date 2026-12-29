@@ -66,8 +66,13 @@ export function noteChangeAt(iso: string): void {
   if (at > changedAt) changedAt = at
 }
 
-/** What `GET /v1/stream` names a frame of the agents at work. */
-const AT_WORK = 'at-work'
+/** What the watched channel hands on beside the frames: what takes the answers the stream carries, and a dropped stream. */
+export interface Carried {
+  /** by the frame's event name; undefined: a frame that did not parse */
+  take?: Readonly<Record<string, (data: unknown) => void>>
+  /** the stream lost its place (a 410 or no cursor): what moved in between is not told again */
+  lost?: () => void
+}
 
 const lagOf = (data: unknown): number => {
   const lag = typeof data === 'object' && data !== null && 'lagMs' in data ? data.lagMs : 0
@@ -75,11 +80,11 @@ const lagOf = (data: unknown): number => {
 }
 
 /**
- * The channel as the cache is bound to it: a beat never reaches the binding, nor do the agents at work (`atWork` takes
- * them; undefined for a frame that did not parse), and a late or silent stream reads as not
+ * The channel as the cache is bound to it: a beat never reaches the binding, nor do the answers the stream carries
+ * (`carried.take`), and a late or silent stream reads as not
  * live, so every stream-fed query moves to its polling cadence, and back with a gap read once the stream is on time.
  */
-export function watched<F>(channel: Channel<F>, clock: Scheduler, atWork?: (data: unknown) => void): Channel<F> {
+export function watched<F>(channel: Channel<F>, clock: Scheduler, carried: Carried = {}): Channel<F> {
   let lateness: Lateness | null = null
   let timer: unknown
   let heardAt = 0
@@ -134,10 +139,12 @@ export function watched<F>(channel: Channel<F>, clock: Scheduler, atWork?: (data
       const off = channel.subscribe((delivered) => {
         heard(delivered)
         if (delivered.kind === 'frame' && delivered.event === BEAT) return
-        if (delivered.kind === 'frame' && delivered.event === AT_WORK) {
-          atWork?.(delivered.ok ? (delivered.value as { data?: unknown }).data : undefined)
+        const take = delivered.kind === 'frame' ? carried.take?.[delivered.event] : undefined
+        if (take && delivered.kind === 'frame') {
+          take(delivered.ok ? (delivered.value as { data?: unknown }).data : undefined)
           return
         }
+        if (delivered.kind === 'reset') carried.lost?.()
         on(delivered)
       })
       return () => {

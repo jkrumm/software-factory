@@ -1,5 +1,5 @@
-import type { AtWork, AtWorkAgent, AtWorkPush, ReadChange } from '@software-factory/contract'
-import { reportLine } from '../kernel/telemetry.ts'
+import type { AtWork, AtWorkAgent, AtWorkPush } from '@software-factory/contract'
+import { type PushFeed, pushFeed } from './push-feed.ts'
 
 /** The kinds of change that can move an agent's station or line, or the list of agents. */
 const MOVES: ReadonlySet<string> = new Set(['agent', 'session', 'issue', 'queue'])
@@ -46,63 +46,23 @@ function frameOf(work: AtWork, before: Sent | null, next: Sent): AtWorkPush | nu
   }
 }
 
-export interface AtWorkFeed {
-  /** the changes just read; answers the frame that is ready, if one is */
-  poll: (changes: readonly ReadChange[]) => AtWorkPush | null
-  /** resolves when the read in flight ends; null with none */
-  reading: () => Promise<void> | null
-}
+export type AtWorkFeed = PushFeed<AtWorkPush>
 
-/**
- * The agents at work, carried by one connection of the change stream, so a page reads none of them again. It never holds
- * the stream up: a change starts a read, a later poll takes its answer.
- */
+/** The agents at work, carried by one connection of the change stream, so a page reads none of them again. */
 export function atWorkFeed(options: {
   read: () => Promise<AtWork | null>
-  /** told of every change that moves a station before the read, so no answer from before it is served */
   heard: (at: number) => void
   now?: () => number
 }): AtWorkFeed {
-  const now = options.now ?? Date.now
-  let dirty = false
-  let lastRead = -Infinity
-  let running: Promise<void> | null = null
-  let ready: AtWorkPush | null = null
-  let sent: Sent | null = null
-
-  const read = async () => {
-    try {
-      const work = await options.read()
-      if (!work) return
-      const next = sentOf(work)
-      ready = frameOf(work, sent, next)
-      sent = next
-    } catch (error) {
-      reportLine('warn', `the change stream has no agents at work: ${String(error)}`, 'read.at_work_feed_failed')
-      sent = null
-      ready = { failed: true }
-    } finally {
-      running = null
-    }
-  }
-
-  return {
-    poll(changes) {
-      for (const change of changes) {
-        if (!MOVES.has(change.kind)) continue
-        dirty = true
-        options.heard(Date.parse(change.at))
-      }
-      // taken first: a frame not yet taken is never written over, and the next read starts in this same poll
-      const out = ready
-      ready = null
-      if (dirty && !running && now() - lastRead >= GAP_MS) {
-        dirty = false
-        lastRead = now()
-        running = read()
-      }
-      return out
+  return pushFeed<AtWork, Sent, AtWorkPush>({
+    ...options,
+    moves: (change) => MOVES.has(change.kind),
+    gapMs: GAP_MS,
+    frame: (work, before) => {
+      const sent = sentOf(work)
+      return { push: frameOf(work, before, sent), sent }
     },
-    reading: () => running,
-  }
+    failed: { failed: true },
+    what: 'agents at work',
+  })
 }

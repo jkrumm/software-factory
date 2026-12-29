@@ -366,3 +366,24 @@ export const NowModel = z
   })
   .meta({ id: 'NowModel' })
 export type NowModel = z.infer<typeof NowModel>
+
+/**
+ * The `data:` of a `now` frame of the change stream (`?now=1`), the counts of the last day: the whole answer in the first
+ * frame of a connection, then `at` and the parts that moved. `failed`: the server could not read it, so the page asks by itself.
+ */
+export const NowPush = z.union([
+  z.object({ now: NowModel }),
+  z.object({ changed: NowModel.partial().required({ at: true }) }),
+  z.object({ failed: z.literal(true) }),
+])
+export type NowPush = z.infer<typeof NowPush>
+
+/** The window of the counts the stream carries: what the server pushes and what the page writes them over. */
+export const PUSHED_NOW_WINDOW = '24h' satisfies NowWindow
+
+/** The most reads of one `GET /v1/batch`. */
+export const BATCH_MAX = 32
+
+/** `GET /v1/batch`: each read's status and body, in the order asked. */
+export const BatchReply = z.object({ answers: z.array(z.object({ status: z.number().int(), body: z.unknown() })) })
+export type BatchReply = z.infer<typeof BatchReply>

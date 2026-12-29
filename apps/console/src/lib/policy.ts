@@ -12,6 +12,11 @@ export const ROADMAP_DEBOUNCE_MS = 60_000
 const LIST_MS = 60_000
 /** Figures over hours and days, which a minute adds nothing to. */
 const HISTORY_MS = 120_000
+/** The reads that fall due go out together, one request at most this often (`createDueReads`). */
+export const DUE_SPACING_MS = 10_000
+/** And this often for a chat's own words, which are read at once after a quiet spell. */
+export const URGENT_SPACING_MS = 7_000
+
 /** The reads a change does not move by station, and how often each is read at most. */
 export const PACE_MS: Readonly<Record<string, number>> = {
   needs: LIST_MS,
@@ -35,7 +40,7 @@ export const PACE_MS: Readonly<Record<string, number>> = {
 export const THREADS_GAP_MS = 5_000
 /** The list of chats, a chat and its plan words are read at most this often for what an Issue moved. */
 export const CHAT_GAP_MS = 30_000
-/** The Overview's counts: two changes in a row are both on screen within 5 seconds, the read included, and no station travels with them. */
+/** Counts of another window or stretch than the stream carries (`now-push.ts`): two changes in a row are both on screen within 5 seconds. */
 export const COUNTS_GAP_MS = 4_000
 
 /**
@@ -132,7 +137,7 @@ const issueAffected: RootRule = (change, key) => {
 }
 
 const anyChange: RootRule = () => true
-/** Left to its own cadence (`ROADMAP_DEBOUNCE_MS`; `now`: the pacer of `live.ts`). A gap in the stream still refetches it. */
+/** Left to its own cadence (`live.ts`: a due read, its own pacer or the stream's push). A gap in the stream still refetches it. */
 const debouncedRoot: RootRule = () => false
 
 /** A change of one of `kinds`, or of a kind this does not know. */
