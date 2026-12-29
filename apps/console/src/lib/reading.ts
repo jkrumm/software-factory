@@ -25,6 +25,15 @@ const readingSize = persisted<ReadingSize>('console-reading-size', {
 })
 adoptStored(readingSize, 'console-reading-size', (raw) => (isSize(raw) ? raw : undefined))
 
+/** The HTML pages he had fill the window, the last ones. */
+const filled = persisted<string[]>('console-fill-window', { version: 1, initial: [], schema: z.array(z.string()) })
+
+export function useFilled(id: string): [boolean, (on: boolean) => void] {
+  const [ids] = useControl(filled)
+  const rest = ids.filter((one) => one !== id)
+  return [ids.includes(id), (on) => filled.set(on ? [...rest, id].slice(-100) : rest)]
+}
+
 /** The default is stored too, so a choice once made is never read again from the key it had before. */
 export function setReadingSize(size: ReadingSize) {
   readingSize.set(size)

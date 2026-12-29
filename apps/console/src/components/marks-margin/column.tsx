@@ -32,7 +32,7 @@ export function MarkColumn({
   held,
   minHeight = 0,
 }: {
-  head: ColumnPart
+  head?: ColumnPart | undefined
   cards: readonly ColumnPart[]
   /** under the last card: the fold of the seen ones, or a hint where there is none */
   tail: ReactNode
@@ -65,13 +65,13 @@ export function MarkColumn({
     return () => observer.unobserve(element)
   })
 
-  const parts = [head, ...cards]
+  const parts = head ? [head, ...cards] : [...cards]
   const heightOf = (part: ColumnPart) => heights.get(part.id) ?? part.height
   const tops = stackMarks(
     parts.map((part) => ({ id: part.id, want: part.want, height: heightOf(part) })),
     held,
   )
-  const end = Math.max(...parts.map((part) => (tops.get(part.id) ?? 0) + heightOf(part) + MARK_GAP))
+  const end = Math.max(0, ...parts.map((part) => (tops.get(part.id) ?? 0) + heightOf(part) + MARK_GAP))
   const placed = (top: number): Placed => ({ ref: measure, className: PLACE, style: vars({ '--top': `${top}px` }) })
 
   return (
@@ -79,7 +79,7 @@ export function MarkColumn({
       className="relative h-(--column) min-w-0"
       style={vars({ '--column': `${Math.max(end + (tail === null ? 0 : 72), minHeight)}px` })}
     >
-      {head.render(placed(tops.get(head.id) ?? 0))}
+      {head?.render(placed(tops.get(head.id) ?? 0))}
       <ul>{cards.map((card) => card.render(placed(tops.get(card.id) ?? 0)))}</ul>
       {tail === null ? null : (
         <div className={PLACE} style={vars({ '--top': `${end}px` })}>

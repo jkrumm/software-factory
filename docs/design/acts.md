@@ -1,16 +1,16 @@
 # The acts
 
-Who: the owner, at a change, a chat or a product, wherever its name stands. Question: what can I do with it?
+Who: the owner, at a change, a chat, a product or a document, wherever its name stands. Question: what can I do with it?
 Answer at rest: the menu itself, named by the thing, what it does above the ways to it.
 
-Target: `clear.md` "The acts". Built for change, chat and product; another kind joins `lib/acts.ts` with the page that builds it.
+Target: `clear.md` "The acts". Built for change, chat, product and document; another kind joins `lib/acts.ts` with the page that builds it.
 
 ## Where the list stands
 
 | Way in | Where |
 |-|-|
-| Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/products/slug` |
-| "..." | change page, chat head, product head |
+| Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/products/slug`, `/artifacts/id` |
+| "..." | change page, chat head, product head, document head |
 | Panel foot | a change in the peek: the first act that works is the button, the rest behind "..." |
 | Find | first group while a thing is in view, then "Open again", "Go to" and "Do" at rest (`palette.md`) |
 | Keys | on a link in focus: A ask, U build it next, S stop, B open beside a chat (change), N new chat (product) |

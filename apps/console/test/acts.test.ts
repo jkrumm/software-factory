@@ -183,7 +183,8 @@ test('a link to a change, a chat or a product has a menu; a part of its page or 
     '/products/argo/plans/x',
     '/queue',
     '/results/changes/act-3',
-    '/artifacts/a',
+    '/artifacts/collections/c',
   ])
     expect(thingAt(path)).toBeNull()
+  expect(thingAt('/artifacts/a')).toEqual({ kind: 'document', id: 'a' })
 })

@@ -74,6 +74,7 @@ test('a comment shows at once while the write is held, and is kept when the writ
     return route.continue()
   })
   await page.evaluate(SELECT(REVIEW_QUOTE))
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   const composer = page.getByRole('form', { name: 'Comment on the selection' })
   await expect(composer.getByRole('textbox', { name: 'Comment' })).toBeFocused()
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Ten minutes is long for a storm.')
@@ -109,6 +110,8 @@ test('a comment shows at once while the write is held, and is kept when the writ
     attempts += 1
     return attempts === 1 ? route.abort('failed') : route.continue()
   })
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Comment on the whole document' }).click()
   const general = page.getByRole('textbox', { name: 'General comment' })
   await general.fill('Who owns the cache?')
   await page.getByRole('button', { name: 'Add general comment' }).click()
@@ -262,6 +265,8 @@ test('a general comment, an inline edit and a verdict note survive the pane swit
   await page.goto(`/artifacts/${review}`)
   await expect(card(page, 'A comment kept through a resize.')).toBeVisible()
 
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Comment on the whole document' }).click()
   await page.getByRole('textbox', { name: 'General comment' }).fill('A general draft, not sent.')
   await card(page, 'A comment kept through a resize.').getByRole('button', { name: 'Edit comment' }).click()
   await comments(page)
@@ -430,10 +435,10 @@ test('the contents list the headings, mark the section in view while scrolling, 
   const current = nav.locator('[aria-current="location"]')
   await expect(current).toHaveText('Weather rollout')
 
-  // beside Reading's list, Contents stands at the far right, past the comments in the document's margin
+  // Contents stands at the left, the comments in the margin at the right of the text
   const [t, c] = [await nav.boundingBox(), await comments(page).boundingBox()]
   if (!t || !c) throw new Error('no boxes')
-  expect(t.x).toBeGreaterThanOrEqual(c.x + c.width - 1)
+  expect(c.x).toBeGreaterThanOrEqual(t.x + t.width - 1)
 
   // scrolling the document moves the mark
   await page.evaluate(
@@ -467,7 +472,7 @@ test('the contents of an HTML artifact follow the frame, and jump in it', async 
   await expect(current).toHaveText('Link report')
 })
 
-test('in a pane under 900 px the passage carries its number, its card comes from below, and the contents fold into a bar', async ({
+test('in a pane under 900 px the passage carries its number, its card comes from below, and the contents stand in the menu', async ({
   page,
   apiUrl,
 }) => {
@@ -475,11 +480,9 @@ test('in a pane under 900 px the passage carries its number, its card comes from
   await annotations(apiUrl, review, [
     ['Paragraph 1 on the options', 'Said in a narrow pane.', 'Weather rollout > Options'],
   ])
-  await page.setViewportSize({ width: 1500, height: 900 })
+  await page.setViewportSize({ width: 940, height: 900 })
   await page.goto(`/artifacts/${review}`)
-  const bar = page.getByRole('button', { name: /^Contents/ })
-  await expect(bar).toBeVisible()
-  await expect(bar).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('navigation', { name: 'Contents' })).toHaveCount(0)
   // no margin: the number stands at the passage, and the card opens under it
   const sheet = page.getByRole('dialog', { name: 'Comment', exact: true })
   await expect(sheet).toBeHidden()
@@ -495,7 +498,8 @@ test('in a pane under 900 px the passage carries its number, its card comes from
   await expect(
     page.locator('[data-scroll-restoration-id="artifact-document"]').getByRole('complementary'),
   ).toBeVisible()
-  await bar.click()
-  await contents(page).getByRole('button', { name: 'Proof', exact: true }).click()
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Contents' }).click()
+  await page.getByRole('menuitem', { name: 'Proof', exact: true }).click()
   await expect(page.locator('h2#proof')).toBeInViewport()
 })

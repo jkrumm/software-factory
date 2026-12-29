@@ -57,16 +57,19 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   const { spec } = seeded()
   await page.goto(`/artifacts/${spec}`)
   await expect(page.getByRole('heading', { level: 2, name: 'The storage spec' })).toBeVisible()
-  const header = page.locator('main header').filter({ hasText: 'Revision' })
+  const header = page.locator('[data-shot="artifact-header"]')
   await expect(header).toContainText('Spec')
   await expect(header).toContainText('written ')
   await expect(header.getByRole('button', { name: 'Give your verdict' })).toBeVisible()
   // the Issue it belongs to is a link back, by number
-  await expect(header.getByRole('link', { name: /^Issue \d+/ })).toBeVisible()
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await expect(page.getByRole('menuitem', { name: /^Open Issue \d+/ })).toBeVisible()
+  await page.keyboard.press('Escape')
   expect(await page.locator('body').innerText()).not.toMatch(/artifact_|issue_\d+|lead-\d+|#\d+/)
 
   // Escape cancels the box, and the same passage can be chosen again
   await page.evaluate(SELECT(SPEC_QUOTE))
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   const composer = page.getByRole('form', { name: 'Comment on the selection' })
   await expect(composer).toBeVisible()
   await page.keyboard.press('Escape')
@@ -83,6 +86,7 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   // The box opens beside the selection, just below it on its left edge, and the passage stays painted while it is open.
   await page.evaluate(SELECT(SPEC_QUOTE))
   const passage = await page.evaluate<{ top: number; bottom: number; left: number }>(RECT)
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   await expect(composer).toBeVisible()
   await expect(composer).toContainText(SPEC_QUOTE)
   // the popover that holds the form hangs from the passage
@@ -118,6 +122,7 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   // a second comment, to be deleted
   const second = 'The cost is one more table.'
   await page.evaluate(SELECT(second))
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   await expect(composer).toContainText(second)
   await expect(card).not.toHaveAttribute('aria-current', 'true')
   await expect.poll(() => page.evaluate("CSS.highlights.has('annotation-active')")).toBe(false)
@@ -167,6 +172,8 @@ test('a Markdown Spec: mark text, comment, see it listed and highlighted, then a
   // the owner's delete shows at once and is sent in the background: wait until the server holds it
   await expect.poll(async () => (await detail(apiUrl, spec)).annotations.map((a) => a.quote)).toEqual([SPEC_QUOTE])
 
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Comment on the whole document' }).click()
   await page.getByRole('textbox', { name: 'General comment' }).fill('Overall: good direction.')
   await page.getByRole('button', { name: 'Add general comment' }).click()
   await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Overall: good direction.')
@@ -339,6 +346,7 @@ test.describe('an HTML artifact', () => {
     const claim = 'The probe ships on Friday and nobody pays for it.'
     expect(await frame.evaluate(SELECT(claim))).toBe(true)
     const inFrame = await frame.evaluate<{ top: number; bottom: number }>(RECT)
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toContainText(claim)
     // beside the passage: just below it (the frame's rect plus the frame's own position)
@@ -355,6 +363,7 @@ test.describe('an HTML artifact', () => {
     await expect(composer).toBeHidden()
     await expect.poll(() => frame.evaluate('getSelection().isCollapsed')).toBe(true)
     await expect.poll(() => frame.evaluate(SELECT(claim))).toBe(true)
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
     await expect(composer).toBeVisible()
     await expect(composer).toContainText(claim)
     await composer.getByRole('textbox', { name: 'Comment' }).fill('Who pays on Saturday?')
@@ -385,6 +394,7 @@ test.describe('an HTML artifact', () => {
     await frame.evaluate(
       "(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('markup')); const s = getSelection(); s.removeAllRanges(); s.addRange(r) })()",
     )
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
     await expect(composer).toContainText(markup)
     await composer.getByRole('textbox', { name: 'Comment' }).fill('Which target?')
     await composer.getByRole('button', { name: 'Add comment' }).click()
@@ -453,8 +463,9 @@ test('a new revision keeps one anchored comment and resolves the other; compare 
   await expect(right).toContainText(DROPPED)
   await expect(left).not.toContainText(DROPPED)
   await expect(left).toContainText('A failed row is retried at once.')
-  await page.getByRole('button', { name: 'About this page' }).click()
-  await page.getByLabel('Compare with').selectOption('')
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Compare with' }).hover()
+  await page.getByRole('menuitemradio', { name: 'None' }).click()
   await expect(page).not.toHaveURL(/compare=/)
 })
 
@@ -477,20 +488,19 @@ test.describe('on a phone', () => {
     ]) {
       await page.goto(path)
       await expect(
-        page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 2 }).first(),
+        page.locator('[data-shot="artifact-header"]').getByRole('heading', { level: 2 }).first(),
       ).toBeVisible()
       await networkQuiet(page)
       const widths = await scrolls(page)
       expect(widths.scroll, `${path} scrolls sideways`).toBeLessThanOrEqual(widths.client)
     }
     await page.goto(`/artifacts/${shotSpec}`)
-    await expect(
-      page.locator('main header').filter({ hasText: 'Revision' }).getByRole('heading', { level: 2 }).first(),
-    ).toBeVisible()
+    await expect(page.locator('[data-shot="artifact-header"]').getByRole('heading', { level: 2 }).first()).toBeVisible()
     await page.evaluate(SELECT(SPEC_QUOTE))
     // the passage is read again on every poll: the document still settles after its head shows and moves the passage down,
     // and the box follows it. A range of its own, since the box takes the focus and the selection with it.
     await page.evaluate('window.passage = getSelection().getRangeAt(0).cloneRange()')
+    await page.getByRole('button', { name: 'Comment', exact: true }).click()
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toBeVisible()
     const dialog = page.getByRole('dialog', { name: 'Comment on the selection' })
@@ -519,6 +529,7 @@ test('a triple-click on the last block of a Markdown artifact opens the comment 
   await expect(page.getByRole('heading', { level: 2, name: 'The storage spec' })).toBeVisible()
   // the last cell of the Spec's table: its triple-click selection runs past the end of the document prose
   await page.getByText('one more service', { exact: true }).click({ clickCount: 3 })
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   await expect(page.getByRole('form', { name: 'Comment on the selection' })).toBeVisible()
 })
 
@@ -599,6 +610,7 @@ test('what is new since his last look: stepped by key and button, commented on, 
 
   // a comment on a painted passage works as on any other
   await page.evaluate(SELECT('a new point between'))
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   const composer = page.getByRole('form', { name: 'Comment on the selection' })
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Which point?')
   await composer.getByRole('button', { name: 'Add comment' }).click()
@@ -639,6 +651,7 @@ test('a comment keeps its mark when the struck words leave the paragraph', async
   await page.goto(`/artifacts/${id}`)
   await expect(page.locator('.artifact-prose del[data-was]')).toHaveCount(1)
   await page.evaluate(SELECT('Omega holds'))
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   const composer = page.getByRole('form', { name: 'Comment on the selection' })
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Since when?')
   await composer.getByRole('button', { name: 'Add comment' }).click()
@@ -662,4 +675,38 @@ test('a rewrite says which headings are new instead of marking', async ({ page, 
   await expect(rewritten.getByRole('list', { name: 'New headings' })).toContainText('New way')
   await expect(rewritten.getByRole('list', { name: 'Gone' })).toContainText('Old way')
   await expect.poll(() => painted(page, 'change')).toEqual([])
+})
+
+test('an HTML page fills the window, Esc brings the head back, and the choice is kept', async ({ page }) => {
+  const { report } = seeded()
+  await page.goto(`/artifacts/${report}`)
+  const header = page.locator('[data-shot="artifact-header"]')
+  const frame = page.locator('iframe[title="Artifact"]')
+  await expect(header).toBeVisible()
+  // a narrow layout already gives the frame the whole width, so nothing offers it
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await expect(page.getByRole('menuitem', { name: 'About this page' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Fill the window' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  const narrow = (await frame.boundingBox())?.width ?? 0
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'Fill the window' }).click()
+  const width = page.viewportSize()?.width ?? 0
+  await expect.poll(async () => (await frame.boundingBox())?.width).toBe(width)
+  expect(narrow).toBeLessThan(width)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Back to the page' })).toBeVisible()
+  // words selected in the filled window are commented there: the button and the box stand over it
+  await frame.contentFrame().locator('p').first().selectText()
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
+  const composer = page.getByRole('form', { name: 'Comment on the selection' })
+  await composer.getByRole('textbox', { name: 'Comment' }).fill('Seen in the whole window.')
+  await composer.getByRole('button', { name: 'Add comment' }).click()
+  await expect(composer).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Back to the page' })).toBeHidden()
+  await expect(page).toHaveURL(new RegExp(report))
+  await expect(header).toBeVisible()
 })

@@ -455,6 +455,7 @@ test('y opens Yours over a document, an answer leaves the half-written comment s
       return
     }
   })()`)
+  await page.getByRole('button', { name: 'Comment', exact: true }).click()
   const comment = page.getByRole('form', { name: 'Comment on the selection' }).getByRole('textbox', { name: 'Comment' })
   await expect(comment).toBeFocused()
   await comment.fill('Half a thought')

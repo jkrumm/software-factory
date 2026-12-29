@@ -206,6 +206,7 @@ export function screenshotSuite(variantName: VariantName) {
           return
         }
       })()`)
+      await page.getByRole('button', { name: 'Comment', exact: true }).click()
       const composer = page.getByRole('form', { name: 'Comment on the selection' })
       await expect(composer).toBeVisible()
       await composer.getByRole('textbox', { name: 'Comment' }).fill('Say why not Redis, and what a move would cost.')
@@ -273,9 +274,6 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-chain-issue')
       await open(`/needs-you?peek=artifacts/${shotSpec}`)
       await shotFull('peek-needs-artifact')
-      // the comments on the whole stand on top of the document
-      await page.getByRole('complementary', { name: 'Comments' }).scrollIntoViewIfNeeded()
-      await shotFull('peek-needs-artifact-comments')
     })
 
     test('the header, its status menu, the filters of a page and the palette with a query', async ({

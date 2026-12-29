@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import * as z from 'zod'
+import { use } from 'react'
+import { ReadingBack } from '@/lib/reading-back'
 import { DocumentOverBox } from '@/components/talk/document-over-box'
 import { ArtifactView } from '@/components/artifact-view'
 import { artifactQuery, prefetchDetail } from '@/queries/detail'
@@ -37,6 +39,7 @@ function ArtifactPage() {
   const { id } = Route.useParams()
   const { revision, compare, at } = Route.useSearch()
   const navigate = Route.useNavigate()
+  const back = use(ReadingBack)
   // another revision or comparison is the same document: no history step, and where he came from stays
   return (
     <DocumentOverBox id={id} revision={revision}>
@@ -45,6 +48,7 @@ function ArtifactPage() {
         revision={revision}
         compare={compare}
         at={at}
+        {...(back ? { onBack: back } : {})}
         onPick={(search) => void navigate({ search, replace: true, state: true })}
         // oxlint-disable-next-line basalt/router-search -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
         onAtRead={() => void navigate({ search: { revision, compare }, replace: true, state: true })}

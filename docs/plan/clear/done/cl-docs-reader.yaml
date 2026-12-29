@@ -1,6 +1,8 @@
 title: "A document is read with comments beside their words"
 repo: "software-factory"
-after: ["cl-base","cl-acts"]
+after: [ "cl-base", "cl-acts" ]
+issue: 12902
+outcome: done
 facts:
   why: |-
     Selecting words offers no comment.

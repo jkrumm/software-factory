@@ -100,13 +100,13 @@ test('a plan that is over, one written for another number, two plans, a newer do
   await expect(today(page)).not.toContainText('built')
 })
 
-test('what files and corrects a document is in a closed "About this page"', async ({ page }) => {
+test('what files and corrects a document is behind "About this page" in its menu', async ({ page }) => {
   const { spec } = seeded()
   await page.goto(`/artifacts/${spec}`)
-  const about = page.getByRole('button', { name: 'About this page' })
-  await expect(about).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
   await expect(page.getByText(spec, { exact: true })).toHaveCount(0)
-  await about.click()
+  await page.getByRole('button', { name: 'What you can do' }).click()
+  await page.getByRole('menuitem', { name: 'About this page' }).click()
   await expect(page.getByText(spec, { exact: true })).toBeVisible()
   await expect(page.getByText(`factory artifact link ${spec} --plan <project>/<plan>`)).toBeVisible()
 })

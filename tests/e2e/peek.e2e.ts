@@ -246,7 +246,7 @@ test('an artifact opens in the peek with its document and comments', async ({ pa
   await page.goto(`/needs-you?peek=artifacts/${shotSpec}`)
   await expect(panel(page)).toBeVisible()
   await expect(panel(page).getByRole('heading', { level: 1 }).first()).toBeVisible()
-  await expect(panel(page).getByRole('complementary', { name: 'Comments' })).toBeVisible()
+  await expect(panel(page).getByRole('region', { name: /^Revision \d+/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
   await expect(page).toHaveURL(/\/needs-you$/)
@@ -256,14 +256,13 @@ test('an artifact with revisions switches revision inside the panel and has no c
   const { revised } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { revised: string }
   await page.goto(`/needs-you?peek=artifacts/${revised}`)
   await expect(panel(page)).toBeVisible()
-  await panel(page).getByRole('button', { name: 'Reading options' }).click()
-  await expect(page.getByRole('group', { name: 'Reading size' })).toBeVisible()
-  await expect(page.getByLabel('Compare with')).toHaveCount(0)
-  const revisions = panel(page).getByRole('navigation', { name: 'Revisions' })
-  await revisions.getByRole('link', { name: '1', exact: true }).click()
+  await panel(page).getByRole('button', { name: 'What you can do' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Text size' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Compare with' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Versions' }).hover()
+  await page.getByRole('menuitemradio', { name: 'Version 1' }).click()
   await expect(page).toHaveURL(/peekRevision=1/)
   await expect(panel(page)).toBeVisible()
-  await expect(revisions.getByRole('link', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
 test('Escape belongs to the palette while it is open, and to a field while it has focus', async ({ page, apiUrl }) => {

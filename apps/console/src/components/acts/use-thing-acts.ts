@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { type Act, changeActs, chatActs, productActs } from '@/lib/acts'
+import { type Act, changeActs, chatActs, documentActs, productActs } from '@/lib/acts'
 import { chatTargetOf, productAt, stoppedOf, switchActs } from '@/lib/product'
 import type { ThingRef } from '@/lib/thing'
-import { useIssue } from '@/queries/detail'
+import { useArtifact, useIssue } from '@/queries/detail'
 import { queueQuery } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
 import { useProjectIndex } from '@/queries/projects'
@@ -116,10 +116,29 @@ function useProductActs(slug: string | null): ThingActs {
   }
 }
 
+function useDocumentActs(id: string | null): ThingActs {
+  const detail = useArtifact(id ?? '', undefined, id !== null)
+  if (id === null) return READING
+  if (!detail.data) return detail.isError ? FAILED : READING
+  const { artifact, revision } = detail.data
+  return {
+    name: artifact.title,
+    failed: false,
+    acts: documentActs({
+      id,
+      title: artifact.title,
+      revision,
+      installed: installed(),
+    }),
+  }
+}
+
 /** The acts of one thing, from the reads its page uses; only its own kind is read. */
 export function useThingActs(ref: ThingRef | null): ThingActs {
   const change = useChangeActs(ref?.kind === 'change' ? ref.number : null)
   const chat = useChatActs(ref?.kind === 'chat' ? ref.thread : null)
   const product = useProductActs(ref?.kind === 'product' ? ref.slug : null)
-  return ref?.kind === 'change' ? change : ref?.kind === 'chat' ? chat : ref ? product : READING
+  const document = useDocumentActs(ref?.kind === 'document' ? ref.id : null)
+  if (ref === null) return READING
+  return { change, chat, product, document }[ref.kind]
 }

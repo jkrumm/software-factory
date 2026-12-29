@@ -3,7 +3,6 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { Card } from 'basalt-ui/ui/card'
-import { NativeSelect } from 'basalt-ui/ui/select'
 import { Status } from 'basalt-ui/ui/status'
 import { Facts } from 'basalt-ui/page'
 import { LINK } from '@/components/project/parts'
@@ -11,10 +10,6 @@ import { format } from '@/lib/format'
 import { DOCUMENT_HOWS, planTone, projectOfPlan } from '@/lib/plan-roadmap'
 import { CopyButton } from 'basalt-ui/ui/copy-button'
 import { KIND_WORDS } from '@/lib/artifact'
-import { InfoIcon } from '@phosphor-icons/react'
-import { Button } from 'basalt-ui/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
-import { RichTooltip } from 'basalt-ui/ui/tooltip'
 
 const clock = (at: number): string => format.time(at)
 
@@ -120,21 +115,8 @@ export function LiveLine({
   )
 }
 
-/** Closed until asked for: what only someone who files or corrects the document needs. */
-export function AboutDocument({
-  detail,
-  plans,
-  others,
-  compare,
-  onCompare,
-}: {
-  detail: ArtifactDetail
-  plans: ArtifactPlanLine[]
-  /** the other revisions it can stand beside; none offers no comparison */
-  others: number[]
-  compare: number | undefined
-  onCompare: (next: number | undefined) => void
-}) {
+/** In a dialog, asked for from the menu: what only someone who files or corrects the document needs. */
+export function AboutDocument({ detail, plans }: { detail: ArtifactDetail; plans: ArtifactPlanLine[] }) {
   const { artifact } = detail
   const shown = artifact.revisions.find((revision) => revision.n === detail.revision)
   const writer = shown?.writer ?? artifact.writer
@@ -155,41 +137,15 @@ export function AboutDocument({
   const named = plans.length > 0 ? plans.map((plan) => plan.plan) : ['<project>/<plan>']
   const command = `factory artifact link ${artifact.id} ${named.map((plan) => `--plan ${plan}`).join(' ')}`
   return (
-    <Popover>
-      <RichTooltip title="About this page">
-        <PopoverTrigger
-          render={<Button type="button" variant="ghost" size="sm" data-basalt-hit="" aria-label="About this page" />}
-        >
-          <InfoIcon aria-hidden="true" className="size-4" />
-        </PopoverTrigger>
-      </RichTooltip>
-      <PopoverContent aria-label="About this page" align="end" className="w-96">
-        <div className="grid gap-3 text-xs">
-          <Facts rows={facts} />
-          {others.length > 0 ? (
-            <label className="flex items-center justify-between gap-3">
-              <span className="whitespace-nowrap text-muted-foreground">Compare with</span>
-              <NativeSelect
-                aria-label="Compare with"
-                size="sm"
-                value={compare === undefined ? '' : String(compare)}
-                onValueChange={(value) => onCompare(value ? Number(value) : undefined)}
-                options={[
-                  { value: '', label: 'None' },
-                  ...others.map((n) => ({ value: String(n), label: `Revision ${n}` })),
-                ]}
-              />
-            </label>
-          ) : null}
-          <div className="grid gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">To correct the plan:</span>
-              <CopyButton value={command} label="command" showLabel />
-            </div>
-            <code className="font-mono break-all">{command}</code>
-          </div>
+    <div className="grid gap-3 text-xs">
+      <Facts rows={facts} />
+      <div className="grid gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">To correct the plan:</span>
+          <CopyButton value={command} label="command" showLabel />
         </div>
-      </PopoverContent>
-    </Popover>
+        <code className="font-mono break-all">{command}</code>
+      </div>
+    </div>
   )
 }
