@@ -54,8 +54,8 @@ const live: RepoLive = {
 }
 
 test('what stands behind the live change, and a read that does not know says why', () => {
-  expect(behindWords(live)).toBe('406 changes stand behind it.')
-  expect(behindWords({ ...live, behind: 1, bumps: 2 })).toBe('1 change stands behind it, and 2 library updates.')
+  expect(behindWords(live)).toBe('406 changes behind it.')
+  expect(behindWords({ ...live, behind: 1, bumps: 2 })).toBe('1 change behind it, and 2 library updates.')
   expect(behindWords({ ...live, behind: 0 })).toBe('Nothing waits behind it.')
   expect(behindWords({ ...live, known: false, behind: null, problem: 'the ref does not answer' })).toBe(
     'Not known: the ref does not answer.',
@@ -123,9 +123,15 @@ test("a product's chats and documents", () => {
     'p',
   )
   expect([mine.open.length, mine.ended.length]).toEqual([1, 1])
-  const documents = (n: number) => ({ documents: Array.from({ length: n }, (_, i) => ({ id: String(i) })) })
-  const shown = productDocuments({ current: [documents(6), documents(6)], past: { count: 11 } } as never)
-  expect([shown.groups.map((one) => one.documents.length), shown.total]).toEqual([[6, 2], 23])
+  // a document filed under two plans stands once, and the newest four are the ones shown
+  const documents = (...days: number[]) => ({
+    documents: days.map((day) => ({ id: String(day), at: `2026-12-${String(day).padStart(2, '0')}T00:00:00Z` })),
+  })
+  const shown = productDocuments({
+    current: [documents(25, 10, 9, 8, 7), documents(20, 10)],
+    past: { count: 11 },
+  } as never)
+  expect([shown.documents.map((one) => one.id), shown.total]).toEqual([['25', '20', '10', '9'], 17])
 })
 
 test('a product is found by its key or its name in any case, and the nearest keys are named when none is', () => {
