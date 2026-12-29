@@ -11,13 +11,12 @@ const KEEPS_HOME = /(?:^|[\s;&|({])(FACTORY_SLOT_REMOTE=(['"]?)0\2|FACTORY_SLOT_
 
 const VALUE = String.raw`(?:'[^']*'|"[^"]*"|[^\s'";&|()])`
 /**
- * A git command that changes the repository, in command position of a shell line: after a separator, a keyword or a
- * program that runs the next word, with variables and git's options in between, by name or by path.
+ * A git command that changes the repository, anywhere in a shell line, by name or by path. Not only in command position:
+ * any program may run the next word (`timeout`, `nice`, `xargs -n 1`), and a line that only quotes one costs a run on
+ * the mini, where a missed one loses work.
  */
 const GIT_WRITES = new RegExp(
-  String.raw`(?:^|[;&|(){}\n\`]|(?<![\w-])(?:if|elif|while|until|then|do|else|time|env|exec|command|nohup|sudo|xargs(?:\s+-[\w-]+)*)\s|!)\s*` +
-    String.raw`(?:[A-Za-z_]\w*=${VALUE}*\s+)*(?:[^\s;&|()'"=]*\/)?git` +
-    String.raw`(?:\s+-[Cc]\s+${VALUE}+|\s+--?[\w-]+(?:=${VALUE}*)?)*` +
+  String.raw`(?<![\w.-])git(?:\s+-[Cc]\s+${VALUE}+|\s+--?[\w-]+(?:=${VALUE}*)?)*` +
     String.raw`\s+(add|am|apply|checkout|cherry-pick|clean|commit|fetch|merge|mv|pull|push|rebase|reset|restore|revert|rm|stash|submodule|switch|tag|update-index|update-ref|worktree)(?![\w-])`,
 )
 

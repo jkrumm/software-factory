@@ -16,6 +16,11 @@ describe('a command line that stays on the mini', () => {
     'bunx tsc; ! git merge x',
     'ls | xargs -r git add; bunx tsc',
     'command git reset -q; /usr/bin/git commit -m x',
+    'timeout 60 git commit -m x; nice -n 5 git rebase main',
+    'env -i git add .',
+    'ls | xargs -n 1 -I{} git add {}',
+    'time -p git merge x',
+    'bash -lc "git push" && bunx tsc',
   ])('%s', (line) => {
     expect(keptByWords(wrapped(line))).not.toBeNull()
   })
@@ -24,7 +29,7 @@ describe('a command line that stays on the mini', () => {
     'bunx tsc --noEmit -p .',
     'bunx tsc; git status --short; git log --oneline -3; git diff HEAD',
     'FACTORY_SLOT_REMOTE=1 bunx tsc',
-    'echo "run git commit later" && bunx tsc',
+    'cat .gitignore; ls my-git add; bunx tsc',
   ])('leaves %s to the placement', (line) => {
     expect(keptByWords(wrapped(line))).toBeNull()
   })
