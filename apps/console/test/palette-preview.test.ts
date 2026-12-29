@@ -62,6 +62,7 @@ describe('the facts of a row', () => {
       where,
       passage: where === 'title' ? '' : 'too slow',
       message: null,
+      quote: null,
     })
     const found = { ...data, hits: [hit('change', 'title'), hit('document', 'comment')] }
     expect(previewFacts('find-change-7', found)).toMatchObject({ issue: '7', product: 'Factory' })

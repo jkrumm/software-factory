@@ -38,6 +38,7 @@ async function chatHits(threads: Threads | undefined, q: string): Promise<FindHi
     where: chat.where === 'message' ? 'text' : chat.where,
     passage: chat.passage,
     message: chat.n,
+    quote: null,
   }))
 }
 

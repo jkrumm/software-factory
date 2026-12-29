@@ -30,6 +30,8 @@ export const FindHit = z.object({
   passage: z.string(),
   /** the message of a chat that holds the words; null otherwise */
   message: z.number().int().nullable(),
+  /** the words his comment hangs on, to open a document at; null otherwise */
+  quote: z.string().nullable(),
 })
 export type FindHit = z.infer<typeof FindHit>
 

@@ -153,7 +153,8 @@ function foundTo(hit: FindHit, query: string): NavTarget {
   if (hit.kind === 'change') return pageOf.issue(hit.ref)
   if (hit.kind === 'product') return navTarget(linkOptions({ to: '/products/$name', params: { name: hit.ref } }))
   if (hit.kind === 'plan') return pageOf.project(hit.ref.split('/')[0] ?? hit.ref)
-  if (hit.kind === 'document') return documentAt(hit.ref, hit.where === 'text' ? wordIn(hit.passage, query) : undefined)
+  if (hit.kind === 'document')
+    return documentAt(hit.ref, hit.quote ?? (hit.where === 'text' ? wordIn(hit.passage, query) : undefined))
   return navTarget(linkOptions({ to: '/agents/$id', params: { id: hit.ref } }))
 }
 

@@ -9,13 +9,14 @@ import { findWords, passageOf } from '../kernel/find-words.ts'
 import { boundedRead } from './bounded.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
+import { leadKeyOf } from './sessions.ts'
 import { storedPlanName } from './short-name.ts'
 
 const TIMEOUT_MS = 2_000
 
 /** A change's number alone, with or without `issue_`, names that change. */
 const CHANGE_REF = /^(?:issue_|#)?(\d{1,9})$/
-const DOCUMENT_REF = /^artifact_[A-Za-z0-9]+$/
+const DOCUMENT_REF = /^artifact_[A-Za-z0-9-]+$/
 
 const date = z.coerce.date()
 const ChangeRow = z.object({
@@ -36,6 +37,8 @@ const DocumentRow = z.object({
   at: date,
   tier: z.coerce.number().int(),
   comment: z.string().nullable(),
+  quote: z.string().nullable(),
+  path: z.string().nullable(),
   body: z.string().nullable(),
 })
 const PlanRow = z.object({
@@ -75,6 +78,10 @@ const STATE_SAID: Record<string, string> = {
 const CLOSED_SAID: Record<string, string> = { done: 'shipped' }
 const changeState = (state: string, outcome: string | null): string =>
   state === 'closed' ? (CLOSED_SAID[outcome ?? ''] ?? outcome ?? 'closed') : (STATE_SAID[state] ?? state)
+
+/** The words his comment hangs on, to open its document there; a comment on the whole or on a picture has none. */
+const quoteOf = ({ tier, quote, path }: { tier: number; quote: string | null; path: string | null }): string | null =>
+  tier !== 2 || !quote || path === 'global' || /^Image \d+($|:| ·)/.test(quote) ? null : quote.slice(0, 500)
 
 /** The title that begins with the first word goes before one that only holds it. */
 const leads = (title: string, words: readonly string[]): boolean =>
@@ -136,23 +143,24 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         where: row.in_title ? 'title' : 'result',
         passage: row.in_title || row.result === null ? '' : passageOf(row.result, words),
         message: null,
+        quote: null,
       }))
 
     const documentRows: unknown[] = await tx`
       WITH asked AS (SELECT to_tsquery('simple', ${tsquery}::text) AS q),
       hits AS (
         SELECT t.artifact_id AS id, CASE WHEN ts_filter(t.tsv, '{a}') @@ asked.q THEN 0 ELSE 1 END AS tier,
-          NULL::text AS comment
+          NULL::text AS comment, NULL::text AS quote, NULL::text AS path
         FROM factory.artifact_texts t, asked WHERE t.tsv @@ asked.q
         UNION ALL
-        SELECT n.artifact_id, 2, n.comment FROM factory.annotations n, asked
+        SELECT n.artifact_id, 2, n.comment, n.quote, n.path FROM factory.annotations n, asked
         WHERE n.author IS DISTINCT FROM 'lead' AND factory.find_words(n.comment) @@ asked.q
         UNION ALL
-        SELECT a.id, 0, NULL FROM factory.artifacts a WHERE a.id = ${documentRef}::text),
+        SELECT a.id, 0, NULL, NULL, NULL FROM factory.artifacts a WHERE a.id = ${documentRef}::text),
       best AS (SELECT DISTINCT ON (id) * FROM hits ORDER BY id, tier),
       top AS (
         SELECT a.id, a.title, a.kind, COALESCE(a.repo, (SELECT i.repo FROM factory.issues i WHERE i.id = a.issue_id)) AS repo,
-          a.created_at AS at, b.tier, b.comment
+          a.created_at AS at, b.tier, b.comment, b.quote, b.path
         FROM best b JOIN factory.artifacts a ON a.id = b.id
         LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
         WHERE a.retired_at IS NULL
@@ -172,6 +180,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         where: row.tier === 0 ? 'title' : row.tier === 1 ? 'text' : 'comment',
         passage: row.tier === 0 ? '' : passageOf((row.tier === 1 ? row.body : row.comment) ?? '', words),
         message: null,
+        quote: quoteOf(row),
       }))
 
     const planRows: unknown[] = await tx`
@@ -206,6 +215,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         where: inTitle ? 'title' : 'text',
         passage: inTitle ? '' : passageOf(text, words),
         message: null,
+        quote: null,
       }))
 
     const openRows: unknown[] = await tx`
@@ -226,14 +236,15 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         where: 'title',
         passage: '',
         message: null,
+        quote: null,
       }))
 
     const agentRows: unknown[] = await tx`
       SELECT id, repo, state, attempt, title, updated_at AS at FROM factory.issues
-      WHERE state IN ('working', 'waiting') AND attempt IS NOT NULL ORDER BY updated_at DESC NULLS LAST`
+      WHERE state = 'working' AND attempt IS NOT NULL ORDER BY updated_at DESC NULLS LAST`
     const agents = agentRows
       .map((raw) => AgentRow.parse(raw))
-      .map((row) => ({ row, agent: `lead-${numberOf(row.id)}-${row.attempt}`, title: row.title ?? '' }))
+      .map((row) => ({ row, agent: leadKeyOf(row.id, row.attempt), title: row.title ?? '' }))
       .filter(({ agent, title }) => holdsWords(`${title} ${agent}`, words))
       .slice(0, FIND_PER_KIND)
       .map(({ row, agent, title }): FindHit => ({
@@ -246,6 +257,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         where: 'title',
         passage: '',
         message: null,
+        quote: null,
       }))
 
     return [...changes, ...productHits, ...plans, ...documents, ...agents]
