@@ -12,7 +12,7 @@ Target: `clear.md` "The acts". Built for change, chat and product; another kind 
 | Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/products/slug` |
 | "..." | change page, chat head, product head |
 | Panel foot | a change in the peek: the first act that works is the button, the rest behind "..." |
-| Find | first group while a thing is in view; at rest it stands alone, above the commands |
+| Find | first group while a thing is in view, then "Open again", "Go to" and "Do" at rest (`palette.md`) |
 | Keys | on a link in focus: A ask, U build it next, S stop, N new chat (product) |
 
 One handler on the document serves every link (`components/acts/host.tsx`), so a new list of rows has its menu without code.

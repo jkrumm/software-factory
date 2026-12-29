@@ -14,6 +14,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
+import { useLibrary } from './library.ts'
 import { liveQuery, shotState } from 'basalt-ui/data'
 import {
   dropQueueNext,
@@ -252,6 +253,22 @@ export function useUndoOrder() {
     onError: (error) => notify('error', { title: 'Not taken back', message: error.message }),
   })
   return { take: (order: Undo) => undo.mutate(order), busy: undo.isPending }
+}
+
+/** The figures Find lists its places with, from the reads the frame already keeps. */
+export function useGoFigures(enabled: boolean) {
+  const since = useAwaySince()
+  const now = useQuery({ ...nowQuery('24h', since), enabled }).data
+  const work = useQuery({ ...atWorkQuery, enabled }).data
+  const documents = useLibrary('', enabled).data
+  return {
+    atWork: work?.agents.length ?? null,
+    queued: now?.counts.queued ?? null,
+    shipped: now?.counts.shipped ?? null,
+    /** what holds it back, in the headline's words */
+    limit: now?.limit?.words ?? null,
+    asks: documents?.asks.length ?? null,
+  }
 }
 
 /**

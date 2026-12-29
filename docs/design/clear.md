@@ -46,7 +46,7 @@ Phone and upright tablet: Overview, Yours, the middle act (microphone or new cha
 **Homes** (nothing is lost; this table is the check)
 | Today | Home |
 |-|-|
-| The page's own acts and recent things in the palette | Find: "Open again", then the acts of the thing in view |
+| The page's own acts and recent things in the palette | Find: the acts of the thing in view, then "Open again" |
 | The drawer of Yours (G Y) | G Y opens Yours, a matter opens in the panel |
 | Who uses a limit, what speaks against a cure, other cures, tried before | the panel of a limit |
 | A machine: 24 hours of load, what runs now, waits, why work stayed, the MacBook's mode, who calls GitHub | the lane in Limits and the machine's panel |

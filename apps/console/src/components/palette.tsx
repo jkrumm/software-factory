@@ -1,18 +1,26 @@
 import {
   ArrowRightIcon,
   ChatsIcon,
-  ClockCounterClockwiseIcon,
+  ChartBarIcon,
   CopyIcon,
   FileTextIcon,
   FolderIcon,
   FoldersIcon,
+  GaugeIcon,
   GitCommitIcon,
+  GraphIcon,
   HashIcon,
+  HouseIcon,
   KeyboardIcon,
+  LightningIcon,
   ListChecksIcon,
   MapPinIcon,
+  MoonIcon,
+  PencilSimpleIcon,
+  PlusIcon,
   PushPinIcon,
   RobotIcon,
+  SunIcon,
   WarningIcon,
 } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,22 +30,22 @@ import { navTarget } from 'basalt-ui/router'
 import { CommandPalette, type PaletteGroup, type PaletteRow } from 'basalt-ui/shell'
 import { defaultRank } from 'basalt-ui/ui/combobox'
 import { type ComponentProps, useMemo, useState, useSyncExternalStore } from 'react'
-import type { FindHit, FindKind, FindView, IssueKind } from '@software-factory/contract'
-import { KIND_ICON } from '@/components/kit/kind-badge'
+import type { FindHit, FindKind, FindView } from '@software-factory/contract'
 import { asActions } from '@/components/acts/as-actions'
 import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
 import { consoleCommands } from '@/lib/commands'
 import { peekOf } from '@/lib/peek'
+import { slugOfProduct } from '@/lib/product'
 import { thingAt } from '@/lib/thing'
 import { pinCollection } from '@/lib/api'
+import { useTouch } from '@/lib/coarse'
+import { againRows, goRows, type AgainRow, type GoRow, type VisitNames } from '@/lib/find-rows'
+import { currentTheme, setThemePreference } from '@/lib/theme'
 import {
   type CollectionEntry,
   contextActions,
-  openAgain,
   placesFor,
-  type OpenedDocument,
-  type IssueEntry,
   type PaletteResult,
   searchPalette,
   fromWord,
@@ -52,22 +60,17 @@ import { PalettePreview } from '@/components/palette-preview'
 import { collectionListQuery } from '@/queries/palette'
 import { useIssue } from '@/queries/detail'
 import { askable, useFind, useFindRefs } from '@/queries/find'
-import { useNeeds, useOpenIssueCards } from '@/queries/needs'
-import { readRecent, type RecentType } from '@/lib/recent'
+import { useNeeds } from '@/queries/needs'
+import { useGoFigures } from '@/queries/now'
+import { useYours } from '@/queries/yours'
+import { readRecent, type RecentEntry, type RecentType } from '@/lib/recent'
 import { libraryFilters, needsFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
-import { plainDays, plainSentence } from '@/lib/library'
+import { plainDays } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
-import { SEARCH_MIN, useLibrary } from '@/queries/library'
+import { SEARCH_MIN } from '@/queries/library'
 import { useThreads } from '@/queries/threads'
 import { STATE_LABELS } from '@software-factory/contract'
-
-const KIND_WORD: Record<RecentType, string> = {
-  issue: 'Issue',
-  artifact: 'Artifact',
-  collection: 'Collection',
-  project: 'Project',
-}
 
 /** The page of a thing the palette lists; the shell records the visit as the address changes. */
 const pageOf: Record<RecentType, (id: string) => NavTarget> = {
@@ -75,7 +78,47 @@ const pageOf: Record<RecentType, (id: string) => NavTarget> = {
   artifact: (id) => navTarget(linkOptions({ to: '/artifacts/$id', params: { id } })),
   collection: (id) => navTarget(linkOptions({ to: '/artifacts/collections/$id', params: { id } })),
   project: (id) => navTarget(linkOptions({ to: '/projects/$name', params: { name: id } })),
+  product: (id) => navTarget(linkOptions({ to: '/products/$name', params: { name: id } })),
+  chat: (id) => navTarget(linkOptions({ to: '/chats/$id', params: { id } })),
 }
+
+const AGAIN_ICON: Record<RecentType, PaletteRow['icon']> = {
+  issue: GitCommitIcon,
+  artifact: FileTextIcon,
+  collection: FoldersIcon,
+  project: ListChecksIcon,
+  product: FolderIcon,
+  chat: ChatsIcon,
+}
+
+const GO_ICON: Partial<Record<GoRow['to'], PaletteRow['icon']>> = {
+  '/': HouseIcon,
+  '/yours': LightningIcon,
+  '/work': GraphIcon,
+  '/results': ChartBarIcon,
+  '/limits': GaugeIcon,
+  '/documents': FileTextIcon,
+  '/chats': ChatsIcon,
+}
+
+const againRow = (row: AgainRow): PaletteRow => ({
+  id: `${row.type}-${row.id}`,
+  title: row.title,
+  icon: AGAIN_ICON[row.type],
+  detail: row.note,
+  reference: row.state ?? format.relative(new Date(row.at)),
+  to: pageOf[row.type](row.id),
+})
+
+const goRow = (row: GoRow, touch: boolean): PaletteRow => ({
+  id: `go-${row.to}`,
+  title: row.name,
+  icon: GO_ICON[row.to] ?? MapPinIcon,
+  ...(row.figure === null ? {} : { detail: row.figure }),
+  // keys are no hint to a finger
+  ...(touch || row.keys === '' ? {} : { reference: row.keys }),
+  to: navTarget(linkOptions({ to: row.to })),
+})
 
 type Commands = ReturnType<typeof consoleCommands>
 
@@ -96,13 +139,16 @@ const drawable = (commands: Commands, query: string, places: ReadonlySet<string>
       )
 
 /**
- * The commands below the app's own groups: without the built-in group of the places, which repeats the "Go to" commands
- * with the Console's own keys, and without the ones drawn above.
+ * The commands below the app's own groups: none before a word is typed (the places and "Do" stand there), only the acts
+ * a page holds; with words, without the built-in group of the places, which repeats the "Go to" commands with the
+ * Console's own keys, and without the ones drawn above.
  */
 const commandRank =
   (commands: Commands): NonNullable<ComponentProps<typeof CommandPalette>['rank']> =>
   (query, items) => {
     const words = query.trim()
+    // the rank is asked of every row, a thing's acts too: at rest they are all that is left
+    if (words === '') return items.filter((item) => (item as { bound?: boolean }).bound === true)
     const places = new Set(placesFor(words).map((place) => place.to))
     const above = new Set([
       ...drawable(commands, words, places).map(({ command }) => command.id),
@@ -117,15 +163,6 @@ const commandRank =
 
 const documentAt = (id: string, at: string | undefined): NavTarget =>
   navTarget(linkOptions({ to: '/artifacts/$id', params: { id }, search: at === undefined ? {} : { at } }))
-
-const openedRow = (document: OpenedDocument): PaletteRow => ({
-  id: document.id,
-  title: document.title,
-  icon: FileTextIcon,
-  reference: document.where,
-  detail: plainSentence(document.sentence),
-  to: pageOf.artifact(document.id),
-})
 
 const KIND_GROUP: Record<FindKind, string> = {
   chat: 'Chats',
@@ -214,67 +251,60 @@ function foundGroups(query: string, found: Found, names: ReadonlyMap<string, str
   ]
 }
 
-/** The listed things as the palette's groups, in the order drawn: Enter takes the first row of the first one. */
-function groupsOf(
+/** What stands in Find before a word is typed: this page's own, what he opened last, the places and what to do. */
+function restGroups(shown: {
+  page: PaletteGroup
+  again: readonly AgainRow[]
+  go: readonly GoRow[]
+  act: readonly PaletteRow[]
+  touch: boolean
+}): PaletteGroup[] {
+  const again: PaletteGroup = { label: 'Open again', rows: shown.again.map(againRow) }
+  const go: PaletteGroup = { label: 'Go to', rows: shown.go.map((row) => goRow(row, shown.touch)) }
+  // a finger has no keys to reach a place by: the places stand first there
+  return [shown.page, ...(shown.touch ? [go, again] : [again, go]), { label: 'Do', rows: shown.act }]
+}
+
+/** The typed words' groups, in the order drawn: Enter takes the first row of the first one. */
+function typedGroups(
   query: string,
   result: PaletteResult,
   pageRow: (entry: PaletteResult['context'][number]) => PaletteRow,
-  shown: {
-    again: readonly OpenedDocument[]
-    found: Found
-    names: ReadonlyMap<string, string>
-    recentTitles: ReadonlyMap<string, FindHit>
-  },
+  shown: { found: Found; names: ReadonlyMap<string, string> },
   commands: readonly PaletteRow[],
 ): PaletteGroup[] {
-  const issue = (number: number, title: string, kind: string | null): PaletteRow => ({
-    id: String(number),
-    title: titleFor(title, '', query),
-    icon: KIND_ICON[kind as IssueKind] ?? HashIcon,
-    reference: `#${number}`,
-    kind: 'Change',
-    to: pageOf.issue(String(number)),
-  })
-  const page: PaletteGroup = { label: 'This page', rows: result.context.map(pageRow) }
-  const places: PaletteGroup = {
-    label: 'Places',
-    rows: result.places.map((place) => ({
-      id: `place-${place.to}`,
-      title: place.name,
-      icon: MapPinIcon,
-      kind: 'Place',
-      to: navTarget(linkOptions({ to: place.to })),
-    })),
-  }
-  // on an empty query the actions on this page lead the recent things; on words the places and acts do
-  const typed = query !== ''
-  const opened = new Set(shown.again.map((document) => document.id))
   const openNumber = result.openNumber
   const found = shown.found.view?.results.some((hit) => hit.kind === 'change' && hit.ref === String(openNumber))
   return [
     {
       label: 'Open change',
-      rows: openNumber === null || found ? [] : [issue(openNumber, `Open change #${openNumber}`, null)],
+      rows:
+        openNumber === null || found
+          ? []
+          : [
+              {
+                id: String(openNumber),
+                title: `Open change #${openNumber}`,
+                icon: HashIcon,
+                reference: `#${openNumber}`,
+                kind: 'Change',
+                to: pageOf.issue(String(openNumber)),
+              },
+            ],
     },
-    places,
-    { label: 'Commands', rows: [...commands] },
-    { label: 'Open again', rows: typed ? [] : shown.again.map(openedRow) },
     {
-      label: 'Recent',
-      rows: result.recent
-        .filter((entry) => entry.type !== 'artifact' || !opened.has(entry.id))
-        .map((entry) => ({
-          id: `${entry.type}-${entry.id}`,
-          title: shown.recentTitles.get(entry.id)?.title ?? entry.title,
-          icon: ClockCounterClockwiseIcon,
-          reference: entry.reference,
-          kind: KIND_WORD[entry.type],
-          to: pageOf[entry.type](entry.id),
-        })),
+      label: 'Go to',
+      rows: result.places.map((place) => ({
+        id: `place-${place.to}`,
+        title: place.name,
+        icon: MapPinIcon,
+        kind: 'Place',
+        to: navTarget(linkOptions({ to: place.to })),
+      })),
     },
-    page,
-    ...(typed ? foundGroups(query, shown.found, shown.names) : []),
-    { label: 'Recently active', rows: result.issues.map((one) => issue(one.number, one.title, one.kind)) },
+    { label: 'Commands', rows: [...commands] },
+    { label: 'This page', rows: result.context.map(pageRow) },
+    ...foundGroups(query, shown.found, shown.names),
     {
       label: 'Collections',
       rows: result.collections.map((collection) => ({
@@ -289,21 +319,57 @@ function groupsOf(
   ]
 }
 
+/** The names of the things he visited: the server is asked for the changes and documents among them. */
+function useVisitNames(
+  recent: readonly RecentEntry[],
+  open: boolean,
+  products: ReadonlyMap<string, string>,
+  collections: readonly CollectionEntry[],
+): VisitNames {
+  const chats = useThreads().data?.threads
+  const refs = open
+    ? recent.flatMap((entry) => (entry.type === 'issue' || entry.type === 'artifact' ? [entry.id] : []))
+    : []
+  const asked = useFindRefs(refs)
+  const named = (kind: FindKind) => new Map(asked.filter((hit) => hit.kind === kind).map((hit) => [hit.ref, hit]))
+  return {
+    changes: named('change'),
+    documents: named('document'),
+    chats: new Map(
+      (chats ?? []).map((chat) => [
+        String(chat.thread),
+        { title: chat.title, product: chat.product, asks: chat.state === 'asks' },
+      ]),
+    ),
+    collections: new Map(collections.map((one) => [one.id, one.title])),
+    products,
+  }
+}
+
 export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const navigate = useNavigate()
   const router = useRouter()
   const queryClient = useQueryClient()
   // nothing is read for a closed palette: a page that shows none of it loads none of it
-  const cards = useOpenIssueCards(open)
   const collections = useQuery({ ...collectionListQuery, enabled: open })
   const needs = useNeeds().data
   const location = useRouterState({ select: (s) => s.location })
   const [typedQuery] = useState(createTypedQuery)
   const typed = useSyncExternalStore(typedQuery.subscribe, typedQuery.get)
-  const library = useLibrary('', open).data
   const find = useFind(open ? typed : '')
-  const products = useThreads().data?.on
-  const names = useMemo(() => new Map((products ?? []).map((one) => [one.product, one.name])), [products])
+  const threads = useThreads().data
+  const products = threads?.on
+  const names = useMemo(
+    () =>
+      new Map(
+        // by the product's id and by its key, which is what a visit to its page records
+        (products ?? []).flatMap((one) => [
+          [one.product, one.name] as const,
+          [slugOfProduct(one.product), one.name] as const,
+        ]),
+      ),
+    [products],
+  )
   const found = useMemo(
     (): Found => ({ view: find.data, away: find.isError || find.failureCount > 0 }),
     [find.data, find.isError, find.failureCount],
@@ -340,7 +406,9 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     return facts
   }, [view, inView, needs, collections.data])
   const context = useMemo(() => contextActions(view, viewFacts), [view, viewFacts])
-  const again = useMemo(() => openAgain(library, view), [library, view])
+  const touch = useTouch()
+  const figures = useGoFigures(open)
+  const head = useYours().data?.head
 
   const copy = (text: string) => () => {
     navigator.clipboard.writeText(text).catch((error: unknown) => console.warn('Copy failed', error))
@@ -365,41 +433,58 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     return () => undefined
   }
 
-  const source = {
-    issues: (cards.data?.issues ?? []).map((card): IssueEntry => ({
-      number: card.id,
-      title: card.title,
-      repo: card.repoName,
-      kind: card.kind,
-      state: card.state,
-      updatedAt: card.updatedAt,
-    })),
-    documents: [...(library?.again ?? []), ...(library?.current.flatMap((group) => group.documents) ?? [])].map(
-      ({ id, title }) => ({ id, title }),
-    ),
-    collections: (collections.data?.collections ?? []).map((collection): CollectionEntry => ({
-      id: collection.id,
-      title: collection.title,
-      repo: collection.repo,
-    })),
-    context,
-  }
-  // a visit the lists at hand do not name is asked for by its number or id
-  const known = new Set([...source.issues.map((one) => String(one.number)), ...source.documents.map((one) => one.id)])
-  const unnamed =
-    open && cards.data && library
-      ? recent.flatMap((entry) =>
-          (entry.type === 'issue' || entry.type === 'artifact') && !known.has(entry.id) ? [entry.id] : [],
-        )
-      : []
-  const asked = useFindRefs(unnamed)
-  const recentTitles = new Map(asked.map((hit) => [hit.ref, hit]))
+  const listed = (collections.data?.collections ?? []).map((collection): CollectionEntry => ({
+    id: collection.id,
+    title: collection.title,
+    repo: collection.repo,
+  }))
+  const source = { collections: listed, context }
+  const visits = useVisitNames(recent, open, names, listed)
+  // the thing he looks at is not one to open again
+  const inSight =
+    thing === null
+      ? view
+      : thing.kind === 'change'
+        ? { type: 'issue' as const, id: String(thing.number) }
+        : thing.kind === 'chat'
+          ? { type: 'chat' as const, id: String(thing.thread) }
+          : { type: 'product' as const, id: thing.slug }
+  const again = againRows(recent, visits, inSight)
+  const go = goRows({
+    ...figures,
+    yours: head ? { count: head.count, minutes: head.minutes } : null,
+    // the list holds every open chat, the ones the rail does not show too (`rest` counts those again)
+    chats: threads ? threads.threads.filter((chat) => chat.state !== 'ended').length : null,
+  })
   const commands = useMemo(
     () => consoleCommands({ router, queryClient, openPalette: () => onOpenChange(true) }),
     [router, queryClient, onOpenChange],
   )
 
   const rank = useMemo(() => commandRank(commands), [commands])
+
+  const dark = currentTheme() === 'dark'
+  const act: PaletteRow[] = [
+    ...(['chat.new', 'chat.change'] as const).flatMap((id) => {
+      const command = commands.commands[id]
+      if (typeof command.label !== 'string') return []
+      return [
+        {
+          id: `do-${id}`,
+          title: command.label,
+          icon: id === 'chat.new' ? PlusIcon : PencilSimpleIcon,
+          ...(touch || command.chord === undefined ? {} : { reference: command.chord.toUpperCase() }),
+          run: () => void command.run(),
+        } satisfies PaletteRow,
+      ]
+    }),
+    {
+      id: 'do-theme',
+      title: dark ? 'Light' : 'Dark',
+      icon: dark ? SunIcon : MoonIcon,
+      run: () => setThemePreference(dark ? 'light' : 'dark'),
+    },
+  ]
 
   const pageRow = (entry: PaletteResult['context'][number]): PaletteRow => ({
     id: entry.id,
@@ -415,7 +500,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
       rank={rank}
       open={open}
       onOpenChange={onOpenChange}
-      placeholder="Find a chat, a change, a document or a command"
+      placeholder="Find, or say what to do"
       mark
       {...(thing && things.acts
         ? {
@@ -429,30 +514,29 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
         <PalettePreview
           row={row}
           query={query}
-          facts={previewFacts(row.id, {
-            hits: found.view?.results ?? [],
-            names,
-            library,
-            issues: source.issues,
-          })}
+          facts={previewFacts(row.id, { hits: found.view?.results ?? [], names })}
         />
       )}
       groups={(query) => {
         typedQuery.note(query)
-        const result = searchPalette(query, source, recent)
-        // With a thing in view its acts are all Find shows at rest (basalt-ui draws an app's groups above them);
-        // the recent things come back with the first letter and on every other page.
-        if (query.trim() === '' && thing && things.acts) return []
-        const leading = drawable(commands, query.trim(), new Set(result.places.map((place) => place.to))).map(
+        const words = query.trim()
+        const result = searchPalette(query, source)
+        if (words === '') {
+          // the acts of a thing in view stand above (basalt-ui draws them first), so its copy rows are not repeated
+          const rows = thing && things.acts ? [] : result.context.map(pageRow)
+          return restGroups({ page: { label: 'This page', rows }, again, go, act, touch })
+        }
+        const leading = drawable(commands, words, new Set(result.places.map((place) => place.to))).map(
           ({ command, label }): PaletteRow => ({
             id: command.id,
             title: label,
             ...(command.icon === undefined ? {} : { icon: command.icon }),
+            ...(touch || command.chord === undefined ? {} : { reference: command.chord.toUpperCase() }),
             kind: 'Command',
             run: () => void command.run(),
           }),
         )
-        return groupsOf(query.trim(), result, pageRow, { again, found, names, recentTitles }, leading)
+        return typedGroups(words, result, pageRow, { found, names }, leading)
       }}
     />
   )

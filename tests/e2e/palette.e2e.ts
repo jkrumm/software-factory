@@ -115,16 +115,61 @@ test.describe('the palette', () => {
     await expect(page).toHaveURL(new RegExp(`/artifacts/${id}(\\?|$)`))
   })
 
-  test('shows the keys of the commands and the recent Issues on an empty query', async ({ page }) => {
+  test('lists every place with its keys and figure, and what to do, on an empty query', async ({ page }) => {
     await page.goto('/needs-you')
     await open(page)
-    const flow = dialog(page).getByRole('option', { name: /Go to Pulse/ })
-    await expect(flow.locator('kbd')).toHaveText(['g', 'p'], { ignoreCase: true })
-    await expect(flow).toContainText('Command')
-    await expect(dialog(page).getByText('Recently active')).toBeVisible()
-    await expect(dialog(page).getByRole('option').filter({ hasText: 'Change' }).first()).toBeVisible()
-    // the places are listed once: as commands with the Console's keys, not again as basalt's navigation rows
-    await expect(dialog(page).getByRole('option', { name: /Go to Pulse/ })).toHaveCount(1)
+    const work = dialog(page).getByRole('option', { name: /^Work/ })
+    await expect(work).toContainText('G C')
+    await expect(work).toContainText(/\d+ queued/)
+    for (const name of [
+      'Overview',
+      'Yours',
+      'Results',
+      'Limits',
+      'Documents',
+      'All chats',
+      'New chat',
+      'Change something',
+    ])
+      await expect(dialog(page).getByRole('option', { name: new RegExp(`^${name}`) })).toHaveCount(1)
+    // the commands stand behind the words: typed, not listed
+    await expect(dialog(page).getByText('Recently active')).toHaveCount(0)
+    await dialog(page).getByRole('combobox').fill('go to pulse')
+    const pulse = dialog(page).getByRole('option', { name: /Go to Pulse/ })
+    await expect(pulse).toContainText('G P')
+    await expect(pulse).toHaveCount(1)
+  })
+
+  test('a thing in view: its acts stand first, then what he opened, the places and what to do', async ({
+    page,
+    apiUrl,
+  }) => {
+    const { issue } = await world(apiUrl)
+    await page.goto(`/issues/${issue.number}`)
+    await open(page)
+    // which act is first is the change's own matter: it is one of the acts
+    await expect(dialog(page).getByRole('option').first()).toHaveAttribute('id', /-option-actions:/)
+    await expect(dialog(page).getByRole('option', { name: /^Work/ })).toBeVisible()
+    await expect(dialog(page).getByRole('option', { name: /^New chat/ })).toBeVisible()
+  })
+
+  test('"Change something" opens a new chat that begins with it', async ({ page }) => {
+    await page.goto('/needs-you')
+    await open(page)
+    await dialog(page)
+      .getByRole('option', { name: /^Change something/ })
+      .click()
+    await expect(page).toHaveURL(/\/chats\?new=true/)
+    await expect(page.getByRole('textbox').filter({ hasText: 'Change this:' })).toBeVisible()
+  })
+
+  test('a chat and a product he opened are offered again', async ({ page, apiUrl }) => {
+    const { project } = await world(apiUrl)
+    await page.goto(`/products/${project}`)
+    await shellReady(page)
+    await page.goto('/needs-you')
+    await open(page)
+    await expect(dialog(page).getByRole('option').filter({ hasText: 'Product' }).first()).toBeVisible()
   })
 
   const option = (page: Page, text: string) => dialog(page).getByRole('option').filter({ hasText: text })

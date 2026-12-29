@@ -1,12 +1,21 @@
-# Cmd K palette
+# Find (Cmd K)
 
-Who: the owner, finding something he half remembers. Question: is this the thing, before he opens it?
-Answer at rest: the chosen row's passage with the searched word, in a pane beside the list.
+Who: the owner, going somewhere or doing something he can name, or finding what he half remembers.
 
-- From 1200 px: basalt's wide palette, list left, preview right (title, product, plan, age, the lines around the word).
-- Below: the list alone. A row's line starts shortly before the word, so it is never behind the cut; a title is cut to
-  the word only when its line does not show the word.
-- Arrow keys change the preview; the focus stays in the field.
+At rest, in this order: the acts of the thing in view (basalt-ui's actions group); Open again (the last eight things
+this device opened: changes, chats, documents, products, plans); Go to (every place of the rail with its keys and one
+figure); Do (New chat, Change something, the other theme). On touch the places stand above Open again and no keys are
+drawn. No command and no list of every change is loaded: commands come back with the first letter.
 
-Design review, 27 December 2026: three rounds over Playwright frames (`basalt-ui shot` cannot open a palette, so no
-metrics); no P1 open, two P3 in basalt-ui's frame (filed there).
+With a word: a row per place, command and act that matches, then what the server found, a group a kind, with the
+preview beside the list from 1200 px.
+
+| What left the resting screen | Where it is now |
+|-|-|
+| Commands (Go to every screen, themes, Reload data) | typed |
+| Recently active changes | Work; typed by title or number |
+| The documents of "Open again" from the library | Documents; here what this device opened |
+| Collections | typed |
+
+Parts are basalt-ui's `CommandPalette`. Its gaps against the drawing (a grid of places on touch, right click on a row,
+a foot line) and its rows widening past the list are filed on basalt-ui (software-factory Issues 12947, 12948).

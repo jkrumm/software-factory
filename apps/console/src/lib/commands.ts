@@ -1,10 +1,19 @@
-import { ArrowsClockwiseIcon, ChatCircleIcon, type Icon, MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
+import {
+  ArrowsClockwiseIcon,
+  ChatCircleIcon,
+  PencilSimpleIcon,
+  type Icon,
+  MonitorIcon,
+  MoonIcon,
+  SunIcon,
+} from '@phosphor-icons/react'
 import type { QueryClient } from '@tanstack/react-query'
 import type { AnyRouter } from '@tanstack/react-router'
 import { defineCommands } from 'basalt-ui/shell'
 import { SCREEN_LIST } from './nav.ts'
 import { peekOf } from './peek.ts'
 import { parentOf, popupOpen } from './shortcuts.ts'
+import { addToDraft, draftStore } from './talk.ts'
 import { setThemePreference, type ThemePreference } from './theme.ts'
 
 const THEMES: ReadonlyArray<{ preference: ThemePreference; label: string; icon: Icon }> = [
@@ -70,6 +79,15 @@ export function consoleCommands({
       // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
       ...listed('New chat', ChatCircleIcon, () => void router.navigate({ to: '/chats', search: { new: true } })),
       chord: 'n',
+    },
+    'chat.change': {
+      ...listed('Change something', PencilSimpleIcon, () => {
+        // his words are never written over: the start is put into an empty box only
+        if (draftStore('new').get().trim() === '') addToDraft('new', 'Change this: ')
+        // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
+        void router.navigate({ to: '/chats', search: { new: true } })
+      }),
+      keywords: ['new chat'],
     },
     reload: {
       ...listed('Reload data', ArrowsClockwiseIcon, () => void queryClient.invalidateQueries()),

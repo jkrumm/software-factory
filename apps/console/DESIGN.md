@@ -125,10 +125,11 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   starts: `bottleneck`, `flow`, `queued`) and the acts, then what `GET /v1/find` answers, grouped: chats, changes,
   products, plans, documents and agents at work, at most eight a kind (the kind holding the very name or number leads), then
   collections and the way to all documents with these words. A change by its number opens even when nothing is found. On an
-  empty query with a change, chat or product in view it lists that thing's acts (below, "Acts") and the commands. On every
-  other page it lists the documents he had open (Open again, so Enter brings the last one back), then what was visited
-  last (Recent), then the actions on the page (This page: copy its link, pin a collection), then the recently active open
-  changes and the commands. Every row marks the typed words and starts its line shortly before them. From 1200 px wide a preview stands
+  empty query with a change, chat or product in view its acts stand first (below, "Acts"). Then, on every page, what this
+  device opened last (Open again, so Enter brings the last one back), every place with its keys and one figure (Go to), and
+  what to do (Do: a new chat, change something, the other theme); on touch the places come first and no keys are drawn. The
+  commands come with the first letter. A page of an artifact, collection or project also lists This page (copy its link, pin).
+  Every row marks the typed words and starts its line shortly before them. From 1200 px wide a preview stands
   beside the list: the highlighted row's title, product, plan, age and the lines around the word (a document's own, else
   what was filed for a change). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind
   column, and a command's keys stand in the reference column.

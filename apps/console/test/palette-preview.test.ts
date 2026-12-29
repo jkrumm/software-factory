@@ -5,8 +5,6 @@ import { linesAround, previewFacts, type PreviewData } from '../src/lib/palette-
 const data: PreviewData = {
   hits: [],
   names: new Map([['factory', 'Factory']]),
-  library: undefined,
-  issues: [{ number: 7, title: 'A wide palette', repo: 'ember', kind: null, state: 'open', updatedAt: '2026-01-02' }],
 }
 
 describe('the lines around the word', () => {
@@ -39,12 +37,9 @@ describe('the lines around the word', () => {
 })
 
 describe('the facts of a row', () => {
-  test('an Issue by either of its row ids', () => {
-    for (const id of ['7', 'issue-7']) expect(previewFacts(id, data).product).toBe('ember')
-  })
-
-  test('an Issue outside the loaded list is still read', () => {
-    expect(previewFacts('99', data)).toEqual({ issue: '99' })
+  test('a change by either of its row ids is read, and a visited document', () => {
+    for (const id of ['7', 'issue-7']) expect(previewFacts(id, data)).toEqual({ issue: '7' })
+    expect(previewFacts('artifact-art_1', data)).toEqual({ artifact: 'art_1' })
   })
 
   test('a command has no facts', () => {

@@ -3,8 +3,10 @@ import { persisted } from 'basalt-ui'
 import { useEffect } from 'react'
 import { adoptStored } from './adopt-stored.ts'
 import { pageViewOf, viewOf, type PaletteView } from './palette.ts'
+import { thingAt } from './thing.ts'
 
-export type RecentType = 'issue' | 'artifact' | 'collection' | 'project'
+const RECENT_TYPES = ['issue', 'artifact', 'collection', 'project', 'product', 'chat'] as const
+export type RecentType = (typeof RECENT_TYPES)[number]
 export interface RecentEntry {
   type: RecentType
   id: string
@@ -18,7 +20,7 @@ const isEntry = (value: unknown): value is RecentEntry => {
   if (typeof value !== 'object' || value === null) return false
   const entry = value as Record<string, unknown>
   return (
-    (entry.type === 'issue' || entry.type === 'artifact' || entry.type === 'collection' || entry.type === 'project') &&
+    (RECENT_TYPES as readonly unknown[]).includes(entry.type) &&
     typeof entry.id === 'string' &&
     typeof entry.at === 'number'
   )
@@ -51,7 +53,7 @@ function recordVisit(entry: RecentEntry): void {
 let cameFrom: PaletteView | null = null
 export const readCameFrom = (): PaletteView | null => cameFrom
 
-/** Records the Issue, artifact, collection or project a page or its peek shows, as the address changes. Call it once, in the shell. */
+/** Records the Issue, artifact, collection, project, product or chat a page or its peek shows, as the address changes. Call it once, in the shell. */
 export function useRecordVisits(): void {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const peekKey = useRouterState({
@@ -72,5 +74,8 @@ export function useRecordVisits(): void {
       if (!view) continue
       recordVisit({ type: view.type, id: view.type === 'project' ? view.name : view.id, at })
     }
+    const thing = thingAt(pathname)
+    if (thing?.kind === 'chat') recordVisit({ type: 'chat', id: String(thing.thread), at })
+    if (thing?.kind === 'product') recordVisit({ type: 'product', id: thing.slug, at })
   }, [pathname, peekKey])
 }
