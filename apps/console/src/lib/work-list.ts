@@ -21,7 +21,7 @@ import { WHY_WORDS, type WorkRow } from './work.ts'
 
 /**
  * Work as one list: the changes in the order of their stations, with what cannot start yet beside them. Pure, over
- * `GET /v1/at-work`, `/v1/queue/list`, Yours and what closed in the last day; nothing here fetches or draws.
+ * `GET /v1/at-work`, `/v1/queue`, Yours and what closed in the last day; nothing here fetches or draws.
  */
 
 export const STATIONS = [
@@ -280,7 +280,8 @@ export function workSentence(items: readonly WorkItem[], known: Known): string {
   if (!known.agents) return 'Work'
   const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
   const ready = of('can_start').length
-  if (!known.queue) return agents === 0 ? 'No agent is at work' : `${count(agents, 'agent', 'agents')} at work`
+  if (!known.queue)
+    return agents === 0 ? 'No agent is at work' : `${count(agents, 'agent', 'agents')} ${NOW_WORDS.atWork.word}`
   if (agents === 0)
     return ready === 0 ? 'No agent is at work, nothing can start' : `${ready} can start, no agent is at work`
   if (ready === 0 && of('cannot').length > 0) return `${count(agents, 'agent', 'agents')} at work, nothing can start`

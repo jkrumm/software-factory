@@ -19,7 +19,7 @@ import { SIGNS } from '@/components/work/marks'
 import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
 import { useScreenReading } from '@/lib/screen-reading'
-import { AT_WORK_STATIONS } from '@software-factory/contract'
+import { AT_WORK_STATIONS, NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
 import { openPeek } from '@/lib/peek'
 import { SERIES } from '@/components/kit/series'
 import {
@@ -177,7 +177,7 @@ function QueueSteps({ series }: { series: { at: Date; queued: number }[] }) {
         {
           mark: 'line',
           key: 'queued',
-          label: 'Queued',
+          label: STATE_LABELS.queued,
           legend: false,
           color: SERIES.quiet,
           curve: 'stepAfter',
@@ -227,7 +227,7 @@ function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: bool
 function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>, known: Known): string | null {
   if (!known.agents || counts === null) return null
   const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
-  return `${agents} at work, ${counts.canStart} can start`
+  return `${agents} ${NOW_WORDS.atWork.word}, ${counts.canStart} ${NOW_WORDS.canStart.word}`
 }
 
 /**
@@ -337,7 +337,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                     title={
                       filtered || counts === null
                         ? 'Cannot start yet'
-                        : `Queued ${counts.queued}, ${counts.cannotYet} cannot start yet`
+                        : `${STATE_LABELS.queued} ${counts.queued}, ${counts.cannotYet} cannot start yet`
                     }
                     {...(!filtered && before !== undefined ? { summary: `${Math.round(before)} a day ago` } : {})}
                   >

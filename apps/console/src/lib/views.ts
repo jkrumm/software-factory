@@ -19,7 +19,12 @@ export const PLACES = [
     name: 'Work',
     views: [
       // `also`: the names of the lists it holds, so Find still knows them
-      { name: 'List', sentence: ROOM.queue.sentence, to: ROOM.queue.to, also: [STATE_LABELS.queued, STATE_LABELS.atWork] },
+      {
+        name: 'List',
+        sentence: ROOM.queue.sentence,
+        to: ROOM.queue.to,
+        also: [STATE_LABELS.queued, STATE_LABELS.atWork],
+      },
       ROOM.flow,
       { name: 'Chain', sentence: 'Who waits on whom, as a drawing', to: '/work/chain' },
     ],
