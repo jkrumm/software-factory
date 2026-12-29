@@ -164,11 +164,13 @@ function OwnChatMenu({ thread, n }: { thread: number; n: number }) {
 /** A question in the talk: its card stands over the box, so here stays what it said and, once answered, a thin line. */
 function AskedHere({ message, asked }: { message: ChatMessage; asked: Asked | undefined }) {
   if (asked?.picked != null) return <AnsweredLine text={message.text} answer={asked.picked} />
-  const more = !asked?.open || questionLine(message.text) !== plainLine(message.text)
+  // the card over the box says a question of one sentence: here stays one quiet line
+  if (asked?.open && questionLine(message.text) === plainLine(message.text))
+    return <p className="text-sm text-muted-foreground">Asked you</p>
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="flex min-w-0 flex-col items-start gap-2">
       <Badge tone="warn">Question</Badge>
-      {more ? <Words text={message.text} plain={false} /> : null}
+      <Words text={message.text} plain={false} />
     </div>
   )
 }
