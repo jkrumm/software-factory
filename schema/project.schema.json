@@ -233,6 +233,48 @@
         "person"
       ]
     },
+    "members": {
+      "description": "only in a host-local file: the repos cloned under this checkout that the project covers. A member with a project file of its own follows that file instead",
+      "consumer": "the dependabot probe (apps/server/src/adapters/hygiene/probes/dependabot.ts), factory land (apps/cli/src/land.ts), the lead brief (apps/server/src/domains/leads/brief.ts) and factory issue ship --repo (apps/server/src/app/quality-ship.ts)",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^(?!\\/)(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[^\\0\\n]+$",
+            "description": "the member's checkout, relative to the project's checkout (`repos/some-service`); it must stay inside it, links followed",
+            "consumer": "the dependabot probe (apps/server/src/adapters/hygiene/probes/dependabot.ts), factory land (apps/cli/src/land.ts), the lead brief (apps/server/src/domains/leads/brief.ts) and factory issue ship --repo (apps/server/src/app/quality-ship.ts)"
+          },
+          "merge": {
+            "default": "person",
+            "description": "who merges an ordinary change of the member",
+            "consumer": "the dependabot probe (apps/server/src/adapters/hygiene/probes/dependabot.ts), factory land (apps/cli/src/land.ts), the lead brief (apps/server/src/domains/leads/brief.ts) and factory issue ship --repo (apps/server/src/app/quality-ship.ts)",
+            "type": "string",
+            "enum": [
+              "factory",
+              "person"
+            ]
+          },
+          "dependabot": {
+            "description": "who merges a pull request that app/dependabot opened, by its author on GitHub and never its branch name; unset: as `merge`",
+            "consumer": "the dependabot probe (apps/server/src/adapters/hygiene/probes/dependabot.ts), factory land (apps/cli/src/land.ts), the lead brief (apps/server/src/domains/leads/brief.ts) and factory issue ship --repo (apps/server/src/app/quality-ship.ts)",
+            "type": "string",
+            "enum": [
+              "factory",
+              "person"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    },
     "accounts": {
       "description": "the Claude accounts (names in the factory's accounts registry, `me2`) that may work in this repo; unset: every account",
       "consumer": "admission and the account move (apps/server/src/domains/capacity/accounts.ts, pickAccount)",

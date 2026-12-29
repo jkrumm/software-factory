@@ -35,10 +35,11 @@ export function storedChecks(
         const project = projectOf(await planning.projects(), repo)
         if (!project) return ok(null)
         const rules = project.project.rules ?? []
-        // a brief names only what the project file states: a `merge`, `rules`
+        // a brief names only what the project file states: a `merge`, `rules`, `members`
         const merger = project.project.merge
-        if (merger === undefined && rules.length === 0) return ok(null)
-        return ok({ ...(merger ? { merger } : {}), rules })
+        const members = project.source === 'local' ? (project.project.members ?? []) : []
+        if (merger === undefined && rules.length === 0 && members.length === 0) return ok(null)
+        return ok({ ...(merger ? { merger } : {}), rules, ...(members.length > 0 ? { members } : {}) })
       }),
   }
 }

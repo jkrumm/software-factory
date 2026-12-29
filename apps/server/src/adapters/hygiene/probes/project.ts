@@ -28,7 +28,12 @@ interface FileRead {
 
 async function lintProject(path: string): Promise<FileRead> {
   const text = await readFile(join(path, FILE), 'utf8')
-  const { problems, warnings } = await checkProject(text, path, { readFile: (file) => readFile(file, 'utf8') })
+  const { problems, warnings } = await checkProject(
+    text,
+    path,
+    { readFile: (file) => readFile(file, 'utf8') },
+    { committed: true },
+  )
   const all = [...problems, ...warnings.filter((warning) => !warning.advisory)]
   if (!all.length) return { detail: `${FILE} passes factory project check`, findings: [] }
   const lines = all.map((problem) => `${FILE}:${problem.line}: ${problem.message}`)

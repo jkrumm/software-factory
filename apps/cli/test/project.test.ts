@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { run } from '../src/run.ts'
 
@@ -150,6 +150,32 @@ describe('factory project check', () => {
     const withRepo = await cli(['project', 'check', local, '--repo', join(file, '..')])
     expect(withRepo.out).toBe(`ok: ${local}\n`)
     expect(withRepo.code).toBe(0)
+  })
+
+  test('members: a path with .. or a link out of the checkout is refused, and so is the key in a committed file', async () => {
+    const file = await repo('home-app', { Makefile: 'check:\n\ttrue\n' })
+    const checkout = join(file, '..')
+    await mkdir(join(checkout, 'repos', 'inside'), { recursive: true })
+    await mkdir(join(dir, 'elsewhere'), { recursive: true })
+    await symlink(join(dir, 'elsewhere'), join(checkout, 'repos', 'linked'))
+    const local = join(dir, 'local-home-app.yaml')
+    const check = async (path: string) => {
+      await writeFile(local, `apiVersion: factory/v2\nname: home-app\nmembers: [{ path: ${path} }]\n`)
+      return cli(['project', 'check', local, '--repo', checkout])
+    }
+    expect((await check('repos/inside')).code).toBe(0)
+    const dots = await check('repos/../../elsewhere')
+    expect(dots.code).toBe(2)
+    expect(dots.out).toContain('a path inside the repo, no leading / and no ..')
+    const linked = await check('repos/linked')
+    expect(linked.code).toBe(2)
+    expect(linked.out).toContain('repos/linked leads out of the checkout')
+    expect((await check('repos/absent')).out).toContain('warning: repos/absent is no directory of the checkout')
+    const committed = join(checkout, 'project.yaml')
+    await writeFile(committed, 'apiVersion: factory/v2\nname: home-app\nmembers: [{ path: repos/inside }]\n')
+    const refused = await cli(['project', 'check', committed])
+    expect(refused.code).toBe(2)
+    expect(refused.out).toContain('members is a key of a host-local project file only')
   })
 
   test('a check script the package.json lacks is a warning, and the scripts it has are none', async () => {

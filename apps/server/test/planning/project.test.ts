@@ -304,6 +304,15 @@ describe('sync', () => {
       expect(stored.project.checks).toEqual({ fast: 'make check-fast', full: 'make check', ci: false })
     })
 
+    test('members stand in a local file, each policy filled in; a committed file with them is refused', () => {
+      const value = { apiVersion: 'factory/v2', name: 'x', members: [{ path: 'repos/a', dependabot: 'factory' }] }
+      const local = sync(null, read(absent, absent, { state: 'text', sha: 'l1', value }))
+      expect(local.project.members).toEqual([{ path: 'repos/a', merge: 'person', dependabot: 'factory' }])
+      const committed = sync(null, read({ state: 'text', sha: 'c1', value }, absent, absent))
+      expect(committed.project.members).toBeUndefined()
+      expect(committed.projectError?.message).toContain('members is a key of a host-local project file only')
+    })
+
     test('the committed file wins and the project says the local one is ignored', () => {
       const committed = { state: 'text', sha: 'c1', value: { apiVersion: 'factory/v2', name: 'x', leads: 5 } }
       const stored = sync(null, read(committed, absent, text('l1')))

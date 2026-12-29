@@ -1,11 +1,24 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createHygieneChecker } from '../../src/adapters/hygiene/index.ts'
 import { defaultTools } from '../../src/adapters/hygiene/git.ts'
 import { dependabotProbe } from '../../src/adapters/hygiene/probes/dependabot.ts'
-import { dependabotProcedure } from '../../src/domains/hygiene/dependabot.ts'
+import { dependabotProcedure, memberLines } from '../../src/domains/hygiene/dependabot.ts'
+import { batchSignalText, probeSection } from '../../src/domains/hygiene/hygiene.ts'
+import type { ProbeFinding } from '../../src/domains/hygiene/hygiene-model.ts'
+import { shipMember } from '../../src/app/quality-member.ts'
+import type { StoredProject } from '../../src/domains/planning/sync.ts'
 import { rootedRepos } from '../../src/adapters/git/repos.ts'
 
 let base: string
@@ -58,6 +71,15 @@ function fakeGh(stdout: string, exit = 0): { gh: string; seen: () => { args: str
   }
 }
 
+/** The one run of a project with no members. */
+const ownRun = async (...args: Parameters<typeof dependabotProbe>) => {
+  const runs = await dependabotProbe(...args)
+  expect(runs.map((run) => run.covers)).toEqual(['dependabot'])
+  const outcome = runs[0]?.outcome
+  if (!outcome) throw new Error('the probe gave no run')
+  return outcome
+}
+
 const pr = (number: number, title: string, labels: string[] = ['dependencies']) => ({
   number,
   title,
@@ -77,7 +99,7 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
     const fake = fakeGh(
       JSON.stringify([pr(161, 'Bump zod from 4.1.0 to 4.1.1'), pr(156, 'Bump vite from 7.0.1 to 7.0.2')]),
     )
-    const outcome = await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE), {
+    const outcome = await ownRun({ ...defaultTools(), gh: fake.gh }, repo(REMOTE), {
       ghConfigDir: '/cfg/gh-work',
     })
     expect(outcome.outcome).toBe('found')
@@ -96,7 +118,7 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
   })
 
   test('an open pull request labelled escalated is held: named in the run, no finding, green when every open one is held', async () => {
-    const outcome = await dependabotProbe(
+    const outcome = await ownRun(
       {
         ...defaultTools(),
         gh: fakeGh(
@@ -115,7 +137,7 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
   })
 
   test('one unlabelled open pull request is red; the held one is named in the detail, not in the finding', async () => {
-    const outcome = await dependabotProbe(
+    const outcome = await ownRun(
       {
         ...defaultTools(),
         gh: fakeGh(
@@ -137,7 +159,7 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
 
   test('held pull requests cannot hide an unheld one: the listing reads past the cap', async () => {
     const held = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x', ['dependencies', 'escalated']))
-    const outcome = await dependabotProbe(
+    const outcome = await ownRun(
       { ...defaultTools(), gh: fakeGh(JSON.stringify([...held, pr(200, 'Bump zod')])).gh },
       repo(REMOTE),
     )
@@ -147,26 +169,26 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
 
   test('a full listing of held pull requests is failed, never green', async () => {
     const held = Array.from({ length: 1000 }, (_, i) => pr(i + 1, 'Bump x', ['dependencies', 'escalated']))
-    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(held)).gh }, repo(REMOTE))
+    const outcome = await ownRun({ ...defaultTools(), gh: fakeGh(JSON.stringify(held)).gh }, repo(REMOTE))
     expect(outcome.outcome).toBe('failed')
   })
 
   test('a full listing of open pull requests says more than the listing', async () => {
     const open = Array.from({ length: 1000 }, (_, i) => pr(i + 1, 'Bump x'))
-    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(open)).gh }, repo(REMOTE))
+    const outcome = await ownRun({ ...defaultTools(), gh: fakeGh(JSON.stringify(open)).gh }, repo(REMOTE))
     expect(outcome.detail).toBe('more than 1000 open Dependabot pull request(s)')
     expect(outcome.findings[0]?.count).toBe(100)
   })
 
   test('the listing asks gh for the whole read window, not the cap', async () => {
     const fake = fakeGh('[]')
-    await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))
+    await ownRun({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))
     expect(fake.seen().args).toContain('--limit 1000')
   })
 
   test('every held pull request is counted, though only the first 100 are named', async () => {
     const held = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x', ['dependencies', 'escalated']))
-    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(held)).gh }, repo(REMOTE))
+    const outcome = await ownRun({ ...defaultTools(), gh: fakeGh(JSON.stringify(held)).gh }, repo(REMOTE))
     expect(outcome.outcome).toBe('clean')
     expect(outcome.detail).toContain('101 held as escalated: #1 (dependencies, escalated)')
     expect(outcome.detail).toContain(', and more')
@@ -174,28 +196,28 @@ describe('the dependabot probe reads GitHub, not the checkout', () => {
 
   test('more open pull requests than the cap are counted as "more than" the cap, never as the cap', async () => {
     const many = Array.from({ length: 101 }, (_, i) => pr(i + 1, 'Bump x'))
-    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
+    const outcome = await ownRun({ ...defaultTools(), gh: fakeGh(JSON.stringify(many)).gh }, repo(REMOTE))
     expect(outcome.detail).toBe('more than 100 open Dependabot pull request(s)')
     expect(outcome.findings[0]?.count).toBe(100)
   })
 
   test("a repo that is not a work repo gets the host's own gh account", async () => {
     const fake = fakeGh('[]')
-    await dependabotProbe({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))
+    await ownRun({ ...defaultTools(), gh: fake.gh }, repo(REMOTE))
     expect(fake.seen().config).not.toBe('/cfg/gh-work')
   })
 
   test('no open pull request is green', async () => {
-    const outcome = await dependabotProbe({ ...defaultTools(), gh: fakeGh('[]').gh }, repo(REMOTE))
+    const outcome = await ownRun({ ...defaultTools(), gh: fakeGh('[]').gh }, repo(REMOTE))
     expect(outcome).toMatchObject({ outcome: 'clean', findings: [] })
   })
 
   test('a gh that fails, answers no JSON or an unexpected shape, or a remote that is not GitHub, is failed, never green', async () => {
     const tools = (stdout: string, exit = 0) => ({ ...defaultTools(), gh: fakeGh(stdout, exit).gh })
-    expect((await dependabotProbe(tools('', 1), repo(REMOTE))).outcome).toBe('failed')
-    expect((await dependabotProbe(tools('not json'), repo(REMOTE))).outcome).toBe('failed')
-    expect((await dependabotProbe(tools('{"a":1}'), repo(REMOTE))).outcome).toBe('failed')
-    expect((await dependabotProbe(tools('[]'), repo('https://example.com/a/b.git'))).outcome).toBe('failed')
+    expect((await ownRun(tools('', 1), repo(REMOTE))).outcome).toBe('failed')
+    expect((await ownRun(tools('not json'), repo(REMOTE))).outcome).toBe('failed')
+    expect((await ownRun(tools('{"a":1}'), repo(REMOTE))).outcome).toBe('failed')
+    expect((await ownRun(tools('[]'), repo('https://example.com/a/b.git'))).outcome).toBe('failed')
   })
 })
 
@@ -257,5 +279,117 @@ describe('the sweep runs the probe only where the project names it', () => {
     const report = await checker(fake.gh).sweep(checkout(REMOTE), { scope: 'daily' })
     expect(report.runs.length).toBeGreaterThan(0)
     expect(report.runs.map((run) => run.probe)).not.toContain('dependabot')
+  })
+})
+
+describe('a home project asks GitHub for each member repo', () => {
+  const SLUGS = { with: 'example-org/with-pulls', without: 'example-org/no-pulls' }
+
+  /** A `gh` that answers per slug: one open pull request for `with`, none for the others. */
+  function memberGh(): string {
+    const dir = join(base, `gh-${++counter}`)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'open.json'), JSON.stringify([pr(7, 'Bump zod from 4.1.0 to 4.1.1')]))
+    const gh = join(dir, 'gh')
+    writeFileSync(gh, `#!/bin/sh\ncase "$*" in *"${SLUGS.with} "*) cat "${dir}/open.json" ;; *) echo '[]' ;; esac\n`)
+    chmodSync(gh, 0o755)
+    return gh
+  }
+
+  /** A home checkout under the repo roots with its clones in the git-ignored `repos/`. */
+  function home(members: Record<string, string>): string {
+    const dir = join(base, 'repos', `home-${++counter}`)
+    mkdirSync(join(dir, 'repos'), { recursive: true })
+    git(dir, ['init', '-q', '-b', 'master'])
+    writeFileSync(join(dir, '.gitignore'), 'repos/\n')
+    git(dir, ['add', '-A'])
+    git(dir, ['commit', '-q', '-m', 'init'])
+    git(dir, ['remote', 'add', 'origin', 'https://github.com/example-org/home.git'])
+    for (const [name, slug] of Object.entries(members)) {
+      git(join(dir, 'repos'), ['clone', '-q', repo('https://example.com/seed.git'), name])
+      git(join(dir, 'repos', name), ['remote', 'set-url', 'origin', `https://github.com/${slug}.git`])
+    }
+    return dir
+  }
+
+  const member = (name: string) => ({ path: `repos/${name}`, merge: 'person', dependabot: 'factory' }) as const
+
+  test('a member with open pull requests files its own finding, one without files none', async () => {
+    const dir = home(SLUGS)
+    const runs = await dependabotProbe({ ...defaultTools(), gh: memberGh() }, dir, {
+      members: [member('with'), member('without')],
+    })
+    expect(runs.map((run) => [run.covers, run.outcome.outcome])).toEqual([
+      ['dependabot', 'clean'],
+      ['dependabot:repos/with', 'found'],
+      ['dependabot:repos/without', 'clean'],
+    ])
+    // the own run's key is a prefix of the members': it speaks for none of them
+    expect(runs[0]?.outcome.unjudged).toEqual(['dependabot:repos/with', 'dependabot:repos/without'])
+    const findings = runs.flatMap((run) => run.outcome.findings)
+    expect(findings.map((found) => [found.key, found.count])).toEqual([['dependabot:repos/with', 1]])
+    expect(findings[0]?.plan).toEqual(memberLines(member('with')))
+    expect(findings[0]?.procedure).toEqual(dependabotProcedure())
+    expect(findings[0]?.plan?.join('\n')).toContain('gh pr checkout <n>')
+    expect(findings[0]?.plan?.join('\n')).toContain('--repo with --commit <sha>')
+    const many = Array.from({ length: 8 }, (_, i) => ({
+      ...findings[0],
+      key: `dependabot:repos/m${i}`,
+    })) as ProbeFinding[]
+    const text = batchSignalText(
+      many.map((found) => probeSection(found)),
+      { repo: 'home', ref: 'abc' },
+    )
+    expect(text.split(dependabotProcedure().join('\n'))).toHaveLength(2)
+    expect(text.length).toBeLessThan(20_000)
+  })
+
+  test('a member that cannot be read is a failed run naming it, and the others are still judged', async () => {
+    const dir = home({ with: SLUGS.with })
+    mkdirSync(join(dir, 'repos', 'plain'))
+    symlinkSync(repo(REMOTE), join(dir, 'repos', 'out'))
+    const runs = await dependabotProbe({ ...defaultTools(), gh: memberGh() }, dir, {
+      members: [member('gone'), member('plain'), member('out'), member('with')],
+    })
+    expect(runs.slice(1).map((run) => [run.outcome.outcome, run.outcome.detail])).toEqual([
+      ['failed', 'repos/gone: there is no such checkout'],
+      ['failed', 'repos/plain: the directory is no git checkout'],
+      ['failed', 'repos/out: the path leads out of the checkout'],
+      ['found', 'repos/with: 1 open Dependabot pull request(s)'],
+    ])
+  })
+
+  test("the sweep's throwaway worktree finds the members in the project's main checkout", async () => {
+    const dir = home({ with: SLUGS.with })
+    const worktree = join(base, `tree-${++counter}`)
+    git(dir, ['worktree', 'add', '-q', '--detach', worktree])
+    const checker = createHygieneChecker({
+      repos: rootedRepos([join(base, 'repos')]),
+      workDir: join(base, 'data'),
+      gh: memberGh(),
+    })
+    const report = await checker.sweep(
+      { path: worktree, ref: 'abc', source: '/unused' },
+      { only: ['dependabot'], members: [member('with')] },
+    )
+    expect(report.findings.map((found) => found.key)).toEqual(['dependabot:repos/with'])
+    expect(report.runs.map((run) => run.covers)).toEqual(['dependabot', 'dependabot:repos/with'])
+  })
+
+  test('a member is found again by the name a ship stores, and only for its own home project', async () => {
+    const dir = home({ with: SLUGS.with })
+    const stored = {
+      name: basename(dir),
+      repo: dir,
+      source: 'local',
+      project: { members: [member('with')] },
+    } as unknown as StoredProject
+    const name = await shipMember([stored], dir, 'with')
+    expect(name).toBe(`${basename(dir)}/repos/with`)
+    expect(await shipMember([stored], dir, 'other')).toBeNull()
+    const located = await rootedRepos([join(base, 'repos')]).locate(name ?? '')
+    expect(located).toEqual({ ok: true, value: realpathSync(join(dir, 'repos', 'with')) })
+    const allowed = await rootedRepos([], [dir]).locate(name ?? '')
+    expect(allowed.ok).toBe(true)
   })
 })

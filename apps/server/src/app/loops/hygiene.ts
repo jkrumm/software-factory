@@ -59,7 +59,7 @@ import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import type { WorkStore } from '../../domains/work/ports.ts'
 import { isWork, watchOwnsRed } from '../../domains/planning/signals.ts'
 import { repoTextOf, type StoredProject } from '../../domains/planning/sync.ts'
-import type { DependencyHold, HygienePage } from '@software-factory/contract/project'
+import type { DependencyHold, HygienePage, ProjectMember } from '@software-factory/contract/project'
 import type { Clock } from '../../kernel/clock.ts'
 import type { IdSource, IssueId } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
@@ -283,6 +283,8 @@ interface Target {
   idleAfterDays?: number
   /** `hygiene.readme`: the repo sells, so its README is asked for a picture before the first command */
   readme?: 'sells'
+  /** the member repos of a home project (`members`), read by the `dependabot` probe */
+  members?: readonly ProjectMember[]
   /** the row states of the project's stored plan, for the `project` probe (`SweepOptions.plan`) */
   plan?: PlanRowsRead
   /** how the project's changes land (`ship`): a scripted fix pushes where the repo ships by push and merges a pull request where it ships by pull request */
@@ -564,6 +566,7 @@ async function sweepPass(
       readme: target.readme,
       pages: target.pages,
       plan: target.plan,
+      ...(target.members ? { members: target.members } : {}),
     }
     let report = await deps.checker.sweep(checkout, sweepOptions)
     // A sweep or a fix the stop ended says nothing of the branch: nothing is healed, filed or recorded from it.
@@ -1014,6 +1017,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       owners,
       readable,
       pages: hygiene.pages,
+      members: project.project.members,
       skip: hygiene.skip,
       holds: hygiene.holds,
       waived: waivedKeys(project),

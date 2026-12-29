@@ -17,6 +17,7 @@ import { casedAgw } from './app/case-agw.ts'
 import { roadmapPlans } from './app/roadmap-plans.ts'
 import { readSessionFacts } from './read/artifact-writers.ts'
 import { isWorkRepo, loadOpenProjects } from './read/work.ts'
+import { shipMember } from './app/quality-member.ts'
 import { readCaseFile } from './read/case-file.ts'
 import { readSeatCost, seatCostLine } from './read/seat-cost.ts'
 import { askQueueDir, queuedAsksIn } from './adapters/checkpoints/queued-asks.ts'
@@ -743,6 +744,10 @@ async function serve(booted: Booted): Promise<void> {
     intoWork: async ({ issueRepo, repo, directory }: { issueRepo: string; repo: string; directory: string }) => {
       const open = await loadOpenProjects(sql)
       return isWorkRepo(repo, open) && isWorkRepo(directory, open) && !isWorkRepo(issueRepo, open)
+    },
+    member: async (issueRepo: string, repo: string) => {
+      const read = await uow.run(async ({ planning }) => ok(await planning.projects()))
+      return read.ok ? shipMember(read.value, issueRepo, repo) : null
     },
     proof: new MakeAndProbes({ ci }),
     signal: draining.signal,

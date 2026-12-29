@@ -79,6 +79,8 @@ export interface ShipDeps {
    * by the Issue's repo, and the other repo's review, checks and acceptance would be stored under it.
    */
   intoWork: (input: { issueRepo: string; repo: string; directory: string }) => Promise<boolean>
+  /** the name that locates the member `repo` of the Issue's home project (`home/repos/some-service`), else null */
+  member?: (issueRepo: string, repo: string) => Promise<string | null>
   pictures: Pictures
   /** reads the deployed version for a project that deploys with `make`: a ship the deployed version does not hold is refused */
   proof: Proof
@@ -432,18 +434,22 @@ async function shippedIn(
   own: { issueRepo: string; repo: string },
 ): Promise<Result<{ elsewhere: { name: string; repo: string } | null }, string>> {
   if (!input.repo) return ok({ elsewhere: null })
-  const named = await deps.repos.locate(input.repo)
+  // A member of the Issue's own home project wins over a repo of the same name elsewhere, and is stored by the name that
+  // finds it again (`home/repos/some-service`).
+  const member = await deps.member?.(own.issueRepo, input.repo)
+  const name = member ?? input.repo
+  const named = await deps.repos.locate(name)
   if (!named.ok) return err(named.error.detail)
   const mine = await deps.repos.locate(own.repo)
   if (mine.ok && mine.value === named.value) return ok({ elsewhere: null })
   // The refusal names no repo: it is stored on the Issue.
-  if (await deps.intoWork({ issueRepo: own.issueRepo, repo: input.repo, directory: named.value }))
+  if (!member && (await deps.intoWork({ issueRepo: own.issueRepo, repo: name, directory: named.value })))
     return err('--repo names a work repository and this Issue is not in one: file the work as an Issue of that repo')
   if (input.commits.length === 0)
     return err(
       `--repo ${input.repo} names no commit: nothing of this Issue's branches is looked for in another repo; add --commit <sha>, the commit the land put on its default branch`,
     )
-  return ok({ elsewhere: { name: input.repo, repo: named.value } })
+  return ok({ elsewhere: { name, repo: named.value } })
 }
 
 /**

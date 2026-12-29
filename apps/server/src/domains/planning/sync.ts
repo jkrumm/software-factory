@@ -4,7 +4,7 @@ import type { Result } from '../../kernel/result.ts'
 import type { PlanFolderRead } from './folder.ts'
 import { type PlanFile, parsePlan } from './plan.ts'
 import type { RepoRef } from './ports.ts'
-import { defaultProject, parseProject, type ProjectFile } from '@software-factory/contract/project'
+import { COMMITTED_MEMBERS, defaultProject, parseProject, type ProjectFile } from '@software-factory/contract/project'
 
 /** What reading one file of a repo's default branch came back with. */
 export type FileRead =
@@ -133,7 +133,9 @@ export function synced(input: {
     }
   } else {
     const parsed = parseProject(file.value, input.directory)
-    if (parsed.ok) {
+    if (parsed.ok && from === 'file' && parsed.project.members !== undefined) {
+      next.projectError = { message: COMMITTED_MEMBERS, sha: file.sha }
+    } else if (parsed.ok) {
       Object.assign(next, {
         source: from,
         project: parsed.project,

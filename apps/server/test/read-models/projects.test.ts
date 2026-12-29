@@ -500,3 +500,29 @@ test('the oldest finding counts only the unbroken run of passes back from the ne
   expect(oldestFindingAt(newest, earlier)).toEqual(ago(24 * 5))
   expect(oldestFindingAt(newest, earlier.slice(0, 2))).toEqual(ago(24))
 })
+
+// last: it files a pass for a project the tests above read as never swept
+test('a probe with a run a repo says the worst of them, so a member that cannot be read is never read as clean', async () => {
+  const report = {
+    ref: 'abc',
+    scope: 'full',
+    findings: [],
+    runs: [
+      { probe: 'dependabot', outcome: 'clean', detail: 'no open Dependabot pull request', covers: 'dependabot' },
+      {
+        probe: 'dependabot',
+        outcome: 'failed',
+        detail: 'repos/a: there is no such checkout',
+        covers: 'dependabot:repos/a',
+      },
+    ],
+  }
+  await db.sql`INSERT INTO factory.hygiene_passes (id, repo, at, ref, report, judgment, filed, over_budget, failed)
+    VALUES ('hp_members', '/src/work-app', ${ago(1)}, 'abc', ${JSON.stringify(report)}::jsonb,
+      '{"outcome":"skipped","reason":"named probes only"}'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb)`
+  const model = ProjectHygieneModel.parse(await get('/v1/projects/work-app/hygiene'))
+  expect(model.probes.find((p) => p.name === 'dependabot')).toMatchObject({
+    status: 'failed',
+    detail: 'repos/a: there is no such checkout',
+  })
+})

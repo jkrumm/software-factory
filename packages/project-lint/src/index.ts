@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process'
-import { basename, dirname, join } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { basename, dirname, join, sep } from 'node:path'
 import { ciAfterPush } from '@software-factory/contract'
 import { YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
+  COMMITTED_MEMBERS,
   MAX_PROJECT_BYTES,
   type ProjectFile,
   capReasonOf,
@@ -25,6 +27,45 @@ type Json = Record<string, unknown>
 type Path = (string | number)[]
 
 const isJson = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export type MemberDirectory = { ok: true; dir: string } | { ok: false; why: 'missing' | 'outside' }
+
+/**
+ * The directory a member of a home project names (`members[].path`), after `realpath` on both sides: it must lie strictly
+ * inside the project's checkout, so neither `..` nor a link leads out.
+ */
+export async function memberDirectory(checkout: string, path: string): Promise<MemberDirectory> {
+  try {
+    const [home, dir] = await Promise.all([realpath(checkout), realpath(join(checkout, path))])
+    if (!dir.startsWith(`${home}${sep}`)) return { ok: false, why: 'outside' }
+    return (await stat(dir)).isDirectory() ? { ok: true, dir } : { ok: false, why: 'missing' }
+  } catch {
+    return { ok: false, why: 'missing' }
+  }
+}
+
+/** `members` belongs to a host-local file, and each of its paths stays inside the checkout. */
+async function memberProblems(
+  project: ProjectFile,
+  checkout: string | null,
+  committed: boolean,
+  at: (path: Path, message: string) => Problem,
+): Promise<CheckResult> {
+  const problems: Problem[] = []
+  const warnings: Problem[] = []
+  if (project.members === undefined) return { problems, warnings }
+  if (committed) problems.push(at(['members'], COMMITTED_MEMBERS))
+  if (checkout === null || committed) return { problems, warnings }
+  for (const [i, member] of project.members.entries()) {
+    const found = await memberDirectory(checkout, member.path)
+    if (found.ok) continue
+    const path = ['members', i, 'path']
+    if (found.why === 'outside')
+      problems.push(at(path, `${member.path} leads out of the checkout: a member lies inside it`))
+    else warnings.push(at(path, `${member.path} is no directory of the checkout: the factory cannot read this member`))
+  }
+  return { problems, warnings }
+}
 
 /** `deploy.targets[0].host`: a path as an author reads it. */
 export const pathText = (path: Path): string =>
@@ -302,7 +343,12 @@ export interface CheckResult {
 }
 
 /** Every problem and warning of a project file's text. Never throws. `repo` is the directory it sits in; null for stdin. */
-export async function checkProject(text: string, repo: string | null, io: LintIo): Promise<CheckResult> {
+export async function checkProject(
+  text: string,
+  repo: string | null,
+  io: LintIo,
+  options: { committed?: boolean } = {},
+): Promise<CheckResult> {
   if (Buffer.byteLength(text) > MAX_PROJECT_BYTES) {
     const message = `the file is larger than ${MAX_PROJECT_BYTES} bytes (${Buffer.byteLength(text)}); the factory refuses it`
     return { problems: [{ line: 1, column: 1, path: [], message }], warnings: [] }
@@ -329,6 +375,14 @@ export async function checkProject(text: string, repo: string | null, io: LintIo
   warnings.push(...ungatedCi(parsed.data, at))
   warnings.push(...unreasoned(text, value, (path) => positionOf(doc, lineCounter, path)))
   warnings.push(...leadsReasons(text, value, (path) => positionOf(doc, lineCounter, path)))
+  const members = await memberProblems(
+    parsed.data,
+    repo === null ? null : await mainCheckout(repo),
+    options.committed === true,
+    at,
+  )
+  if (members.problems.length > 0) return { problems: members.problems, warnings: [] }
+  warnings.push(...members.warnings)
   if (repo !== null) {
     // asked once: the repo's own name, and the directory its sibling repos sit in, are both the main checkout's
     const main = await mainCheckout(repo)

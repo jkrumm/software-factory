@@ -5,7 +5,12 @@ import {
   type HygieneCandidate,
   type DepsThresholds,
 } from '@software-factory/contract'
-import type { DependencyEcosystem, DependencyHold, HygienePage } from '@software-factory/contract/project'
+import type {
+  DependencyEcosystem,
+  DependencyHold,
+  HygienePage,
+  ProjectMember,
+} from '@software-factory/contract/project'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { Comparison } from './finding-lines.ts'
 import type { UpgradeRow } from './upgrades.ts'
@@ -104,6 +109,8 @@ export interface ProbeFinding {
   reproduce?: string
   /** facts after the evidence, uncapped: the `deps` finding's upgrade plan and procedure */
   plan?: string[]
+  /** orders several findings of one batch share: written once after their sections, never cut by a section's share */
+  procedure?: string[]
   /**
    * A declared probe's finding line (`finding-lines.ts`): the project that owns the subject, as the pass resolved it (its repo text; the
    * probe's own words until then), and the measured figure with the value that counts as fixed. Absent on every other finding:
@@ -231,6 +238,8 @@ export interface SweepOptions {
   only?: readonly Probe[]
   /** the project is a work repo: a probe that asks GitHub does it as the work account */
   work?: boolean
+  /** the member repos of a home project (`members`): the `dependabot` probe asks GitHub for each beside the project's own */
+  members?: readonly ProjectMember[]
 }
 
 /**

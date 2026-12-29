@@ -1218,6 +1218,49 @@ const About = z.strictObject({
   show: z.boolean().default(false).meta(about('`true`: the project is in the public list', ABOUT)),
 })
 
+/** How many member repos one home project may list. */
+const MAX_MEMBERS = 50
+
+const MEMBER_CONSUMERS =
+  'the dependabot probe (apps/server/src/adapters/hygiene/probes/dependabot.ts), factory land (apps/cli/src/land.ts), the lead brief (apps/server/src/domains/leads/brief.ts) and factory issue ship --repo (apps/server/src/app/quality-ship.ts)'
+
+/** One clone under a home project's checkout, and who merges a change of it. */
+const Member = z
+  .strictObject({
+    path: RepoPath.meta(
+      about(
+        "the member's checkout, relative to the project's checkout (`repos/some-service`); it must stay inside it, links followed",
+        MEMBER_CONSUMERS,
+      ),
+    ),
+    merge: z
+      .enum(MERGERS)
+      .default('person')
+      .meta(about('who merges an ordinary change of the member', MEMBER_CONSUMERS)),
+    dependabot: z
+      .enum(MERGERS)
+      .optional()
+      .meta(
+        about(
+          'who merges a pull request that app/dependabot opened, by its author on GitHub and never its branch name; unset: as `merge`',
+          MEMBER_CONSUMERS,
+        ),
+      ),
+  })
+  .transform((member) => ({ ...member, dependabot: member.dependabot ?? member.merge }))
+export const Members = z
+  .array(Member)
+  .max(MAX_MEMBERS)
+  .refine((list) => new Set(list.map((member) => member.path)).size === list.length, 'a member is named once')
+export type ProjectMember = z.output<typeof Member>
+
+/** The author GitHub reports for a pull request Dependabot opened. */
+export const DEPENDABOT_LOGIN = 'app/dependabot'
+
+/** Why a committed file with `members` is refused. */
+export const COMMITTED_MEMBERS =
+  'members is a key of a host-local project file only: a committed project.yaml cannot say who merges other repos'
+
 const projectObject = () =>
   z
     .strictObject({
@@ -1271,6 +1314,13 @@ const projectObject = () =>
             MERGE_CONSUMER,
           ),
         ),
+      // no schema default: a stored row carries the key only when the file names it, so an older release still reads the row
+      members: Members.optional().meta(
+        about(
+          'only in a host-local file: the repos cloned under this checkout that the project covers. A member with a project file of its own follows that file instead',
+          MEMBER_CONSUMERS,
+        ),
+      ),
       accounts: z
         .array(AccountName)
         .max(MAX_ACCOUNTS)

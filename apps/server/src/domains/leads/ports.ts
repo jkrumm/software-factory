@@ -1,4 +1,5 @@
 import type { FixedEvidence, FixRefs } from './fixed.ts'
+import type { ProjectMember } from '@software-factory/contract/project'
 import { DEFAULT_PROGRAM, type Effort, type Tier } from '@software-factory/contract'
 import type { EventKind } from '@software-factory/contract/spool'
 import type { IssueId } from '../../kernel/ids.ts'
@@ -371,6 +372,8 @@ export interface MergePolicy {
   /** what the project file's own `merge` says; absent where it names none, so the brief says nothing of who merges */
   merger?: 'factory' | 'person'
   rules: readonly string[]
+  /** the member repos of a home project (`members`): where each is cloned under the checkout and who merges there */
+  members?: readonly ProjectMember[]
 }
 
 /** Whether the lead's worktree has a `make merge-guard` target, so the brief says so and the lead does not look; null: unreadable. */
