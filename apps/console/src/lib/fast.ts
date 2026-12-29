@@ -122,7 +122,14 @@ export function byProduct(model: Pick<WayModel, 'products' | 'other'>): ByProduc
 }
 
 /** The ticks of the axis from filed to live, whose steps are uneven: it is logarithmic. */
-export const LIVE_TICKS = [10, 60, 360, 1440, 10_080]
+const LIVE_TICKS = [10, 60, 360, 1440, 10_080]
+
+/** The axis over these times: at least up to a day, and no tick past its end, which the chart would draw outside the plot. */
+export function liveAxis(minutes: readonly number[]): { domain: [number, number]; ticks: number[] } {
+  const end = Math.max(1440, ...minutes)
+  // the start leaves room under the first tick, or its word leaves the plot
+  return { domain: [Math.min(7, ...minutes), end], ticks: LIVE_TICKS.filter((tick) => tick <= end) }
+}
 
 export const axisWords = (minutes: number): string =>
   minutes === 1440 ? '1 day' : minutes === 10_080 ? '1 week' : minuteWords(minutes)

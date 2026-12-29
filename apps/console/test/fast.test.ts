@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { WayRow } from '@software-factory/contract'
-import { byProduct, headSentences, longestOf, longestWords, shippedWords } from '../src/lib/fast.ts'
+import { byProduct, headSentences, liveAxis, longestOf, longestWords, shippedWords } from '../src/lib/fast.ts'
 
 const row = (product: string | null, ships: number, live: number): WayRow => ({
   product,
@@ -60,4 +60,9 @@ test('what takes longest leaves out a part of a few minutes and counts all hours
   expect(longestWords({ head: { ships: 9, live: 9 } as never, parts })).toBe(
     '14 hours in 9 changes, 74 % of them waited',
   )
+})
+
+test('the axis draws no tick past its end, and a week once a change took that long', () => {
+  expect(liveAxis([12, 1290])).toEqual({ domain: [7, 1440], ticks: [10, 60, 360, 1440] })
+  expect(liveAxis([3, 20_000])).toEqual({ domain: [3, 20_000], ticks: [10, 60, 360, 1440, 10_080] })
 })
