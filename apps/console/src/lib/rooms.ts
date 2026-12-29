@@ -22,7 +22,7 @@ export const ROOMS = [
   {
     id: 'queue',
     name: 'Queued',
-    sentence: 'What stands in line, and why the rest cannot start yet',
+    sentence: 'What is in line, and why the rest cannot start yet',
     to: '/work/queued',
   },
   {

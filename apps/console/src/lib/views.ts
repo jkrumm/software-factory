@@ -17,7 +17,7 @@ export const PLACES = [
     id: 'work',
     name: 'Work',
     views: [
-      { name: 'List', sentence: 'Every open change, what is held and who waits on whom', to: '/work' },
+      { name: 'List', sentence: 'Every open change, what cannot start yet and who waits on whom', to: '/work' },
       ROOM.queue,
       { name: 'At work', sentence: 'Every agent at work, the longest at its station first', to: '/work/at-work' },
       ROOM.flow,

@@ -423,7 +423,7 @@ number and names of the faults. The Overview opens first unless a link or a relo
 **At 1800**, left: the sentence (what holds it back and its cure; after an absence, what came out and whether it is well); the
 belt of stations, one mark per agent, watches counted apart; under it one line with a small meter each for the mini, the
 MacBook, the VPS and GitHub's jobs, load now against its limit, a click opening Machines (5); the clock (shipped, agents, what
-held it back, waiting, numbered changes; Day, 7 days, 30 days); products on the same clock, at most sixteen rows, the rest one
+limited it, waiting, numbered changes; Day, 7 days, 30 days); products on the same clock, at most sixteen rows, the rest one
 row. Right: Queued, At work, Shipped; Look at (at most five, a small picture and what is new: first what he can see,
 then documents, upkeep and version bumps last); Yours; Settled without you,
 with Undo; Went wrong only while open; the writing box. **At 1280x800** the same two columns. **At 800x1280 and 390**, one
