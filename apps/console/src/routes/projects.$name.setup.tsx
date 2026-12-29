@@ -26,7 +26,7 @@ function ProjectSetup() {
       <RepoFacts page={page.data} now={now} />
       <MonitorsSection page={page.data} />
       <PlanKeys name={name} />
-      <SetupForm model={setup.data} />
+      <SetupForm model={setup.data} work={page.data.work} />
     </div>
   )
 }

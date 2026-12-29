@@ -176,7 +176,7 @@ function FieldRow({ field, parent }: { field: ProjectSetupField; parent: boolean
 }
 
 /** The `project.yaml` in force as a form, each key with the meaning the schema gives it, and the file itself behind a toggle. */
-export function SetupForm({ model }: { model: ProjectSetupModel }) {
+export function SetupForm({ model, work }: { model: ProjectSetupModel; work: boolean }) {
   const [raw, setRaw] = useState(false)
   return (
     <Section
@@ -219,6 +219,11 @@ export function SetupForm({ model }: { model: ProjectSetupModel }) {
         {model.source === 'defaults' ? (
           <p className="text-sm text-muted-foreground">
             This project has no project.yaml of its own: every key is its default.
+          </p>
+        ) : null}
+        {work ? (
+          <p className="text-sm text-muted-foreground">
+            A chat cannot change this repo's setup. This is a work repo, so change project.yaml in your own session.
           </p>
         ) : null}
         {raw ? (

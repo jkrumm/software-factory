@@ -847,6 +847,15 @@ describe('an error line carries a fix', () => {
     )
   })
 
+  test('a work repo refusal has no signal fix: the signal would be dropped', async () => {
+    answer = { status: 403, body: { error: 'day-job is a work repo: nothing is filed there', code: 'forbidden' } }
+    const result = await cli(['issue', 'new', '--repo', 'day-job', '--title', 't', '--facts', '{}'], {
+      FACTORY_TOKEN: 'agent-t',
+      FACTORY_SESSION: 'thread-1',
+    })
+    expect(fixOf(result.err)).toBe('')
+  })
+
   test('outside a lead session the same 403 has no signal fix', async () => {
     answer = { status: 403, body: { error: 'forbidden', code: 'forbidden' } }
     const result = await cli(['issue', 'new', '--repo', 'software-factory', '--title', 't', '--facts', '{}'], {

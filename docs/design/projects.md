@@ -54,6 +54,7 @@ rows are the agents', in the closed fold "Plan keys" on Setup. A plan that does 
 
 Who opens it: the owner or the orchestrator, to see where the factory reads the project from and what it applies.
 The question: what is in force. The answer is the repo's facts, the merge window's medians, the monitors, then the file.
+A work repo says above the file that a chat cannot change it, so he does not order it there.
 
 - Row: a configuration key; a monitor.
 - Measures: windows and merged are counts; the medians and the slowest tenth do not add.
