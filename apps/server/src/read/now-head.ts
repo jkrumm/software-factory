@@ -195,12 +195,18 @@ function underOf(facts: HeadFacts): NowHead['under'] {
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
+/** Minutes as a person says them: the measure is fractional, a sentence is not. */
+const spanWords = (minutes: number): string => {
+  if (minutes < 1) return 'under a minute'
+  return minutes < 90 ? `${Math.round(minutes)} min` : `${Math.round(minutes / 60)} h`
+}
+
 function stuckHead(stuck: readonly StuckChange[], facts: HeadFacts): NowHead {
   const [worst] = stuck as [StuckChange, ...StuckChange[]]
   return {
     kind: 'stuck',
     title: stuck.length === 1 ? 'One change is stuck' : `${capital(small(stuck.length))} changes are stuck`,
-    line: `${worst.short}: ${worst.minutes} min ${worst.station.replace('_', ' ')}, usually ${worst.usualMinutes}.`,
+    line: `${worst.short}: ${spanWords(worst.minutes)} ${worst.station.replace('_', ' ')}, usually ${spanWords(worst.usualMinutes)}.`,
     under: underOf(facts),
   }
 }

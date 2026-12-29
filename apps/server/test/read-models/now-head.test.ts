@@ -116,13 +116,13 @@ test('nothing to do, and no reading', () => {
 })
 
 test('one verdict, the first that fits: broken, then a stuck change, then the absence', () => {
-  const stuck = [{ short: 'Merge order', station: 'going_live', minutes: 96, usualMinutes: 12 }]
+  const stuck = [{ short: 'Merge order', station: 'going_live', minutes: 41.7465, usualMinutes: 0.5 }]
   const all = facts({ away: night(), broken: ['Argo'], stuck, dates: [reset] })
   expect(headOf(all)).toMatchObject({ kind: 'broken', title: 'One is broken: Argo', under: { needsHim: true } })
   expect(headOf({ ...all, broken: [] })).toMatchObject({
     kind: 'stuck',
     title: 'One change is stuck',
-    line: 'Merge order: 96 min going live, usually 12.',
+    line: 'Merge order: 42 min going live, usually under a minute.',
   })
   expect(headOf({ ...all, broken: [], stuck: [] }).kind).toBe('away')
   expect(headOf(facts({ broken: null, stuck: null })).kind).toBe('limit')
