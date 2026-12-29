@@ -1,6 +1,5 @@
 import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
-import { ClockIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
@@ -172,7 +171,12 @@ function Chat({ thread }: { thread: number }) {
     (choice) => void (data && pickModel(choice, choiceBefore(data.seat))),
   )
   const now = useNow(1_000)
-  const waitsFor = data ? waitingWords(data, now) : null
+  // one line in the box: the agents it waits for, else the chat's own sentence where the head does not say it already
+  const waitsFor = data?.endedAt === null && data.agent?.state !== 'working' ? waitingWords(data, now) : null
+  const heldBy =
+    waitsFor ??
+    (data?.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null) ??
+    undefined
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const [stopping, setStopping] = useState(false)
   const [ending, setEnding] = useState(false)
@@ -518,14 +522,6 @@ function Chat({ thread }: { thread: number }) {
             open={open}
             heardAt={story.data?.heardAt ?? null}
             unreachable={unreachable}
-            idle={
-              data.endedAt === null && waitsFor !== null ? (
-                <span className="flex items-center gap-2">
-                  <ClockIcon className="shrink-0" />
-                  {waitsFor}
-                </span>
-              ) : null
-            }
             stopping={stopping}
             onStop={() => {
               setStopping(true)
@@ -578,7 +574,7 @@ function Chat({ thread }: { thread: number }) {
                       />
                     ),
                   })}
-              heldBy={data.state === 'waits' ? (data.sentence ?? undefined) : undefined}
+              heldBy={heldBy}
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
                 put({

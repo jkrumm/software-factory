@@ -727,7 +727,7 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 shipped')
   await expect(page.getByTestId('talk-head')).toContainText('steps are live')
   await expect(page.getByTestId('plan-legend')).toContainText('2 at work')
-  await expect(page.getByTestId('talk-line')).toContainText('Waits for 2 agents')
+  await expect(page.locator('[data-slot=composer-waiting]')).toContainText('Waits for 2 agents')
   await withSql((sql) => storeStepIssues(sql, 'argo', ['phone-3', 'phone-4', 'phone-5'], 'closed'))
   await expect(page.getByTestId('talk-plan-built')).toHaveText('3 of 12 shipped', { timeout: 30_000 })
 
@@ -935,8 +935,11 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await page.setViewportSize({ width: 390, height: 844 })
   const title = queued.getByRole('link')
   await expect(title).toHaveCSS('text-overflow', 'ellipsis')
-  await title.scrollIntoViewIfNeeded()
-  await expect.poll(async () => (await title.boundingBox())?.height).toBeLessThan(30)
+  // the narrower window draws the talk again, so the row may be replaced under a single try
+  await expect(async () => {
+    await title.scrollIntoViewIfNeeded()
+    expect((await title.boundingBox())?.height).toBeLessThan(30)
+  }).toPass()
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(queued.getByRole('button')).toHaveCount(0)
   await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()
