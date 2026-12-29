@@ -330,12 +330,12 @@ describe('the line of what it ordered', () => {
     await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'poker', 'queued', 1)`
     await db.sql`INSERT INTO factory.thread_acts (thread, act, target, at) VALUES (${thread}, 'issue.new', 'issue_1', ${NOW})`
     const chats = [facts({}).chat].map((one) => ({ ...one, thread }))
-    const line = async (queue?: () => Promise<Map<string, { kind: 'drain'; message: string }>>) => {
+    const line = async (queue?: () => Promise<Map<string, { kind: 'drain'; message: string; opensAt: null }>>) => {
       const [read] = await readChatFacts(db.sql, chats, async () => new Map(), queue)
       return standingOf(defined(read), NOW, 'UTC').sentence
     }
     expect(await line()).toBe('1 waits: not started')
-    expect(await line(async () => new Map([['issue_1', { kind: 'drain', message: 'drained' }]]))).toBe(
+    expect(await line(async () => new Map([['issue_1', { kind: 'drain', message: 'drained', opensAt: null }]]))).toBe(
       '1 waits: your switch',
     )
   })
