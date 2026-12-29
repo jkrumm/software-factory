@@ -74,6 +74,13 @@ describe('plain words', () => {
     )
   })
 
+  test('a done change says the sentence of its ship', () => {
+    const done = { state: 'closed', reason: null, outcome: 'done' }
+    expect(stateSentence({ ...done, result: 'A chat shows its model.' })).toBe('A chat shows its model.')
+    expect(stateSentence(done)).toBe('Closed as done.')
+    expect(stateSentence({ ...done, outcome: 'dropped', result: 'A chat shows its model.' })).toBe('Dropped.')
+  })
+
   test('a queued Issue names the reason the queue order gives', () => {
     const queued = { state: 'queued', reason: null, outcome: null }
     expect(stateSentence(queued)).toBe('Not started: waits only for its turn.')

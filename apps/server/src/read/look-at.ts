@@ -78,6 +78,7 @@ const ShipRow = z.object({
   picture: z.string().nullable(),
   look: z.string().nullable(),
   seen_by: z.string().nullable(),
+  result: z.string().nullable(),
   marks: z.number().int(),
   applied: z.number().int(),
 })
@@ -94,7 +95,11 @@ async function ships(sql: SQL, from: Date, to: Date): Promise<z.infer<typeof Shi
   const rows: unknown[] = await sql`
     SELECT s.issue_id, s.at, i.repo, i.title, issue_plan.plan,
       NULLIF(s.payload->>'picture', '') AS picture, NULLIF(s.payload->>'look', '') AS look,
-      s.payload->>'seenBy' AS seen_by, m.marks, m.applied
+      s.payload->>'seenBy' AS seen_by, m.marks, m.applied,
+      (SELECT e.payload->>'result' FROM factory.issue_events e
+        WHERE e.issue_id = s.issue_id AND e.kind = 'shipped' AND e.result = 'applied' AND e.at <= ${to}
+          AND e.payload->>'result' <> ''
+        ORDER BY e.version DESC LIMIT 1) AS result
     FROM (SELECT DISTINCT ON (issue_id) issue_id, at, payload FROM factory.issue_events
       WHERE kind = 'shipped' AND result = 'applied' AND at >= ${from} AND at <= ${to}
       ORDER BY issue_id, version DESC) s
@@ -276,8 +281,8 @@ function shipCandidate(
     plan: row.plan,
     // of no plan, the sentence is the only name the thing has: a product's name says nothing to try, a sweep's less
     title: plain((HOUSEKEEPING.test(row.plan?.split('/')[1] ?? '') ? undefined : plan?.name) ?? row.title, 160),
-    // the ship's title is the one sentence the record has of what he can now do
-    line: answers ? marksLine(row.marks, row.applied) : plain(row.title, 160),
+    // the ship's sentence of what there is now; the name where it said none
+    line: answers ? marksLine(row.marks, row.applied) : plain(row.result ?? row.title, 160),
     at: row.at,
     openedAt: null,
     order: 0,

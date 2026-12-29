@@ -126,6 +126,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
           ...(body.measured ? { measured: body.measured } : {}),
           ...(body.cause !== undefined ? { cause: body.cause } : {}),
           ...(body.operation !== undefined ? { operation: body.operation } : {}),
+          ...(body.result !== undefined ? { result: body.result } : {}),
           ...(body.look ? { look: body.look } : {}),
           ...(body.live ? { live: body.live } : {}),
           ...(body.tried ? { tried: body.tried } : {}),

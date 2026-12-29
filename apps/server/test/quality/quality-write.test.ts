@@ -1,4 +1,13 @@
-import { CAUSELESS_NOTICE, CloseBody, SEEN_BY, ShipBody, UNMEASURED_NOTICE } from '@software-factory/contract'
+import {
+  CAUSELESS_NOTICE,
+  CloseBody,
+  CUT_RESULT_NOTICE,
+  NO_RESULT_NOTICE,
+  RESULT_MAX,
+  SEEN_BY,
+  ShipBody,
+  UNMEASURED_NOTICE,
+} from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -868,6 +877,45 @@ describe('the ship gate', () => {
   })
 })
 
+describe('the sentence of the result', () => {
+  const shipSentence = (issueId: IssueId, result?: string, call = 'call-1') =>
+    shipIssue(deps(), {
+      issueId,
+      attempt: 1,
+      call,
+      commits: [SHA],
+      acceptance: { statements: [] },
+      ...(result === undefined ? {} : { result }),
+    })
+
+  test('is stored as one line on the shipped event, replays, and no notice is answered', async () => {
+    const id = await working()
+    const first = value(await shipSentence(id, '  A chat shows its model\n  and you can change it. '))
+    expect(first).not.toHaveProperty('notice')
+    const stored = 'A chat shows its model and you can change it.'
+    expect(await shippedPayloads(id)).toEqual([{ payload: { attempt: 1, result: stored } }])
+    const again = value(await shipSentence(id, stored))
+    expect(again).toMatchObject({ result: 'replayed', issue: { state: 'watching' } })
+    expect(again).not.toHaveProperty('shownKept')
+    expect(value(await shipSentence(id, 'Something else.'))).toMatchObject({ result: 'replayed', shownKept: true })
+  })
+
+  test('missing is a notice, never a refusal', async () => {
+    const id = await working()
+    expect(value(await shipSentence(id, ' '))).toMatchObject({ result: 'applied', notice: NO_RESULT_NOTICE })
+    expect(value(await shipSentence(id))).toMatchObject({ result: 'replayed', notice: NO_RESULT_NOTICE })
+    expect(await shippedPayloads(id)).toEqual([{ payload: { attempt: 1 } }])
+  })
+
+  test('a long one is cut at a word, with a notice', async () => {
+    const id = await working()
+    expect(value(await shipSentence(id, 'word '.repeat(60)))).toMatchObject({ notice: CUT_RESULT_NOTICE })
+    const [row] = (await shippedPayloads(id)) as { payload: { result: string } }[]
+    expect(row?.payload.result).toEndWith('word…')
+    expect(row?.payload.result.length).toBeLessThanOrEqual(RESULT_MAX)
+  })
+})
+
 describe('the figures of a measurement', () => {
   const payloadOf = async (issueId: IssueId, kind: string) => {
     const [row] = await db.sql`SELECT payload FROM factory.issue_events WHERE issue_id = ${issueId} AND kind = ${kind}`
@@ -880,6 +928,7 @@ describe('the figures of a measurement', () => {
       call: 'call-1',
       commits: [SHA],
       acceptance: { statements: [] },
+      result: 'The figure is on the page.',
       ...(measured ? { measured } : {}),
     })
   const closeFigures = (issueId: IssueId, call: string, measured?: (typeof FIGURE)[]) =>
@@ -947,7 +996,15 @@ describe('the cause of a fault', () => {
   }
   const said = { cause: `  ${'c'.repeat(400)}`, operation: `GET /mail ${'o'.repeat(200)}` }
   const shipSaying = (issueId: IssueId, given: { cause?: string; operation?: string }) =>
-    shipIssue(deps(), { issueId, attempt: 1, call: 'call-1', commits: [SHA], acceptance: { statements: [] }, ...given })
+    shipIssue(deps(), {
+      issueId,
+      attempt: 1,
+      call: 'call-1',
+      commits: [SHA],
+      acceptance: { statements: [] },
+      result: 'The mail route answers again.',
+      ...given,
+    })
   const close = (issueId: IssueId, given: { cause?: string; operation?: string }, outcome: 'done' | 'dropped') =>
     closeIssue({ uow, clock, ids }, issueId, { attempt: 1, outcome, reason: 'gone', call: 'c-1', ...given })
 

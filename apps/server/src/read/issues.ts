@@ -14,11 +14,13 @@ import type {
 import { DEFAULT_PROGRAM, Filer, standingOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type { SQL } from 'bun'
+import type { IssueId } from '../kernel/ids.ts'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { currentSheet, type SheetRecord } from '../kernel/sheet.ts'
 import { filedByOf } from './filing-agent.ts'
 import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
 import { shipShown } from './ship-shown.ts'
+import { shownOf } from './shipped.ts'
 import { loadAtOwner } from './at-owner.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
@@ -157,6 +159,8 @@ export type QueueOf = () => Promise<QueueReasons | null>
 interface Extras {
   goals: Map<string, string>
   closings: Map<string, string>
+  /** the ship's sentence of what there is now, where one said it */
+  results: Map<string, string>
   asking: Set<string>
   heldBy: Map<string, number>
   startFaults: Map<string, { tries: number; nextAt: Date; detail: string }>
@@ -165,10 +169,11 @@ interface Extras {
 async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
   const goals = new Map<string, string>()
   const closings = new Map<string, string>()
+  const results = new Map<string, string>()
   const asking = new Set<string>()
   const heldBy = new Map<string, number>()
   const startFaults: Extras['startFaults'] = new Map()
-  if (ids.length === 0) return { goals, closings, asking, heldBy, startFaults }
+  if (ids.length === 0) return { goals, closings, results, asking, heldBy, startFaults }
   const signals: { issue_id: string; text: string }[] = await sql`
     SELECT DISTINCT ON (issue_id) issue_id, text FROM factory.intake_signals
     WHERE issue_id IN ${sql(ids)} ORDER BY issue_id, received_at`
@@ -181,6 +186,7 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
     const reason = isRecord(row.payload) ? text(row.payload.reason) : null
     if (reason) closings.set(row.issue_id, reason)
   }
+  for (const [id, shown] of await shownOf(sql, ids as IssueId[])) if (shown.result) results.set(id, shown.result)
   for (const id of await askingOf(sql, ids)) asking.add(id)
   const holders: { id: string; holder: string }[] = await sql`
     SELECT i.id, min(c.issue_id) AS holder FROM factory.issues i
@@ -200,7 +206,7 @@ async function loadExtras(sql: SQL, ids: readonly string[]): Promise<Extras> {
   for (const row of faults) {
     startFaults.set(row.issue_id, { tries: row.tries, nextAt: row.not_before, detail: row.detail })
   }
-  return { goals, closings, asking, heldBy, startFaults }
+  return { goals, closings, results, asking, heldBy, startFaults }
 }
 
 function cardOf(input: {
@@ -224,14 +230,17 @@ function cardOf(input: {
   const closingSentence = !open && closing ? firstSentence(plainText(closing)) : ''
   const queued = row.state === 'queued' ? input.queue?.get(row.id) : undefined
   const startFault = row.state === 'working' ? extras.startFaults.get(row.id) : undefined
+  // what there is now, of a change that closed as done: it stands before how it was closed
+  const result = !open && row.outcome === 'done' ? extras.results.get(row.id) : undefined
   const summary =
-    closingSentence ||
+    (!result && closingSentence) ||
     (startFault && startFaultSentence(startFault)) ||
     stateSentence({
       state: row.state,
       reason: row.wait_reason,
       waitDetail: row.wait_detail,
       outcome: row.outcome,
+      result,
       queue: queued && { ...queued, repoName: basename(row.repo), heldBy: extras.heldBy.get(row.id) ?? null },
     })
   const startedAt = row.created_at

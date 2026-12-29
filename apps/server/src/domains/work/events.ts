@@ -11,6 +11,7 @@ import {
   MAX_DEFER_GATES,
   OPERATION_MAX_CHARS,
   Measured,
+  RESULT_MAX,
   SEAT_WHY_MAX,
   SEEN_BY,
   TIERS,
@@ -295,6 +296,8 @@ export const PAYLOADS = {
     /** the figures a measurement row's lead stated */
     measured: Measured.optional(),
     ...storedCause,
+    /** one sentence of what there is now; absent: the ship said none */
+    result: z.string().min(1).max(RESULT_MAX).optional(),
     /** the address to look at the change, where it runs, and whether the lead tried it in use or only tested it */
     look: z.string().max(2000).optional(),
     live: z.string().min(1).max(500).optional(),

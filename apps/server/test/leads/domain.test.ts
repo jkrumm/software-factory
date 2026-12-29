@@ -501,6 +501,7 @@ describe('the brief', () => {
     expect(headings(brief)).toEqual([
       '# Operating contract',
       '# Verbs',
+      '## What there is now',
       '## A change he can see',
       '# This Issue',
       '## As filed',
@@ -517,6 +518,7 @@ describe('the brief', () => {
     expect(headings(buildBrief(input))).toEqual([
       '# Operating contract',
       '# Verbs',
+      '## What there is now',
       '## A change he can see',
       '# This Issue',
       '## As filed',

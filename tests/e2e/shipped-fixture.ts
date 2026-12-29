@@ -24,9 +24,13 @@ const TITLES: Record<ShippedGroup, string[]> = {
 }
 const PRODUCTS = ['Planning Poker', 'software-factory', 'Basalt UI']
 
+const titleOf = (group: ShippedGroup, index: number): string =>
+  TITLES[group][index % TITLES[group].length] ?? 'A change'
+
 const line = (group: ShippedGroup, index: number, now: number, at: number): ShippedLine => ({
   issue: `issue_${9000 + at}`,
-  title: TITLES[group][index % TITLES[group].length] ?? 'A change',
+  title: titleOf(group, index),
+  line: titleOf(group, index),
   product: PRODUCTS[at % PRODUCTS.length] ?? 'Basalt UI',
   project: 'app',
   plan: at % 2 === 0 ? 'overview' : null,
