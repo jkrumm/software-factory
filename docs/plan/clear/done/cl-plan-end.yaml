@@ -1,5 +1,7 @@
 title: "A plan says when it will end and how much work is left"
 repo: "software-factory"
+issue: 12664
+outcome: done
 facts:
   why: |-
     A plan's page and the list of plans show no end; the owner has to guess it from the steps.
