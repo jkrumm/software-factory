@@ -301,4 +301,6 @@ export interface LimitStore {
   storeVerdict(hour: Date, verdict: HourVerdict): Promise<void>
   /** an hour with no row gets one of kind `unknown` */
   correct(hour: Date, correction: { kind: LimitKind; why: string; by: string; at: Date }): Promise<void>
+  /** takes a correction off; an hour the rule never judged is left with no row, so its pass judges it */
+  uncorrect(hour: Date): Promise<void>
 }

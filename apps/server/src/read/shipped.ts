@@ -189,6 +189,14 @@ async function linesOf(
   /** why each was dropped: its line instead of a ship's sentence */
   why?: ReadonlyMap<string, string>,
 ): Promise<ShippedLine[]> {
+  const ids = page.flatMap((change) => change.fold?.of.map((one) => one.id) ?? [change.id])
+  const useless = new Set(
+    ids.length === 0
+      ? []
+      : ((await sql`SELECT subject FROM factory.not_useful WHERE subject IN ${sql(ids)}`) as { subject: string }[]).map(
+          (row) => row.subject,
+        ),
+  )
   return Promise.all(
     page.map(async (change): Promise<ShippedLine> => {
       const name = nameOf.get(change.id)
@@ -220,6 +228,7 @@ async function linesOf(
         look: shown?.look ?? null,
         picture: have,
         pictureGone: Boolean(picture) && !have,
+        ...(useless.has(change.id) ? { notUseful: true } : {}),
         live: shown?.live == null ? null : plain(shown.live, 200),
         tried: shown?.tried ?? null,
         at: new Date(change.at).toISOString(),

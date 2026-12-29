@@ -60,7 +60,13 @@ export const collectionRoutes = (
   api:
     | Pick<
         IssueApi,
-        'listCollections' | 'showCollection' | 'newCollection' | 'editCollection' | 'pinCollection' | 'readCollection'
+        | 'listCollections'
+        | 'showCollection'
+        | 'newCollection'
+        | 'editCollection'
+        | 'pinCollection'
+        | 'readCollection'
+        | 'unreadCollection'
       >
     | undefined,
 ) => {
@@ -168,6 +174,42 @@ export const collectionRoutes = (
           operationId: 'artifact.collection-read',
           summary:
             "the owner's read mark on a collection: it and its pages stand as he saw them now, and the list stops saying they changed",
+        },
+      },
+    )
+    .post(
+      '/v1/artifact-collections/:id/unread',
+      async ({ params }) => {
+        if (!wired) return unwired()
+        const id = idOf('collection', params.id)
+        if (!id) return unknown(params.id)
+        return replyOf(await wired.unreadCollection({ id, unread: true }))
+      },
+      {
+        params: Params,
+        response: { 200: CollectionReply, ...errorResponses(404, 503) },
+        detail: {
+          operationId: 'artifact.collection-unread',
+          'x-cli': { hidden: true },
+          summary: 'the owner marks a collection and its pages as new again',
+        },
+      },
+    )
+    .delete(
+      '/v1/artifact-collections/:id/unread',
+      async ({ params }) => {
+        if (!wired) return unwired()
+        const id = idOf('collection', params.id)
+        if (!id) return unknown(params.id)
+        return replyOf(await wired.unreadCollection({ id, unread: false }))
+      },
+      {
+        params: Params,
+        response: { 200: CollectionReply, ...errorResponses(404, 503) },
+        detail: {
+          operationId: 'artifact.collection-unread-undo',
+          'x-cli': { hidden: true },
+          summary: 'Undo of "mark as new" on a collection',
         },
       },
     )

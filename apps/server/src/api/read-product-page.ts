@@ -1,6 +1,15 @@
-import { ErrorBody, nearestKeys, ProductBoard, ProductModel, ProductsModel, WayModel } from '@software-factory/contract'
+import {
+  ErrorBody,
+  nearestKeys,
+  ProductBoard,
+  ProductModel,
+  ProductPinAnswer,
+  ProductsModel,
+  WayModel,
+} from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
+import { pinnedProducts, pinProduct } from '../adapters/postgres/owner-mark-store.ts'
 import * as shelf from '../app/library-shelf.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import type { Threads } from '../app/threads.ts'
@@ -29,6 +38,21 @@ const unavailable = () =>
   Response.json(ErrorBody.parse({ error: 'the products read is not wired in this process', code: 'unavailable' }), {
     status: 503,
   })
+
+const unknownProduct = (found: ProductBoard, key: string): Response => {
+  const nearest = nearestKeys(
+    found.products.map((one) => one.key),
+    key,
+  )
+  return Response.json(
+    ErrorBody.parse({
+      error: `no product has the key "${key}"; the nearest: ${nearest.join(', ')}`,
+      code: 'unknown_product',
+      details: { nearest },
+    }),
+    { status: 404 },
+  )
+}
 
 /** Every read the board is made of, then the board. */
 function boardReader(deps: ReadModelDeps, threads: Threads | undefined) {
@@ -127,15 +151,37 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
       behindAfterWrite: true,
       read: async () => (read ? read() : null),
     }) ?? fresh
+  const pin = async (key: string, pinned: boolean): Promise<Response> => {
+    const found = await board('all')
+    if (!found || !deps) return unavailable()
+    if (!found.products.some((one) => one.key === key)) return unknownProduct(found, key)
+    await pinProduct(deps.sql, key, pinned ? (deps.now ?? (() => new Date()))() : null)
+    return Response.json(ProductPinAnswer.parse({ key, pinned }))
+  }
+  const pinsNow = async () => (deps ? await pinnedProducts(deps.sql) : new Set<string>())
   return new Elysia({ prefix: '/v1' })
+    .post('/products/:key/pin', async ({ params }) => pin(params.key, true), {
+      params: z.object({ key: z.string() }),
+      response: { 200: ProductPinAnswer, ...errorResponses(404, 503) },
+      detail: { operationId: 'product.pin', 'x-cli': { hidden: true }, summary: 'keep a product in the rail' },
+    })
+    .post('/products/:key/unpin', async ({ params }) => pin(params.key, false), {
+      params: z.object({ key: z.string() }),
+      response: { 200: ProductPinAnswer, ...errorResponses(404, 503) },
+      detail: {
+        operationId: 'product.unpin',
+        'x-cli': { hidden: true },
+        summary: 'take a product off the pinned ones',
+      },
+    })
     .get(
       '/products',
       async () => {
         const found = await board('all')
         if (!found) return unavailable()
-        return Response.json(
-          ProductsModel.parse({ at: found.at, from: found.from, products: found.products.map(headOf) }),
-        )
+        const pins = await pinsNow()
+        const products = found.products.map((one) => ({ ...headOf(one), pinned: pins.has(one.key) }))
+        return Response.json(ProductsModel.parse({ at: found.at, from: found.from, products }))
       },
       {
         response: { 200: ProductsModel, ...errorResponses(503) },
@@ -152,19 +198,9 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
         const found = await board('all')
         if (!found) return unavailable()
         const product = found.products.find((one) => one.key === params.key)
-        if (product) return Response.json(ProductModel.parse(product))
-        const nearest = nearestKeys(
-          found.products.map((one) => one.key),
-          params.key,
-        )
-        return Response.json(
-          ErrorBody.parse({
-            error: `no product has the key "${params.key}"; the nearest: ${nearest.join(', ')}`,
-            code: 'unknown_product',
-            details: { nearest },
-          }),
-          { status: 404 },
-        )
+        if (!product) return unknownProduct(found, params.key)
+        const pins = await pinsNow()
+        return Response.json(ProductModel.parse({ ...product, pinned: pins.has(product.key) }))
       },
       {
         params: z.object({ key: z.string() }),

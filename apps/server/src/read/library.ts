@@ -55,6 +55,8 @@ const ArtifactRow = z.object({
   opened_at: z.date().nullable(),
   seen_at: z.date().nullable(),
   revision_seen: z.number().int().nullable(),
+  /** he marked this page as new again, whatever its collection's mark says */
+  unread: z.boolean(),
   /** his mark on the collection it is a page of */
   collection_seen_at: z.date().nullable(),
   owner_commented: z.boolean(),
@@ -81,6 +83,7 @@ const artifactRows = async (sql: SQL, answeredSince: Date, kinds: string[]): Pro
       COALESCE(a.kind = 'concept' AND e.wait->'holds'->>'id' = a.id AND ${reviewAtOwner(sql)}, false) AS awaits_verdict,
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
       s.opened_at, s.seen_at, s.revision_seen, cs.seen_at AS collection_seen_at,
+      EXISTS (SELECT 1 FROM factory.artifact_seen u WHERE u.subject_id = a.id AND u.unread_at IS NOT NULL) AS unread,
       COALESCE(n.owner_commented, false) AS owner_commented, COALESCE(n.unanswered, 0) AS unanswered,
       n.unanswered_since, n.commented_at, n.answered_at, COALESCE(n.applied, 0) AS applied, COALESCE(n.deferred, 0) AS deferred,
       COALESCE(n.declined, 0) AS declined,
@@ -93,8 +96,8 @@ const artifactRows = async (sql: SQL, answeredSince: Date, kinds: string[]): Pro
       ON i.state = 'waiting' AND i.wait_reason = 'review'
     LEFT JOIN factory.artifact_collections c ON c.id = a.collection_id
     LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
-    LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
-    LEFT JOIN factory.artifact_seen cs ON cs.subject_id = a.collection_id
+    LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id AND s.unread_at IS NULL
+    LEFT JOIN factory.artifact_seen cs ON cs.subject_id = a.collection_id AND cs.unread_at IS NULL
     LEFT JOIN LATERAL (SELECT r.n, r.created_at, r.filer FROM factory.artifact_revisions r
       WHERE r.artifact_id = a.id ORDER BY r.n DESC LIMIT 1) r ON true
     LEFT JOIN (SELECT artifact_id, true AS owner_commented,
@@ -124,7 +127,7 @@ function changedSince(row: ArtifactRow): boolean {
 /** Whether he opened the document (any page, or its collection), and whether a page is newer than that look. */
 function markOf(pages: readonly ArtifactRow[]): LibraryDocument['mark'] {
   const looks = pages.flatMap((p) => [p.opened_at, p.seen_at, p.collection_seen_at]).filter((at) => at !== null)
-  if (looks.length === 0) return 'new'
+  if (looks.length === 0 || pages.some((p) => p.unread)) return 'new'
   const last = latest(...looks)
   // a page he never opened itself counts from his last look at the document: added or revised since
   const changed = pages.some((p) =>

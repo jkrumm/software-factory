@@ -55,6 +55,8 @@ export const LookAtEntry = z
     address: z.string(),
     /** the running page it shows, when its ship named one */
     look: z.string().nullable(),
+    /** he called it not useful; absent: he did not */
+    notUseful: z.boolean().optional(),
     /** a document's reading time; null for the others */
     minutes: z.number().int().min(1).nullable(),
   })
@@ -79,3 +81,6 @@ export type LookAtModel = z.infer<typeof LookAtModel>
  */
 export const LookedBody = z.strictObject({ subject: z.string().min(1).max(200) })
 export const LookedAnswer = z.strictObject({ subject: z.string(), at: z.string() })
+
+/** `POST /v1/not-useful` and `/v1/not-useful/undo`, both of a result named as `LookedBody` names it. */
+export const NotUsefulAnswer = z.strictObject({ subject: z.string(), notUseful: z.boolean() })

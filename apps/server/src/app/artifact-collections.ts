@@ -238,6 +238,20 @@ export function readCollection(
   })
 }
 
+/** "Mark as new" on a collection and its Undo (`unread: false`). */
+export function unreadCollection(
+  deps: Pick<CollectionDeps, 'uow' | 'clock'>,
+  input: { id: CollectionId; unread: boolean },
+): Promise<CollectionResult> {
+  return deps.uow.run<Collection, StandaloneArtifactError>(async ({ collections }) => {
+    const collection = await collections.collection(input.id)
+    if (!collection) return err({ kind: 'not_found', what: 'collection', id: input.id })
+    if (input.unread) await collections.markCollectionUnread(collection.id, deps.clock.now())
+    else await collections.unmarkCollectionUnread(collection.id)
+    return ok(await finish(collections, collection.id, 'applied'))
+  })
+}
+
 /** `factory artifact collection pin|unpin`, and the owner's pin on the Artifacts screen. Doing it twice is a replay. */
 export function pinCollection(
   deps: Pick<CollectionDeps, 'uow' | 'clock'>,

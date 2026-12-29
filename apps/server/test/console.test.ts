@@ -510,6 +510,18 @@ describe('the writes the listener takes', () => {
       ['POST', '/v1/threads/4/pass'],
       ['POST', '/v1/threads/4/pin'],
       ['POST', '/v1/threads/4/unpin'],
+      ['POST', '/v1/threads/4/unread'],
+      ['POST', '/v1/artifacts/a1/unread'],
+      ['DELETE', '/v1/artifacts/a1/unread'],
+      ['POST', '/v1/artifact-collections/c1/unread'],
+      ['DELETE', '/v1/artifact-collections/c1/unread'],
+      ['DELETE', '/v1/insights/1/not-useful'],
+      ['POST', '/v1/not-useful'],
+      ['POST', '/v1/not-useful/undo'],
+      ['POST', '/v1/limits/2026-12-25T10/correct'],
+      ['DELETE', '/v1/limits/2026-12-25T10/correct'],
+      ['POST', '/v1/products/argo/pin'],
+      ['POST', '/v1/products/argo/unpin'],
     ] as const) {
       expect([path, (await sent(method, path, headers)).status]).toEqual([path, 200])
       expect([path, (await sent(method, `${path}/more`, headers)).status]).toEqual([path, 405])

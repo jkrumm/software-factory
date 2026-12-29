@@ -6,9 +6,16 @@ import {
   newCollection,
   pinCollection,
   readCollection,
+  unreadCollection,
   showCollection,
 } from './app/artifact-collections.ts'
-import { linkArtifactToIssue, newStandaloneArtifact, readArtifact, setArtifactRetired } from './app/artifact-new.ts'
+import {
+  linkArtifactToIssue,
+  newStandaloneArtifact,
+  readArtifact,
+  setArtifactRetired,
+  unreadArtifact,
+} from './app/artifact-new.ts'
 import { answerIssue } from './app/issue-answer.ts'
 import { amendIssue, nameIssue } from './app/issue-amend.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
@@ -63,6 +70,8 @@ export function composeIssues(input: {
     retireArtifact: (request) => setArtifactRetired(filing, request),
     readArtifact: (request) => readArtifact(filing, request),
     readCollection: (request) => readCollection(filing, request),
+    unreadArtifact: (request) => unreadArtifact(filing, request),
+    unreadCollection: (request) => unreadCollection(filing, request),
     listCollections: () => listCollections(filing),
     showCollection: (id) => showCollection(filing, id),
     newCollection: (request) => newCollection(filing, request),

@@ -1694,3 +1694,23 @@ describe('the clock', () => {
     expect(await sessions(thread)).toHaveLength(2)
   })
 })
+
+describe('a chat marked as new', () => {
+  test('is new again, and reading it takes that back', async () => {
+    const { thread, n } = await begun()
+    await beat()
+    await turnStarts(thread)
+    await take(thread)
+    await turnEnds(thread, closing([n]))
+    value(await chats().markRead(thread, 1_000_000))
+    const isNew = async () => {
+      const [facts] = await readChatFacts(db.sql, value(await chats().list()), async () => new Map())
+      return facts?.new
+    }
+    expect(await isNew()).toBe(false)
+    const marks = value(await chats().markUnread(thread))
+    expect(await isNew()).toBe(true)
+    value(await chats().markRead(thread, marks.readN + 1_000))
+    expect(await isNew()).toBe(false)
+  })
+})

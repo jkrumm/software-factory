@@ -52,6 +52,12 @@ export function postgresLimitStore(tx: SQL): LimitStore & LimitNowStore {
           second_kind = EXCLUDED.second_kind, parts = EXCLUDED.parts, rule_version = EXCLUDED.rule_version
         WHERE l.rule_version IS NULL`
     },
+    async uncorrect(hour) {
+      await tx`DELETE FROM factory.limit_hours WHERE hour = ${hour} AND rule_version IS NULL`
+      await tx`
+        UPDATE factory.limit_hours SET corrected_kind = NULL, corrected_why = NULL, corrected_by = NULL, corrected_at = NULL
+        WHERE hour = ${hour}`
+    },
     async correct(hour, { kind, why, by, at }) {
       await tx`
         INSERT INTO factory.limit_hours AS l (hour, kind, corrected_kind, corrected_why, corrected_by, corrected_at)

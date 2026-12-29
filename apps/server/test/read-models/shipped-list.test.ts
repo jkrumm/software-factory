@@ -4,6 +4,7 @@ import type { TestCluster } from '@software-factory/tests/pg'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { markNotUseful } from '../../src/adapters/postgres/owner-mark-store.ts'
 import { createApp } from '../../src/api/app.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -130,6 +131,15 @@ test('the newest ship counts every group, the ones nobody sees too, whatever the
     Math.max(...all.lines.map((line) => Date.parse(line.at))),
   )
   expect((await shipped({ from: since(12 * HOUR), to: since(11 * HOUR) })).newestAt).toBeNull()
+})
+
+test('a line says he called it not useful, and no more once taken back', async () => {
+  const of = async () => (await shipped()).lines.find((line) => line.issue === ids.him)?.notUseful
+  const him = String(ids.him)
+  await markNotUseful(db.sql, him, NOW)
+  expect(await of()).toBe(true)
+  await markNotUseful(db.sql, him, null)
+  expect(await of()).toBeUndefined()
 })
 
 test('a line carries its product, plan, address and whether the picture is still kept', async () => {

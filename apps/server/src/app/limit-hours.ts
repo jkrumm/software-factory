@@ -38,6 +38,12 @@ export function limitHours({ uow, sql, clock, ciCapJobs }: LimitHoursDeps) {
       return { hours, readAt: now.toISOString(), limits: await readLimitHours(sql, { now, hours }) }
     },
 
+    async uncorrect(hour: Date): Promise<Result<LimitHourView, LimitError | PortError>> {
+      if (hour.getTime() + 3_600_000 > clock.now().getTime()) return err({ kind: 'hour_not_over' as const })
+      const stored = await uow.run(async ({ limits }) => ok(await limits.uncorrect(hour)))
+      return stored.ok ? ok(await readLimitHour(sql, hour)) : stored
+    },
+
     async correct(
       hour: Date,
       body: LimitCorrectBody,

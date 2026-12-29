@@ -496,6 +496,19 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       },
     )
     .post(
+      '/threads/:thread/unread',
+      async ({ params }) => (threads ? marked(await threads.markUnread(params.thread)) : unwired()),
+      {
+        params: ByNumber,
+        response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.unread',
+          'x-cli': { hidden: true },
+          summary: 'mark a chat as new again; thread read takes it back',
+        },
+      },
+    )
+    .post(
       '/threads/:thread/retry',
       async ({ params }) => {
         if (!threads) return unwired()

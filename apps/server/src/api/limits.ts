@@ -40,6 +40,26 @@ export const limitRoutes = (limits: LimitHours | undefined, insights: InsightVer
         },
       },
     )
+    .delete(
+      '/limits/:hour/correct',
+      async ({ params }) => {
+        if (!limits) return unwired()
+        const done = await limits.uncorrect(hourOfKey(params.hour))
+        if (done.ok) return Response.json(LimitReply.parse({ limit: done.value }))
+        return done.error.kind === 'hour_not_over'
+          ? failure(422, 'that hour has not ended yet', 'invalid_request')
+          : failure(503, done.error.detail, 'unavailable')
+      },
+      {
+        params: z.object({ hour: LimitHourKey }),
+        response: { 200: LimitReply, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'limit.correct-undo',
+          'x-cli': { hidden: true },
+          summary: "take a correction of an hour (UTC) off; the rule's verdict stands again",
+        },
+      },
+    )
     .post(
       '/limits/:hour/correct',
       async ({ params, body, request }) => {

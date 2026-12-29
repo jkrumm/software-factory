@@ -181,6 +181,8 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
       from: buckets[0]?.from ?? at,
       key,
       name,
+      // laid over by the route at answer time: a kept board would answer the pin he just set as it was
+      pinned: false,
       repos,
       sentence: productSentence(
         {
