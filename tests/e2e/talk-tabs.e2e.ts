@@ -82,7 +82,7 @@ test('the line of a fresh agent opens what it was told, and the agents before st
   await line.getByRole('button', { name: 'What it was told' }).click()
   await expect(page.getByTestId('talk-told')).toContainText('Two steps are live, one waits.')
   await page.getByRole('tab', { name: 'Agents' }).click()
-  await expect(page.getByTestId('chat-agent-before')).toHaveText('Its account was full')
+  await expect(page.getByRole('list', { name: 'Before this one' })).toContainText('Its account was full')
 })
 
 test('Stop ends the rhythm', async ({ page }) => {

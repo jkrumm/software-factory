@@ -1,7 +1,9 @@
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { linkOptions } from '@tanstack/react-router'
 import type { DoneModel, NowModel } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
 import { ChangeList } from '@/components/overview/change-list'
 import { Part } from '@/components/overview/part'
 import { failedWords, type NowReadings, upkeepWords } from '@/lib/now'
@@ -9,10 +11,7 @@ import { changeDays } from '@/lib/changes'
 import { hhmm } from '@/lib/sealed'
 import { useChangesReading, useDoneReading } from '@/queries/now'
 
-const LINK = 'min-w-0 min-h-6 rounded-sm wrap-anywhere focus-ring hover:underline'
-const At = ({ at }: { at: string }) => (
-  <span className="shrink-0 text-muted-foreground tabular-nums">{hhmm(new Date(at))}</span>
-)
+const issueTarget = (id: string) => navTarget(linkOptions({ to: '/issues/$id', params: { id } }))
 
 function Shipped({ done }: { done: DoneModel }) {
   const products = [...Map.groupBy(done.planned, (line) => line.product)]
@@ -23,17 +22,16 @@ function Shipped({ done }: { done: DoneModel }) {
     <div className="flex flex-col gap-3 text-sm">
       {products.map(([product, lines]) => (
         <div key={product} className="min-w-0">
-          <p className="font-medium">{product}</p>
-          <DividedList padding="compact" label={`Shipped in ${product}`}>
-            {lines.map((line) => (
-              <DividedItem key={line.issue} className="flex min-w-0 items-start justify-between gap-3">
-                <Link to="/issues/$id" params={{ id: line.issue.replace('issue_', '') }} className={LINK}>
-                  {line.title}
-                </Link>
-                <At at={line.at} />
-              </DividedItem>
-            ))}
-          </DividedList>
+          <RowList
+            size={32}
+            title={product}
+            items={lines.map((line) => ({
+              key: line.issue,
+              label: line.title,
+              value: hhmm(new Date(line.at)),
+              href: issueTarget(line.issue.replace('issue_', '')),
+            }))}
+          />
         </div>
       ))}
       {upkeep ? <p className="text-muted-foreground tabular-nums">{upkeep}</p> : null}
@@ -99,19 +97,12 @@ function Broke({ lines }: { lines: NonNullable<NowModel['stretch']>['broke'] }) 
   if (lines === null) return <p className="text-muted-foreground">– not read</p>
   if (lines.length === 0) return <p className="text-muted-foreground">Nothing broke.</p>
   return (
-    <DividedList padding="compact" label="Broke here">
-      {lines.map((line) => (
-        <DividedItem key={`${line.at} ${line.words}`} className="flex min-w-0 items-start justify-between gap-3">
-          {line.issue === null ? (
-            <span className="min-w-0 wrap-anywhere">{line.words}</span>
-          ) : (
-            <Link to="/issues/$id" params={{ id: String(line.issue) }} className={LINK}>
-              {line.words}
-            </Link>
-          )}
-          <At at={line.at} />
-        </DividedItem>
-      ))}
-    </DividedList>
+    <RowList
+      size={32}
+      items={lines.map((line): RowListProps['items'][number] => {
+        const row = { key: `${line.at} ${line.words}`, label: line.words, value: hhmm(new Date(line.at)) }
+        return line.issue === null ? row : { ...row, href: issueTarget(String(line.issue)) }
+      })}
+    />
   )
 }

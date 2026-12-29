@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { SCREENS as NAV } from '../../apps/console/src/lib/screens.ts'
+import { KEYNAV_SELECTOR } from '../../apps/console/src/lib/shortcuts.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 import { unfoldBefore } from './shell-support.ts'
@@ -19,7 +20,7 @@ const RAIL = NAV.filter((item) => item.nav && item.to !== '/chats')
 const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' })
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
 const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
-const keynav = (page: Page) => page.locator('main [data-keynav], main [data-activatable][tabindex]')
+const keynav = (page: Page) => page.locator(KEYNAV_SELECTOR)
 
 /** The seeded facts the palette searches for: a project, and an Issue that is in the list. */
 async function world(apiUrl: string) {
@@ -148,7 +149,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   // the week is the default, so it leaves the address
   await expect(page).not.toHaveURL(/days=/)
 
-  // J and K step through the rows marked data-keynav
+  // J and K step through the rows marked data-keynav, a table's and a flat list's
   await page.goto('/')
   await expect(page.getByTestId('overview-counts')).toBeVisible()
   // the count alone does not show the rows are final: a card still loading would add or re-key rows after J

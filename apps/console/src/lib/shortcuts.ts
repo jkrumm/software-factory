@@ -1,5 +1,8 @@
-/** The rows `j` and `k` step through: a page marks each row's link or button with `data-keynav`. */
-export const KEYNAV_SELECTOR = 'main [data-keynav], main [data-activatable][tabindex]'
+/**
+ * The rows `j` and `k` step through: a page marks each row's link or button with `data-keynav`; a table's and a flat
+ * list's rows carry their own mark.
+ */
+export const KEYNAV_SELECTOR = 'main [data-keynav], main [data-activatable][tabindex], main [data-row-focus]'
 
 /**
  * The index `j` (+1) or `k` (-1) moves to among `count` rows from `current` (-1: none focused). The first press with

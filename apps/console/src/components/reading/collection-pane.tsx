@@ -105,7 +105,7 @@ export function CollectionPane({
         ) : null}
         <RowList
           title="Pages"
-          lines={2}
+          size={48}
           {...(ordered.length === 0 && older === 'loading' ? { phase: 'loading' as const } : {})}
           {...(ordered.length === 0
             ? {

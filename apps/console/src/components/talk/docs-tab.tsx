@@ -1,13 +1,14 @@
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { agoWords } from '@/lib/issue'
 import type { ArtifactList } from '@software-factory/contract'
 import { ArrowLeftIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
-import { DividedItem, DividedList, QueryState } from 'basalt-ui/page'
-import { Badge } from 'basalt-ui/ui/badge'
+import { QueryState } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { useEffect } from 'react'
 import { ArtifactView, letGo } from '@/components/artifact-view'
-import { Ago } from '@/components/issue/ago'
 import { Skeleton } from '@/components/kit/skeleton'
 import { KIND_WORDS } from '@/lib/artifact'
 import { DOCS_SHOWN, unseenWords } from '@/lib/talk'
@@ -15,31 +16,19 @@ import { SideScroll } from './side.tsx'
 
 type ChatDocument = ArtifactList['artifacts'][number]
 
-function Row({ document, now }: { document: ChatDocument; now: number }) {
-  const unseen = unseenWords(document)
-  return (
-    <DividedItem className="flex min-w-0 flex-col gap-1">
-      {/* a link to a document opens it here: the chat takes the plain click. The whole row is the finger's target */}
-      <Link
-        to="/artifacts/$id"
-        params={{ id: document.id }}
-        className="flex min-h-11 min-w-0 flex-col justify-center gap-1 rounded-ctrl px-2 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-        data-testid="chat-document"
-      >
-        <span className="font-medium wrap-anywhere">{document.title}</span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
-          <span>{KIND_WORDS[document.kind]}</span>
-          <Ago iso={document.latestRevisionAt ?? document.createdAt} now={now} />
-          {document.openComments > 0 ? (
-            <span>
-              {document.openComments} open {document.openComments === 1 ? 'comment' : 'comments'}
-            </span>
-          ) : null}
-          {unseen ? <Badge>{unseen}</Badge> : null}
-        </span>
-      </Link>
-    </DividedItem>
-  )
+const rowOf = (document: ChatDocument, now: number) => {
+  const comments =
+    document.openComments > 0
+      ? `${document.openComments} open ${document.openComments === 1 ? 'comment' : 'comments'}`
+      : null
+  return {
+    key: document.id,
+    label: document.title,
+    // a link to a document opens it here: the chat takes the plain click
+    href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: document.id } })),
+    detail: [KIND_WORDS[document.kind], comments, unseenWords(document)].filter(Boolean).join(' · '),
+    value: agoWords(document.latestRevisionAt ?? document.createdAt, now),
+  }
 }
 
 function DocumentList({ documents }: { documents: readonly ChatDocument[] }) {
@@ -52,11 +41,7 @@ function DocumentList({ documents }: { documents: readonly ChatDocument[] }) {
         {documents.length === 0 ? (
           <p className="text-sm text-muted-foreground">None yet.</p>
         ) : (
-          <DividedList label="Documents of this chat">
-            {documents.slice(0, DOCS_SHOWN).map((document) => (
-              <Row key={document.id} document={document} now={now} />
-            ))}
-          </DividedList>
+          <RowList size={48} items={documents.slice(0, DOCS_SHOWN).map((document) => rowOf(document, now))} />
         )}
         {documents.length > DOCS_SHOWN ? (
           <Link

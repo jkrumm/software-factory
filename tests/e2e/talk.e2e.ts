@@ -1545,7 +1545,7 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   await expect(reader.getByText('All five are in the text now.')).toBeVisible()
 
   await reader.getByRole('button', { name: 'Documents', exact: true }).click()
-  await expect(page.getByTestId('chat-document')).toContainText(title)
+  await expect(page.getByTestId('chat-documents')).toContainText(title)
 
   // the document's own page leads back to its chat, and Back returns to the page
   await page.goto(`/artifacts/${artifact.id}`)

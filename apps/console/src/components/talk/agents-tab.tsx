@@ -1,3 +1,4 @@
+import { RowList } from 'basalt-ui/cards'
 import type { AtWorkAgent, ThreadAgentState, ThreadView } from '@software-factory/contract'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -91,19 +92,15 @@ export function AgentsTab({ chat }: { chat: ThreadView }) {
       ) : null}
       {before.length > 0 ? (
         <div className="flex min-w-0 flex-col gap-2">
-          <p className="text-sm text-muted-foreground">Before this one</p>
-          <DividedList label="Agents before this one" padding="compact">
-            {before.map((one) => (
-              <DividedItem key={one.id} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-                <span className="min-w-0 wrap-anywhere" data-testid="chat-agent-before">
-                  {one.reason}
-                </span>
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  until {format.date(new Date(one.at), 'day')}, {clock(new Date(one.at))}
-                </span>
-              </DividedItem>
-            ))}
-          </DividedList>
+          <RowList
+            size={32}
+            title="Before this one"
+            items={before.map((one) => ({
+              key: String(one.id),
+              label: one.reason,
+              value: `until ${format.date(new Date(one.at), 'day')}, ${clock(new Date(one.at))}`,
+            }))}
+          />
           {chat.more ? (
             <p className="text-sm text-muted-foreground">Older ones show once you scroll back in the talk.</p>
           ) : null}
