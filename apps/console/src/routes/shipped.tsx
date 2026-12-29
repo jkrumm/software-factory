@@ -5,11 +5,11 @@ import { navTarget } from 'basalt-ui/router'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
-import { DividedList, Section } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
-import { Line } from '@/components/shipped/line'
+import { ShippedRows } from '@/components/shipped/rows'
 import { shippedFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -47,11 +47,7 @@ function Groups({ groups, counts }: { groups: ReturnType<typeof groupsOf>; count
           >
             {of.map(({ group, lines }) => (
               <Section key={group} title={SEEN_WORDS[group]} summary={String(counts[group])}>
-                <DividedList label={SEEN_WORDS[group]}>
-                  {lines.map((line) => (
-                    <Line key={line.issue} line={line} />
-                  ))}
-                </DividedList>
+                <ShippedRows lines={lines} label={SEEN_WORDS[group]} />
               </Section>
             ))}
           </div>

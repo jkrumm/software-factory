@@ -24,9 +24,7 @@ async function openAndMark(page: Page, id: string): Promise<void> {
 }
 
 /** The document's row or card anywhere on the page. */
-const link = (page: Page, id: string) => page.locator(`main a[data-document="${id}"]`)
-const row = (page: Page, id: string) =>
-  page.locator('main li').filter({ has: page.locator(`a[data-document="${id}"]`) })
+const link = (page: Page, id: string) => page.locator(`main li[data-document="${id}"] a`)
 
 test('the product filter stands in the address, and the search finds a document', async ({ page, apiUrl }) => {
   const title = `Flint notes ${Date.now()}`
@@ -45,21 +43,23 @@ test('the product filter stands in the address, and the search finds a document'
 test('a document opens and Back returns to its row; new and changed leave once opened', async ({ page, apiUrl }) => {
   const id = await file(apiUrl, `Fresh notes ${Date.now()}`)
   await page.goto('/library')
-  await expect(row(page, id).locator('[data-mark="new"]').filter({ visible: true })).toBeVisible()
+  await expect(page.locator(`main li[data-document="${id}"][data-mark="new"]`).filter({ visible: true })).toBeVisible()
   await openAndMark(page, id)
   await page.goBack()
   await expect(page).toHaveURL(/\/library$/)
   await expect(link(page, id).last()).toBeInViewport()
-  await expect(row(page, id).locator('[data-mark]').filter({ visible: true })).toHaveCount(0)
+  await expect(page.locator(`main li[data-document="${id}"][data-mark]`)).toHaveCount(0)
   // he had it open: it stands among the four to open again
   await expect(page.getByRole('region', { name: 'Open again' }).locator(`a[data-document="${id}"]`)).toBeVisible()
 
   await api(apiUrl, `/v1/artifacts/${id}/revisions`, { content: '# Fresh\n\nA month now.\n', note: 'A month' })
   await page.reload()
-  await expect(row(page, id).locator('[data-mark="changed"]').filter({ visible: true }).first()).toBeVisible()
+  await expect(
+    page.locator(`main li[data-document="${id}"][data-mark="changed"]`).filter({ visible: true }).first(),
+  ).toBeVisible()
   await openAndMark(page, id)
   await page.goBack()
-  await expect(row(page, id).locator('[data-mark]').filter({ visible: true })).toHaveCount(0)
+  await expect(page.locator(`main li[data-document="${id}"][data-mark]`)).toHaveCount(0)
 })
 
 test('on a phone the Back of the page returns to the Library', async ({ page, apiUrl }) => {
@@ -98,7 +98,7 @@ test('past documents unfold by month, and stay unfolded on the way back', async 
   await page.goto('/library')
   await page.getByRole('button', { name: /^1 past document/ }).click()
   await expect(page.getByRole('region', { name: '2026-11' })).toContainText('November 2026')
-  await page.getByRole('region', { name: '2026-11' }).locator(`a[data-document="${id}"]`).click()
+  await page.getByRole('region', { name: '2026-11' }).locator(`li[data-document="${id}"] a`).click()
   await page.goBack()
   await expect(page.getByRole('region', { name: '2026-11' })).toBeVisible()
 })

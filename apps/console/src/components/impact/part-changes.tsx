@@ -1,8 +1,8 @@
 import type { ShippedLine } from '@software-factory/contract'
-import { DividedList, Section } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { CaretDownIcon, XIcon } from '@phosphor-icons/react'
-import { Line } from '@/components/shipped/line'
+import { ShippedRows } from '@/components/shipped/rows'
 import { count } from '@/lib/impact'
 
 /** The changes of one part of the bar, the pictured ones first. */
@@ -28,11 +28,7 @@ export function PartChanges({
           <XIcon aria-hidden />
           Close
         </Button>
-        <DividedList label={title}>
-          {lines.map((line) => (
-            <Line key={line.issue} line={line} />
-          ))}
-        </DividedList>
+        <ShippedRows lines={lines} label={title} />
         {more === null ? null : (
           <Button size="sm" className="justify-self-start" disabled={busy} onClick={more}>
             <CaretDownIcon aria-hidden />

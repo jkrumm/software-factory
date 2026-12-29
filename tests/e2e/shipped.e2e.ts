@@ -35,7 +35,7 @@ test('what a person can see comes first, no word said has its own group, nobody 
     /Not said who sees it/,
     /Only agents see it/,
   ])
-  await expect(page.getByText('The picture could not be read.')).toHaveCount(1)
+  await expect(page.getByText('Not loaded')).toHaveCount(1)
   await expect(page.getByTestId('shipped-other')).toHaveText('Other work: 38')
   await page.getByTestId('shipped-nobody').click()
   await expect(page).toHaveURL(/seenBy=nobody/)
@@ -53,7 +53,10 @@ test('a line opens the change in the panel, and the address is a link of its own
   })
   await page.goto('/shipped')
   const title = 'The room link shows who is still voting'
-  await expect(page.getByRole('link', { name: `Look at ${title}` })).toHaveAttribute('href', 'https://example.com/look')
+  await page.context().route('https://example.com/**', (route) => route.fulfill({ body: 'ok' }))
+  const opened = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Look', exact: true }).click()
+  await expect(await opened).toHaveURL('https://example.com/look')
   await page.getByRole('link', { name: title, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`peek=issues%2F${rich.replace('issue_', '')}\\b`))
 })

@@ -36,7 +36,8 @@ export function YoursBlock({ reading }: { reading: Reading<Yours> }) {
                 detail: line.ends === null ? line.line : `Ends ${f.time(new Date(line.ends))} · ${line.line}`,
                 // an end within a day is what asks for him now
                 ...(line.ends === null || old ? {} : { sign: { icon: ClockIcon, label: 'Ends soon', tone: 'warn' } }),
-                value: line.time === 'no time' ? line.time : `takes ${line.time}`,
+                // the 104 px column: the 56 px one is too narrow for these words, and they ran into the act
+                seat: line.time === 'no time' ? line.time : `takes ${line.time}`,
                 href: navTarget(to(line.id)),
               }))}
             />
