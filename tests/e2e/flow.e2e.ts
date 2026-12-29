@@ -30,7 +30,7 @@ test('a day with work: the counts are the Overview’s and every one opens its l
   await expect(page.getByTestId('flow-queue')).toContainText('212')
   await expect(page.getByTestId('flow-live')).toContainText('216')
   await expect(station(page, 'building')).toContainText('11')
-  await expect(page.getByRole('navigation', { name: 'Work' }).getByRole('link').nth(3)).toHaveText('Flow')
+  await expect(page.getByRole('navigation', { name: 'Work' }).getByRole('link').nth(1)).toHaveText('Flow')
 
   await page.locator('[data-source="plans"]').click()
   await expect(page).toHaveURL(/\/work\/flow\?list=plans/)
