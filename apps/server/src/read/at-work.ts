@@ -359,9 +359,9 @@ function heardOf(
  * How a change stands against what its station takes: `long` past nine of ten finished ones, `stuck` what is worth his
  * eye. At building one stay holds a whole piece of work, so there it is stuck only once its agent is silent as long too.
  */
-function standingAt(station: AtWorkStation, usual: Sample | null, hereMinutes: number | null, silentMs: number | null) {
-  if (usual === null) return { long: false, stuck: false }
-  const limit = Math.max(usual.p90, STUCK_FLOOR_S)
+function standingAt(station: AtWorkStation, stay: number | null, hereMinutes: number | null, silentMs: number | null) {
+  if (stay === null) return { long: false, stuck: false }
+  const limit = Math.max(stay * 60, STUCK_FLOOR_S)
   const long = hereMinutes !== null && hereMinutes * 60 > limit
   // a silence nobody knows is no evidence of one
   return { long, stuck: long && (station !== 'building' || (silentMs !== null && silentMs > limit * 1000)) }
@@ -509,7 +509,6 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       now,
     )
     const sample = samples.get(found.station)
-    const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
     const figures = stationFigures(sample)
     const own = {
       events: rows.events.filter((event) => event.issue_id === row.id),
@@ -523,7 +522,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const hooks = hooksOf(row.id)
     const said = agent === null ? undefined : saidBy.get(agent)
     const heard = heardOf(hooks, attempt, said, state === undefined ? null : (options.heard?.(state, now) ?? null))
-    const standing = standingAt(found.station, usual, here.minutes, heard && now.getTime() - heard.getTime())
+    const standing = standingAt(found.station, figures.stay, here.minutes, heard && now.getTime() - heard.getTime())
     return {
       ...at,
       station: found.station,
