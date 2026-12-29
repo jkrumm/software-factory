@@ -115,11 +115,11 @@ frame: they are the Figures page's and the Subscriptions page's.
 - **Tool row.** One line under the head (`PageHead` `tools`, basalt-ui's `PageBar`), sticky, only where a page has tools:
   tabs at the left, then search, filters, the period and a page act at the right. The tabs are the views of the place
   (`components/views.tsx`), and the row has no other: what narrows a list is a filter (the verdict of Changes, Reading's "Written for",
-  the product of the Library), and Work's switch of lists stands over its list. The Overview is a place with no views and has none, its row as high
+  the product of the Library), and Work's saved views stand over its list. The Overview is a place with no views and has none, its row as high
   as the others. Tabs that are addresses (the views, a project's sections) are links (PageBar's `{ label, links }`): a right click, a new tab and Back work on them; on a
   phone they scroll sideways and the open one stands in view. Under the head the band keeps to the content's width, its
   tabs are underlined on its rule and 16 px stay under it. Filters are written to the address, so a filtered view is a
-  link: Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show
+  link: Work's filters (Product, Waits for, Agent, Only), Reading's kind, project and "Show
   all". The row folds them: several share a "Filters" button where the container is narrow. The Figures page's windows
   (machines) stand in the section that owns each, and the targets’ in their fold on How fast. An old address (`?days=30`, `?hours=168`) opens what it
   opened. A project or origin list is a select: its choices come from the data. Beside a chat a room keeps its answer and
@@ -277,7 +277,7 @@ The places and their views (`lib/views.ts`), the first view at the place's own a
 |-|-|
 | Factory `/` | none |
 | Yours `/yours` | none |
-| Work `/work` | List, Queued `/work/queued`, At work `/work/at-work`, Flow `/work/flow` |
+| Work `/work` | List, Flow `/work/flow`, Chain `/work/chain` |
 | Results `/results` | What came out, How fast `/results/fast`; Figures `/factory` until its parts have moved |
 | Limits `/limits` | Bottleneck, Machines `/limits/machines`, Subscriptions `/limits/subscriptions` |
 | Documents `/documents` | Library, Reading `/documents/reading` |
@@ -299,21 +299,10 @@ Each screen answers one question. The question is the design's, and no screen pr
 - **Overview** (home, `/`; screen plan `docs/design/overview.md`, the rooms below in "The Overview and its rooms"). An old `?show=`, `?state=`, `?project=` or `?origin=` address on `/` leads to Work.
 - **How fast** (`/results/fast`, a view of Results; plan `docs/design/fast.md`): the head from `factory read way`, every change seen live as a dot by product (`Strips`), what takes longest (`BarList`), then closed folds named in the address (`?open=`): Targets, Factory changed (with Undo), Wasted work, How long the work lasts and Plans (rules in `docs/design/pulse.md`). The window (24 h, 7 d) is the page's one control.
 - **Yours** (`/yours`, the rail's place; `docs/design/yours.md`): the one list of what waits for him; a matter opens in a panel over the page (`?item=`, elsewhere `?yours=`). No filter, no kind view. `/needs-you` leads here.
-- **Work** (`/work`, its List): designed in the basalt-design order, and kept short: the owner's verdict of
-  2026-12-08 was too much text and too many figures. **Question:** which Issue needs a move, and what holds it. **Surface:** five counts
-  on top, factory-wide (At work, Proving, Waiting, Ready, Held: a number and its word, no sub-line; all but Held filter
-  Moving, Held opens its own list). The limit and the stalled leads are the Figures page's, not Work's. The switch over
-  the list (`as=`) picks it: **Moving** (at work, proving, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
-  **Form:** a list is one line per Issue (a title too long for its column ends in an ellipsis), a chain shows who waits on whom. A line is a state dot with its word, the title with
-  its number, the project, why it stands there in a few words (the Pulse's reason, or for a closed Issue how it ended) and its
-  age; origin, seat and the age bar are columns the column menu switches on, off on the first visit (a default view of the
-  device holds that). **Parts:** `useDataTable` (one table, its filters, search, sort in the `PageBar`, its saved views at the right of the switch) and
-  `ChainView`. **Data:** state and reason are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract), so its exceptions
-  link here (`?state=ready&reason=tests`); a list is the filter on the Issues' state, so a search, a filter or a project
-  narrows the one that is shown. **States and copy:** the table holds its rows' height while loading; each list says in a line what
-  it means when it is empty; a filtered empty offers Clear filters. On a phone the rows are list cards (title, state and why under
-  it, age at the right); the chain is its nested list. The chain's seat codes are named over the graph.
-  Below the regular width the chain's schedule is a list of the same cards.
+- **Work** (`/work`; screen plan `docs/design/work.md`): one list of every open change in the order of its stations, and
+  beside it what is queued and cannot start yet. **Chain** (`/work/chain`) draws who waits on whom under the list's own
+  filters, until a plan's page draws its order. On a phone the chain is a nested list and, below the regular width, its
+  schedule a list of cards; its seat codes are named over the graph.
   The chain view is basalt-ui's `ChainView` (the owner's choice over the 320 x 144 cards, Issue 4455):
   a node is the title, a line with an Issue's number, the project and a started seat's letters, and the state as a word; a blocked
   edge is solid warn, a done one dashed, and a legend names them. No local copy or restyle of the part: what a node lacks
@@ -375,7 +364,9 @@ Each screen answers one question. The question is the design's, and no screen pr
 
 | Old address | Leads to |
 |-|-|
-| `/queue`, `/at-work`, `/flow` | `/work/queued`, `/work/at-work`, `/work/flow` |
+| `/queue`, `/work/queued`, `/at-work`, `/work/at-work` | `/work`, narrowed by `station` as the page was, `reason` as `cause` |
+| `/flow`, `/chain`, `/work?as=chain` | `/work/flow`, `/work/chain` |
+| `?project=`, `?state=`, `?as=held` or `done` on Work | `?product=`, `?station=` |
 | `/flow?project=`, `?origin=`, `?state=` (the list that stood there once; `?class=` or `?q=` alone: `/`) | `/work` |
 | `/shipped`, `/look`, `/results/look`, `/impact`, `/results/impact` | `/results` |
 | `/delivery` | `/results/fast` |
@@ -420,7 +411,7 @@ right. Each name's sentence is its tooltip, and no line of text stands under the
 | Name | Sentence |
 |-|-|
 | Overview | What came out, what is at work, what is next |
-| Queued | What stands in line, and why the rest cannot start yet |
+| Work | Every open change by its station, what is queued and why it cannot start yet |
 | Bottleneck | What holds the factory back right now, and its cure |
 | How fast | How long a change takes until it is live, and what takes longest |
 | Machines | How loaded each machine is, what runs there and who waits |

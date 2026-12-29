@@ -16,7 +16,8 @@ Target: `clear.md` "The acts". Built for change, chat, product, plan and documen
 | Keys | on a link in focus: A ask, U build it next, S stop, B open beside a chat (change), N new chat (product) |
 
 One handler on the document serves every link (`components/acts/host.tsx`), so a new list of rows has its menu without code.
-Rows carry no "..." of their own.
+Rows carry no "..." of their own. The handler takes the press before a list's or a table's own row menu, so a row of
+either opens these acts, not only the ways to the thing.
 
 ## Each act
 

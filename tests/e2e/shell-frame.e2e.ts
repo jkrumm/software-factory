@@ -127,7 +127,6 @@ test('the addresses of before keep opening what they opened', async ({ page }) =
   await expect(page).toHaveURL(/\/factory\?hours=14d$/)
   await expect(pressed('14 days')).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/?project=argo&state=inWork')
-  await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('product')).toBe('argo')
+  await expect(page).toHaveURL(/\/work\?(.*&)?product=argo/)
   await expect(page.locator('main [data-slot="row-list-row"]').first()).toContainText('argo')
 })

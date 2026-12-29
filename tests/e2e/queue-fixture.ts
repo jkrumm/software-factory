@@ -155,6 +155,6 @@ export const shotAnswers: ShotAnswer[] = [
   // the runway beside it, on the queue room alone
   {
     path: '/v1/runway',
-    answer: ({ routes }) => (routes.includes('/work/queued') ? Response.json(queueRunwayFixture()) : null),
+    answer: ({ routes }) => (routes.includes('/work') ? Response.json(queueRunwayFixture()) : null),
   },
 ]

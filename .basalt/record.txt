@@ -3,13 +3,10 @@
 seam cell apps/console/src/components/reading/table.tsx
 seam cell apps/console/src/components/reading/table.tsx
 seam cell apps/console/src/components/reading/table.tsx
-seam cell apps/console/src/lib/at-work-table.ts
-seam cell apps/console/src/lib/at-work-table.ts
-seam cell apps/console/src/lib/work-table.tsx
-seam cell apps/console/src/lib/work-table.tsx
+seam cell apps/console/src/lib/work-list-table.ts
+seam cell apps/console/src/lib/work-list-table.ts
 seam control-kind apps/console/src/lib/pick-control.tsx
-seam custom-field apps/console/src/lib/at-work-table.ts
-seam custom-field apps/console/src/lib/work-table.tsx
+seam custom-field apps/console/src/lib/work-list-table.ts
 seam custom-marks apps/console/src/components/overview/clock.tsx
 seam custom-series apps/console/src/components/overview/band.tsx
 seam frame-body apps/console/src/components/capacity/machine-work.tsx
