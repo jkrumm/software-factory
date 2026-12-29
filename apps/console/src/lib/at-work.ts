@@ -330,7 +330,8 @@ function rowOf(agent: AtWorkAgent, now: number): AtWorkRow {
     station: agent.station,
     here,
     all,
-    usual: agent.usualMinutes,
+    // the column sorts by the figure its cell shows
+    usual: agent.station === 'building' ? (agent.stayMinutes ?? null) : agent.usualMinutes,
     stuck: agent.stuck,
     hereWords: (agent.long ?? agent.stuck) && figure !== null ? `${hereWords}, ${figure}` : hereWords,
     allWords: all === null ? DASH : span(all),
