@@ -10,7 +10,8 @@ import {
   JUDGING_LOOPS,
   type StandingAgentModel,
 } from '@software-factory/contract'
-import { atWorkFixture, type Stations } from './now-fixture.ts'
+import { atWorkFixture, nowFixture, type Stations } from './now-fixture.ts'
+import { shippedFixture } from './shipped-fixture.ts'
 import type { ShotAnswer } from './shot-answers.ts'
 import { holdStreamAtWork } from './stream-at-work.ts'
 
@@ -25,7 +26,7 @@ export interface FlowFixture {
   quiet?: boolean
   /** nine changes at landing, the oldest for 31 minutes, usually 8 */
   jam?: boolean
-  /** 60 agents at work */
+  /** 40 agents at work */
   crowd?: boolean
   now?: number
 }
@@ -42,7 +43,7 @@ const NAMES = {
 const CAME = { chats: 19, plans: 151, alerts: 82, upkeep: 26, marks: 14, agents: 210, other: 0 } as const
 const DAY: Stations = { building: 11, checking: 6, reviewing: 3, landing: 4, going_live: 2 }
 const JAM: Stations = { ...DAY, landing: 9 }
-const CROWD: Stations = { building: 26, checking: 14, reviewing: 8, landing: 9, going_live: 3 }
+const CROWD: Stations = { building: 16, checking: 10, reviewing: 5, landing: 7, going_live: 2 }
 const USUAL = 8
 
 type Standing = FlowMapModel['standing'][number]
@@ -237,14 +238,24 @@ export function flowAnswer(path: string, fixture: FlowFixture = {}): object | nu
   return kind === 'list' && of ? flowListFixture(of) : null
 }
 
-/** Answers the Flow room's reads; `work` stands in for the agents at work, so a test can move one. */
+/** Answers the Flow page's reads; `work` stands in for the agents at work, so a test can move one. */
 export async function serveFlow(page: Page, fixture: FlowFixture = {}, work?: () => AtWork): Promise<void> {
   await holdStreamAtWork(page)
   await page.route(
-    (url) => url.pathname.startsWith('/v1/flow-map') || url.pathname === '/v1/at-work',
+    (url) =>
+      url.pathname.startsWith('/v1/flow-map') || ['/v1/at-work', '/v1/now', '/v1/shipped'].includes(url.pathname),
     (route) => {
-      const { pathname } = new URL(route.request().url())
+      const { pathname, searchParams } = new URL(route.request().url())
       if (work && pathname === '/v1/at-work') return route.fulfill({ json: work() })
+      // the figures of the Overview, so the queue and what shipped are the same on both pages
+      if (pathname === '/v1/now') return route.fulfill({ json: nowFixture(fixture.quiet ? { quiet: true } : {}) })
+      if (pathname === '/v1/shipped') {
+        const shipped = shippedFixture(searchParams)
+        const none = { others: 0, him: 0, library: 0, notSaid: 0, agents: 0, nobody: 0 }
+        return route.fulfill({
+          json: fixture.quiet ? { ...shipped, total: 0, otherWork: 0, counts: none, lines: [] } : shipped,
+        })
+      }
       const json = flowAnswer(pathname, fixture)
       return json ? route.fulfill({ json }) : route.continue()
     },

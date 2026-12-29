@@ -3,6 +3,7 @@ import {
   type MacbookMode,
   NOW_WEEK_AWAY_MS,
   type NowWindow,
+  type TeamModel,
   type WayWindow,
 } from '@software-factory/contract'
 import {
@@ -25,6 +26,7 @@ import {
   fetchDone,
   fetchFaults,
   fetchFlowList,
+  fetchShipped,
   fetchFlowMap,
   fetchLimit,
   fetchLimits,
@@ -69,14 +71,18 @@ import { dayBand } from '@/lib/band'
 import type { Hours } from '@/lib/hours'
 import { limitsNamed, type Undo, verdictCounts } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
-import { flowListView, flowPicture } from '@/lib/flow-room'
+import { flowPicture } from '@/lib/flow-picture'
+import { flowListView } from '@/lib/flow-room'
+import { format } from '@/lib/format'
+import { type TeamRow, teamRows } from '@/lib/team-page'
 import { cardSignal, nowReadings, poolWords, yoursOf } from '@/lib/now'
 import { overviewLoads, placesView } from '@/lib/places'
 import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib/place-page'
 import { plansByProduct } from '@/lib/now-products'
+import { shippedSearch } from '@/lib/shipped'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { lastsWords, reasonOptions } from '@/lib/queue'
-import { FAILED, isOld, join, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
+import { FAILED, isOld, join, joinSpare, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
@@ -86,6 +92,7 @@ import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
+import { useTeam } from './team.ts'
 import { useYours } from './yours.ts'
 import { useSettled } from './settled.ts'
 
@@ -115,6 +122,9 @@ export const atWorkQuery = liveQuery(
   streamFed,
 )
 
+/** Who sees what shipped in the last day: a list, so paced like one (`PACE_MS`). */
+const SHIPPED_DAY = { window: '24h', from: '', to: '', product: '', seenBy: '' } as const
+
 /** How work flows: paced in `lib/live.ts` (`NOW_GAP_MS`), as it shows where each change stands. */
 const flowMapQuery = liveQuery(
   queryOptions({ queryKey: ['flow-map'], queryFn: ({ signal }) => fetchFlowMap(signal) }),
@@ -135,6 +145,14 @@ const faultsQuery = liveQuery(
 
 /** The limits and the changes: once a minute while the stream is not on time. */
 const everyMinute = fed(60_000)
+
+const flowShippedQuery = liveQuery(
+  queryOptions({
+    queryKey: ['flow-shipped'],
+    queryFn: ({ signal }) => fetchShipped(shippedSearch(SHIPPED_DAY, Date.now(), ''), signal),
+  }),
+  everyMinute,
+)
 /** A finished stretch does not move: it is read once, and turns old only after an hour on screen. */
 const DONE_OLD_MS = 3_600_000
 
@@ -199,6 +217,24 @@ export function useLimitsReading(hours: number) {
   return readingOf(shotState(useQuery(limitsQuery(hours))), now, (view) => ({
     at: view.readAt,
     value: view.limits,
+  }))
+}
+
+function weekWords(model: TeamModel, rows: TeamRow[], id: string): string {
+  const week = model.members.find((member) => member.member === id)?.listDollars.week ?? null
+  if (week === null) return ''
+  const budget = rows.find((row) => row.member === id)?.budget
+  return [`$${format.number(week, { maximumFractionDigits: 2 })} this week at list price`, budget]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** What a team member's week has cost at list price, and its share of the budget once the Team section warns of it. */
+export function useBudgetReading(id: string) {
+  const now = useNow(CLOCK_MS)
+  return readingOf(shotState(useTeam()), now, (model) => ({
+    at: model.at,
+    value: weekWords(model, teamRows(model, now), id),
   }))
 }
 
@@ -337,17 +373,31 @@ export function useAtWorkReading() {
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
 }
 
-/** The picture of the Flow room, from the map and the agents at work; a hidden tab reads neither for it. */
+/**
+ * The picture of Flow, from the map, the agents at work, the Overview's own figures (so their sums are one) and who sees
+ * what shipped, as old as the oldest of them. A hidden tab reads nothing for it.
+ */
 export function useFlowReading() {
   const now = useNow(CLOCK_MS)
+  const since = useAwaySince()
   const enabled = useTabShown()
   const { query, note } = useMain(shotState(useQuery({ ...flowMapQuery, enabled })))
   const work = shotState(useQuery({ ...atWorkQuery, enabled }))
-  const yours = useYours()
-  const acts = actsOf(yours.data)
+  const figures = shotState(useQuery({ ...nowQuery('24h', since), enabled }))
+  const shipped = shotState(useQuery({ ...flowShippedQuery, enabled }))
   const map = readingOf(query, now, (model) => ({ at: model.at, value: model }))
   const agents = readingOf(work, now, (model) => ({ at: model.at, value: model }))
-  return { reading: join(map, agents, (flow, stand) => flowPicture(flow, stand, acts, now)), note }
+  const head = readingOf(figures, now, (model) => ({ at: model.at, value: model }))
+  const seen = readingOf(shipped, now, (model) => ({
+    at: model.at,
+    value: { counts: model.counts, otherWork: model.otherWork },
+  }))
+  const reading = join(
+    join(map, agents, (flow, stand) => ({ flow, stand })),
+    joinSpare(head, seen, (factory, fan) => ({ factory, fan })),
+    ({ flow, stand }, { factory, fan }) => flowPicture({ map: flow, work: stand, now: factory, seen: fan }, now),
+  )
+  return { reading, note }
 }
 
 const flowListQuery = (of: FlowListKey) =>

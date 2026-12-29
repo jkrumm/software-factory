@@ -1643,7 +1643,8 @@
     },
     {
       "files": [
-        "apps/console/src/components/marks-margin/**"
+        "apps/console/src/components/marks-margin/**",
+        "apps/console/src/components/flow/**"
       ],
       "rules": {
         "basalt/import-boundary": [

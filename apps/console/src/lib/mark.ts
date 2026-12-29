@@ -15,7 +15,6 @@ export const SQUARE_STATE = {
   plain: 'working',
   stuck: 'stuck',
   act: 'stuck',
-  live: 'shipped',
   ready: 'ready',
   blocked: 'blocked',
 } as const satisfies Record<Square['tone'], ChangeState>

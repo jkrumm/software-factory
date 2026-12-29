@@ -53,6 +53,11 @@ export function join<A, B, T>(a: Reading<A>, b: Reading<B>, with_: (a: A, b: B) 
   })
 }
 
+/** `join` with a reading the value can do without: one that failed is passed as null. */
+export function joinSpare<A, B, T>(a: Reading<A>, spare: Reading<B>, with_: (a: A, b: B | null) => T): Reading<T> {
+  return spare.state === 'failed' ? join(a, a, (left) => with_(left, null)) : join(a, spare, with_)
+}
+
 /** A reading of an answer that is read whole: the query's data, `at` in the answer itself. */
 export function readingOf<D, T>(
   query: { data: D | undefined; isError: boolean },

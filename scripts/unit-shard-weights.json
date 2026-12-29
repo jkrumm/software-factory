@@ -117,7 +117,6 @@
   "apps/console/test/doc-marks.test.ts": 0.1,
   "apps/console/test/factory-projects.test.ts": 0.1,
   "apps/console/test/filters.test.ts": 0.1,
-  "apps/console/test/flow-room.test.ts": 0.1,
   "apps/console/test/flow.test.ts": 0.1,
   "apps/console/test/for-picker.test.ts": 0.1,
   "apps/console/test/frame.test.ts": 0.5,

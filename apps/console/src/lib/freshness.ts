@@ -41,6 +41,7 @@ const LABELS: Record<string, string> = {
   now: 'Overview',
   'flow-map': 'Flow',
   'flow-list': 'Flow',
+  'flow-shipped': 'Flow',
   'standing-agent': 'Standing agent',
   limits: 'What limited it',
   limit: 'The limit',

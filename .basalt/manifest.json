@@ -84,7 +84,8 @@
     }
   },
   "bespoke": [
-    "apps/console/src/components/marks-margin"
+    "apps/console/src/components/marks-margin",
+    "apps/console/src/components/flow"
   ],
   "harnesses": [
     "claude-code"
