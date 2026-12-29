@@ -4,7 +4,10 @@ import { addMessage, makeChat } from './seed-thread.ts'
 
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
 
-const LONG = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}: the lead waited for a test slot and two full checks ran at once.`).join('\n\n')
+const LONG = Array.from(
+  { length: 60 },
+  (_, i) => `Paragraph ${i + 1}: the lead waited for a test slot and two full checks ran at once.`,
+).join('\n\n')
 
 async function seedTall(): Promise<{ thread: number; answer: number }> {
   const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
@@ -14,8 +17,22 @@ async function seedTall(): Promise<{ thread: number; answer: number }> {
     let answer = 0
     for (let i = 1; i <= 24; i += 1) {
       const when = new Date(at + i * 60_000)
-      const n = await addMessage(sql, thread, { id: `tall:${thread}:${i}`, kind: 'message', author: 'owner', text: `Question ${i}`, at: when, answeredAt: when })
-      const said = await addMessage(sql, thread, { id: `tall:${thread}:${i}:a`, kind: 'answer', author: 'thread', text: i === 6 ? LONG : `Answer ${i}. Filed it.`, at: when, to: n })
+      const n = await addMessage(sql, thread, {
+        id: `tall:${thread}:${i}`,
+        kind: 'message',
+        author: 'owner',
+        text: `Question ${i}`,
+        at: when,
+        answeredAt: when,
+      })
+      const said = await addMessage(sql, thread, {
+        id: `tall:${thread}:${i}:a`,
+        kind: 'answer',
+        author: 'thread',
+        text: i === 6 ? LONG : `Answer ${i}. Filed it.`,
+        at: when,
+        to: n,
+      })
       if (i === 6) answer = said
     }
     return { thread, answer }
@@ -29,7 +46,7 @@ test('a long answer is found again: a link lands on it and its foot leads back t
   await page.goto(`/chats/${thread}?at=${answer}`)
   const scroller = page.getByRole('region', { name: 'Conversation' })
   const reply = scroller.locator(`[data-testid="talk-message"][data-n="${answer}"]`)
-  const top = async () => (await reply.boundingBox())!.y - (await scroller.boundingBox())!.y
+  const top = async () => ((await reply.boundingBox())?.y ?? NaN) - ((await scroller.boundingBox())?.y ?? NaN)
   await expect(reply).toBeInViewport()
   await expect.poll(async () => Math.abs(await top())).toBeLessThan(20)
   const back = reply.getByRole('button', { name: 'To its start' })

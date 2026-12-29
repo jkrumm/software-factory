@@ -106,7 +106,9 @@ function ToStart() {
       variant="ghost"
       size="sm"
       className="self-start"
-      onClick={(event) => event.currentTarget.closest('[data-testid="talk-message"]')?.scrollIntoView({ block: 'start' })}
+      onClick={(event) =>
+        event.currentTarget.closest('[data-testid="talk-message"]')?.scrollIntoView({ block: 'start' })
+      }
     >
       <ArrowLineUpIcon />
       To its start
