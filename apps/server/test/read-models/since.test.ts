@@ -158,6 +158,11 @@ test('counts equal the stored facts, items are newest first and capped at 8', as
   expect(c.screen.count).toBe(signals + errands)
   expect(c.screen.count).toBe(4)
   expect(c.screen.items.find((i) => i.issue === null)?.title).toBe('Judged signal')
+  // a turned-away request is named by its own words, not by the change it was raised on
+  expect(c.screen.items.find((i) => i.issue === 'issue_2')).toMatchObject({
+    title: 'Screened errand',
+    short: 'Screened errand',
+  })
   expect(c.filed.count).toBe(filed)
   expect(c.filed.byOrigin.reduce((sum, o) => sum + o.count, 0)).toBe(filed)
   expect(c.filed.byOrigin).toContainEqual({ origin: 'infrastructure', count: 10 })

@@ -68,11 +68,9 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
       at: row.at.toISOString(),
     }
   }
-  const category = async (rows: Row[]): Promise<SinceCategory> => {
-    const names = await namedChanges(
-      sql,
-      rows.flatMap((row) => row.issue_id ?? []),
-    )
+  /** `own`: the rows are requests turned away, so their own words name them, not the change they were raised on */
+  const category = async (rows: Row[], own = false): Promise<SinceCategory> => {
+    const names = await namedChanges(sql, own ? [] : rows.flatMap((row) => row.issue_id ?? []))
     return { count: rows[0]?.total ?? 0, items: rows.map((row) => item(row, row.title ?? '', names)) }
   }
 
@@ -138,7 +136,7 @@ export async function readSince(sql: SQL, options: { now: Date; since: Date; red
       shipped: await category(await eventRows(sql, since, 'watch_passed', null)),
       failed: await category(await eventRows(sql, since, 'regressed', null)),
       dropped: await category(await eventRows(sql, since, 'closed', 'dropped')),
-      screen: await category(screened),
+      screen: await category(screened, true),
       errands: await category(closedErrands),
       filed,
       incidents: await category(incidents),
