@@ -10,7 +10,7 @@ import { type EndingFacts, holdsOf, mayEnd } from '../src/domains/threads/ending
 import type { PlanLook } from '../src/domains/threads/news.ts'
 import type { Result } from '../src/kernel/result.ts'
 import { readChatFacts, chatsOf as listOf } from '../src/read/chats.ts'
-import { questionsOfIssues, readChatQuestions } from '../src/read/questions.ts'
+import { questionsById, questionsOfIssues, readChatQuestions } from '../src/read/questions.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
 const T0 = new Date('2026-12-25T10:00:00Z')
@@ -546,6 +546,7 @@ describe('a question of an agent under a chat', () => {
         ON CONFLICT (matter_id) DO UPDATE SET until = EXCLUDED.until`
     await rest(new Date(Date.now() + DAY))
     expect(await questionsOfIssues(db.sql, ['issue_1'])).toEqual([])
+    expect([...(await questionsById(db.sql, ['decision_a'])).keys()]).toEqual(['decision_a'])
     await rest(new Date(Date.now() - DAY))
     expect((await questionsOfIssues(db.sql, ['issue_1'])).map((one) => one.id)).toEqual(['decision_a'])
 

@@ -152,8 +152,9 @@ test('under the Yours drawer the number keys send nothing in the chat', async ({
   const { thread } = await asking('Drawer')
   await page.goto(`/chats/${thread}?yours=all`)
   await expect(page.locator('[data-yours-drawer]')).toBeVisible()
-  await page.keyboard.press('1')
-  await page.keyboard.press('Enter')
+  await expect(card(page)).toHaveCount(0)
+  await page.locator('body').press('1')
+  await page.locator('body').press('Enter')
   await page.keyboard.press('Escape')
   await expect(page).not.toHaveURL(/yours=/)
   await expect(card(page)).toBeVisible()
@@ -406,7 +407,7 @@ test('an ended chat keeps its pin, and Move asks for one product', async ({ page
   await expect(page.getByRole('menuitem', { name: 'Move to another product' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Pin to the list' })).toHaveCount(0)
   await page.getByRole('menuitem', { name: 'Move to another product' }).click()
-  await page.getByRole('button', { name: 'Several products' }).click()
+  await page.getByRole('button', { name: 'Several products', exact: true }).click()
   await expect(page.getByText('Moved to Several products.')).toBeVisible()
   const productOf = () =>
     withSql(

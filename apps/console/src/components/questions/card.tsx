@@ -1,12 +1,13 @@
 import { plainText, type Question } from '@software-factory/contract'
 import { useQueryClient } from '@tanstack/react-query'
+import { useRouterState } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
 import { QuestionCard, type QuestionCardProps } from 'basalt-ui/ai'
 import { Alert } from 'basalt-ui/ui/alert'
 import { useState, type ReactNode } from 'react'
 import { useAnswer } from '@/components/yours/answer'
 import { questionLine } from '@/lib/talk'
-import { laterTimes, whenWords } from '@/lib/yours'
+import { laterTimes, whenWords, yoursOpen } from '@/lib/yours'
 
 export type Step = QuestionCardProps['step']
 
@@ -146,12 +147,14 @@ export function AnsweredLine({ text, answer }: { text: string; answer: string })
 /** One card at a time: several questions are stepped through by the arrows in the card's head. */
 export function QuestionDock({ cards }: { cards: readonly { key: string; render: (step: Step) => ReactNode }[] }) {
   const [at, setAt] = useState<string | null>(null)
+  // a card listens for 1 to 4 and Enter wherever nothing is focused: under the Yours drawer it is not drawn at all
+  const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
   const index = Math.max(
     0,
     cards.findIndex((card) => card.key === at),
   )
   const card = cards[index]
-  if (!card) return null
+  if (!card || drawn) return null
   return (
     <div key={card.key} className="min-w-0">
       {card.render({ current: index + 1, total: cards.length, onStep: (next) => setAt(cards[next - 1]?.key ?? null) })}
