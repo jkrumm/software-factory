@@ -1,3 +1,4 @@
+import { STATE_LABELS } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { RowList, type RowListGroup, type RowListItem } from 'basalt-ui/cards'
@@ -72,8 +73,8 @@ function rowOf(row: WorkRow, group: keyof WorkGroups, now: number): RowListItem 
 }
 
 const GROUPS = [
-  { key: 'atWork', label: 'At work', fold: 'open' },
-  { key: 'canStart', label: 'Can start', fold: 'open' },
+  { key: 'atWork', label: STATE_LABELS.atWork, fold: 'open' },
+  { key: 'canStart', label: STATE_LABELS.canStart, fold: 'open' },
   { key: 'cannotStart', label: 'Cannot start yet', fold: 'open' },
   { key: 'done', label: 'Done', fold: 'closed' },
 ] as const

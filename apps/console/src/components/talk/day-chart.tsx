@@ -1,3 +1,4 @@
+import { STATE_LABELS } from '@software-factory/contract'
 import { IntervalTrack, type IntervalSeries } from 'basalt-ui/charts'
 import { Heading } from 'basalt-ui/page'
 import { SERIES } from '@/components/kit/series'
@@ -7,7 +8,7 @@ import { format } from '@/lib/format'
 const SERIES_OF: readonly IntervalSeries<DaySpan['kind']>[] = [
   { key: 'said', label: SAID_ROW, color: SERIES.ink },
   { key: 'wait', label: 'Waited', color: SERIES.faint, fill: 'outline' },
-  { key: 'work', label: 'At work', color: SERIES.first },
+  { key: 'work', label: STATE_LABELS.atWork, color: SERIES.first },
   { key: 'stuck', label: 'Stuck', color: SERIES.warn },
   { key: 'done', label: 'Done', color: SERIES.quiet },
 ]
