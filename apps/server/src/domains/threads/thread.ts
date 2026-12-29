@@ -16,6 +16,7 @@ import {
   BLOCK_LINE,
   THREAD_NEW_PRODUCT,
   REPLY_NOTE_IDS,
+  productSlug,
 } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
@@ -31,8 +32,8 @@ import type { Trace } from './traces.ts'
  * `owner` is his word.
  */
 
-/** A product's name as it is written everywhere: lower case, every other character a dash. */
-export const productSlug = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
+/** A product's key where the products file gives it none; the file's `key` wins (`Products.keyOf`). */
+export { productSlug }
 
 /** Why a name is none for a new product; null when it is one. */
 export const newProductRefusal = (name: string): string | null =>

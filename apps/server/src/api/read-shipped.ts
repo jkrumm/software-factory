@@ -2,6 +2,7 @@ import { ErrorBody, SHIPPED_FROM_MAX_DAYS, ShippedModel, ShippedQuery } from '@s
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
 import type { KeptPicture } from '../read/ship-shown.ts'
+import { productNamed } from '../read/roadmap.ts'
 import { cursorAt, readShipped } from '../read/shipped.ts'
 import { errorResponses } from './errors.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
@@ -49,7 +50,7 @@ export const shippedRoutes = (deps: ShippedDeps | undefined) =>
             now,
             from,
             to,
-            product: query.product,
+            product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
             seenBy: query.seenBy,
             cursor: query.cursor,
             thread: query.thread,
@@ -66,7 +67,7 @@ export const shippedRoutes = (deps: ShippedDeps | undefined) =>
       detail: {
         operationId: 'read.shipped',
         summary:
-          "the changes that shipped from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. `first=picture` puts, within a group, the changes with a picture first. 200 lines, then `next` as `cursor`; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
+          "the changes that shipped: from `from` (default 24 h ago; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. `first=picture` puts, within a group, the changes with a picture first. 200 lines, then `next` as `cursor`; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
       },
     },
   )

@@ -104,6 +104,7 @@ export async function readProductRows(sql: SQL, productsPath: string) {
   return {
     names: [...new Set(open.map((p) => products.productOf(p.name)))].sort((a, b) => a.localeCompare(b)),
     productOf: (project: string): string => products.productOf(project),
+    keyOf: (product: string): string => products.keyOf(product),
     /** the project a product's row leads to: its first repo that is no work repo */
     firstProject: (product: string): string =>
       products.reposOf(product).find((repo) => !products.isWork(repo)) ?? product,
@@ -441,6 +442,7 @@ export function nowReader(
       buckets: clock.value?.buckets ?? [],
       products: names.map((product) => ({
         product,
+        ...(rows ? { key: rows.keyOf(product) } : {}),
         project: rows?.firstProject(product) ?? product,
         ...rowFigures(product),
         lastsHours: asked ? null : (lasts.value?.products.get(product) ?? null),

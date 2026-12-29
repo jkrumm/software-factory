@@ -554,6 +554,12 @@ export async function readProductsFile(path: string, overlay: string = DEFAULT_P
   return { products: [...productsListOf(tracked), ...added] }
 }
 
+/** A product filter as the reads match it: a key becomes its product's name; anything else passes as typed. */
+export async function productNamed(path: string, typed: string | undefined): Promise<string | undefined> {
+  if (typed === undefined) return undefined
+  return productsOf(await readProductsFile(path), { order: [], of: () => 'Other' }, []).named(typed) ?? typed
+}
+
 const AboutRow = z.object({ project: z.string(), key: z.string(), plan: z.string(), about: z.unknown() })
 
 /**

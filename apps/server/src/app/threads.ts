@@ -57,7 +57,6 @@ import {
   pictureId,
   type ReadThreadAct,
   replyNoteId,
-  productSlug,
   sayId,
   takeCount,
   textRefusal,
@@ -731,7 +730,7 @@ export function threads(deps: ThreadsDeps) {
     /** the products whose slug an earlier one has: they are off. The products file's come first, in its order */
     const shadowed: { slug: string; name: string }[] = []
     for (const name of new Set([...products.names, ...projects.map((p) => products.productOf(p.name))])) {
-      const slug = productSlug(name)
+      const slug = products.keyOf(name)
       if (names.has(slug)) shadowed.push({ slug, name })
       else {
         names.set(slug, name)
@@ -747,7 +746,7 @@ export function threads(deps: ThreadsDeps) {
     const rightsRepo = (repo: string): RightsRepo => {
       const project = stored.find((p) => p.name === repo || p.repo === repo || repo.startsWith(`${p.repo}/`))
       const product = products.productOf(project?.name ?? repo)
-      const slug = productSlug(product)
+      const slug = products.keyOf(product)
       // a product whose slug an earlier one has is judged by its own repos too
       const productHasWork = offWhy(slug) !== null || products.reposOf(product).some((one) => products.isWork(one))
       return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork }
@@ -1099,7 +1098,8 @@ export function threads(deps: ThreadsDeps) {
         if (!chat.ok) failed = chat.error.kind
         else {
           const mine = new Set(chat.value.products)
-          const inProducts = (product: string): boolean => mine.has(productSlug(product))
+          const listed = productsOf(await productsFile(), NO_GROUPS, [])
+          const inProducts = (product: string): boolean => mine.has(listed.keyOf(product))
           readings.set(number, await state.read({ inProducts, held: chat.value.held }))
         }
       } catch (error) {

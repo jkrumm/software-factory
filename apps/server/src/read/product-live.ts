@@ -82,7 +82,7 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
         .reposOf(product)
         .filter((repo) => openNames.has(repo))
         .map((repo) => stored.get(repo) ?? notChecked(repo))
-      return repos.length === 0 ? [] : [{ product, repos }]
+      return repos.length === 0 ? [] : [{ product, key: products.keyOf(product), repos }]
     }),
   })
 }

@@ -160,7 +160,7 @@ import { readRetro } from '../read/retro.ts'
 import { readLetter } from '../read/letter.ts'
 import type { SlotsReading } from '../read/pulse.ts'
 import { readPulseModel } from '../read/pulse-headline.ts'
-import { readProductsFile, type RoadmapPlans } from '../read/roadmap.ts'
+import { productNamed, readProductsFile, type RoadmapPlans } from '../read/roadmap.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 import { readStaleWaits } from '../read/stale-waits.ts'
 import { readTeamFacts } from '../read/team.ts'
@@ -700,7 +700,7 @@ export const readModelRoutes = (
       redact: caller(request) === 'read',
       plan: query.plan,
       repo: query.repo,
-      product: query.product,
+      product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
       explain: query.explain === 'true',
       groups,
       productsFile,
@@ -768,7 +768,8 @@ export const readModelRoutes = (
         const model = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
         if (!model) return unavailable
         // filtered after the redaction, so a product the caller may not read is never matched
-        return Response.json(query.product === undefined ? model : needsOfProduct(model, query.product))
+        const product = await productNamed(deps?.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product)
+        return Response.json(product === undefined ? model : needsOfProduct(model, product))
       },
       {
         query: NeedsQuery,
@@ -956,7 +957,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.project-index',
           summary:
-            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found; the read token gets no work project",
+            "every project the factory has read, in the owner's Herdr groups, with its counts (done in 7 days, the three counts not started, in work, checking with their reasons, and how many in work run), when it last shipped, cycle and queue wait medians against the 7 days before, its production lamp, plan rows done, running leads, what its newest full hygiene pass found; a project is one repo (how a product of several stands: read product); the read token gets no work project",
         },
       },
     )
@@ -980,7 +981,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.project-page',
           summary:
-            "one project's page: its counts, what shipped in 7 days with daily bars, and its production facts (Issues in Watch, incidents, regressions, the monitors that file alerts in it); the read token gets 404 for a work project and no monitors",
+            "one project's page: a project is one repo (a product: read product); its counts, what shipped in 7 days with daily bars, and its production facts (Issues in Watch, incidents, regressions, the monitors that file alerts in it); the read token gets 404 for a work project and no monitors",
         },
       },
     )
@@ -1348,7 +1349,7 @@ export const readModelRoutes = (
           now: now(),
           shelf,
           productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-          product: query.product,
+          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
           past: query.past === 'true',
           agents: query.agents === 'true',
         })
@@ -1404,7 +1405,11 @@ export const readModelRoutes = (
       '/plans',
       async ({ query }) => {
         if (!deps) return unavailable
-        const options = { ...(await horizonOptions()), slate: slateOf, product: query.product }
+        const options = {
+          ...(await horizonOptions()),
+          slate: slateOf,
+          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
+        }
         return Response.json(PlanListModel.parse(await readPlanList(deps.sql, options)))
       },
       {
@@ -1737,7 +1742,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.ci',
           summary:
-            'CI from the stored runs, per repo, for a window (default the last 12 hours) and the same hours of the days before: runs, reds, runner minutes, minutes a shipped change, the median and slowest green pull request run and its longest job',
+            'CI from the stored runs: per repo, for a window (default the last 12 hours) and the same hours of the days before: runs, reds, runner minutes, minutes a shipped change, the median and slowest green pull request run and its longest job',
         },
       },
     )
@@ -1829,7 +1834,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.follow-ups',
           summary:
-            'what the owner added after a ship in one repo, over the last days (1 to 90, default 30): the Issues he filed by hand and the notes and amendments he added that came within 14 days after the shipped event of another Issue of the repo, each attributed to the latest such ship, with the followed Issue, the hours since its ship and its plan row key; the summary has the follow-ups per 100 ships and how many followed a plan row. The read token gets 404 for a work project',
+            'what the owner added after a ship: in one repo, over the last days (1 to 90, default 30): the Issues he filed by hand and the notes and amendments he added that came within 14 days after the shipped event of another Issue of the repo, each attributed to the latest such ship, with the followed Issue, the hours since its ship and its plan row key; the summary has the follow-ups per 100 ships and how many followed a plan row. The read token gets 404 for a work project',
         },
       },
     )

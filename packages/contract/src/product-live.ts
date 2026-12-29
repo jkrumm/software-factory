@@ -27,6 +27,9 @@ export const RepoLive = z
 export type RepoLive = z.infer<typeof RepoLive>
 
 export const ProductsLiveModel = z
-  .strictObject({ products: z.array(z.strictObject({ product: z.string(), repos: z.array(RepoLive) })) })
+  // `key` is the product's one id (`config/products.json`), `product` its name; absent from an older server
+  .strictObject({
+    products: z.array(z.strictObject({ product: z.string(), key: z.string().optional(), repos: z.array(RepoLive) })),
+  })
   .meta({ id: 'ProductsLiveModel' })
 export type ProductsLiveModel = z.infer<typeof ProductsLiveModel>
