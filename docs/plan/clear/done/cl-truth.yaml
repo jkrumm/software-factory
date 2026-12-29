@@ -1,4 +1,6 @@
 title: "One fact has one answer: shipped, waits, running, time at a station and the verdict"
+issue: 12627
+outcome: done
 facts:
   why: |-
     Read in the same ten seconds: shipped 233 and 234; waiting on another change 13 and 15; running 8 and 4; the same change '13 minutes' in Flow and '3 h' in At work, whose total says 29 minutes; the Overview says nothing is broken and has no work while Flow says 'It jams here'. He cannot trust a head that the next page contradicts.
