@@ -23,7 +23,7 @@ export function stationLink(id: BeltStation, window: ResultWindow = '24h') {
 /** The stations whose number counts agents at work. */
 const AT_AGENTS = { building: 1, checking: 1, reviewing: 1, landing: 1, going_live: 1, unknown: 1 }
 
-export function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; roving: Roving }) {
+function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; roving: Roving }) {
   return (
     <div className={cn('mark-row flex min-w-0 flex-wrap', old && 'opacity-50')}>
       {squares.map((square) => (
