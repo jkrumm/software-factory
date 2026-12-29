@@ -1,8 +1,8 @@
-import type { MarkView } from '@software-factory/contract'
+import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { QuestionIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useControl, useNow } from 'basalt-ui'
+import { notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
 import { Pressable } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
@@ -18,16 +18,19 @@ import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { ChatMoreButton } from '@/components/talk/chat-menu'
 import { Talk } from '@/components/talk/conversation'
+import { ModelMenu } from '@/components/talk/model-menu'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab, SentPoints } from '@/components/talk/result-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
 import { lastChat } from '@/lib/about'
+import { choiceBefore, modelNote, type ModelChoice } from '@/lib/chat-model'
 import {
   ApiError,
   markThreadRead,
   retryThread,
   sendThreadMessage,
+  setThreadSeat,
   stopRhythm,
   stopThread,
   writesRefused,
@@ -139,6 +142,28 @@ function Chat({ thread }: { thread: number }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const wantsBox = useRef(false)
   const [notRetried, setNotRetried] = useState<string | null>(null)
+  /** Stores what answers from his next message and shows it at once. */
+  const seat = async (choice: ModelChoice | null) => {
+    const set = await setThreadSeat(thread, choice)
+    client.setQueryData<ThreadView>(threadKey(thread), (held) => held && { ...held, seat: set.seat })
+    await client.invalidateQueries({ queryKey: threadKey(thread) })
+    return set.seat
+  }
+  const notSet = (error: unknown) =>
+    notify('error', {
+      title: 'Model not changed',
+      message: (error instanceof ApiError ? error.detail : null) ?? 'The factory did not answer. Try it again.',
+    })
+  /** `before`: what Undo puts back */
+  const pickModel = (choice: ModelChoice | null, before: ModelChoice | null) =>
+    seat(choice).then(
+      ({ next }) =>
+        notify('success', {
+          message: `From the next message: ${next.name}`,
+          undo: { revert: () => void seat(before).catch(notSet) },
+        }),
+      notSet,
+    )
   // read each second only while its agent is at work; a hidden tab is skipped by the ticker
   const atWork = data?.agent != null && data.agent.state !== 'resting'
   const story = useStory(`thread-${thread}`, atWork)
@@ -516,6 +541,19 @@ function Chat({ thread }: { thread: number }) {
               }
               defaultValue={kept}
               onDraftChange={(text) => draft.set(text)}
+              // an ended chat takes no choice until a message opens it again
+              under={
+                data.endedAt === null ? (
+                  <ModelMenu
+                    value={choiceBefore(data.seat)}
+                    note={modelNote({
+                      working: data.agent?.state === 'working',
+                      fresh: data.seat.switch === 'fresh_agent',
+                    })}
+                    onPick={(choice) => void pickModel(choice, choiceBefore(data.seat))}
+                  />
+                ) : null
+              }
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
                 put({

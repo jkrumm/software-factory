@@ -12,6 +12,7 @@ import {
   fetchThreadNotes,
   fetchThreadPage,
   fetchThreads,
+  fetchThreadTiers,
   fetchTold,
 } from '@/lib/api'
 import { streamFed } from '@/lib/live'
@@ -23,6 +24,12 @@ import { retryUnlessMissing } from './client.ts'
 const THREAD_POLL_MS = 5_000
 
 export const threadKey = (thread: number) => ['thread', thread] as const
+
+/** What a chat may be set to: the factory's own choice moves with its role table, the accounts with the hour. */
+export const threadTiersQuery = liveQuery(
+  queryOptions({ queryKey: ['thread-tiers'], queryFn: ({ signal }) => fetchThreadTiers(signal) }),
+  { class: 'ticker', every: 60_000 },
+)
 
 /** The newest messages, put into what is held: the older ones he scrolled up to stay. */
 async function readThread(client: QueryClient, thread: number, signal: AbortSignal): Promise<ThreadView> {

@@ -8,6 +8,8 @@ import {
   type PlanGraphNode,
   type PlanNow,
   type PlanRoadmapModel,
+  ChatEffort,
+  ChatTier,
   ThreadPoints,
   ThreadPoint,
   type ThreadActView,
@@ -42,6 +44,9 @@ const Pending = z.object({
   product: z.string().nullable().optional(),
   products: z.array(z.string()).optional(),
   newProduct: z.string().optional(),
+  /** of a new chat: what answers it; left out, the factory's own choice */
+  tier: ChatTier.optional(),
+  effort: ChatEffort.optional(),
 })
 export type Pending = z.infer<typeof Pending>
 
