@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
-import { cannotGroups, workItems, workSentence } from '../src/lib/work-list.ts'
+import { CAUSES, cannotGroups, workItems, workSentence } from '../src/lib/work-list.ts'
 import { oldWorkSearch } from '../src/lib/work-url.ts'
-import { CAUSES } from '../src/lib/work-list.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
 const work = atWorkFixture({ now: NOW, stations: { building: 2, landing: 1 }, proving: 1, aside: 1 })

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import type { QueueListModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
-import { atWorkFixture, nowFixture, serveNow } from './now-fixture.ts'
+import { nowFixture, serveNow } from './now-fixture.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 import { api } from './seed.ts'
 
