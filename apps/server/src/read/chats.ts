@@ -10,6 +10,8 @@ import {
   RHYTHM_IDS,
   type ChatState,
   type PlanNow,
+  REASON_COUNT_WORDS,
+  reasonOf,
   type ThreadListItemView,
   type ThreadPlanCard,
   type ThreadsView,
@@ -51,32 +53,17 @@ interface Said {
   at: Date
 }
 
-/** Why what a chat ordered waits, the first of these that any of it does. */
-const WAIT_WORDS = {
-  timer: 'until',
-  external: 'for a review elsewhere',
-  wall: 'for the usage limit',
-  dependency: 'for other changes',
-  stalled: 'stalled',
-  queued: 'in the queue',
-  unfiled: 'to be filed',
-} as const
-type WaitCause = keyof typeof WAIT_WORDS
-const CAUSES = Object.keys(WAIT_WORDS) as WaitCause[]
-
-/** How much of the waiting work one cause holds, and for a timed one when the first of it ends. */
+/** How much of the waiting work one reason holds, in the reason table's word; `until`: when the first timed one ends. */
 export interface WorkWait {
-  cause: WaitCause
+  word: string
   count: number
   until: Date | null
 }
 
-function causeOf({ issue }: WorkEntry): WaitCause {
-  if (!issue) return 'unfiled'
-  if (issue.state !== 'waiting') return 'queued'
-  const reason = issue.wait_reason
-  if (reason === 'timer' || reason === 'paused') return issue.wait_until ? 'timer' : 'stalled'
-  return reason === 'external' || reason === 'wall' || reason === 'dependency' ? reason : 'stalled'
+/** A change's word of the reason table; one with no lead yet, filed or not, is not started. */
+function wordOf({ issue }: WorkEntry): string {
+  const waiting = issue?.state === 'waiting' ? reasonOf({ state: 'waiting', waitReason: issue.wait_reason }) : null
+  return waiting?.word ?? REASON_COUNT_WORDS.notStarted
 }
 
 /** The oldest thing of its work that asks him. */
@@ -90,12 +77,14 @@ function workAskOf(entries: readonly WorkEntry[]): Said | null {
 }
 
 function workWaitOf(entries: readonly WorkEntry[]): WorkWait | null {
-  const waiting = entries.filter((entry) => entry.group === 'waits').map((entry) => ({ entry, cause: causeOf(entry) }))
-  const cause = CAUSES.find((one) => waiting.some((each) => each.cause === one))
-  if (!cause) return null
-  const same = waiting.filter((each) => each.cause === cause)
-  const ends = same.flatMap((each) => each.entry.issue?.wait_until ?? [])
-  return { cause, count: same.length, until: ends.toSorted((a, b) => a.getTime() - b.getTime())[0] ?? null }
+  const waiting = entries.filter((entry) => entry.group === 'waits')
+  if (waiting.length === 0) return null
+  // a date he can read says the most, then whatever holds the most of them
+  const byWord = [...Map.groupBy(waiting, wordOf)].map(([word, same]) => {
+    const ends = same.flatMap((entry) => entry.issue?.wait_until ?? [])
+    return { word, count: same.length, until: ends.toSorted((a, b) => a.getTime() - b.getTime())[0] ?? null }
+  })
+  return byWord.toSorted((a, b) => Number(b.until !== null) - Number(a.until !== null) || b.count - a.count)[0] ?? null
 }
 
 /** What the record holds about one chat. */
@@ -197,15 +186,12 @@ function whenWords(at: Date, now: Date, zone: string | undefined): string {
     : day(at)
 }
 
-/** `7 wait in the queue`, `30 wait, 2 until 14:05`. */
+/** `7 wait: not started`, `30 wait, 2 on a timer until 14:05`. */
 function waitWords(waits: number, wait: WorkWait | null, now: Date, zone: string | undefined): string {
   const head = `${waits} ${waits === 1 ? 'waits' : 'wait'}`
   if (!wait) return head
-  const words =
-    wait.cause === 'timer' && wait.until
-      ? `${WAIT_WORDS.timer} ${whenWords(wait.until, now, zone)}`
-      : WAIT_WORDS[wait.cause]
-  return wait.count === waits ? `${head} ${words}` : `${head}, ${wait.count} ${words}`
+  const words = wait.until ? `${wait.word} until ${whenWords(wait.until, now, zone)}` : wait.word
+  return wait.count === waits ? `${head}: ${words}` : `${head}, ${wait.count} ${words}`
 }
 
 /**

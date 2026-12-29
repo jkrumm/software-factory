@@ -305,14 +305,14 @@ describe('the line of what it ordered', () => {
   const stands = (over: Partial<ChatFacts>) => standingOf(facts(over), NOW, 'UTC')
 
   test('at work, then waiting, then done, and the line moves as the work ends', () => {
-    const wait = { cause: 'queued' as const, count: 2, until: null }
+    const wait = { word: 'not started', count: 2, until: null }
     expect(stands({ workCounts: { ...NONE, atWork: 3, waits: 2, done: 4 }, workWait: wait })).toMatchObject({
       state: 'works',
       sentence: '3 at work, 2 wait',
     })
     expect(stands({ workCounts: { ...NONE, waits: 2, done: 7 }, workWait: wait })).toMatchObject({
       state: 'waits',
-      sentence: '2 wait in the queue',
+      sentence: '2 wait: not started',
     })
     expect(stands({ workCounts: { ...NONE, done: 9 } })).toMatchObject({ state: 'quiet', sentence: '9 done' })
     expect(stands({})).toMatchObject({ state: 'quiet', sentence: 'You wrote 11:40' })
@@ -320,9 +320,9 @@ describe('the line of what it ordered', () => {
 
   test('what waits says for what and until when', () => {
     const until = new Date('2027-01-02T09:00:00Z')
-    expect(stands({ workCounts: { ...NONE, waits: 7 }, workWait: { cause: 'timer', count: 1, until } }).sentence).toBe(
-      '7 wait, 1 until 2 Jan',
-    )
+    expect(
+      stands({ workCounts: { ...NONE, waits: 7 }, workWait: { word: 'on a timer', count: 1, until } }).sentence,
+    ).toBe('7 wait, 1 on a timer until 2 Jan')
   })
 
   test('a question of its work asks him before any count', () => {

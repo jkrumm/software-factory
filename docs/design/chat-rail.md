@@ -17,7 +17,7 @@ The ring is dotted where the chat has no plan; its arc is blue where the row's d
 
 | State of a row | Drawn |
 |-|-|
-| New for him, a question, stuck | blue dot, title bold |
+| New for him, or it asks him | blue dot, title bold |
 | An agent works | green dot, "now" |
 | Ended and unread | muted title, blue dot |
 | Pinned | a pin |
