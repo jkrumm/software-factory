@@ -1,13 +1,14 @@
 import { Link, linkOptions } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { Meter } from 'basalt-ui/ui/meter'
-import { Tooltip } from 'basalt-ui/ui/tooltip'
-import { type KeyboardEvent, useState, use } from 'react'
+import { use, useRef } from 'react'
+import { Mark, type Roving, useMarkKeys } from '@/components/mark'
 import { Part } from '@/components/overview/part'
 import { PaneContext } from '@/lib/pane'
 import { type BeltStation, SQUARES_MOST, type Square, type Station } from '@/lib/at-work'
 import { listOf } from '@/lib/shipped'
-import { agentHref } from '@/lib/rooms'
+import { useMoves } from '@/lib/flow-moves'
+import { changeId, SQUARE_STATE } from '@/lib/mark'
 import type { Reading } from '@/lib/sealed'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
@@ -18,67 +19,25 @@ export function stationLink(id: BeltStation) {
   return linkOptions({ to: '/at-work', search: { station: id } as never })
 }
 
-const SQUARE_TONE = {
-  plain: 'bg-muted-foreground/60',
-  stuck: 'mark-stuck',
-  // oxlint-disable-next-line basalt/tw-off-law -- the amber outline is a state mark on a square, no part draws one; no basalt-ui gap
-  act: 'mark-stuck ring-2 ring-warn',
-  live: 'rounded-full bg-muted-foreground/60',
-} as const
-
-/** The same where a square is big enough for a shape: longer than usual is a frame, not only another grey. */
-export const PICTURE_TONE = { ...SQUARE_TONE, stuck: 'border-4 mark-stuck-frame' } as const
-
 /** The stations whose number counts agents at work. */
 const AT_AGENTS = { building: 1, checking: 1, reviewing: 1, landing: 1, going_live: 1, unknown: 1 }
 
-/** The keys that walk the squares, and how far each goes. */
-const STEPS: Partial<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
-
-export interface Roving {
-  focused: string | null
-  onFocus: (issue: string) => void
-}
-
-export function Squares({
-  squares,
-  old,
-  roving,
-  large = false,
-}: {
-  squares: Square[]
-  old: boolean
-  roving: Roving
-  /** the Flow room's, big enough to follow */
-  large?: boolean
-}) {
+export function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; roving: Roving }) {
   return (
-    <div className={cn('flex min-w-0 flex-wrap', large ? 'gap-1' : 'gap-0.5')}>
+    <div className={cn('mark-row flex min-w-0 flex-wrap', old && 'opacity-50')}>
       {squares.map((square) => (
-        <Tooltip key={square.issue} label={square.words}>
-          <Link
-            {...agentHref(square)}
-            data-square={square.issue}
-            data-tone={square.tone}
-            aria-label={square.words}
-            tabIndex={roving.focused === square.issue ? 0 : -1}
-            onFocus={() => roving.onFocus(square.issue)}
-            // above the station's own link; by touch the whole station is the target and leads to the list
-            className={cn(
-              'relative z-1 flex focus-ring pointer-coarse:pointer-events-none',
-              // a 10 px dot whose target is 26 px, the 24 px floor; the dot is what is drawn
-              large ? 'size-3.5' : 'size-2.5 after:absolute after:-inset-2',
-            )}
-          >
-            {/* the focus ring rounds its own box: the square is drawn inside it */}
-            <span
-              className={cn(
-                'size-full',
-                old ? 'bg-muted-foreground/40' : (large ? PICTURE_TONE : SQUARE_TONE)[square.tone],
-              )}
-            />
-          </Link>
-        </Tooltip>
+        <Mark
+          key={square.issue}
+          change={changeId(square.number)}
+          issue={square.number}
+          label={square.words}
+          state={SQUARE_STATE[square.tone]}
+          data-square={square.issue}
+          tabIndex={roving.focused === square.issue ? 0 : -1}
+          onFocus={() => roving.onFocus(square.issue)}
+          // above the station's own link; by touch the whole station is the target and leads to the list
+          className="z-1 pointer-coarse:pointer-events-none"
+        />
       ))}
     </div>
   )
@@ -98,6 +57,7 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
   return (
     <li
       data-station={id}
+      data-place={id}
       data-limit={limit || undefined}
       className={cn(
         'relative flex min-w-0 items-center gap-3 rounded-lg bg-muted px-1.5 py-1 pointer-coarse:min-h-11',
@@ -144,35 +104,27 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
   )
 }
 
-/** One tab stop for all squares; the arrows walk them. */
-export function useSquareKeys(shown: readonly Square[]) {
-  const [focused, setFocused] = useState<string | null>(null)
-  const roving: Roving = {
-    focused: shown.some((square) => square.issue === focused) ? focused : (shown[0]?.issue ?? null),
-    onFocus: setFocused,
-  }
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = STEPS[event.key]
-    const all = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-square]'))
-    const at = all.indexOf(event.target as HTMLElement)
-    if (step === undefined || at < 0) return
-    event.preventDefault()
-    all[Math.min(all.length - 1, Math.max(0, at + step))]?.focus()
-  }
-  return { roving, onKeyDown }
-}
-
 const ROW_PX = 700
 
 function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
   const shown = stations.flatMap((station) => ((station.count ?? 0) > SQUARES_MOST ? [] : station.squares))
-  const { roving, onKeyDown } = useSquareKeys(shown)
+  const { roving, onKeyDown } = useMarkKeys(shown.map((square) => square.issue))
+  const root = useRef<HTMLDivElement>(null)
+  useMoves(root, stations, old)
   // beside a chat a row of nine stations has no room for their names
   const pane = use(PaneContext)
   const row = pane === null || pane >= ROW_PX
   const agents = stations.reduce((sum, s) => (s.id in AT_AGENTS ? sum + (s.count ?? 0) : sum), 0)
   return (
-    <div role="toolbar" tabIndex={-1} aria-label="Stations" onKeyDown={onKeyDown}>
+    <div
+      ref={root}
+      role="toolbar"
+      tabIndex={-1}
+      aria-label="Stations"
+      onKeyDown={onKeyDown}
+      // the box a moving mark is measured in
+      className="relative"
+    >
       <ul className={cn('flex min-w-0 flex-col gap-1', row && '@regular:flex-row')}>
         {stations.map((station) => (
           <Cell key={station.id} station={station} agents={agents} old={old} roving={roving} row={row} />

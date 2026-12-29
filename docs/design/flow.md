@@ -10,7 +10,8 @@ live, where does it stand now, and which standing agent acts where. He decides n
 
 **Surface.** One picture, left to right: the sources, the queue, the stations, live. The standing agents stand in a row above,
 each group tied by a line to its place. What came back runs below, from live to the queue. One sentence says what a change
-passes; one line at the foot says what each mark is: an agent is a square, a change that is live a dot. A count is underlined:
+passes; one line at the foot says what each mark is (the one mark of a change, `docs/design/clear.md`): at work, stuck, live,
+can start, cannot start yet. A count is underlined:
 it opens its list. The shifts and the charter of a standing agent, and the list behind a count of inputs or of what came back,
 open in a sheet named by the address (`?agent=`, `?list=`).
 

@@ -223,6 +223,8 @@ function progressOf(
     build.map(({ node, standing }) => ({
       key: node.key,
       issue: node.issue,
+      title: node.title,
+      short: node.short,
       kind: stepKindOf(node, standing, facts.queue),
     })),
   )

@@ -161,7 +161,7 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   await expect(rows).toHaveCount(1)
   const launch = rows.filter({ hasText: 'Launch the export' })
   await expect(launch).toContainText('alpha')
-  await expect(launch).toContainText('5/8')
+  await expect(launch).toContainText('5 of 8 shipped')
   await expect(launch).not.toContainText('No estimate')
   await expect(card).toContainText('Plans paused')
   // the row opens the plan beside the page: what it is for, its rows by where they stand, what lies ahead
@@ -169,7 +169,7 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   const detail = page.getByTestId('plan-detail')
   await expect(detail).toBeVisible()
   await expect(detail).toContainText('Customers export their data in one click')
-  await expect(detail).toContainText('5 of 8 build rows')
+  await expect(detail).toContainText('5 of 8 shipped')
   await expect(detail).toContainText('Schema')
   await expect(detail.getByRole('link', { name: 'Every row of the plan' })).toHaveAttribute(
     'href',
@@ -193,7 +193,7 @@ test('Done lists the plans finished lately, latest first, then the ones built or
   await expect(rows).toHaveCount(5)
   await expect(rows.nth(0)).toContainText('Search')
   await expect(rows.nth(0)).toContainText('Over')
-  await expect(rows.nth(0)).toContainText('12/12')
+  await expect(rows.nth(0)).toContainText('12 of 12 shipped')
   await expect(rows.nth(3)).toContainText('Billing on the new ledger')
   await expect(rows.nth(3)).toContainText('Proving')
   await expect(rows.nth(3)).toContainText('until')

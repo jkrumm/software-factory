@@ -124,6 +124,10 @@ export const PlanStep = z.strictObject({
   /** the row's key; null for a row with none */
   key: z.string().nullable(),
   issue: z.number().int().nullable(),
+  /** what names it beside its mark; absent where the read holds no title */
+  title: z.string().optional(),
+  /** its short name, beside the title */
+  short: z.string().optional(),
   kind: z.enum(PLAN_STEP_KINDS),
   /** the end hangs on it: on the longest chain or the date; absent on every other step */
   decides: z.boolean().optional(),

@@ -1,6 +1,8 @@
 title: "One change is one mark, the same everywhere"
 repo: "software-factory"
-after: ["cl-ui-belt","cl-colors"]
+after: [ "cl-ui-belt", "cl-colors" ]
+issue: 12781
+outcome: done
 facts:
   why: |-
     A change is a square on the belt, a cell in a plan's bar and a dot elsewhere; one plan is drawn three ways with three counts, and nothing links the same change across a page.

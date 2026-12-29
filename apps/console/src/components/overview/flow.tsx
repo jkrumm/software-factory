@@ -18,8 +18,10 @@ import { cn, vars } from 'basalt-ui/core/cn'
 import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Card, CardLink } from 'basalt-ui/ui/card'
+import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
 import { type ReactNode, useRef, useState } from 'react'
-import { PICTURE_TONE, Squares, stationLink, useSquareKeys } from '@/components/overview/belt'
+import { type Roving, useMarkKeys } from '@/components/mark'
+import { Squares, stationLink } from '@/components/overview/belt'
 import { Part } from '@/components/overview/part'
 import { flowFilters } from '@/lib/filters'
 import { LIVE_PLACE, QUEUE_PLACE, useMoves } from '@/lib/flow-moves'
@@ -201,10 +203,7 @@ function Queue({ queue }: { queue: QueueBox }) {
         <>
           <div aria-hidden className="flex flex-wrap gap-0.5">
             {Array.from({ length: ready + later }, (_, i) => (
-              <span
-                key={i}
-                className={cn('size-2 border', i < ready ? 'hatch-wait border-muted-foreground/60' : 'mark-cannot')}
-              />
+              <span key={i} className={cn(changeMarkVariants({ state: i < ready ? 'ready' : 'blocked' }), 'size-2')} />
             ))}
           </div>
           {each > 1 ? <p className="text-xs text-muted-foreground">One small square is {each} changes</p> : null}
@@ -234,9 +233,7 @@ function Queue({ queue }: { queue: QueueBox }) {
   )
 }
 
-type Keys = ReturnType<typeof useSquareKeys>['roving']
-
-function StationCell({ station, old, roving }: { station: StationBox; old: boolean; roving: Keys }) {
+function StationCell({ station, old, roving }: { station: StationBox; old: boolean; roving: Roving }) {
   return (
     <section
       aria-label={station.name}
@@ -252,13 +249,13 @@ function StationCell({ station, old, roving }: { station: StationBox; old: boole
         </Link>
       </div>
       <p className="text-xs text-muted-foreground">{station.does}</p>
-      <Squares squares={station.squares} old={old} roving={roving} large />
+      <Squares squares={station.squares} old={old} roving={roving} />
       {station.jam ? <p className="text-sm font-semibold whitespace-nowrap @wide:text-xs">It jams here</p> : null}
     </section>
   )
 }
 
-function Live({ live, old, roving }: { live: FlowPicture['live']; old: boolean; roving: Keys }) {
+function Live({ live, old, roving }: { live: FlowPicture['live']; old: boolean; roving: Roving }) {
   return (
     <section
       aria-label="Live"
@@ -282,7 +279,7 @@ function Live({ live, old, roving }: { live: FlowPicture['live']; old: boolean; 
         </p>
       ) : null}
       {live.squares.length > 0 ? <p className="text-xs text-muted-foreground">The latest to arrive:</p> : null}
-      <Squares squares={live.squares} old={old} roving={roving} large />
+      <Squares squares={live.squares} old={old} roving={roving} />
     </section>
   )
 }
@@ -327,22 +324,20 @@ function Back({ back }: { back: BackLine[] }) {
   )
 }
 
-const SWATCH = 'size-3 shrink-0'
 /** What a square is, for someone who has never seen one. */
 const Legend = () => (
   <ul aria-label="What the squares mean" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
     {(
       [
-        [PICTURE_TONE.plain, 'one agent with its change'],
-        [PICTURE_TONE.stuck, 'here longer than usual'],
-        [PICTURE_TONE.act, 'waits for you'],
-        [PICTURE_TONE.live, 'a change that is live'],
-        ['hatch-wait border border-muted-foreground/60', 'can start'],
-        ['border mark-cannot', 'cannot start yet'],
+        ['working', 'one agent with its change'],
+        ['stuck', 'longer than usual, or waits for you'],
+        ['shipped', 'a change that is live'],
+        ['ready', 'can start'],
+        ['blocked', 'cannot start yet'],
       ] as const
-    ).map(([look, words]) => (
+    ).map(([state, words]) => (
       <li key={words} className="flex items-center gap-2">
-        <span aria-hidden className={cn(SWATCH, look)} />
+        <span aria-hidden className={changeMarkVariants({ state })} />
         {words}
       </li>
     ))}
@@ -371,7 +366,9 @@ function Drawn({ picture, old }: { picture: FlowPicture; old: boolean }) {
     drawing.streams.filter((stream) => !stream.none),
     drawing.streams.filter((stream) => stream.none),
   ]
-  const { roving, onKeyDown } = useSquareKeys([...stations.flatMap((station) => station.squares), ...live.squares])
+  const { roving, onKeyDown } = useMarkKeys(
+    [...stations.flatMap((station) => station.squares), ...live.squares].map((square) => square.issue),
+  )
   const elsewhere = standing.find((panel) => panel.region === 'all')
   return (
     <div className="flex min-w-0 flex-col gap-4">

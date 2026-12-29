@@ -3,7 +3,7 @@ import { shotState } from 'basalt-ui/data'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { PLAN_NOW_STATES, PLAN_ROADMAP_DAYS } from '@software-factory/contract'
 import { format } from '@/lib/format'
-import { type DoneRow, doneRows, openOnDone, PLAN_WORDS, planNameOf } from '@/lib/plan-roadmap'
+import { type DoneRow, doneRows, openOnDone, PLAN_WORDS, planCount, planNameOf } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
@@ -12,7 +12,7 @@ const INFO = [
   'Proving: shipped, its measurements wait for their date. Waiting: what is left waits for another plan, a release, a pull request, a date or a held row. Over: every row is closed.',
 ]
 
-const c = col<DoneRow>()
+const c = col<DoneRow & { shipped: string | null }>()
 
 // An unbroken word gets break points: at 390 the name wraps, and one long word would else push Built off the card.
 const breakable = (name: string) => name.replace(/\S{16}(?=\S)/g, '$&\u200B')
@@ -29,7 +29,7 @@ const COLUMNS = [
   c.status('standing', {
     header: 'Stands',
     priority: 1,
-    // a narrow table keeps the name, the value and the first meta: the standing is that meta, the bar the value
+    // a narrow table keeps the name, the value and the first meta: the standing is that meta, the count the value
     card: 'meta',
     options: PLAN_NOW_STATES,
     labels: PLAN_WORDS,
@@ -37,23 +37,17 @@ const COLUMNS = [
   }),
   // a line of its own, not the status's second line: a row stays one table row high, so the box holds every row it counts
   c.text('when', { header: 'When', priority: 3, card: 'meta' }),
-  c.meter('built', {
-    header: 'Shipped',
-    priority: 2,
-    card: 'value',
-    width: 12,
-    max: (row) => row.total,
-    fraction: true,
-    tone: () => 'neutral',
-    sentence: (row) => `${row.name}: ${row.built} of ${row.total} build rows done`,
-  }),
+  // the one count of a plan's bar; the bar itself stands in the panel a row opens
+  c.text('shipped', { header: 'Shipped', priority: 2, card: 'value' }),
 ] as const
 
 /** What is not being built: the plans that prove or wait, and the plans that finished lately. */
 export function Done({ now }: { now: number }) {
   const query = shotState(usePlanRoadmap())
   const model = query.data
-  const rows = model ? doneRows(model).map((row) => ({ ...row, name: breakable(row.name) })) : undefined
+  const rows = model
+    ? doneRows(model).map((row) => ({ ...row, name: breakable(row.name), shipped: planCount(row) }))
+    : undefined
   const table = useDataTable({
     id: 'pulse-done',
     label: 'Done',

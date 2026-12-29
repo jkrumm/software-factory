@@ -9,6 +9,7 @@ import {
   type PlanNow,
   type PlanEnd,
   type PlanRoadmapModel,
+  type PlanStep,
   ChatEffort,
   ChatTier,
   ThreadPoints,
@@ -816,6 +817,8 @@ export interface PlanFigures {
   /** build rows done, of `total`; both null: the roadmap no longer carries the plan */
   built: number | null
   total: number | null
+  /** the bar's steps; null: a finished or a later plan, or one the roadmap lost */
+  steps: readonly PlanStep[] | null
   now: PlanNow | null
   /** null: the roadmap says none (a finished plan, a later one) */
   end: PlanEnd | null
@@ -824,12 +827,15 @@ export interface PlanFigures {
 /** What the roadmap says about one plan: an open one, one finished lately or one not being built yet. */
 export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string): PlanFigures {
   const entry = roadmap?.entries.find((one) => one.plan === ref)
-  if (entry) return { built: entry.built, total: entry.buildTotal, now: entry.now, end: entry.end }
+  if (entry) {
+    const { built, buildTotal: total, steps, now, end } = entry
+    return { built, total, steps, now, end }
+  }
   const done = roadmap?.recent.find((one) => one.plan === ref)
-  if (done) return { built: done.shipped, total: done.shipped, now: done.now, end: null }
+  if (done) return { built: done.shipped, total: done.shipped, steps: null, now: done.now, end: null }
   const later = roadmap?.later.find((one) => one.plan === ref)
-  if (later) return { built: 0, total: later.rows, now: later.now, end: null }
-  return { built: null, total: null, now: null, end: null }
+  if (later) return { built: 0, total: later.rows, steps: null, now: later.now, end: null }
+  return { built: null, total: null, steps: null, now: null, end: null }
 }
 
 const dayWords = (at: number): string => format.date(new Date(at), 'long', { year: undefined })

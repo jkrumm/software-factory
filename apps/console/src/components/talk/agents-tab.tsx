@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { DividedItem, DividedList, QueryState } from 'basalt-ui/page'
 import { Status } from 'basalt-ui/ui/status'
+import { ChangeRow } from '@/components/mark'
 import { STATION_NAMES } from '@/lib/at-work'
+import { changeId } from '@/lib/mark'
 import { format } from '@/lib/format'
 import { plainLine } from '@/lib/talk'
 import { atWorkQuery } from '@/queries/now'
@@ -72,14 +74,16 @@ export function AgentsTab({ chat }: { chat: ThreadView }) {
           const step = `${STATION_NAMES[one.station]}${since(one.since)}`
           return (
             <DividedItem key={one.issue}>
-              {one.agent ? (
-                <Row agent={one.agent} title={one.title} step={step} atWork />
-              ) : (
-                <div className="flex min-w-0 flex-col gap-1" data-testid="chat-agent">
-                  <span className="min-w-0 wrap-anywhere">{one.title}</span>
-                  <span className="text-sm text-muted-foreground tabular-nums">{step}</span>
-                </div>
-              )}
+              <ChangeRow change={changeId(Number(one.issue.replace('issue_', '')))}>
+                {one.agent ? (
+                  <Row agent={one.agent} title={one.title} step={step} atWork />
+                ) : (
+                  <div className="flex min-w-0 flex-col gap-1" data-testid="chat-agent">
+                    <span className="min-w-0 wrap-anywhere">{one.title}</span>
+                    <span className="text-sm text-muted-foreground tabular-nums">{step}</span>
+                  </div>
+                )}
+              </ChangeRow>
             </DividedItem>
           )
         })}

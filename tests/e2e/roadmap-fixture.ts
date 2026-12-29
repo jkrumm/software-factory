@@ -60,7 +60,13 @@ const plan = (
   phase: 'building',
   built: over.rows.done,
   buildTotal: over.rows.total,
-  steps: [],
+  // one step a row, shipped first, as the live read sends them
+  steps: Array.from({ length: over.rows.total }, (_, i) => ({
+    key: `row-${i + 1}`,
+    issue: null,
+    title: `Step ${i + 1}`,
+    kind: i < over.rows.done ? 'shipped' : i < over.rows.done + over.rows.inWork ? 'at_work' : 'cannot_yet',
+  })),
   atOnce: 0,
   proofDate: null,
   measures: [],

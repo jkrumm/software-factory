@@ -6,8 +6,9 @@ import { notify, useNow } from 'basalt-ui'
 import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Card, CardLink } from 'basalt-ui/ui/card'
-import { Progress } from 'basalt-ui/ui/progress'
+import { ChangeRow, PlanBar } from '@/components/mark'
 import { pauseIssue, pausePlan, resumePlan } from '@/lib/api'
+import { changeId } from '@/lib/mark'
 import { endWords } from '@/lib/plan-roadmap'
 import { asLandedWords, issueWords, planStand, planWords } from '@/lib/talk'
 import { readHeld } from '@/queries/threads'
@@ -69,6 +70,8 @@ export function PlanCard({
   const words = planWords(plan, stand)
   const ends = plan.end && stand !== 'finished' ? endWords(plan.end, now) : null
   const project = planRef.split('/')[0] ?? planRef
+  // the chat's own read carries the roadmap's steps and counts, and moves with the card
+  const figures = { built: plan.built, total: plan.total, steps: plan.steps, now: null, end: null }
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="talk-plan" data-plan={planRef} data-shot="plan-card">
       <Card>
@@ -96,12 +99,7 @@ export function PlanCard({
           ) : null}
           <p className="text-sm text-muted-foreground tabular-nums">{asLandedWords(act.detail)}</p>
           {plan.total > 0 ? (
-            <div className="flex items-center gap-3">
-              <Progress aria-label="Steps shipped" value={plan.built} max={plan.total} className="flex-1" />
-              <span className="shrink-0 text-sm tabular-nums" data-testid="talk-plan-built">
-                {plan.built} of {plan.total} shipped
-              </span>
-            </div>
+            <PlanBar plan={planRef} name={plan.name} figures={figures} end={null} countTestId="talk-plan-built" />
           ) : null}
           {onLook || stand === 'running' || stand === 'stopped' ? (
             <div className="relative z-1 flex flex-wrap gap-2">
@@ -145,7 +143,7 @@ export function IssueCard({
   const stop = useHold(thread, () => pauseIssue(number), { done: `Stopped #${number}`, failed: 'Not stopped' })
   const state = act.state ?? 'closed'
   return (
-    <div className="@container min-w-0">
+    <ChangeRow change={changeId(Number(number))} className="@container">
       <Card>
         <div
           className="flex min-w-0 items-center gap-3"
@@ -172,6 +170,6 @@ export function IssueCard({
           ) : null}
         </div>
       </Card>
-    </div>
+    </ChangeRow>
   )
 }

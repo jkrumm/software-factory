@@ -1,7 +1,7 @@
 import type { NowModel, PlanRoadmapModel } from '@software-factory/contract'
 import { format } from './format.ts'
 import type { Clock } from './now.ts'
-import { standsWords } from './plan-roadmap.ts'
+import { planCount, standsWords } from './plan-roadmap.ts'
 import { hoursWords } from './runway.ts'
 import { FAILED, isOld, type Reading, seal } from './sealed.ts'
 
@@ -161,7 +161,7 @@ export function plansByProduct({ entries }: Pick<PlanRoadmapModel, 'entries'>): 
       plan: entry.plan,
       project: entry.plan.split('/')[0] ?? entry.plan,
       name: entry.name,
-      words: `${count(entry.built)} of ${count(entry.buildTotal)} shipped. ${stands}`,
+      words: `${planCount({ built: entry.built, total: entry.buildTotal })}. ${stands}`,
     })
   }
   return lines

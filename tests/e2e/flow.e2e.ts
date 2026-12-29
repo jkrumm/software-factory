@@ -59,11 +59,11 @@ test('the lists and the standing agents of the seeded world answer', async ({ pa
   await expect(page.getByTestId('flow-agent')).toContainText('It has no charter')
 })
 
-test('60 agents: a square each, and one opens its agent', async ({ page }) => {
+test('60 agents: a square each, and one opens its change', async ({ page }) => {
   await serveFlow(page, { crowd: true })
   await page.goto('/flow')
   await expect(squares(page)).toHaveCount(60)
-  await expect(squares(page).first()).toHaveAttribute('href', /^\/agents\/lead-\d+-1$/)
+  await expect(squares(page).first()).toHaveAttribute('href', /^\/issues\/\d+$/)
 })
 
 test.describe('by touch', () => {

@@ -1,7 +1,7 @@
-import { MOTION_DURATION, MOTION_EASE_STANDARD } from 'basalt-ui/tokens'
+import { MOTION_EASE_STANDARD } from 'basalt-ui/tokens'
 import { type RefObject, useLayoutEffect, useRef } from 'react'
 
-// The movement of the Flow room: a square that stands at another place than before is seen going there.
+// The movement of the Flow room and the belt: a square that stands at another place than before is seen going there.
 
 /** A square of the picture: the place it stands at, and where it is drawn, in px of the picture. */
 export interface Spot {
@@ -50,8 +50,8 @@ function spotsIn(root: HTMLElement): Map<string, Spot> {
   return spots
 }
 
-/** Slow enough to follow with the eye: four times the scale's slowest step, which is made for a surface, not for a journey. */
-const JOURNEY_MS = MOTION_DURATION.slow * 1000 * 4
+/** A move between stations glides this long (docs/design/clear.md, "The grammar"). */
+const JOURNEY_MS = 200
 
 const wantsRest = (): boolean =>
   matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced'

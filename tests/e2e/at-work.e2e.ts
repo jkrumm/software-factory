@@ -47,7 +47,7 @@ test('a station not known is a last station, and an old reading greys head and b
     await expect(page.locator(`[data-part="${name}"]`)).toHaveAttribute('data-reading', 'old')
 })
 
-test('arrows walk from square to square, and Enter opens the agent', async ({ page }) => {
+test('arrows walk from square to square, and Enter opens the change in a panel', async ({ page }) => {
   await open(page, { stations: { building: 2, landing: 1 } })
   await squares(page).first().focus()
   await page.keyboard.press('ArrowRight')
@@ -55,7 +55,7 @@ test('arrows walk from square to square, and Enter opens the agent', async ({ pa
   await expect(squares(page).nth(2)).toBeFocused()
   await expect(squares(page).nth(2)).toHaveAttribute('tabindex', '0')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/agents\/lead-\d+-1$/)
+  await expect(page).toHaveURL(/\?peek=issues(%2F|\/)\d+$/)
 })
 
 test('a station opens the list filtered to it, the filter is in the address, the longest first', async ({ page }) => {

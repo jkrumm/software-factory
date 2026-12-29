@@ -6,48 +6,19 @@ import { ChainView } from 'basalt-ui/cards'
 import { DividedItem, DividedList, Heading, QueryState } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
-import { Progress } from 'basalt-ui/ui/progress'
 import { useMemo, type ReactNode } from 'react'
+import { PlanBar } from '@/components/mark'
 import { ChainSkeleton } from '@/components/skeletons'
 import { AskAbout, useAsk, useChatsOn } from '@/components/talk/ask-about'
 import { PlanWords, type PlanWordsActs } from '@/components/talk/plan-words'
 import { openPeek } from '@/lib/peek'
-import {
-  blockersInOrder,
-  drawnSteps,
-  openPlan,
-  planEnd,
-  planFigures,
-  stepLine,
-  type ChatPlan,
-  type PlanFigures,
-} from '@/lib/talk'
+import { blockersInOrder, drawnSteps, openPlan, planEnd, planFigures, stepLine, type ChatPlan } from '@/lib/talk'
+import { planCount } from '@/lib/plan-roadmap'
 import { usePlanGraph } from '@/queries/plans'
 import { usePlanRoadmap } from '@/queries/roadmap'
 
 /** Wide enough for a title of five or six words and the line under it. */
 const STEP = { width: 200, height: 64 }
-
-const countWords = ({ built, total }: PlanFigures): string | null =>
-  built === null || total === null ? null : `${built} of ${total}`
-
-/** The bar, the count and the end of one plan; a plan the roadmap no longer carries has none. */
-function Bar({ name, figures, end }: { name: string; figures: PlanFigures; end: string | null }) {
-  const count = countWords(figures)
-  if (count === null) return null
-  return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Progress
-        aria-label={`Steps shipped of ${name}`}
-        tone="neutral"
-        value={figures.total ? ((figures.built ?? 0) / figures.total) * 100 : 0}
-        className="min-w-0 flex-1"
-      />
-      <p className="shrink-0 text-sm tabular-nums">{count}</p>
-      {end ? <p className="shrink-0 text-sm text-muted-foreground">{end}</p> : null}
-    </div>
-  )
-}
 
 /** More plans than a picker shows at a glance: one row each with its bar, a click opens it. */
 function PlanRows({
@@ -74,7 +45,7 @@ function PlanRows({
                 data-shot="plan-row"
               >
                 <p className="min-w-0 text-sm font-medium wrap-anywhere">{plan.name}</p>
-                <Bar name={plan.name} figures={figures} end={planEnd(figures, now)} />
+                <PlanBar plan={plan.plan} name={plan.name} figures={figures} end={planEnd(figures, now)} />
                 <div className="absolute inset-0">
                   <Pressable size="fill" aria-label={plan.name} onClick={() => onPick(plan.plan)} />
                 </div>
@@ -178,13 +149,13 @@ function OnePlan({
           Change
         </Button>
       </div>
-      <Bar name={plan.name} figures={figures} end={planEnd(figures, now)} />
+      <PlanBar plan={plan.plan} name={plan.name} figures={figures} end={planEnd(figures, now)} />
       {/* the count is the roadmap's, so the chip's time and read are too */}
-      {countWords(figures) === null ? null : (
+      {planCount(figures) === null ? null : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <AskAbout
             label={plan.name}
-            value={`${countWords(figures)} steps shipped`}
+            value={`${planCount(figures)} steps`}
             read="plan-roadmap"
             at={roadmap?.at ?? null}
           />
