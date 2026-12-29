@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { SHELVED_HISTORY_KIND, type StoredQueueKind } from './capacity.ts'
+import { isQueueKind } from './reasons.ts'
 import { IssueRef } from './planning.ts'
 
 /**
@@ -48,6 +49,20 @@ export const NOW_CAN_START: Record<StoredQueueKind, boolean> = {
   lane: false,
   claim: false,
 }
+
+/**
+ * The queue reasons that hold a queued Issue (not the host, an account or the pace of starts), the first first. The first is
+ * what every count of waiting Issues names it by.
+ */
+export const queueHoldsOf = (kinds: readonly string[]): string[] =>
+  kinds.filter((kind) => !(isQueueKind(kind) && NOW_CAN_START[kind]))
+
+/**
+ * The one kind a queued Issue is named and counted by: its primary hold, else its first queue reason; null with no
+ * reading. Every read that names a waiting Issue reads it here.
+ */
+export const holdKindOf = (reason: { kind: string; kinds?: readonly string[] } | null | undefined): string | null =>
+  reason ? (queueHoldsOf(reason.kinds ?? [reason.kind])[0] ?? reason.kind) : null
 
 export const NOW_WINDOWS = ['24h', '7d', '14d', '30d'] as const
 export type NowWindow = (typeof NOW_WINDOWS)[number]

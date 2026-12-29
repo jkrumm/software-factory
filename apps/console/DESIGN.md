@@ -253,10 +253,10 @@ Each screen answers one question. The question is the design's, and no screen pr
   shows its options as cards: the recommendation marked with its reason, cost and consequence per option, free text last.
   An Errand says what it is. A quarantined signal shows where it came from, when, and a link to its source. Two views under the page header: Yours, and Back at desk (`mode=desk`), the open Errands grouped by where the hands must be.
 - **Work** (`/work`; `/chain` redirects to its chain tab): designed in the basalt-design order, and kept short: the owner's verdict of
-  2026-12-08 was too much text and too many figures. **Question:** which Issue needs a move, and what holds it. **Surface:** four counts
-  on top, factory-wide (Running, Waiting, Ready, Held: a number and its word, no sub-line; Running, Waiting and Ready filter
+  2026-12-08 was too much text and too many figures. **Question:** which Issue needs a move, and what holds it. **Surface:** five counts
+  on top, factory-wide (At work, Proving, Waiting, Ready, Held: a number and its word, no sub-line; all but Held filter
   the Moving tab, Held opens its tab). The limit and the stalled leads are the Figures page's, not Work's. Under the counts
-  tabs (`as=`): **Moving** (running, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
+  tabs (`as=`): **Moving** (at work, proving, waiting and ready), **Held**, **Done** (what closed in the last day) and **Chain**.
   **Form:** a list is one line per Issue (a title too long for its column ends in an ellipsis), a chain shows who waits on whom. A line is a state dot with its word, the title with
   its number, the project, why it stands there in a few words (the Pulse's reason, or for a closed Issue how it ended) and its
   age; origin, seat and the age bar are columns the column menu switches on, off on the first visit (a default view of the

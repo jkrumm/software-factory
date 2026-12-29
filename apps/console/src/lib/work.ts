@@ -27,7 +27,7 @@ export const WORK_TABS = ['moving', 'held', 'done', 'chain'] as const
 export type WorkTab = (typeof WORK_TABS)[number]
 
 const TAB_STATES: Record<Exclude<WorkTab, 'chain'>, readonly WorkState[]> = {
-  moving: ['running', 'waiting', 'ready'],
+  moving: ['running', 'proving', 'waiting', 'ready'],
   held: ['held'],
   done: ['closed'],
 }
@@ -115,7 +115,8 @@ type Unaged = Omit<WorkRow, 'age' | 'oldest'>
 export function workRows(data: FlowModel, now: number, closed: boolean): WorkRow[] {
   const open = OPEN_ISSUE_STATES.flatMap((stored) =>
     data.states[stored].issues.map((issue): Unaged => {
-      const input = { state: stored, waitReason: issue.waitReason, queueKind: issue.queue?.kind ?? null }
+      const queueKind = issue.hold ?? issue.queue?.kind ?? null
+      const input = { state: stored, waitReason: issue.waitReason, queueKind }
       return {
         id: issue.id,
         number: numberOf(issue.id),
@@ -150,7 +151,7 @@ export function workRows(data: FlowModel, now: number, closed: boolean): WorkRow
 }
 
 export const stateCounts = (rows: readonly Pick<WorkRow, 'state'>[]): Record<WorkState, number> => {
-  const counts: Record<WorkState, number> = { running: 0, waiting: 0, ready: 0, held: 0, closed: 0 }
+  const counts: Record<WorkState, number> = { running: 0, proving: 0, waiting: 0, ready: 0, held: 0, closed: 0 }
   for (const row of rows) counts[row.state] += 1
   return counts
 }
@@ -174,8 +175,8 @@ const IN_WORK_REASONS = [
 /** The Work filters a count of an old Overview link opens (`/?state=inWork`): the same Issues, in the Pulse's words. */
 const LEGACY_FILTERS: Record<ListState, { state: string; reason?: string }> = {
   notStarted: { state: 'ready,held' },
-  inWork: { state: 'running,waiting', reason: IN_WORK_REASONS.join(',') },
-  checking: { state: 'running', reason: 'watching' },
+  inWork: { state: 'running,proving,waiting', reason: IN_WORK_REASONS.join(',') },
+  checking: { state: 'proving' },
   closed: { state: 'closed' },
 }
 
@@ -196,7 +197,7 @@ export function workSearchOf(search: Record<string, unknown>): Record<string, un
   return workTabSearch(target) ?? target
 }
 
-const LIST_STATES = ['running', 'waiting', 'ready', 'held', 'closed'] as const
+const LIST_STATES = ['running', 'proving', 'waiting', 'ready', 'held', 'closed'] as const
 
 /**
  * The search an address of the retired forms stands for, or null where it is right as it is: `as=list` and `as=board`

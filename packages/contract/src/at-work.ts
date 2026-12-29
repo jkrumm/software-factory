@@ -29,11 +29,14 @@ const AtWorkAgent = z.object({
   station: z.enum(AT_WORK_STATIONS),
   /** since when it stands there; null where nothing says */
   since: z.string().nullable(),
-  /** minutes at this station in all its visits together, counted as a usual is; a station with no usual says the time since it came */
+  /** minutes since it last arrived at this station */
   hereMinutes: z.number().nullable(),
-  /** the median minutes finished changes spent at this station in all their visits, over seven days; null under ten of them that visited it */
+  /** of `hereMinutes`, the minutes it worked and the minutes it waited; null where no span says (absent from an older server) */
+  workedMinutes: z.number().nullable().optional(),
+  waitedMinutes: z.number().nullable().optional(),
+  /** the median minutes one visit to this station took in the finished changes of seven days; null under ten visits */
   usualMinutes: z.number().nullable(),
-  /** longer here than nine of ten finished changes took there in seven days, and over ten minutes; false under ten of them */
+  /** longer here than nine of ten finished visits there in seven days, and over ten minutes; false under ten visits */
   stuck: z.boolean(),
   /**
    * the first sentence of the last thing the agent wrote itself in this turn, else what its open step is; a work repo's

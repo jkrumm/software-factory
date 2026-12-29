@@ -143,7 +143,7 @@ export function horizonSection(horizon: HorizonModel, later: readonly LaterPlanF
 function flowSection(pulse: PulseReading, staleWaits: StaleWaitsModel | null): string[] {
   const { states, flow, limit } = pulse
   return [
-    `- running ${states.running.count}; ready ${states.ready.count}${bracketed(states.ready.reasons)}; waiting ${states.waiting.count}${bracketed(states.waiting.reasons)}; held ${states.held.count}${bracketed(states.held.reasons)}`,
+    `- at work ${states.running.count}; proving ${states.proving.count}; ready ${states.ready.count}${bracketed(states.ready.reasons)}; waiting ${states.waiting.count}${bracketed(states.waiting.reasons)}; held ${states.held.count}${bracketed(states.held.reasons)}`,
     `- pace: ${flow.line}; ${flow.shippedLast24h} shipped in 24 h`,
     ...(staleWaits ? [`- stale waits: ${staleWaits.count}${staleWaits.queueRead ? '' : ' (held Issues unread)'}`] : []),
     ...(limit ? [`- limit: ${limit.reasons.join(' and ')} holds ${limit.issues} of ${limit.ready} ready`] : []),

@@ -64,11 +64,11 @@ describe('the four states', () => {
       queued('gate'),
     ]
     const model = parse(pulseOf(facts({ issues })))
-    const { running, waiting: waits, ready, held } = model.states
-    expect(running.count + waits.count + ready.count + held.count).toBe(issues.length)
-    const all = [...running.issues, ...waits.issues, ...ready.issues, ...held.issues]
+    const { running, proving, waiting: waits, ready, held } = model.states
+    expect(running.count + proving.count + waits.count + ready.count + held.count).toBe(issues.length)
+    const all = [...running.issues, ...proving.issues, ...waits.issues, ...ready.issues, ...held.issues]
     expect(new Set(all).size).toBe(issues.length)
-    expect([running.count, waits.count, ready.count, held.count]).toEqual([2, 3, 4, 4])
+    expect([running.count, proving.count, waits.count, ready.count, held.count]).toEqual([1, 1, 3, 4, 4])
     expect(ready.reasons).toEqual({ settling: 1, tests: 1, aim: 1, none: 1 })
     expect(held.reasons).toEqual({ drain: 1, date: 1, chain: 1, gate: 1 })
   })
@@ -528,6 +528,7 @@ describe('over the database', () => {
 
   test('open Issues, an old drain and a ship are read', async () => {
     const { sql } = db
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project, synced_at) VALUES ('alpha', 'alpha', 'file', '{}'::jsonb, ${NOW})`
     const event = (id: string, version: number, kind: string, at: Date, to: string, payload: object = {}) =>
       sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
         VALUES (${`ev_${id}_${version}`}, ${id}, ${`k_${id}_${version}`}, ${kind}, ${JSON.stringify(payload)}::text::jsonb, 'factory', ${at}, 'applied', ${version}, NULL, ${to}, NULL)`
@@ -539,7 +540,7 @@ describe('over the database', () => {
       await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, 'alpha', ${state}, 1)`
       await event(id, 1, 'filed', ago(2), state, { repo: 'alpha', title: id, kind: 'feature', origin: 'you' })
     }
-    await sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_4', 'alpha', 'closed', 'done', 2)`
+    await sql`INSERT INTO factory.issues (id, repo, state, outcome, version, closed_at) VALUES ('issue_4', 'alpha', 'closed', 'done', 2, ${ago(0.5)})`
     await event('issue_4', 1, 'filed', ago(30), 'queued', {
       repo: 'alpha',
       title: 'old',

@@ -27,7 +27,7 @@ test('one rule gives each open Issue its Pulse state and reason', () => {
     return [pulseStateOf(issue), pulseReasonOf(issue)]
   }
   expect(of('working', null, null)).toEqual(['running', 'working'])
-  expect(of('watching', null, null)).toEqual(['running', 'watching'])
+  expect(of('watching', null, null)).toEqual(['proving', 'watching'])
   expect(of('waiting', 'decision', null)).toEqual(['waiting', 'decision'])
   expect(of('queued', null, 'tests')).toEqual(['ready', 'tests'])
   expect(of('queued', null, 'chain')).toEqual(['held', 'chain'])
@@ -36,9 +36,10 @@ test('one rule gives each open Issue its Pulse state and reason', () => {
 })
 
 test('each tab lists its states, and the chain every open Issue', () => {
-  const tabs = (state: 'running' | 'waiting' | 'ready' | 'held' | 'closed') =>
+  const tabs = (state: 'running' | 'proving' | 'waiting' | 'ready' | 'held' | 'closed') =>
     (['moving', 'held', 'done', 'chain'] as const).filter((tab) => inTab({ state }, tab))
   expect(tabs('running')).toEqual(['moving', 'chain'])
+  expect(tabs('proving')).toEqual(['moving', 'chain'])
   expect(tabs('waiting')).toEqual(['moving', 'chain'])
   expect(tabs('ready')).toEqual(['moving', 'chain'])
   expect(tabs('held')).toEqual(['held', 'chain'])
@@ -52,8 +53,7 @@ test('an old Pulse address is a view of Work; the bare Pulse is itself', () => {
   expect(workSearchOf({ state: 'checking', project: 'argo', series: 'shipped', peek: 'issue:3' })).toEqual({
     project: 'argo',
     peek: 'issue:3',
-    state: 'running',
-    reason: 'watching',
+    state: 'proving',
   })
   expect(workSearchOf({ origin: 'feedback' })).toEqual({ origin: 'feedback' })
   expect(workSearchOf({ show: '', project: '', series: 'running' })).toBeNull()

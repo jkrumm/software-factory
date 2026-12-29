@@ -27,7 +27,7 @@ import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { holdsOf, readProductRows } from './now.ts'
 import { loadProjects } from './project-page.ts'
 import type { SeatTable } from './seats.ts'
-import { shippedSince } from './ship-split.ts'
+import { countedShipped } from './ship-split.ts'
 import { plain } from './words.ts'
 import { issueNames, shortOf } from './short-name.ts'
 
@@ -471,13 +471,13 @@ interface StationFacts {
 function stationsOf(facts: StationFacts): FlowMapModel['stations'] {
   const age = (since: string | Date) => facts.now.getTime() - new Date(since).getTime()
   const oldest = (ages: readonly number[]) => (ages.length === 0 ? null : minutes(Math.max(...ages)))
-  // an agent is aged by its time at its station in all its visits, the figure its usual is counted in; a proving or queued one by its time since
+  // an agent is aged by its time since it last arrived at its station, as its usual visit is counted; a proving or queued one by its time since
   const spentOf = (change: { since: string | null; hereMinutes?: number | null }): number[] => {
     if (change.hereMinutes !== undefined && change.hereMinutes !== null) return [change.hereMinutes * 60_000]
     return change.since === null ? [] : [age(change.since)]
   }
   const at = (station: FlowMapStationKey): FlowMapModel['stations'][number] => {
-    if (station === 'live') return { station, count: facts.live, longestMinutes: null, usualMinutes: null }
+    if (station === 'live') return { station, count: facts.live, longestMinutes: null, usualMinutes: null, over: 0 }
     if (station === 'can_start' || station === 'cannot_yet') {
       const mine = facts.queued?.filter((issue) => issue.held === (station === 'cannot_yet'))
       return {
@@ -485,28 +485,35 @@ function stationsOf(facts: StationFacts): FlowMapModel['stations'] {
         count: mine?.length ?? null,
         longestMinutes: mine ? oldest(mine.map((issue) => age(issue.since))) : null,
         usualMinutes: null,
+        over: 0,
       }
     }
     const mine =
       station === 'proving' ? facts.atWork.proving : facts.atWork.agents.filter((agent) => agent.station === station)
+    const spent = mine.flatMap((change) => spentOf(change))
+    const usual = facts.usual.get(station) ?? null
     return {
       station,
       count: mine.length,
-      longestMinutes: oldest(mine.flatMap((change) => spentOf(change))),
-      usualMinutes: facts.usual.get(station) ?? null,
+      longestMinutes: oldest(spent),
+      usualMinutes: usual,
+      over: usual === null || usual <= 0 ? 0 : spent.filter((ms) => ms > usual * 60_000).length,
     }
   }
   return FLOW_MAP_STATIONS.map(at)
 }
 
-/** The station whose oldest is furthest past its usual time. */
+/** A jam needs this many changes over their usual time at one station: one slow change is not a jam. */
+const JAM_CHANGES = 3
+
+/** The station with the most changes over their usual time, of `JAM_CHANGES` or more; of equals, the one furthest past it. */
 export function jamOf(stations: FlowMapModel['stations']): FlowMapModel['jam'] {
   const past = stations.flatMap((s) =>
-    s.longestMinutes !== null && s.usualMinutes !== null && s.usualMinutes > 0 && s.longestMinutes > s.usualMinutes
-      ? [{ station: s.station, ratio: s.longestMinutes / s.usualMinutes }]
+    (s.over ?? 0) >= JAM_CHANGES
+      ? [{ station: s.station, over: s.over ?? 0, ratio: (s.longestMinutes ?? 0) / (s.usualMinutes || 1) }]
       : [],
   )
-  return past.toSorted((a, b) => b.ratio - a.ratio)[0]?.station ?? null
+  return past.toSorted((a, b) => b.over - a.over || b.ratio - a.ratio)[0]?.station ?? null
 }
 
 /** The members' part of `standing`, made by the caller: a member's state is the team record's rules. */
@@ -637,7 +644,7 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     options.queueReasons?.().catch(() => null) ?? null,
     readAtWork(sql, { ...options, samples: () => samples }),
     samples,
-    shippedSince(sql, from),
+    countedShipped(sql, from),
     boundedRead(sql, TIMEOUT_MS, async (tx) => ({
       came: await readCame(tx, from),
       entries: await readEntries(tx, from),

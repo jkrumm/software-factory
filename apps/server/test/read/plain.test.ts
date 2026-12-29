@@ -103,6 +103,10 @@ describe('plain words', () => {
     expect(stateSentence({ ...queued, queue: { kind: 'claim', message: 'the repo is full', repoName: 'argo' } })).toBe(
       'Not started (the repo): the claims on argo are full, so it starts when one frees.',
     )
+    // named by the primary hold, as the counts: the first reason's words are not said for it
+    expect(stateSentence({ ...queued, queue: { kind: 'load', kinds: ['load', 'claim'], message: 'busy' } })).toBe(
+      'Not started (the repo): the claims on its repo are full, so it starts when one frees.',
+    )
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
       'Not started (on another Issue): waits for an Issue to close.',
     )

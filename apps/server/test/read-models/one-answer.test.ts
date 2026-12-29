@@ -1,0 +1,117 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { AtWork, FlowMapModel, NowModel, QueueListModel } from '@software-factory/contract'
+import { type TestCluster } from '@software-factory/tests/pg'
+import type { SQL } from 'bun'
+import { join } from 'node:path'
+import { flowMembers } from '../../src/api/read-flow-map.ts'
+import { readAtWork } from '../../src/read/at-work.ts'
+import { readFlowMap } from '../../src/read/flow-map.ts'
+import type { QueueReasons } from '../../src/read/flow.ts'
+import { nowReader } from '../../src/read/now.ts'
+import { readPulse } from '../../src/read/pulse.ts'
+import { readQueueList } from '../../src/read/queue-list.ts'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
+
+/** Every read that gives one of the Overview's figures, over one world: two pages never say two numbers. */
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-11-07T12:00:00Z')
+const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
+const productsFile = join(import.meta.dir, 'no-products.json')
+
+// issue_2 waits on another change as its first hold behind an account window it could start without
+const reasons: QueueReasons = new Map([
+  ['issue_2', { kind: 'aim', kinds: ['aim', 'chain'], message: 'm', opensAt: null }],
+  ['issue_3', { kind: 'claim', kinds: ['claim'], message: 'm', opensAt: null }],
+  ['issue_4', { kind: 'aim', kinds: ['aim'], message: 'm', opensAt: null }],
+])
+
+async function change(number: number, state: string, options: { repo?: string; outcome?: string } = {}) {
+  const { repo = 'app', outcome = null } = options
+  const id = `issue_${number}`
+  const closedAt = state === 'closed' ? ago(30) : null
+  await sql`INSERT INTO factory.issues (id, repo, state, outcome, version, closed_at)
+    VALUES (${id}, ${repo}, ${state}, ${outcome}, 2, ${closedAt})`
+  await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state, outcome)
+    VALUES (${`ev_${number}_1`}, ${id}, ${`k_${number}_1`}, 'filed',
+      ${JSON.stringify({ title: `Title ${number}`, origin: 'you' })}::text::jsonb, 'owner', ${ago(120)}, 'applied', 1, NULL, 'queued', NULL),
+      (${`ev_${number}_2`}, ${id}, ${`k_${number}_2`}, 'seeded', '{}'::jsonb, 'factory', ${closedAt ?? ago(60)}, 'applied', 2,
+        'queued', ${state}, ${outcome})`
+  if (state === 'working' || state === 'watching')
+    await sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, worktree_path, first_try_at, started_at)
+      VALUES (${id}, 1, ${`factory/${number}-1`}, ${`/w/.claude/worktrees/factory-${number}-1`}, ${ago(60)}, ${ago(60)})`
+}
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+  sql = db.sql
+  await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
+    VALUES ('app', '/src/app', '{}'::jsonb, 'file', ${NOW})`
+  await change(1, 'working')
+  await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+    VALUES ('h1', 'lead-1', 'issue_1', 1, 'turn_started', ${ago(13)}, ${ago(13)})`
+  await change(2, 'queued')
+  await change(3, 'queued')
+  await change(4, 'queued')
+  await change(5, 'watching')
+  await change(6, 'closed', { outcome: 'done' })
+  // of no project the factory knows: counted by no read
+  await change(7, 'closed', { repo: 'gone', outcome: 'done' })
+})
+afterAll(() => db.stop())
+
+describe('one fact has one answer', () => {
+  test('now, the queue, the flow map, at work and the Pulse give the same figures', async () => {
+    const now = NowModel.parse(
+      await nowReader({ sql, productsFile, queueReasons: () => Promise.resolve(reasons) })({ now: NOW, window: '24h' }),
+    )
+    const flow = FlowMapModel.parse(
+      await readFlowMap(sql, {
+        now: NOW,
+        window: '24h',
+        productsFile,
+        queueReasons: () => Promise.resolve(reasons),
+        members: flowMembers(sql, []),
+        loops: () => [],
+      }),
+    )
+    const atWork = AtWork.parse(await readAtWork(sql, { now: NOW, productsFile }))
+    const list = QueueListModel.parse(
+      await readQueueList(
+        {
+          sql,
+          productsFile,
+          look: {
+            at: NOW,
+            reasons,
+            queue: [...reasons].map(([issue, r]) => ({
+              issue,
+              project: 'app',
+              kind: 'feature',
+              reason: { kind: r.kind, message: r.message, opensAt: null },
+              reasons: (r.kinds ?? []).map((kind) => ({ kind, message: r.message, opensAt: null })),
+            })),
+          },
+        },
+        { now: NOW, query: {}, names: true },
+      ),
+    )
+    const pulse = await readPulse(sql, { now: NOW, redact: false, queue: reasons, host: null, slots: null })
+    const station = (id: string) => flow.stations.find((s) => s.station === id)?.count
+
+    const shipped = 1
+    expect([now.counts.shipped24h, station('live'), pulse.flow.shippedLast24h]).toEqual([shipped, shipped, shipped])
+    const working = 1
+    expect([now.counts.atWork, atWork.agents.length, pulse.states.running.count]).toEqual([working, working, working])
+    expect([now.counts.proving, station('proving'), atWork.proving.length, pulse.states.proving.count]).toEqual([
+      1, 1, 1, 1,
+    ])
+    expect([now.counts.canStart, station('can_start'), list.counts?.canStart]).toEqual([1, 1, 1])
+    expect([now.counts.cannotYet, station('cannot_yet'), list.counts?.cannotYet]).toEqual([2, 2, 2])
+    const chain = (groups: readonly { kind: string; count: number }[]) => groups.find((g) => g.kind === 'chain')?.count
+    expect([chain(now.cannotYetReasons), chain(list.groups), pulse.states.held.reasons.chain]).toEqual([1, 1, 1])
+    const [agent] = atWork.agents
+    expect([agent?.station, agent?.hereMinutes]).toEqual(['building', 13])
+    expect(flow.stations.find((s) => s.station === 'building')?.longestMinutes).toBe(13)
+  })
+})

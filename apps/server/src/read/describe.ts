@@ -1,4 +1,11 @@
-import { REASON_COUNT_WORDS, reasonOf, RESULT_MAX, type WaitKind, whenWords } from '@software-factory/contract'
+import {
+  REASON_COUNT_WORDS,
+  reasonOf,
+  RESULT_MAX,
+  type WaitKind,
+  whenWords,
+  holdKindOf,
+} from '@software-factory/contract'
 import { isThreadActor, ORDERED_PAUSE } from '../kernel/events.ts'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
@@ -156,7 +163,7 @@ export function stateSentence(input: {
   /** what a timed wait's lead said it waits for (`issue defer --reason`) */
   waitDetail?: string | null
   /** why a queued Issue stays queued, from the queue order; `repoName` and `heldBy` (set when another Issue holds the repo's claim; the number itself stays in its own field) sharpen a claim */
-  queue?: { kind: string; message: string; repoName?: string; heldBy?: number | null } | null
+  queue?: QueueSaid | null
 }): string {
   switch (input.state) {
     case 'settling':
@@ -190,20 +197,30 @@ export function stateSentence(input: {
   }
 }
 
+/** A queued Issue's queue reading, as its sentence needs it. */
+interface QueueSaid {
+  kind: string
+  kinds?: readonly string[]
+  message: string
+  repoName?: string
+  heldBy?: number | null
+}
+
 /**
  * One sentence for a not-started Issue, opening with its count and the reason from the table (`reasons.ts`), then the queue
  * order's own words, or its turn.
  */
-function queueSentence(
-  queue: { kind: string; message: string; repoName?: string; heldBy?: number | null } | null,
-): string {
+function queueSentence(queue: QueueSaid | null): string {
   if (!queue) return 'Not started: waits only for its turn.'
-  const reason = reasonOf({ state: 'queued', queueKind: queue.kind })
+  // the hold every count names it by; the queue's words belong to its first reason, so they stand only for that one
+  const kind = holdKindOf(queue) ?? queue.kind
+  const said = kind === queue.kind ? queue.message : ''
+  const reason = reasonOf({ state: 'queued', queueKind: kind })
   const lead = `${capital(REASON_COUNT_WORDS.notStarted)} (${reason?.word})`
-  switch (queue.kind) {
+  switch (said || kind === 'claim' ? kind : '') {
     case 'drain': {
       // since when, who and why: the reason is free text, so its ids go as everywhere
-      const words = plain(queue.message, 240)
+      const words = plain(said, 240)
       return `${lead}: ${words}${words.endsWith('…') ? '' : '.'}`
     }
     case 'claim': {
@@ -213,7 +230,7 @@ function queueSentence(
         : `${lead}: the claims on${repo} are full, so it starts when one frees.`
     }
     default: {
-      const message = cut(plainText(queue.message))
+      const message = cut(plainText(said))
       return message
         ? `${lead}: ${message.charAt(0).toLowerCase()}${message.slice(1)}.`
         : `${lead}: see the queue order.`

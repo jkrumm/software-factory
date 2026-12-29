@@ -17,6 +17,7 @@ const spanWords = (ms: number): string => ageWords(ms).replace(/ ago$/, '')
 
 export const STATE_TONE = {
   running: 'accent',
+  proving: 'accent',
   waiting: 'warn',
   ready: 'neutral',
   held: 'neutral',

@@ -5,7 +5,8 @@ import { type FlowModel, type FlowTrendSeries, type PulseState } from '@software
 // -- the four states ------------------------------------------------------------------------------------------------------
 
 export const STATE_WORD = {
-  running: 'Running',
+  running: 'At work',
+  proving: 'Proving',
   waiting: 'Waiting',
   ready: 'Ready',
   held: 'Held',
@@ -46,8 +47,7 @@ export interface CountPoint {
 /** The peak and the average per bucket of one count. */
 export const countPoints = (series: FlowTrendSeries, key: Exclude<ChartSeries, 'shipped'>): CountPoint[] =>
   series.buckets.map((b) => {
-    // the Pulse's Running holds the watch too: the trend's `running` is the leads in a turn alone
-    const point = b[key === 'running' ? 'withLead' : key]
+    const point = b[key]
     return { at: Date.parse(b.at), peak: point.peak, avg: point.avg }
   })
 
@@ -87,7 +87,7 @@ export const BUCKET_WORD = { '20m': '20 min', hour: 'hour', '3h': '3 h', day: 'd
 
 export interface ActivityPoint {
   at: Date
-  /** leads at work on average over the bucket, the watch included: the Pulse's Running */
+  /** agents at work on average over the bucket: the Pulse's At work */
   running: number
   /** Issues closed done or healed in the bucket */
   shipped: number
@@ -99,7 +99,7 @@ export interface ActivityPoint {
 export const activityPoints = (series: FlowTrendSeries): ActivityPoint[] =>
   series.buckets.map((b) => ({
     at: new Date(b.at),
-    running: b.withLead.avg,
+    running: b.running.avg,
     shipped: b.shipped,
     startable: b.startable.avg,
   }))

@@ -111,10 +111,11 @@ beforeAll(async () => {
   await issue(6, { state: 'closed', outcome: 'cancelled', payload: { kind: 'bug' } })
   await issue(7, { state: 'working', since: 600 })
   await issue(8, { repo: 'secret', state: 'working', since: 90 })
-  // ten finished changes of about two minutes in all their visits to building: usual two minutes, so both changes are past it
+  // ten finished visits to building of two minutes: usual two minutes, so both changes are past it
   for (let i = 1; i <= 10; i++)
-    await sql`INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost)
-      VALUES (${`issue_${800 + i}`}, 'app', ${ago(1440)}, ${JSON.stringify({ agent: 120 })}::text::jsonb, '{}'::text::jsonb)`
+    await sql`INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost, visits)
+      VALUES (${`issue_${800 + i}`}, 'app', ${ago(1440)}, '{}'::text::jsonb, '{}'::text::jsonb,
+        ${JSON.stringify({ building: [120] })}::text::jsonb)`
   await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
     VALUES ('h_open', 'lead-7', 'issue_7', 1, 'turn_started', ${ago(100)}, ${ago(100)})`
   await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
@@ -220,10 +221,12 @@ describe('flow map', () => {
     expect(stations.map((s) => s.station)).toEqual([...FLOW_MAP_STATIONS])
     expect(stations.find((s) => s.station === 'can_start')?.count).toBe(6)
     expect(stations.find((s) => s.station === 'building')).toMatchObject({ count: 2, usualMinutes: 2 })
-    expect(jam).toBe('building')
+    // two changes over their usual time are no jam yet
+    expect(jam).toBeNull()
+    expect(stations.find((s) => s.station === 'building')?.over).toBe(2)
+    expect(jamOf(stations.map((s) => (s.station === 'building' ? { ...s, over: 3 } : s)))).toBe('building')
     expect(moves.map((m) => m.issue)).toContain('issue_7')
     expect(moves.map((m) => m.issue)).not.toContain('issue_8')
-    expect(jamOf(stations.map((s) => ({ ...s, usualMinutes: null })))).toBeNull()
   })
 
   test('a move carries the name, the minutes it was there, and why it went back', async () => {

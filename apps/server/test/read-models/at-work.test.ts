@@ -50,10 +50,11 @@ async function slot(number: number, granted: boolean, minutes: number) {
       ${granted ? ago(-5) : null}, ${granted ? ago(minutes) : null}, ${`/w/.claude/worktrees/factory-${number}-1`})`
 }
 
-/** A finished change of the product, closed a day ago: its seconds at each span kind, all its visits together. */
-async function finished(number: number, seconds: Record<string, number>) {
-  await sql`INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost)
-    VALUES (${`issue_${number}`}, 'app', ${ago(1440)}, ${JSON.stringify(seconds)}::text::jsonb, '{}'::text::jsonb)`
+/** A finished change of the product, closed a day ago: the seconds of each of its visits to a station. */
+async function finished(number: number, visits: Record<string, number[]>) {
+  await sql`INSERT INTO factory.way_time (issue_id, project, closed_at, seconds, lost, visits)
+    VALUES (${`issue_${number}`}, 'app', ${ago(1440)}, '{}'::text::jsonb, '{}'::text::jsonb,
+      ${JSON.stringify(visits)}::text::jsonb)`
 }
 
 /** A finished CI run of a change's branch in `repo`, queued `from` minutes ago and finished `to` minutes ago. */
@@ -75,10 +76,10 @@ beforeAll(async () => {
     VALUES ('app', '/src/app', '{}'::jsonb, 'file', ${NOW})`
   await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
     VALUES ('secret', '/src/secret', '{"work":true}'::jsonb, 'file', ${NOW})`
-  // ten finished changes, 1 to 10 minutes at building in all their visits together: usual 5.5 minutes
-  for (let i = 1; i <= 10; i++) await finished(900 + i, { agent: i * 60 })
-  // and ten finished changes of one minute at Checking: its usual is a minute, so the ten-minute floor is what holds
-  for (let i = 1; i <= 10; i++) await finished(950 + i, { check: 60 })
+  // ten finished visits to building of 1 to 10 minutes: usual 5.5 minutes
+  for (let i = 1; i <= 10; i++) await finished(900 + i, { building: [i * 60] })
+  // and ten visits to Checking of one minute: its usual is a minute, so the ten-minute floor is what holds
+  for (let i = 1; i <= 10; i++) await finished(950 + i, { checking: [60] })
   await change(1, 'working')
   await hook(1, 'turn_started', 60)
   await change(2, 'working')
@@ -143,13 +144,13 @@ describe('at work', () => {
       issue_3: at('checking', 2),
       issue_4: at('checking', 3),
       issue_5: at('landing', 8),
-      issue_6: at('landing', 6),
+      issue_6: at('landing', 8),
       issue_7: at('landing', 20),
       issue_8: at('going_live', 2),
       issue_9: at('unknown', null),
       issue_10: at('unknown', 20),
       issue_11: at('unknown', null),
-      issue_14: at('checking', 0),
+      issue_14: at('checking', 51),
       issue_15: at('landing', 45),
       issue_16: at('unknown', null),
     })
@@ -163,12 +164,14 @@ describe('at work', () => {
     expect(of('issue_6')).toMatchObject({ usualMinutes: null, stuck: false })
   })
 
-  test('a change that visits Checking five times for a minute reads as five minutes there, not as stuck', async () => {
+  test('five one-minute checks with nothing between are one visit: what it worked and waited there stand apart', async () => {
     const { agents } = await read(jam)
     expect(agents.find((a) => a.issue === 'issue_14')).toMatchObject({
       station: 'checking',
-      hereMinutes: 5,
-      stuck: false,
+      hereMinutes: 51,
+      workedMinutes: 5,
+      waitedMinutes: 46,
+      stuck: true,
     })
   })
 
@@ -179,7 +182,12 @@ describe('at work', () => {
 
   test('a change in merge counts its own CI run there, and not a run of another repo on its branch', async () => {
     const { agents } = await read(line({ 16: { askedAt: ago(8) } }))
-    expect(agents.find((a) => a.issue === 'issue_16')).toMatchObject({ station: 'landing', hereMinutes: 18 })
+    expect(agents.find((a) => a.issue === 'issue_16')).toMatchObject({
+      station: 'landing',
+      hereMinutes: 30,
+      workedMinutes: 10,
+      waitedMinutes: 20,
+    })
   })
 
   test('says what each agent does: its sentence of this turn, else its open step, else the station', async () => {

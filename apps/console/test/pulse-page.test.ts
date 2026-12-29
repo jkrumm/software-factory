@@ -24,7 +24,7 @@ test('how long since is said short', () => {
   expect(ageShort('2026-11-22T00:00:00Z', Date.parse('2026-12-04T00:00:00Z'))).toBe('12 d')
 })
 
-test('Running over time counts the watch', () => {
+test('At work over time leaves the watch out', () => {
   const point = (peak: number) => ({ peak, avg: peak })
   const bucket = {
     at: '2026-12-04T10:00:00.000Z',
@@ -39,11 +39,11 @@ test('Running over time counts the watch', () => {
   }
   expect(activityPoints({ at: bucket.at, window: '24h', bucket: '20m', buckets: [bucket] })[0]).toEqual({
     at: new Date(bucket.at),
-    running: 3,
+    running: 1,
     shipped: 4,
     startable: 2,
   })
-  expect(countPoints({ at: bucket.at, window: '24h', bucket: 'hour', buckets: [bucket] }, 'running')[0]?.peak).toBe(3)
+  expect(countPoints({ at: bucket.at, window: '24h', bucket: 'hour', buckets: [bucket] }, 'running')[0]?.peak).toBe(1)
 })
 
 test('shipped per hour or day from the flow read’s windows, ending at its time', () => {

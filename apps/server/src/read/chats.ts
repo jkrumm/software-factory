@@ -19,6 +19,7 @@ import {
   type ThreadPlanCard,
   type ThreadsView,
   type ThreadWorkCounts,
+  holdKindOf,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -76,7 +77,7 @@ const UNREAD = 'reason unread'
 /** A change's word of the reason table; one not filed, or queued with nothing holding it, is not started. */
 function wordOf({ issue }: WorkEntry, queue: QueueReasons | null): string {
   if (issue?.state === 'queued' && queue === null) return UNREAD
-  const queueKind = issue?.state === 'queued' ? queue?.get(issue.id)?.kind : undefined
+  const queueKind = issue?.state === 'queued' ? (holdKindOf(queue?.get(issue.id)) ?? undefined) : undefined
   const reason =
     issue?.state === 'waiting'
       ? reasonOf({ state: 'waiting', waitReason: issue.wait_reason })

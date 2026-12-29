@@ -124,6 +124,7 @@ function issueClass(issue: RoadmapIssue, gated: boolean): StripClass {
   if (gated && reason !== undefined && !SWITCHES.has(reason)) return 'onYou'
   switch (pulseStateOf({ state: issue.state, queueKind: issue.queueKind ?? null })) {
     case 'running':
+    case 'proving':
       return 'inWork'
     case 'held':
       return 'held'

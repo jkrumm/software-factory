@@ -1366,6 +1366,7 @@ export const atWorkPlain = (data: unknown): string => {
           agent.issue,
           agent.station,
           `${minutes(agent.hereMinutes)} of ${minutes(agent.usualMinutes)}${agent.stuck ? ' stuck' : ''}`,
+          `worked ${minutes(agent.workedMinutes ?? null)}, waited ${minutes(agent.waitedMinutes ?? null)}`,
           agent.product ?? '-',
           agent.say.words,
         ].join('\t'),

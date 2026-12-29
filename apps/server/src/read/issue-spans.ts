@@ -102,6 +102,24 @@ const ReviewRow = z.object({
 
 type Attempt = z.infer<typeof AttemptRow>
 
+const IssueEventRow = z.object({ issue_id: z.string(), ...EventRow.shape })
+const IssueQueueRow = z.object({ issue_id: z.string(), ...QueueRow.shape })
+
+/** The rows the recorded waits of these Issues are read from: the one reader, for one Issue and for all at work. */
+export async function readWaitRows(tx: SQL, issues: readonly string[]) {
+  if (issues.length === 0) return { events: [], queued: [] }
+  const events: unknown[] = await tx`
+    SELECT issue_id, at, to_state AS state, wait->>'reason' AS reason FROM factory.issue_events
+    WHERE issue_id IN ${tx(issues)} AND result = 'applied' ORDER BY issue_id, version`
+  const queued: unknown[] = await tx`
+    SELECT issue_id, kind, message, from_at, to_at FROM factory.queue_intervals
+    WHERE issue_id IN ${tx(issues)} ORDER BY issue_id, from_at`
+  return {
+    events: events.map((row) => IssueEventRow.parse(row)),
+    queued: queued.map((row) => IssueQueueRow.parse(row)),
+  }
+}
+
 async function readRows(tx: SQL, issue: string, now: Date) {
   const issues: unknown[] = await tx`
     SELECT repo, state, wait_reason AS wait FROM factory.issues WHERE id = ${issue}`
@@ -120,15 +138,7 @@ async function readRows(tx: SQL, issue: string, now: Date) {
   return {
     issue: IssueRow.parse(issues[0]),
     attempts,
-    events: parse(
-      EventRow,
-      await tx`SELECT at, to_state AS state, wait->>'reason' AS reason FROM factory.issue_events
-        WHERE issue_id = ${issue} AND result = 'applied' ORDER BY version`,
-    ),
-    queued: parse(
-      QueueRow,
-      await tx`SELECT kind, message, from_at, to_at FROM factory.queue_intervals WHERE issue_id = ${issue} ORDER BY from_at`,
-    ),
+    ...(await readWaitRows(tx, [issue])),
     // by whole sessions: a turn ends at its session's next event
     hooks: parse(
       HookRow,
@@ -268,6 +278,42 @@ function waitSpans(events: Rows['events'], place: Placing): Placed[] {
     else spans.push({ kind, from: event.at, to, why: reason, attempt: place.byTime(event.at), source: 'issue_events' })
   }
   return spans
+}
+
+/**
+ * The recorded waits of an Issue a span names: queued, for the owner, or for someone else's review.
+ */
+function recordedWaits(rows: Pick<Rows, 'queued' | 'events'>, place: Placing): Placed[] {
+  return [
+    ...rows.queued.map((q): Placed => ({
+      kind: 'wait_start',
+      from: q.from_at,
+      to: q.to_at,
+      why: q.kind,
+      name: q.message,
+      attempt: place.byNextStart(q.from_at),
+      source: 'queue_intervals',
+    })),
+    ...waitSpans(rows.events, place),
+  ]
+}
+
+/**
+ * What ends a visit to a station (`kernel/visits.ts`): every recorded wait, whatever its reason, and every stretch queued.
+ * The one rule for the stored usual and for the live read alike.
+ */
+export function visitBreaks(rows: {
+  queued: readonly { from_at: Date; to_at: Date | null }[]
+  events: readonly { at: Date; state: string }[]
+}) {
+  return [
+    ...rows.queued.map((q) => ({ kind: 'wait_start' as const, from: q.from_at, to: q.to_at })),
+    ...rows.events.flatMap((event, i) =>
+      event.state === 'waiting'
+        ? [{ kind: 'wait_start' as const, from: event.at, to: rows.events[i + 1]?.at ?? null }]
+        : [],
+    ),
+  ]
 }
 
 /** One span per turn: from `turn_started` to its session's next event. */
@@ -602,16 +648,7 @@ export async function readIssueSpans(
   const ships = shipSpans(rows)
   const reviews = reviewSpans(rows)
   const spans: Placed[] = [
-    ...rows.queued.map((q): Placed => ({
-      kind: 'wait_start',
-      from: q.from_at,
-      to: q.to_at,
-      why: q.kind,
-      name: q.message,
-      attempt: place.byNextStart(q.from_at),
-      source: 'queue_intervals',
-    })),
-    ...waitSpans(rows.events, place),
+    ...recordedWaits(rows, place),
     ...turnSpans(rows),
     ...stepSpans(rows, place, now),
     ...ciSpans(rows),

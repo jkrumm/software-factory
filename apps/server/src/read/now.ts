@@ -1,9 +1,7 @@
 import {
   type FaultsModel,
-  isQueueKind,
   limitName,
   NOW_BUCKETS,
-  NOW_CAN_START,
   NOW_WEEK_AWAY_MS,
   type NowWeek,
   type NowLimit,
@@ -12,6 +10,7 @@ import {
   type NowPartName,
   type NowReason,
   type NowWindow,
+  queueHoldsOf,
   FAULT_WORK_NAME,
   RUNWAY_PACE_DAYS,
   runwayHoursOf,
@@ -91,7 +90,7 @@ export function holdsOf(state: string, queue: QueueReasons, id: string): string[
   if (state === 'settling') return ['settling']
   const reason = queue.get(id)
   if (!reason) return []
-  return (reason.kinds ?? [reason.kind]).filter((kind) => !(isQueueKind(kind) && NOW_CAN_START[kind]))
+  return queueHoldsOf(reason.kinds ?? [reason.kind])
 }
 
 const reasonsOf = (counts: ReadonlyMap<string, number>): NowReason[] =>

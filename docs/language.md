@@ -154,7 +154,7 @@ Three counts and a reason beside each, defined once here and used on every surfa
 | **Checking** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue, in a plan that is not Later: due to be filed, after another Issue, or not before a date. A row of a later plan is Later, never Planned. Never an Issue, so never part of the three counts | |
 
-The Pulse and the Console's Work screen alone split the open Issues into four states, because they ask what keeps each one from moving: **Running** (a lead works on it, whatever step), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a gate, a chain, a paused plan). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
+The Pulse and the Console's Work screen alone split the open Issues into five states, because they ask what keeps each one from moving: **At work** (an agent works on it), **Proving** (shipped, and watched until the change has proved itself), **Waiting** (started, then on a timer, another Issue, someone outside or a reviewer), **Ready** (not started, only capacity keeps it) and **Held** (not started on purpose: a drain, a date, a gate, a chain, a paused plan). Ready and Held together are Not started (`GET /v1/pulse`; one rule, `pulseStateOf` in the contract).
 
 `factory read ready` (`plan ready`) heads with **ready** and **blocked** (the Pulse's waiting and held together) and puts every blocked Issue under one **root**, the most stuck of the nodes down its open waits that wait on nothing and of the gates and holds on the way: **work**, **gate**, **owner**, **held** or **stranded**, the first that applies (`rootClassOf` in the contract).
 
@@ -303,7 +303,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Surface** | Console, Herdr, Iris, Argo, ntfy | |
 | **Caller** | Who a request comes from, decided by its token alone: `owner`, `orchestrator`, `hermes`, `agent`, `machine`, `signal`, `read` or `member`. What each may do: `docs/guide/running.md`, Callers | |
 | **Flow** | The read model of Issues by state over time (`GET /v1/flow`), read by Work and the projects; **Chain** is its graph | |
-| **Work** | The Console's one place for every Issue (`/work`): four counts, then the tabs **Moving**, **Held**, **Done** and the **chain** | Board, for Flow |
+| **Work** | The Console's one place for every Issue (`/work`): five counts, then the tabs **Moving**, **Held**, **Done** and the **chain** | Board, for Flow |
 | **Pulse** | The Console's home screen until the Overview took `/`, now at `/pulse`: Activity, Runway, Building, Done and Later, with Needs you beside them (`docs/design/pulse.md`) | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 

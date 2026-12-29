@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf } from '@software-factory/contract'
+import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf, holdKindOf } from '@software-factory/contract'
 import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { IssueId } from '../kernel/ids.ts'
@@ -357,7 +357,7 @@ export async function readChain(
       const standing = {
         state: row.state,
         waitReason: row.wait_reason,
-        queueKind: options.queue?.get(row.id)?.kind ?? null,
+        queueKind: holdKindOf(options.queue?.get(row.id)),
       }
       const gates = gateRows
         .filter((gate) => gate.issue_id === row.id)

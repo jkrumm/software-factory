@@ -3,10 +3,10 @@ import { StatCell, StatGroup } from 'basalt-ui/cards'
 import { navTarget } from 'basalt-ui/router'
 import { type WorkRow, type WorkTab, stateCounts, STATE_WORDS } from '@/lib/work'
 
-const OPEN = ['running', 'waiting', 'ready', 'held'] as const
+const OPEN = ['running', 'proving', 'waiting', 'ready', 'held'] as const
 
 /**
- * The count of each open state above the tabs, factory-wide and each a way into the list: Running, Waiting and Ready
+ * The count of each open state above the tabs, factory-wide and each a way into the list: At work, Proving, Waiting and Ready
  * filter the Moving tab, Held is its own tab. Nothing is said of work not loaded.
  */
 export function WorkSummary({

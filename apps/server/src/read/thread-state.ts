@@ -1,5 +1,11 @@
 import { createHash } from 'node:crypto'
-import { PLAN_SHIPPED_OUTCOMES, type PlanNow, pulseStateOf, type PlanGraphNode } from '@software-factory/contract'
+import {
+  PLAN_SHIPPED_OUTCOMES,
+  type PlanNow,
+  hasAgent,
+  pulseStateOf,
+  type PlanGraphNode,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { Thread, ThreadMessage, ToldMarks } from '../domains/threads/thread.ts'
@@ -104,7 +110,7 @@ const refOf = (ref: string): string =>
   ref.startsWith('issue_') ? `#${ref.slice('issue_'.length)}` : ref.replace(/^row:[^:]+:/, '')
 
 function waitsOf(node: PlanGraphNode): { waits: string; blocked: boolean } {
-  if (node.issue !== null && pulseStateOf({ state: node.state, queueKind: null }) === 'running')
+  if (node.issue !== null && hasAgent(pulseStateOf({ state: node.state, queueKind: null })))
     return { waits: 'in work', blocked: false }
   const root = node.root
   if (root === null) {

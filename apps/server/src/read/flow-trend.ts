@@ -8,6 +8,7 @@ import {
   trendSeriesOfState,
 } from '@software-factory/contract'
 import { readDrains } from './roadmap.ts'
+import { countedShipped } from './ship-split.ts'
 
 const HOUR_MS = 3_600_000
 /** the drains' key of the whole queue; read/ imports no domain code (scripts/boundaries.ts), so it is kept here as plan-roadmap.ts keeps it */
@@ -25,7 +26,6 @@ export interface StateInterval {
 }
 
 const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable(), repo: z.string() })
-const Close = z.object({ at: z.date() })
 
 /** The bucket starts the trend plots: the last one holds `now`, the one before it ends where it starts. On UTC multiples of the bucket. */
 export function bucketStarts(
@@ -175,23 +175,14 @@ export async function readFlowTrend(
   const origin = new Date(bucketStarts(now, window, bucket)[0] ?? now.getTime())
   const [rows, closed, drains] = await Promise.all([
     readStateIntervals(sql, { now, origin }),
-    // the close of every Issue that ended done or healed inside the window, as the flow read counts what shipped
-    sql`
-    SELECT c.at
-    FROM factory.issues i
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
-      ORDER BY x.version DESC LIMIT 1
-    ) c ON true
-    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
-      AND c.at >= ${origin}::timestamptz AND c.at <= ${now}::timestamptz` as Promise<unknown[]>,
+    // every ship counted inside the window, by the one count of "shipped"
+    countedShipped(sql, origin),
     // the drains in force now, the whole queue's under '': the rule the runway and the roadmap read (a lapsed one holds nothing)
     readDrains(sql, now),
   ])
   const drained = (repo: string): boolean => drains.has(WHOLE_QUEUE) || drains.has(repo)
   return trendOf(
     rows.map(({ repo, ...row }) => ({ ...row, held: drained(repo) })),
-    { ...options, closes: closed.map((raw) => Close.parse(raw).at) },
+    { ...options, closes: closed.map((issue) => issue.at) },
   )
 }

@@ -1,6 +1,8 @@
 import type { SQL } from 'bun'
 import type { IssueSpans } from '@software-factory/contract'
 import { lostSeconds, splitOf } from '../domains/improve/lost.ts'
+import { visitSeconds } from '../kernel/visits.ts'
+import { readWaitRows, visitBreaks } from '../read/issue-spans.ts'
 import { issueSpans } from './issue-spans.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -20,11 +22,15 @@ const ISSUES_PER_PASS = 50
 /** How far back a closed Issue still gets its row: the GitHub budget and step host samples it is read from last as long. */
 const BACK_MS = 14 * 86_400_000
 
-/** The split of what ran before the change was first seen live; null where it never was. */
-function splitToLive(view: IssueSpans, now: Date) {
-  const spans = view.attempts
+/** The spans of every attempt, a running one ending now. */
+const spansOf = (view: IssueSpans, now: Date) =>
+  view.attempts
     .flatMap((attempt) => attempt.spans)
     .map(({ kind, from, to }) => ({ kind, from: new Date(from), to: to ? new Date(to) : now }))
+
+/** The split of what ran before the change was first seen live; null where it never was. */
+function splitToLive(view: IssueSpans, now: Date) {
+  const spans = spansOf(view, now)
   const seen = spans.filter((span) => span.kind === 'live').map((span) => span.to.getTime())
   if (seen.length === 0) return null
   const live = Math.min(...seen)
@@ -58,6 +64,7 @@ export async function recordWayTimes({ uow, sql, clock }: WayTimeDeps): Promise<
           seconds: spans.split,
           secondsToLive: splitToLive(spans, now),
           lost,
+          visits: visitSeconds([...spansOf(spans, now), ...visitBreaks(await readWaitRows(sql, [issue]))], now),
         }),
       ),
     )
