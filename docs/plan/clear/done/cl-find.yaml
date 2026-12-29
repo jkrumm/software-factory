@@ -1,4 +1,6 @@
 title: "Find asks the server, and pages stop loading every Issue in advance"
+issue: 12619
+outcome: done
 facts:
   why: |-
     Every page loads 12 to 13 reads and 1.42 MB of JSON, 96 percent of it five lists for the palette and the old Work page. And the palette still finds no chat by its words first, and ranks documents above rooms.
