@@ -72,6 +72,14 @@ export const WayShip = z.strictObject({
 })
 export type WayShip = z.infer<typeof WayShip>
 
+/** One ship of a product that was seen live: its name, how long it took from filed to live, and how much of that was worked. */
+export const WayPoint = z.strictObject({ issue: IssueRef, name: z.string(), toLive: minutes, worked: minutes })
+export type WayPoint = z.infer<typeof WayPoint>
+
+/** One part of the way over every ship of the window: its minutes in all, the ships that had it and their median. */
+export const WayTotal = z.strictObject({ part: z.enum(WAY_PARTS), minutes, changes: count, median: minutes })
+export type WayTotal = z.infer<typeof WayTotal>
+
 export const WayLost = z.strictObject({
   cause: z.enum(LOST_CAUSES),
   words: z.string(),
@@ -100,6 +108,10 @@ export const WayRow = z
     minutes: each,
     /** null: none was seen live */
     quartiles: WayQuartiles.nullable(),
+    /** filed to live of the ships seen live, waited and worked; null: none was seen live */
+    toLive: WayTimes.nullable(),
+    /** every ship seen live, the fastest first; empty for the work repos */
+    points: z.array(WayPoint),
     /** whether checks at GitHub stand before the merge or after it */
     gate: z.enum(['before', 'after']).nullable(),
     /** the slowest ships, at most 20 */
@@ -119,6 +131,8 @@ export const WayModel = z
     head: WayHead,
     /** the window of the same length before */
     before: WayHead,
+    /** every part of the way over the ships of all products, the longest first */
+    parts: z.array(WayTotal),
     /** the longest sum first, the rows without parts after them */
     products: z.array(WayRow),
     other: WayRow.nullable(),

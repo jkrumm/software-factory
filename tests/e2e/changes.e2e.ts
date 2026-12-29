@@ -1,7 +1,6 @@
 import { change, changesFixture, limitsFixture, serveBand } from './band-fixture.ts'
 import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
-import { openFilter } from './shell-support.ts'
 import { TOUCH } from './touch.ts'
 
 /** The band under the clock, the changes as numbers on it, and `/results/changes` (`docs/design/overview.md`). */
@@ -137,7 +136,7 @@ test('a number opens the panel beside the clock; an order has its Undo there', a
 test('a row of the list opens the page of its change on a desk', async ({ page }) => {
   await serveNow(page)
   await serveBand(page)
-  await page.goto('/results/changes')
+  await page.goto('/results/fast?open=changes')
   await page.getByRole('link', { name: /change 1 to the window/ }).click()
   await expect(page).toHaveURL(/\/results\/changes\/act-1$/)
   await expect(page.getByTestId('change-detail')).toBeVisible()
@@ -181,13 +180,13 @@ test('the list counts each verdict and filters by it', async ({ page }) => {
       change(99, 30, { origin: 'loop', id: null, issue: 'issue_7', verdict: 'worse' }),
     ],
   })
-  await page.goto('/results/changes')
-  await (await openFilter(page, 'Verdict')).getByRole('combobox', { name: 'Verdict' }).click()
+  await page.goto('/results/fast?open=changes')
+  const fold = page.getByTestId('fast-fold-changes')
   for (const word of ['It worked', 'No effect', 'Worse', 'Taken back', 'Waiting for proof', 'Never measured'])
-    await expect(page.getByRole('option', { name: new RegExp(`^${word}.*\\d`) })).toBeVisible()
-  await page.getByRole('option', { name: /^Worse/ }).click()
+    await expect(fold.getByRole('button', { name: new RegExp(`^${word}.*\\d`) })).toBeVisible()
+  await fold.getByRole('button', { name: /^Worse/ }).click()
   await expect(page).toHaveURL(/verdict=worse/)
-  await expect(page.getByRole('list', { name: 'Changes' }).getByRole('listitem')).toHaveCount(3)
+  await expect(fold.getByRole('list', { name: 'Factory changes' }).getByRole('listitem')).toHaveCount(3)
 })
 
 test('on a phone the numbers are a list under the band', async ({ page }) => {

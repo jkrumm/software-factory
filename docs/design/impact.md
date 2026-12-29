@@ -14,14 +14,13 @@ Answer at rest: one sentence, "A person can see about one change in five", over 
 2. Worth an act: at most three insights, then "1 more". Claim, figure, one act, Why, Not useful. No insight: the part is absent.
 3. Where the work went: four weeks (from 7 days each, ending now), stacked by product or undertaking; beside the bars the same rows with their changes and their share of last week's subscription week. A row opens the product.
 4. What came of your decisions: date, words, figure, verdict; a figure that is due stands on top with its date.
-5. Had to be done twice: one share against its limit, and the products that carry it; a product opens the pairs.
-6. Helpers: one sentence that opens to what each loop moved.
+5. Helpers: one sentence that opens to what each loop moved.
 
-Wide: 3 and 4 in the left column, 2, 5 and 6 in the right. An upright tablet: one column, all of it. Phone (the page's container under 480 px): 1, 2, 5; 3, 4 and 6 behind one tap.
+Wide: 3 and 4 in the left column, 2 and 5 in the right. An upright tablet: one column, all of it. Phone (the page's container under 480 px): 1, 2; 3, 4 and 5 behind one tap. What had to be done twice is on "How fast" (`fast.md`), under Wasted work.
 
 ## Data and states
 
-- Window (7 days or 4 weeks): the head, the parts and "twice". Where the work went is always four weeks, decisions are 90 days, helpers are all time as `read finders` judges it.
+- Window (7 days or 4 weeks): the head and the parts. Where the work went is always four weeks, decisions are 90 days, helpers are all time as `read finders` judges it.
 - Under 30 changes a share is a count.
 - Every part draws from a sealed reading (`components/overview/part.tsx`): old is grey with its time, not read is a dash.
 - The act stands as its sentence, and "Copy command" copies `factory thread new ...` until `SayInChat` exists (plan talk,

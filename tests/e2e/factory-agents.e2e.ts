@@ -4,7 +4,7 @@ import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 
 const settled = async (page: Page) => {
-  await expect(page.getByRole('heading', { name: 'Figures', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Agents', level: 2 })).toBeVisible()
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await networkQuiet(page)
 }
@@ -17,7 +17,7 @@ test('the Agents section names the Queue Manager and the hygiene loop, and the p
     if (message.type() === 'error') errors.push(message.text())
   })
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.goto('/factory')
+  await page.goto('/results/fast?open=wasted')
   await settled(page)
   await expect(page.getByRole('heading', { name: 'Agents', level: 2 })).toBeVisible()
   // an agent that filed nothing is named in the line under the table, so each is on the card either way
@@ -75,7 +75,7 @@ for (const viewport of [
   test(`the Agents table fits inside its card at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.route('**/v1/agents*', (route) => route.fulfill({ json: busy }))
     await page.setViewportSize(viewport)
-    await page.goto('/factory')
+    await page.goto('/results/fast?open=wasted')
     await settled(page)
     const card = page.getByTestId('factory-agents')
     await expect(card.getByTestId('factory-agent')).toHaveCount(3)

@@ -15,19 +15,18 @@ const open = async (page: Page, answers: ImpactAnswers = {}) => {
 const sentence = (page: Page) => page.getByTestId('impact-sentence')
 const insights = (page: Page) => page.getByTestId('insight')
 
-test('the sentence on top, then where the work went, decisions, done twice and helpers', async ({ page }) => {
+test('the sentence on top, then where the work went, decisions and helpers', async ({ page }) => {
   await open(page)
   await expect(sentence(page)).toHaveText('A person can see about one change in five')
   await expect(page.getByTestId('impact-went')).toBeVisible()
   await expect(page.getByTestId('impact-decisions')).toContainText('A guest joins a room without an account.')
-  await expect(page.getByTestId('impact-twice-share')).toContainText('12.9 %')
   await expect(page.getByTestId('impact-helpers')).toContainText('The helpers filed 69 changes so far')
 })
 
 test('no insight: the part is absent', async ({ page }) => {
   await open(page, { insights: [] })
   await expect(sentence(page)).toBeVisible()
-  await expect(page.getByTestId('impact-twice-share')).toBeVisible()
+  await expect(page.getByTestId('impact-went')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Worth an act' })).toHaveCount(0)
   await expect(insights(page)).toHaveCount(0)
 })
@@ -93,8 +92,10 @@ test('Not useful takes the insight away', async ({ page }) => {
   await expect(insights(page)).toContainText('done twice')
 })
 
-test('a product opens its pairs', async ({ page }) => {
-  await open(page)
+test('How fast says what was done twice, and a product opens its pairs', async ({ page }) => {
+  await serveImpact(page)
+  await page.goto('/results/fast?open=wasted')
+  await expect(page.getByTestId('impact-twice-share')).toContainText('12.9 %')
   await page
     .getByTestId('impact-twice')
     .getByRole('button', { name: /software-factory/ })
@@ -107,9 +108,8 @@ test('a read that fails: its part says so, and the others stand', async ({ page 
   await page.route('**/v1/fix-follow*', (route) =>
     route.fulfill({ status: 500, json: { error: 'no', code: 'internal' } }),
   )
-  await page.goto('/results/impact')
-  await expect(sentence(page)).toBeVisible()
-  await expect(insights(page)).toHaveCount(3)
+  await page.goto('/results/fast?open=wasted')
+  await expect(page.getByRole('heading', { name: 'Agents', level: 2 })).toBeVisible()
   await expect(page.locator('[data-part="twice"]')).toHaveAttribute('data-reading', 'failed', { timeout: 30_000 })
   await expect(page.getByTestId('impact-twice-share')).toHaveCount(0)
 })
@@ -140,15 +140,12 @@ test('at 390 and 1024 a long act stays inside its column, and Why lists five cha
   await expect(page.getByTestId('impact-pairs').locator('li')).toHaveCount(8)
 })
 
-test('at 390 the head, the insights and done twice stand first, the rest one tap below', async ({ page }) => {
+test('at 390 the head and the insights stand first, the rest one tap below', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
   await expect(sentence(page)).toBeVisible()
   await expect(insights(page).first()).toBeVisible()
-  await expect(page.getByTestId('impact-twice-share')).toBeVisible()
   await expect(page.getByTestId('impact-went')).toHaveCount(0)
-  const top = async (id: string) => (await page.getByTestId(id).first().boundingBox())?.y ?? 0
-  expect(await top('insight')).toBeLessThan(await top('impact-twice-share'))
   await page.getByRole('button', { name: 'Where the work went, decisions and helpers' }).click()
   await expect(page.getByTestId('impact-went')).toBeVisible()
 })

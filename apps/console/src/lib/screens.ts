@@ -12,7 +12,6 @@ export const SCREENS = [
   { to: '/limits', label: 'Limits', key: 'H', nav: true },
   { to: '/documents', label: 'Documents', key: 'L', nav: true },
   { to: '/chats', label: 'Chats', key: 'T', nav: true },
-  { to: '/pulse', label: 'Pulse', key: 'P', nav: false },
   { to: '/factory', label: 'Figures', key: 'F', nav: false },
   { to: '/limits/subscriptions', label: 'Subscriptions', key: 'S', nav: false },
   { to: '/limits/machines', label: 'Machines', key: 'M', nav: false },

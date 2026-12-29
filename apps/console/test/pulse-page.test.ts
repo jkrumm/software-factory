@@ -1,13 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type FlowModel, limitName, QUEUE_REASONS } from '@software-factory/contract'
-import {
-  activityPoints,
-  wholeTicks,
-  ageShort,
-  countPoints,
-  meanOfFullDays,
-  shippedPoints,
-} from '../src/lib/pulse-page.ts'
+import { ageShort, countPoints, meanOfFullDays, shippedPoints } from '../src/lib/pulse-page.ts'
 import { limitHeadline } from '../src/lib/capacity.ts'
 import { REASON_WORDS } from '../src/lib/work.ts'
 
@@ -37,12 +30,6 @@ test('At work over time leaves the watch out', () => {
     inWork: point(1),
     shipped: 4,
   }
-  expect(activityPoints({ at: bucket.at, window: '24h', bucket: '20m', buckets: [bucket] })[0]).toEqual({
-    at: new Date(bucket.at),
-    running: 1,
-    shipped: 4,
-    startable: 2,
-  })
   expect(countPoints({ at: bucket.at, window: '24h', bucket: 'hour', buckets: [bucket] }, 'running')[0]?.peak).toBe(1)
 })
 
@@ -65,11 +52,4 @@ test('the base of Shipped in 24 h is the mean of the full days, none with no ful
   // today so far is not a full day
   expect(meanOfFullDays([{ count: 10 }, { count: 20 }, { count: 3 }])).toBe(15)
   expect(meanOfFullDays([{ count: 3 }])).toBe(0)
-})
-
-test('the shipped axis ticks whole numbers', () => {
-  expect(wholeTicks(0)).toEqual([0, 1])
-  expect(wholeTicks(1)).toEqual([0, 1])
-  expect(wholeTicks(3)).toEqual([0, 1, 2, 3])
-  expect(wholeTicks(17)).toEqual([0, 5, 10, 15, 20])
 })

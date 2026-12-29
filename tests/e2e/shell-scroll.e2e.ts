@@ -28,7 +28,8 @@ const routes = (): string[] => {
   return [
     '/needs-you',
     '/',
-    '/pulse',
+    '/results/fast',
+    '/results/fast?open=wasted',
     '/documents/reading',
     '/work',
     '/work?as=chain',

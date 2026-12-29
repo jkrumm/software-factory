@@ -5,7 +5,6 @@ import { Section } from 'basalt-ui/page'
 import { useMemo } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { LINK } from '@/components/project/parts'
-import { deliveryFilters } from '@/lib/filters'
 import { clockTicks, mean, scaleTicks } from '@/lib/now'
 import { productPoints } from '@/lib/product'
 import { hhmm, tickWords } from '@/lib/sealed'
@@ -108,7 +107,7 @@ export function ProductHours({ product }: { product: ProductModel }) {
       </div>
       <p className="flex min-h-5 flex-wrap justify-between gap-x-4 text-sm text-muted-foreground tabular-nums">
         <span data-testid="product-hour">{focus.readout('', read)}</span>
-        <Link to="/results/delivery" {...deliveryFilters.field.product.link(product.name)} className={LINK}>
+        <Link to="/results/fast" className={LINK}>
           How fast it ships
         </Link>
       </p>

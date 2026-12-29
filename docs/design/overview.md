@@ -16,7 +16,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   is needed. No name stands on the chart, so none lies over a bar: the line under it names the next two dates he would plan
   around (subscriptions, offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption).
 - Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
-- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Queued (`docs/design/queue.md`) and Flow (`docs/design/flow.md`) of Work, Delivery (`docs/design/delivery.md`) and Impact (`impact.md`) of Results. The Overview has no tabs: its figures lead to them.
+- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Queued (`docs/design/queue.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and Impact (`impact.md`) of Results. The Overview has no tabs: its figures lead to them.
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each, and how long it lasts.

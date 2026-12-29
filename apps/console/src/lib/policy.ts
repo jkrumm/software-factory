@@ -89,7 +89,7 @@ type Key = readonly unknown[]
 export type KeyPredicate = (key: Key) => boolean
 
 /** Slower-moving figures over windows of history: they refetch on the longer debounce. */
-export const AGGREGATE_ROOTS = ['kpis', 'friction', 'finders', 'judgments', 'agents', 'flow-trend', 'project-hygiene']
+export const AGGREGATE_ROOTS = ['kpis', 'friction', 'agents', 'flow-trend', 'project-hygiene']
 /** What `needs`, `flow`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
 const LISTED_KINDS = new Set(['issue', 'decision', 'artifact', 'errand', 'signal'])
 
@@ -240,7 +240,6 @@ const BY_ROOT: Record<string, RootRule> = {
     (key[1] === 'thread' && change.kind === 'thread' && !isAgentHook(change)) ||
     !isKnownKind(change.kind),
   'artifact-collections': anyChange,
-  seats: anyChange,
   'capacity-loop': anyChange,
   ...Object.fromEntries(AGGREGATE_ROOTS.map((root) => [root, anyChange])),
 }

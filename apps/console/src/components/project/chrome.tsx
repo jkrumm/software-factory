@@ -1,4 +1,4 @@
-import { CaretUpDownIcon, CheckIcon, FileTextIcon, ListChecksIcon, PulseIcon } from '@phosphor-icons/react'
+import { CaretUpDownIcon, CheckIcon, FileTextIcon, ListChecksIcon } from '@phosphor-icons/react'
 import { Link, linkOptions, useLocation } from '@tanstack/react-router'
 import type { ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
@@ -127,7 +127,6 @@ export function ProjectChrome({ page }: { page: ProjectPageModel }) {
           ) : null,
         ]}
         actions={[
-          { id: 'pulse', label: 'Pulse', icon: PulseIcon, href: navTarget(linkOptions({ to: '/pulse' })) },
           {
             id: 'work',
             label: 'Work',

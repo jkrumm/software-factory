@@ -1,14 +1,8 @@
 import { expect, test } from 'bun:test'
-import { KPI_CATALOG, KPI_KEYS, type Finder, type Kpi, dayWords } from '@software-factory/contract'
+import { KPI_CATALOG, KPI_KEYS, type Kpi } from '@software-factory/contract'
 import {
   changeTone,
   changeWords,
-  finderWords,
-  judgmentsLineWords,
-  missWords,
-  overTheLine,
-  shareWords,
-  finderRow,
   countedSentence,
   besideWords,
   distanceWords,
@@ -26,7 +20,6 @@ import {
   targetStatus,
   targetTally,
   targetWords,
-  windowWords,
 } from '../src/lib/improve.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 
@@ -91,48 +84,10 @@ test('targetWords and targetStatus are literal', () => {
   expect(targetStatus(kpi({ value: null, measured: false }))).toBe('not_measured')
 })
 
-test('sampleWords and windowWords', () => {
+test('sampleWords', () => {
   expect(sampleWords({ key: 'owner_acts', n: 13 })).toBe('13 shipped Issues')
   expect(sampleWords({ key: 'queue_wait_p90', n: 0 })).toBe('0 samples')
   expect(sampleWords({ key: 'fix_follow_72h', n: 1 })).toBe('1 ship')
-  expect(windowWords({ from: '2026-11-01T00:00:00Z', to: '2026-11-08T10:00:00Z' })).toBe('2026-11-01 to 2026-11-08')
-})
-
-test('finderWords: a muted finder says when it is asked again, a probation finder how it files', () => {
-  const finder: Finder = {
-    loop: 'hygiene',
-    finder: 'cochange',
-    status: 'muted',
-    issues: 5,
-    decided: 4,
-    noise: 3,
-    share: 0.75,
-    open: 0,
-    mutedUntil: '2026-11-15T10:00:00.000Z',
-    held: [],
-    figure: 'items the probe still finds',
-    readAfterDays: 3,
-    measured: 0,
-    moved: 0,
-    flat: 0,
-    worse: 0,
-    unmeasured: 0,
-    dollars: null,
-  }
-  expect(finderWords(finder)).toBe(`3 of 4 dropped, cancelled or flat, asked again ${dayWords('2026-11-15')}`)
-  expect(finderWords({ ...finder, status: 'probation' })).toBe(
-    '3 of 4 dropped, cancelled or flat, one Issue at a time until one closes done',
-  )
-  expect(finderWords({ ...finder, status: 'probation', decided: 0, noise: 0 })).toBe(
-    'no Issue closed yet, one Issue at a time until one closes done',
-  )
-  expect(
-    finderWords({
-      ...finder,
-      status: 'open',
-      held: [{ repo: 'factory', subject: 'cochange:a|b', until: '2026-11-20T10:00:00.000Z' }],
-    }),
-  ).toBe(`cochange:a|b in factory left alone until ${dayWords('2026-11-20')}`)
 })
 
 const AT_LEAST: Kpi['target'] = { kind: 'at_least', min: 0.9, max: null }
@@ -319,49 +274,4 @@ test('frictionRanking: most first, the totals left out, the top two apart, the c
   expect(by.c).toMatchObject({ change: '-5 (8 before)', tone: 'good', direction: -1 })
   expect(by.d).toMatchObject({ change: 'new', tone: 'bad' })
   expect(by.e).toMatchObject({ change: 'no earlier window', tone: 'neutral' })
-})
-
-test('finderRow: moved is counted over the measured ones, dollars are a dash while unpriced', () => {
-  const finder: Finder = {
-    loop: 'hygiene',
-    finder: 'links',
-    status: 'open',
-    issues: 9,
-    decided: 8,
-    noise: 1,
-    share: 0.125,
-    open: 1,
-    mutedUntil: null,
-    held: [],
-    figure: 'items the probe still finds',
-    readAfterDays: 3,
-    measured: 14,
-    moved: 12,
-    flat: 1,
-    worse: 1,
-    unmeasured: 3,
-    dollars: 12.5,
-  }
-  expect(finderRow(finder)).toEqual({ status: 'open', readAfter: '3 d', moved: '12 of 14', dollars: '$12.50' })
-  expect(finderRow({ ...finder, measured: 0, moved: 0, flat: 0, worse: 0, dollars: null })).toMatchObject({
-    moved: '–',
-    dollars: '–',
-  })
-})
-
-test('the judge ledger reads as a share, a line and the misses', () => {
-  const line = { findingShare: 0.2, findingMinAnswers: 10 }
-  expect(shareWords(null)).toBe('–')
-  expect(shareWords(0.304)).toBe('30%')
-  expect(overTheLine({ stood: 7, didNotStand: 3, share: 0.3 }, line)).toBe(true)
-  // 0.2 is not over the line, and seven decided answers are too few
-  expect(overTheLine({ stood: 8, didNotStand: 2, share: 0.2 }, line)).toBe(false)
-  expect(overTheLine({ stood: 4, didNotStand: 3, share: 3 / 7 }, line)).toBe(false)
-  expect(judgmentsLineWords(line)).toBe(
-    'A judge whose answers did not stand over 20% of at least 10 decided ones is filed as a finding.',
-  )
-  expect(missWords({ subject: 'Which logger?', answer: 'Use pino', outcome: 'overruled' })).toBe(
-    'Which logger?: Use pino (overruled)',
-  )
-  expect(missWords({ subject: 'Sign in', answer: '', outcome: 'raised_again' })).toBe('Sign in: answered (came back)')
 })

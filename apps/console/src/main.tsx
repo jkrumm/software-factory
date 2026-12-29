@@ -63,7 +63,7 @@ if (opened === '/results/impact') {
 void queryClient.query(needsQuery).catch(() => undefined)
 void queryClient.query(yoursQuery).catch(() => undefined)
 if (location.pathname === '/') void queryClient.query(nowQuery(bootWindow(location.search))).catch(() => undefined)
-if (location.pathname === '/pulse') {
+if (location.pathname === '/results/fast') {
   void queryClient.query(pulseQuery).catch(() => undefined)
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }

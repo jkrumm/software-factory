@@ -43,7 +43,6 @@ import {
   InsightReply,
   InsightsModel,
   ShipSplitModel,
-  JudgmentsModel,
   FrictionModel,
   PlanRoadmapModel,
   ProductsLiveModel,
@@ -62,7 +61,6 @@ import {
   LookAtModel,
   LookedAnswer,
   ResolvedView,
-  SeatsModel,
   MachineModel,
   MachinesModel,
   PlacesModel,
@@ -406,7 +404,6 @@ export const fetchFlowTrend = (
   signal?: AbortSignal,
 ) => getJson(`/v1/flow/trend?window=${window}&bucket=${bucket}`, FlowTrendSeries, signal)
 export const fetchKpis = (days: number, signal?: AbortSignal) => getJson(`/v1/kpis?days=${days}`, KpiModel, signal)
-export const fetchSeats = (days: number, signal?: AbortSignal) => getJson(`/v1/seats?days=${days}`, SeatsModel, signal)
 export const fetchCapacityLoop = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/capacity-loop?days=${days}`, CapacityLoopModel, signal)
 /** Where the host's memory and CPU and the leads' hours went over the last `hours` hours. */
@@ -425,9 +422,6 @@ export const fetchFixFollow = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/fix-follow?days=${days}`, FixFollowModel, signal, pollHeaders())
 export const fetchShipSplit = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/ship-split?days=${days}`, ShipSplitModel, signal)
-/** What became of each judge's answers over the last `days` days. */
-export const fetchJudgments = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/judgments?days=${days}`, JudgmentsModel, signal)
 /** Every account as the picker judges it, with its leads. One the registry switches off is in the list (`enabled: false`): the strip leaves it out, the Accounts screen names it. */
 export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', AccountsView, signal)
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)

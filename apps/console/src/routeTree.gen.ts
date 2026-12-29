@@ -14,7 +14,6 @@ import { Route as ReadingRouteImport } from './routes/_reading'
 import { Route as FactoryRouteImport } from './routes/factory'
 import { Route as FindRouteImport } from './routes/find'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
-import { Route as PulseRouteImport } from './routes/pulse'
 import { Route as YoursRouteImport } from './routes/yours'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
@@ -28,7 +27,7 @@ import { Route as LimitsSubscriptionsRouteImport } from './routes/limits.subscri
 import { Route as ProductsNameRouteImport } from './routes/products.$name'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ResultsIndexRouteImport } from './routes/results.index'
-import { Route as ResultsDeliveryRouteImport } from './routes/results.delivery'
+import { Route as ResultsFastRouteImport } from './routes/results.fast'
 import { Route as ResultsImpactRouteImport } from './routes/results.impact'
 import { Route as ResultsLookRouteImport } from './routes/results.look'
 import { Route as WorkIndexRouteImport } from './routes/work.index'
@@ -56,7 +55,6 @@ import { Route as ProjectsNamePlanRouteImport } from './routes/projects.$name.pl
 import { Route as ProjectsNameSetupRouteImport } from './routes/projects.$name.setup'
 import { Route as ProjectsNameShippedRouteImport } from './routes/projects.$name.shipped'
 import { Route as ProjectsNameWorkRouteImport } from './routes/projects.$name.work'
-import { Route as ResultsChangesIndexRouteImport } from './routes/results.changes.index'
 import { Route as ResultsChangesIdRouteImport } from './routes/results.changes.$id'
 import { Route as ReadingArtifactsCollectionsIdRouteImport } from './routes/_reading.artifacts.collections.$id'
 import { Route as ChatsIdMachinesPlaceRouteImport } from './routes/chats.$id.machines_.$place'
@@ -83,11 +81,6 @@ const FindRoute = FindRouteImport.update({
 const NeedsYouRoute = NeedsYouRouteImport.update({
   id: '/needs-you',
   path: '/needs-you',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PulseRoute = PulseRouteImport.update({
-  id: '/pulse',
-  path: '/pulse',
   getParentRoute: () => rootRouteImport,
 } as any)
 const YoursRoute = YoursRouteImport.update({
@@ -155,9 +148,9 @@ const ResultsIndexRoute = ResultsIndexRouteImport.update({
   path: '/results/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ResultsDeliveryRoute = ResultsDeliveryRouteImport.update({
-  id: '/results/delivery',
-  path: '/results/delivery',
+const ResultsFastRoute = ResultsFastRouteImport.update({
+  id: '/results/fast',
+  path: '/results/fast',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResultsImpactRoute = ResultsImpactRouteImport.update({
@@ -295,11 +288,6 @@ const ProjectsNameWorkRoute = ProjectsNameWorkRouteImport.update({
   path: '/work',
   getParentRoute: () => ProjectsNameRoute,
 } as any)
-const ResultsChangesIndexRoute = ResultsChangesIndexRouteImport.update({
-  id: '/results/changes/',
-  path: '/results/changes/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ResultsChangesIdRoute = ResultsChangesIdRouteImport.update({
   id: '/results/changes/$id',
   path: '/results/changes/$id',
@@ -322,7 +310,6 @@ export interface FileRoutesByFullPath {
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/needs-you': typeof NeedsYouRoute
-  '/pulse': typeof PulseRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
   '/chats/$id': typeof ChatsIdRouteWithChildren
@@ -332,7 +319,7 @@ export interface FileRoutesByFullPath {
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
-  '/results/delivery': typeof ResultsDeliveryRoute
+  '/results/fast': typeof ResultsFastRoute
   '/results/impact': typeof ResultsImpactRoute
   '/results/look': typeof ResultsLookRoute
   '/work/at-work': typeof WorkAtWorkRoute
@@ -365,7 +352,6 @@ export interface FileRoutesByFullPath {
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/results/changes/$id': typeof ResultsChangesIdRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
-  '/results/changes/': typeof ResultsChangesIndexRoute
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
 }
@@ -374,7 +360,6 @@ export interface FileRoutesByTo {
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/needs-you': typeof NeedsYouRoute
-  '/pulse': typeof PulseRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
   '/chats/$id': typeof ChatsIdRouteWithChildren
@@ -383,7 +368,7 @@ export interface FileRoutesByTo {
   '/limits/machines': typeof LimitsMachinesRoute
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
-  '/results/delivery': typeof ResultsDeliveryRoute
+  '/results/fast': typeof ResultsFastRoute
   '/results/impact': typeof ResultsImpactRoute
   '/results/look': typeof ResultsLookRoute
   '/work/at-work': typeof WorkAtWorkRoute
@@ -416,7 +401,6 @@ export interface FileRoutesByTo {
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/results/changes/$id': typeof ResultsChangesIdRoute
   '/projects/$name': typeof ProjectsNameIndexRoute
-  '/results/changes': typeof ResultsChangesIndexRoute
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
 }
@@ -427,7 +411,6 @@ export interface FileRoutesById {
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/needs-you': typeof NeedsYouRoute
-  '/pulse': typeof PulseRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
   '/chats/$id': typeof ChatsIdRouteWithChildren
@@ -437,7 +420,7 @@ export interface FileRoutesById {
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
-  '/results/delivery': typeof ResultsDeliveryRoute
+  '/results/fast': typeof ResultsFastRoute
   '/results/impact': typeof ResultsImpactRoute
   '/results/look': typeof ResultsLookRoute
   '/work/at-work': typeof WorkAtWorkRoute
@@ -470,7 +453,6 @@ export interface FileRoutesById {
   '/projects/$name/work': typeof ProjectsNameWorkRoute
   '/results/changes/$id': typeof ResultsChangesIdRoute
   '/projects/$name/': typeof ProjectsNameIndexRoute
-  '/results/changes/': typeof ResultsChangesIndexRoute
   '/_reading/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines_/$place': typeof ChatsIdMachinesPlaceRoute
 }
@@ -481,7 +463,6 @@ export interface FileRouteTypes {
     | '/factory'
     | '/find'
     | '/needs-you'
-    | '/pulse'
     | '/yours'
     | '/agents/$id'
     | '/chats/$id'
@@ -491,7 +472,7 @@ export interface FileRouteTypes {
     | '/limits/subscriptions'
     | '/products/$name'
     | '/projects/$name'
-    | '/results/delivery'
+    | '/results/fast'
     | '/results/impact'
     | '/results/look'
     | '/work/at-work'
@@ -524,7 +505,6 @@ export interface FileRouteTypes {
     | '/projects/$name/work'
     | '/results/changes/$id'
     | '/projects/$name/'
-    | '/results/changes/'
     | '/artifacts/collections/$id'
     | '/chats/$id/machines/$place'
   fileRoutesByTo: FileRoutesByTo
@@ -533,7 +513,6 @@ export interface FileRouteTypes {
     | '/factory'
     | '/find'
     | '/needs-you'
-    | '/pulse'
     | '/yours'
     | '/agents/$id'
     | '/chats/$id'
@@ -542,7 +521,7 @@ export interface FileRouteTypes {
     | '/limits/machines'
     | '/limits/subscriptions'
     | '/products/$name'
-    | '/results/delivery'
+    | '/results/fast'
     | '/results/impact'
     | '/results/look'
     | '/work/at-work'
@@ -575,7 +554,6 @@ export interface FileRouteTypes {
     | '/projects/$name/work'
     | '/results/changes/$id'
     | '/projects/$name'
-    | '/results/changes'
     | '/artifacts/collections/$id'
     | '/chats/$id/machines/$place'
   id:
@@ -585,7 +563,6 @@ export interface FileRouteTypes {
     | '/factory'
     | '/find'
     | '/needs-you'
-    | '/pulse'
     | '/yours'
     | '/agents/$id'
     | '/chats/$id'
@@ -595,7 +572,7 @@ export interface FileRouteTypes {
     | '/limits/subscriptions'
     | '/products/$name'
     | '/projects/$name'
-    | '/results/delivery'
+    | '/results/fast'
     | '/results/impact'
     | '/results/look'
     | '/work/at-work'
@@ -628,7 +605,6 @@ export interface FileRouteTypes {
     | '/projects/$name/work'
     | '/results/changes/$id'
     | '/projects/$name/'
-    | '/results/changes/'
     | '/_reading/artifacts/collections/$id'
     | '/chats/$id/machines_/$place'
   fileRoutesById: FileRoutesById
@@ -639,7 +615,6 @@ export interface RootRouteChildren {
   FactoryRoute: typeof FactoryRoute
   FindRoute: typeof FindRoute
   NeedsYouRoute: typeof NeedsYouRoute
-  PulseRoute: typeof PulseRoute
   YoursRoute: typeof YoursRoute
   AgentsIdRoute: typeof AgentsIdRoute
   ChatsIdRoute: typeof ChatsIdRouteWithChildren
@@ -649,7 +624,7 @@ export interface RootRouteChildren {
   LimitsSubscriptionsRoute: typeof LimitsSubscriptionsRoute
   ProductsNameRoute: typeof ProductsNameRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
-  ResultsDeliveryRoute: typeof ResultsDeliveryRoute
+  ResultsFastRoute: typeof ResultsFastRoute
   ResultsImpactRoute: typeof ResultsImpactRoute
   ResultsLookRoute: typeof ResultsLookRoute
   WorkAtWorkRoute: typeof WorkAtWorkRoute
@@ -664,7 +639,6 @@ export interface RootRouteChildren {
   LimitsMachinesPlaceRoute: typeof LimitsMachinesPlaceRoute
   ProductsNameSetupRoute: typeof ProductsNameSetupRoute
   ResultsChangesIdRoute: typeof ResultsChangesIdRoute
-  ResultsChangesIndexRoute: typeof ResultsChangesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -702,13 +676,6 @@ declare module '@tanstack/react-router' {
       path: '/needs-you'
       fullPath: '/needs-you'
       preLoaderRoute: typeof NeedsYouRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pulse': {
-      id: '/pulse'
-      path: '/pulse'
-      fullPath: '/pulse'
-      preLoaderRoute: typeof PulseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/yours': {
@@ -802,11 +769,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResultsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/results/delivery': {
-      id: '/results/delivery'
-      path: '/results/delivery'
-      fullPath: '/results/delivery'
-      preLoaderRoute: typeof ResultsDeliveryRouteImport
+    '/results/fast': {
+      id: '/results/fast'
+      path: '/results/fast'
+      fullPath: '/results/fast'
+      preLoaderRoute: typeof ResultsFastRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/results/impact': {
@@ -998,13 +965,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsNameWorkRouteImport
       parentRoute: typeof ProjectsNameRoute
     }
-    '/results/changes/': {
-      id: '/results/changes/'
-      path: '/results/changes'
-      fullPath: '/results/changes/'
-      preLoaderRoute: typeof ResultsChangesIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/results/changes/$id': {
       id: '/results/changes/$id'
       path: '/results/changes/$id'
@@ -1103,7 +1063,6 @@ const rootRouteChildren: RootRouteChildren = {
   FactoryRoute: FactoryRoute,
   FindRoute: FindRoute,
   NeedsYouRoute: NeedsYouRoute,
-  PulseRoute: PulseRoute,
   YoursRoute: YoursRoute,
   AgentsIdRoute: AgentsIdRoute,
   ChatsIdRoute: ChatsIdRouteWithChildren,
@@ -1113,7 +1072,7 @@ const rootRouteChildren: RootRouteChildren = {
   LimitsSubscriptionsRoute: LimitsSubscriptionsRoute,
   ProductsNameRoute: ProductsNameRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
-  ResultsDeliveryRoute: ResultsDeliveryRoute,
+  ResultsFastRoute: ResultsFastRoute,
   ResultsImpactRoute: ResultsImpactRoute,
   ResultsLookRoute: ResultsLookRoute,
   WorkAtWorkRoute: WorkAtWorkRoute,
@@ -1128,7 +1087,6 @@ const rootRouteChildren: RootRouteChildren = {
   LimitsMachinesPlaceRoute: LimitsMachinesPlaceRoute,
   ProductsNameSetupRoute: ProductsNameSetupRoute,
   ResultsChangesIdRoute: ResultsChangesIdRoute,
-  ResultsChangesIndexRoute: ResultsChangesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

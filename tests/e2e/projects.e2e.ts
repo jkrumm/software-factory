@@ -176,7 +176,6 @@ test('three tabs, each an address, with the plan and the findings counted', asyn
   await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/marks$`))
   // the other screens, filtered to the project
   const others = page.getByTestId('page-head')
-  await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/pulse')
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
   await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute(
     'href',

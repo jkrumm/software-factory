@@ -14,7 +14,8 @@ const SCREENS = [
   { name: 'overview', path: '/' },
   { name: 'at-work', path: '/work/at-work' },
   { name: 'flow', path: '/work/flow' },
-  { name: 'pulse', path: '/pulse' },
+  { name: 'fast', path: '/results/fast' },
+  { name: 'fast-plans', path: '/results/fast?open=plans' },
   { name: 'work', path: '/work' },
   { name: 'work-waiting', path: '/work?state=waiting' },
   { name: 'work-held', path: '/work?as=held' },
@@ -26,7 +27,7 @@ const SCREENS = [
   { name: 'subscriptions', path: '/limits/subscriptions' },
   { name: 'machines', path: '/limits/machines' },
   { name: 'bottleneck', path: '/limits' },
-  { name: 'factory-30', path: '/factory?days=30' },
+  { name: 'fast-targets', path: '/results/fast?open=targets&days=30d' },
   { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const
 

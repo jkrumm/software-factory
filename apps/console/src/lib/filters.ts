@@ -40,20 +40,8 @@ export const talkControls = defineControls({
 /** The delivery page's windows; the read takes a longer one. */
 const PAGE_WAY_WINDOWS = ['24h', '7d'] as const
 
-/**
- * The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
- * linkable (`/needs-you?kind=review`). An empty string is "All". The Pulse has no list of open Issues; its one control is the window of its activity chart.
- */
-export const pulseFilters = defineControls({
-  id: 'pulse',
-  scope: 'page',
-  fields: {},
-  // the activity chart's own window (`w.activity.window`)
-  widgets: {
-    activity: { window: field.enum(['24h', '7d', '30d'], '7d').labels({ '24h': '24 h', '7d': '7 d', '30d': '30 d' }) },
-  },
-})
-
+/** The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
+ * linkable (`/needs-you?kind=review`). An empty string is "All". */
 /** The Overview's window, and the bucket of the clock that is kept open (its start, `2026-12-26T09:00Z`; empty: none). */
 export const overviewFilters = defineControls({
   id: 'overview',
@@ -70,16 +58,6 @@ export const overviewFilters = defineControls({
     change: field.string('', { history: 'push' }),
     /** the undertaking of "The week" whose panel is open; not `plan`, which is the chat's own beside this room */
     week: field.string('', { history: 'push' }),
-  },
-})
-
-/** The list of changes: by the limit they serve and by verdict; empty is all. */
-export const changesFilters = defineControls({
-  id: 'changes',
-  scope: 'page',
-  fields: {
-    verdict: field.enum(['', ...CHANGE_WORDS], ''),
-    limit: field.string(''),
   },
 })
 
@@ -214,13 +192,31 @@ export const flowFilters = defineControls({
   },
 })
 
-/** Delivery: its window, and the product whose ships are open (empty: none). */
-export const deliveryFilters = defineControls({
-  id: 'delivery',
+/** The folds under "How fast", one open at a time; empty: none. */
+const FAST_FOLDS = ['', 'targets', 'changes', 'wasted', 'runway', 'plans'] as const
+export type FastFold = (typeof FAST_FOLDS)[number]
+
+/**
+ * "How fast": its window, the fold that is open and what the folds are narrowed to (the targets' days, the changes'
+ * verdict and limit, the product whose pairs are open).
+ */
+export const fastFilters = defineControls({
+  id: 'fast',
   scope: 'page',
+  retain: ['window', 'open', 'days'],
   fields: {
     window: field.enum(PAGE_WAY_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days' }),
-    product: field.string('', { history: 'push' }),
+    open: field.enum(FAST_FOLDS, '', { history: 'push' }),
+    days: field
+      .enum(DAYS_WORDS, daysWord(DEFAULT_WINDOW), {
+        aliases: Object.fromEntries(WINDOW_DAYS.map((days) => [String(days), daysWord(days)])),
+      })
+      .labels(Object.fromEntries(WINDOW_DAYS.map((days) => [daysWord(days), `${days} days`]))),
+    verdict: field.enum(['', ...CHANGE_WORDS], ''),
+    limit: field.string(''),
+    pairs: field.string('', { history: 'push' }),
+    /** how many of the changes are listed */
+    shown: field.number({ fallback: 40, int: true }),
   },
 })
 
@@ -237,23 +233,22 @@ export const subscriptionFilters = defineControls({
   },
 })
 
-/** The Impact page: its window, the part of the bar that is open, how the work is stacked and the product whose pairs are open. */
+/** The Impact page: its window, the part of the bar that is open and how the work is stacked. */
 export const impactFilters = defineControls({
   id: 'impact',
   scope: 'page',
   // a link of the page writes its own field and keeps the others
-  retain: ['window', 'by', 'product'],
+  retain: ['window', 'by'],
   fields: {
     window: field.enum(IMPACT_WINDOWS, '7d').labels(IMPACT_WINDOW_LABELS),
     part: field.string('', { history: 'push' }),
     by: field.enum(WENT_BY, 'product').labels(WENT_BY_LABELS),
-    product: field.string('', { history: 'push' }),
   },
 })
 
 /**
  * The Figures page's filters: the machines' window
- * (`hours`), the targets' window (`days`) and the queue-over-time chart's series. The old Capacity and Targets
+ * (`hours`) and the queue-over-time chart's series. The old Capacity and Targets
  * addresses redirect here with theirs.
  */
 export const factoryFilters = defineControls({
@@ -265,11 +260,6 @@ export const factoryFilters = defineControls({
         aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),
       })
       .labels(Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [hoursWord(hours), windowName(hours)]))),
-    days: field
-      .enum(DAYS_WORDS, daysWord(DEFAULT_WINDOW), {
-        aliases: Object.fromEntries(WINDOW_DAYS.map((days) => [String(days), daysWord(days)])),
-      })
-      .labels(Object.fromEntries(WINDOW_DAYS.map((days) => [daysWord(days), `${days} days`]))),
     /** what the queue-over-time chart draws */
     series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
   },

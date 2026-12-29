@@ -30,10 +30,27 @@ function rowOf(
 ): WayRow {
   const parts = partsOf(values)
   const sum = sumOf(parts)
+  // one dot per live ship, spread around the median as real days are: most under it, a long tail above
+  const points = Array.from({ length: ships - 2 }, (_, i) => {
+    const toLive = Math.max(12, Math.round((sum - 8) * Math.exp((((i * 37) % 101) / 101 - 0.5) * 3)))
+    return {
+      issue: `issue_${8000 + at * 100 + i}`,
+      name: `The room link shows who is still voting, ship ${i + 1}`,
+      toLive,
+      worked: Math.round(toLive * 0.4),
+    }
+  }).sort((a, b) => a.toLive - b.toLive)
   return {
     product,
     ships,
     live: ships - 2,
+    toLive: {
+      median: sum - 8,
+      waited: Math.round((sum - 8) * 0.6),
+      worked: Math.round((sum - 8) * 0.4),
+      slowest: sum * 3,
+    },
+    points,
     parts,
     sum,
     median: sum - 8,
@@ -57,6 +74,13 @@ export function wayFixture(search: URLSearchParams = new URLSearchParams(), now 
     ships: 4,
     live: 3,
     parts: null,
+    toLive: null,
+    points: [40, 95, 300].map((toLive, i) => ({
+      issue: `issue_89${i}0`,
+      name: `Iris ship ${i + 1}`,
+      toLive,
+      worked: 20,
+    })),
     sum: null,
     median: null,
     minutes: [],
@@ -82,6 +106,12 @@ export function wayFixture(search: URLSearchParams = new URLSearchParams(), now 
       minutes: [181],
       quartiles: { q1: 181, median: 181, q3: 181 },
     },
+    parts: WAY_PARTS.map((part, i) => ({
+      part,
+      minutes: MINUTES.reduce((sum, [, , ships, values]) => sum + ships * (values[i] ?? 0), 0),
+      changes: part === 'owner' ? 4 : 411,
+      median: MINUTES[2]?.[3][i] ?? 0,
+    })).sort((a, b) => b.minutes - a.minutes),
     products: [...products, few],
     other: { ...rowOf('other', 'before', 38, [80, 0, 24, 4, 0, 10, 12, 6, 2], 9), product: null, gate: null, list: [] },
     lost: {

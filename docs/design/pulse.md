@@ -1,48 +1,14 @@
-# Pulse
+# Runway and plan lists
 
-The owner opens the Pulse to see, in one look, whether the factory has work, what it did, what is being built and what
-needs him. It is a condensed view he keeps open on a landscape tablet and the desk screen at 1800 by 1200.
+Folds of "How fast" (`fast.md`): "How long the work lasts" holds the runway, "Plans" the paused line, Building, Done and
+Later. The page the Pulse was is gone (`/pulse` leads to `/results/fast`); these lists keep their rules until the product
+pages hold them.
 
-- Surface: `/pulse`, the Console's home until the Overview took `/` (`docs/design/overview.md`); it is a view of Results until its parts have moved. Three compositions by window class: desk (1200 px up), tablet (840 to 1199) and phone.
-  The team's lines and the machines are on the Figures page, not here.
-- Question: does the factory have work, and if not, what do I plan next?
-- Answer at rest: the runway's Runs dry in figure with its verdict (Supplied, or Under a day), and Queued in Activity over time.
-- Rows: a bucket of time (Activity); a project with work filed (Runway); a plan a lead builds (Building); a plan built or
-  finished (Done); a plan waiting in git (Later); one act or hold of his (Needs you).
-- Measures: the runway in hours or days, leads at work, Issues shipped (24 h, per bucket, per day), Issues queued; build
-  rows done of all per plan.
-- Reference: one day of filed work, under which a project or the whole factory is the one to plan next; the mean of the
-  full days before today for what shipped; the 24 h mean for leads at work.
-
-Five blocks with one word each: **Activity**, **Runway**, **Building**, **Done**, **Later**, and Needs you beside them.
-
-| Region | Desk | Tablet | Phone |
-|-|-|-|-|
-| Activity: shipped bars and leads at work (left axis, Issues), Queued (right axis); 24 h by the hour, 7 d in 3 h, 30 d by the day | left column (6 of 12), 448 px tall | under the runway | under the runway |
-| Building: one row per plan a lead builds | left, under Activity | under Activity | under Activity |
-| Done: plans finished in 14 days, then those built or set for a date | left, under Building | under Building | under Building |
-| Later: plans written and waiting in git, each initiative's in its order, then by product; not drawn when there is none | left, under Done | last | last |
-| Runway: four figures over one row per project with work | right column (6 of 12), on top | under Needs you | under Needs you |
-| Needs you: his acts, four lines, and the Issues held behind them | right, under the runway | first | first |
-
-The page bar holds the title only: no action and no control. The one control on the page is Activity's window.
-
-A paused product is one neutral line over the blocks (`<Alert>`), in the server's words: since when, by whom, that only
+A paused product is one neutral line over the lists (`<Alert>`), in the server's words: since when, by whom, that only
 security fixes start there, and how many Issues wait. No paused product: nothing.
 
 Later's question is what waits and when it could start: Plan, Group, Rows and When are its columns. About and Release
-stand in the row's side panel where the half column has no room, as do the outcome on the phone, where the group stands under the name, and Rows on a narrow card.
-
-## Activity
-
-One `ChartCard` with a `CartesianChart` on two axes. The left axis counts Issues: the bars are what shipped per bucket
-(the quiet ink at half strength, the ground the lines read against), the line is leads at work, the bucket's average (series
-slot 1). The right axis is Queued (slot 4): the filed Issues no lead has taken yet, a project drained now left out, the
-bucket's average (`startable` of `GET /v1/flow/trend`). A planning session lifts it; how fast it falls back is how fast the
-leads work it off. The window is the card's own control, kept in the address: 24 hours by the hour, 7 days in 3 hours
-(default), 30 days by the day, so a window draws 24 to 56 bars. The figure is what shipped in the window and the mean per
-bucket. There is no alert above the page: Queued and the runway say when work runs low, and Needs you carries a
-product that runs dry.
+stand in the row's side panel where the column has no room.
 
 ## Runway
 
@@ -96,15 +62,3 @@ the link (no picture, nothing there). A group's line opens its plans, each with 
 group is over it opens one card: the verdict over all of them, only the plans that are missed, unclear or leave something
 for him, and the others counted. An over group leaves the page 14 days after its last close.
 
-## Needs you
-
-The card is described in `docs/design/next-for-you.md`.
-
-Refresh: Needs you follows the live stream; the runway follows the pulse query; Activity and the leads line read
-the flow trend; Building, Done and Later read the plan roadmap. The page writes nothing and reads no marker.
-
-States: every block holds its frame while it reads and says its own failure; a failed pulse read also says so under the title.
-The Pulse lists no Issues and has no page filters.
-
-Pass criteria: Activity and the runway read without scroll at 1800 by 1200; no element ends past the viewport at
-390, 1280 or 1800; every project with work is a row of the runway.

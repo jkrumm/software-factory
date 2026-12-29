@@ -40,15 +40,7 @@ function keys(page: Page) {
   }
 }
 
-test('the Pulse: Activity over Building, left of what needs him', async ({ page }) => {
-  await page.goto('/pulse')
-  const box = async (id: string) => {
-    await expect(page.getByTestId(id)).toBeVisible()
-    return (await page.getByTestId(id).boundingBox()) ?? { x: -1, y: -1 }
-  }
-  expect((await box('pulse-activity')).y).toBeLessThan((await box('pulse-building')).y)
-  expect((await box('pulse-building')).x).toBeLessThan((await box('pulse-waits')).x)
-  // the old address keeps its search
+test('an old address keeps its search', async ({ page }) => {
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?.*state=proving/)
 })
@@ -129,16 +121,16 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   await press('/')
   await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
-  await page.goto('/pulse')
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await page.goto('/limits/machines')
+  await expect(page.getByTestId('place-mini')).toBeVisible()
   await press('/')
   await expect(palette(page)).toBeVisible()
   await press('Escape')
   await expect(palette(page)).toBeHidden()
 
-  // [ and ] step the days of the Figures page's targets
-  await page.goto('/factory?days=30')
-  await expect(page.locator('[data-slot="section-controls"]').first()).toBeVisible()
+  // [ and ] step the days of the open Targets fold
+  await page.goto('/results/fast?open=targets&days=30')
+  await expect(page.getByRole('group', { name: 'Key figures' })).toBeVisible()
   await press(']')
   await expect(page).toHaveURL(/days=90d$/)
   await press('[')
