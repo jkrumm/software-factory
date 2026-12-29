@@ -30,7 +30,7 @@ Top to bottom, at every width:
 | Tool row | the rooms from `lib/rooms.ts` (each sentence a tooltip), Window |
 | Broken | a card for each thing that is broken now; nothing while none is |
 | Yours and Look at | side by side from 1200 px (two and three fifths), else Yours first |
-| The long change | the one change longest at its station, with its meter and "3 more"; "Nothing is long at its station." otherwise |
+| The long change | the one change longest past its station's figure, its meter only when loud, and "3 more"; "Nothing is long at its station." otherwise |
 | Belt | the stations, then what the factory does about the limit (while there is something) |
 | Meters | the mini, the MacBook, the VPS and GitHub's reads of the hour |
 | The week | after three days away, and while the clock shows 7 days |
@@ -40,10 +40,13 @@ Top to bottom, at every width:
 No figure stands twice: the belt is the one place for queued, at work, proving and shipped, the meters have no caption, and Yours has its count in its head. Look at is filled (`docs/design/look.md`), and Yours is too
 (`docs/design/yours.md` "On the Overview").
 
-**Long at its station** (`lib/at-work.ts` `stuckOf`). The line above the belt shows the one change longest at its station
-against the usual there: "Long at Building: 49 min, usually 6 min". It does not say "stuck", and the head never leads with
-it: time at a station is no sign that nothing moves (an agent may run a measurement of an hour, or land one pull request
-after another). "Stuck" needs a read that says nothing moved: no act, no running command and no new line.
+**Long at its station** (`lib/at-work.ts` `stuckOf`, its words in `lib/stay.ts`). The line above the belt shows the one
+change longest past what its station takes. At building one stay holds many commands, so the line says what has not
+happened and what nine in ten stay under, with what the agent does beside it: "No check for 4 h, 9 in 10 stay under 38
+min. Running the measurement". It is quiet while the agent shows a sign of work (a turn, a step, a sentence); silent for
+as long again, it turns loud (amber mark, meter, "nothing from its agent for 50 min") and comes first. Elsewhere one stay
+is one visit: "Long at Checking: 41 min, usually 6 min". It never says "stuck", and the head never leads with it: time at
+a station is no sign that nothing moves. Flow and the change's panel say the same words.
 
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
 use now (the owner's rule, and the heading's too): a monitor that cannot reach a product, a machine away, GitHub
@@ -114,7 +117,7 @@ another change"), a link to Work filtered to it.
 
 Question: where do the agents stand, and which one stays too long? Behind the belt. Rows: an agent. Columns: what is being
 built, product, station, at this station, in all, usually. Grouped by station in the belt's order, the longest at its station
-first; a stuck one says "42 min, usually 6 min". Station and product filters stand in the address. Below, closed: Aside
+first; a long one says "42 min, usually 6 min", at building "42 min, 9 in 10 stay under 38 min". Station and product filters stand in the address. Below, closed: Aside
 (what waits, with the reason) and Proving with its end. On a phone two lines a row, product, station
 and time on the second.
 

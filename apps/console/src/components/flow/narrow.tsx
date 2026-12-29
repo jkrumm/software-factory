@@ -41,7 +41,7 @@ function Track({
           </span>
         </span>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {station.usual === null ? '' : `usually ${minutesWords(station.usual)}`}
+          {station.figure ?? ''}
         </span>
       </p>
       {station.dots.length === 0 ? null : (

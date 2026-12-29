@@ -75,10 +75,15 @@ export function Longest({ station, agents, now }: { station: Station; agents: nu
       <span className="block text-sm font-semibold tabular-nums">
         {worst.until !== null
           ? `until ${timeWords(worst.until, now)}`
-          : worst.minutes === null
-            ? 'for some time'
-            : minutesWords(worst.minutes)}
+          : worst.long
+            ? worst.long.stay.words
+            : worst.minutes === null
+              ? 'for some time'
+              : minutesWords(worst.minutes)}
       </span>
+      {worst.long?.stay.figure ? (
+        <span className="block text-muted-foreground tabular-nums">{worst.long.stay.figure}</span>
+      ) : null}
       {worst.stuck ? <Status tone="warn">stuck</Status> : null}
       <span className="line-clamp-2 break-words">{worst.name}</span>
     </Link>
@@ -147,7 +152,7 @@ export function River({
                     </span>
                   </p>
                   <p className="truncate text-xs text-muted-foreground tabular-nums">
-                    {station.usual === null ? 'no usual time yet' : `usually ${minutesWords(station.usual)}`}
+                    {station.figure ?? 'no usual time yet'}
                   </p>
                 </div>
                 {lead ? (

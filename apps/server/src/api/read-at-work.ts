@@ -1,6 +1,6 @@
 import { AtWork, ErrorBody } from '@software-factory/contract'
 import { Elysia } from 'elysia'
-import { storedStep } from '../domains/leads/story.ts'
+import { storedHeard, storedStep } from '../domains/leads/story.ts'
 import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
 import { readAtWork, readStationSamples } from '../read/at-work.ts'
 import { errorResponses } from './errors.ts'
@@ -39,6 +39,7 @@ export const atWorkReader = (deps: AtWorkDeps | undefined) => {
           samples,
           mergeLine: deps.mergeStandings,
           openStep: storedStep,
+          heard: storedHeard,
         }),
       )
     },
@@ -62,7 +63,7 @@ export const readAtWorkRoutes = (run: AtWorkReader) =>
       detail: {
         operationId: 'read.at-work',
         summary:
-          'every agent at work: its station (building, checking, reviewing, landing, going_live, unknown) and since when, what it does now in one line (say), what that station usually takes and whether it is stuck there; the changes in their Watch (proving) and those that wait (aside). A work repo change carries no words',
+          'every agent at work: its station (building, checking, reviewing, landing, going_live, unknown) and since when, what it does now in one line (say), what that station usually takes, whether it is long there and whether it is stuck (at building only once its agent is silent too); the changes in their Watch (proving) and those that wait (aside). A work repo change carries no words',
       },
     },
   )

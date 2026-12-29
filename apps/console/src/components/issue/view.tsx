@@ -5,6 +5,7 @@ import { Checkpoints } from '@/components/issue/checkpoints'
 import { Evidence } from '@/components/issue/evidence'
 import { IssueAnswer, IssueLead } from '@/components/issue/header'
 import { Overview } from '@/components/issue/overview'
+import { LongStay } from '@/components/issue/long-stay'
 import { ItsWay } from '@/components/issue/way'
 import { issueNumber } from '@/lib/needs'
 import { IssueSkeleton } from '@/components/issue/skeleton'
@@ -124,6 +125,7 @@ export function IssueView({
         {/* the page's own column widths follow this container; a peek stays one column */}
         <div className="@container flex flex-col gap-8">
           <IssueLead issue={data} />
+          <LongStay issue={data.ref} />
           <div className={cn('grid items-start gap-8', !peek && '@wide:grid-cols-[minmax(0,1fr)_auto]')}>
             <div className="min-w-0">
               <TabsPanel value="way">
