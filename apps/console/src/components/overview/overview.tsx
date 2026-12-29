@@ -123,7 +123,7 @@ export function Overview() {
   return (
     <Page>
       <RoomHead {...head} answer={answer}>
-        <div data-testid="overview-main" className="flex min-w-0 flex-col gap-4">
+        <div data-testid="overview-main" className="flex min-w-0 flex-col gap-3">
           <FaultCards reading={faults.cards} openOnly />
           {his}
           {factory}
