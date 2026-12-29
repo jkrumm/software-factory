@@ -168,7 +168,8 @@ async function readRows(tx: SQL) {
           SELECT s.session, x.text, x.from_at AS at FROM unnest(${tx.array(sessions, 'TEXT')}) AS s(session)
           CROSS JOIN LATERAL (
             SELECT text, from_at FROM factory.session_story
-            WHERE session = s.session AND kind = 'sentence' AND text IS NOT NULL ORDER BY n DESC LIMIT 1
+            -- n + 0 keeps the planner on (session, n): in order of n alone it walks the whole table backwards by its key
+            WHERE session = s.session AND kind = 'sentence' AND text IS NOT NULL ORDER BY n + 0 DESC LIMIT 1
           ) x`
   const cursors: unknown[] =
     sessions.length === 0
