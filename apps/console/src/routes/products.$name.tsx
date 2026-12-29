@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Navigate, useNavigate } from '@tanstack/react-router'
 import { ProductPage } from '@/components/product/product-page'
-import { EmptyState, Page, PageHeader } from '@/components/page'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { LINK } from '@/components/project/parts'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { failureNote } from '@/lib/api'
@@ -31,8 +31,8 @@ function Product() {
   }
   const near = live.data ? nearestProducts(live.data.products, name) : []
   return (
-    <Page fluid>
-      <PageHeader title={name} loading={!live.data && !live.isError} />
+    <Page>
+      <PageHead title={name}>{live.data || live.isError ? null : <Answer loading />}</PageHead>
       {live.data ? (
         <>
           <EmptyState

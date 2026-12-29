@@ -2,7 +2,7 @@ import type { ReadIssueDetail } from '@software-factory/contract'
 import { externalHref } from 'basalt-ui'
 import { EventList, RowList, type RowListProps } from 'basalt-ui/cards'
 import type { ComponentProps } from 'react'
-import { Section } from '@/components/kit/section'
+import { Section } from 'basalt-ui/page'
 import { agoWords, originWords, triageKindWords, trustWords } from '@/lib/issue'
 import { descriptions, type Milestone, milestones, triageAt } from '@/lib/issue-page'
 import { signalParts, sourceLabel } from '@/lib/plain'
@@ -81,7 +81,7 @@ export function Overview({ issue, now }: { issue: Issue; now: number }) {
     <div className="flex flex-col gap-8 pt-2">
       <Standing issue={issue} now={now} />
       {about ? (
-        <Section title="What it is">
+        <Section divided title="What it is">
           <p className="max-w-xl text-sm">{about}</p>
         </Section>
       ) : null}

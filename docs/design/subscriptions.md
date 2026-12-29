@@ -32,7 +32,7 @@ where it went.
 reference: the whole week. Accounts: row = account in service; week used against 100, forecast at its reset, reset. Chart: row = time;
 left in all as percent of one full week of every account (not additive over time); reference: 100.
 
-**A room.** It stands under the names on the top edge (`lib/rooms.ts`), whose tooltip has its sentence. Each part draws through the
+**A room.** It is a tab of the tool row (`lib/rooms.ts`), whose tooltip has its sentence. Each part draws through the
 part wrapper of the Overview: after two and a half minutes without a reading it is grey with its time, and the chart ends
 where it was read, with no forecast. The account's sheet opens outside the page and takes the same reading: an old one is grey
 there too, and Fill first, Hold and Pause wait for a new reading.

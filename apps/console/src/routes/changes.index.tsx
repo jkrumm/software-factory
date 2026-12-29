@@ -2,13 +2,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { CHANGE_DAYS_MAX, type ChangeView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { filters, filter } from 'basalt-ui/controls'
-import { Button } from 'basalt-ui/ui/button'
 import { ChangeList } from '@/components/overview/change-list'
-import { Part } from '@/components/overview/part'
-import { Page, PageHeader } from '@/components/page'
-import { limitsNamed, VERDICT_WORDS, verdictCounts } from '@/lib/changes'
+import { HeadPart, Part } from '@/components/overview/part'
+import { Page, PageHead } from '@/components/page'
+import { changesAnswer } from '@/lib/answers'
+import { VERDICT_WORDS } from '@/lib/changes'
 import { changesFilters } from '@/lib/filters'
-import { useChangesReading } from '@/queries/now'
+import { useChangesOffered, useChangesReading } from '@/queries/now'
 
 export const Route = createFileRoute('/changes/')({
   validateSearch: changesFilters.validateSearch,
@@ -16,49 +16,36 @@ export const Route = createFileRoute('/changes/')({
   component: Changes,
 })
 
-/** Every change to the machine, newest first: a count per verdict on top, filtered by limit and verdict. */
+/** Every change to the machine, newest first: a count per verdict in the tool row, filtered by limit and verdict. */
 function Changes() {
   const reading = useChangesReading(CHANGE_DAYS_MAX)
+  const { limits, verdicts } = useChangesOffered(CHANGE_DAYS_MAX)
   return (
-    <Page wide>
-      <Part name="changes-head" reading={reading} height={32} stamp={false}>
-        {(changes) => <Filters changes={changes} />}
-      </Part>
+    <Page>
+      <PageHead
+        title="Changes"
+        tools={{
+          tabs: {
+            state: changesFilters.field.verdict,
+            label: 'Verdict',
+            labels: { '': 'All', ...VERDICT_WORDS },
+            badges: Object.fromEntries(verdicts.map(({ verdict, count }) => [verdict, { count }])),
+          },
+          controls: filters([
+            filter(changesFilters.field.limit, 'Limit', {
+              options: [{ value: '', label: 'All' }, ...limits.map((name) => ({ value: name, label: name }))],
+            }),
+          ]),
+        }}
+      >
+        <HeadPart name="changes-head" reading={reading}>
+          {(changes) => ({ sentence: changesAnswer(changes.length) })}
+        </HeadPart>
+      </PageHead>
       <Part name="changes" reading={reading} height={480}>
         {(changes) => <Listed changes={changes} />}
       </Part>
     </Page>
-  )
-}
-
-function Filters({ changes }: { changes: ChangeView[] }) {
-  const [verdict, setVerdict] = useControl(changesFilters.field.verdict)
-  const limits = limitsNamed(changes)
-  return (
-    <>
-      <PageHeader
-        title="Changes"
-        controls={filters([
-          filter(changesFilters.field.limit, 'Limit', {
-            options: [{ value: '', label: 'All' }, ...limits.map((name) => ({ value: name, label: name }))],
-          }),
-        ])}
-      />
-      <div data-testid="change-counts" className="flex flex-wrap gap-2 pb-4">
-        {verdictCounts(changes).map((entry) => (
-          <Button
-            key={entry.verdict}
-            type="button"
-            size="sm"
-            variant={verdict === entry.verdict ? 'secondary' : 'ghost'}
-            aria-pressed={verdict === entry.verdict}
-            onClick={() => setVerdict(verdict === entry.verdict ? '' : entry.verdict)}
-          >
-            {VERDICT_WORDS[entry.verdict]} {entry.count}
-          </Button>
-        ))}
-      </div>
-    </>
   )
 }
 

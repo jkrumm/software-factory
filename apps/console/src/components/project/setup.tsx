@@ -6,11 +6,12 @@ import {
 } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Fold, Section, Skeleton } from '@/components/kit'
+import { infoOf } from '@/components/kit/info-hint'
+import { Fold, Skeleton } from '@/components/kit'
 import { ageWords } from '@/lib/age'
 import { numberOf } from '@/lib/flow'
 import { useProjectIndex, useProjectPlan } from '@/queries/projects'
-import { Facts } from 'basalt-ui/page'
+import { Facts, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Alert } from 'basalt-ui/ui/alert'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -24,7 +25,7 @@ export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }
   const { merge } = page
   return (
     <div className="grid min-w-0 gap-10">
-      <Section title="Repo">
+      <Section divided title="Repo">
         <Facts
           layout="stacked"
           columns={4}
@@ -40,7 +41,7 @@ export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }
         />
       </Section>
       {merge ? (
-        <Section title={`Merge windows, last ${merge.days} days`} hint="merge window">
+        <Section divided title={`Merge windows, last ${merge.days} days`} info={infoOf('merge window')}>
           <Facts
             layout="stacked"
             columns={4}
@@ -179,8 +180,9 @@ export function SetupForm({ model }: { model: ProjectSetupModel }) {
   const [raw, setRaw] = useState(false)
   return (
     <Section
+      divided
       title="project.yaml"
-      aside={
+      end={
         <fieldset className="inline-flex gap-1" aria-label="View">
           <Button
             type="button"

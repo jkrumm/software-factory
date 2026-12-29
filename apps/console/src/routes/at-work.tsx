@@ -1,7 +1,9 @@
 import { createFileRoute, linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
 import { AtWorkLists } from '@/components/overview/at-work'
-import { Page, PageHeader } from '@/components/page'
+import { Page, PageHead } from '@/components/page'
+import { HeadPart } from '@/components/overview/part'
+import { atWorkAnswer } from '@/lib/answers'
 import { atWorkControls } from '@/lib/at-work-table'
 import { useScreenReading } from '@/lib/screen-reading'
 import { useAtWorkReading } from '@/queries/now'
@@ -20,11 +22,11 @@ function AtWork() {
   const { reading, note } = useAtWorkReading()
   useScreenReading(reading)
   return (
-    <Page fluid>
-      <PageHeader title="At work" parent={OVERVIEW} {...(note ? { note } : {})} />
-      <div className="flex min-w-0 flex-col gap-4">
-        <AtWorkLists reading={reading} />
-      </div>
+    <Page>
+      <PageHead title="At work" parent={OVERVIEW}>
+        <HeadPart reading={reading}>{({ rows }) => ({ sentence: atWorkAnswer(rows.length), facts: [note] })}</HeadPart>
+      </PageHead>
+      <AtWorkLists reading={reading} />
     </Page>
   )
 }

@@ -31,7 +31,7 @@ function IssuePage() {
   const { tab } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   return (
-    <Page wide>
+    <Page>
       <IssueView
         id={id}
         tab={tab}

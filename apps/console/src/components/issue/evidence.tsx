@@ -2,11 +2,10 @@ import { format } from '@/lib/format'
 import { CheckCircleIcon, XCircleIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { EmptyState } from '@/components/kit/empty-state'
 import { Fold } from '@/components/kit/fold'
 import { Lozenge } from '@/components/kit/lozenge'
-import { Section } from '@/components/kit/section'
 import { type Step, StepRail } from '@/components/kit/step-rail'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { agoWords, reviewWords, watchWords } from '@/lib/issue'
@@ -107,7 +106,11 @@ function Tried({ shown }: { shown: NonNullable<ReadIssueDetail['shown']> }) {
 function ShipSection({ ship, now }: { ship: Ship; now: number }) {
   const status = shipStatus(ship)
   return (
-    <Section title={`Shipped ${agoWords(ship.at, now)}`} aside={<Lozenge tone={status.tone}>{status.label}</Lozenge>}>
+    <Section
+      divided
+      title={`Shipped ${agoWords(ship.at, now)}`}
+      end={<Lozenge tone={status.tone}>{status.label}</Lozenge>}
+    >
       <div className="flex flex-col gap-4">
         <Facts ship={ship} now={now} />
         <Acceptance ship={ship} />

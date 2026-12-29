@@ -165,7 +165,7 @@ test('Markdown: a new comment marks its passage at once, after the read-back and
 }) => {
   const id = await file(apiUrl, 'Queue notes, Markdown', `${MARKDOWN}\n\n${unique()}`, 'markdown')
   await page.goto(`/artifacts/${id}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Queue notes, Markdown' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Queue notes, Markdown' })).toBeVisible()
 
   const root = "document.querySelector('.artifact-prose')"
   await commentOnEach(page, page, root, 'annotation', MARKDOWN_PASSAGES)

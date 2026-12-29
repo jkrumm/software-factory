@@ -1,8 +1,8 @@
 import { createFileRoute, linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
 import { CHANGE_DAYS_MAX } from '@software-factory/contract'
-import { ChangeById } from '@/components/overview/change'
-import { Page, PageHeader } from '@/components/page'
+import { ChangeAnswer, ChangeById } from '@/components/overview/change'
+import { Page, PageHead } from '@/components/page'
 import { useChangesReading } from '@/queries/now'
 
 export const Route = createFileRoute('/changes/$id')({ component: ChangePage })
@@ -12,8 +12,10 @@ function ChangePage() {
   const { id } = Route.useParams()
   const reading = useChangesReading(CHANGE_DAYS_MAX)
   return (
-    <Page wide>
-      <PageHeader title="Change" parent={{ label: 'Changes', href: navTarget(linkOptions({ to: '/changes' })) }} />
+    <Page>
+      <PageHead title="Change" parent={{ label: 'Changes', href: navTarget(linkOptions({ to: '/changes' })) }}>
+        <ChangeAnswer reading={reading} id={id} />
+      </PageHead>
       <ChangeById reading={reading} id={id} />
     </Page>
   )

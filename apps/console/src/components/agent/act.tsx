@@ -1,10 +1,10 @@
+import type { HeadAction } from 'basalt-ui/cards'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { PlayIcon, StopIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { notify } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
-import { Button } from 'basalt-ui/ui/button'
 import { useRef, useState } from 'react'
 import { useOutbox } from '@/components/talk/outbox'
 import { latestMessage, onHold } from '@/lib/agent'
@@ -61,25 +61,34 @@ export function useLeadControls(issue: string, session: string) {
 export type LeadControls = ReturnType<typeof useLeadControls>
 
 /** Stop while it works, Go on while his word holds it. */
-export function StopOrGoOn({ issue, controls }: { issue: ReadIssueDetail; controls: LeadControls }) {
+export function leadActs(issue: ReadIssueDetail, controls: LeadControls): HeadAction[] {
   const held = onHold(issue)
   const stoppable = issue.state === 'working' || (held && controls.stillWorking)
-  return (
-    <>
-      {stoppable ? (
-        <Button variant="secondary" disabled={controls.stop.isPending} onClick={() => controls.stop.mutate()}>
-          <StopIcon />
-          Stop
-        </Button>
-      ) : null}
-      {held ? (
-        <Button variant="primary" disabled={controls.resume.isPending} onClick={() => controls.resume.mutate()}>
-          <PlayIcon />
-          Go on
-        </Button>
-      ) : null}
-    </>
-  )
+  return [
+    ...(stoppable
+      ? [
+          {
+            id: 'stop',
+            label: 'Stop',
+            icon: StopIcon,
+            loading: () => controls.stop.isPending,
+            run: () => controls.stop.mutate(),
+          },
+        ]
+      : []),
+    ...(held
+      ? [
+          {
+            id: 'go-on',
+            label: 'Go on',
+            icon: PlayIcon,
+            primary: true,
+            loading: () => controls.resume.isPending,
+            run: () => controls.resume.mutate(),
+          },
+        ]
+      : []),
+  ]
 }
 
 export function LeadBox({

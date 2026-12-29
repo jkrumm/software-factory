@@ -1,7 +1,8 @@
 import type { MarkView } from '@software-factory/contract'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { EmptyState, Lozenge, Section } from '@/components/kit'
+import { Section } from 'basalt-ui/page'
+import { EmptyState, Lozenge } from '@/components/kit'
 import { LINK, Mono } from '@/components/project/parts'
 import {
   answerWords,
@@ -107,7 +108,7 @@ export function MarksList({ project, marks }: { project: string; marks: readonly
   return (
     <div className="@container grid min-w-0 gap-8" data-shot="marks">
       {groups.map(({ group, marks: held }) => (
-        <Section key={group} title={GROUP_WORDS[group]} aside={String(held.length)}>
+        <Section divided key={group} title={GROUP_WORDS[group]} count={held.length}>
           <ul className="grid min-w-0">
             {held.map((mark) => (
               <Mark key={mark.id} mark={mark} />

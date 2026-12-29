@@ -196,8 +196,7 @@ for (const size of SIZES) {
       async ({ page }) => {
         const { shotReport } = seeded()
         await page.goto(`/artifacts/${shotReport}`)
-        const title = page.getByRole('heading', { level: 1 }).filter({ hasNotText: /^Documents$/ })
-        await expect(title.last()).toBeVisible()
+        await expect(page.locator('main header').getByRole('heading', { level: 2 }).first()).toBeVisible()
         await (size.beside ? expect(list(page)).toBeVisible() : expect(list(page)).toBeHidden())
         if (!size.beside) {
           // an address opened by itself: Back leads to the Library, where documents are

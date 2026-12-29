@@ -31,7 +31,7 @@ const scrollTopOf = (page: Page) => page.locator(DOCUMENT).evaluate((element) =>
 
 test('an update reload while reading comes back at the same place', async ({ page }) => {
   await controlled(page, `/artifacts/${seeded().review}`)
-  await expect(page.locator('main header h1')).toHaveText('Weather rollout')
+  await expect(page.locator('main header h2').first()).toHaveText('Weather rollout')
   const middle = await page.locator(DOCUMENT).evaluate((element) => {
     element.scrollTop = (element.scrollHeight - element.clientHeight) / 2
     return element.scrollTop
@@ -45,7 +45,7 @@ test('an update reload while reading comes back at the same place', async ({ pag
   await hide(page)
   await reloaded
 
-  await expect(page.locator('main header h1')).toHaveText('Weather rollout')
+  await expect(page.locator('main header h2').first()).toHaveText('Weather rollout')
   await expect.poll(async () => Math.abs((await scrollTopOf(page)) - middle)).toBeLessThanOrEqual(LINE_PX)
   expect(await page.evaluate("sessionStorage.getItem('basalt:console-scroll-keep')")).toBeNull()
 })
@@ -53,7 +53,7 @@ test('an update reload while reading comes back at the same place', async ({ pag
 test('a quiet tab with a new bundle waiting is not reloaded', async ({ page }) => {
   await page.clock.install()
   await controlled(page, `/artifacts/${seeded().review}`)
-  await expect(page.locator('main header h1')).toHaveText('Weather rollout')
+  await expect(page.locator('main header h2').first()).toHaveText('Weather rollout')
   await page.evaluate('window.__kept = true')
 
   await takeover(page)

@@ -3,14 +3,14 @@ import { filters, filter } from 'basalt-ui/controls'
 import { Button } from 'basalt-ui/ui/button'
 import { CaretDownIcon } from '@phosphor-icons/react'
 import { type ReactNode, useState } from 'react'
-import { Headline } from '@/components/impact/head'
+import { SeenBar } from '@/components/impact/head'
 import { Decisions } from '@/components/impact/decisions'
 import { HelpersSection } from '@/components/impact/helpers'
 import { Insights } from '@/components/impact/insights'
 import { PartChanges } from '@/components/impact/part-changes'
 import { TwiceSection } from '@/components/impact/twice'
 import { WentSection } from '@/components/impact/went'
-import { Part } from '@/components/overview/part'
+import { HeadPart, Part } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
 import { Page } from '@/components/page'
 import { impactFilters } from '@/lib/filters'
@@ -114,16 +114,31 @@ export function ImpactRoom() {
   )
 
   return (
-    <Page fluid>
+    <Page>
       <RoomHead
         here={ROOM}
         reading={shipped.reading}
+        answer={
+          <HeadPart testId="impact-sentence" reading={shipped.reading}>
+            {(model) => {
+              const { sentence, under } = headOf(model.counts, model.otherWork, window)
+              return {
+                sentence,
+                facts: [
+                  <span key="under" data-testid="impact-under">
+                    {under}
+                  </span>,
+                ],
+              }
+            }}
+          </HeadPart>
+        }
         controls={filters([filter(impactFilters.field.window, 'Window', { as: 'segmented' })])}
         {...(shipped.note ? { note: shipped.note } : {})}
       >
         <div className="flex min-w-0 flex-col gap-6" data-now={clock}>
-          <Part name="head" reading={shipped.reading} height={140}>
-            {(model) => <Headline head={headOf(model.counts, model.otherWork, window)} open={open} />}
+          <Part name="bar" reading={shipped.reading} height={56} stamp={false}>
+            {(model) => <SeenBar head={headOf(model.counts, model.otherWork, window)} open={open} />}
           </Part>
           {open === '' ? null : (
             <Part name="changes" reading={changes.reading} height={200} stamp={false}>

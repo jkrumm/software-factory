@@ -13,7 +13,7 @@ import { ChangeSteps, NewerVersion, Rewritten } from '@/components/library/chang
 import { AboutDocument, LiveLine } from '@/components/library/live-line'
 import { format } from '@/lib/format'
 import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState } from '@/components/page'
+import { Answer, EmptyState } from '@/components/page'
 import { Section } from 'basalt-ui/page'
 import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Badge } from 'basalt-ui/ui/badge'
@@ -582,21 +582,21 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, peek, gla
         <ArtifactMeta detail={detail} now={now} peek={peek} back={!peek && !beside} />
         <LiveLine detail={detail} plans={planState} peek={peek} />
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the record's title in Reading's detail pane and in the peek; the one PageBar is the list's; no basalt-ui gap */}
-          <h1
-            className="min-w-0 flex-1 basis-80 font-heading text-xl font-semibold tracking-tight text-balance"
-            title={artifact.title}
-          >
-            {artifact.title}
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <AskAbout
-              label={artifact.title}
-              value={`revision ${detail.revision}`}
-              read="library"
-              at={primary.dataUpdatedAt ? new Date(primary.dataUpdatedAt).toISOString() : null}
-              address={`/artifacts/${id}`}
+          <div className="min-w-0 flex-1 basis-80">
+            <Answer
+              sentence={artifact.title}
+              aside={
+                <AskAbout
+                  label={artifact.title}
+                  value={`revision ${detail.revision}`}
+                  read="library"
+                  at={primary.dataUpdatedAt ? new Date(primary.dataUpdatedAt).toISOString() : null}
+                  address={`/artifacts/${id}`}
+                />
+              }
             />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <nav aria-label="Revisions" className="flex items-center gap-2 text-sm whitespace-nowrap">
               <span className="text-muted-foreground">Revision</span>
               {revisions.map((n) =>

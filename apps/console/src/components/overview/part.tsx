@@ -1,9 +1,10 @@
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { useNow } from 'basalt-ui'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { InfoHint, type InfoHintProps } from '@/components/kit/info-hint'
 import { Skeleton } from '@/components/kit/skeleton'
+import { Answer } from '@/components/page'
 import { open, type Reading, readWords } from '@/lib/sealed'
 
 /** "read 14:10": when an old figure was read. */
@@ -69,6 +70,32 @@ export function Part<T>({
       {children(value, { old })}
       {old && stamp && reading.readAt ? <ReadAt at={reading.readAt} /> : null}
     </div>
+  )
+}
+
+/** The `Answer` of a room, out of its reading: grey with its time once old, and it holds the height of two lines before. */
+export function HeadPart<T>({
+  reading,
+  name = 'head',
+  testId,
+  children,
+}: {
+  reading: Reading<T>
+  name?: string
+  testId?: string
+  children: (
+    value: T,
+    state: { old: boolean },
+  ) => Pick<ComponentProps<typeof Answer>, 'sentence' | 'facts' | 'aside' | 'actions'>
+}) {
+  return (
+    <Part name={name} reading={reading} height={56} stamp={false}>
+      {(value, state) => {
+        const { facts = [], ...said } = children(value, state)
+        const read = state.old && reading.readAt ? <ReadAt at={reading.readAt} /> : null
+        return <Answer {...said} facts={[...facts, read]} old={state.old} {...(testId ? { testId } : {})} />
+      }}
+    </Part>
   )
 }
 

@@ -4,7 +4,6 @@ import {
   INTAKE_KINDS,
   type NeedItem,
   type NeedKind,
-  type NeedsModel,
   type SetByYou,
 } from '@software-factory/contract'
 import { plainExcerpt } from './plain.ts'
@@ -154,13 +153,6 @@ const among = (kinds: readonly NeedKind[], item: Pick<NeedItem, 'kind'>): boolea
 /** The items that wait in intake, in their order. */
 export const intakeOf = <T extends Pick<NeedItem, 'kind'>>(items: readonly T[]): T[] =>
   items.filter((item) => among(INTAKE_KINDS, item))
-
-/** The page note: how many are the owner's and how many wait in intake, or how much of the list the filters show. */
-export const needsNote = (shown: number, counts: NeedsModel['counts'], filtered: boolean): string => {
-  if (filtered) return `Showing ${shown} of ${counts.yours + counts.intake}`
-  const yours = counts.yours === 1 ? '1 needs you' : `${counts.yours} need you`
-  return counts.intake === 0 ? yours : `${yours} \u00b7 ${counts.intake} in intake`
-}
 
 /** What he set and since when, as one line: "Paused 2 days ago", "Drain set 5 hours ago"; a setting says when it ends: "Ends in 9 days". */
 export function setWords(setting: Pick<SetByYou, 'kind' | 'since' | 'until'>, now: number): string {

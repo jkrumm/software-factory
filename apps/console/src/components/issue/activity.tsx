@@ -26,8 +26,8 @@ import {
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Button } from 'basalt-ui/ui/button'
 import { useState } from 'react'
+import { Section } from 'basalt-ui/page'
 import { EmptyState } from '@/components/kit/empty-state'
-import { Section } from '@/components/kit/section'
 import { type Step, StepRail, stepSpanWords } from '@/components/kit/step-rail'
 import { type ActivityStep, activityGroups, milestoneActivity, milestoneLines } from '@/lib/issue-page'
 
@@ -100,7 +100,7 @@ export function Activity({ issue, now }: { issue: ReadIssueDetail; now: number }
       {agentSteps ? (
         <div className="flex flex-col gap-8">
           {groups.map((group) => (
-            <Section key={group.key} title={group.title} level={3}>
+            <Section divided key={group.key} title={group.title} headingLevel={3}>
               <StepRail wrap longestMs={longestMs} steps={group.steps.map(iconed)} />
             </Section>
           ))}

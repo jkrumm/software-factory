@@ -1,6 +1,6 @@
 import type { ErrorComponentProps } from '@tanstack/react-router'
 import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page, PageHeader } from '@/components/page'
+import { EmptyState, Page, PageHead } from '@/components/page'
 
 /** What the shell shows while a route's chunk or loader is slow, when it fails and when no route matches. */
 export function RoutePending() {
@@ -18,7 +18,7 @@ export function RoutePending() {
 export function RouteError({ reset }: ErrorComponentProps) {
   return (
     <Page>
-      <PageHeader title="Screen failed" />
+      <PageHead title="Screen failed" />
       <EmptyState
         title="This screen could not be drawn"
         cause="Try again; a reload gets the newest build."
@@ -31,7 +31,7 @@ export function RouteError({ reset }: ErrorComponentProps) {
 export function RouteMissing() {
   return (
     <Page>
-      <PageHeader title="Not found" />
+      <PageHead title="Not found" />
       <EmptyState title="No screen has this address" cause="Choose a place in the navigation or search for it." />
     </Page>
   )

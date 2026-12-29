@@ -66,7 +66,7 @@ import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
 import { dayBand } from '@/lib/band'
 import type { Hours } from '@/lib/hours'
-import type { Undo } from '@/lib/changes'
+import { limitsNamed, type Undo, verdictCounts } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
 import { flowListView, flowPicture } from '@/lib/flow-room'
 import { cardSignal, nowReadings, poolWords, yoursOf } from '@/lib/now'
@@ -207,6 +207,12 @@ export function useChangesReading(days: number) {
     at: view.readAt,
     value: view.changes,
   }))
+}
+
+/** What the filters of the Changes page offer, whatever the age of the reading: the limits named, and a count per verdict. */
+export function useChangesOffered(days: number) {
+  const changes = useQuery(changesQuery(days)).data?.changes ?? []
+  return { limits: limitsNamed(changes), verdicts: verdictCounts(changes) }
 }
 
 /** What was done in the stretch the Overview is asked about; `to` is no later than the reading that named it. */

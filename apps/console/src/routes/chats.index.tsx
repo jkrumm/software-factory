@@ -1,12 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { PageBar, Section } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
 import { useEffect, useRef } from 'react'
 import * as z from 'zod'
 import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page } from '@/components/page'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { ChatList } from '@/components/talk/chat-rail'
 import { EndedChats } from '@/components/talk/ended-chats'
 import { NewChat } from '@/components/talk/new-chat'
+import { chatsAnswer } from '@/lib/answers'
 import { productOfRepo } from '@/lib/for-picker'
 import { useRailOpen } from '@/lib/rail'
 import { useCameFromRepo } from '@/queries/came-from'
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/chats/')({
 function ChatsOff() {
   return (
     <Page>
-      <PageBar title="Chats" />
+      <PageHead title="Chats" />
       <EmptyState title="Chats are off" cause={CHATS_OFF} />
     </Page>
   )
@@ -48,7 +49,12 @@ function Chats() {
 
   return (
     <Page>
-      <PageBar title="Chats" />
+      <PageHead title="Chats">
+        <Answer
+          loading={!threads.data && !threads.isError}
+          sentence={threads.data ? chatsAnswer(threads.data) : 'Chats'}
+        />
+      </PageHead>
       <div className="mx-auto flex w-full max-w-prose flex-col gap-8">
         <Section title="New chat">
           <NewChat ref={box} guess={from ?? came} />
@@ -56,7 +62,7 @@ function Chats() {
         {!threads.data ? (
           <Skeleton height={160} width="100%" />
         ) : threads.data.threads.length === 0 ? (
-          <EmptyState title="No chat yet" cause="What you write above starts one." />
+          <EmptyState tier="section" bare cause="What you write above starts one." />
         ) : listed ? (
           <ChatList large />
         ) : null}

@@ -1,12 +1,14 @@
-import { CaretUpDownIcon, CheckIcon } from '@phosphor-icons/react'
-import { Link, useLocation } from '@tanstack/react-router'
+import { CaretUpDownIcon, CheckIcon, FileTextIcon, ListChecksIcon, PulseIcon } from '@phosphor-icons/react'
+import { Link, linkOptions, useLocation } from '@tanstack/react-router'
 import type { ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import { PageBar } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
+import { Answer, LINK_TAB, linkTabs, PageHead, type Tools } from '@/components/page'
+import { projectAnswer } from '@/lib/answers'
 import { openCount } from '@/lib/marks'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { useProductsLive } from '@/queries/products'
@@ -69,14 +71,11 @@ function ProjectSwitcher({ name }: { name: string }) {
   )
 }
 
-const TAB =
-  'inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[status=active]:border-primary data-[status=active]:text-foreground'
-
 /**
  * The tabs: each is an address, so a reload or a shared link lands on it. Plan says how far the plan is, Checks how many
  * findings stand, both from the list of projects the switcher reads anyway; Marks how many are open, from its own read.
  */
-function ProjectTabs({ name }: { name: string }) {
+function useProjectTabs(name: string): Tools['tabs'] {
   const index = useProjectIndex()
   const row = index.data?.projects.find((project) => project.name === name)
   // a work repo has its Checks and its Setup, and no product
@@ -97,54 +96,64 @@ function ProjectTabs({ name }: { name: string }) {
     { screen: 'setup' },
   ]
   const tabs = row?.work ? all.filter(({ screen }) => screen === 'health' || screen === 'setup') : all
-  return (
-    <ScrollArea orientation="horizontal" className="min-w-0">
-      <nav aria-label="Project sections" className="flex gap-1">
-        {tabs.map(({ screen, count, says }) => (
-          <ScreenLink key={screen} name={name} screen={screen} className={TAB}>
-            {SCREEN_WORDS[screen]}
-            {count === undefined ? null : (
-              <span title={says} className="text-xs font-normal text-muted-foreground tabular-nums">
-                {count}
-              </span>
-            )}
-          </ScreenLink>
-        ))}
-      </nav>
-    </ScrollArea>
+  return linkTabs(
+    'Project sections',
+    tabs.map(({ screen, count, says }) => (
+      <ScreenLink key={screen} name={name} screen={screen} className={LINK_TAB}>
+        {SCREEN_WORDS[screen]}
+        {count === undefined ? null : (
+          <span title={says} className="text-xs font-normal text-muted-foreground tabular-nums">
+            {count}
+          </span>
+        )}
+      </ScreenLink>
+    )),
   )
 }
 
-/** The project's name with its switcher, a drain in force, the tabs and the other screens filtered to it. */
+/** A project's head: whether production is well, its product, a drain in force, the ways to the other screens, and its tabs. */
 export function ProjectChrome({ page }: { page: ProjectPageModel }) {
   const switched = projectSwitchWords(page.queue)
   const live = useProductsLive()
   const product = live.data ? productOfRepo(live.data, page.name) : null
+  const tabs = useProjectTabs(page.name)
+  const { sentence, facts = [] } = projectAnswer(page)
   return (
-    // oxlint-disable-next-line basalt/page-root -- ProjectLayout owns the Page; this is its shared bar and navigation, not a route; no basalt-ui gap
-    <div className="grid gap-4 pb-6">
-      <PageBar title={page.name} identity={{ tags: <ProjectSwitcher name={page.name} /> }} />
-      {product === null ? null : (
-        <Link to="/products/$name" params={{ name: slugOfProduct(product) }} className={`${LINK} self-start text-sm`}>
-          {product}
-        </Link>
-      )}
-      {switched ? <p className={cn('text-sm wrap-anywhere', TONE_TEXT.warn)}>{switched}.</p> : null}
-      {/* wraps upwards, so on a narrow screen the tabs stay on the rule and the links stand above them */}
-      <div className="flex flex-wrap-reverse items-center justify-between gap-x-4 gap-y-2 border-b">
-        <ProjectTabs name={page.name} />
-        <nav aria-label="This project in other screens" className="flex flex-wrap gap-x-4 gap-y-1 pb-1 text-sm">
-          <Link to="/pulse" className={LINK}>
-            Pulse
-          </Link>
-          <Link to="/work" search={projectWorkSearch(page.name) as never} className={LINK}>
-            Work
-          </Link>
-          <Link to="/reading" {...readingFilters.field.project.link(page.name)} replace={false} className={LINK}>
-            Reading
-          </Link>
-        </nav>
-      </div>
-    </div>
+    <PageHead title={page.name} tools={{ tabs }}>
+      <Answer
+        sentence={sentence}
+        aside={<ProjectSwitcher name={page.name} />}
+        facts={[
+          ...facts,
+          product === null ? null : (
+            <Link key="product" to="/products/$name" params={{ name: slugOfProduct(product) }} className={LINK}>
+              {product}
+            </Link>
+          ),
+          switched ? (
+            <span key="switched" className={cn('wrap-anywhere', TONE_TEXT.warn)}>
+              {switched}
+            </span>
+          ) : null,
+        ]}
+        actions={[
+          { id: 'pulse', label: 'Pulse', icon: PulseIcon, href: navTarget(linkOptions({ to: '/pulse' })) },
+          {
+            id: 'work',
+            label: 'Work',
+            icon: ListChecksIcon,
+            href: navTarget(linkOptions({ to: '/work', search: projectWorkSearch(page.name) as never })),
+          },
+          {
+            id: 'reading',
+            label: 'Reading',
+            icon: FileTextIcon,
+            href: navTarget(
+              linkOptions({ to: '/reading', search: readingFilters.field.project.link(page.name).search }),
+            ),
+          },
+        ]}
+      />
+    </PageHead>
   )
 }

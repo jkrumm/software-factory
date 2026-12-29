@@ -1,5 +1,6 @@
 import { useControl } from 'basalt-ui'
 import { Machines } from '@/components/overview/machines'
+import { HeadPart } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
 import { Page } from '@/components/page'
 import { machinesFilters } from '@/lib/filters'
@@ -12,12 +13,15 @@ const [, , , , , ROOM] = ROOMS
 export function MachinesRoom() {
   const { reading, note } = usePlacesReading()
   const [at, setAt] = useControl(machinesFilters.field.at)
+  const answer = (
+    <HeadPart name="places-head" testId="machines-head" reading={reading}>
+      {(view) => ({ sentence: view.title, facts: [view.line] })}
+    </HeadPart>
+  )
   return (
-    <Page fluid>
-      <RoomHead here={ROOM} at={at} reading={reading} {...(note ? { note } : {})}>
-        <div className="flex min-w-0 flex-col gap-6">
-          <Machines reading={reading} at={at} onAt={setAt} />
-        </div>
+    <Page>
+      <RoomHead here={ROOM} at={at} reading={reading} answer={answer} {...(note ? { note } : {})}>
+        <Machines reading={reading} at={at} onAt={setAt} />
       </RoomHead>
     </Page>
   )

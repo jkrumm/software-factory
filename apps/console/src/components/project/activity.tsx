@@ -1,9 +1,11 @@
 import { useFormat } from 'basalt-ui'
+import { Section } from 'basalt-ui/page'
+import { infoOf } from '@/components/kit/info-hint'
 import { SayInChat } from '@/components/talk/say-in-chat'
 import { useThreads } from '@/queries/threads'
 import { Link } from '@tanstack/react-router'
 import type { PlanRowView, ProjectPageModel } from '@software-factory/contract'
-import { Lozenge, Section } from '@/components/kit'
+import { Lozenge } from '@/components/kit'
 import { Meter } from 'basalt-ui/ui/meter'
 import type { Tone } from '@/components/kit/tone'
 import { numberOf } from '@/lib/flow'
@@ -54,9 +56,10 @@ export function PlanTable({
   const day = (at: Date) => f.date(at, 'day', { year: 'numeric', timeZone: 'UTC' })
   return (
     <Section
+      divided
       title="Plan rows"
-      hint="plan"
-      aside={
+      info={infoOf('plan')}
+      end={
         <Link to="/work" search={{ as: 'chain', project } as never} className={LINK}>
           Open as chain
         </Link>
@@ -137,7 +140,7 @@ export function PlanTable({
 export function MonitorsSection({ page }: { page: ProjectPageModel }) {
   const { monitors } = page.production
   return (
-    <Section title="Monitors">
+    <Section divided title="Monitors">
       {monitors.length === 0 ? (
         <None>
           No monitor sends its alerts here. Route one with <Mono>factory door route-set --help</Mono>.

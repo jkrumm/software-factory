@@ -6,7 +6,7 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { useEffect, useState } from 'react'
 import { PinButton } from '@/components/reading/pin-button'
 import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState } from '@/components/page'
+import { Answer, EmptyState } from '@/components/page'
 import { ageWords } from '@/lib/age'
 import { markCollectionRead, writesRefused } from '@/lib/api'
 import { type CollectionEntry, type Hidden, HIDDEN_WORDS, type Older } from '@/lib/artifacts'
@@ -69,31 +69,31 @@ export function CollectionPane({
   return (
     <ScrollArea aria-label={collection.title} className="max-h-full">
       <div className="flex flex-col gap-4 p-4 @regular:px-8 @regular:py-6">
-        <header className="flex flex-col gap-3">
-          {/* oxlint-disable-next-line basalt/primitive-bypass -- the title reads like the artifact's beside it; the one PageBar is the list's; no basalt-ui gap */}
-          <h1 className="font-heading text-xl font-semibold tracking-tight">{collection.title}</h1>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-              <p className="text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 flex-1 basis-80">
+            <Answer
+              sentence={collection.title}
+              facts={[
                 <Link
+                  key="project"
                   to="/projects/$name"
                   params={{ name: collection.repo }}
                   className="rounded-md outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   {collection.repo}
-                </Link>
-                {` · ${collection.memberCount} ${collection.memberCount === 1 ? 'page' : 'pages'}`}
-                {collection.openComments > 0
-                  ? ` · ${collection.openComments} open ${collection.openComments === 1 ? 'comment' : 'comments'}`
-                  : ''}
-                {collection.lastChange
-                  ? ` · changed ${ageWords(Math.max(0, now - Date.parse(collection.lastChange)))}`
-                  : ''}
-              </p>
-              <PinButton collection={collection} />
-            </div>
+                </Link>,
+                `${collection.memberCount} ${collection.memberCount === 1 ? 'page' : 'pages'}`,
+                collection.openComments > 0
+                  ? `${collection.openComments} open ${collection.openComments === 1 ? 'comment' : 'comments'}`
+                  : null,
+                collection.lastChange
+                  ? `changed ${ageWords(Math.max(0, now - Date.parse(collection.lastChange)))}`
+                  : null,
+              ]}
+            />
           </div>
-        </header>
+          <PinButton collection={collection} />
+        </div>
         {changes.length > 0 && !glance ? (
           <Section title="Changed since you looked" headingLevel={3}>
             <ul className="flex max-w-prose list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">

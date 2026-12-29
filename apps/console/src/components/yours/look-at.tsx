@@ -203,8 +203,10 @@ function useOpening(readAt: string) {
   return { link, surfaces }
 }
 
+const NONE: LookAtModel = { at: '', entries: [], more: 0, minutes: 0 }
+
 /** An opened entry stays where it stands until the page is left; every newer read shows around it. */
-function useKept(model: LookAtModel, limit?: number) {
+export function useKept(model: LookAtModel = NONE, limit?: number) {
   const [opened, setOpened] = useState<readonly { entry: LookAtEntry; place: number }[]>([])
   const entries = [...model.entries]
   for (const { entry, place } of opened.toSorted((a, b) => a.place - b.place))
@@ -308,29 +310,24 @@ export function LookAtBlock({ reading }: { reading: Reading<LookAtModel> }) {
   )
 }
 
-/** The larger cards of `/look`, newest first; `small` for what he has looked at. */
+/** The larger cards of `/look`, newest first, from the page's own `useKept`; `small` for what he has looked at. */
 export function LookCards({
-  model,
+  kept: { shown, keep },
   label,
   small,
-  head,
   empty,
 }: {
-  model: LookAtModel
+  kept: ReturnType<typeof useKept>
   label: string
   small?: boolean
-  /** what stands over the cards, counted from the ones on screen, and in their place when there is none */
-  head?: (shown: LookAtModel) => ReactNode
   empty?: ReactNode
 }) {
   const now = useNow(60_000)
-  const { shown, keep } = useKept(model)
-  const { link, surfaces } = useOpening(model.at)
+  const { link, surfaces } = useOpening(shown.at)
   // by what is on screen, not by the last read: the one he opened keeps its picture or card until he leaves
   if (shown.entries.length === 0) return empty
   return (
     <>
-      {head?.(shown)}
       <ul
         aria-label={label}
         className={cn(

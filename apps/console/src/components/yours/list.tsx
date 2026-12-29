@@ -8,6 +8,8 @@ import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { sitting } from '@/lib/sitting'
 import { Fold, Lozenge } from '@/components/kit'
 import { drawerLink, pageLink } from '@/components/yours/link'
+import { Answer } from '@/components/page'
+import { yoursAnswer } from '@/lib/answers'
 import { optionIndex } from '@/lib/needs'
 import { outbox } from '@/lib/outbox'
 import { answeredInRow, endsSoon, GROUP_TITLE, intakeWords, matterLine, PHONE_GROUPS, sittingWords } from '@/lib/yours'
@@ -29,9 +31,8 @@ interface RowState {
 }
 
 /**
- * His list: the read's sentence, then one part per group with a row per matter, the minutes at the right. `readAt` is set
- * while the last read failed: the list stays, with its time, and what is counted turns grey, as it does while the
- * factory cannot check (`blindSince`).
+ * His list: one part per group with a row per matter, the minutes at the right. On the page its sentence is the head
+ * (`yoursAnswer`); in the drawer it stands over the list. `readAt` is set while the last read failed: the list stays.
  */
 export function YoursList({
   frame = 'page',
@@ -55,29 +56,26 @@ export function YoursList({
 }) {
   const f = useFormat()
   const small = usePhone()
-  const { head, matters, blindSince } = yours
+  const { head, matters } = yours
   const intake = yours.quarantined.length
-  const old = readAt !== null || blindSince !== null
+  const { old, ...said } = yoursAnswer(yours, { phone, readAt, time: (at) => f.time(at) })
+  // over another page the drawer has no head of its own, so the list says the answer
+  const answer = frame === 'drawer' ? <Answer testId="yours-sentence" old={old} {...said} /> : null
   const [entries] = useControl(outbox)
   const state: RowState = { frame, openId, phone, kept: new Set(entries.map((entry) => entry.matterId)), now }
-  const sentence = phone ? head.here.sentence : head.sentence
   const macbook = matters.filter((matter) => matter.group === 'macbook')
 
   if (head.count === 0 && !old)
     return (
       <div className="flex min-w-0 max-w-3xl flex-col gap-4">
-        <Sentence words={`${sentence}.`} old={false} />
+        {answer}
         {frame === 'page' ? <SettledSection /> : null}
       </div>
     )
 
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4" data-testid="yours-list">
-      {blindSince !== null ? (
-        <p className="text-sm text-muted-foreground">I cannot check these since {f.time(new Date(blindSince))}</p>
-      ) : null}
-      {readAt !== null ? <p className="text-sm text-muted-foreground">Read at {f.time(new Date(readAt))}</p> : null}
-      <Sentence words={(phone ? head.here.count : head.count) === 0 || phone ? `${sentence}.` : sentence} old={old} />
+      {answer}
       {(phone ? PHONE_GROUPS : YOURS_GROUPS).map((group) => {
         const own = matters.filter((matter) => matter.group === group)
         if (own.length === 0) return null
@@ -214,17 +212,5 @@ function Row({ matter, state }: { matter: Matter; state: RowState }) {
         {matter.minutes === null ? 'no time' : `${matter.minutes} min`}
       </span>
     </Link>
-  )
-}
-
-/** The largest line of the page. */
-function Sentence({ words, old }: { words: string; old: boolean }) {
-  return (
-    <p
-      className={cn('text-2xl font-semibold tracking-tight text-balance', old && 'text-muted-foreground')}
-      data-testid="yours-sentence"
-    >
-      {words.replace(/(\d+) /g, '$1\u00a0')}
-    </p>
   )
 }

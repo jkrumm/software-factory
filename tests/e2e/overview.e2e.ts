@@ -29,7 +29,7 @@ const hour = (page: Page) => page.getByTestId('overview-hour')
 test('a busy day: what shipped, what is at work, the three counts and the clock, all live', async ({ page }) => {
   await serveNow(page)
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing is broken$/)
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText(/^\d+ shipped, nothing is broken$/)
   await expect(part(page, 'queued')).toHaveText('212')
   await expect(part(page, 'split')).toHaveText(/38 can start\s*174 cannot yet/)
   await expect(part(page, 'at work')).toHaveText('32')
@@ -53,7 +53,7 @@ test('after a night at 08:30: what came out, the clock that needs him and what t
   await page.clock.setFixedTime(morning)
   await serveNow(page, { now: morning.getTime() })
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(/^\d+ shipped, nothing is broken$/)
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText(/^\d+ shipped, nothing is broken$/)
   await expect(sentence(page)).toContainText('since 23:10')
   await expect(sentence(page)).toContainText('Your free reset ends in 29 minutes.')
   await expect(sentence(page).getByRole('link', { name: 'Open claude.ai' })).toHaveAttribute(
@@ -78,7 +78,7 @@ test('after five days: the head names the plans done and the week stands above t
   })
   await serveNow(page, { awayDays: 5 })
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText(
     /^\d+ shipped, 36 plans done, nothing is broken$/,
   )
   const week = page.getByTestId('overview-week')
@@ -103,7 +103,7 @@ test('after five days: the head names the plans done and the week stands above t
     expect(whole?.height ?? 0).toBeGreaterThanOrEqual(24)
   }
   // the rows add up to the head
-  const heading = await sentence(page).getByRole('heading', { level: 1 }).innerText()
+  const heading = await sentence(page).getByRole('heading', { level: 2 }).innerText()
   const total = Number.parseInt(heading, 10)
   const words = [
     ...(await week.getByTestId('week-row').allTextContents()),
@@ -135,7 +135,7 @@ test('the week also opens from 7 days on the clock; a day asks for none', async 
 test('a quiet day says zero', async ({ page }) => {
   await serveNow(page, { quiet: true })
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Nothing holds it back. It has no work.')
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Nothing holds it back. It has no work.')
   for (const name of ['queued', 'at work', 'shipped']) await expect(part(page, name)).toHaveText('0')
 })
 
@@ -143,11 +143,11 @@ test('a limit is the largest words with one line of proof; an unknown one says i
   let limit = limitFixture()
   await serveNow(page, () => nowFixture({ limit }))
   await page.goto('/')
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Held back by the merge line')
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Held back by the merge line')
   await expect(sentence(page)).toContainText('7 changes stand in line to merge, the oldest for 41 minutes.')
   limit = unknownLimitFixture()
   await page.reload()
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText('Not known since 23:33')
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Not known since 23:33')
 })
 
 test('a part that is old is grey with its time and takes no other part along', async ({ page }) => {
@@ -499,7 +499,7 @@ test('nothing broken takes no place: no card and no "Went wrong"', async ({ page
   await expect(broken(page)).toHaveCount(0)
 })
 
-test('one fault stands above the limit: what, since when, who is on it, and that nothing is his; its times open', async ({
+test('one fault stands first under the head: what, since when, who is on it, and that nothing is his; its times open', async ({
   page,
 }) => {
   await serveNow(page, () => nowFixture({ limit: limitFixture() }))
@@ -511,8 +511,9 @@ test('one fault stands above the limit: what, since when, who is on it, and that
     /argo does not answer.*since .*\d{1,2}:\d\d.*an agent is on it.*looks again at .*\d{1,2}:\d\d.*Nothing for you to do/s,
   )
   await expect(card.getByRole('link', { name: 'an agent is on it' })).toHaveAttribute('href', '/issues/102')
-  const [top, limit] = await Promise.all([card.boundingBox(), sentence(page).boundingBox()])
-  expect(top?.y ?? Infinity).toBeLessThan(limit?.y ?? 0)
+  await expect(card).toBeInViewport({ ratio: 1 })
+  const first = await page.getByTestId('overview-main').evaluate((main) => main.firstElementChild?.textContent)
+  expect(first).toContain('argo does not answer')
   await card.getByRole('button', { name: 'Times' }).click()
   const times = card.getByRole('list', { name: 'Times' }).getByRole('listitem')
   await expect(times).toHaveCount(6)
@@ -616,7 +617,7 @@ test('look at: a result with its picture, a finished plan and a document; opened
   await page.goto('/')
   await expect(look(page).getByRole('listitem')).toHaveCount(1)
   await look(page).getByRole('link', { name: 'All results' }).click()
-  await expect(page.getByTestId('look-total')).toHaveText('1 thing to look at')
+  await expect(page.getByRole('heading', { level: 2, name: '1 thing to look at' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Mail')
   await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Desk')
 })
@@ -682,7 +683,7 @@ test('look at: opening the last new one on /look keeps its picture until he clos
   await expect(page.getByRole('dialog', { name: 'Mail' })).toBeVisible()
   await page.keyboard.press('Escape')
   // the count is of the cards still on screen
-  await expect(page.getByTestId('look-total')).toHaveText('1 thing to look at')
+  await expect(page.getByRole('heading', { level: 2, name: '1 thing to look at' })).toBeVisible()
 })
 
 const marked = /[?&]from=[^&]+&to=|[?&]to=[^&]+&from=/
@@ -705,7 +706,7 @@ async function drag(page: Page, from: number, to: number): Promise<void> {
 test('a drag over the clock asks for those hours: the address keeps them, Esc and Back end it', async ({ page }) => {
   await page.goto('/')
   await expect(hour(page)).toContainText('so far')
-  const heading = sentence(page).getByRole('heading', { level: 1 })
+  const heading = sentence(page).getByRole('heading', { level: 2 })
   const column = page.getByTestId('overview-stretch')
   await drag(page, 0.35, 0.55)
   await expect(page).toHaveURL(marked)
@@ -776,7 +777,7 @@ test('by keyboard the hours take focus, Shift and an arrow widen, Enter sets', a
   await expect(page).not.toHaveURL(marked)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(marked)
-  await expect(sentence(page).getByRole('heading', { level: 1 })).toHaveText(stretchTitle)
+  await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText(stretchTitle)
 })
 
 test.describe('on a phone by touch', () => {

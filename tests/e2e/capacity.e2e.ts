@@ -47,7 +47,7 @@ for (const viewport of [
       await settled(page)
       await expect(page.getByTestId('factory-limit')).toBeVisible()
       await expect(page.getByRole('heading', { name: 'CPU hours by machine', level: 3 })).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'Subscriptions', level: 2 })).toBeVisible()
+      await expect(page.getByTestId('page-head').getByRole('link', { name: 'Subscriptions' })).toBeVisible()
       expect(await page.evaluate(OVERHANG)).toEqual([])
       await page.screenshot({
         path: join(OUT, `factory-${viewport.width}-${scheme}.png`),

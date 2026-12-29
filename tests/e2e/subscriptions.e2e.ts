@@ -374,7 +374,8 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   // the Figures page says the same sentence, and it leads here
   const said = await answer(page).innerText()
   await page.goto('/factory')
-  await page.getByRole('link', { name: said }).click()
+  await expect(page.getByTestId('page-head')).toContainText(said)
+  await page.getByTestId('page-head').getByRole('link', { name: 'Subscriptions' }).click()
   await expect(page).toHaveURL(/\/subscriptions$/)
 })
 

@@ -1,17 +1,17 @@
 import { type BottleneckModel, type BottleneckUses, HIS_RULE_WORDS, limitNowWords } from '@software-factory/contract'
 import { ArrowCounterClockwiseIcon, ClockCountdownIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { BarList } from 'basalt-ui/cards'
 import { BandStrip } from 'basalt-ui/charts'
-import { DividedItem, DividedList, Facts, Heading } from 'basalt-ui/page'
+import { DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Meter } from 'basalt-ui/ui/meter'
 import { Status } from 'basalt-ui/ui/status'
-import type { ReactNode } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { BuildNext } from '@/components/overview/build-next'
-import { Part } from '@/components/overview/part'
+import { HeadPart, Part } from '@/components/overview/part'
 import { RoomHead } from '@/components/overview/rooms'
 import { Page } from '@/components/page'
 import { useRoomPhone, useRoomSize } from '@/lib/pane'
@@ -32,16 +32,19 @@ export function LimitRoom({ at }: { at: string }) {
   const { reading, note } = useBottleneckReading(at)
   const phone = useRoomPhone()
   const wide = useRoomSize() === 'expanded'
+  const now = useNow(30_000)
   const main = (
     <div className="flex min-w-0 flex-col gap-6">
-      <Part name="head" reading={reading} height={96}>
-        {(model) => <Head model={model} />}
-      </Part>
-      <Section title="Who uses it">
-        <Part name="uses" reading={reading} height={160}>
-          {(model, { old }) => <Uses model={model} old={old} />}
+      <div className="min-w-0">
+        <Part name="proof" reading={reading} height={20} stamp={false}>
+          {(model) => <Proof model={model} />}
         </Part>
-      </Section>
+        <Section title="Who uses it">
+          <Part name="uses" reading={reading} height={160}>
+            {(model, { old }) => <Uses model={model} old={old} />}
+          </Part>
+        </Section>
+      </div>
       <Part name="cure" reading={reading} height={160}>
         {(model, { old }) => <Tried model={model} old={old} />}
       </Part>
@@ -61,9 +64,27 @@ export function LimitRoom({ at }: { at: string }) {
       </Section>
     </div>
   )
+  const answer = (
+    <HeadPart reading={reading}>
+      {(model) => ({
+        sentence: titleOf(model),
+        facts: [
+          model.hour
+            ? `The hour from ${timeWords(model.hour, now)}`
+            : model.since
+              ? `Since ${timeWords(model.since, now)}`
+              : null,
+          WHY_WORDS[model.kind],
+        ],
+        actions: model.hour
+          ? [{ id: 'now', label: 'Now', icon: ClockCountdownIcon, href: navTarget(linkOptions({ to: '/bottleneck' })) }]
+          : undefined,
+      })}
+    </HeadPart>
+  )
   return (
-    <Page fluid>
-      <RoomHead here={ROOM} reading={reading} {...(note ? { note } : {})}>
+    <Page>
+      <RoomHead here={ROOM} reading={reading} answer={answer} {...(note ? { note } : {})}>
         <div className="flex min-w-0 flex-col gap-4">
           {wide ? (
             <div className="grid grid-cols-12 items-start gap-8">
@@ -82,17 +103,6 @@ export function LimitRoom({ at }: { at: string }) {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex min-w-0 flex-col gap-2">
-      <Heading level={2} size="title">
-        {title}
-      </Heading>
-      {children}
-    </section>
-  )
-}
-
 /** The words of the head, by the kind: a limit that names nothing says it in its own words. */
 function titleOf({ kind, words, hour }: BottleneckModel): string {
   if (kind === 'idle') return 'Nothing holds it back. It has no work.'
@@ -104,35 +114,22 @@ function titleOf({ kind, words, hour }: BottleneckModel): string {
   return `${capital(words)} ${hour ? 'held' : plural ? 'hold' : 'holds'} it back`
 }
 
-function Head({ model }: { model: BottleneckModel }) {
-  const now = useNow(30_000)
-  const { hour, since, proof, corrected } = model
+/** The figures behind the answer, and what a person corrected in it. */
+function Proof({ model: { proof, corrected } }: { model: BottleneckModel }) {
+  if (proof.length === 0 && !corrected) return null
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Heading level={1} size="headline">
-        <span className="text-display text-balance">{titleOf(model)}</span>
-      </Heading>
-      <p className="text-sm text-muted-foreground tabular-nums">
-        {hour ? `The hour from ${timeWords(hour, now)}. ` : since ? `Since ${timeWords(since, now)}. ` : ''}
-        {WHY_WORDS[model.kind]}
-      </p>
+    <div className="flex min-w-0 flex-col gap-1 pb-6 text-sm text-muted-foreground">
       {proof.length === 0 ? null : (
-        <ul aria-label="Proof" className="flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums">
+        <ul aria-label="Proof" className="flex flex-wrap gap-x-4 tabular-nums">
           {proof.map((line) => (
             <li key={line.words}>{figureWords(line)}</li>
           ))}
         </ul>
       )}
       {corrected ? (
-        <p className="text-sm text-muted-foreground">
+        <p>
           The rule said {corrected.from}. {capital(corrected.by)} corrected it to {corrected.to}: {corrected.why}
         </p>
-      ) : null}
-      {hour ? (
-        <Button size="sm" variant="ghost" className="w-fit" render={<Link to="/bottleneck" />}>
-          <ClockCountdownIcon />
-          Now
-        </Button>
       ) : null}
     </div>
   )

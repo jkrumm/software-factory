@@ -1,13 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import type { ProductsLiveModel } from '@software-factory/contract'
-import { useNow } from 'basalt-ui'
-import { PageBar, useSizeClass, usePhone } from 'basalt-ui/page'
-import { CopyButton } from 'basalt-ui/ui/copy-button'
+import { ChatCircleIcon, CopyIcon } from '@phosphor-icons/react'
+import { notify, useNow } from 'basalt-ui'
+import { useSizeClass, usePhone } from 'basalt-ui/page'
 import { FaultCards } from '@/components/overview/faults'
 import { CameOut, ItsWay, Moves, ProductChats, ProductClock, ProductDocuments, UsersHave, unread } from './sections'
-import { Page } from '@/components/page'
-import { SayInChat } from '@/components/talk/say-in-chat'
-import { Skeleton } from '@/components/kit/skeleton'
+import { Answer, headActs, Page, PageHead } from '@/components/page'
+import { useSayInChat } from '@/components/talk/say-in-chat'
 import { chatTargetOf, headSentence, stoppedOf, switchActs } from '@/lib/product'
 import { projectSwitchWords } from '@/lib/project'
 import { useProductBroken, useProductFaults, useProductNow } from '@/queries/now'
@@ -17,7 +16,7 @@ import { useThreads } from '@/queries/threads'
 
 const LINK = 'rounded-sm py-0.5 underline-offset-4 focus-ring hover:underline'
 
-/** Its name, the one sentence that says how it stands, and the switch of its work. */
+/** The one sentence that says how it stands, and the switch of its work. */
 function Head({
   product,
   repos,
@@ -60,31 +59,33 @@ function Head({
   const switched = index.data?.projects.find((one) => stopped.repos.includes(one.name))
   const words = switched ? projectSwitchWords(switched.queue) : null
   const target = threads.data ? chatTargetOf(threads.data.on, product) : null
+  const say = useSayInChat()
+  const copy = async (command: string) => {
+    await navigator.clipboard.writeText(command)
+    notify('success', { message: 'Command copied' })
+  }
+  const acts =
+    index.data && target
+      ? switchActs(product, stopped).map((act) =>
+          target.on
+            ? {
+                id: act.label,
+                label: act.label,
+                icon: ChatCircleIcon,
+                loading: () => say.busy,
+                run: () => say.run({ to: { product: target.slug }, text: act.text }),
+              }
+            : { id: act.label, label: `Copy the command: ${act.label}`, icon: CopyIcon, run: () => copy(act.command) },
+        )
+      : []
   return (
-    <div className="flex min-w-0 flex-col gap-2 pb-6">
-      {sentence === null ? (
-        <Skeleton height={20} width={240} />
-      ) : (
-        <p className="text-base wrap-anywhere" data-testid="product-sentence">
-          {sentence}
-        </p>
-      )}
-      {words ? <p className="text-sm text-muted-foreground wrap-anywhere">{words}.</p> : null}
-      {index.data && threads.data && target ? (
-        <div className="flex flex-wrap items-center gap-2" data-testid="product-switch">
-          {switchActs(product, stopped).map((act) =>
-            target.on ? (
-              <SayInChat key={act.label} to={{ product: target.slug }} text={act.text} label={act.label} />
-            ) : (
-              <span key={act.label} className="flex items-center gap-1 text-sm">
-                {act.label}
-                <CopyButton value={act.command} label={`the command: ${act.label}`} showLabel />
-              </span>
-            ),
-          )}
-        </div>
-      ) : null}
-    </div>
+    <Answer
+      testId="product-sentence"
+      loading={sentence === null}
+      sentence={sentence}
+      facts={[words]}
+      actions={headActs(acts)}
+    />
   )
 }
 
@@ -122,9 +123,10 @@ export function ProductPage({ product, live }: { product: string; live: Products
   const chats = <ProductChats product={product} large={phone} />
   const documents = <ProductDocuments product={product} />
   return (
-    <Page fluid>
-      <PageBar title={product} />
-      <Head product={product} repos={repos} reads={reads} />
+    <Page>
+      <PageHead title={product}>
+        <Head product={product} repos={repos} reads={reads} />
+      </PageHead>
       <FaultCards reading={faults} className="pb-6" />
       {beside ? (
         <div className="grid min-w-0 grid-cols-3 items-start gap-10">

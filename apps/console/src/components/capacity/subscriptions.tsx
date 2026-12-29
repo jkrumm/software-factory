@@ -1,6 +1,4 @@
 import type { AccountsView } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
-import type { UseQueryResult } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
 import { ShortOrder } from './short-order.tsx'
 import { cn, vars } from 'basalt-ui/core/cn'
@@ -12,16 +10,8 @@ import { Part } from '@/components/overview/part'
 import { machineNotes, modeLabel } from '@/lib/accounts'
 import { loginWarning } from '@/lib/capacity'
 import { subscriptionFilters } from '@/lib/filters'
-import { format } from '@/lib/format'
 import { resetWords } from '@/lib/strip'
-import {
-  doneWithoutYou,
-  answer,
-  offerLines,
-  type SubscriptionRow,
-  subscriptionRows,
-  type Word,
-} from '@/lib/subscriptions'
+import { doneWithoutYou, offerLines, type SubscriptionRow, subscriptionRows, type Word } from '@/lib/subscriptions'
 import { useQuotaReading } from '@/queries/now'
 import { RowSteer } from './steer'
 
@@ -224,18 +214,5 @@ export function Accounts({ view, now, old, chart }: { view: AccountsView; now: D
         </Section>
       </div>
     </div>
-  )
-}
-
-/** The Figures page's part of it: the answer in a sentence, which opens the page. */
-export function SubscriptionsLink({ query, now }: { query: UseQueryResult<AccountsView>; now: Date }) {
-  return (
-    <Section title="Subscriptions">
-      <p>
-        <Link to="/subscriptions" className="underline underline-offset-4">
-          {query.data ? answer(query.data, now).head : format.number(Number.NaN)}
-        </Link>
-      </p>
-    </Section>
   )
 }

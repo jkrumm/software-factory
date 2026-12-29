@@ -182,6 +182,8 @@ export function Shell() {
       mobileBar={mobileBar}
       brand={BRAND}
       storageKey={RAIL_KEY}
+      // 24 px of page inset from the tablet up, 16 on a phone: the place every head starts from
+      roomy
       badges={{
         ...(count > 0 ? { yours: { count } } : {}),
         ...(dot ? { overview: dot } : {}),

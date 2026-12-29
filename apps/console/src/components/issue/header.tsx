@@ -2,9 +2,9 @@ import type { ReadIssueDetail } from '@software-factory/contract'
 import { agentOver } from '@/lib/agent'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
-import { Heading } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { buttonVariants } from 'basalt-ui/ui/button'
+import { Answer } from '@/components/page'
 import { InfoHint } from '@/components/kit/info-hint'
 import { KindBadge } from '@/components/kit/kind-badge'
 import { Lozenge } from '@/components/kit/lozenge'
@@ -19,7 +19,6 @@ import {
   waitingOnYou,
 } from '@/lib/issue-page'
 import { Ago } from './ago'
-import { ProjectChip } from './project-chip'
 
 const BUTTON = buttonVariants({ variant: 'primary', size: 'sm' })
 
@@ -47,86 +46,73 @@ export function WaitingStrip({ waiting }: { waiting: Waiting }) {
   )
 }
 
-/** Parts the meta line's items; on a narrow column the gap alone does, so no line ends in a dot. */
-const Dot = () => (
-  <span aria-hidden="true" className="hidden @regular:inline">
-    ·
-  </span>
-)
-
-/** Filed, last move, size and, while it waits, for how long: one line. */
-function Meta({ issue, now, since }: { issue: ReadIssueDetail; now: number; since: string | undefined }) {
-  const closedAt = issue.state === 'closed' ? issue.closedAt : null
-  return (
-    <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground @regular:gap-x-2">
-      <span>
-        Filed <Ago iso={issue.createdAt} now={now} />
-      </span>
-      <Dot />
-      <span>
-        {closedAt ? 'closed' : 'updated'} <Ago iso={closedAt ?? issue.updatedAt} now={now} />
-      </span>
-      {issue.size ? (
-        <>
-          <Dot />
-          <span>size {sizeLetter(issue.size)}</span>
-        </>
-      ) : null}
-      {since ? (
-        <>
-          <Dot />
-          <span>waiting {waitedWords(now - Date.parse(since))}</span>
-        </>
-      ) : null}
-    </p>
-  )
-}
-
 /** The page of the newest attempt's agent, at work and afterwards. */
 function AgentLink({ issue }: { issue: ReadIssueDetail }) {
   const session = issue.sessions.at(-1)
   if (!session) return null
   return (
-    <p className="text-sm">
-      <Link
-        to="/agents/$id"
-        params={{ id: session.id }}
-        className="underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-      >
-        {agentOver(issue, session.id) ? 'What its agent said' : 'Watch its agent'}
-      </Link>
-    </p>
+    <Link
+      to="/agents/$id"
+      params={{ id: session.id }}
+      className="underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+    >
+      {agentOver(issue, session.id) ? 'What its agent said' : 'Watch its agent'}
+    </Link>
   )
 }
 
-/** Title, state, what waits on the owner and the dates. The Console only links: it never starts or cancels. */
-export function Header({ issue, now }: { issue: ReadIssueDetail; now: number }) {
+/** Its kind, its state and what is special about it. */
+function Badges({ issue, waiting }: { issue: ReadIssueDetail; waiting: boolean }) {
   const kind = kindOf(issue.kind)
   const regressions = regressionCount(issue)
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2 align-middle">
+      {kind ? <KindBadge kind={kind} /> : null}
+      <Lozenge state={lozengeStateOf(issue)} />
+      {issue.waitingOnOwner || waiting ? <Lozenge tone="warn">On you</Lozenge> : null}
+      {issue.gate ? (
+        <span className="inline-flex items-center">
+          <Lozenge tone="accent">Owner gate</Lozenge>
+          <InfoHint word="owner gate" />
+        </span>
+      ) : null}
+      {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
+    </span>
+  )
+}
+
+/** The title with its state and dates in one line: the head of the page and of the peek. The Console only links here: it never starts or cancels. */
+export function IssueAnswer({ issue, now }: { issue: ReadIssueDetail; now: number }) {
+  const waiting = waitingOnYou(issue)
+  const closedAt = issue.state === 'closed' ? issue.closedAt : null
+  return (
+    <Answer
+      sentence={issue.title}
+      facts={[
+        <Badges key="state" issue={issue} waiting={waiting !== null} />,
+        <span key="filed">
+          Filed <Ago iso={issue.createdAt} now={now} />
+        </span>,
+        <span key="moved">
+          {closedAt ? 'closed' : 'updated'} <Ago iso={closedAt ?? issue.updatedAt} now={now} />
+        </span>,
+        issue.size ? `size ${sizeLetter(issue.size)}` : null,
+        waiting?.since ? `on you for ${waitedWords(now - Date.parse(waiting.since))}` : null,
+        issue.sessions.length > 0 ? <AgentLink key="agent" issue={issue} /> : null,
+      ]}
+    />
+  )
+}
+
+/** What stands first under the head: what it is about and what waits on the owner. */
+export function IssueLead({ issue }: { issue: ReadIssueDetail }) {
   const waiting = waitingOnYou(issue)
   const summary = descriptions(issue).header
+  if (!summary && !waiting) return null
   return (
-    <header className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {kind ? <KindBadge kind={kind} /> : null}
-        <Lozenge state={lozengeStateOf(issue)} />
-        {issue.waitingOnOwner || waiting ? <Lozenge tone="warn">On you</Lozenge> : null}
-        {issue.gate ? (
-          <span className="inline-flex items-center">
-            <Lozenge tone="accent">Owner gate</Lozenge>
-            <InfoHint word="owner gate" />
-          </span>
-        ) : null}
-        {regressions > 0 ? <Lozenge tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null}
-        <ProjectChip name={issue.repoName} />
-      </div>
-      <Heading level={1} size="headline">
-        {issue.title}
-      </Heading>
+    <div className="flex min-w-0 flex-col gap-3">
       {summary ? <p className="max-w-xl text-sm text-muted-foreground">{summary}</p> : null}
       {waiting ? <WaitingStrip waiting={waiting} /> : null}
-      <Meta issue={issue} now={now} since={waiting?.since} />
-      <AgentLink issue={issue} />
-    </header>
+    </div>
   )
 }

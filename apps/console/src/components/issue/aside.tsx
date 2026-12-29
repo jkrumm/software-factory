@@ -1,9 +1,9 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { Facts, Section as PageSection } from 'basalt-ui/page'
+import { Facts, Section as PageSection, Section } from 'basalt-ui/page'
+import { infoOf } from '@/components/kit/info-hint'
 import { Lozenge } from '@/components/kit/lozenge'
 import { orNone } from '@/components/kit/or-none'
-import { Section } from '@/components/kit/section'
 import { Skeleton } from '@/components/kit/skeleton'
 import { issueNumber, lozengeOf } from '@/lib/chain'
 import { originWords } from '@/lib/issue'
@@ -29,7 +29,7 @@ export function Properties({ issue }: { issue: Issue }) {
   const filed = issue.triage[0]
   const closed = issue.state === 'closed'
   return (
-    <Section title="About">
+    <Section divided title="About">
       <Facts
         rows={[
           { label: 'Project', value: <ProjectChip name={issue.repoName} /> },
@@ -94,7 +94,7 @@ export function ChainAround({ issue }: { issue: Issue }) {
   const chain = useChain()
   const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
   return (
-    <Section title="Chain around" hint="chain">
+    <Section divided title="Chain around" info={infoOf('chain')}>
       <div className="flex flex-col gap-4 text-sm">
         {chain.isPending ? (
           <div className="flex flex-col gap-2">

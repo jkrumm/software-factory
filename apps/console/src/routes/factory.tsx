@@ -1,13 +1,15 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { SubscriptionsLink } from '@/components/capacity/subscriptions'
+import { ArrowRightIcon } from '@phosphor-icons/react'
+import { createFileRoute, linkOptions } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import { AgentsSection } from '@/components/factory/agents'
 import { MachineDetails, MachinesSection } from '@/components/factory/machines'
 import { ProjectsSection } from '@/components/factory/projects'
 import { TargetsSection, FrictionPanel } from '@/components/factory/targets'
 import { TeamSection } from '@/components/factory/team'
-import { Page, PageHeader } from '@/components/page'
+import { Answer, Page, PageHead } from '@/components/page'
 import { factoryFilters } from '@/lib/filters'
 import { useScreen, useScreenNote } from '@/lib/screen'
+import { answer } from '@/lib/subscriptions'
 import { useAccounts } from '@/queries/figures'
 import { useNow } from 'basalt-ui'
 
@@ -27,11 +29,25 @@ function Factory() {
   const accounts = useAccounts()
   const screen = useScreen(accounts)
   const note = useScreenNote(screen, accounts.error)
+  const said = accounts.data ? answer(accounts.data, now) : null
   return (
-    <Page fluid>
-      <PageHeader title="Figures" {...(note ? { note } : {})} />
+    <Page>
+      <PageHead title="Figures">
+        <Answer
+          loading={screen === 'loading' && !note}
+          sentence={said?.head ?? 'Figures'}
+          facts={[note, said?.under]}
+          actions={[
+            {
+              id: 'subscriptions',
+              label: 'Subscriptions',
+              icon: ArrowRightIcon,
+              href: navTarget(linkOptions({ to: '/subscriptions' })),
+            },
+          ]}
+        />
+      </PageHead>
       <div className="grid min-w-0 gap-10 @container">
-        <SubscriptionsLink query={accounts} now={now} />
         <MachinesSection now={now} />
         <ProjectsSection now={now.getTime()} />
         <TargetsSection />

@@ -49,7 +49,7 @@ const groups = (page: Page) => page.getByTestId('queue-group')
 
 test('both parts stand against the figure at the head', async ({ page }) => {
   await open(page, queueFixture())
-  await expect(page.getByTestId('queue-number')).toHaveText('32')
+  await expect(page.getByTestId('queue-number')).toHaveText('32 in line, 12 can start')
   await expect(page.getByText('Lasts about 15 h. argo runs dry in 3 h.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Can start 12' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Cannot yet 20' })).toBeVisible()

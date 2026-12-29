@@ -3,14 +3,13 @@ import { agentOver } from '@/lib/agent'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { useFormat } from 'basalt-ui'
 import { MiniBars } from 'basalt-ui/charts'
-import { Facts } from 'basalt-ui/page'
+import { Facts, Section } from 'basalt-ui/page'
 import { TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { Fold } from '@/components/kit/fold'
-import { InfoHint } from '@/components/kit/info-hint'
+import { InfoHint, infoOf } from '@/components/kit/info-hint'
 import { Lozenge } from '@/components/kit/lozenge'
 import { Meter } from 'basalt-ui/ui/meter'
 import { orNone } from '@/components/kit/or-none'
-import { Section } from '@/components/kit/section'
 import { StatCard } from '@/components/kit/stat-card'
 import { durationWords } from '@/components/kit/step-rail'
 import { Table } from '@/components/project/parts'
@@ -288,10 +287,10 @@ export function AgentWork({ issue, now }: { issue: Issue; now: number }) {
         <div className="@container">
           <Figures issue={issue} />
         </div>
-        <Section title="Attempts" hint="attempt">
+        <Section divided title="Attempts" info={infoOf('attempt')}>
           <Attempts issue={issue} now={now} />
         </Section>
-        <Section title="Seat and account">
+        <Section divided title="Seat and account">
           <Seat issue={issue} now={now} />
         </Section>
       </div>

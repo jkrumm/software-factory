@@ -1,110 +1,147 @@
+import type { HeadAction, HeadActions } from 'basalt-ui/cards'
 import type { ControlsSlot } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
-import { Page as BasaltPage, PageBar, type PageAction, type PageBarProps, useSizeClass } from 'basalt-ui/page'
-import { type ReactNode, use } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
+import { Page as BasaltPage, PageBar, type PageBarProps, PageSummary } from 'basalt-ui/page'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { type ComponentProps, type ReactNode, use } from 'react'
 import { PaneContext } from '@/lib/pane'
 
 export { EmptyState } from '@/components/kit/empty-state'
 
+type AnswerFacts = NonNullable<ComponentProps<typeof PageSummary>['facts']>
+
+/** The acts a head draws, at most three; none is no act at all. */
+export const headActs = ([first, second, third]: readonly HeadAction[]): HeadActions | undefined =>
+  first && [first, second, third]
+
 /**
- * A screen's page bar and the note under it. The shell names the screen in its breadcrumb (`title`) and the bar holds the
- * screen's filters; a screen has no sentence of its own under them. `compact` tightens the space under the bar (a screen
- * that fills the viewport). `loading` holds the note's line with a skeleton, so the content below does not move when
- * the note arrives.
+ * What a page, a panel or a document says first: the answer as one sentence, one line of facts under it and its acts at the
+ * right end. The words are made by code from the read of the page (`lib/answers.ts` for the pages with no words of their own).
+ * `loading` holds the height of both lines.
  */
-export function PageHeader({
-  title,
-  note,
-  compact,
-  loading,
-  controls,
-  parent,
+export function Answer({
+  sentence,
+  facts = [],
+  aside,
   actions,
-  holdBar,
-  tight,
+  loading,
+  old,
+  testId,
+}: {
+  sentence?: ReactNode
+  facts?: AnswerFacts
+  /** right behind the sentence: the sign that asks about it */
+  aside?: ReactNode
+  actions?: HeadActions | undefined
+  loading?: boolean
+  /** an old reading: its words are grey */
+  old?: boolean
+  testId?: string
+}) {
+  if (loading) return <PageSummary size="page" phase="loading" facts={[]} />
+  return (
+    <PageSummary
+      size="page"
+      sentence={
+        <span data-testid={testId} className={cn('wrap-anywhere', old && 'text-muted-foreground')}>
+          {sentence}
+        </span>
+      }
+      facts={facts}
+      {...(aside === undefined ? {} : { aside })}
+      {...(actions === undefined ? {} : { actions })}
+    />
+  )
+}
+
+/** What stands in a page's tool row: its tabs at the left; the search, the filters and the period at the right. */
+export type Tools<K extends string = string> = Pick<
+  PageBarProps<K>,
+  'tabs' | 'search' | 'controls' | 'settings' | 'actions'
+>
+
+/** The tabs of a tool row that are addresses: `LINK_TAB` on each link; the open one carries `aria-current`. */
+export const linkTabs = (label: string, links: ReactNode): ControlsSlot => ({
+  kind: 'controls-slot',
+  count: 1,
+  render: () => (
+    <nav aria-label={label} className="flex min-w-0">
+      <ScrollArea orientation="horizontal" ref={showCurrent}>
+        <div className="flex gap-1">{links}</div>
+      </ScrollArea>
+    </nav>
+  ),
+})
+
+/** The open one stands in view when the page opens, also at the far end of a phone's row. */
+function showCurrent(row: HTMLElement | null) {
+  const current = row?.querySelector('[aria-current]')
+  if (!row || !current) return
+  const past = current.getBoundingClientRect().right - row.getBoundingClientRect().right
+  // the next name shows its start, so that the row reads as more
+  if (past > 0) row.scrollLeft += past + 40
+}
+
+export const LINK_TAB =
+  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-ctrl border border-transparent px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors focus-ring hover:bg-accent pointer-coarse:h-11 aria-[current]:border-border aria-[current]:bg-accent aria-[current]:text-foreground'
+
+/**
+ * The one head of a page: its `Answer` 24 px under the header, then its tool row. The first section starts at 144 px, with a
+ * tool row at 192. `title` is the name in the header and of the window. Beside a chat the header and the tabs are the
+ * chat's, so the pane keeps the answer and the filters.
+ */
+export function PageHead<K extends string>({
+  title,
+  parent,
+  tools,
+  children,
 }: {
   title: string
-  note?: string
-  compact?: boolean
-  loading?: boolean
-  /** the screen's filters: `filters([...])` */
-  controls?: ControlsSlot<'page' | 'global'>
   parent?: PageBarProps['parent']
-  actions?: readonly [PageAction?, PageAction?]
-  /** a screen with filters, still loading: their bar's height is held, so the content does not move when it comes */
-  holdBar?: boolean
-  /** half the space under the band, for a screen that has to make room for one */
-  tight?: boolean
+  tools?: Tools<K>
+  /** the `Answer`; none where an open document or an empty state says it */
+  children?: ReactNode
 }) {
-  const empty = !loading && !note
-  // beside a chat the bar is the chat's: the tab names the room, its note and filters stand in the pane
   if (use(PaneContext) !== null) {
-    const filters = controls?.render()
-    return note || filters ? (
-      // oxlint-disable-next-line basalt/page-root -- a header inside a chat's pane, no page: no basalt-ui gap
+    const filters = tools?.controls?.render()
+    return (
+      // oxlint-disable-next-line basalt/page-root -- a head inside a chat's pane, no page: no basalt-ui gap
       <>
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-3">
-          {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-          {filters}
-        </header>
+        <div className="flex min-w-0 flex-col gap-4 pb-4">
+          {children}
+          {filters ? <div className="flex flex-wrap items-center justify-end gap-2">{filters}</div> : null}
+        </div>
       </>
-    ) : null
+    )
   }
   return (
-    // oxlint-disable-next-line basalt/page-root -- a page header, not a page: it is drawn inside Page, which holds the bar; no basalt-ui gap
+    // oxlint-disable-next-line basalt/page-root -- a page's head, drawn inside Page, which holds the bar; no basalt-ui gap
     <>
-      <PageBar
-        title={title}
-        {...(controls ? { controls } : {})}
-        {...(parent ? { parent } : {})}
-        {...(actions ? { actions } : {})}
-      />
-      {holdBar ? <div aria-hidden data-testid="page-bar-held" className="h-11 border-b" /> : null}
-      {/* the space under the band is its own padding: the page's column has no gap to give it */}
-      <header
-        className={cn(
-          compact ? 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-3' : 'flex flex-col gap-1 pb-6',
-          empty && (tight ? 'pb-2' : 'pb-4'),
-          (controls || actions || parent || holdBar) && !empty && 'pt-4',
-        )}
-      >
-        {loading ? <Skeleton height={20} width={compact ? 160 : 144} /> : null}
-        {loading && compact ? (
-          <div className="w-full @regular:hidden">
-            <Skeleton height={20} width="60%" />
-          </div>
-        ) : null}
-        {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-      </header>
+      {children ? (
+        <div
+          data-testid="page-head"
+          // oxlint-disable-next-line basalt/viewport-keyed -- goes with the page's gutter, which changes at the window's width; upstream:issue_12788
+          className={cn('box-content min-h-14 min-w-0', tools ? 'pb-6 md:pb-8' : 'pb-2 md:pb-4')}
+        >
+          {children}
+        </div>
+      ) : null}
+      <PageBar title={title} {...(parent ? { parent } : {})} {...tools} />
     </>
   )
 }
 
-/** `fluid` takes the content area's width with no cap (a card grid); `wide` caps at the 2xl screen; `full` fills the content area and its height from 1200 px up (a canvas such as the Chain). */
-export function Page({
-  children,
-  wide,
-  full,
-  fluid,
-}: {
-  children: ReactNode
-  wide?: boolean
-  full?: boolean
-  fluid?: boolean
-}) {
-  const fill = useSizeClass() === 'expanded' && full === true
+/** A page takes the whole width; `fill` gives it the height too, and its panes scroll (an open document). */
+export function Page({ children, fill }: { children: ReactNode; fill?: boolean }) {
   if (use(PaneContext) !== null) return <div className="relative w-full min-w-0">{children}</div>
-  const width = full || fluid ? '' : `mx-auto ${wide ? 'max-w-screen-2xl' : 'max-w-4xl'}`
+  if (fill) return <BasaltPage fill>{children}</BasaltPage>
   return (
-    <BasaltPage {...(fill ? { fill: { min: 704 } } : {})}>
+    <BasaltPage>
       {/* `relative` makes this the containing block of an absolute descendant (a chart's sr-only table), so `main` clips it
-          and the document never scrolls; the side padding adds to the shell's gutter (8 px on a phone) */}
-      <div
-        className={`relative w-full min-w-0 ${width} ${full ? 'flex flex-col' : ''} ${fill ? 'h-full px-4 py-4' : 'px-2 @wide:px-0'}`}
-      >
-        {children}
-      </div>
+          and the document never scrolls */}
+      {/* at the 16 px gutter the tool row keeps no room under its line, so the gap gives it; the head takes it back above */}
+      {/* oxlint-disable-next-line basalt/viewport-keyed -- goes with the page's gutter, which changes at the window's width; upstream:issue_12788 */}
+      <div className="relative flex w-full min-w-0 flex-col gap-2 md:block">{children}</div>
     </BasaltPage>
   )
 }

@@ -5,7 +5,7 @@ test('the room says which machine is full, what runs there and who waits, the fu
   await servePlaces(page)
   await page.goto('/machines')
   await expect(page.getByTestId('machines-head')).toContainText('The mini is full')
-  await expect(page.getByTestId('machines-head')).toContainText('3 checks wait for the mini')
+  await expect(page.getByTestId('page-head')).toContainText('3 checks wait for the mini')
   const mini = page.getByTestId('place-mini')
   await expect(mini).toContainText('Full')
   await expect(mini).toContainText('software-factory · e2e-files')

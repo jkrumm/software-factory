@@ -15,7 +15,8 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   past now for a third of its window with a dashed rule per date, those within half an hour sharing one; amber only where he
   is needed. No name stands on the chart, so none lies over a bar: the line under it names the next two dates he would plan
   around (subscriptions, offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption).
-- Rooms on the top edge: Overview, Bottleneck (`docs/design/bottleneck.md`), Subscriptions, Queued (`docs/design/queue.md`), Flow (`docs/design/flow.md`), Machines (`machines.md`), Delivery (`docs/design/delivery.md`) and Impact (`impact.md`); each later one joins with its row (`lib/rooms.ts`).
+- Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
+- Rooms, the tabs of the tool row: Overview, Bottleneck (`docs/design/bottleneck.md`), Subscriptions, Queued (`docs/design/queue.md`), Flow (`docs/design/flow.md`), Machines (`machines.md`), Delivery (`docs/design/delivery.md`) and Impact (`impact.md`); each later one joins with its row (`lib/rooms.ts`).
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each, and how long it lasts.
@@ -23,9 +24,10 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 
 | Region | Desk | 800 wide | Phone |
 |-|-|-|-|
-| Rooms: one line, the names from `lib/rooms.ts` (each sentence a tooltip), Window and Beside a chat | top | top | top |
-| Sentence, and one line under it: what the factory does about the limit, with Undo and Why | left, 8 of 12 | 1 | 1 |
-| Belt of stations (under the sentence) | left | 4 | 4, a line per station |
+| Head: the sentence and its facts, over the whole width | top | top | top |
+| Tool row: the rooms from `lib/rooms.ts` (each sentence a tooltip), Window and Beside a chat | under it | under it | under it, sideways |
+| What the factory does about the limit, one line with Undo and Why, only while there is something | left, over the belt | 4 | 4 |
+| Belt of stations | left | 4 | 4, a line per station |
 | Counts: Queued (can start, cannot yet), At work (and proving, and the window's average), Shipped in the window | right, on top | 2 | 3 |
 | Slots: Look at, Yours, Settled without you, Went wrong, Ask | right, under the counts, in this order | Yours and Look at 3, the rest last | Yours and Look at 2, the rest last |
 | Loads: one line with a small meter each for the mini, the MacBook, the VPS and GitHub's reads of the hour | left | 4 | 4 |
@@ -38,7 +40,7 @@ something is open or was in the last day.
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
 use now (the owner's rule, and the heading's too): a monitor that cannot reach a product, a machine away, GitHub
 refusing, a sign-out, the factory standing still. A job's report (drift, a backup), a threshold (a filling disk) and a
-regression are not in the list. Above the sentence, on every width, up to
+regression are not in the list. First under the tool row, on every width, up to
 three cards, one per event, never one per alert: what in one sentence, since when, who is on it (a link), when it is looked
 at again, then "Nothing for you to do" or the act of his (a link to Yours). More than three: "2 more" opens the rest. No
 fault, no place taken. Red is the dot and the word, and the strip's lines from down until the way back, never a surface; a

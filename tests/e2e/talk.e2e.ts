@@ -1508,7 +1508,7 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   await line.click()
   await expect(page).toHaveURL(new RegExp(`tab=docs.*doc=${artifact.id}`))
   const reader = page.getByTestId('chat-document-open')
-  await expect(reader.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  await expect(reader.getByRole('heading', { level: 2, name: title })).toBeVisible()
   await expect(reader.getByText('Comment 5 on the forecast.')).toBeVisible()
   // each is answered while the page is open
   for (const [n, id] of ids.entries()) {
@@ -1551,7 +1551,7 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   await page.goto(`/artifacts/${artifact.id}`)
   await page.getByRole('link', { name: 'In the chat The forecast' }).click()
   await expect(page).toHaveURL(new RegExp(`/chats/${thread}\\?.*doc=${artifact.id}`))
-  await expect(reader.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  await expect(reader.getByRole('heading', { level: 2, name: title })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/artifacts/${artifact.id}`))
 })

@@ -422,7 +422,7 @@ test('y opens Yours over a document, an answer leaves the half-written comment s
   const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
   const { id, act } = await ask(apiUrl, 'Water the plants')
   await page.goto(`/artifacts/${spec}`)
-  const title = page.getByRole('heading', { level: 1, name: 'The storage spec' })
+  const title = page.getByRole('heading', { level: 2, name: 'The storage spec' })
   await expect(title).toBeVisible()
   await page.evaluate(`(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -596,7 +596,7 @@ for (const width of [390, 430]) {
       await rows.last().click()
       await expect(matterOf(page)).toBeVisible()
       // at its head, within the page's own inset
-      await expect.poll(() => scrolled(page)).toBeLessThan(16)
+      await expect.poll(() => scrolled(page)).toBeLessThanOrEqual(16)
       await back(page).click()
       await expect(page).toHaveURL(/\/yours$/)
       await expect.poll(() => scrolled(page)).toBe(at)

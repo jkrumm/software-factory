@@ -62,19 +62,6 @@ const quietZero = (count: string | number) => String(count) === '0' && 'no-under
 const TOUCH_BOX = 'pointer-coarse:after:absolute pointer-coarse:after:inset-0'
 const BOX_NAME = 'text-sm font-medium whitespace-nowrap'
 
-/** The one thing worth knowing: where it jams, or that nothing does. */
-export function FlowHead({ reading }: { reading: Reading<FlowPicture> }) {
-  return (
-    <Part name="flow-head" reading={reading} height={32} stamp={false}>
-      {({ head: { jam, words } }) => (
-        <p data-testid="flow-head" className="text-2xl font-semibold text-balance tabular-nums">
-          {jam ? `${jam.count} ${jam.words}` : words}
-        </p>
-      )}
-    </Part>
-  )
-}
-
 const STATE_DOT = {
   awake: 'bg-foreground',
   asleep: 'border-2 border-muted-foreground',
@@ -388,7 +375,8 @@ function Drawn({ picture, old }: { picture: FlowPicture; old: boolean }) {
   const elsewhere = standing.find((panel) => panel.region === 'all')
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+      {/* the room above keeps the button's 44 px for a finger clear of the tool row */}
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 pt-1">
         <p className="min-w-0 flex-1 basis-80 text-sm text-pretty text-muted-foreground">
           In this software factory run by agents, each change queues, is built by one agent, tested, read by a second,
           then joins the product and goes live. What breaks returns as new work.

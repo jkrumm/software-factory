@@ -94,12 +94,24 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   **Reload the Console** (newest version, stored snapshot and service worker cache left behind, reading position kept;
   off without a server). A new version that has waited two minutes is the words `New version` there and the menu's first
   entry **Update now**: never a line across the page.
-- **Page bar.** Each page's filters, written to its address so a filtered view is a link: Needs you's kind and project,
-  Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show all", the Figures page's windows (machines and targets), in the section that owns each.
-  The shipped bar folds them: a lone control stays in the bar, several share a "Filters" button where the container is
-  narrow (Reading's three at every width). The Overview's rooms are the exception: their filters stand unfolded on the
-  rooms' one line, beside the tabs (`RoomHead`). An old address (`?days=30`, `?hours=168`) opens
-  what it opened. A project or origin list is a select: its choices come from the data.
+- **Head.** Every page starts the same way (`components/page.tsx`): 24 px under the header stands its `Answer`, one
+  sentence in 24/32 that says how things are, under it one line of short facts in 13, and at the right end at most three acts
+  (`headActs`). The sentence is made by code from the page's own read: by the server where the read has a headline, else in
+  `lib/answers.ts`; never written by an agent. The page's name stands in the header and is its `h1`; the answer is an
+  `h2`. While the read is on its way the head keeps its height; an old reading greys the words and says "read 14:10"
+  (`HeadPart` in `overview/part.tsx`). A page of one thing says the thing's name or state. Inside a panel and an open
+  document the title is the same `Answer`. The first section starts at 144, with a tool row at 192; a fault of the
+  Overview is the first thing under the row, never above the head.
+- **Tool row.** One line under the head (`PageHead` `tools`, basalt-ui's `PageBar`), sticky, only where a page has tools:
+  tabs at the left, then search, filters, the period and a page act at the right. Tabs that are addresses (the rooms, a
+  project's sections, the products of Documents) are links (`linkTabs`): a right click, a new tab and Back work on them; on a
+  phone they scroll sideways and the open one stands in view. Filters are written to the address, so a filtered view is a
+  link: Needs you's kind and project, Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show
+  all". The row folds them: several share a "Filters" button where the container is narrow. The Figures page's windows
+  (machines and targets) stand in the section that owns each. An old address (`?days=30`, `?hours=168`) opens what it
+  opened. A project or origin list is a select: its choices come from the data. Beside a chat a room keeps its answer and
+  its filters; the chat's tabs name the room.
+- **Section.** basalt-ui's `Section divided`: a title, its ⓘ, a count and an end slot. The Console has no section of its own.
 - **Everything that names a thing links to it.** An Issue title or an artifact anywhere opens it in the **peek**, a panel on
   the right of the page you are on (below); a modifier-click, "Open full page" in the panel, or a link on the Issue's own
   page opens the page; an item that waits on you opens its Needs you card there from the Pulse (`?peek=needs/<id>`); a project opens its page (`/projects/<name>`); an origin links out to its source (the GitHub issue, the alert).
@@ -288,11 +300,12 @@ Each screen answers one question. The question is the design's, and no screen pr
 
 **The pages of one thing**, reached from a place, the peek and the palette:
 
-- **Issue** (plan `docs/design/issue.md`): what waits on the owner first, the agents' figures last and closed. A header of
-  chips (KindBadge, Lozenge, "On you", project), the title and one line of what it is (the state's summary where it says
-  more than the chips, else the description; "What it is" on Overview takes what the header did not). Under it, only while
-  an open Decision or a held artifact waits, a strip (`Alert`, warn): what to do and one primary button ("Open the
-  Concept", "Answer on Needs you"). Then one meta line: filed, updated or closed, size (S, M, L) and how long it has waited.
+- **Issue** (plan `docs/design/issue.md`): what waits on the owner first, the agents' figures last and closed. The shared
+  head: the title as the answer, then one line of facts: chips (KindBadge, Lozenge, "On you"), filed, updated or closed,
+  size (S, M, L), how long it has been on him, and its agent's page; the project stands in "About". Under it the tool row
+  with the tabs. Then one line of what it is (the state's summary where it says more than the chips, else the description;
+  "What it is" on Overview takes what this line did not) and, only while an open Decision or a held artifact waits, a strip
+  (`Alert`, warn): what to do and one primary button ("Open the Concept", "Answer on Needs you").
   Tabs: Its way (`docs/design/issue-way.md`), Overview, History, Evidence and Asks (its open count is a dot; their
   `?tab=` values are way, overview, activity, evidence, checkpoints; a narrow column drops the quiet counts). A closed
   change lists Its way first and opens on it; an open one lists it second and opens on Overview. Overview opens with "Where it stands" (`RowList`):
@@ -358,8 +371,8 @@ holds the factory back, a 24-hour strip with the limit band, then shipped, at wo
 is grey while the factory handles it, amber only when an act of the owner helps, red when something in use is down, with the
 number and names of the faults. The Overview opens first unless a link or a reload names a place.
 
-**Top edge** (4): one line between the header and the headline, the names left, the room's filters and "Beside a chat"
-right; it wraps only where they do not fit. Each name's sentence is its tooltip, and no line of text stands under them.
+**Tool row** (4): the rooms are the tabs of the one tool row ("Tool row" above), under the answer; the room's filters and
+"Beside a chat" stand right. Each name's sentence is its tooltip, and no line of text stands under them.
 
 | Name | Sentence |
 |-|-|

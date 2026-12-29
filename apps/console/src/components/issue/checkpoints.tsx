@@ -1,10 +1,10 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { infoOf } from '@/components/kit/info-hint'
 import { needsFilters } from '@/lib/filters'
 import { Link } from '@tanstack/react-router'
 import { useFormat } from 'basalt-ui'
-import { DividedItem, DividedList } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
-import { Section } from '@/components/kit/section'
 import type { Tone } from '@/components/kit/tone'
 import { askStatusWords, deliveryWords, answeredByWords, verdictWords } from '@/lib/issue'
 import { ASK_TONES, type OptionChip, optionChips } from '@/lib/issue-page'
@@ -83,7 +83,7 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
 export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
   return (
     <div className="flex flex-col gap-8 text-sm">
-      <Section title="Decisions" hint="decision" aside={<span className="tabular-nums">{issue.asks.length}</span>}>
+      <Section divided title="Decisions" info={infoOf('decision')} count={issue.asks.length}>
         {issue.asks.length === 0 ? (
           <p className={EMPTY}>The lead asked nothing.</p>
         ) : (
@@ -94,11 +94,7 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
           </DividedList>
         )}
       </Section>
-      <Section
-        title="Specs, Concepts and Reports"
-        hint="artifact"
-        aside={<span className="tabular-nums">{issue.artifacts.length}</span>}
-      >
+      <Section divided title="Specs, Concepts and Reports" info={infoOf('artifact')} count={issue.artifacts.length}>
         {issue.artifacts.length === 0 ? (
           <p className={EMPTY}>No Concept, Spec or Report yet.</p>
         ) : (
@@ -133,7 +129,7 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
           </DividedList>
         )}
       </Section>
-      <Section title="Notes you sent" aside={<span className="tabular-nums">{issue.notes.length}</span>}>
+      <Section divided title="Notes you sent" count={issue.notes.length}>
         {issue.notes.length === 0 ? (
           <p className={EMPTY}>You sent no note.</p>
         ) : (
