@@ -12,6 +12,10 @@ describe('a command line that stays on the mini', () => {
     'bunx tsc; GIT_SEQUENCE_EDITOR=true git rebase -q --autosquash origin/master',
     'bunx tsc | head; git -C apps/web checkout -- .',
     'for f in a b; do git restore $f; done; bunx tsc',
+    'if git rebase origin/master; then bunx tsc; fi',
+    'bunx tsc; ! git merge x',
+    'ls | xargs -r git add; bunx tsc',
+    'command git reset -q; /usr/bin/git commit -m x',
   ])('%s', (line) => {
     expect(keptByWords(wrapped(line))).not.toBeNull()
   })
@@ -23,6 +27,10 @@ describe('a command line that stays on the mini', () => {
     'echo "run git commit later" && bunx tsc',
   ])('leaves %s to the placement', (line) => {
     expect(keptByWords(wrapped(line))).toBeNull()
+  })
+
+  test('a shell with options before -c', () => {
+    expect(keptByWords(['/bin/zsh', '-o', 'pipefail', '-c', 'git commit -m x'])).toContain('git commit')
   })
 
   test('a git command given as words, and a variable among them', () => {

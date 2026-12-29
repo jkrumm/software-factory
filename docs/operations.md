@@ -498,7 +498,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   made, git-ignored ones aside (those only as `returns` names them), is written where the worktree still holds what the
   box started from; else the worktree's version stays and the path is named on stderr. Removals apply only after exit 0;
   a link out of the tree is not copied; over 500 MiB fails the step. So a project on `FACTORY_STEP_BOX_PROJECTS` has no
-  hold for written files, and an install runs in the box: its `node_modules` stay there (said on stderr; the next run
+  hold for written files (bar ones with uncommitted work, below), and an install runs in the box: its `node_modules` stay there (said on stderr; the next run
   installs the lockfile again) and the mini's are left as they are. A red run that brought files back changed the
   worktree a run on the mini judges, so it is confirmed there only and records no disagreement. A `carry` path the
   worktree ignores stays in the box, though the box's index holds it.

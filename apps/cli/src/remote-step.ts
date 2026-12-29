@@ -666,7 +666,7 @@ export function remoteUrl(command: readonly string[]): string | null {
 }
 
 const ASSIGNMENT = /^([A-Za-z_]\w*)=(.*)$/s
-const SHELL_PROGRAM = /(^|\/)(sh|bash|zsh)$/
+const SHELL_PROGRAM = /(^|\/)(sh|bash|zsh|dash)$/
 /** A shell's flag that takes its script as the next word: `-c`, also bundled (`-lc`, `-cl`). */
 const SCRIPT_FLAG = /^-[a-z]*c[a-z]*$/
 /** What reads a secret when it stands as a program, by its name or a path. */
@@ -675,6 +675,15 @@ const SECRET_PROGRAM = /^(?:.*\/)?(?:op|secrets-run)$/
 const LINE_PROGRAM =
   /^\s*(?:(?:env|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s"']*))\s+|(?:[^\s=]*\/)?(?:sh|bash|zsh)(?:\s+(?:-[\w-]+|pipefail))*?\s+-[a-z]*c[a-z]*\s+["']?)*([^\s<>"']+)/
 const COMMAND_BREAK = /&&|\|\||[;|&(`\n)]/
+
+/** The lines a command hands a shell's `-c`; other options may stand between the two (`bash -o pipefail -c`). */
+export function shellLines(command: readonly string[]): string[] {
+  return command.flatMap((word, shell) => {
+    if (!SHELL_PROGRAM.test(word)) return []
+    const flag = command.findIndex((other, i) => i > shell && SCRIPT_FLAG.test(other))
+    return flag === -1 ? [] : (command[flag + 1] ?? [])
+  })
+}
 
 /**
  * Whether the command reads a secret, judged by its own text: an `op://` reference in any argument, or `op` or
@@ -685,13 +694,7 @@ export function namesSecret(command: readonly string[]): boolean {
   if (command.some((argument) => argument.includes('op://'))) return true
   const program = command.find((word) => word !== 'env' && !ASSIGNMENT.test(word))
   if (program !== undefined && SECRET_PROGRAM.test(program)) return true
-  // other options may stand between the shell and its `-c` (`bash -o pipefail -c`)
-  const lines = command.flatMap((word, shell) => {
-    if (!SHELL_PROGRAM.test(word)) return []
-    const flag = command.findIndex((other, i) => i > shell && SCRIPT_FLAG.test(other))
-    return flag === -1 ? [] : (command[flag + 1] ?? [])
-  })
-  return lines
+  return shellLines(command)
     .flatMap((line) => line.split(COMMAND_BREAK))
     .some((part) => SECRET_PROGRAM.test(LINE_PROGRAM.exec(part)?.[1] ?? ''))
 }
