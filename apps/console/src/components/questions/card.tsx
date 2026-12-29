@@ -6,10 +6,17 @@ import { QuestionCard, type QuestionCardProps } from 'basalt-ui/ai'
 import { Alert } from 'basalt-ui/ui/alert'
 import { useState, type ReactNode } from 'react'
 import { useAnswer } from '@/components/yours/answer'
+import { chatQuestionKey, keepQuestionDraft, questionDrafts } from '@/lib/outbox'
 import { questionLine } from '@/lib/talk'
 import { laterTimes, whenWords, yoursOpen } from '@/lib/yours'
 
 export type Step = QuestionCardProps['step']
+
+/** The card's own words, kept on this device while it is unmounted and across a reload. Read when the card mounts. */
+const keptWords = (key: string) => ({
+  defaultOwnText: questionDrafts.get()[key] ?? '',
+  onDraftChange: (words: string) => keepQuestionDraft(key, words),
+})
 
 /**
  * The words of a question's card, the same wherever it stands: who asks, the one matter, each answer with what it leads
@@ -50,6 +57,7 @@ export function AgentAsked({ question, step, onDone }: { question: Question; ste
     <div className="grid min-w-0 gap-1" data-testid="question-card">
       <QuestionCard
         {...words}
+        {...keptWords(question.id)}
         step={step}
         onAnswer={(answer) => {
           if (act.pending) return
@@ -85,6 +93,7 @@ export function MatterAsked({
     <div className="grid min-w-0" data-testid="question-card">
       <QuestionCard
         {...words}
+        {...keptWords(question.id)}
         onAnswer={(answer) => onAnswer('value' in answer ? answer.value : answer.text)}
         onLater={onLater}
       />
@@ -95,6 +104,7 @@ export function MatterAsked({
 /** The chat's own question: its answers as the agent gave them; words of his own are a message, which closes it. */
 export function ChatAsked({
   name,
+  thread,
   n,
   text,
   options,
@@ -103,6 +113,7 @@ export function ChatAsked({
 }: {
   /** the chat's title */
   name: string
+  thread: number
   n: number
   text: string
   options: readonly { answer: string; means: string }[]
@@ -114,7 +125,8 @@ export function ChatAsked({
     <div className="grid min-w-0" data-testid="question-card">
       <QuestionCard
         who={`${name} asks`}
-        matterId={`chat-${n}`}
+        matterId={chatQuestionKey(thread, n)}
+        {...keptWords(chatQuestionKey(thread, n))}
         question={questionLine(text)}
         answers={options.map(({ answer, means }) => {
           const leads = plainText(means) ?? ''

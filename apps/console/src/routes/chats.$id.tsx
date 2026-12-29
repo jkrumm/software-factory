@@ -56,6 +56,7 @@ import {
   messageBody,
   waitingWords,
 } from '@/lib/talk'
+import { chatQuestionKey, keepQuestionDraft } from '@/lib/outbox'
 import { pointsText } from '@/lib/points'
 import { issueNumber, marksOfResult, resultView } from '@/lib/result'
 import { isPlainClick, peekTarget } from '@/lib/peek'
@@ -199,6 +200,11 @@ function Chat({ thread }: { thread: number }) {
       ),
     [data, pending, refused],
   )
+  // the factory holds an answer to it: his unsent words on its card are done with
+  useEffect(() => {
+    for (const { n, open } of askedOf(data?.messages ?? [], []).values())
+      if (!open) keepQuestionDraft(chatQuestionKey(thread, n), '')
+  }, [data, thread])
   const [linked, setLinked] = useState<string>()
   const wide = useSizeClass() === 'expanded'
   const [tab, setTab] = useControl(talkControls.field.tab)
@@ -318,6 +324,7 @@ function Chat({ thread }: { thread: number }) {
       render: (step: Step) => (
         <ChatAsked
           name={data?.title ?? ''}
+          thread={thread}
           n={message.n}
           text={message.text}
           options={message.options ?? []}

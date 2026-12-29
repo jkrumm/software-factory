@@ -57,10 +57,27 @@ export const replyDrafts = persisted<Record<string, string>>('console-yours-draf
   schema: z.record(z.string(), z.string()),
 })
 
-export function keepDraft(matterId: string, words: string): void {
-  const { [matterId]: _old, ...rest } = replyDrafts.get()
-  replyDrafts.set(words === '' ? rest : { ...rest, [matterId]: words })
+function keep(store: typeof replyDrafts, key: string, words: string): void {
+  const { [key]: old, ...rest } = store.get()
+  if (words === '' && old === undefined) return
+  store.set(words === '' ? rest : { ...rest, [key]: words })
 }
+
+export const keepDraft = (matterId: string, words: string): void => keep(replyDrafts, matterId, words)
+
+/**
+ * His own words on a question's card, which keeps them only while it is mounted: by question, or by chat and message.
+ * Its own store: the factory taking an answer drops them, not a kept answer or one given elsewhere.
+ */
+export const questionDrafts = persisted<Record<string, string>>('console-question-drafts', {
+  version: 1,
+  initial: {},
+  schema: z.record(z.string(), z.string()),
+})
+
+export const keepQuestionDraft = (key: string, words: string): void => keep(questionDrafts, key, words)
+
+export const chatQuestionKey = (thread: number, n: number): string => `chat-${thread}-${n}`
 
 /** One kept answer per matter: a second one replaces the first. */
 export function keepAnswer(entry: Omit<Entry, 'words'>): void {
@@ -113,6 +130,7 @@ export async function perform(act: Act): Promise<Performed> {
   switch (act.type) {
     case 'decision': {
       const { permission } = await answerDecision(act.id, act.answer, act.note, act.fromNowOn)
+      keepQuestionDraft(act.id, '')
       return { open: null, words: permission === undefined ? [] : [permission] }
     }
     case 'gate':
