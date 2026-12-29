@@ -11,6 +11,7 @@ import {
   NOW_AFTER_MS,
   NOW_GAP_MS,
   POLL_MS,
+  PACE_MS,
   plansMoved,
   threadsMoved,
   ROADMAP_DEBOUNCE_MS,
@@ -73,10 +74,13 @@ export interface LiveHooks {
   dropped: () => void
 }
 
-type PacedRoot = 'now' | 'flow-map' | 'plan-roadmap' | 'plan-graph' | 'runway' | 'threads'
-
 /** Which views are paced, at what gap, and which changes move them. */
-const PACED: readonly { root: PacedRoot; gap: number; moved: typeof altersNow }[] = [
+const PACED: readonly { root: string; gap: number; moved: typeof altersNow }[] = [
+  ...Object.entries(PACE_MS).map(([root, gap]) => ({
+    root,
+    gap,
+    moved: (change: Parameters<typeof altersNow>[0]) => affected(change)([root]),
+  })),
   { root: 'now', gap: NOW_GAP_MS, moved: altersNow },
   { root: 'flow-map', gap: NOW_GAP_MS, moved: altersNow },
   { root: 'threads', gap: THREADS_GAP_MS, moved: threadsMoved },
@@ -101,7 +105,7 @@ const REAL_CLOCK: Scheduler = {
 export function createNowPacer(
   client: QueryClient,
   clock: Scheduler = REAL_CLOCK,
-  root: PacedRoot = 'now',
+  root = 'now',
   gap: number = NOW_GAP_MS,
 ) {
   const queryKey = [root]
@@ -161,7 +165,11 @@ export function createLive(
       noteChangeAt(frame.data.at)
       for (const { moved, pacer } of pacers) if (moved(frame.data)) pacer.changed()
     },
-    map: (frame) => affected(frame.data),
+    // a paced root is its pacer's alone; a gap in the stream still reads it again
+    map: (frame) => {
+      const alters = affected(frame.data)
+      return (key) => !(String(key[0]) in PACE_MS) && alters(key)
+    },
     ...(seam.scheduler && { scheduler: seam.scheduler }),
   })
   return {

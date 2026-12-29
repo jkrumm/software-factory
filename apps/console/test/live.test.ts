@@ -350,3 +350,43 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   await until(() => streamHealth().since !== null)
   expect(interval(client, 'yours')).toBe(300_000)
 })
+
+test('a list a change alters is read at once, then no sooner than its old poll, however busy the factory is', async () => {
+  const clock = fakeClock()
+  let send = () => {}
+  const transport: Transport = async function* ({ signal }) {
+    yield hello
+    for (let n = 1; ; n += 1) {
+      const more = await new Promise<boolean>((resolve) => {
+        send = () => resolve(true)
+        signal.addEventListener('abort', () => resolve(false))
+      })
+      if (!more) return
+      const data = JSON.stringify({
+        kind: 'issue',
+        issue: 1,
+        ref: 'issue_1',
+        subject: 'filed',
+        detail: {},
+        at: '2026-12-26T00:00:00.000Z',
+      })
+      yield { kind: 'frame', event: 'issue', id: `9.${n}`, data }
+    }
+  }
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const needs = watched(client)
+  const seen = recorded(client, { transport, scheduler: clock.scheduler })
+  await until(() => seen.greeted === 1 && needs.fetches > 0)
+  await until(() => client.isFetching() === 0)
+  const before = needs.fetches
+  // a change every second for 30 seconds
+  for (let i = 0; i < 30; i += 1) {
+    send()
+    await Bun.sleep(1)
+    clock.advance(1_000)
+    await until(() => client.isFetching() === 0)
+  }
+  expect(needs.fetches - before).toBeGreaterThanOrEqual(2)
+  expect(needs.fetches - before).toBeLessThanOrEqual(3)
+})
