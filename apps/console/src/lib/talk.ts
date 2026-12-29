@@ -832,7 +832,6 @@ export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string):
   return { built: null, total: null, now: null, end: null }
 }
 
-const DAY_MS = 86_400_000
 const dayWords = (at: number): string => format.date(new Date(at), 'long', { year: undefined })
 
 /** When a plan ends, in the words every page prints; null for one that is over or says nothing. */

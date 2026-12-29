@@ -71,9 +71,13 @@ const answer = (
 /** The answer of a plan whose rows are all closed; `at` is the last close among them. */
 export function planOver(input: { now: Date; at: Date | null; built: number }): PlanNow {
   const { now, at, built } = input
-  return answer('over', [built > 0 ? `All ${built} shipped.` : '', at ? `Finished on ${dayOf(at, now)}.` : 'Finished.'], {
-    since: at ?? undefined,
-  })
+  return answer(
+    'over',
+    [built > 0 ? `All ${built} shipped.` : '', at ? `Finished on ${dayOf(at, now)}.` : 'Finished.'],
+    {
+      since: at ?? undefined,
+    },
+  )
 }
 
 function parkedOf(parked: PlanParked, built: string): PlanNow {

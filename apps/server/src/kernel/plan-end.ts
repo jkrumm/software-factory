@@ -124,12 +124,15 @@ export function planNextOf(input: {
   if (input.paused) return 'Paused'
   const count = (kind: PlanStepKind): number => input.steps.filter((step) => step === kind).length
   const open = input.steps.length - count('shipped')
-  if (open === 0) return input.read ? `What shipped is read on ${dayOf(input.read, input.now)}` : 'What shipped is read next'
+  if (open === 0)
+    return input.read ? `What shipped is read on ${dayOf(input.read, input.now)}` : 'What shipped is read next'
   const atWork = count('at_work')
   const rest = open - atWork
   if (atWork > 0) {
     if (rest === 0) return atWork === 1 ? '1 at work, the last one' : `${atWork} at work, the last ones`
-    return rest <= LAST_STEPS ? `${atWork} at work, then the last ${the(rest)}` : `${atWork} at work, ${rest} after them`
+    return rest <= LAST_STEPS
+      ? `${atWork} at work, then the last ${the(rest)}`
+      : `${atWork} at work, ${rest} after them`
   }
   if (count('stuck') > 0) return count('stuck') === 1 ? '1 step is stopped' : `${count('stuck')} steps are stopped`
   if (count('can_start') > 0) return `${count('can_start')} can start`

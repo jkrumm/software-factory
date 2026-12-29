@@ -110,7 +110,7 @@ test('an answer kept from before `now` falls back to the word of its phase', () 
 
 const endsOn = (iso: string) => ({ endsAt: iso, hoursLeft: 48, by: 'pace' as const, why: null })
 
-test('the end is the read\'s own; none without one', () => {
+test("the end is the read's own; none without one", () => {
   expect(endAt(entry())).toBeNull()
   expect(endAt(entry({ end: endsOn('2026-12-12T12:00:00Z') }))).toBe(Date.parse('2026-12-12T12:00:00Z'))
 })
