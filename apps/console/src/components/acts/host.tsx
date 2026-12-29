@@ -22,7 +22,7 @@ interface Opened {
 }
 
 /** A key that names an act on the focused row. */
-const ACT_KEYS = new Set(['a', 'u', 's', 'n'])
+const ACT_KEYS = new Set(['a', 'u', 's', 'n', 'b'])
 /** `g` then a letter goes to a place: the letter after it is not an act. */
 const CHORD_MS = 1_500
 
@@ -129,8 +129,9 @@ export function ActsHost({ children }: { children: ReactNode }) {
       if (!ACT_KEYS.has(event.key) || (before > 0 && event.timeStamp - before < CHORD_MS)) return
       if (isField(event.target) || popupOpen()) return
       const ref = thingOfElement(event.target)
-      // `n` is New chat everywhere but on a product's row, where it is a chat for that product
-      if (!ref || (event.key === 'n' && ref.kind !== 'product')) return
+      // `n` is New chat everywhere but on a product's row, where it is a chat for that product; `b` is a room's
+      // "Beside a chat" everywhere but on a change
+      if (!ref || (event.key === 'n' && ref.kind !== 'product') || (event.key === 'b' && ref.kind !== 'change')) return
       event.preventDefault()
       event.stopPropagation()
       setKeyed({ ref, key: event.key })

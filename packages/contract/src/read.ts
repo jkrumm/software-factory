@@ -337,6 +337,8 @@ export const ReadShipLine = z
     decided: z.array(z.string()),
     /** the Idea lines the accepted ship stored, as given; empty: it stored none (or it was refused) */
     idea: z.array(z.string()),
+    /** the ship's one sentence of what there is now (`--result`); absent: none, and for the read token on a work repo's Issue */
+    sentence: z.string().optional(),
     /** who can see the change (`SEEN_BY`); absent: not said */
     seenBy: z.enum(SEEN_BY).optional(),
     /** `code`: the factory knew it and the lead said nothing */

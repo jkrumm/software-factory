@@ -35,7 +35,7 @@ import { asActions } from '@/components/acts/as-actions'
 import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
 import { consoleCommands } from '@/lib/commands'
-import { peekOf } from '@/lib/peek'
+import { openPeek, peekOf, setPeekList } from '@/lib/peek'
 import { slugOfProduct } from '@/lib/product'
 import { thingAt } from '@/lib/thing'
 import { pinCollection } from '@/lib/api'
@@ -101,13 +101,16 @@ const GO_ICON: Partial<Record<GoRow['to'], PaletteRow['icon']>> = {
   '/chats': ChatsIcon,
 }
 
-const againRow = (row: AgainRow): PaletteRow => ({
+/** A change opens in the panel over the page he is on, as a row opens it; Find's own page closes to the Overview first. */
+type OpenChange = (id: string) => () => void
+
+const againRow = (row: AgainRow, openChange: OpenChange): PaletteRow => ({
   id: `${row.type}-${row.id}`,
   title: row.title,
   icon: AGAIN_ICON[row.type],
   detail: row.note,
   reference: row.state ?? format.relative(new Date(row.at)),
-  to: pageOf[row.type](row.id),
+  ...(row.type === 'issue' ? { run: openChange(row.id) } : { to: pageOf[row.type](row.id) }),
 })
 
 const goRow = (row: GoRow, touch: boolean): PaletteRow => ({
@@ -193,7 +196,6 @@ function foundTo(hit: FindHit, query: string): NavTarget {
           hit.where === 'notes' ? { tab: 'notes' as const } : hit.message === null ? {} : { at: String(hit.message) },
       }),
     )
-  if (hit.kind === 'change') return pageOf.issue(hit.ref)
   if (hit.kind === 'product') return navTarget(linkOptions({ to: '/products/$name', params: { name: hit.ref } }))
   if (hit.kind === 'plan') return pageOf.project(hit.ref.split('/')[0] ?? hit.ref)
   if (hit.kind === 'document')
@@ -201,7 +203,7 @@ function foundTo(hit: FindHit, query: string): NavTarget {
   return navTarget(linkOptions({ to: '/agents/$id', params: { id: hit.ref } }))
 }
 
-function foundRow(hit: FindHit, query: string, names: ReadonlyMap<string, string>): PaletteRow {
+function foundRow(hit: FindHit, query: string, names: ReadonlyMap<string, string>, openChange: OpenChange): PaletteRow {
   const passage = hit.passage === '' ? '' : plainDays(fromWord(hit.passage, query))
   const product = names.get(hit.product ?? '') ?? hit.product ?? ''
   const when = hit.at === null ? null : format.date(new Date(hit.at), 'day')
@@ -213,7 +215,7 @@ function foundRow(hit: FindHit, query: string, names: ReadonlyMap<string, string
     // the column beside the title is narrow: the product alone there, or the change's number
     reference: hit.kind === 'change' ? `#${hit.ref}` : hit.kind === 'product' ? hit.state : product,
     ...(facts === '' || hit.kind === 'product' ? {} : { detail: facts }),
-    to: foundTo(hit, query),
+    ...(hit.kind === 'change' ? { run: openChange(hit.ref) } : { to: foundTo(hit, query) }),
   }
 }
 
@@ -224,13 +226,18 @@ interface Found {
 }
 
 /** The found things in the server's order, a group a kind, and the way to all documents. */
-function foundGroups(query: string, found: Found, names: ReadonlyMap<string, string>): PaletteGroup[] {
+function foundGroups(
+  query: string,
+  found: Found,
+  names: ReadonlyMap<string, string>,
+  openChange: OpenChange,
+): PaletteGroup[] {
   if (!askable(query)) return []
   const hits = found.view?.results ?? []
   const unread = found.away ? ['find'] : (found.view?.unread ?? [])
   const groups = [...new Set(hits.map((hit) => hit.kind))].map((kind) => ({
     label: KIND_GROUP[kind],
-    rows: hits.filter((hit) => hit.kind === kind).map((hit) => foundRow(hit, query, names)),
+    rows: hits.filter((hit) => hit.kind === kind).map((hit) => foundRow(hit, query, names, openChange)),
   }))
   const away: PaletteRow[] = unread.map((kind) => ({
     id: `unread-${kind}`,
@@ -258,8 +265,9 @@ function restGroups(shown: {
   go: readonly GoRow[]
   act: readonly PaletteRow[]
   touch: boolean
+  openChange: OpenChange
 }): PaletteGroup[] {
-  const again: PaletteGroup = { label: 'Open again', rows: shown.again.map(againRow) }
+  const again: PaletteGroup = { label: 'Open again', rows: shown.again.map((row) => againRow(row, shown.openChange)) }
   const go: PaletteGroup = { label: 'Go to', rows: shown.go.map((row) => goRow(row, shown.touch)) }
   // a finger has no keys to reach a place by: the places stand first there
   return [shown.page, ...(shown.touch ? [go, again] : [again, go]), { label: 'Do', rows: shown.act }]
@@ -270,7 +278,7 @@ function typedGroups(
   query: string,
   result: PaletteResult,
   pageRow: (entry: PaletteResult['context'][number]) => PaletteRow,
-  shown: { found: Found; names: ReadonlyMap<string, string> },
+  shown: { found: Found; names: ReadonlyMap<string, string>; openChange: OpenChange },
   commands: readonly PaletteRow[],
 ): PaletteGroup[] {
   const openNumber = result.openNumber
@@ -288,7 +296,7 @@ function typedGroups(
                 icon: HashIcon,
                 reference: `#${openNumber}`,
                 kind: 'Change',
-                to: pageOf.issue(String(openNumber)),
+                run: shown.openChange(String(openNumber)),
               },
             ],
     },
@@ -304,7 +312,7 @@ function typedGroups(
     },
     { label: 'Commands', rows: [...commands] },
     { label: 'This page', rows: result.context.map(pageRow) },
-    ...foundGroups(query, shown.found, shown.names),
+    ...foundGroups(query, shown.found, shown.names, shown.openChange),
     {
       label: 'Collections',
       rows: result.collections.map((collection) => ({
@@ -463,6 +471,16 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const rank = useMemo(() => commandRank(commands), [commands])
 
+  const openChange: OpenChange = (id) => () => {
+    const open = () => {
+      // Find names no list to step through
+      setPeekList([])
+      openPeek({ kind: 'issue', id }, document.body)
+    }
+    if (router.state.location.pathname !== '/find') open()
+    else void router.navigate({ to: '/', replace: true }).then(open)
+  }
+
   const dark = currentTheme() === 'dark'
   const act: PaletteRow[] = [
     ...(['chat.new', 'chat.change'] as const).flatMap((id) => {
@@ -524,7 +542,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
         if (words === '') {
           // the acts of a thing in view stand above (basalt-ui draws them first), so its copy rows are not repeated
           const rows = thing && things.acts ? [] : result.context.map(pageRow)
-          return restGroups({ page: { label: 'This page', rows }, again, go, act, touch })
+          return restGroups({ page: { label: 'This page', rows }, again, go, act, touch, openChange })
         }
         const leading = drawable(commands, words, new Set(result.places.map((place) => place.to))).map(
           ({ command, label }): PaletteRow => ({
@@ -536,7 +554,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
             run: () => void command.run(),
           }),
         )
-        return typedGroups(words, result, pageRow, { found, names }, leading)
+        return typedGroups(words, result, pageRow, { found, names, openChange }, leading)
       }}
     />
   )

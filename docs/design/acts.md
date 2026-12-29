@@ -13,7 +13,7 @@ Target: `clear.md` "The acts". Built for change, chat and product; another kind 
 | "..." | change page, chat head, product head |
 | Panel foot | a change in the peek: the first act that works is the button, the rest behind "..." |
 | Find | first group while a thing is in view, then "Open again", "Go to" and "Do" at rest (`palette.md`) |
-| Keys | on a link in focus: A ask, U build it next, S stop, N new chat (product) |
+| Keys | on a link in focus: A ask, U build it next, S stop, B open beside a chat (change), N new chat (product) |
 
 One handler on the document serves every link (`components/acts/host.tsx`), so a new list of rows has its menu without code.
 Rows carry no "..." of their own.
@@ -25,12 +25,12 @@ Rows carry no "..." of their own.
 - One that cannot be done now stays, grey, with its reason in at most eight words.
 - At most seven lines, then More. Open, Copy link, then More: Open in new tab, Copy command.
 - After an act every query is read again, so counts follow.
+- A change also offers "Open beside a chat": the chat that ordered it, else the standing one, with the panel docked beside it.
 
 ## Not built yet
 
 | Drawn | Why not |
 |-|-|
-| Open beside a chat (key B) | the rooms that stand beside a chat are the places; a change, chat or product page is none of them, and a panel lies over the chat instead |
 | A change: "Start the check again" | the drawing's one proposal, for a stuck change in Find: not an act but a sentence to its agent, and the menu reads no "stuck" |
 | Key letters in Find | basalt-ui's palette would bind a printed key for the whole page: it needs a part that only prints it |
 

@@ -259,9 +259,9 @@ export function screenshotSuite(variantName: VariantName) {
       const open = async (path: string) => {
         await page.goto(path)
         await shellReady(page)
-        await expect(page.getByRole('dialog').and(page.locator('[data-peek-panel]'))).toBeVisible()
+        await expect(page.getByRole('dialog').and(page.locator('[data-slot="peek"]'))).toBeVisible()
         await expect(
-          page.getByRole('dialog').and(page.locator('[data-peek-panel]')).getByRole('heading').first(),
+          page.getByRole('dialog').and(page.locator('[data-slot="peek"]')).getByRole('heading').first(),
         ).toBeVisible()
         await networkQuiet(page)
       }

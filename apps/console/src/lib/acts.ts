@@ -31,6 +31,7 @@ export type Way =
   | { go: 'ask'; label: string; value: string; read: string; args: string[]; path: string }
   | { go: 'agent'; path: string }
   | { go: 'look'; url: string }
+  | { go: 'beside'; thread: number; change: number }
   | { go: 'new-chat'; product: string }
   | { go: 'queue'; product: string }
   | { go: 'rename' | 'join' | 'move' }
@@ -58,6 +59,7 @@ export type ActId =
   | 'stop'
   | 'go-on'
   | 'live-page'
+  | 'beside'
   | 'differently'
   | 'order-again'
   | 'pin'
@@ -92,7 +94,7 @@ export interface Act {
   /** why it cannot be done now, at most eight words: the line stays, grey */
   grey?: string | undefined
   /** its key on a focused row and in the open menu */
-  key?: 'a' | 'u' | 's' | 'n' | undefined
+  key?: 'a' | 'u' | 's' | 'n' | 'b' | undefined
   /** stands under More */
   more?: boolean | undefined
 }
@@ -140,6 +142,8 @@ export interface ChangeFacts {
   orderedBy: number | null
   /** where it can be looked at once live */
   look: string | null
+  /** the chat it can stand beside: the one that ordered it, else the standing one; null: none; 'unread': no list yet, 'failed': not read */
+  beside: number | 'unread' | 'failed' | null
   installed: boolean
 }
 
@@ -154,12 +158,29 @@ const sentence = (id: ActId, label: string, to: Say['to'], text: string, extra: 
 
 export function changeActs(change: ChangeFacts): Act[] {
   const { issue, number, title, state, waitReason } = change
-  const end = theEnd({
-    path: `/issues/${number}`,
-    command: `factory issue show ${number}`,
-    ask: { label: title, value: `change #${number}`, read: 'issue show', args: [String(number)] },
-    installed: change.installed,
-  })
+  const beside: Act = {
+    id: 'beside',
+    label: 'Open beside a chat',
+    key: 'b',
+    grey:
+      change.beside === null
+        ? 'No chat to stand beside'
+        : change.beside === 'unread'
+          ? 'The chats are not read yet'
+          : change.beside === 'failed'
+            ? 'The chats could not be read'
+            : undefined,
+    does: { kind: 'way', way: { go: 'beside', thread: Number(change.beside) || 0, change: number } },
+  }
+  const end = [
+    beside,
+    ...theEnd({
+      path: `/issues/${number}`,
+      command: `factory issue show ${number}`,
+      ask: { label: title, value: `change #${number}`, read: 'issue show', args: [String(number)] },
+      installed: change.installed,
+    }),
+  ]
   const to = { issue }
   const drop = sentence('drop', 'Drop it', to, `Drop ${title}`)
   const params = { id: number }

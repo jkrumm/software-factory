@@ -7,6 +7,7 @@ import { useSayInChat } from '@/components/talk/say-in-chat'
 import type { Act, Does, Way, Write } from '@/lib/acts'
 import { requestOf } from '@/lib/act-request'
 import { ApiError, fetchChat, fetchThreads, sendAct } from '@/lib/api'
+import { peekSearch } from '@/lib/peek'
 import { addToDraft } from '@/lib/talk'
 import type { ThingRef } from '@/lib/thing'
 
@@ -138,7 +139,13 @@ export function useRunAct(openDialog: OpenDialog) {
       const { label, value, read: readName, args, path: address } = way
       put({ label, value, read: readName, args, at: new Date().toISOString(), address }, 'new')
       newChat(ref.kind === 'product' ? ref.slug : null)
-    } else if (way.go === 'new-chat') newChat(way.product)
+    } else if (way.go === 'beside')
+      void navigate({
+        to: '/chats/$id',
+        params: { id: String(way.thread) },
+        search: peekSearch({ kind: 'issue', id: String(way.change), beside: true }) as never,
+      })
+    else if (way.go === 'new-chat') newChat(way.product)
     else if (way.go === 'queue') void navigate({ to: '/work/queued', search: { product: way.product } as never })
     else if (ref.kind === 'chat') openDialog(way.go, ref.thread)
   }

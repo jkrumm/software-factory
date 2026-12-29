@@ -18,7 +18,7 @@ const places = (page: Page) =>
 const RAIL = NAV.filter((item) => item.nav && item.to !== '/chats')
 const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' })
 const palette = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('combobox') })
-const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
+const peekPanel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-slot="peek"]'))
 const keynav = (page: Page) => page.locator(KEYNAV_SELECTOR)
 
 /** The seeded facts the palette searches for: a project, and an Issue that is in the list. */
@@ -195,12 +195,12 @@ test.describe('the palette finds', () => {
     await expect(page).toHaveURL(new RegExp(`/products/${project}$`))
   })
 
-  test('an Issue by #number, and Enter opens its page', async ({ page, apiUrl }) => {
+  test('an Issue by #number, and Enter opens it in the panel', async ({ page, apiUrl }) => {
     const { issue } = await world(apiUrl)
     await open(page, `#${issue.id}`)
     await expect(palette(page).getByRole('option').first()).toContainText(`#${issue.id}`)
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(`/issues/${issue.id}$`))
+    await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${issue.id}$`))
   })
 
   test('a number of no change as "Open change #n"', async ({ page }) => {

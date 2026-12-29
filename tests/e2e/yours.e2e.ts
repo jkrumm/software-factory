@@ -504,7 +504,7 @@ test('?yours= survives a reload, and Escape is one step out', async ({ page, api
 
 test('Escape closes the drawer and leaves the peek under it', async ({ page }) => {
   await page.goto('/?peek=issues/1')
-  const peek = page.locator('[data-peek-panel]')
+  const peek = page.locator('[data-slot="peek"]')
   await expect(peek).toBeVisible()
   await page.keyboard.press('y')
   await expect(drawer(page)).toBeVisible()

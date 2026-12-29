@@ -234,6 +234,7 @@ export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLin
       acceptance: acceptanceOf(own('acceptance')),
       decided: isRecord(lines) ? strings(lines.decided) : [],
       idea: isRecord(lines) ? strings(lines.idea) : [],
+      ...(isRecord(lines) && typeof lines.result === 'string' ? { sentence: lines.result } : {}),
       ...seenOf(lines),
       watch: watch
         ? {

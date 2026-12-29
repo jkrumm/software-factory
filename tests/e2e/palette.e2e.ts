@@ -64,7 +64,7 @@ test.describe('the palette', () => {
     if (query !== undefined) await dialog(page).getByRole('combobox').fill(query)
   }
 
-  test('finds an Issue by number, first, and opens its page', async ({ page, apiUrl }) => {
+  test('finds an Issue by number, first, and opens it in the panel', async ({ page, apiUrl }) => {
     const { issue } = await world(apiUrl)
     await page.goto('/needs-you')
     for (const query of [String(issue.number), `#${issue.number}`]) {
@@ -77,10 +77,10 @@ test.describe('the palette', () => {
     }
     await open(page, `#${issue.number}`)
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(new RegExp(`/issues/${issue.number}$`))
+    await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${issue.number}$`))
   })
 
-  test('finds an Issue by a word of its title and opens its page', async ({ page, apiUrl }) => {
+  test('finds an Issue by a word of its title and opens it in the panel', async ({ page, apiUrl }) => {
     const { issue, word } = await world(apiUrl)
     await page.goto('/needs-you')
     await open(page, word.toUpperCase())
@@ -89,7 +89,7 @@ test.describe('the palette', () => {
       .filter({ hasText: `#${issue.number}` })
     await expect(row).toBeVisible()
     await row.click()
-    await expect(page).toHaveURL(new RegExp(`/issues/${issue.number}$`))
+    await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${issue.number}$`))
   })
 
   test('finds a project and opens its page', async ({ page, apiUrl }) => {

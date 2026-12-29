@@ -38,8 +38,8 @@ one thing once no peek or popup holds it, `j` and `k` move through the rows a pa
 one, `[` and `]` step a chart's window (the Targets' days). The row and window keys are
 `useHotkey` from `basalt-ui/shell`, so they are not in the list; none fires in a text field.
 
-**Peek** (`components/peek/`, kit `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
-panel over the current page (`?peek=issues/<n>` or `?peek=artifacts/<id>`, with `peekTab` and `peekRevision`), and the page
+**Peek** (`components/peek/`, on basalt-ui's `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
+panel over the current page (`?peek=issues/<n>` or `?peek=artifacts/<id>`, with `peekTab`, `peekRevision` and `peekBeside`), and the page
 underneath stays mounted. One document-level click handler (`PeekHost`) serves every screen: modifier and middle clicks,
 links with a `target` or `data-peek="off"`, and every link on the Issue's or an artifact's own page keep going to the full
 page. Escape, the close button and the browser's back close it; opening pushes one history entry and swapping what it shows

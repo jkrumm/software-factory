@@ -106,7 +106,7 @@ test('a change and a document keep their address, as page and as panel', async (
   // an open panel comes along to the new address
   await page.goto(`/chain?peek=issues/${issue()}`)
   await expect(page).toHaveURL(/\/work\?/)
-  await expect(page.locator('[data-peek-panel]')).toBeVisible()
+  await expect(page.locator('[data-slot="peek"]')).toBeVisible()
 })
 
 test('the tabs of a place walk its views, and Back walks them too', async ({ page }) => {

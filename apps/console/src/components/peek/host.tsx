@@ -1,25 +1,54 @@
-import { Link, useRouter, useRouterState } from '@tanstack/react-router'
+import { useRouter, useRouterState } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
+import { Peek as PeekPanel } from 'basalt-ui/page'
+import { Skeleton } from '@/components/kit/skeleton'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { ThingFoot } from '@/components/acts/thing-foot'
-import { Peek as PeekPanel } from '@/components/kit/peek'
-import { Skeleton } from '@/components/kit/skeleton'
-import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget, setPeekOpener } from '@/lib/peek'
+import { placeWords } from '@/lib/change-entry'
+import {
+  isPlainClick,
+  listAround,
+  type Peek,
+  peekList,
+  peekOf,
+  peekPage,
+  peekSearch,
+  peekTarget,
+  setPeekList,
+  setPeekOpener,
+} from '@/lib/peek'
 import { isField, popupOpen } from '@/lib/shortcuts'
+import { useChangeEntry } from './use-change-entry'
 
 // the Issue and artifact views (markdown, the annotation panel) are a chunk of their own, fetched when the first peek opens
 const PeekContent = lazy(() => import('./content'))
 
 // an Issue's page, an artifact's and Reading, where a document opens beside the list
+/** The shell's dock width: beside a chat the panel is this wide even where the shell cannot dock it, so the chat stays readable. */
+const BESIDE_WIDTH = 416
+
+/** What the panel itself renders, marked by us: a phone draws it as a sheet, which carries none of the desktop frame's marks. */
+const IN_PANEL = '[data-peek-own]'
+
 const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|documents\/reading(\/|$))/
 
 const labelOf = (peek: Peek): string => {
   if (peek.kind === 'need') return 'Needs you'
   if (peek.kind === 'plan') return `Plan of ${peek.id.replaceAll(',', ', ')}`
-  return peek.kind === 'issue' ? `Issue ${peek.id}` : 'Artifact'
+  return peek.kind === 'issue' ? `Change ${peek.id}` : 'Artifact'
+}
+
+/** The path of a change's panel: where it was opened from and where the change stands, "Work / Building". */
+function useTitle(peek: Peek | null): string {
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const { entry } = useChangeEntry(peek?.kind === 'issue' ? peek.id : null)
+  if (!peek) return ''
+  if (!entry) return labelOf(peek)
+  return `${placeWords(pathname)} / ${entry.word}`
 }
 
 /**
- * Opens an Issue or an artifact in a right-side panel (`?peek=`, `lib/peek.ts`) over the page it was clicked on, which stays
+ * Opens a change or an artifact in a right-side panel (`?peek=`, `lib/peek.ts`) over the page it was clicked on, which stays
  * mounted so its scroll, filters and selection are where they were when the panel closes.
  *
  * One click handler serves every link in the Console: a plain click on any link to `/issues/<n>` or `/artifacts/<id>` opens
@@ -27,8 +56,11 @@ const labelOf = (peek: Peek): string => {
  * so does every link on the Issue's and the artifact's own page.
  * Opening from a closed panel pushes one history entry and closing it goes back, so Escape and the browser's back are
  * the same step; swapping what the panel shows replaces the entry, so a whole peek session is one step back.
+ *
+ * The frame is basalt's `Peek`. Outside the shell it lies over the right edge of the page at 560 px and nothing reflows;
+ * `beside` (under the shell) it takes the shell's dock, so a chat stays readable next to the change.
  */
-export function PeekHost() {
+export function PeekHost({ beside = false }: { beside?: boolean }) {
   const router = useRouter()
   const search = useRouterState({ select: (state) => state.location.search })
   const peek = peekOf(search)
@@ -41,14 +73,22 @@ export function PeekHost() {
     latest.current = peek
   })
   useLayoutEffect(() => {
-    if (!open) pushed.current = false
+    if (open) return
+    pushed.current = false
+    // the next opening names its own list; one that names none (Find) steps nowhere
+    setPeekList([])
   }, [open])
 
   const go = useCallback(
     (next: Peek | null, replace: boolean) =>
       void router.navigate({
         to: '.',
-        search: (prev: Record<string, unknown>) => ({ ...prev, ...peekSearch(next) }),
+        search: (prev: Record<string, unknown>) => ({
+          ...prev,
+          ...peekSearch(next),
+          // a panel docked beside a chat stays docked when what it shows is swapped
+          ...(next && prev.peekBeside === 'yes' ? { peekBeside: 'yes' } : {}),
+        }),
         replace,
       } as never),
     [router],
@@ -64,9 +104,12 @@ export function PeekHost() {
   }, [router, go])
 
   const show = useCallback(
-    (target: Peek) => {
+    (target: Peek, from?: Element) => {
       const showing = latest.current !== null
       if (!showing) pushed.current = true
+      // what was pressed says which list it came from (a row or a chain node has no link); the panel keeps its own
+      const origin = from ?? document.activeElement
+      if (origin && origin !== document.body && !origin.closest(IN_PANEL)) setPeekList(listAround(origin))
       go(target, showing)
     },
     [go],
@@ -91,7 +134,7 @@ export function PeekHost() {
       if (!target) return
       event.preventDefault()
       event.stopPropagation()
-      show(target)
+      show(target, anchor)
     }
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
@@ -113,25 +156,41 @@ export function PeekHost() {
     return () => window.removeEventListener('keydown', onKey)
   }, [open, close])
 
+  const title = useTitle(peek)
   if (peek === null) return null
   const page = peekPage(peek)
-  return (
+  const list = peekList()
+  const steps = peek.kind === 'issue' && list.includes(peek.id) && list.length > 1
+  const panel = (
     <PeekPanel
-      label={labelOf(peek)}
-      tag={labelOf(peek)}
+      defaultWidth={beside ? BESIDE_WIDTH : undefined}
+      title={title}
+      fullPage={navTarget({ to: page.to, params: page.params, search: page.search } as never)}
       onClose={close}
-      page={(props) => <Link to={page.to} params={page.params} search={page.search as never} {...props} />}
-      footer={peek.kind === 'issue' ? <ThingFoot thing={{ kind: 'change', number: Number(peek.id) }} /> : null}
-    >
-      <Suspense
-        fallback={
-          <div className="p-4">
-            <Skeleton height={320} />
+      {...(steps
+        ? { records: { ids: [...list], id: peek.id, onStep: (id: string) => go({ ...peek, id }, true) } }
+        : {})}
+      footer={
+        peek.kind === 'issue' ? (
+          <div data-peek-own="" className="contents">
+            <ThingFoot thing={{ kind: 'change', number: Number(peek.id) }} />
           </div>
-        }
-      >
-        <PeekContent peek={peek} onChange={(next) => go(next, true)} />
-      </Suspense>
+        ) : undefined
+      }
+    >
+      <div data-peek-own="">
+        <Suspense fallback={<Skeleton height={320} />}>
+          <PeekContent peek={peek} onChange={(next) => go(next, true)} />
+        </Suspense>
+      </div>
     </PeekPanel>
+  )
+  if (beside) return panel
+  return (
+    <div className="@container pointer-events-none absolute inset-0 z-panel flex justify-end">
+      <div className="pointer-events-auto relative h-full w-full max-w-140 overflow-hidden shadow-overlay @regular:rounded-l-xl">
+        {panel}
+      </div>
+    </div>
   )
 }

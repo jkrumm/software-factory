@@ -25,7 +25,7 @@ import { Ago } from './ago'
 const BUTTON = buttonVariants({ variant: 'primary', size: 'sm' })
 
 /** What waits on the owner: what to do and the one way there. */
-export function WaitingStrip({ waiting }: { waiting: Waiting }) {
+function WaitingStrip({ waiting }: { waiting: Waiting }) {
   return (
     <section aria-label="Waits on you" className="min-w-0">
       <Alert tone="warn" className="*:last:flex-1 @regular:items-center">
@@ -107,17 +107,15 @@ export function IssueAnswer({ issue, now }: { issue: ReadIssueDetail; now: numbe
   )
 }
 
-/** What stands first under the head: what it is about and what waits on the owner. */
-export function IssueLead({ issue }: { issue: ReadIssueDetail }) {
+/** What waits on the owner here: a question on its card, else the strip. Null: nothing does. */
+export function Asked({ issue }: { issue: ReadIssueDetail }) {
   const waiting = waitingOnYou(issue)
-  const summary = descriptions(issue).header
   const { questions } = issue.atOwner
   // a question is answered here, on its card; the strip only speaks of what has none
   const strip = waiting?.kind === 'decision' && questions.length !== 0 ? null : waiting
-  if (!summary && !strip && questions.length === 0) return null
+  if (!strip && questions.length === 0) return null
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {summary ? <p className="max-w-xl text-sm text-muted-foreground">{summary}</p> : null}
+    <>
       {strip ? <WaitingStrip waiting={strip} /> : null}
       {questions.length === 0 ? null : (
         <div className="max-w-xl">
@@ -129,6 +127,18 @@ export function IssueLead({ issue }: { issue: ReadIssueDetail }) {
           />
         </div>
       )}
+    </>
+  )
+}
+
+/** What stands first under the head: what it is about and what waits on the owner. */
+export function IssueLead({ issue }: { issue: ReadIssueDetail }) {
+  const summary = descriptions(issue).header
+  if (!summary && !waitingOnYou(issue) && issue.atOwner.questions.length === 0) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {summary ? <p className="max-w-xl text-sm text-muted-foreground">{summary}</p> : null}
+      <Asked issue={issue} />
     </div>
   )
 }

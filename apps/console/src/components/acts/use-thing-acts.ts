@@ -31,6 +31,8 @@ function useChangeActs(number: number | null): ThingActs {
   const detail = useIssue(String(number), number !== null)
   const queued = detail.data?.state === 'queued' || detail.data?.state === 'settling'
   const queue = useQuery({ ...queueQuery, enabled: number !== null && queued })
+  const chats = useThreads()
+  const threads = chats.data?.threads
   if (number === null) return READING
   const issue = detail.data
   if (!issue) return detail.isError ? FAILED : READING
@@ -59,6 +61,9 @@ function useChangeActs(number: number | null): ThingActs {
       session: last && !agentOver(issue, last.id) ? last.id : null,
       orderedBy: issue.orderedBy?.thread ?? null,
       look: issue.shown?.look ?? null,
+      beside:
+        issue.orderedBy?.thread ??
+        (threads ? (threads.find((chat) => chat.standing)?.thread ?? null) : chats.isError ? 'failed' : 'unread'),
       installed: installed(),
     }),
   }
