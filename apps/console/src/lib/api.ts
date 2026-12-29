@@ -107,6 +107,10 @@ import {
   ThreadNotesView,
   ThreadNoteVersionsView,
   ThreadRhythmView,
+  ThreadSeatSetView,
+  ThreadTiersView,
+  type ChatEffort,
+  type ChatTier,
   ThreadToldView,
   ThreadStopView,
   ThreadSplitView,
@@ -582,7 +586,13 @@ export const startThread = (body: {
   newProduct?: string
   files?: string[]
   about?: ThreadAbout[]
+  tier?: ChatTier
+  effort?: ChatEffort
 }) => sendJson('POST', '/v1/threads', body, ThreadView, AbortSignal.timeout(SEND_MS))
+export const fetchThreadTiers = (signal?: AbortSignal) => getJson('/v1/threads/tiers', ThreadTiersView, signal)
+/** What a chat answers with from his next message; null: the factory's own choice. */
+export const setThreadSeat = (thread: number, seat: { tier: ChatTier; effort: ChatEffort } | null) =>
+  sendJson('PUT', `/v1/threads/${thread}/seat`, seat ?? { default: true }, ThreadSeatSetView)
 /** Stop waits for the agent's terminal to answer: longer than a send. */
 export const stopThread = (thread: number) => postJson(`/v1/threads/${thread}/stop`, {}, ThreadStopView)
 /** A new chat that begins with message `n`, for the products chosen. */

@@ -2,7 +2,7 @@ import type { ThreadAbout } from '@software-factory/contract'
 import { ImageIcon } from '@phosphor-icons/react'
 import { useControl } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
-import { useRef, type ClipboardEvent, type ComponentProps, type DragEvent } from 'react'
+import { useRef, type ClipboardEvent, type ComponentProps, type DragEvent, type ReactNode } from 'react'
 import { aboutStore } from '@/lib/about'
 import type { Box } from '@/lib/talk'
 import { AboutChips } from './ask-about.tsx'
@@ -19,8 +19,11 @@ const hasFiles = (event: DragEvent): boolean => event.dataTransfer.types.include
 export function WritingBox({
   box,
   onSend,
+  under,
   ...composer
 }: {
+  /** the quiet line directly under the box, at its right end */
+  under?: ReactNode
   box: Box
   /** `plan`: the one the message is about, where the Composer's chip named it */
   onSend: (text: string, files: string[], about: ThreadAbout[], plan?: string) => void
@@ -71,27 +74,30 @@ export function WritingBox({
           event.currentTarget.value = ''
         }}
       />
-      <Composer
-        {...composer}
-        // Send needs words: with a picture there the box asks for them
-        placeholder={pictures.length > 0 ? 'Add words to send' : composer.placeholder}
-        add={[{ id: 'picture', label: 'Add picture', icon: ImageIcon, onSelect: () => picker.current?.click() }]}
-        onSend={(message) => {
-          const files = pictures.flatMap((one) => (one.sha ? [one.sha] : []))
-          if (preparing || files.length < pictures.length) {
-            say(
-              pictures.some((one) => one.why)
-                ? 'A picture failed. Try again or remove it.'
-                : "Still uploading. Press Send again once it's there.",
-            )
-            // the composer gives the words back
-            throw new Error('the pictures are not all there')
-          }
-          onSend(message.text, files, aboutStore(box).get(), message.about[0]?.id)
-          clear()
-          aboutStore(box).set([])
-        }}
-      />
+      <div className="flex min-w-0 flex-col gap-1">
+        <Composer
+          {...composer}
+          // Send needs words: with a picture there the box asks for them
+          placeholder={pictures.length > 0 ? 'Add words to send' : composer.placeholder}
+          add={[{ id: 'picture', label: 'Add picture', icon: ImageIcon, onSelect: () => picker.current?.click() }]}
+          onSend={(message) => {
+            const files = pictures.flatMap((one) => (one.sha ? [one.sha] : []))
+            if (preparing || files.length < pictures.length) {
+              say(
+                pictures.some((one) => one.why)
+                  ? 'A picture failed. Try again or remove it.'
+                  : "Still uploading. Press Send again once it's there.",
+              )
+              // the composer gives the words back
+              throw new Error('the pictures are not all there')
+            }
+            onSend(message.text, files, aboutStore(box).get(), message.about[0]?.id)
+            clear()
+            aboutStore(box).set([])
+          }}
+        />
+        {under ? <div className="flex justify-end">{under}</div> : null}
+      </div>
     </div>
   )
 }
