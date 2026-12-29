@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect } from './fixtures.ts'
+import { keepPageLog } from './page-log.ts'
 
 /** The words of the header's status: "Live 09:42", "Polling 09:42", "Old, 6 min", "Offline". */
 export const chip = (page: Page) => page.getByTestId('live-words')
@@ -10,8 +11,14 @@ export const expectLive = (page: Page, timeout?: number) =>
 
 /** The shell is on screen and its stream is live. */
 export async function shellReady(page: Page): Promise<void> {
-  await expect(nav(page)).toBeVisible()
-  await expectLive(page)
+  try {
+    await expect(nav(page)).toBeVisible()
+    await expectLive(page)
+  } catch (error) {
+    // the failure of the wait is what the test reports, whether or not the page can still be read
+    await keepPageLog(page).catch((lost: unknown) => console.warn(`no page log: ${String(lost)}`))
+    throw error
+  }
 }
 
 /** The count in the header's "needs you" link (the desk, and only while something waits; the phone has it on its section bar). */
