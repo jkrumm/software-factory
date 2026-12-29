@@ -53,7 +53,8 @@ export function postgresStoryStore(tx: SQL): StoryStore {
 
     async lastSentence(session) {
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.session_story WHERE session = ${session} AND kind = 'sentence' ORDER BY n DESC LIMIT 1`
+        -- n + 0 keeps the planner on (session, n): in order of n alone it walks the whole table backwards by its key
+        SELECT * FROM factory.session_story WHERE session = ${session} AND kind = 'sentence' ORDER BY n + 0 DESC LIMIT 1`
       return rows[0] === undefined ? null : entryOf(rows[0])
     },
 
