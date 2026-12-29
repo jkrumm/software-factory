@@ -32,10 +32,11 @@ page's acts are the "..." at the sentence: no button stops all work.
 | Came out this week (rows) | Came out (pictures); all of them behind "N shipped this week" |
 | Moves: open plans | Open plans |
 | Moves: at work | At work, at the side |
-| Moves: can start, with Build it next | "N queued" opens Work with the product; Build it next is on a change's menu |
+| Moves: can start, with Build it next | "The queue" at At work opens Work with the product; Build it next is on a change's menu |
 | Its way, last 7 days | "How fast it ships" under the hours (Results, How fast) |
 | Stop all work here, Go on | the product's menu |
-| Checks and Setup at the foot | Its parts: the row opens Checks, "Setup" beside it |
+| Checks and Setup at the foot | Its parts: the row opens the live change, "Checks" beside it (Setup is a tab there); with no change the row opens Checks, "Setup" beside it |
+| Who stopped a repo, since when and why | the head's facts, one per stopped repo |
 
 ## Pass criteria
 

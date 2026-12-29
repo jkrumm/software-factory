@@ -130,6 +130,7 @@ export function OpenPlans({ product }: { product: ProductModel }) {
   const steps = plans.flatMap((plan) => planFigures(roadmap.data, plan.plan).steps ?? [])
   return (
     <Section title="Open plans" count={plans.length} end={<MarkLegend steps={steps} />}>
+      {roadmap.isError && !roadmap.data ? <p className={QUIET}>Steps not read. Reload the page to try again.</p> : null}
       <DividedList label="Open plans" padding="compact">
         {shown.map((plan) => {
           const figures = planFigures(roadmap.data, plan.plan)
@@ -272,11 +273,24 @@ export function Parts({ product }: { product: ProductModel }) {
             label: repo,
             detail: live.change ? `${live.change.title}. ${words}` : words,
             ...(live.since ? { value: `live ${agoWords(live.since, now)}` } : {}),
-            href: navTarget(linkOptions({ to: '/projects/$name/health', params: { name: repo } })),
-            secondAct: {
-              label: 'Setup',
-              href: navTarget(linkOptions({ to: '/projects/$name/setup', params: { name: repo } })),
-            },
+            // a live change opens the change; the repo's Checks and Setup stay one press away
+            ...(live.change
+              ? {
+                  href: navTarget(
+                    linkOptions({ to: '/issues/$id', params: { id: String(numberOf(live.change.issue)) } }),
+                  ),
+                  secondAct: {
+                    label: 'Checks',
+                    href: navTarget(linkOptions({ to: '/projects/$name/health', params: { name: repo } })),
+                  },
+                }
+              : {
+                  href: navTarget(linkOptions({ to: '/projects/$name/health', params: { name: repo } })),
+                  secondAct: {
+                    label: 'Setup',
+                    href: navTarget(linkOptions({ to: '/projects/$name/setup', params: { name: repo } })),
+                  },
+                }),
             data: { 'data-testid': 'live-repo' },
           }
         })}

@@ -5,8 +5,9 @@ import { ThingMore } from '@/components/acts/thing-more'
 import { FaultCards } from '@/components/overview/faults'
 import { Answer, Page, PageHead } from '@/components/page'
 import { PageBox } from '@/components/talk/page-box'
-import { headFacts } from '@/lib/product'
+import { headFacts, stoppedFacts } from '@/lib/product'
 import { atWorkQuery, useProductFaults } from '@/queries/now'
+import { useProjectIndex } from '@/queries/projects'
 import { ProductHours } from './hours'
 import { AtWorkRows, CameOut, OpenPlans, Parts, ProductChats, ProductDocuments, Yours } from './sections'
 
@@ -18,13 +19,15 @@ export function ProductPage({ product }: { product: ProductModel }) {
   const phone = usePhone()
   const atWork = useQuery(atWorkQuery)
   const faults = useProductFaults(product.repos)
+  // the server's sentence names a stop only when every repo is stopped: each stopped one says who, since when and why
+  const stopped = stoppedFacts(product.repos, useProjectIndex().data?.projects)
   return (
     <Page>
       <PageHead title={product.name}>
         <Answer
           testId="product-sentence"
           sentence={product.sentence}
-          facts={headFacts(product.counts)}
+          facts={[...headFacts(product.counts), ...stopped]}
           aside={<ThingMore thing={{ kind: 'product', slug: product.key }} label="Product actions" />}
         />
       </PageHead>

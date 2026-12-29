@@ -37,7 +37,12 @@ export function ProductHours({ product }: { product: ProductModel }) {
   const focus = useChartFocus(scope)
   const first = points[0]
   const last = points.at(-1)
-  if (!first || !last) return null
+  if (!first || !last)
+    return (
+      <Section title="The last 24 hours">
+        <p className="text-sm text-muted-foreground">Not read. Reload the page to try again.</p>
+      </Section>
+    )
   // a day in which nothing moved is one line, not three flat lanes
   if (points.every((point) => point.shipped === 0 && point.atWork === 0 && point.queued === 0))
     return (

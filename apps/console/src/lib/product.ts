@@ -3,6 +3,7 @@ import type {
   ProductCounts,
   ProductModel,
   ProductShip,
+  ProjectIndexRow,
   ProductsLiveModel,
   RepoLive,
   Stopped,
@@ -11,6 +12,7 @@ import type {
 } from '@software-factory/contract'
 import { distance, productSlug, stoppedOf } from '@software-factory/contract'
 import { format } from './format.ts'
+import { projectSwitchWords } from './project.ts'
 
 /** The words and picks of a product's page (`routes/products.$name.tsx`); the reads are `queries/products.ts`. Pure. */
 
@@ -20,6 +22,18 @@ const DOCUMENTS_SHOWN = 8
 const SHIPS_SHOWN = 4
 /** The open plans the page draws before "All N". */
 export const PLANS_SHOWN = 8
+
+/** Each stopped repo of the product in words; the factory's own switch once, without a repo's name. */
+export function stoppedFacts(
+  repos: readonly string[],
+  projects: readonly Pick<ProjectIndexRow, 'name' | 'queue'>[] | undefined,
+): string[] {
+  const facts = (projects ?? []).flatMap((project) => {
+    const words = repos.includes(project.name) ? projectSwitchWords(project.queue) : null
+    return words === null ? [] : [project.queue.whole ? words : `${project.name}: ${words}`]
+  })
+  return [...new Set(facts)]
+}
 const HOUR_MS = 3_600_000
 
 /** A product's key: the lower-case form its chats and agents are stored under, and the one address the Console links to. */
