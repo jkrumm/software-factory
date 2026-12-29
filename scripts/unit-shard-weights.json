@@ -136,7 +136,7 @@
   "apps/console/test/marks-switch.test.ts": 0.1,
   "apps/console/test/marks.test.ts": 0.1,
   "apps/console/test/needs.test.ts": 0.1,
-  "apps/console/test/next-page.test.ts": 0.1,
+  "apps/console/test/list-card.test.ts": 0.1,
   "apps/console/test/no-accent-bar.test.ts": 0.1,
   "apps/console/test/no-raw-colour.test.ts": 0.1,
   "apps/console/test/now-band.test.ts": 0.1,

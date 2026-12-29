@@ -20,7 +20,6 @@ import {
   targetStatus,
   targetTally,
   targetWords,
-  windowWords,
 } from '../src/lib/improve.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 
@@ -85,11 +84,10 @@ test('targetWords and targetStatus are literal', () => {
   expect(targetStatus(kpi({ value: null, measured: false }))).toBe('not_measured')
 })
 
-test('sampleWords and windowWords', () => {
+test('sampleWords', () => {
   expect(sampleWords({ key: 'owner_acts', n: 13 })).toBe('13 shipped Issues')
   expect(sampleWords({ key: 'queue_wait_p90', n: 0 })).toBe('0 samples')
   expect(sampleWords({ key: 'fix_follow_72h', n: 1 })).toBe('1 ship')
-  expect(windowWords({ from: '2026-11-01T00:00:00Z', to: '2026-11-08T10:00:00Z' })).toBe('2026-11-01 to 2026-11-08')
 })
 
 const AT_LEAST: Kpi['target'] = { kind: 'at_least', min: 0.9, max: null }

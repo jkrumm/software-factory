@@ -73,44 +73,6 @@ export function shippedPoints(flow: Pick<FlowModel, 'trend' | 'at'>, window: Cha
 
 // -- the activity chart -------------------------------------------------------------------------------------------------------
 
-/** The bucket the Pulse's activity chart reads a window by: a day by the hour, a week in 3 hours, a month by the day; each draws 24 to 56 bars, few enough to read the lines over them. */
-export const ACTIVITY_BUCKET = { '24h': 'hour', '7d': '3h', '30d': 'day' } as const satisfies Record<
-  ChartWindow,
-  FlowTrendSeries['bucket']
->
-
-/** A bucket in words, for an axis title or a tooltip: "per 20 min". */
-export const BUCKET_WORD = { '20m': '20 min', hour: 'hour', '3h': '3 h', day: 'day' } as const satisfies Record<
-  FlowTrendSeries['bucket'],
-  string
->
-
-export interface ActivityPoint {
-  at: Date
-  /** agents at work on average over the bucket: the Pulse's At work */
-  running: number
-  /** Issues closed done or healed in the bucket */
-  shipped: number
-  /** Issues filed and not started, a drained project's left out, on average over the bucket: the Pulse's Queued over time */
-  startable: number
-}
-
-/** One point per bucket of the trend: the leads at work and the work up next on average, and what shipped in it. */
-export const activityPoints = (series: FlowTrendSeries): ActivityPoint[] =>
-  series.buckets.map((b) => ({
-    at: new Date(b.at),
-    running: b.running.avg,
-    shipped: b.shipped,
-    startable: b.startable.avg,
-  }))
-
-/** Whole-number ticks from 0 to at least `most`, at most five, so a count is never read as a fraction: 0, 1 or 0, 5, 10, 15, 20. */
-export function wholeTicks(most: number): number[] {
-  const step = Math.max(1, Math.ceil(Math.max(1, most) / 4))
-  const top = Math.max(step, Math.ceil(Math.max(1, most) / step) * step)
-  return Array.from({ length: top / step + 1 }, (_, i) => i * step)
-}
-
 // -- the runway's figures -----------------------------------------------------------------------------------------------------
 
 /** The mean of the days before the last one, the last being today so far; 0 with no full day. */

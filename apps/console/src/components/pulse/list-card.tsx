@@ -1,31 +1,11 @@
-import { Link } from '@tanstack/react-router'
 import type { Phase, QueryStateLike } from 'basalt-ui/cards'
-import { QueryState, type SizeClass } from 'basalt-ui/page'
+import { QueryState } from 'basalt-ui/page'
 import { Card, CardBand, CardPhase, Inset } from 'basalt-ui/ui/card'
 import type { ReactNode } from 'react'
-
-const LINK =
-  'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** A link whose hit area is its whole row (the row is `relative`). */
 export const ROW_LINK =
   'block min-h-6 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring after:ring-inset'
-
-/** One line of a list; the tablet's and the desk's have no padding, so each screen holds every answer. */
-export const LINE = 'relative flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-sm'
-export const LINE_DENSE = 'relative flex min-w-0 items-center gap-2 rounded-md px-2 text-sm'
-
-/** The lines a list shows before it says how many more there are. */
-export const roomFor = (size: SizeClass): number => ({ compact: 5, medium: 3, expanded: 4 })[size]
-
-/** The line under a list that holds more than it shows. */
-export function MoreLink({ to, children }: { to: '/needs-you'; children: ReactNode }) {
-  return (
-    <Link to={to} className={`${LINK} inline-flex min-h-6 items-center self-start px-2 text-sm underline`}>
-      {children}
-    </Link>
-  )
-}
 
 /** The first read failed: nothing to draw under it. */
 export const isFailed = (query: QueryStateLike | Phase | 'loading'): boolean => {
@@ -86,18 +66,5 @@ export function ListCard({
         </CardPhase>
       )}
     </Card>
-  )
-}
-
-/** The dot that begins a list line: lit for what is his to act on or read, quiet for the rest. */
-export function Dot({ lit }: { lit: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={
-        // oxlint-disable-next-line basalt/tw-off-law -- the dot beside a line's title, whose own words carry the state: a Status would add a second word; no basalt-ui gap
-        lit ? 'size-2 shrink-0 rounded-full bg-brand' : 'size-2 shrink-0 rounded-full bg-border'
-      }
-    />
   )
 }

@@ -1,5 +1,4 @@
 import type { ChangeView, ChangeWord } from '@software-factory/contract'
-import { CHANGE_WORDS } from '@software-factory/contract'
 import { format } from './format.ts'
 
 // The changes to the machine (`GET /v1/changes`) as words, ids and points on the clock, as pure functions.
@@ -111,12 +110,6 @@ const LOUDEST: readonly ChangeWord[] = ['worse', 'waiting', 'worked', 'never mea
 
 export const loudest = (changes: readonly ChangeView[]): ChangeWord =>
   LOUDEST.find((verdict) => changes.some((change) => change.verdict === verdict)) ?? 'no effect'
-
-export const verdictCounts = (changes: readonly ChangeView[]): { verdict: ChangeWord; count: number }[] =>
-  CHANGE_WORDS.map((verdict) => ({ verdict, count: changes.filter((change) => change.verdict === verdict).length }))
-
-export const limitsNamed = (changes: readonly ChangeView[]): string[] =>
-  [...new Set(changes.flatMap((change) => change.limit ?? []))].toSorted()
 
 /** The clock beside a change: from six hours before it to twelve after. */
 export const AROUND = { before: 6 * HOUR_MS, after: 12 * HOUR_MS } as const

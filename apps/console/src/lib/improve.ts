@@ -183,10 +183,6 @@ export function frictionRanking(
   }
 }
 
-/** "2026-11-01 to 2026-11-08" */
-export const windowWords = (window: { from: string; to: string }): string =>
-  `${window.from.slice(0, 10)} to ${window.to.slice(0, 10)}`
-
 // ---- the KPI cards: distance to the target, change against the window before, the history as a chart ---------------------
 
 /** A size without a sign, in the unit's words: a share differs in points, everything else reads like the figure. */

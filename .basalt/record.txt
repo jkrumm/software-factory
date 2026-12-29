@@ -60,7 +60,6 @@ waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console'
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/needs/desk.tsx -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word; no basalt-ui gap
-waiver basalt/tw-off-law apps/console/src/components/pulse/list-card.tsx -- the dot beside a line's title, whose own words carry the state: a Status would add a second word; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/reading/table.tsx -- the unread dot beside a title, whose own bold and "Unread" words carry the state: a Status would add a second word; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- one mark on a product's name, whose words follow for a screen reader: a Status would add a verdict word to every outage; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- the dot inside the ring, whose words the row says to a screen reader: a Status would add a second glyph; no basalt-ui gap

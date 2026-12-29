@@ -10,7 +10,6 @@ import {
   POINTS_MAX,
   undoOf,
   VERDICT_WORDS,
-  verdictCounts,
   windowAround,
 } from '../src/lib/changes.ts'
 import { aroundClock, type Clock, pointWords } from '../src/lib/now.ts'
@@ -187,9 +186,7 @@ describe('the changes', () => {
     expect(own?.changes).toHaveLength(1)
   })
 
-  test('each verdict has its words and is counted', () => {
-    const all = CHANGE_WORDS.map((verdict, i) => change(i + 1, i, verdict))
-    expect(verdictCounts(all).map((c) => c.count)).toEqual(CHANGE_WORDS.map(() => 1))
+  test('each verdict has its words', () => {
     expect(CHANGE_WORDS.map((w) => VERDICT_WORDS[w])).toContain('Never measured')
   })
 
