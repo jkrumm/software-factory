@@ -26,6 +26,7 @@ import {
   ThreadUndoView,
   ThreadLandedBody,
   ThreadLandedView,
+  PlanNow,
   ThreadListQuery,
   ThreadMarkView,
   ThreadMessageView,
@@ -237,7 +238,7 @@ const PlanStates = z.array(
     z.object({
       built: z.number(),
       total: z.number(),
-      now: z.object({ state: z.string(), sentence: z.string(), since: z.string().nullable() }).nullable(),
+      now: PlanNow.pick({ state: true, sentence: true, since: true, holder: true, until: true }).nullable(),
     }),
   ]),
 )

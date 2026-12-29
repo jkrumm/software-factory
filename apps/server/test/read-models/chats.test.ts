@@ -238,7 +238,7 @@ describe('where a chat stands and its sentence', () => {
       async (refs) => {
         expect(refs).toEqual(['poker/rooms'])
         const now = {
-          state: 'waiting',
+          state: 'waiting' as const,
           sentence: '1 of 3 built. The rest waits for you.',
           since: ago(50).toISOString(),
           holder: 'you' as const,
