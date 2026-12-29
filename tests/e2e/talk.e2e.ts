@@ -574,11 +574,14 @@ test('a cold link opens a chat that has ended, and a text held for a reason says
 })
 
 test('older messages load on scrolling up and the line he reads stays', async ({ page }) => {
+  // the page that loads ends a day before the one read begins, as when midnight falls between them: the day named then
+  // must not move the line
   const thread = await withSql(async (sql) => {
     const made = await makeChat(sql, 'Five hundred', new Date(Date.now() - 600 * 60_000))
     await sql`
       INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
-      SELECT 'many-' || i, ${made}, 'thread', 'news', 'Line number ' || i, now() - (600 - i) * interval '1 minute'
+      SELECT 'many-' || ${made} || '-' || i, ${made}, 'thread', 'news', 'Line number ' || i,
+        now() - interval '3 days' + i * interval '1 minute' - CASE WHEN i <= 450 THEN interval '1 day' ELSE interval '0' END
       FROM generate_series(1, 500) AS i`
     return made
   })

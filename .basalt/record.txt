@@ -33,6 +33,7 @@ waiver at-rule-disallowed-list apps/console/src/styles/index.css -- the Console 
 waiver basalt/app-spacing apps/console/src/components/issue/checkpoints.tsx -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading; no basalt-ui gap
 waiver basalt/app-spacing apps/console/src/components/needs/card.tsx -- the Issue link grows to the 24 px hit floor by padding, the negative margin keeps the line's height so the card does not change; no basalt-ui gap
 waiver basalt/app-spacing apps/console/src/components/reading/table.tsx -- the title link grows to the 24 px hit floor by padding, the negative margin keeps the row's height; no basalt-ui gap
+waiver basalt/app-spacing apps/console/src/components/talk/conversation.tsx -- takes back the row's padding under a day at its foot; no basalt-ui gap
 waiver basalt/control-home apps/console/src/components/artifact-panes.tsx -- a device preference (lib/reading.ts, a persisted store) switched in the artifact's own header, not a filter: the three steps read as one segmented switch; no basalt-ui gap
 waiver basalt/import-boundary apps/console/src/components/needs/exhibit.tsx -- Pele draws this diagram as scripts/diagram.ts draws an artifact's, and `.pele` colours it from the tokens; no basalt-ui gap
 waiver basalt/page-root apps/console/src/components/overview/rooms.tsx -- a room's head and body, drawn inside Page, which holds the bar; no basalt-ui gap
