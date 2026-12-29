@@ -61,8 +61,12 @@ export interface WorkWait {
   until: Date | null
 }
 
-/** A change's word of the reason table; one not filed, or queued with its reason unread, is not started. */
+/** Said for a queued change while the queue cannot be read: no word of the table would be known to be true. */
+const UNREAD = 'reason unread'
+
+/** A change's word of the reason table; one not filed, or queued with nothing holding it, is not started. */
 function wordOf({ issue }: WorkEntry, queue: QueueReasons | null): string {
+  if (issue?.state === 'queued' && queue === null) return UNREAD
   const queueKind = issue?.state === 'queued' ? queue?.get(issue.id)?.kind : undefined
   const reason =
     issue?.state === 'waiting'

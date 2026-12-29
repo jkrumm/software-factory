@@ -334,7 +334,8 @@ describe('the line of what it ordered', () => {
       const [read] = await readChatFacts(db.sql, chats, async () => new Map(), queue)
       return standingOf(defined(read), NOW, 'UTC').sentence
     }
-    expect(await line()).toBe('1 waits: not started')
+    expect(await line()).toBe('1 waits: reason unread')
+    expect(await line(async () => new Map())).toBe('1 waits: not started')
     expect(await line(async () => new Map([['issue_1', { kind: 'drain', message: 'drained', opensAt: null }]]))).toBe(
       '1 waits: your switch',
     )
