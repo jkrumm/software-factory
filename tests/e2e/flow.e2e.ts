@@ -5,6 +5,7 @@ import { flowWorkFixture, movedOn, serveFlow } from './flow-map-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { expectLive } from './shell-support.ts'
 import { ship } from './ship.ts'
+import { pushAtWork } from './stream-at-work.ts'
 
 /** The Flow room (`docs/design/flow.md`): the factory as one picture that moves when the record does. */
 
@@ -130,9 +131,10 @@ async function withMover(page: Page) {
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-moving'] })`)
   return {
     issue,
-    // any change on the stream reads the page's answers again
+    // the stream says where the agents stand, and any change on it reads the page's other answers again
     move: async (next: (work: AtWork) => AtWork) => {
       work = next(work)
+      await pushAtWork(page, { ...work, at: new Date().toISOString() })
       await ship()
     },
     moved: () => page.evaluate<string[]>('window.__moved'),

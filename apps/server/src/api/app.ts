@@ -317,7 +317,7 @@ export function createApp(deps: ApiDeps) {
     .use(planningRoutes(deps.planning, deps.readModels, line))
     .use(capacityRoutes(deps.capacity))
     .use(loopRoutes(deps.loops))
-    .use(readRoutes(deps.read, deps.draining, line))
+    .use(readRoutes(deps.read, deps.draining, line, atWork))
     .use(readModelRoutes(deps.readModels, undefined, line))
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))

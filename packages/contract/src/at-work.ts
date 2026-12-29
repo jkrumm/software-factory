@@ -64,3 +64,21 @@ export const AtWork = z
   })
   .meta({ id: 'AtWork' })
 export type AtWork = z.infer<typeof AtWork>
+
+/**
+ * The `data:` of an `at-work` frame of the change stream (`?at-work=1`): the whole answer in the first frame of a
+ * connection, then the agents that moved since the frame before, with every agent's Issue in order; `proving` and
+ * `aside` only when they moved. `failed`: the server could not read it, so the page asks by itself.
+ */
+export const AtWorkPush = z.union([
+  z.object({ work: AtWork }),
+  z.object({
+    at: z.string(),
+    order: z.array(z.string()),
+    agents: z.array(AtWorkAgent),
+    proving: AtWork.shape.proving.optional(),
+    aside: AtWork.shape.aside.optional(),
+  }),
+  z.object({ failed: z.literal(true) }),
+])
+export type AtWorkPush = z.infer<typeof AtWorkPush>
