@@ -351,6 +351,36 @@ test('End closes a chat whose plan goes on, and writing opens it again', async (
 test.describe('an ended chat on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
+  test('what came out runs as text: no comma on a line of its own', async ({ page }) => {
+    const thread = await chatOf('Several results')
+    await page.request.post(`/v1/threads/${thread}/end`, { data: {} })
+    const results = [1, 2, 3, 4].map(
+      (id) => `[A result with a title long enough to fill a phone line ${id}](/issues/${id})`,
+    )
+    await withSql(
+      async (sql) =>
+        sql`UPDATE factory.threads SET end_words = ${`Out: ${results.join(', ')}`} WHERE thread = ${thread}`,
+    )
+    await page.goto(`/chats/${thread}`)
+    const ending = page.getByTestId('talk-ending')
+    await expect(ending.getByRole('link')).toHaveCount(results.length)
+    const alone = await ending.evaluate((root) => {
+      const links = [...root.querySelectorAll('a')].flatMap((link) => [...link.getClientRects()])
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      let count = 0
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.textContent?.trim() !== ',') continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const comma = range.getBoundingClientRect()
+        const middle = comma.top + comma.height / 2
+        if (!links.some((link) => link.top < middle && link.bottom > middle)) count += 1
+      }
+      return count
+    })
+    expect(alone).toBe(0)
+  })
+
   test('a cold link opens on how it ended, and Back leads to the list', async ({ page }) => {
     const thread = await chatOf('Cold link')
     await asked(thread, 'cold-ask', 'Is the old filter gone?')
