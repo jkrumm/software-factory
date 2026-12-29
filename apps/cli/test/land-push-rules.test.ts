@@ -354,7 +354,7 @@ describe('factory land', () => {
     const before = await masterOf()
     const refused = await land([], env).done
     expect(refused.code).toBe(1)
-    expect(refused.err).toContain('last finished CI run is failure (https://ci/red)')
+    expect(refused.err).toContain('last finished run is failure (https://ci/red)')
     expect(refused.err).not.toContain('land: push:')
     expect(await masterOf()).toBe(before)
     const allowed = await land(['--allow-red'], env).done
@@ -383,7 +383,7 @@ describe('factory land', () => {
       '[{"status":"completed","conclusion":"failure","url":"https://ci/deploy","workflowName":"Deploy"}]',
     )
     const result = await land([], env).done
-    expect(result.err).not.toContain('last finished CI run')
+    expect(result.err).not.toContain('last finished run')
     expect(result.code).toBe(0)
     expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
   })
@@ -399,7 +399,7 @@ describe('factory land', () => {
     const before = await masterOf()
     const refused = await land([], env).done
     expect(refused.code).toBe(1)
-    expect(refused.err).toContain('last finished CI run is failure (https://ci/unnamed)')
+    expect(refused.err).toContain('last finished run of ci.yml is failure (https://ci/unnamed)')
     expect(await masterOf()).toBe(before)
   })
 
@@ -414,7 +414,8 @@ describe('factory land', () => {
     const before = await masterOf()
     const refused = await land([], env).done
     expect(refused.code).toBe(1)
-    expect(refused.err).toContain('last finished CI run is failure (https://ci/red)')
+    expect(refused.err).toContain('last finished run of ci.yml is failure (https://ci/red)')
+    expect(await calls()).toContain('gh run list --branch master --workflow ci.yml')
     expect(await masterOf()).toBe(before)
   })
 
