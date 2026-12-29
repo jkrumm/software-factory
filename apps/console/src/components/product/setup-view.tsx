@@ -16,7 +16,10 @@ export function SetupAnswer({ repo, name }: { repo: string; name: string }) {
   const page = useProjectPage(repo)
   const hygiene = useProjectHygiene(repo)
   const now = useNow(30_000)
-  if (!page.data || !hygiene.data) return <Answer loading />
+  if (!page.data || !hygiene.data) {
+    // the body says why and offers the retry
+    return page.isError || hygiene.isError ? <Answer sentence={`${name}: not read`} /> : <Answer loading />
+  }
   const { production } = page.data
   const { checks } = hygiene.data
   const open = productionProblems(production).length

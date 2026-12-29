@@ -85,3 +85,8 @@ test('an unfinished sweep is never "no findings"', () => {
   expect(checkGap({ ...done, outcome: 'failed' })).toBe('the judgment of the files failed')
   expect(checkGap({ ...done, notRun: 2 })).toBe('two checks did not run')
 })
+
+test('an unset red-check watch reads as on, not as off', () => {
+  const { open } = splitSettings([field('signals.github.checks', { kind: 'yes_no' })])
+  expect(open[0]?.settings[0]?.unset).toBe('Yes, by default')
+})

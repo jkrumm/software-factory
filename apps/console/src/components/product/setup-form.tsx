@@ -22,6 +22,7 @@ function Setting({
   field,
   label,
   hint,
+  unset,
   value,
   disabled,
   onChange,
@@ -30,6 +31,8 @@ function Setting({
   field: ProjectSetupField
   label: string
   hint: string
+  /** what an unset yes/no key means; "Not set" otherwise */
+  unset?: string | undefined
   value: string
   disabled: boolean
   onChange: (value: string) => void
@@ -45,7 +48,7 @@ function Setting({
     description: changed ? `was ${valueWords(field, field.value)}` : hint,
     className: 'border-b py-3 last:border-b-0',
   }
-  if (field.kind === 'yes_no') {
+  if (field.kind === 'yes_no' && field.value !== '') {
     return (
       <FormField
         {...shared}
@@ -56,8 +59,15 @@ function Setting({
     )
   }
   const control = { useValue: () => [value, onChange] as const, isDefault: !changed }
-  if (field.kind === 'choice') {
-    const options = [...(field.value === '' ? [{ value: '', label: 'Not set' }] : []), ...field.choices]
+  if (field.kind === 'choice' || field.kind === 'yes_no') {
+    const choices =
+      field.kind === 'choice'
+        ? field.choices
+        : [
+            { value: 'true', label: 'Yes' },
+            { value: 'false', label: 'No' },
+          ]
+    const options = [...(field.value === '' ? [{ value: '', label: unset ?? 'Not set' }] : []), ...choices]
     return (
       <FormField {...shared} control={control}>
         {(bind) => (
@@ -130,12 +140,13 @@ export function SetupForm({
       send()
     }
   }
-  const setting = (field: ProjectSetupField, label: string, hint: string) => (
+  const setting = (field: ProjectSetupField, label: string, hint: string, unset?: string) => (
     <Setting
       key={field.path}
       field={field}
       label={label}
       hint={hint}
+      unset={unset}
       value={draft[field.path] ?? field.value}
       disabled={work}
       onChange={(value) => setDraft((now) => withEdit(now, field, value))}
@@ -166,7 +177,7 @@ export function SetupForm({
           {open.map((group) => (
             <Section key={group.title} title={group.title}>
               <div className="min-w-0">
-                {group.settings.map(({ field, label, hint }) => setting(field, label, hint))}
+                {group.settings.map(({ field, label, hint, unset }) => setting(field, label, hint, unset))}
               </div>
             </Section>
           ))}

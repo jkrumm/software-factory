@@ -1,9 +1,10 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 import * as z from 'zod'
-import { Answer, Page, PageHead } from '@/components/page'
+import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { productTabs } from '@/components/product/product-tabs'
 import { SetupAnswer, SetupBody } from '@/components/product/setup-view'
 import { ProjectSkeleton } from '@/components/skeletons'
+import { failureNote } from '@/lib/api'
 import { chatTargetOf, keyOfProduct, productAt } from '@/lib/product'
 import { warm } from '@/queries/client'
 import { productsLiveQuery, useProductsLive } from '@/queries/products'
@@ -30,10 +31,16 @@ function ProductSetup() {
   if (!found) {
     return (
       <Page>
-        <PageHead title={name}>
-          <Answer loading />
-        </PageHead>
-        <ProjectSkeleton />
+        <PageHead title={name}>{live.isError ? null : <Answer loading />}</PageHead>
+        {live.isError ? (
+          <EmptyState
+            title="The products did not load"
+            cause={failureNote(live.error)}
+            action={{ label: 'Try again', onClick: () => void live.refetch() }}
+          />
+        ) : (
+          <ProjectSkeleton />
+        )}
       </Page>
     )
   }

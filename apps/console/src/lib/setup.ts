@@ -8,6 +8,8 @@ interface Shown {
   path: string
   label?: string
   hint: string
+  /** what an unset yes/no key means, where the factory acts on it without being told */
+  unset?: string
 }
 
 const SHOWN_GROUPS: readonly { title: string; settings: readonly Shown[] }[] = [
@@ -29,7 +31,12 @@ const SHOWN_GROUPS: readonly { title: string; settings: readonly Shown[] }[] = [
   {
     title: 'What comes in by itself',
     settings: [
-      { path: 'signals.github.checks', label: 'A red check', hint: 'becomes a change at once' },
+      {
+        path: 'signals.github.checks',
+        label: 'A red check',
+        hint: 'becomes a change at once',
+        unset: 'Yes, by default',
+      },
       { path: 'signals.github.label', label: 'GitHub issues by label', hint: 'whoever opened them' },
       { path: 'signals.github.author', label: 'Your own GitHub issues', hint: 'every one you open' },
     ],
@@ -46,7 +53,7 @@ const SHOWN_GROUPS: readonly { title: string; settings: readonly Shown[] }[] = [
 
 export interface FormGroup {
   title: string
-  settings: { field: ProjectSetupField; label: string; hint: string }[]
+  settings: { field: ProjectSetupField; label: string; hint: string; unset: string | undefined }[]
 }
 
 /** The open groups with the fields the file has, and every other field in the schema's order: the set ones first. */
@@ -54,9 +61,9 @@ export function splitSettings(fields: readonly ProjectSetupField[]): { open: For
   const byPath = new Map(fields.map((field) => [field.path, field]))
   const open = SHOWN_GROUPS.map((group) => ({
     title: group.title,
-    settings: group.settings.flatMap(({ path, label, hint }) => {
+    settings: group.settings.flatMap(({ path, label, hint, unset }) => {
       const field = byPath.get(path)
-      return field ? [{ field, label: label ?? field.label, hint }] : []
+      return field ? [{ field, label: label ?? field.label, hint, unset }] : []
     }),
   })).filter((group) => group.settings.length > 0)
   const shown = new Set(open.flatMap((group) => group.settings.map((one) => one.field.path)))
