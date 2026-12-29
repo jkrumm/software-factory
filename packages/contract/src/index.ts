@@ -260,6 +260,7 @@ export {
 } from './checkpoints.ts'
 export { Measured, Measurement, UNMEASURED_NOTICE } from './measurement.ts'
 export { CAUSE_MAX_CHARS, CAUSELESS_NOTICE, OPERATION_MAX_CHARS } from './cause.ts'
+export { CUT_RESULT_NOTICE, NO_RESULT_NOTICE, RESULT_MAX, resultSentence } from './result-sentence.ts'
 export {
   BlockBody,
   CloseBody,

@@ -1,4 +1,4 @@
-import { REASON_COUNT_WORDS, reasonOf, type WaitKind } from '@software-factory/contract'
+import { REASON_COUNT_WORDS, reasonOf, RESULT_MAX, type WaitKind } from '@software-factory/contract'
 import { isThreadActor, ORDERED_PAUSE } from '../kernel/events.ts'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
@@ -151,6 +151,8 @@ export function stateSentence(input: {
   state: string
   reason: string | null
   outcome: string | null
+  /** the ship's sentence of what there is now; a done change says it */
+  result?: string | null
   /** what a timed wait's lead said it waits for (`issue defer --reason`) */
   waitDetail?: string | null
   /** why a queued Issue stays queued, from the queue order; `repoName` and `heldBy` (set when another Issue holds the repo's claim; the number itself stays in its own field) sharpen a claim */
@@ -182,7 +184,9 @@ export function stateSentence(input: {
           ? 'Healed by itself.'
           : input.outcome === 'cancelled'
             ? 'Cancelled.'
-            : 'Closed as done.'
+            : input.result
+              ? plain(input.result, RESULT_MAX)
+              : 'Closed as done.'
   }
 }
 

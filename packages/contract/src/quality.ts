@@ -173,6 +173,11 @@ export const ShipBody = z
     /** the figures of a measurement row, stored as given on the shipped event */
     measured: Measured.optional(),
     ...causeFields,
+    /** any length and text here, because it must never refuse the ship: a long one is cut with a notice */
+    result: z
+      .string()
+      .optional()
+      .describe('one plain sentence, at most 140 characters, of what he or another user has now, present tense'),
     look: z
       .url({ protocol: /^https?$/ })
       .max(2000)
@@ -204,7 +209,7 @@ export const ShipAnswer = z
     decidedKept: z.boolean().optional(),
     /** an answer given despite a flaw: a measurement row shipped without figures */
     notice: z.string().optional(),
-    /** a repeat of the call that states another look, live, tried, seenBy or picture than the first ship stored: the stored ones stand */
+    /** a repeat of the call that states another result, look, live, tried, seenBy or picture than the first ship stored: the stored ones stand */
     shownKept: z.boolean().optional(),
     /** why the picture the call carried was not stored; the ship itself went through */
     pictureLeftOut: z.string().optional(),

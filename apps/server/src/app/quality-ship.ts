@@ -5,6 +5,9 @@ import {
   SEEN_BY,
   type SeenBy,
   CAUSELESS_NOTICE,
+  CUT_RESULT_NOTICE,
+  NO_RESULT_NOTICE,
+  resultSentence,
   TIERS,
   type Tier,
   UNMEASURED_NOTICE,
@@ -107,6 +110,8 @@ export interface ShipInput {
   /** what caused the fault and which operation failed, as given: cut before they are stored */
   cause?: string
   operation?: string
+  /** one sentence of what there is now, as the lead wrote it */
+  result?: string
   /** the address to look at the change */
   look?: string
   /** where it runs, in words */
@@ -132,7 +137,7 @@ export interface ShipAnswer {
   decidedKept?: boolean
   /** a measurement row shipped without figures, or an alert's Issue without a cause */
   notice?: string
-  /** a repeat of the call that states another look, live, tried or picture than the first ship stored: the stored ones stand */
+  /** a repeat of the call that states another result, look, live, tried or picture than the first ship stored: the stored ones stand */
   shownKept?: boolean
   /** why the picture the call carried is not on the ship */
   pictureLeftOut?: string
@@ -185,10 +190,16 @@ export function marksOwed(owed: readonly UndisposedMark[], verb: 'ship' | 'close
 }
 
 /** `picture`: the name the picture is stored under, where one is. */
+const sentenceField = (given: string | undefined): { result?: string } => {
+  const sentence = resultSentence(given)
+  return sentence ? { result: sentence.text } : {}
+}
+
 const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, picture?: string): AnyIssueEvent => ({
   kind: 'shipped',
   payload: {
     attempt: input.attempt,
+    ...sentenceField(input.result),
     ...(input.decided?.length ? { decided: [...input.decided] } : {}),
     ...(input.idea?.length ? { idea: [...input.idea] } : {}),
     ...(input.measured?.length ? { measured: [...input.measured] } : {}),
@@ -202,12 +213,13 @@ const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, pict
   actor: 'lead',
 })
 
-/** Whether a repeat states a look, live, tried, seenBy or picture the stored `shipped` event does not hold. */
+/** Whether a repeat states a result, look, live, tried, seenBy or picture the stored `shipped` event does not hold. */
 function statesOtherShown(
   payload: unknown,
-  input: Pick<ShipInput, 'look' | 'live' | 'tried' | 'seenBy' | 'picture'>,
+  input: Pick<ShipInput, 'result' | 'look' | 'live' | 'tried' | 'seenBy' | 'picture'>,
 ): boolean {
   const stored = (payload ?? {}) as {
+    result?: unknown
     look?: unknown
     live?: unknown
     tried?: unknown
@@ -215,9 +227,9 @@ function statesOtherShown(
     picture?: unknown
   }
   const picture = input.picture === undefined ? null : readPicture(input.picture)
-  const stated = { ...input, seenBy: seenWord(input.seenBy) }
+  const stated = { ...input, result: resultSentence(input.result)?.text, seenBy: seenWord(input.seenBy) }
   return (
-    (['look', 'live', 'tried', 'seenBy'] as const).some(
+    (['result', 'look', 'live', 'tried', 'seenBy'] as const).some(
       (field) => stated[field] !== undefined && stated[field] !== stored[field],
     ) ||
     (picture?.ok === true && picture.value.name !== stored.picture)
@@ -288,14 +300,18 @@ async function alertStandsBehind(stores: { work: WorkStore; intake: AlertFiled }
 
 /**
  * The notice of an accepted ship or a close, from the stored event: a measuring row without figures (a ship and a close
- * as done), and an Issue an alert filed without a cause. A record that is missing is said, never refused.
+ * as done), an Issue an alert filed without a cause, and a ship (`sentence`) that names no result or a cut one. A record that is missing is said, never refused.
  */
 export async function recordNotices(
   stores: { work: WorkStore; planning: MeasureReads; intake: AlertFiled },
-  input: { issueId: IssueId; payload: unknown; measures: boolean },
+  input: { issueId: IssueId; payload: unknown; measures: boolean; sentence?: { given: string | undefined } },
 ): Promise<{ notice?: string }> {
-  const stored = (input.payload ?? {}) as { measured?: unknown; cause?: unknown }
+  const stored = (input.payload ?? {}) as { measured?: unknown; cause?: unknown; result?: unknown }
   const notices: string[] = []
+  if (input.sentence) {
+    if (!stored.result) notices.push(NO_RESULT_NOTICE)
+    else if (resultSentence(input.sentence.given)?.cut) notices.push(CUT_RESULT_NOTICE)
+  }
   if (input.measures && !stored.measured && (await measuresRow(stores.planning, input.issueId)))
     notices.push(UNMEASURED_NOTICE)
   if (!stored.cause) {
@@ -708,7 +724,12 @@ export async function shipIssue(
           ? {}
           : await recordNotices(
               { work, planning, intake },
-              { issueId: input.issueId, payload: recorded.value.event.payload, measures: true },
+              {
+                issueId: input.issueId,
+                payload: recorded.value.event.payload,
+                measures: true,
+                sentence: { given: input.result },
+              },
             )),
       })
     })
@@ -763,7 +784,12 @@ export async function shipIssue(
     if (seenLive) await quality.sawLive(eventKey, { at, by: 'ship', commit: seenLive })
     const notice = await recordNotices(
       { work, planning, intake },
-      { issueId: input.issueId, payload: recorded.value.event.payload, measures: true },
+      {
+        issueId: input.issueId,
+        payload: recorded.value.event.payload,
+        measures: true,
+        sentence: { given: input.result },
+      },
     )
     return ok({
       result,

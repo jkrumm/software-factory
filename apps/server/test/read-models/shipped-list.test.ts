@@ -5,6 +5,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createApp } from '../../src/api/app.ts'
+import { deriveSession } from '../../src/domains/leads/session.ts'
+import { fixedClock } from '../../src/kernel/clock.ts'
+import { issueDetail } from '../../src/read/issues.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-06T12:20:00Z')
@@ -84,7 +87,10 @@ beforeAll(async () => {
     ago: HOUR,
     plan: 'app/overview',
     // a later ship without a look or picture keeps the earlier ones and takes its own word
-    ships: [{ seenBy: 'others', look: 'https://example.com/a', picture: 'kept.png' }, { seenBy: 'him' }],
+    ships: [
+      { seenBy: 'others', look: 'https://example.com/a', picture: 'kept.png', result: 'The list opens at once.' },
+      { seenBy: 'him' },
+    ],
   })
   ids.deleted = await closed({ repo: 'kit', ago: 2 * HOUR, ships: [{ seenBy: 'others', picture: 'gone.png' }] })
   ids.unsaid = await closed({ repo: 'full', ago: 3 * HOUR, ships: [{}] })
@@ -138,6 +144,19 @@ test('a line carries its product, plan, address and whether the picture is still
   })
   expect(lines.find((line) => line.issue === ids.deleted)).toMatchObject({ picture: false, look: null })
   expect(lines.find((line) => line.issue === ids.unsaid)).toMatchObject({ seenBy: null, plan: null })
+})
+
+test('a line says the sentence of the ship, else the name, and a done change says it as its summary', async () => {
+  const { lines } = await shipped()
+  const said = lines.find((line) => line.issue === ids.him)
+  expect(said?.line).toBe('The list opens at once.')
+  const silent = lines.find((line) => line.issue === ids.unsaid)
+  expect(silent?.line).toBe(silent?.title ?? '')
+  const deps = { sql: db.sql, clock: fixedClock(NOW.toISOString()), deriveSession }
+  const summaryOf = async (id: string | undefined) =>
+    (await issueDetail(deps, { id: id ?? '', quota: new Map() }))?.summary
+  expect(await summaryOf(ids.him)).toBe('The list opens at once.')
+  expect(await summaryOf(ids.unsaid)).toBe('Closed as done.')
 })
 
 test('the sum is what GET /v1/now counts in the same window', async () => {

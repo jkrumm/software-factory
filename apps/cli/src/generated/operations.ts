@@ -857,6 +857,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'measured', flag: 'measured', kind: 'json', repeatable: false, required: false, untyped: false },
       { name: 'cause', flag: 'cause', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'operation', flag: 'operation', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'result', flag: 'result', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'look', flag: 'look', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'live', flag: 'live', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'tried', flag: 'tried', kind: 'string', repeatable: false, required: false, untyped: false },

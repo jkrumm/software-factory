@@ -32,6 +32,8 @@ describe('look at', () => {
     open?: boolean
     seenBy?: string
     picture?: boolean
+    /** the ship's sentence of what there is now */
+    result?: string
     /** the running page its ship named; null: none */
     look?: string | null
     marks?: ('applied' | 'declined' | null)[]
@@ -53,6 +55,7 @@ describe('look at', () => {
     const payload = {
       ...(name ? { picture: name } : {}),
       seenBy: input.seenBy ?? 'him',
+      ...(input.result ? { result: input.result } : {}),
       ...(input.look === null ? {} : { look: input.look ?? 'https://example.com/page' }),
       ...(input.measured
         ? {
@@ -224,6 +227,13 @@ describe('look at', () => {
     await ship({ plan: 'app/bare', picture: false, at: ago(3) })
     await looked('app/bare')
     expect(ids(await look('?seen=true'))).toEqual(['app/bare', doc])
+  })
+
+  test('a card says the sentence of the ship, and the name where it said none', async () => {
+    const said = await ship({ title: 'Model selector', result: 'A chat shows its model.', at: ago(0.1) })
+    const silent = await ship({ title: 'Older change', at: ago(1) })
+    const lines = new Map((await look()).entries.map((entry) => [entry.id, entry.line]))
+    expect([lines.get(said), lines.get(silent)]).toEqual(['A chat shows its model.', 'Older change'])
   })
 
   test('a code page is nothing to try, and a fix of a sweep is named by what it says', async () => {

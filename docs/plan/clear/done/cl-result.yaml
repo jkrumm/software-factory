@@ -1,4 +1,6 @@
 title: "A finished change says in one sentence what there is now"
+issue: 12624
+outcome: done
 facts:
   why: |-
     A done change says 'Closed as done.' and then its check times. Ship records what was met, decided and shown, but no sentence of the result, so no page, letter or chat can say it.

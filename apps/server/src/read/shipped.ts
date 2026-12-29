@@ -4,6 +4,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
   emptySeen,
+  RESULT_MAX,
   SHIPPED_ORDER,
   SHIPPED_PAGE,
   type ShippedGroup,
@@ -145,9 +146,11 @@ async function linesOf(
       const shown = showOf.get(change.id)
       const picture = shown?.picture
       const have = picture && kept ? await kept(picture) : false
+      const title = plain(name?.title ?? change.id, 120)
       return {
         issue: change.id,
-        title: plain(name?.title ?? change.id, 120),
+        title,
+        line: shown?.result ? plain(shown.result, RESULT_MAX) : title,
         product: change.product,
         project: change.project,
         plan: name?.plan?.slice(name.plan.indexOf('/') + 1) ?? null,

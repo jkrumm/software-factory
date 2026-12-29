@@ -55,6 +55,8 @@ export const ShippedLine = z
     picture: z.boolean(),
     /** a ship named a picture and it is no longer kept */
     pictureGone: z.boolean(),
+    /** what there is now, in the ship's sentence; its name where the ship said none */
+    line: z.string(),
     /** where it runs, in the ship's words; null: not said */
     live: z.string().nullable(),
     /** whether its lead tried it in use; null: not said */
