@@ -1,0 +1,84 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ProductModel, ProductsModel } from '@software-factory/contract'
+import { type TestCluster } from '@software-factory/tests/pg'
+import { productPageRoutes } from '../../src/api/read-product-page.ts'
+import { productNamed } from '../../src/read/roadmap.ts'
+import { shipped } from '../support/live-ships.ts'
+import { startMigratedCluster } from '../support/migrated-cluster.ts'
+
+let db: TestCluster
+let dir: string
+let app: ReturnType<typeof productPageRoutes>
+const NOW = new Date('2026-12-20T12:00:00Z')
+const FILE = {
+  products: [
+    { key: 'pair', name: 'The Pair', repos: ['app', 'lib', 'work-app'] },
+    { key: 'ghost', name: 'Ghost', repos: ['nowhere'] },
+    { name: 'Job', repos: ['work-app-2'] },
+  ],
+}
+
+beforeAll(async () => {
+  db = await startMigratedCluster()
+  for (const name of ['app', 'lib', 'lone', 'work-app', 'work-app-2']) {
+    await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+      VALUES (${name}, ${`/src/${name}`}, ${name.startsWith('work') ? 'defaults' : 'file'}, '{}'::jsonb)`
+  }
+  await shipped(db.sql, 'issue_1', 'app', new Date(NOW.getTime() - 3_600_000), { sha: 'a1' })
+  await shipped(db.sql, 'issue_2', 'work-app-2', NOW, { sha: 'b2' })
+  await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', closed_at = ${new Date(NOW.getTime() - 3_600_000)}`
+  dir = await mkdtemp(join(tmpdir(), 'products-'))
+  const productsFile = join(dir, 'products.json')
+  await writeFile(productsFile, JSON.stringify(FILE))
+  app = productPageRoutes({ sql: db.sql, productsFile, now: () => NOW, queueReasons: async () => new Map() }, undefined)
+})
+
+afterAll(async () => {
+  await db?.stop()
+  await rm(dir, { recursive: true, force: true })
+})
+
+const get = async (path: string) => {
+  const response = await app.handle(new Request(`http://factory${path}`))
+  return { status: response.status, body: await response.json() }
+}
+
+test('every product answers by its key with one head; a product of work repos alone is in none', async () => {
+  const { status, body } = await get('/v1/products')
+  expect(status).toBe(200)
+  const { products } = ProductsModel.parse(body)
+  const keys = products.map((one) => one.key)
+  expect(keys).toEqual(expect.arrayContaining(['pair', 'ghost', 'lone']))
+  expect(keys).not.toContain('job')
+  const pair = products.find((one) => one.key === 'pair')
+  expect(pair).toMatchObject({ name: 'The Pair', repos: ['app', 'lib'], counts: { shippedWeek: 1 } })
+  for (const key of keys) {
+    const page = await get(`/v1/products/${key}`)
+    expect(page.status).toBe(200)
+    expect(ProductModel.parse(page.body).key).toBe(key)
+  }
+  const page = ProductModel.parse((await get('/v1/products/pair')).body)
+  expect(page.parts.map((part) => part.repo)).toEqual(['app', 'lib'])
+  expect(page.lastShippedAt).not.toBeNull()
+  expect(JSON.stringify(body)).not.toContain('work-app')
+})
+
+test('a product filter takes the key of the file, or of a repo no product lists', async () => {
+  const listed = async () => [{ name: 'my_tool' }, { name: 'app' }]
+  const file = join(dir, 'products.json')
+  expect(await productNamed(file, 'pair', listed)).toBe('The Pair')
+  expect(await productNamed(file, 'my-tool', listed)).toBe('my_tool')
+  expect(await productNamed(file, 'The Pair', listed)).toBe('The Pair')
+  expect(await productNamed(file, 'nothing', listed)).toBe('nothing')
+})
+
+test('an unknown key is a 404 with the nearest keys, and a name is no key', async () => {
+  const { status, body } = await get('/v1/products/pairs')
+  expect(status).toBe(404)
+  expect(body).toMatchObject({ code: 'unknown_product' })
+  expect((body as { details: { nearest: string[] } }).details.nearest[0]).toBe('pair')
+  expect((await get('/v1/products/The%20Pair')).status).toBe(404)
+})

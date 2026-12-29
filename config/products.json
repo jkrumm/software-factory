@@ -1,16 +1,16 @@
 {
   "products": [
-    { "name": "Factory", "repos": ["software-factory"] },
-    { "name": "Agent stack", "repos": ["dotfiles"] },
-    { "name": "Iris", "repos": ["iris"] },
-    { "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] },
-    { "name": "Planning Poker", "repos": ["free-planning-poker"] },
-    { "name": "jkrumm.com", "repos": ["jkrumm.com", "jkrumm"] },
-    { "name": "Native Lab", "repos": ["basalt-native-lab"] },
-    { "name": "Shutterflow", "repos": ["shutterflow"] },
-    { "name": "Home", "repos": ["home"] },
-    { "name": "WalkingPad", "repos": ["walkingpad-mac"] },
-    { "name": "Weatherorb", "repos": ["weatherorb"] },
-    { "name": "Brain", "repos": ["brain"] }
+    { "key": "factory", "name": "Factory", "repos": ["software-factory"] },
+    { "key": "agent-stack", "name": "Agent stack", "repos": ["dotfiles"] },
+    { "key": "iris", "name": "Iris", "repos": ["iris"] },
+    { "key": "basalt", "name": "basalt", "repos": ["basalt-ui", "basalt-server", "basalt-config"] },
+    { "key": "planning-poker", "name": "Planning Poker", "repos": ["free-planning-poker"] },
+    { "key": "jkrumm-com", "name": "jkrumm.com", "repos": ["jkrumm.com", "jkrumm"] },
+    { "key": "native-lab", "name": "Native Lab", "repos": ["basalt-native-lab"] },
+    { "key": "shutterflow", "name": "Shutterflow", "repos": ["shutterflow"] },
+    { "key": "home", "name": "Home", "repos": ["home"] },
+    { "key": "walkingpad", "name": "WalkingPad", "repos": ["walkingpad-mac"] },
+    { "key": "weatherorb", "name": "Weatherorb", "repos": ["weatherorb"] },
+    { "key": "brain", "name": "Brain", "repos": ["brain"] }
   ]
 }

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { productSlug } from '@software-factory/contract'
 import type { ProjectGroups } from './project-groups.ts'
 import { isWorkRepo } from './work.ts'
 
@@ -8,7 +9,15 @@ import { isWorkRepo } from './work.ts'
  * names that no project is gets ignored, with one warning the caller shows. A work repo stays marked (`isWork`); the board leaves it off.
  */
 
-const ProductEntry = z.object({ name: z.string(), repos: z.array(z.string()).prefault([]) })
+const ProductEntry = z.object({
+  /** the product's one id in every read, write and address; absent (an overlay entry), its name's slug */
+  key: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
+  name: z.string(),
+  repos: z.array(z.string()).prefault([]),
+})
 const ProductsFile = z.object({ products: z.array(ProductEntry).prefault([]) })
 const StoredAbout = z.array(z.string()).catch([])
 
@@ -25,6 +34,10 @@ export interface ProductProject {
 export interface Products {
   /** The products of the file that have a known repo, in its order. */
   names: readonly string[]
+  /** A product's key: the file's, else its name's slug. */
+  keyOf(product: string): string
+  /** The product named by a key or a name; undefined when none is. */
+  named(keyOrName: string): string | undefined
   /** The product a project belongs to; a project in no product is its own product. */
   productOf(project: string): string
   /** The known repos of a product, in the file's order; a lone project is its own only repo. Work repos are included: every caller filters with isWork before a name leaves the server. */
@@ -57,7 +70,9 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
   const productOfRepo = new Map<string, string>()
   const reposOfProduct = new Map<string, string[]>()
   const unknown = new Set<string>()
+  const keys = new Map<string, string>()
   for (const product of listed) {
+    if (product.key !== undefined && !keys.has(product.name)) keys.set(product.name, product.key)
     const repos: string[] = []
     for (const repo of product.repos) {
       if (!byName.has(repo)) unknown.add(repo)
@@ -69,7 +84,14 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
     if (repos.length > 0) reposOfProduct.set(product.name, [...(reposOfProduct.get(product.name) ?? []), ...repos])
   }
   const reposOf = (product: string): string[] => reposOfProduct.get(product) ?? (byName.has(product) ? [product] : [])
+  const keyOf = (product: string): string => keys.get(product) ?? productSlug(product)
   return {
+    keyOf,
+    named: (keyOrName) => {
+      const names = [...reposOfProduct.keys(), ...listed.map((one) => one.name), ...open.map((one) => one.name)]
+      const typed = keyOrName.toLowerCase()
+      return names.find((name) => keyOf(name) === typed) ?? names.find((name) => name.toLowerCase() === typed)
+    },
     names: [...reposOfProduct.keys()],
     productOf: (project) => productOfRepo.get(project) ?? project,
     reposOf,

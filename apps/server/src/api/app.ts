@@ -39,6 +39,7 @@ import { type DoneDeps, doneRoutes } from './read-done.ts'
 import { type ShippedDeps, shippedRoutes } from './read-shipped.ts'
 import { type LookAtDeps, lookAtRoutes } from './read-look-at.ts'
 import { type ProductsDeps, productsRoutes } from './read-products.ts'
+import { productPageRoutes } from './read-product-page.ts'
 import { type RoadmapDeps, roadmapRoutes } from './read-roadmap.ts'
 import { type TeamApi, teamRoutes } from './team.ts'
 import { changeRoutes } from './changes.ts'
@@ -189,6 +190,7 @@ export function createApp(deps: ApiDeps) {
     .use(shippedRoutes(deps.shipped))
     .use(lookAtRoutes(deps.lookAt))
     .use(productsRoutes(deps.products))
+    .use(productPageRoutes(deps.readModels, deps.threads))
   const atWork = atWorkReader(deps.readModels)
   const app = new Elysia()
     .use(

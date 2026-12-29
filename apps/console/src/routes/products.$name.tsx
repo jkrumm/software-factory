@@ -4,7 +4,7 @@ import { EmptyState, Page, PageHeader } from '@/components/page'
 import { LINK } from '@/components/project/parts'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { failureNote } from '@/lib/api'
-import { nearestProducts, productAt, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, nearestProducts, productAt } from '@/lib/product'
 import { warm } from '@/queries/client'
 import { productsLiveQuery, useProductsLive } from '@/queries/products'
 
@@ -24,7 +24,7 @@ function Product() {
   const navigate = useNavigate()
   const found = live.data ? productAt(live.data.products, name) : undefined
   if (found) {
-    const key = slugOfProduct(found.product)
+    const key = keyOfProduct(found)
     if (key !== name) return <Navigate to="/products/$name" params={{ name: key }} replace />
     // every part is held for one product: another name starts them afresh
     return <ProductPage key={found.product} product={found.product} live={found} />
@@ -46,12 +46,7 @@ function Product() {
           />
           <nav aria-label="The nearest products" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {near.map((one) => (
-              <Link
-                key={one.product}
-                to="/products/$name"
-                params={{ name: slugOfProduct(one.product) }}
-                className={LINK}
-              >
+              <Link key={one.product} to="/products/$name" params={{ name: keyOfProduct(one) }} className={LINK}>
                 {one.product}
               </Link>
             ))}

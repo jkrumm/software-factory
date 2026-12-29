@@ -1,4 +1,6 @@
 title: "One read answers how a product stands"
+issue: 12623
+outcome: done
 facts:
   why: |-
     A product page makes up to 27 different reads and 2.1 MB; a product is 'argo' in chats, 'Argo' in now and four repo names in projects, and its week counts 448 in one read and 359 in another.

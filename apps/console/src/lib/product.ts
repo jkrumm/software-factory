@@ -1,13 +1,14 @@
 import type {
   LibraryModel,
+  ProductHeadFacts,
   ProductsLiveModel,
-  ProjectQueue,
   RepoLive,
   ShippedLine,
+  Stopped,
   ThreadListItemView,
   ThreadsView,
 } from '@software-factory/contract'
-import { distance } from '@software-factory/contract'
+import { distance, productSentence, productSlug, stoppedOf } from '@software-factory/contract'
 import { format } from './format.ts'
 
 /** The words and picks of a product's page (`routes/products.$name.tsx`); the reads are `queries/products.ts`. Pure. */
@@ -20,25 +21,31 @@ export const SHIPS_SHOWN = 4
 export const CAN_START_SHOWN = 5
 export const PLANS_SHOWN = 5
 
-/** The server's slug of a product (`productSlug` of `domains/threads`): what a chat of it is stored under. */
 /** A product's key: the lower-case form its chats and agents are stored under, and the one address the Console links to. */
-export const slugOfProduct = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '-')
+export const slugOfProduct = productSlug
+
+/** The key a product's page is at: the server's, else (an older server) its name's slug. */
+export const keyOfProduct = (one: { product: string; key?: string | undefined }): string =>
+  one.key ?? slugOfProduct(one.product)
 
 /** The product an address names: its key, or its name in any case; undefined when none is. */
-export function productAt<T extends { product: string }>(products: readonly T[], address: string): T | undefined {
+export function productAt<T extends { product: string; key?: string | undefined }>(
+  products: readonly T[],
+  address: string,
+): T | undefined {
   const typed = address.toLowerCase()
-  return products.find((one) => one.product.toLowerCase() === typed || slugOfProduct(one.product) === typed)
+  return products.find((one) => one.product.toLowerCase() === typed || keyOfProduct(one) === typed)
 }
 
 /** The products whose keys are nearest an address that names none, nearest first. */
-export function nearestProducts<T extends { product: string }>(
+export function nearestProducts<T extends { product: string; key?: string | undefined }>(
   products: readonly T[],
   address: string,
   count = 5,
 ): T[] {
   const typed = slugOfProduct(address)
   return products
-    .map((one) => ({ one, far: distance(typed, slugOfProduct(one.product)) }))
+    .map((one) => ({ one, far: distance(typed, keyOfProduct(one)) }))
     .toSorted((a, b) => a.far - b.far || a.one.product.localeCompare(b.one.product))
     .slice(0, count)
     .map((entry) => entry.one)
@@ -56,68 +63,12 @@ const sinceDay = (at: string, now: number): string =>
     ? format.date(Date.parse(at), 'weekday', { weekday: 'long' })
     : format.date(Date.parse(at), 'day')
 
-/** How the repos' queues stand: `all`: every one is stopped; `whole`: the factory's own switch holds them. */
-export interface Stopped {
-  repos: readonly string[]
-  running: readonly string[]
-  all: boolean
-  whole: boolean
-}
+export { stoppedOf, type Stopped }
 
-export function stoppedOf(repos: readonly string[], queues: ReadonlyMap<string, ProjectQueue>): Stopped {
-  const drained = repos.filter((repo) => queues.get(repo)?.state === 'drain' && !queues.get(repo)?.whole)
-  const whole = repos.some((repo) => queues.get(repo)?.state === 'drain' && queues.get(repo)?.whole)
-  return {
-    repos: drained,
-    running: repos.filter((repo) => !drained.includes(repo)),
-    all: repos.length > 0 && drained.length === repos.length,
-    whole,
-  }
-}
+export type HeadFacts = ProductHeadFacts
 
-export interface HeadFacts {
-  broken: boolean
-  stopped: Pick<Stopped, 'all' | 'whole'>
-  /** null: not read */
-  atWork: number | null
-  queued: number | null
-  /** the limit of this minute where it is one of this product's repos */
-  limit: string | null
-  /** the reason most of its queued changes share */
-  own: string | null
-  /** the mean minutes a change of it stands in the merge line, of the last 7 days */
-  mergeMinutes: number | null
-  /** when its newest change shipped; null: none in the month read; undefined: not read */
-  lastShip: string | null | undefined
-}
-
-const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
-
-/** The one sentence under the name: its fault, else what moves and what holds it, else since when it is quiet. */
-export function headSentence(facts: HeadFacts, now: number): string {
-  const { atWork, queued, limit, own } = facts
-  if (facts.broken) return 'Something is broken here now.'
-  if (atWork === null || queued === null) return 'What moves here was not read.'
-  const stopped = facts.stopped.whole
-    ? 'Work is stopped for the whole factory.'
-    : facts.stopped.all
-      ? 'Work is stopped here.'
-      : null
-  if (atWork > 0) {
-    const merge =
-      facts.mergeMinutes === null || !limit?.includes('merge line')
-        ? ''
-        : `, about ${plural(Math.max(1, Math.round(facts.mergeMinutes)), 'minute')} each`
-    const held = limit ? ` ${capital(limit)} holds it back${merge}.` : ''
-    return `${plural(atWork, 'agent')} at work.${stopped ? ` ${stopped}` : held}`
-  }
-  if (stopped) return queued > 0 ? `${stopped} ${plural(queued, 'change')} not started.` : stopped
-  if (queued > 0)
-    return `Nothing at work. ${plural(queued, 'change')} not started${own ? `, mostly held by: ${own}` : ''}.`
-  if (facts.lastShip === undefined) return 'Quiet now.'
-  if (facts.lastShip === null) return 'Quiet for more than a month.'
-  return `Quiet since ${sinceDay(facts.lastShip, now)}.`
-}
+/** The one sentence under the name, said by the server's rule; the day in this page's words. */
+export const headSentence = (facts: HeadFacts, now: number): string => productSentence(facts, (at) => sinceDay(at, now))
 
 /** What stands behind the live change, in words; a read that does not know says why. */
 export function behindWords({ known, behind, bumps, problem }: RepoLive): string {

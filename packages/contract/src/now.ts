@@ -299,6 +299,8 @@ export const NowModel = z
     products: z.array(
       z.strictObject({
         product: z.string(),
+        /** the product's one id (`config/products.json`); `product` is its name; absent from an older server */
+        key: z.string().optional(),
         /** the first of its repos, as a project name: what `/projects/<name>` opens */
         project: z.string(),
         ...row,
