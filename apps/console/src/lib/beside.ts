@@ -2,10 +2,10 @@ import {
   bottleneckFilters,
   fastFilters,
   flowFilters,
-  impactFilters,
   machinesFilters,
   overviewFilters,
   queueFilters,
+  shippedFilters,
   subscriptionFilters,
   talkControls,
 } from './filters.ts'
@@ -24,7 +24,7 @@ export const BESIDE = {
   flow: { to: '/chats/$id/flow', fields: flowFilters },
   machines: { to: '/chats/$id/machines', fields: machinesFilters },
   delivery: { to: '/chats/$id/delivery', fields: fastFilters },
-  impact: { to: '/chats/$id/impact', fields: impactFilters },
+  impact: { to: '/chats/$id/impact', fields: shippedFilters },
 } as const satisfies Record<Room['id'], { to: `/chats/$id/${Room['id']}`; fields: { keys: readonly string[] } }>
 
 /** A page of a room: the room, and under Machines the place it is at. */

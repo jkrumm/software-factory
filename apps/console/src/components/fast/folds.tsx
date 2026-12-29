@@ -46,7 +46,7 @@ function AddressFold({
 /** Done twice: the share of the last 7 days that needed a fix, and the products that carry it. */
 function Twice() {
   const [pairs, setPairs] = useControl(fastFilters.field.pairs)
-  const reading = useTwiceReading('7d')
+  const reading = useTwiceReading()
   return (
     <Part name="twice" reading={reading} height={120}>
       {(value) => <TwiceSection twice={value} open={pairs} onOpen={setPairs} />}

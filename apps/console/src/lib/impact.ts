@@ -14,28 +14,10 @@ import {
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
-// What the Impact page says (`docs/design/impact.md`): every word and number of it comes from a read, by the code here.
-
-const DAY_MS = 86_400_000
+// What "What came out" says beside its changes (`docs/design/results.md`): every word and number of it comes from a read, by the code here.
 
 /** Under this many changes a share is a count. */
 const COUNTS_BELOW = 30
-
-export const IMPACT_WINDOWS = ['7d', '28d'] as const
-export type ImpactWindow = (typeof IMPACT_WINDOWS)[number]
-export const WINDOW_DAYS_OF: Readonly<Record<ImpactWindow, number>> = { '7d': 7, '28d': 28 }
-/** The window of the address, for the read made before the router has parsed it. */
-export const bootImpactWindow = (search: string): ImpactWindow => {
-  const asked = new URLSearchParams(search).get('window')
-  return IMPACT_WINDOWS.find((window) => window === asked) ?? '7d'
-}
-export const IMPACT_WINDOW_LABELS: Readonly<Record<ImpactWindow, string>> = { '7d': '7 days', '28d': '4 weeks' }
-
-/** The start of a window, on the hour, so one answer is kept for the hour. */
-export const windowStart = (window: ImpactWindow, now: number): string => {
-  const hour = Math.floor(now / 3_600_000) * 3_600_000
-  return new Date(hour - WINDOW_DAYS_OF[window] * DAY_MS).toISOString()
-}
 
 export const count = (n: number): string => format.number(n)
 const changes = (n: number): string => `${count(n)} ${n === 1 ? 'change' : 'changes'}`
@@ -48,7 +30,7 @@ export const shareWords = (part: number, whole: number, digits = 0): string =>
 
 export type SeenPart = keyof SeenCounts
 
-/** In the bar's order. The first three are what a person can see, as the Shipped list has it. */
+/** In the bar's order: what a person can see first. */
 export const SEEN_PARTS = [
   'others',
   'him',
@@ -64,48 +46,6 @@ export const SEEN_PART_WORDS: Readonly<Record<SeenPart, string>> = {
   agents: 'Agents',
   nobody: 'Nobody',
   notSaid: 'Not said',
-}
-
-export interface Head {
-  sentence: string
-  under: string
-  total: number
-  parts: { key: SeenPart; word: string; count: number; fraction: number; share: string }[]
-}
-
-const NUMBER_WORDS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
-/** From this share of unsaid words on, the sentence says "at least". */
-const UNSAID_MARK = 0.25
-
-function headSentence(seen: number, total: number, unsaid: number): string {
-  if (total === 0) return 'Nothing shipped in this time'
-  if (total < COUNTS_BELOW) return `A person can see ${count(seen)} of ${changes(total)}`
-  if (seen === 0) return 'A person can see none of the changes'
-  const n = Math.round(total / seen)
-  const least = unsaid / total >= UNSAID_MARK
-  if (n <= 1) return least ? 'A person can see most changes, or more' : 'A person can see most changes'
-  const one = `one change in ${NUMBER_WORDS[n - 2] ?? count(n)}`
-  return least ? `A person can see at least ${one}` : `A person can see about ${one}`
-}
-
-export function headOf(counts: SeenCounts, otherWork: number, window: ImpactWindow): Head {
-  const total = SEEN_PARTS.reduce((sum, key) => sum + counts[key], 0)
-  const seen = counts.others + counts.him + counts.library
-  return {
-    sentence: headSentence(seen, total, counts.notSaid),
-    under: [
-      `${changes(total)} shipped in ${IMPACT_WINDOW_LABELS[window]}`,
-      ...(otherWork > 0 ? [`${count(otherWork)} more in other work`] : []),
-    ].join(', '),
-    total,
-    parts: SEEN_PARTS.map((key) => ({
-      key,
-      word: SEEN_PART_WORDS[key],
-      count: counts[key],
-      fraction: total === 0 ? 0 : counts[key] / total,
-      share: total === 0 ? '0' : shareWords(counts[key], total),
-    })),
-  }
 }
 
 export const INSIGHTS_SHOWN = 3

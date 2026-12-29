@@ -1,10 +1,10 @@
-import { CHANGE_WORDS, NEED_KINDS, SHIPPED_GROUPS } from '@software-factory/contract'
-import { PAGE_WINDOWS } from './shipped.ts'
+import { CHANGE_WORDS, NEED_KINDS, SHIPPED_FILTERS } from '@software-factory/contract'
+import { PAGE_WINDOWS, RESULT_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
 import { TAB_ADDRESSES } from './talk.ts'
-import { IMPACT_WINDOW_LABELS, IMPACT_WINDOWS, WENT_BY, WENT_BY_LABELS } from './impact.ts'
+import { WENT_BY, WENT_BY_LABELS } from './impact.ts'
 import { listStateOf } from './flow.ts'
 import { READING_TABS } from './reading-list.ts'
 import { PERIOD_LABELS, SPEND_PERIODS } from './week-spend.ts'
@@ -81,18 +81,23 @@ export const bottleneckFilters = defineControls({
 })
 
 /**
- * The list behind "shipped": the Overview's window, or a stretch of its clock (`from`, `to`, which then stand over the
- * window), one product and one group of who sees it. An empty string is "All".
+ * "What came out": a window, or a stretch of the Overview's clock (`from`, `to`, which then stand over the window), one
+ * product, one group of who sees it (or the dropped changes) and words of a title. An empty string is "All".
  */
 export const shippedFilters = defineControls({
   id: 'shipped',
   scope: 'page',
   fields: {
-    window: field.enum(PAGE_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
+    window: field
+      .enum(RESULT_WINDOWS, '24h')
+      .labels({ '24h': 'Day', '7d': '7 days', '14d': '14 days', '30d': '30 days' }),
     from: field.string('', { history: 'push' }),
     to: field.string('', { history: 'push' }),
     product: field.string(''),
-    seenBy: field.enum(['', ...SHIPPED_GROUPS], '', { history: 'push' }),
+    seenBy: field.enum(['', ...SHIPPED_FILTERS, 'dropped'], '', { history: 'push' }),
+    q: field.string(''),
+    /** how "Where the work went" is stacked */
+    by: field.enum(WENT_BY, 'product').labels(WENT_BY_LABELS),
   },
 })
 
@@ -230,19 +235,6 @@ export const subscriptionFilters = defineControls({
     from: field.string(''),
     to: field.string(''),
     weeks: field.enum(SPEND_PERIODS, 'week').labels(PERIOD_LABELS),
-  },
-})
-
-/** The Impact page: its window, the part of the bar that is open and how the work is stacked. */
-export const impactFilters = defineControls({
-  id: 'impact',
-  scope: 'page',
-  // a link of the page writes its own field and keeps the others
-  retain: ['window', 'by'],
-  fields: {
-    window: field.enum(IMPACT_WINDOWS, '7d').labels(IMPACT_WINDOW_LABELS),
-    part: field.string('', { history: 'push' }),
-    by: field.enum(WENT_BY, 'product').labels(WENT_BY_LABELS),
   },
 })
 

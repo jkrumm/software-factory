@@ -28,8 +28,6 @@ import { Route as ProductsNameRouteImport } from './routes/products.$name'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ResultsIndexRouteImport } from './routes/results.index'
 import { Route as ResultsFastRouteImport } from './routes/results.fast'
-import { Route as ResultsImpactRouteImport } from './routes/results.impact'
-import { Route as ResultsLookRouteImport } from './routes/results.look'
 import { Route as WorkIndexRouteImport } from './routes/work.index'
 import { Route as WorkAtWorkRouteImport } from './routes/work.at-work'
 import { Route as WorkFlowRouteImport } from './routes/work.flow'
@@ -152,16 +150,6 @@ const ResultsIndexRoute = ResultsIndexRouteImport.update({
 const ResultsFastRoute = ResultsFastRouteImport.update({
   id: '/results/fast',
   path: '/results/fast',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResultsImpactRoute = ResultsImpactRouteImport.update({
-  id: '/results/impact',
-  path: '/results/impact',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ResultsLookRoute = ResultsLookRouteImport.update({
-  id: '/results/look',
-  path: '/results/look',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkIndexRoute = WorkIndexRouteImport.update({
@@ -326,8 +314,6 @@ export interface FileRoutesByFullPath {
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/results/fast': typeof ResultsFastRoute
-  '/results/impact': typeof ResultsImpactRoute
-  '/results/look': typeof ResultsLookRoute
   '/work/at-work': typeof WorkAtWorkRoute
   '/work/flow': typeof WorkFlowRoute
   '/work/queued': typeof WorkQueuedRoute
@@ -376,8 +362,6 @@ export interface FileRoutesByTo {
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/results/fast': typeof ResultsFastRoute
-  '/results/impact': typeof ResultsImpactRoute
-  '/results/look': typeof ResultsLookRoute
   '/work/at-work': typeof WorkAtWorkRoute
   '/work/flow': typeof WorkFlowRoute
   '/work/queued': typeof WorkQueuedRoute
@@ -429,8 +413,6 @@ export interface FileRoutesById {
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/results/fast': typeof ResultsFastRoute
-  '/results/impact': typeof ResultsImpactRoute
-  '/results/look': typeof ResultsLookRoute
   '/work/at-work': typeof WorkAtWorkRoute
   '/work/flow': typeof WorkFlowRoute
   '/work/queued': typeof WorkQueuedRoute
@@ -482,8 +464,6 @@ export interface FileRouteTypes {
     | '/products/$name'
     | '/projects/$name'
     | '/results/fast'
-    | '/results/impact'
-    | '/results/look'
     | '/work/at-work'
     | '/work/flow'
     | '/work/queued'
@@ -532,8 +512,6 @@ export interface FileRouteTypes {
     | '/limits/subscriptions'
     | '/products/$name'
     | '/results/fast'
-    | '/results/impact'
-    | '/results/look'
     | '/work/at-work'
     | '/work/flow'
     | '/work/queued'
@@ -584,8 +562,6 @@ export interface FileRouteTypes {
     | '/products/$name'
     | '/projects/$name'
     | '/results/fast'
-    | '/results/impact'
-    | '/results/look'
     | '/work/at-work'
     | '/work/flow'
     | '/work/queued'
@@ -637,8 +613,6 @@ export interface RootRouteChildren {
   ProductsNameRoute: typeof ProductsNameRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ResultsFastRoute: typeof ResultsFastRoute
-  ResultsImpactRoute: typeof ResultsImpactRoute
-  ResultsLookRoute: typeof ResultsLookRoute
   WorkAtWorkRoute: typeof WorkAtWorkRoute
   WorkFlowRoute: typeof WorkFlowRoute
   WorkQueuedRoute: typeof WorkQueuedRoute
@@ -787,20 +761,6 @@ declare module '@tanstack/react-router' {
       path: '/results/fast'
       fullPath: '/results/fast'
       preLoaderRoute: typeof ResultsFastRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/results/impact': {
-      id: '/results/impact'
-      path: '/results/impact'
-      fullPath: '/results/impact'
-      preLoaderRoute: typeof ResultsImpactRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/results/look': {
-      id: '/results/look'
-      path: '/results/look'
-      fullPath: '/results/look'
-      preLoaderRoute: typeof ResultsLookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/work/': {
@@ -1093,8 +1053,6 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsNameRoute: ProductsNameRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ResultsFastRoute: ResultsFastRoute,
-  ResultsImpactRoute: ResultsImpactRoute,
-  ResultsLookRoute: ResultsLookRoute,
   WorkAtWorkRoute: WorkAtWorkRoute,
   WorkFlowRoute: WorkFlowRoute,
   WorkQueuedRoute: WorkQueuedRoute,

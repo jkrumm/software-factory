@@ -13,7 +13,7 @@ import { notify, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { Section } from 'basalt-ui/page'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import { buttonVariants } from 'basalt-ui/ui/button'
+import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Lightbox } from 'basalt-ui/ui/lightbox'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { type MouseEvent, type ReactNode, useState } from 'react'
@@ -22,8 +22,9 @@ import { AskAbout } from '@/components/talk/ask-about'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 import { ROW_LINK } from '@/components/pulse/list-card'
 import { markLooked } from '@/lib/api'
-import { rereadLookAt } from '@/queries/look-at'
+import { rereadLookAt, useLookAtQuery } from '@/queries/look-at'
 import { Ago } from '@/components/issue/ago'
+import { useAwaySince } from '@/lib/away'
 import type { Reading } from '@/lib/sealed'
 import { webAddress } from '@/lib/shipped'
 
@@ -44,10 +45,12 @@ const CUT_SCALE = 0.6
  * The part of a picture that fits the box, drawn at `CUT_SCALE` of its own size and filled to the box's width, never
  * shrunk to show the whole frame.
  */
-function Cut({ src, onError }: { src: string; onError: () => void }) {
+function Cut({ src, tall, onError }: { src: string; tall?: boolean | undefined; onError: () => void }) {
   const [width, setWidth] = useState<number | null>(null)
   return (
-    <span className="block h-22 w-full overflow-hidden rounded-md border border-border bg-muted">
+    <span
+      className={cn('block w-full overflow-hidden rounded-md border border-border bg-muted', tall ? 'h-40' : 'h-22')}
+    >
       <img
         src={src}
         alt=""
@@ -62,14 +65,14 @@ function Cut({ src, onError }: { src: string; onError: () => void }) {
 }
 
 /** The picture of an entry, else the icon of its kind; a picture that is gone shows the icon. */
-function Thumb({ entry, large }: { entry: LookAtEntry; large?: boolean }) {
+function Thumb({ entry, large, tall }: { entry: LookAtEntry; large?: boolean; tall?: boolean }) {
   const [failed, setFailed] = useState(false)
   const KindIcon = KIND_ICON[entry.kind]
   // a picture and an icon stand in the same box; on a narrow page a card's is low
   const box = large
     ? 'h-32 min-h-0 w-full overflow-hidden rounded-md bg-muted @regular:aspect-video @regular:h-auto'
     : 'h-22 w-full'
-  if (entry.picture && !failed && !large) return <Cut src={entry.picture} onError={() => setFailed(true)} />
+  if (entry.picture && !failed && !large) return <Cut src={entry.picture} tall={tall} onError={() => setFailed(true)} />
   if (entry.picture && !failed)
     return (
       <span className={cn('flex items-center justify-center', box)}>
@@ -197,7 +200,7 @@ function useOpening(readAt: string) {
                 read="look-at"
                 args={['--seen', 'true']}
                 at={opened.at}
-                address="/results/look"
+                address="/results"
               />
             ) : null}
             {real ? (
@@ -229,7 +232,7 @@ function useOpening(readAt: string) {
 const NONE: LookAtModel = { at: '', entries: [], more: 0, minutes: 0 }
 
 /** An opened entry stays where it stands until the page is left; every newer read shows around it. */
-export function useKept(model: LookAtModel = NONE, limit?: number) {
+function useKept(model: LookAtModel = NONE, limit?: number) {
   const [opened, setOpened] = useState<readonly { entry: LookAtEntry; place: number }[]>([])
   const entries = [...model.entries]
   for (const { entry, place } of opened.toSorted((a, b) => a.place - b.place))
@@ -284,7 +287,7 @@ function Rows({ model }: { model: LookAtModel }) {
     <Section
       title="Look at"
       end={
-        <Link to="/results/look" className={LINK}>
+        <Link to="/results" className={LINK}>
           {shown.more > 0 ? `${shown.more} more` : 'All results'}
         </Link>
       }
@@ -326,50 +329,96 @@ export function LookAtBlock({ reading }: { reading: Reading<LookAtModel> }) {
   )
 }
 
-/** The larger cards of Look at (`/results/look`), newest first, from the page's own `useKept`; `small` for what he has looked at. */
-export function LookCards({
-  kept: { shown, keep },
-  label,
-  small,
-  empty,
+/** How many pictures "What came out" shows before "N more". */
+const LOOK_SHOWN = 5
+
+/** One entry as a cut picture with its title and where it came from. */
+function Card({
+  entry,
+  now,
+  onOpen,
+  link,
 }: {
-  kept: ReturnType<typeof useKept>
-  label: string
-  small?: boolean
-  empty?: ReactNode
+  entry: LookAtEntry
+  now: number
+  onOpen: () => void
+  link: ReturnType<typeof useOpening>['link']
 }) {
-  const now = useNow(60_000)
-  const { link, surfaces } = useOpening(shown.at)
-  // by what is on screen, not by the last read: the one he opened keeps its picture or card until he leaves
-  if (shown.entries.length === 0) return empty
   return (
-    <>
-      <ul
-        aria-label={label}
-        className={cn(
-          'grid min-w-0 grid-cols-1 gap-6 @regular:grid-cols-2',
-          small ? '@wide:grid-cols-5' : '@wide:grid-cols-4',
-        )}
-      >
-        {shown.entries.map((entry) => (
-          <li key={entry.id} className="relative flex min-w-0 flex-col gap-2 p-2">
-            <Thumb entry={entry} large />
-            <span className="min-w-0">
-              {link(
-                entry,
-                () => keep(entry),
-                <span className={cn('text-sm font-semibold', entry.line === '' ? 'line-clamp-5' : 'line-clamp-2')}>
-                  {entry.title}
-                </span>,
-                cn(ROW_LINK, 'hover:underline'),
-              )}
-            </span>
-            {entry.line === '' ? null : <span className="line-clamp-3 text-sm">{entry.line}</span>}
-            <Meta entry={entry} now={now} />
-          </li>
+    <li className="relative flex min-w-0 flex-col gap-1">
+      <Thumb entry={entry} tall />
+      {link(
+        entry,
+        onOpen,
+        <span className="line-clamp-2 text-sm">{entry.title}</span>,
+        cn(ROW_LINK, 'hover:underline'),
+      )}
+      <Meta entry={entry} now={now} />
+    </li>
+  )
+}
+
+/**
+ * What is new to look at on "What came out": five cut pictures, the rest behind "N more", and what he opened in the last
+ * seven days behind "Seen". Opening one marks it looked at, and it stays where it is until the page is left.
+ */
+export function LookSection() {
+  const since = useAwaySince()
+  const query = useLookAtQuery({ all: 'true', ...(since ? { since } : {}) })
+  const [seenOpen, setSeenOpen] = useState(false)
+  const seen = useLookAtQuery({ seen: 'true' })
+  const [every, setEvery] = useState(false)
+  const fresh = useKept(query.data)
+  const old = useKept(seen.data)
+  const now = useNow(60_000)
+  const { link, surfaces } = useOpening(fresh.shown.at)
+  const older = useOpening(old.shown.at)
+  if (!query.data) return query.isError ? <p className="text-sm text-muted-foreground">Look at was not read.</p> : null
+  const all = fresh.shown.entries
+  const shown = every ? all : all.slice(0, LOOK_SHOWN)
+  const grid = 'grid min-w-0 grid-cols-2 gap-4 @regular:grid-cols-3 @wide:grid-cols-5'
+  return (
+    <Section
+      title="Look at"
+      end={
+        all.length > LOOK_SHOWN ? (
+          <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>
+            {every ? 'Fewer' : `${all.length - LOOK_SHOWN} more`}
+          </Button>
+        ) : undefined
+      }
+    >
+      {all.length === 0 ? <p className="text-sm text-muted-foreground">Nothing new to look at.</p> : null}
+      <ul aria-label="Look at" className={grid}>
+        {shown.map((entry) => (
+          <Card key={entry.id} entry={entry} now={now} onOpen={() => fresh.keep(entry)} link={link} />
         ))}
       </ul>
+      {seen.isError && !seen.data ? (
+        <p className="text-sm text-muted-foreground">What you saw could not be read.</p>
+      ) : null}
+      {old.shown.entries.length > 0 ? (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-start"
+            aria-expanded={seenOpen}
+            onClick={() => setSeenOpen(!seenOpen)}
+          >
+            Seen in seven days: {old.shown.entries.length}
+          </Button>
+          {seenOpen ? (
+            <ul aria-label="Seen" className={grid}>
+              {old.shown.entries.map((entry) => (
+                <Card key={entry.id} entry={entry} now={now} onOpen={() => old.keep(entry)} link={older.link} />
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
       {surfaces}
-    </>
+      {older.surfaces}
+    </Section>
   )
 }

@@ -216,7 +216,6 @@ const BY_ROOT: Record<string, RootRule> = {
   'products-live': on('issue', 'plan'),
   product: on('issue', 'plan', 'decision'),
   products: on('issue', 'plan'),
-  'impact-shipped': on('issue'),
   'impact-finders': on('issue'),
   insights: on('issue'),
   'decision-results': on('issue', 'decision'),

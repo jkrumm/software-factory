@@ -614,7 +614,8 @@ test('look at: a result with its picture, a finished plan and a document; opened
   await page.goto('/')
   await expect(look(page).getByRole('listitem')).toHaveCount(1)
   await look(page).getByRole('link', { name: 'All results' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: '1 thing to look at' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Look at' })).toContainText('The factory you talk to')
+  await page.getByRole('button', { name: 'Seen in seven days: 2' }).click()
   await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Mail')
   await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Desk')
 })
@@ -635,8 +636,9 @@ test('look at: five and how many more; a picture that is gone leaves its row', a
   await expect(look(page).getByRole('listitem')).toHaveCount(5)
   await expect(look(page).locator('img')).toHaveCount(4)
   await look(page).getByRole('link', { name: '3 more' }).click()
-  await expect(page).toHaveURL(/\/results\/look$/)
-  await expect(page.getByRole('list', { name: 'New' }).getByRole('listitem')).toHaveCount(8)
+  await expect(page).toHaveURL(/\/results$/)
+  await page.getByRole('button', { name: '3 more' }).click()
+  await expect(page.getByRole('list', { name: 'Look at' }).getByRole('listitem')).toHaveCount(8)
 })
 
 test('look at: none says so', async ({ page }) => {
@@ -644,8 +646,8 @@ test('look at: none says so', async ({ page }) => {
   await serveLookAt(page, { entries: [] })
   await page.goto('/')
   await expect(look(page)).toContainText('Nothing new to look at.')
-  await page.goto('/results/look')
-  await expect(page.getByText('Nothing new to look at.')).toBeVisible()
+  await page.goto('/results')
+  await expect(page.getByRole('main').getByText('Nothing new to look at.')).toBeVisible()
 })
 
 test('look at: a document and a change with no picture open as their pages, not in the side panel', async ({
@@ -668,19 +670,19 @@ test('look at: a document and a change with no picture open as their pages, not 
   await expect(page).toHaveURL(/\/artifacts\/artifact_1$/)
 })
 
-test('look at: opening the last new one on /look keeps its picture until he closes it', async ({ page }) => {
+test('look at: opening the last new one on /results keeps its picture until he closes it', async ({ page }) => {
   const [first] = lookEntries()
   if (!first) throw new Error('no entry to open')
   await serveNow(page)
   await serveLookAt(page, { entries: [first] })
-  await page.goto('/results/look')
+  await page.goto('/results')
   const listed = page.waitForResponse((response) => response.url().includes('/v1/look-at?all=true'))
-  await page.getByRole('list', { name: 'New' }).getByRole('link', { name: 'Mail' }).click()
+  await page.getByRole('list', { name: 'Look at' }).getByRole('link', { name: 'Mail' }).click()
   await listed
   await expect(page.getByRole('dialog', { name: 'Mail' })).toBeVisible()
   await page.keyboard.press('Escape')
-  // the count is of the cards still on screen
-  await expect(page.getByRole('heading', { level: 2, name: '1 thing to look at' })).toBeVisible()
+  // the one he opened keeps its card
+  await expect(page.getByRole('list', { name: 'Look at' }).getByRole('listitem')).toHaveCount(1)
 })
 
 const marked = /[?&]from=[^&]+&to=|[?&]to=[^&]+&from=/

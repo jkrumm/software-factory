@@ -9,14 +9,14 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and under it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Limited by the
   merge line" with one sentence saying what that means (what the factory does about it stands in a line of its own); "Nothing holds it back. It has no
-  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results/look`, and never change under a pointer.
+  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
   offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock runs on
   past now for a third of its window with a dashed rule per date, those within half an hour sharing one; amber only where he
   is needed. No name stands on the chart, so none lies over a bar: the line under it names the next two dates he would plan
   around (subscriptions, offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption).
 - Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
-- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Queued (`docs/design/queue.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and Impact (`impact.md`) of Results. The Overview has no tabs: its figures lead to them.
+- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Queued (`docs/design/queue.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and What came out (`results.md`) of Results. The Overview has no tabs: its figures lead to them.
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each, and how long it lasts.
@@ -83,7 +83,7 @@ list without bars. All figures come from `undertakings` of `GET /v1/now` (`read/
 **Window and hour.** Day by the hour, 7 days by 3 hours, 30 days by the day (`?window=`), in the page bar because it governs
 Shipped and the clock. A bucket opened on the clock stands in the address (`?at=2026-12-26T09:00Z`) and its three figures
 in the line under the clock; a link to an hour the window does not hold says so. A click on a bar of Shipped opens its changes instead (`/results`,
-`docs/design/shipped.md`); Enter and the other panes keep the hour open, which then links to them, as a product's 24 h
+`docs/design/results.md`); Enter and the other panes keep the hour open, which then links to them, as a product's 24 h
 figure links to its own.
 
 **Fresh.** The page follows the change stream: a change is on screen within 5 seconds, a burst is one read, and without

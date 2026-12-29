@@ -1,36 +1,10 @@
-import { describe, expect, test } from 'bun:test'
-import type { SeenCounts, ShipSplitModel } from '@software-factory/contract'
-import { actCommand, headOf, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
+import { expect, test } from 'bun:test'
+import type { ShipSplitModel } from '@software-factory/contract'
+import { actCommand, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
 
-const counts = (more: Partial<SeenCounts>): SeenCounts => ({
-  others: 0,
-  him: 0,
-  library: 0,
-  agents: 0,
-  nobody: 0,
-  notSaid: 0,
-  ...more,
-})
-
-describe('the sentence on top', () => {
-  test('says one change in N of what a person can see', () => {
-    expect(headOf(counts({ others: 10, him: 6, library: 4, agents: 80 }), 0, '7d').sentence).toBe(
-      'A person can see about one change in five',
-    )
-  })
-
-  test('says "at least" when a quarter has no word', () => {
-    expect(headOf(counts({ others: 20, agents: 40, notSaid: 40 }), 0, '7d').sentence).toBe(
-      'A person can see at least one change in five',
-    )
-  })
-
-  test('counts under 30 changes, and says when nothing shipped', () => {
-    expect(headOf(counts({ him: 3, agents: 7 }), 0, '7d').sentence).toBe('A person can see 3 of 10 changes')
-    expect(headOf(counts({}), 0, '7d').sentence).toBe('Nothing shipped in this time')
-    expect(shareWords(2, 29)).toBe('2 of 29')
-    expect(shareWords(2, 40)).toBe('5 %')
-  })
+test('a share of few changes is the two counts', () => {
+  expect(shareWords(2, 29)).toBe('2 of 29')
+  expect(shareWords(2, 40)).toBe('5 %')
 })
 
 test('an act is a command whose words stay one shell argument', () => {

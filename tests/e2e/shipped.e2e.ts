@@ -5,7 +5,7 @@ import { serveNow } from './now-fixture.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { serveShipped, shippedFixture } from './shipped-fixture.ts'
 
-/** The list behind "shipped" (`/results`): its sum, its order, what folds, a gone picture and the second page. */
+/** "What came out" (`/results`): its sum, its filters, a stretch of the clock and the second page. */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
@@ -16,48 +16,60 @@ test('"shipped" on the Overview opens the list it counted', async ({ page, apiUr
   const count = await station.getByTestId('belt-count').innerText()
   await station.getByRole('link').click()
   await expect(page).toHaveURL(/\/results/)
-  await expect(page.getByTestId('shipped-total')).toHaveText(`${count} shipped`)
+  await expect(page.getByTestId('shipped-total')).toContainText(`of ${count} change`)
   const now = await api<NowModel>(apiUrl, '/v1/now')
   const listed = await api<ShippedModel>(apiUrl, '/v1/shipped')
   expect(listed.total).toBe(now.counts.shipped ?? -1)
 })
 
-test('what a person can see comes first, no word said has its own group, nobody and work are one line', async ({
-  page,
-}) => {
-  await serveShipped(page, { gone: ['issue_9000'] })
+test('what a person can see is listed by day; the bar, the dropped ones and a search filter it', async ({ page }) => {
+  await serveShipped(page)
   await page.goto('/results')
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
-    /\d+ shipped/,
-    /Others can see it/,
-    /You can see it/,
-    /Users of a library can see it/,
-    /Not said who sees it/,
-    /Only agents see it/,
-  ])
-  await expect(page.getByText('Not loaded')).toHaveCount(1)
-  await expect(page.getByTestId('shipped-other')).toHaveText('Other work: 38')
-  await page.getByTestId('shipped-nobody').click()
-  await expect(page).toHaveURL(/seenBy=nobody/)
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([/\d+ shipped/, /Nobody sees it/])
+  const main = page.getByRole('main')
+  await expect(page.getByTestId('shipped-total')).toHaveText(/^You or others can see 5 of \d+ changes$/)
+  await expect(main.getByRole('heading', { name: 'What you or others can see' })).toBeVisible()
+  await page
+    .getByTestId('seen-bar')
+    .getByRole('link', { name: /Agents/ })
+    .first()
+    .click()
+  await expect(page).toHaveURL(/seenBy=agents/)
+  await expect(main.getByRole('heading', { name: 'For agents' })).toBeVisible()
+  await main.getByRole('link', { name: '4 dropped' }).click()
+  await expect(page).toHaveURL(/seenBy=dropped/)
+  await expect(main).toContainText('Gone on master')
+  await page.goto('/results')
+  await page.getByRole('searchbox', { name: 'Search what came out' }).fill('sheet')
+  await expect(page).toHaveURL(/q=sheet/)
+  await expect(main.getByRole('heading', { name: 'What shipped' })).toBeVisible()
+  await expect(main).toContainText('A finished round can be exported as a sheet')
+  // the bar's links keep the words searched for
+  await page
+    .getByTestId('seen-bar')
+    .getByRole('link', { name: /Others/ })
+    .first()
+    .click()
+  await expect(page).toHaveURL(/seenBy=others/)
+  await expect(page).toHaveURL(/q=sheet/)
 })
 
-test('a line opens the change in the panel, and the address is a link of its own', async ({ page }) => {
+test('"All" under "Seen by" lists every change, the ones nobody sees too', async ({ page }) => {
+  await serveShipped(page)
+  await page.goto('/results?seenBy=all')
+  await expect(page.getByRole('main').getByRole('heading', { name: 'What shipped' })).toBeVisible()
+})
+
+test('a row opens the change in the panel, and the address is a link of its own', async ({ page }) => {
   const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
   await serveShipped(page, {
     model: (search) => {
       const all = shippedFixture(search)
       const [first] = all.lines
-      return { ...all, lines: first ? [{ ...first, issue: rich, look: 'https://example.com/look' }] : [] }
+      return { ...all, lines: first ? [{ ...first, issue: rich }] : [] }
     },
   })
   await page.goto('/results')
-  const title = 'The room link shows who is still voting'
-  await page.context().route('https://example.com/**', (route) => route.fulfill({ body: 'ok' }))
-  const opened = page.waitForEvent('popup')
-  await page.getByRole('button', { name: new RegExp(`^Look .*${title}`) }).click()
-  await expect(await opened).toHaveURL('https://example.com/look')
-  await page.getByRole('link', { name: title, exact: true }).click()
+  await page.getByRole('link', { name: /The room link shows who is still voting/ }).click()
   await expect(page).toHaveURL(new RegExp(`peek=issues%2F${rich.replace('issue_', '')}\\b`))
 })
 
@@ -73,7 +85,7 @@ test('an hour with none says so, and the whole window is one click away', async 
   await expect(page.getByText('Nothing shipped in this time. Widen the window.')).toBeVisible()
   await page.getByRole('link', { name: 'Show the whole window' }).click()
   await expect(page).not.toHaveURL(/from=/)
-  await expect(page.getByRole('main').getByRole('heading', { level: 2 }).first()).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Who can see it' })).toBeVisible()
 })
 
 test('the second page stands under the first', async ({ page }) => {
@@ -86,7 +98,9 @@ test('the second page stands under the first', async ({ page }) => {
     },
   })
   await page.goto('/results')
-  const rows = page.getByRole('main').getByRole('listitem')
+  const rows = page
+    .getByRole('main')
+    .getByRole('link', { name: /The room link|A finished round|Sign-up|He sees|Subscriptions answers/ })
   await expect(rows).toHaveCount(2)
   await page.getByRole('button', { name: 'Show more' }).click()
   await expect(rows).toHaveCount(4)

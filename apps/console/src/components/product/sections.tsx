@@ -85,14 +85,22 @@ export function CameOut({ product }: { product: ProductModel }) {
   const now = useNow(60_000)
   const { pictures, rows } = cameOutShown(product.cameOut)
   const total = product.counts.shippedWeek
+  const seen = product.counts.seenWeek ?? 0
   return (
     <Section
       title="Came out"
       end={
         total > 0 ? (
-          <Link {...listOf({ window: '7d', product: product.name })} className={`${LINK} text-sm`}>
-            {total} shipped this week
-          </Link>
+          <span className="flex flex-wrap justify-end gap-x-3 text-sm">
+            {seen > 0 ? (
+              <Link {...listOf({ window: '7d', product: product.name, seenBy: 'person' })} className={LINK}>
+                {seen} you or others can see
+              </Link>
+            ) : null}
+            <Link {...listOf({ window: '7d', product: product.name })} className={LINK}>
+              {total} shipped this week
+            </Link>
+          </span>
         ) : undefined
       }
     >

@@ -1,37 +1,12 @@
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import {
-  fetchDecisionResults,
-  fetchFinders,
-  fetchFixFollow,
-  fetchInsights,
-  fetchShipped,
-  fetchShipSplit,
-} from '@/lib/api'
+import { fetchDecisionResults, fetchFinders, fetchFixFollow, fetchInsights, fetchShipSplit } from '@/lib/api'
 import { fed } from '@/lib/live'
-import { type ImpactWindow, WENT_WEEKS, windowStart } from '@/lib/impact'
+import { WENT_WEEKS } from '@/lib/impact'
 
-// The reads of the Impact page. All move by the ship or by the day, so an Issue's change reads them again.
+// The reads of what is worth an act, what came of decisions and where the work went. All move by the ship or by the day, so an Issue's change reads them again.
 
 const everyMinute = fed(60_000)
-
-/** The changes of a window: the counts by who sees them, and with `seenBy` the changes of one part, pictured first. */
-export const impactShippedQuery = (window: ImpactWindow, seenBy: string) =>
-  liveQuery(
-    infiniteQueryOptions({
-      queryKey: ['impact-shipped', window, seenBy],
-      queryFn: ({ pageParam, signal }) => {
-        const search = new URLSearchParams({ from: windowStart(window, Date.now()), first: 'picture' })
-        if (seenBy) search.set('seenBy', seenBy)
-        if (pageParam) search.set('cursor', pageParam)
-        return fetchShipped(search.toString(), signal)
-      },
-      initialPageParam: '',
-      getNextPageParam: (last) => last.next ?? undefined,
-      placeholderData: keepPreviousData,
-    }),
-    everyMinute,
-  )
 
 export const insightsQuery = liveQuery(
   queryOptions({ queryKey: ['insights'], queryFn: ({ signal }) => fetchInsights(signal) }),

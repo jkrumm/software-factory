@@ -141,8 +141,6 @@ const PATHS = [
   '/results/fast?open=targets&days=30d',
   '/results/fast?open=changes',
   '/results/fast?open=wasted',
-  '/results/impact',
-  '/results/look',
   '/needs-you',
   '/yours',
   '/',
@@ -258,7 +256,6 @@ const places = () => {
   return [
     '/',
     '/yours',
-    '/results/look',
     '/work/at-work',
     '/documents',
     '/chats',
