@@ -996,3 +996,77 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
 
   Bursts missing a minute in their window are left out (2, 2 and 4). Sensitivity, every contiguous run of trouble as a burst (70 start with swap growing): the ended group returns 19 % at N 3 (11 of 59), 19 % at N 5 (11 of 58) and 18 % at N 10 (9 of 51). NL102's base read 8.9 % on its own window; the 30-minute merge here gives 55 episodes where its "70 real memory episodes" does not reproduce. "Issues waiting" is the slot aim's `waiters`: the queue of Issues is not stored per minute. Of the returns at N 5, the 8 came 7 to 30 minutes after the burst's end, spread over the window. Read: no N gives an ended burst a return rate near the base, and the ended group returns about twice as often as a quiet minute (an 8 of 46 range of 9 % to 31 %, so the base sits at its bottom edge). `ramp` is not cured by this. Decided: no code change; the 30 minutes hold for every swap-growth burst, ended or not. Revert: none (no code changed). Count after three days, as decided: hours a day named `ramp` in `factory read limits`, and bursts over the 2,048 MB ceiling a day against the 8 of the 24 h to 29 December 18:03Z.
 
+- **NL104 No single factory cause leads the bursts over the swapout ceiling (Issue 12944, 2026-12-29).** It answers NL103's read before any change to admission: what grew in each burst of the stored minutes. Read from `factory.host_samples` (swapouts over 2,048 MB in 300 s), `factory.host_class_samples` (per minute: class, repo, step, Issue, tenant) and `factory.host_process_samples`, 15 December 23:40 to 29 December 19:25. A burst is a run of minutes over the ceiling with no gap longer than 5 minutes. That gives 61 bursts, and the eight of NL103's 24 h to 29 December 18:03Z are rows 51 to 58 (23:22 and 23:39 on 28 December stay apart). The base is the last minute with class samples up to 5 minutes before the burst's first minute; the peak is the minute with the largest summed footprint from there to the burst's last. Each key's rise is taken on that one peak minute, so the rises add up. A first version took each key's largest rise over the window: the keys then came from different minutes and summed to more than the 32 GiB of RAM, so it is not used.
+
+Findings. The peak minute's rise is carried by owner or system processes in 26 of 61 bursts, by one factory step in 17, by several steps in 5, by leads in 6, by tenant or factory processes in 3, mixed in 3, and 1 has no base (burst 32). No cause explains half of the 61 (31), so the rule for a cause here or in another repo does not apply, and nothing changes in admission. The step causes spread over five repos (the top key's repo is basalt-native-lab in 10 bursts, shutterflow in 5, basalt-ui in 5, software-factory in 3, work-repo-1 in 1), and none repeats enough to count as one cause. At the peak, a burst starts a median of 2 steps and 1 lead against its base. The largest single rise of a named step is 15,406 MiB on 21 December at 11:11 (burst 11: basalt-native-lab, a dataset manifest).
+
+Not named by the stored rows: on 26 December the system class rises from about 6,000 MiB to 20,000 to 25,000 MiB between 19:37 and 19:53 (bursts 37 to 41, from 19:35 to 22:50, each lift the total by 9,000 to 14,000 MiB). The process rows keep only the 15 largest per minute and the growth-flagged ones, and none of them names that rise. The owner class exceeds the 32 GiB of RAM on 15 December (a daily maximum of 111,648 MiB) and on other days peaks near 24,000 MiB, so its footprints double-count shared memory: they bound who holds memory, they do not measure it. Burst 1 (106,495 MiB) falls in the first samples and is not evidence. A rustc process of 3,852 MiB has no repo or step name from 16:51 on 29 December (bursts 57 to 61): the collector did not match it to a slot run, so the step key is empty. That is a labelling gap for a follow-up, not repaired here.
+
+Gaps, named: no class sample at 17 December 12:56 (burst 6, one minute), at 24 December 21:47 (burst 29) and 22:09 (burst 30), and from 23:05 to 23:14 on 24 December (burst 32: no base, host memory unreadable at 23:11, so its rise is not measured).
+
+Read: the bursts over the ceiling come from several causes. Owner and system processes carry the most bursts (26); the largest rise of a named step is 15,406 MiB (burst 11), and no single cause reaches half. `ramp` is not cured by this: no code changed. Decided: no code change; the count NL103 set stays the test (hours a day named `ramp` in `factory read limits`, and bursts over the ceiling a day: 61 in 15 days, about 4 a day, against the 8 of the 24 h to 29 December 18:03Z). Revert: none (no code changed).
+
+  | Burst start (UTC) | Peak | Rise (MiB) | Carried by | Largest rise at the peak (MiB) | New steps / leads |
+  |-|-|-|-|-|-|
+  | 12-15 23:40 | 23:47 | 106495 | owner or system | owner 105127 | 1 / 3 |
+  | 12-16 01:01 | 01:00 | 2451 | mixed | owner 897 | 3 / 0 |
+  | 12-16 03:03 | 03:02 | -1741 | one step | step basalt-ui basalt-ui unit-fast 616 | 1 / 1 |
+  | 12-16 23:00 | 23:00 | 7287 | owner or system | system 3536 | 1 / 1 |
+  | 12-17 11:00 | 10:59 | 7375 | owner or system | system 4034 | 2 / 2 |
+  | 12-17 12:57 | 12:54 | 1502 | one step | step work-repo-1 import-dashboard ui gates 2830 | 1 / 1 |
+  | 12-17 13:03 | 13:02 | 7117 | owner or system | system 9033 | 0 / 0 |
+  | 12-18 02:21 | 02:22 | 8979 | owner or system | system 10116 | 1 / 0 |
+  | 12-19 02:27 | 02:25 | 477 | tenant or factory | tenant 393 | 0 / 0 |
+  | 12-20 17:11 | 17:07 | 2285 | leads | lead software-factory #8830 1303 | 0 / 0 |
+  | 12-21 11:10 | 11:11 | 16112 | one step | step basalt-native-lab dataset manifest 15406 | 4 / 4 |
+  | 12-21 11:30 | 11:30 | 2939 | owner or system | system 1872 | 0 / 0 |
+  | 12-21 19:16 | 19:15 | 4036 | owner or system | system 2419 | 4 / 2 |
+  | 12-22 00:34 | 00:34 | 1422 | owner or system | owner 1482 | 1 / 1 |
+  | 12-22 01:02 | 00:59 | 175 | owner or system | owner 794 | 1 / 0 |
+  | 12-22 02:32 | 02:32 | 9179 | owner or system | owner 10024 | 4 / 1 |
+  | 12-22 08:54 | 08:53 | 1352 | owner or system | system 2023 | 10 / 1 |
+  | 12-22 13:21 | 13:20 | 5916 | owner or system | system 7525 | 5 / 2 |
+  | 12-22 14:12 | 14:11 | 5791 | owner or system | system 3932 | 2 / 3 |
+  | 12-22 21:57 | 21:57 | 2970 | one step | step basalt-ui browser suite 2124 | 10 / 2 |
+  | 12-23 20:46 | 20:46 | 9623 | one step | step shutterflow shutterflow check-changed 4014 | 4 / 3 |
+  | 12-23 22:13 | 22:13 | 6203 | one step | step basalt-native-lab basalt-native-lab-build 2348 | 7 / 2 |
+  | 12-23 22:41 | 22:41 | 9976 | one step | step basalt-native-lab #10080 3851 | 5 / 0 |
+  | 12-24 02:52 | 02:51 | 6150 | one step | step shutterflow check-changed 3345 | 6 / 1 |
+  | 12-24 05:09 | 05:09 | 9482 | owner or system | owner 3538 | 7 / 0 |
+  | 12-24 11:08 | 11:07 | 5225 | owner or system | owner 6249 | 2 / 1 |
+  | 12-24 11:36 | 11:35 | 4417 | tenant or factory | owner 2825 | 5 / 4 |
+  | 12-24 21:28 | 21:27 | 9582 | steps | lead shutterflow #10479 3717 | 1 / 0 |
+  | 12-24 21:48 | 22:02 | 7328 | owner or system | owner 8295 | 1 / 1 |
+  | 12-24 22:14 | 22:13 | 2513 | owner or system | owner 2106 | 0 / 0 |
+  | 12-24 22:19 | 22:22 | 1050 | owner or system | owner 1993 | 0 / 0 |
+  | 12-24 23:16 | 23:15 | n/a | no base | owner 18519 | 1 / 6 |
+  | 12-26 08:54 | 08:54 | 6842 | steps | step basalt-ui basalt-ui browser tier 3141 | 6 / 5 |
+  | 12-26 10:24 | 10:31 | 13418 | steps | step basalt-native-lab #11826 4763 | 3 / 2 |
+  | 12-26 11:24 | 11:23 | -1253 | leads | lead shutterflow #11830 3677 | 1 / 0 |
+  | 12-26 11:40 | 11:40 | 6888 | one step | step basalt-native-lab #11826 5860 | 1 / 0 |
+  | 12-26 19:35 | 19:35 | 13113 | owner or system | system 13259 | 2 / 0 |
+  | 12-26 20:47 | 20:47 | 12680 | owner or system | system 10136 | 3 / 2 |
+  | 12-26 21:28 | 21:28 | 9196 | owner or system | system 11706 | 3 / 2 |
+  | 12-26 22:34 | 22:34 | 13712 | owner or system | system 10881 | 4 / 0 |
+  | 12-26 22:48 | 22:47 | 14321 | owner or system | system 13530 | 2 / 0 |
+  | 12-27 01:13 | 01:12 | 9005 | owner or system | system 9756 | 3 / 0 |
+  | 12-27 09:09 | 09:09 | 1777 | mixed | system 665 | 4 / 1 |
+  | 12-27 10:37 | 10:36 | 5553 | steps | step basalt-native-lab #12128 2567 | 7 / 0 |
+  | 12-27 12:06 | 12:06 | 6153 | leads | lead shutterflow #11981 3596 | 2 / 0 |
+  | 12-28 06:52 | 06:51 | 5814 | owner or system | owner 4908 | 1 / 2 |
+  | 12-28 10:23 | 10:23 | 2217 | leads | lead basalt-native-lab #12464 3808 | 3 / 1 |
+  | 12-28 11:11 | 11:09 | 3216 | one step | step software-factory software-factory test 2140 | 2 / 0 |
+  | 12-28 11:24 | 11:24 | 5293 | one step | step basalt-native-lab #12007 3133 | 1 / 2 |
+  | 12-28 12:06 | 12:06 | 6203 | leads | lead basalt-native-lab #12559 5336 | 2 / 2 |
+  | 12-28 23:22 | 23:21 | 3486 | owner or system | owner 4733 | 1 / 0 |
+  | 12-28 23:39 | 23:35 | 1765 | one step | step basalt-ui basalt-ui unit-fast 2143 | 1 / 0 |
+  | 12-29 01:32 | 01:32 | 4672 | leads | lead basalt-ui #12649 865 | 5 / 1 |
+  | 12-29 07:09 | 07:09 | 7810 | one step | step basalt-native-lab #10554 5654 | 3 / 2 |
+  | 12-29 08:23 | 08:22 | 2183 | mixed | system 2288 | 8 / 2 |
+  | 12-29 14:08 | 14:07 | 2292 | one step | step software-factory software-factory test 2275 | 5 / 0 |
+  | 12-29 16:51 | 16:51 | 8095 | steps | step (unnamed) 3852 | 4 / 0 |
+  | 12-29 17:38 | 17:37 | 1085 | tenant or factory | tenant 2764 | 2 / 3 |
+  | 12-29 18:21 | 18:21 | 8885 | one step | step (unnamed) 3851 | 5 / 5 |
+  | 12-29 19:02 | 19:02 | 6414 | one step | step (unnamed) 3852 | 5 / 4 |
+  | 12-29 19:24 | 19:24 | 5577 | one step | step (unnamed) 3852 | 1 / 0 |
+
