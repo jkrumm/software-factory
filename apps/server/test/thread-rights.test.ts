@@ -601,8 +601,7 @@ describe('notes and pauses', () => {
 describe('the queue switch', () => {
   beforeEach(() => {
     const capacity = {
-      setQueueState: (input: Parameters<CapacityApi['setQueueState']>[0]) =>
-        setQueueState(writes, input),
+      setQueueState: (input: Parameters<CapacityApi['setQueueState']>[0]) => setQueueState(writes, input),
     } as unknown as CapacityApi
     wire({ capacity })
   })
