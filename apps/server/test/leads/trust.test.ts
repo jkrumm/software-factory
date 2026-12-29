@@ -127,7 +127,24 @@ describe('the folder-trust entry', () => {
       return text
     }
     expect((await prepare({ readConfig })).ok).toBe(true)
-    expect(reads).toBe(2)
+    // the read before the rename is one more than before: it is the read that sees a change ctime does not show
+    expect(reads).toBe(3)
+    expect(parsed(mine())).toEqual({ added: 'by a session', projects: { [cwd]: trusted } })
+  })
+
+  test('a change that leaves ctime as it was is seen in the content and the step reads again', async () => {
+    // on a coarse-tick host the session's write lands in the same tick as the step's stat: the file's ctime does not move,
+    // so only the content read before the rename shows it. The disk is left alone here, so the stub reports the write.
+    const session = JSON.stringify({ added: 'by a session' })
+    let reads = 0
+    const readConfig: ReadConfig = async (path) => {
+      const text = readFileSync(path, 'utf8')
+      if (path !== mine()) return text
+      reads += 1
+      return reads === 1 ? text : session
+    }
+    expect((await prepare({ readConfig })).ok).toBe(true)
+    expect(reads).toBe(4)
     expect(parsed(mine())).toEqual({ added: 'by a session', projects: { [cwd]: trusted } })
   })
 
