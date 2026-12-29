@@ -1,8 +1,10 @@
 import { type AtWork, type ProductModel, type ProductShip, STATE_LABELS } from '@software-factory/contract'
 import { PlusIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
-import { useNow } from 'basalt-ui'
+import { useNow, vars } from 'basalt-ui'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { cn } from 'basalt-ui/core/cn'
+import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
@@ -14,7 +16,7 @@ import { ChatRow } from '@/components/talk/chat-rail'
 import { STATION_NAMES } from '@/lib/at-work'
 import { libraryFilters, queueFilters, yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
-import { changeId, planMarks, SQUARE_STATE } from '@/lib/mark'
+import { changeId, openMarks, SQUARE_STATE } from '@/lib/mark'
 import { projectOfPlan } from '@/lib/plan-roadmap'
 import {
   AT_WORK_SHOWN,
@@ -120,7 +122,22 @@ export function CameOut({ product }: { product: ProductModel }) {
   )
 }
 
-/** The open plans: the name, one mark a step, how far, what comes next and when it ends. */
+/** The built steps of a plan as one length in the grey of a shipped mark, its share of the longest one. */
+function BuiltLength({ share }: { share: number }) {
+  return (
+    <span
+      aria-hidden
+      data-testid="plan-built"
+      className={cn(changeMarkVariants({ state: 'shipped' }), 'w-(--built) min-w-2')}
+      style={vars({ '--built': `${share * 6}rem` })}
+    />
+  )
+}
+
+/**
+ * The open plans: the name, the built steps as one length, the open ones as marks, what comes next and when it ends. A
+ * plan with every step built is its count and its next date.
+ */
 export function OpenPlans({ product }: { product: ProductModel }) {
   const roadmap = usePlanRoadmap()
   const now = useNow(60_000)
@@ -135,6 +152,8 @@ export function OpenPlans({ product }: { product: ProductModel }) {
   const shown = every ? plans : plans.slice(0, PLANS_SHOWN)
   // the key counts every open plan's steps, not only the rows shown
   const steps = plans.flatMap((plan) => planFigures(roadmap.data, plan.plan).steps ?? [])
+  // the built lengths of every open plan share one scale
+  const mostBuilt = Math.max(1, ...plans.map((plan) => plan.built))
   return (
     <Section title="Open plans" count={plans.length} end={<MarkLegend steps={steps} />}>
       {roadmap.isError && !roadmap.data ? <p className={QUIET}>Steps not read. Reload the page to try again.</p> : null}
@@ -142,23 +161,28 @@ export function OpenPlans({ product }: { product: ProductModel }) {
         {shown.map((plan) => {
           const figures = planFigures(roadmap.data, plan.plan)
           const end = planEnd({ now: figures.now, end: plan.end }, now)
+          const open = openMarks(plan.plan, figures)
+          const done = plan.total > 0 && plan.built >= plan.total
+          const address = { to: '/projects/$name/plan', params: { name: projectOfPlan(plan.plan) } } as const
           return (
             <DividedItem key={plan.plan} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <Link
-                to="/projects/$name/plan"
-                params={{ name: projectOfPlan(plan.plan) }}
-                className={`${LINK} w-full min-w-0 truncate text-sm @regular:w-72`}
-              >
+              <Link {...address} className={`${LINK} w-full min-w-0 truncate text-sm @regular:w-72`}>
                 {plan.name}
               </Link>
-              <div className="min-w-0 flex-1 basis-32">
-                <Marks name={plan.name} marks={planMarks(plan.plan, figures)} />
-              </div>
-              <span className="shrink-0 text-sm tabular-nums">
+              {/* every built step stands on the plan's page, one press away */}
+              <Link {...address} className={`${LINK} flex shrink-0 items-center gap-2 text-sm tabular-nums`}>
+                {!done && plan.built > 0 ? <BuiltLength share={plan.built / mostBuilt} /> : null}
                 {plan.built} of {plan.total} built
-              </span>
+              </Link>
+              {!done && open.length > 0 ? (
+                <div className="min-w-0 flex-1 basis-32">
+                  <Marks name={plan.name} marks={open} />
+                </div>
+              ) : null}
               <span className="min-w-0 flex-1 basis-32 truncate text-xs text-muted-foreground">{plan.next}</span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{end ?? 'end not known'}</span>
+              {done ? null : (
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{end ?? 'end not known'}</span>
+              )}
             </DividedItem>
           )
         })}

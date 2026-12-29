@@ -210,6 +210,16 @@ describe('look at', () => {
     expect(model.entries[4]).toMatchObject({ address: `/artifacts/${doc}`, picture: null, minutes: 3 })
   })
 
+  test('a dependency update stands behind an upkeep fix, by its title or by the finder that filed it', async () => {
+    const list = await ship({ title: 'Bump basalt-ui, basalt-config', at: ago(0.01) })
+    const refresh = await ship({ title: 'Upgrade the Tauri set', at: ago(0.02) })
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
+      VALUES (${refresh}, 'hygiene', 'app', 'hygiene', 'deps', ${ago(1)})`
+    const fix = await ship({ title: 'Alarm no longer fires twice', plan: 'app/sweep', at: ago(1) })
+    const feature = await ship({ title: 'Mail can be snoozed', at: ago(3) })
+    expect(ids(await look())).toEqual([feature, fix, list, refresh])
+  })
+
   test('eleven equal bumps are one entry with eleven members, behind everything else', async () => {
     const bumps: string[] = []
     for (let i = 0; i < 11; i++) {

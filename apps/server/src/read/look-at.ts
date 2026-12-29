@@ -14,6 +14,7 @@ import type * as Shelf from '../domains/checkpoints/shelf.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { requestPart } from '../kernel/telemetry.ts'
 import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
+import { dependencyOnly } from './dependency-only.ts'
 import { readPlanSources } from './library.ts'
 import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -51,9 +52,9 @@ const HIDDEN = 'Item of a work repository.'
 const DOCUMENT_ORDER: Partial<Record<Shelf.DocumentKind, number>> = { plan: 0, pictures: 1, study: 2 }
 /**
  * The order the entries are taken in: what changes what a person sees (what he can open and try, a finished plan, what
- * answers him, the other results), then documents to read, then upkeep and version bumps.
+ * answers him, the other results), then documents to read, then upkeep, then dependency updates (`dependency-only.ts`).
  */
-const RANK = { try: 0, plan: 1, answer: 2, result: 3, document: 4, upkeep: 5 } as const
+const RANK = { try: 0, plan: 1, answer: 2, result: 3, document: 4, upkeep: 5, dependency: 6 } as const
 /** The finders whose findings keep things in order: nothing new to see. */
 const UPKEEP_FINDERS: ReadonlySet<string> = new Set(['alerts', 'hygiene', 'basalt'])
 type Rank = (typeof RANK)[keyof typeof RANK]
@@ -281,7 +282,7 @@ function shipCandidate(
   row: z.infer<typeof ShipRow>,
   { products, isWork }: Context,
   names: ReadonlyMap<string, { name: string; product: string }>,
-  upkeep: boolean,
+  { upkeep, dependency }: { upkeep: boolean; dependency: boolean },
 ): Candidate {
   const plan = row.plan === null ? undefined : names.get(row.plan)
   const product = plan?.product ?? products.productOf(row.repo)
@@ -293,12 +294,22 @@ function shipCandidate(
   const bump = bumpKey(row.title)
   const housekeeping = HOUSEKEEPING.test(row.plan?.split('/')[1] ?? '')
   // what answers a mark of his is his, whatever kind of change carried it
-  const last = row.marks === 0 && (bump !== null || housekeeping || upkeep)
+  const unmarked = row.marks === 0
+  const last = unmarked && (housekeeping || upkeep)
   return {
     bump: work || row.marks > 0 ? null : bump,
     id: row.issue_id,
     kind: answers ? 'answer' : 'result',
-    rank: last ? RANK.upkeep : tries ? RANK.try : answers ? RANK.answer : RANK.result,
+    rank:
+      unmarked && dependency
+        ? RANK.dependency
+        : last
+          ? RANK.upkeep
+          : tries
+            ? RANK.try
+            : answers
+              ? RANK.answer
+              : RANK.result,
     product,
     plan: row.plan,
     // of no plan, the sentence is the only name the thing has: a product's name says nothing to try, a sweep's less
@@ -503,11 +514,18 @@ export async function readLookAt(sql: SQL, options: LookAtOptions): Promise<Look
   const { cards, names, measured } = await requestPart('look-at.plans', () => finishedPlans(sql, context, planned))
   const shipIds = shipRows.map((row) => row.issue_id as IssueId)
   const classOf = await requestPart('look-at.classes', () => shipClassOf(sql, shipIds))
+  const dependencies = await dependencyOnly(
+    sql,
+    shipRows.map((row) => ({ id: row.issue_id, title: row.title })),
+  )
   const candidates = folded(
     await withLooks(sql, [
       ...shipRows.map((row) => {
         const shipped = classOf(row.issue_id)
-        return shipCandidate(row, context, names, !shipped.planned && UPKEEP_FINDERS.has(shipped.upkeep))
+        return shipCandidate(row, context, names, {
+          upkeep: !shipped.planned && UPKEEP_FINDERS.has(shipped.upkeep),
+          dependency: dependencies.has(row.issue_id),
+        })
       }),
       ...documentRows.flatMap(
         (row) => documentCandidate(row, context, names, { shelf: options.shelf, measured }) ?? [],

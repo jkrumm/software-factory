@@ -14,6 +14,7 @@ import {
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
+import { dependencyOnly } from './dependency-only.ts'
 import { readProductRows } from './product-rows.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { seenOf, shippedSince } from './ship-split.ts'
@@ -52,7 +53,7 @@ interface Change {
   product: string
   project: string
   group: ShippedGroup
-  /** 1: its ship named a picture, and the list puts those first; else 0 */
+  /** with pictures first: 1 has one, -1 a dependency update (`dependency-only.ts`), which comes last; else 0 */
   pictured: number
   /** the changes of one version bump it stands for, newest first; absent: itself alone */
   fold?: { title: string; of: readonly Change[] }
@@ -87,9 +88,13 @@ const RANK: Record<ShippedGroup, number> = Object.fromEntries(
   [...SHIPPED_ORDER, 'nobody'].map((group, rank) => [group, rank]),
 ) as Record<ShippedGroup, number>
 
-/** The order of the list, and what a cursor names: group, a picture first where asked, newest first, then the Issue. */
+/** The order of the list, and what a cursor names: a dependency update last and a picture first where asked, group, newest first, then the Issue. */
 const before = (a: Omit<Change, 'product' | 'project'>, b: Omit<Change, 'product' | 'project'>): number =>
-  RANK[a.group] - RANK[b.group] || b.pictured - a.pictured || b.at - a.at || a.id.localeCompare(b.id)
+  Number(a.pictured < 0) - Number(b.pictured < 0) ||
+  RANK[a.group] - RANK[b.group] ||
+  b.pictured - a.pictured ||
+  b.at - a.at ||
+  a.id.localeCompare(b.id)
 
 const cursorOf = (change: Change): string => `${change.group}|${change.at}|${change.id}|${change.pictured}`
 
@@ -97,7 +102,7 @@ const Cursor = z.object({
   group: z.enum([...SHIPPED_ORDER, 'nobody']),
   at: z.coerce.number().int(),
   id: z.string().min(1),
-  pictured: z.coerce.number().int().min(0).max(1),
+  pictured: z.coerce.number().int().min(-1).max(1),
 })
 
 /** Null: not a cursor of this list. */
@@ -322,10 +327,18 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
             bumps.map((change) => change.id),
           ))),
   )
+  // with pictures first, a dependency update has nothing to show: it ranks after every other change
+  const dependencies = options.picturesFirst
+    ? await dependencyOnly(
+        sql,
+        of.map((change) => ({ id: change.id, title: nameOf.get(change.id)?.title ?? '' })),
+      )
+    : new Set<string>()
+  const ranked = of.map((change) => (dependencies.has(change.id) ? { ...change, pictured: -1 } : change))
   const listed = ofChat
     ? changes.toSorted((a, b) => b.at - a.at || a.id.localeCompare(b.id))
     : folded(
-        of.filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody')),
+        ranked.filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody')),
         nameOf,
         showOf,
       )

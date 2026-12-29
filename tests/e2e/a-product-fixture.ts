@@ -44,6 +44,28 @@ export function productFixture(body: ProductModel, now = Date.now()): ProductMod
     atWork: body.hours.atWork.map((_, i) => (i % 7) % 4),
     queued: body.hours.queued.map((_, i) => 6 - (i % 5)),
   }
+  // a plan with every step built: one line, its count and what comes next
+  body.plans = [
+    {
+      plan: `${body.key}/done-building`,
+      name: 'Everything built, still measuring',
+      built: 72,
+      total: 72,
+      standing: '72 of 72 shipped. Measuring until 6 January.',
+      end: { endsAt: new Date(now + 8 * 86_400_000).toISOString(), hoursLeft: 192, by: 'date', why: null },
+      next: 'What shipped is read on 6 January',
+    },
+    {
+      plan: `${body.key}/nearly-built`,
+      name: 'Nearly built, two steps left',
+      built: 40,
+      total: 42,
+      standing: '40 of 42 shipped. Work is under way.',
+      end: { endsAt: new Date(now + 3 * 86_400_000).toISOString(), hoursLeft: 72, by: 'pace', why: null },
+      next: '1 can start',
+    },
+    ...body.plans,
+  ]
   body.matters = [{ id: 'errand_1', act: 'Ask for the passkey each time?', minutes: 2 }]
   return body
 }

@@ -61,3 +61,7 @@ export function planMarks(plan: string, { steps, built, total }: PlanFigures): P
     state: at < (built ?? 0) ? 'shipped' : 'blocked',
   }))
 }
+
+/** The marks of the steps not yet built: what a plan's row draws beside the length of the built ones. */
+export const openMarks = (plan: string, figures: PlanFigures): PlanMark[] =>
+  planMarks(plan, figures).filter((mark) => mark.state !== 'shipped')

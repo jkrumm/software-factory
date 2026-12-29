@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { PlanFigures } from '../src/lib/talk.ts'
-import { planMarks } from '../src/lib/mark.ts'
+import { openMarks, planMarks } from '../src/lib/mark.ts'
 import { planCount } from '../src/lib/plan-roadmap.ts'
 
 const figures = (over: Partial<PlanFigures>): PlanFigures => ({
@@ -32,6 +32,11 @@ describe('the marks of a plan bar', () => {
       [null, 'blocked'],
       [null, 'blocked'],
     ])
+  })
+
+  test('the open marks of a row are the steps not built', () => {
+    expect(openMarks('app/p', figures({})).map((one) => one.state)).toEqual(['blocked', 'blocked'])
+    expect(openMarks('app/p', figures({ built: 3 }))).toEqual([])
   })
 
   test('one count, and none for a plan the roadmap lost', () => {

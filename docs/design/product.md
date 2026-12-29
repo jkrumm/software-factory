@@ -10,6 +10,13 @@ Target: `clear.md` "The pages" and the scene `#product` of the drawing. This is 
   and can start.
 - DESIGN.md: working screen, full width, tabular figures; no card around a section but the day's chart.
 
+## What came out and the plans
+
+A change that only updates a dependency stands in "Came out" only when nothing else came out. An open plan is at most
+two lines: its name, the built steps as one grey length (one scale over the plans) with "N of M built", the open steps as
+marks, what comes next and when it ends. A plan with every step built is its count and what comes next, with its date.
+Every built step is on the plan's page, which the name and the length open.
+
 ## Surface
 
 From 800 px of page: two columns. Left: came out, open plans, the last 24 hours. Right: yours, at work, chats,
