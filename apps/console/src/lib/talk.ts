@@ -143,6 +143,8 @@ const ACT_WORDS: Record<string, string> = {
   'plan.resume': 'Resumed the plan',
   'artifact.new': 'Wrote',
   'artifact.revise': 'Revised',
+  'queue.pause': 'Paused the queue of',
+  'queue.run': 'Started again the queue of',
 }
 
 export interface ActLine {

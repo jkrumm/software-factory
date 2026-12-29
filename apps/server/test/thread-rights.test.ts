@@ -630,6 +630,16 @@ describe('the queue switch', () => {
     expect(await switchOf('poker')).toBeUndefined()
   })
 
+  test('each repo paused on one message is its own act of the chat, under its name', async () => {
+    const message = await said('stop all work on poker and iris')
+    for (const repo of ['poker', 'iris']) expect((await put(pause(repo), { message })).status).toBe(200)
+    const acts = await db.sql`SELECT act, target FROM factory.thread_acts WHERE act LIKE 'queue.%' ORDER BY target`
+    expect(acts).toMatchObject([
+      { act: 'queue.pause', target: 'iris' },
+      { act: 'queue.pause', target: 'poker' },
+    ])
+  })
+
   test('a message of his pauses a repo with his words and only a later one runs it again', async () => {
     const stop = await said('stop all work on poker')
     expect((await put(pause('poker', { reason: 'my own words' }), { message: stop })).status).toBe(200)

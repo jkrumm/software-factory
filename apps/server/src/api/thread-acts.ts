@@ -36,6 +36,7 @@ function targetOf(route: string, params: unknown, made: Record<string, unknown>,
     text(made.id) ??
     text(body.plan) ??
     text(body.issue) ??
+    text(body.project) ??
     ''
   )
 }
@@ -76,7 +77,9 @@ export const threadActs = (options: {
             ? Number(response.code)
             : Number(set.status ?? 200)
       if (status < 200 || status > 299) return
-      const act = operations.get(`${request.method} ${route}`) ?? `${request.method} ${route}`
+      const operation = operations.get(`${request.method} ${route}`) ?? `${request.method} ${route}`
+      // one route both pauses and runs a queue, and the chat page tells them apart
+      const act = operation === 'queue.set' ? (fields(body).state === 'run' ? 'queue.run' : 'queue.pause') : operation
       try {
         const done = await threads.record(principal.thread, {
           act,
