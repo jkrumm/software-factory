@@ -32,7 +32,7 @@ const edges = (page: Page) => graph(page).locator('[data-slot="chain-edge"]')
 // by the node's own title: another node's line for a reader can name it ("Waits on ...")
 const node = (page: Page, title: string) =>
   nodes(page).filter({ has: page.locator('[data-slot="chain-title"]').getByText(title, { exact: true }) })
-const panel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
+const panel = (page: Page) => page.getByRole('dialog').and(page.locator('[data-slot="peek"]'))
 const schedule = (page: Page) => page.getByRole('region', { name: 'Schedule' })
 const DATE = /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?, \d{1,2}:\d{2}$/
 const linked = (chain: Chain) => new Set(chain.edges.flatMap((edge) => [edge.from, edge.to]))

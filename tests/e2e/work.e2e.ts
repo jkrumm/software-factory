@@ -39,7 +39,7 @@ const summary = (page: Page) => page.getByTestId('work-summary')
 /** The switch over the list. */
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 const MOVING = ['running', 'proving', 'waiting', 'ready']
-const peek = (page: Page) => page.locator('[data-peek-panel]')
+const peek = (page: Page) => page.locator('[data-slot="peek"]')
 const chainNodes = (page: Page) => page.locator('[data-slot="chain-view"] [data-slot="chain-node"]')
 
 test('Moving lists the at work, proving, waiting and ready Issues, and the five counts cover every open one', async ({

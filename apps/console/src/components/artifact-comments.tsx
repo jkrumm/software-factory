@@ -15,6 +15,7 @@ import { GLOBAL_PATH, normalizeQuote, type PaintAnchor } from '@/lib/artifact'
 import { foldWords, hasPlace, tapOpens, markState } from '@/lib/doc-marks'
 import { type Drafts, useDraft } from '@/lib/drafts'
 import type { Review, ReviewItem } from '@/lib/review'
+import { isField } from '@/lib/shortcuts'
 import { scrollParentOf } from '@/lib/toc'
 import { cn } from 'basalt-ui/core/cn'
 
@@ -572,13 +573,16 @@ export function MarkSheet({
   const previous = steps[at - 1]
   const next = steps[at + 1]
   const sheet = useRef<HTMLDialogElement>(null)
+  // claimed in the capture phase: a panel around the card takes Escape on the way up and would close itself instead
   const escape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === 'Escape' && !event.defaultPrevented) onClose()
+    if (event.key !== 'Escape' || event.defaultPrevented || isField(event.target)) return
+    event.preventDefault()
+    onClose()
   })
   useEffect(() => {
     const listen = (event: KeyboardEvent) => escape(event)
-    window.addEventListener('keydown', listen)
-    return () => window.removeEventListener('keydown', listen)
+    window.addEventListener('keydown', listen, true)
+    return () => window.removeEventListener('keydown', listen, true)
   }, [])
   // the passage is scrolled above the card: its own scroll area is left where it was put
   useEffect(() => {

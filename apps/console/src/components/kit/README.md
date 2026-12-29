@@ -6,8 +6,8 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 
 - **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
   `EmptyState` (`page`) and `InfoHint` (`ui/info-hint`): each keeps only the
-  Console's rule. The peek stays
-  the Console's own: the shipped part does not carry its anatomy (`DESIGN.md`).
+  Console's rule. The peek is basalt-ui's
+  `Peek` itself (`components/peek/`).
 - **Tone** is chosen by the caller or by an explicit map (`LOZENGE_TONES`), never derived from a word. A tone paints a
   tint, an icon or a mark; text beside a chart stays in the text tokens.
 - **`MiniBars`** is basalt-ui's (`basalt-ui/charts`): `points` with a `label` and a `text` readout, a `sentence` as its name and a `height`. One series, so no legend.
@@ -33,6 +33,3 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 - **SeatBadge** is the lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max), solid when started, dashed and
   muted when planned, its words in the tooltip. It takes `seat` (a `LeadSeat`), and each
   screen places it itself.
-- **Peek** is a right-side panel over its positioned parent (the whole of it where that is narrow, a phone), not
-  modal: no scrim, nothing inert. It takes `label`, `tag`, `onClose` and `page`, a render prop for the "Open full page"
-  link (which carries `data-peek="off"`). Focus moves in on mount and back to the opener on unmount; Escape is the caller's.

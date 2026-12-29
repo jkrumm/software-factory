@@ -627,6 +627,7 @@ test.describe('its way', () => {
     await routeWay(page, 'three')
     await page.goto(`/work?peek=issues%2F${numberOf(rich)}`)
     const peek = page.getByRole('dialog')
+    await peek.getByRole('button', { name: 'How it was built' }).click()
     await expect(peek.getByRole('heading', { name: '100 minutes, 23 for nothing' })).toBeVisible()
     await expect(peek.getByRole('list', { name: 'For nothing' })).toHaveCount(0)
   })

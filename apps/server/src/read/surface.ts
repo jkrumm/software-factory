@@ -91,6 +91,7 @@ export function redactIssueDetail({ facts: _facts, ...detail }: ReadIssueDetail)
       : {}),
     shipping: detail.shipping.map((s) => ({
       ...s,
+      sentence: undefined,
       detail: s.detail === null ? null : '',
       commits: [],
       review: { ...s.review, note: null },

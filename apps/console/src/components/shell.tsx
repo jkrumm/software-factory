@@ -8,7 +8,7 @@ import {
   WarningIcon,
 } from '@phosphor-icons/react'
 import { ActsHost } from '@/components/acts/host'
-import { linkOptions, Outlet, useLocation, useRouter } from '@tanstack/react-router'
+import { linkOptions, Outlet, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
@@ -36,18 +36,9 @@ import { useOutbox } from '@/queries/outbox'
 import { useYours } from '@/queries/yours'
 import { useRecordVisits } from '@/lib/recent'
 
-/**
- * The peek lies over the work surface, so it stays put while the page under it scrolls: the shell has no slot for it, so
- * it is placed in the surface once that exists.
- */
-function PeekSurface() {
-  const [surface, setSurface] = useState<Element | null>(null)
-  return (
-    <>
-      <span hidden ref={(el) => setSurface(el?.closest('[data-slot="shell-surface"]') ?? null)} />
-      {surface ? createPortal(<PeekHost />, surface) : null}
-    </>
-  )
+/** Where the work surface is, once it exists: the panel over a page is placed in it, so it stays put while the page scrolls. */
+function SurfaceMark({ onFound }: { onFound: (surface: Element | null) => void }) {
+  return <span hidden ref={(el) => onFound(el?.closest('[data-slot="shell-surface"]') ?? null)} />
 }
 
 /** What the card says without its figures, handed up only when it changes: the card's clock must not redraw the app. */
@@ -175,6 +166,13 @@ export function Shell() {
     last.current = path
   }, [path])
   const mobileBar = useMobileBar(path)
+  const [surface, setSurface] = useState<Element | null>(null)
+  // beside a chat the panel takes the shell's dock, so it is rendered under the shell; over a page it is not
+  const beside = useRouterState({
+    select: (state) =>
+      state.location.pathname.startsWith('/chats/') &&
+      (state.location.search as { peekBeside?: unknown }).peekBeside === 'yes',
+  })
 
   return (
     <ActsHost>
@@ -197,7 +195,8 @@ export function Shell() {
       >
         <CardWatch onChange={setCard} />
         <Outlet />
-        <PeekSurface />
+        <SurfaceMark onFound={setSurface} />
+        {beside ? <PeekHost beside /> : null}
         <YoursDrawer />
         <ConsolePalette
           open={paletteOpen || path === '/find'}
@@ -208,6 +207,7 @@ export function Shell() {
           }}
         />
       </AppShell>
+      {surface && !beside ? createPortal(<PeekHost />, surface) : null}
     </ActsHost>
   )
 }

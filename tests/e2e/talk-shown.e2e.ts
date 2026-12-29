@@ -31,7 +31,7 @@ test('a document, a shipped change and a picture the agent showed each open thei
   await expect(cards.last()).toContainText('Tried live')
   await expect(cards.first()).toContainText('min')
   // each opens beside the talk, in the panel every link to a document or an Issue opens
-  const panel = page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
+  const panel = page.getByRole('dialog').and(page.locator('[data-slot="peek"]'))
   // a document the chat lists opens beside the talk; the chat lists its documents after the page's first read, and a click
   // before that opens the peek, so the test waits for the list itself (the tab's count goes once any test has read them)
   await expect(page.getByTestId('chat-documents')).toBeVisible()

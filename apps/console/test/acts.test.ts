@@ -25,6 +25,7 @@ const change: ChangeFacts = {
   session: 'lead-7-1',
   orderedBy: 3,
   look: 'https://example.com',
+  beside: 4,
   installed: false,
 }
 const chat: ChatFacts = {
