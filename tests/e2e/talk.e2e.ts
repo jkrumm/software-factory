@@ -656,6 +656,8 @@ const storeStepIssues = (sql: SQL, project: string, keys: readonly string[], sta
       await tx`
         INSERT INTO factory.planning_filed_rows (project, row_key, issue_id, filed_at)
         VALUES (${project}, ${key}, ${id}, now())`
+      // a real Issue moves by its events, which the change stream says; rows written here say nothing by themselves
+      await tx`SELECT factory.note_change('issue', ${id}, 'filed', '{}')`
     }
   })
 
