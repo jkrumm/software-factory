@@ -102,6 +102,10 @@ interface Sample {
 type Attempt = z.infer<typeof AttemptRow>
 type OpenRow = Awaited<ReturnType<typeof readOpenIssueRows>>[number]
 
+/** The minutes nine of ten finished changes' longest stay stayed under; null under `SAMPLE_MIN` of them. */
+export const stayMinutesOf = (sample: Sample | undefined): number | null =>
+  sample && sample.n >= SAMPLE_MIN ? Math.round(sample.p90 / 6) / 10 : null
+
 /** How long a change usually stays at each station at its longest, in seconds, from the finished changes of seven days. */
 async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Sample>> {
   const rows: unknown[] =
@@ -522,7 +526,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       waitedMinutes: here.waited,
       usualMinutes: usual ? Math.round(usual.p50 / 6) / 10 : null,
       ...standing,
-      stayMinutes: usual ? Math.round(usual.p90 / 6) / 10 : null,
+      stayMinutes: stayMinutesOf(sample),
       heardAt: heard?.toISOString() ?? null,
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,

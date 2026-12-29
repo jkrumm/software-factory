@@ -20,7 +20,7 @@ import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { reportLine, requestPart } from '../kernel/telemetry.ts'
-import { readAtWork, readStationSamples, SAMPLE_MIN } from './at-work.ts'
+import { readAtWork, readStationSamples, SAMPLE_MIN, stayMinutesOf } from './at-work.ts'
 import { boundedRead } from './bounded.ts'
 import { rollbacksIn } from './deploy-log.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
@@ -688,8 +688,8 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     ),
     stay: new Map(
       AT_WORK_STATIONS.flatMap((station) => {
-        const sample = usual.get(station)
-        return sample && sample.n >= SAMPLE_MIN ? [[station, minutes(sample.p90 * 1000)] as const] : []
+        const stay = stayMinutesOf(usual.get(station))
+        return stay === null ? [] : [[station, stay] as const]
       }),
     ),
     live: shipped.length,

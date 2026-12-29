@@ -192,7 +192,8 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
         id,
         name: STATION_NAMES[id],
         does: STATION_DOES[id],
-        usual,
+        // the track's line stands where the words measure: at building at nine in ten, never at the median
+        usual: id === 'building' ? (stay ?? null) : usual,
         figure: figureWords(id, usual, stay),
         dots: own.map((agent) => ({
           issue: agent.issue,
