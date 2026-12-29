@@ -1131,6 +1131,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map(messageOf)
     },
 
+    async newestAt(thread, at) {
+      return first(
+        await tx`
+          SELECT * FROM factory.thread_messages
+          WHERE thread = ${thread} AND stored_at <= ${at} ORDER BY n DESC LIMIT 1`,
+      )
+    },
+
     async openAt(thread, at) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.thread_messages

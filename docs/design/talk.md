@@ -69,7 +69,7 @@ A question is one card (basalt-ui's `QuestionCard`, `components/questions/card.t
 answered: who asks, the one matter, the answers with what each leads to, the proposed one marked, his own words, what
 happens without an answer, "Not now" (an agent's question only: it rests until tomorrow morning) and "Answer". Several
 are stepped through, "1 of 2"; 1 to 4 pick, Enter sends. The chat's own question and those of the agents under it are
-the same card. The talk keeps what was asked where it says more than the card, and one thin line once it is answered.
+the same card. The talk keeps what was asked where it says more than the card. Once it is answered, or he wrote instead, the talk keeps the question with its answers as a read-only list, the tapped one marked.
 The same card stands in the matter of Yours and under the head of the change.
 
 **The Result tab.** Question: what did this chat ship that I can look at, and what became of what I marked on it? Answer

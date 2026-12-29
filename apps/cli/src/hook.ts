@@ -55,11 +55,12 @@ const closingText = (input: Input, session: string | undefined): string | undefi
 }
 
 /**
- * Of a chat agent's turn that a background task's end started: when the last line was typed to the agent, else nothing.
+ * Of a chat agent's turn that a background task's end started: when the last line was typed to the agent (`since`) and
+ * when the newest task ended (`at`), else nothing.
  * Claude Code marks each prompt of its transcript with who sent it. A transcript that cannot be read says nothing, and
  * the server then keeps the closing text as it does of any turn.
  */
-const wokenSince = (input: Input, session: string | undefined): string | undefined => {
+const woken = (input: Input, session: string | undefined): { since: string; at?: string | undefined } | undefined => {
   if (!session?.startsWith('thread-')) return undefined
   const path = text(input.transcript_path, 1024)
   if (!path) return undefined
@@ -69,16 +70,20 @@ const wokenSince = (input: Input, session: string | undefined): string | undefin
   } catch {
     return undefined
   }
-  let woken = false
+  let ended = false
+  let at: string | undefined
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i] as string
     if (!line.includes('"origin":{"kind":"')) continue
     try {
       const entry = JSON.parse(line) as { type?: unknown; timestamp?: unknown; origin?: { kind?: unknown } }
       if (entry.type !== 'user') continue
-      if (entry.origin?.kind === 'task-notification') woken = true
-      else if (!woken) return undefined
-      else return typeof entry.timestamp === 'string' ? entry.timestamp : undefined
+      const time = typeof entry.timestamp === 'string' ? entry.timestamp : undefined
+      if (entry.origin?.kind === 'task-notification') {
+        if (!ended) at = time
+        ended = true
+      } else if (!ended) return undefined
+      else return time === undefined ? undefined : { since: time, at }
     } catch {
       // a line cut short by a write in flight
     }
@@ -144,7 +149,8 @@ export function toEvent(
           stopHookActive: input.stop_hook_active === true || undefined,
           backgroundTasks: backgroundTasks(input) || undefined,
           closingText: closingText(input, env.FACTORY_SESSION),
-          wokenSince: wokenSince(input, env.FACTORY_SESSION),
+          wokenSince: woken(input, env.FACTORY_SESSION)?.since,
+          wokenAt: woken(input, env.FACTORY_SESSION)?.at,
         }),
       }
     // no `Stop` follows an interrupt: it is the turn's end
@@ -253,6 +259,7 @@ async function askStopCheck(
     backgroundTasks: boolean
     closingText?: string | undefined
     wokenSince?: string | undefined
+    wokenAt?: string | undefined
   },
 ): Promise<string | undefined> {
   try {
@@ -349,7 +356,8 @@ export async function runHook(event: string, io: HookIo): Promise<string | undef
       stopHookActive: input.stop_hook_active === true,
       backgroundTasks: backgroundTasks(input),
       closingText: closingText(input, session),
-      wokenSince: wokenSince(input, session),
+      wokenSince: woken(input, session)?.since,
+      wokenAt: woken(input, session)?.at,
     })
     if (sendBack) return sendBack
   }
