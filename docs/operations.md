@@ -73,7 +73,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `insights/:id/not-useful` (ends one insight until its figure is half as bad again; starts and changes nothing else) and its `DELETE` (the insight is open again)
   - `POST /v1/not-useful` and `/v1/not-useful/undo` (a result he calls not useful: one row, it leaves "Look at"; the second takes it back)
   - `limits/:hour/correct` ("this hour was judged wrong", with his words: a record beside the rule's verdict that nothing acts on; its `DELETE` takes it off)
-  - `POST` and `DELETE artifacts/:id/unread`, the same on `artifact-collections/:id/unread` (mark as new: one column of his seen mark; the `DELETE` puts the mark he had back)
+  - `POST` and `DELETE artifacts/:id/unread`, the same on `artifact-collections/:id/unread` (mark as new: one row of `factory.marked_new` per subject and act, over his seen mark, which stays; the `DELETE` removes that act's rows)
   - `threads/:thread/unread` (the chat is new again: its read mark moves back; `read` takes that back)
   - `POST /v1/products/:key/pin` and `unpin` (a product kept in the rail: one row of his, so it is the same on every device)
   - `artifacts/:id/read` (his read mark: one timestamp and the revision he saw; the lists then say what changed since)

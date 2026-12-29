@@ -193,8 +193,6 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
       return stats
     },
 
-    // A Report that asks for comments and he has never opened gets no mark here: a collection's page lists it without
-    // showing it, and its mark is what ends the ask and lets its author take the defaults.
     async markCollectionUnread(id, at) {
       await tx`
         INSERT INTO factory.marked_new (subject_id, marked_by, at)
@@ -208,6 +206,8 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
       await tx`DELETE FROM factory.marked_new WHERE marked_by = ${id}`
     },
 
+    // A Report that asks for comments and he has never opened gets no mark here: a collection's page lists it without
+    // showing it, and its mark is what ends the ask and lets its author take the defaults.
     async markCollectionSeen(id, at) {
       await tx`
         DELETE FROM factory.marked_new

@@ -410,7 +410,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
   rule('POST', '/v1/artifacts/:id/read', byConsole(OWNER_AND_DELEGATE)),
-  // "mark as new" and its Undo: one column of his seen mark, on a document or a collection
+  // "mark as new" and its Undo: rows of his own beside his seen mark, on a document or a collection
   rule('POST', '/v1/artifacts/:id/unread', byConsole(OWNER_AND_DELEGATE)),
   rule('DELETE', '/v1/artifacts/:id/unread', byConsole(OWNER_AND_DELEGATE)),
   // a collection's read mark stays his own
