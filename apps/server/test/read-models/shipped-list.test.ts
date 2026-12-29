@@ -240,6 +240,16 @@ test('first=picture puts the pictured changes of a group before newer ones, acro
   expect(new Set([...first.lines, ...second.lines].map((line) => line.issue)).size).toBe(SHIPPED_PAGE + 6)
 })
 
+test('first=picture puts a dependency update after every other change, a pictured one too', async () => {
+  const bump = await closed({ repo: 'kit', ago: HOUR, ships: [{ seenBy: 'library', picture: 'kept.png' }] })
+  await db.sql`UPDATE factory.issues SET title = 'Bump basalt-ui to 9.9.9' WHERE id = ${bump}`
+  const query = { from: since(7 * DAY), seenBy: 'library', first: 'picture' }
+  const first = await shipped(query)
+  expect(first.lines.map((line) => line.issue)).not.toContain(bump)
+  const second = await shipped({ ...query, cursor: first.next ?? '' })
+  expect(second.lines.at(-1)?.issue).toBe(bump)
+})
+
 test('a bad window or cursor is refused, and the read token gets nothing', async () => {
   expect((await get('shipped?from=2026-01-01T00:00:00Z')).status).toBe(422)
   expect((await get('shipped?cursor=nonsense')).status).toBe(422)

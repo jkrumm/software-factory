@@ -66,6 +66,23 @@ test('every product answers by its key with one head; a product of work repos al
   expect(JSON.stringify(body)).not.toContain('work-app')
 })
 
+test('what came out leaves a dependency update out while anything else came out', async () => {
+  const came = async (issue: string, title: string) => {
+    const at = new Date(NOW.getTime() - 1_800_000)
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, title, version, closed_at)
+      VALUES (${issue}, 'lone', 'closed', 'done', ${title}, 2, ${at})`
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`${issue}_1`}, ${issue}, ${`${issue}_1`}, 'filed', ${{ repo: 'lone', title }}, 'owner', ${at}, 'applied', 1, 'working')`
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`${issue}_2`}, ${issue}, ${`${issue}_2`}, 'shipped', ${{ seenBy: 'him' }}, 'owner', ${at}, 'applied', 2, 'watching')`
+  }
+  const titles = async () => ProductModel.parse((await get('/v1/products/lone')).body).cameOut.map((line) => line.title)
+  await came('issue_31', 'Bump basalt-ui to 9.9.9')
+  expect(await titles()).toEqual(['Bump basalt-ui to 9.9.9'])
+  await came('issue_32', 'Mail can be snoozed')
+  expect(await titles()).toEqual(['Mail can be snoozed'])
+})
+
 test('a product filter takes the key of the file, or of a repo no product lists', async () => {
   const listed = async () => [{ name: 'my_tool' }, { name: 'app' }]
   const file = join(dir, 'products.json')

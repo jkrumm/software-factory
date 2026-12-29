@@ -18,6 +18,7 @@ import {
   type YoursModel,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
+import { dependencyOnly } from './dependency-only.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { readProductRows } from './product-rows.ts'
@@ -124,6 +125,13 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
     const shipped = month.has(name)
       ? await readShipped(sql, { now, from: since, product: name, productsFile, keptPicture: options.keptPicture })
       : null
+    const seen = (shipped?.lines ?? []).filter((line) => SEEN_BY_A_PERSON.has(line.seenBy))
+    // a fold is one version bump by its making; a dependency update stands there only when nothing else does
+    const dependencies = await dependencyOnly(
+      sql,
+      seen.map((line) => ({ id: line.issue, title: line.title })),
+    )
+    const used = seen.filter((line) => !line.members && !dependencies.has(line.issue))
     const row = factory.products.find((one) => one.product === name)
     // a product with no project has no row: its figures are none where the part was read
     const figure = (value: number | null | undefined, part: 'work' | 'queue' | 'clock') =>
@@ -227,8 +235,7 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
         end: entry.end,
         next: entry.next,
       })),
-      cameOut: (shipped?.lines ?? [])
-        .filter((line) => SEEN_BY_A_PERSON.has(line.seenBy))
+      cameOut: (used.length > 0 ? used : seen)
         .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
         .slice(0, PRODUCT_LIST)
         .map((line) => ({
