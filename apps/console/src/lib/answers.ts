@@ -1,6 +1,7 @@
 import type { LibraryModel, NeedsModel, ProjectPageModel, PulseModel, YoursModel } from '@software-factory/contract'
 import { productionHeadline } from './project.ts'
 import type { WorkState } from './work.ts'
+import { NOW_WORDS } from '@software-factory/contract'
 
 // The first sentence of the pages whose read has none of its own: one sentence out of the read's figures, never written by an agent.
 
@@ -25,7 +26,7 @@ export const deskAnswer = (errands: number): string =>
     : `${count(errands, 'errand')} ${errands === 1 ? 'needs' : 'need'} your hands`
 
 export const atWorkAnswer = (agents: number): string =>
-  agents === 0 ? 'No agent is at work' : `${count(agents, 'agent')} at work`
+  agents === 0 ? 'No agent is at work' : `${count(agents, 'agent')} ${NOW_WORDS.atWork.word}`
 
 export const changesAnswer = (changes: number): string =>
   changes === 0

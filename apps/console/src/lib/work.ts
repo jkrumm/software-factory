@@ -11,6 +11,7 @@ import {
   pulseStateOf,
   type ReasonKind,
   SHELVED_HISTORY_KIND,
+  STATE_LABELS,
 } from '@software-factory/contract'
 import type { ListState } from '@/lib/flow'
 import { listStateOf, numberOf } from '@/lib/flow'
@@ -37,7 +38,7 @@ export const inTab = (row: Pick<WorkRow, 'state'>, tab: WorkTab): boolean =>
   tab === 'chain' ? row.state !== 'closed' : TAB_STATES[tab].includes(row.state)
 /** The reason in the words the list shows: one word per stored kind, so the filter's choices are told apart. */
 export const REASON_WORDS: Record<ReasonKind, string> = {
-  working: 'At work',
+  working: STATE_LABELS.atWork,
   watching: 'In its watch',
   settling: limitName('settling'),
   none: 'Next in line',

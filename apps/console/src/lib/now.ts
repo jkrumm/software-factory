@@ -14,6 +14,7 @@ import {
   type NowModel,
   type NowPart,
   type NowWindow,
+  NOW_WORDS,
 } from '@software-factory/contract'
 import { AROUND } from './changes.ts'
 import { format } from './format.ts'
@@ -200,7 +201,7 @@ export function pointAt(clock: Clock, at: string): ClockPoint | null {
 }
 
 export const pointWords = (point: ClockPoint): string =>
-  `${count(point.shipped)} shipped, on average ${mean(point.atWork)} at work and ${mean(point.queued)} queued`
+  `${count(point.shipped)} shipped, on average ${mean(point.atWork)} ${NOW_WORDS.atWork.word} and ${mean(point.queued)} ${NOW_WORDS.queued.word}`
 
 /** The line under the clock: the bucket the address keeps open, else the one that still runs. */
 export function clockLine(clock: Clock, at: string): string {
@@ -371,14 +372,6 @@ function hoursWordsOf({ from, to }: { from: string; to: string }, now: number): 
   return `${format.date(start, 'weekday')} ${hhmm(start)} to ${format.date(end, 'weekday')} ${hhmm(end)}`
 }
 
-/** The mean of the buckets, each by its length; null: no time was read. */
-function usualAtWork(buckets: NowModel['buckets']): string | null {
-  const lengths = buckets.map((b) => Date.parse(b.to) - Date.parse(b.from))
-  const whole = lengths.reduce((sum, ms) => sum + ms, 0)
-  if (whole <= 0) return null
-  return count(Math.round(buckets.reduce((sum, b, i) => sum + b.atWork * (lengths[i] ?? 0), 0) / whole))
-}
-
 const words = (n: number | null): string | null => (n === null ? null : count(n))
 
 /** The agents at work are counted from two answers: where a part of either is old, head and belt both turn grey. */
@@ -443,7 +436,7 @@ export function nowReadings(
     ),
     atWork: stretch ? mean_(parts.work, counts.atWork) : atWork((model) => model.agents.length),
     proving: stretch ? mean_(parts.work, counts.proving) : atWork((model) => model.proving.length),
-    usual: of(parts.clock, usualAtWork(model.buckets)),
+    usual: of(parts.clock, words(model.usualAtWork ?? null)),
     shipped: of(parts.clock, words(shipped)),
     shippedIn: of(parts.clock, stretch ? hoursWordsOf(stretch, now) : WINDOW_WORDS[model.window]),
     ...(stretch ? { stretch: seal(stretch, { at: model.at, old: isOld(model.at, now) }) } : {}),

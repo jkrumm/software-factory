@@ -1,4 +1,4 @@
-import { ISSUE_ORIGINS } from '@software-factory/contract'
+import { ISSUE_ORIGINS, STATE_LABELS } from '@software-factory/contract'
 import { Link, linkOptions } from '@tanstack/react-router'
 import type { LinkHref } from 'basalt-ui'
 import { defineControls, field, navTarget } from 'basalt-ui/router'
@@ -122,7 +122,9 @@ export const workControls = defineControls({
   scope: 'page',
   fields: {
     table: field.composite(shortFilterParams(codec)),
-    as: field.enum(WORK_TABS, 'moving').labels({ moving: 'Moving', held: 'Cannot yet', done: 'Done', chain: 'Chain' }),
+    as: field
+      .enum(WORK_TABS, 'moving')
+      .labels({ moving: 'Moving', held: STATE_LABELS.cannotYet, done: 'Done', chain: 'Chain' }),
   },
 })
 

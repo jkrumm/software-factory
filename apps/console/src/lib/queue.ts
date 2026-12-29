@@ -6,6 +6,7 @@ import {
   runwayHoursWords,
   lowerFirst,
   waitTimeWords,
+  NOW_WORDS,
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
@@ -80,7 +81,7 @@ export function reasonOptions(model: QueueListModel): { value: string; count: nu
 export function queuedWords({ counts }: Pick<QueueListModel, 'counts'>): string {
   if (!counts) return 'The line was not read yet'
   if (counts.queued === 0) return 'Nothing waits in line'
-  return `${counts.queued} in line, ${counts.canStart} can start`
+  return `${counts.queued} in line, ${counts.canStart} ${NOW_WORDS.canStart.word}`
 }
 
 /** "Lasts about 14 h. argo runs dry in 3 h.": the factory's hours and the first project that runs out before them. */

@@ -19,6 +19,8 @@ import {
   type ThreadView,
   NOTHING_NEW,
   RHYTHM_IDS,
+  NOW_WORDS,
+  STATE_LABELS,
 } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import { useSyncExternalStore } from 'react'
@@ -240,7 +242,7 @@ export function planWords({ atWork, now }: { atWork: number; now: string | null 
 
 const LEGEND_WORDS = {
   stuck: 'stuck',
-  at_work: 'at work',
+  at_work: NOW_WORDS.atWork.word,
   can_start: WAITING_WORDS.ready,
   cannot_yet: WAITING_WORDS.blocked,
 } as const
@@ -284,10 +286,10 @@ export function waitingWords(
 
 /** Where an Issue stands, in his words; a wait that is `paused` is his own Stop. */
 export function issueWords(state: string, wait: string | null): string {
-  if (state === 'settling' || state === 'queued') return 'Queued'
-  if (state === 'watching') return 'Proving'
+  if (state === 'settling' || state === 'queued') return STATE_LABELS.queued
+  if (state === 'watching') return STATE_LABELS.proving
   if (state === 'closed') return 'Closed'
-  return wait === 'paused' ? 'Paused by you' : 'At work'
+  return wait === 'paused' ? 'Paused by you' : STATE_LABELS.atWork
 }
 
 /** What stands under a turn: an act as a line, a plan as its card (once, at its first landing) or a filed Issue as its card. */
@@ -934,8 +936,8 @@ export function stepLine(node: PlanGraphNode, graph: PlanGraphModel, now: number
     return node.closedAt === null ? 'shipped' : `shipped, ${builtAt(node.closedAt, now)}`
   }
   const stands = node.issue === null ? null : pulseStateOf({ state: node.state, queueKind: null })
-  if (stands === 'running') return 'at work'
-  if (stands === 'proving') return 'proving'
+  if (stands === 'running') return NOW_WORDS.atWork.word
+  if (stands === 'proving') return NOW_WORDS.proving.word
   const gate = node.root?.gate
   if (gate?.kind === 'owner' || node.root?.class === 'owner' || node.gates.includes('owner')) return 'you'
   const [first] = blockers(graph, node.id)

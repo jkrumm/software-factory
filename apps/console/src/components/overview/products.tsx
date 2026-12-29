@@ -11,6 +11,7 @@ import { bucketName, type ClockPoint } from '@/lib/now'
 import type { PlanLine, ProductRow, ProductsTable } from '@/lib/now-products'
 import type { Reading } from '@/lib/sealed'
 import { listOf } from '@/lib/shipped'
+import { NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
 
 // The products under the clock: a list of links with fixed column widths, not a table, since its bars stand in the clock's
 // own columns. The name column is the clock's axis gutter and the figure columns are the room the clock leaves at its right.
@@ -120,11 +121,11 @@ function Figures({
       </div>
       <div data-column="at-work" className="w-13 shrink-0 text-right tabular-nums">
         {atWork}
-        <span className="sr-only"> at work</span>
+        <span className="sr-only"> {NOW_WORDS.atWork.word}</span>
       </div>
       <div data-column="queued" className="w-13 shrink-0 text-right text-muted-foreground tabular-nums">
         {queued}
-        <span className="sr-only"> queued</span>
+        <span className="sr-only"> {NOW_WORDS.queued.word}</span>
       </div>
     </>
   )
@@ -161,7 +162,7 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
                 quiet
                 row
                 label={row.name}
-                value={`${row.day} shipped ${table.hours ? 'in the stretch' : 'in 24 hours'}, ${row.atWork} at work, ${row.queued} queued`}
+                value={`${row.day} shipped ${table.hours ? 'in the stretch' : 'in 24 hours'}, ${row.atWork} ${NOW_WORDS.atWork.word}, ${row.queued} ${NOW_WORDS.queued.word}`}
                 read="now"
                 args={asked.readArgs}
                 at={asked.at}
@@ -242,8 +243,8 @@ function Captions({ table, phone, plans }: Pick<ListProps, 'table' | 'phone' | '
         </>
       )}
       <div className="w-9 shrink-0 text-right">{table.hours ? 'Ships' : '24 h'}</div>
-      <div className="w-13 shrink-0 text-right">At work</div>
-      <div className="w-13 shrink-0 text-right">Queued</div>
+      <div className="w-13 shrink-0 text-right">{STATE_LABELS.atWork}</div>
+      <div className="w-13 shrink-0 text-right">{STATE_LABELS.queued}</div>
       {phone ? null : (
         <div className="hidden w-28 shrink-0 truncate pl-3 @wide:block">{table.hours ? null : 'Its own limit'}</div>
       )}

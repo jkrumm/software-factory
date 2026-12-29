@@ -114,7 +114,7 @@ export function flowMapFixture({
     count: value,
     longestMinutes: longest,
     usualMinutes: longest === null ? null : USUAL,
-    // at a jam every change at landing is over its usual
+    // at a jam every change at landing is stuck
     over: id === 'landing' && jammed ? value : 0,
   })
   return {

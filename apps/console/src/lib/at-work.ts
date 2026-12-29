@@ -7,6 +7,8 @@ import {
   type NowLimit,
   type NowModel,
   type YoursModel,
+  NOW_WORDS,
+  STATE_LABELS,
 } from '@software-factory/contract'
 import { ageShort } from './age.ts'
 import { format } from './format.ts'
@@ -23,14 +25,14 @@ const BELT_STATIONS = ['queued', ...AT_WORK_STATIONS.slice(0, -1), 'shipped', 'p
 export type BeltStation = (typeof BELT_STATIONS)[number]
 
 export const STATION_NAMES = {
-  queued: 'Queued',
+  queued: STATE_LABELS.queued,
   building: 'Building',
   checking: 'Checking',
   reviewing: 'Reviewing',
   landing: 'Landing',
   going_live: 'Going live',
   shipped: 'Shipped, 24\u00a0h',
-  proving: 'Proving',
+  proving: STATE_LABELS.proving,
   unknown: 'Not known',
 } as const satisfies Record<BeltStation, string>
 
@@ -133,7 +135,7 @@ export function beltStations(now: NowModel, work: AtWork, acts: ReadonlySet<stri
   return BELT_STATIONS.flatMap((id): Station[] => {
     if (id === 'queued') {
       // the rest of the station's number cannot start yet: said once, by the number
-      const split = canStart === null ? null : `${count(canStart)} can start`
+      const split = canStart === null ? null : `${count(canStart)} ${NOW_WORDS.canStart.word}`
       return [station(id, queued, [], split)]
     }
     if (id === 'shipped') return [station(id, shipped24h)]

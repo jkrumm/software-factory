@@ -1,4 +1,4 @@
-/** A poll that is this late is not a poll in flight: the read is stale. */
+import { STATE_LABELS } from '@software-factory/contract' /** A poll that is this late is not a poll in flight: the read is stale. */
 export const STALE_GRACE_MS = 15_000
 
 /** An update that could not be applied for this long gets a notice with a button. */
@@ -54,7 +54,7 @@ const LABELS: Record<string, string> = {
   way: 'Delivery',
   'thread-results': 'Results',
   'talk-marks': 'Your marks',
-  'at-work': 'At work',
+  'at-work': STATE_LABELS.atWork,
   // the open cards Needs you titles its items with; the palette's full list shares the root and never polls
   'issue-cards': 'Needs you',
   done: 'Done',

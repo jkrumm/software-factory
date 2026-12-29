@@ -1,15 +1,15 @@
 // The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`,
 // `/v1/flow/trend`). Nothing here fetches or draws.
-import { type FlowModel, type FlowTrendSeries, type PulseState } from '@software-factory/contract'
+import { type FlowModel, type FlowTrendSeries, type PulseState, STATE_LABELS } from '@software-factory/contract'
 
 // -- the four states ------------------------------------------------------------------------------------------------------
 
 export const STATE_WORD = {
-  running: 'At work',
-  proving: 'Proving',
+  running: STATE_LABELS.atWork,
+  proving: STATE_LABELS.proving,
   waiting: 'Waiting',
-  ready: 'Can start',
-  held: 'Cannot yet',
+  ready: STATE_LABELS.canStart,
+  held: STATE_LABELS.cannotYet,
 } as const satisfies Record<PulseState, string>
 
 // -- ages ------------------------------------------------------------------------------------------------------------------
@@ -33,7 +33,7 @@ export const SERIES_WORD = {
   shipped: 'Shipped',
   running: 'Running',
   waiting: 'Waiting',
-  notStarted: 'Queued',
+  notStarted: STATE_LABELS.queued,
 } as const satisfies Record<ChartSeries, string>
 
 export const WINDOW_WORD = { '24h': '24 h', '7d': '7 d', '30d': '30 d' } as const satisfies Record<ChartWindow, string>

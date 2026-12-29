@@ -10,6 +10,7 @@ import { listOf } from '@/lib/shipped'
 import { useMoves } from '@/lib/flow-moves'
 import { changeId, SQUARE_STATE } from '@/lib/mark'
 import type { Reading } from '@/lib/sealed'
+import { NOW_WORDS } from '@software-factory/contract'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
 export function stationLink(id: BeltStation) {
@@ -52,7 +53,7 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
   const bar = count !== null && (id === 'queued' || (id in AT_AGENTS && count > SQUARES_MOST))
   const share =
     id === 'queued'
-      ? { value: station.canStart, max: count, words: `${station.canStart} of ${count} can start` }
+      ? { value: station.canStart, max: count, words: `${station.canStart} of ${count} ${NOW_WORDS.canStart.word}` }
       : { value: count, max: agents, words: `${count} of ${agents} agents at ${station.name}` }
   return (
     <li

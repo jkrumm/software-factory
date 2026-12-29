@@ -37,6 +37,7 @@ import { useLibrary } from '@/queries/library'
 import { useProductShipped, useQueueList, useWayWeek } from '@/queries/products'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { useAllThreads } from '@/queries/threads'
+import { STATE_LABELS } from '@software-factory/contract'
 
 /** The parts of a product's page. A part that holds nothing is not drawn; one whose read failed says so. */
 
@@ -94,8 +95,8 @@ export function UsersHave({ repos }: { repos: readonly RepoLive[] }) {
 
 const CLOCK_ROWS = [
   { key: 'shipped', label: 'Shipped', figure: 'shipped24h', series: 'shippedPerBucket' },
-  { key: 'atWork', label: 'At work', figure: 'atWork', series: 'atWorkPerBucket' },
-  { key: 'queued', label: 'Queued', figure: 'queued', series: 'queuedPerBucket' },
+  { key: 'atWork', label: STATE_LABELS.atWork, figure: 'atWork', series: 'atWorkPerBucket' },
+  { key: 'queued', label: STATE_LABELS.queued, figure: 'queued', series: 'queuedPerBucket' },
 ] as const
 
 /** Shipped, at work and queued on the Overview's hours, one column an hour. */
@@ -214,7 +215,7 @@ export function Moves({
           <div className="min-w-0">
             <RowList
               size={48}
-              title="At work"
+              title={STATE_LABELS.atWork}
               items={agents.map((agent) => ({
                 key: agent.issue,
                 label: agent.title,
@@ -236,8 +237,8 @@ export function Moves({
         {unreadQueue ? <p className={QUIET}>What can start was not read.</p> : null}
         {mine.length > 0 ? (
           <div className="min-w-0">
-            <p className={GROUP}>Can start</p>
-            <DividedList label="Can start" padding="compact">
+            <p className={GROUP}>{STATE_LABELS.canStart}</p>
+            <DividedList label={STATE_LABELS.canStart} padding="compact">
               {mine.slice(0, CAN_START_SHOWN).map((entry) => (
                 <DividedItem key={entry.issue} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                   <Link

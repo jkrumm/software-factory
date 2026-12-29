@@ -46,6 +46,7 @@ import { peekOf } from '@/lib/peek'
 import { popupOpen } from '@/lib/shortcuts'
 import type { PlanLine, ProductsTable } from '@/lib/now-products'
 import { hhmm, type Reading, tickWords } from '@/lib/sealed'
+import { STATE_LABELS } from '@software-factory/contract'
 
 /** One cursor and one gutter for the three panes, so an hour is one column in each. */
 /** Whether the pressed bucket lies outside a stretch this clock draws; one of another window marks nothing here. */
@@ -69,8 +70,8 @@ type PaneKey = 'shipped' | 'atWork' | 'queued'
 /** What shipped is read bar by bar and takes the most height, the two others are read for their course. */
 const PANES: readonly { key: PaneKey; title: string; grow: string }[] = [
   { key: 'shipped', title: 'Shipped', grow: 'grow-7' },
-  { key: 'atWork', title: 'At work', grow: 'grow-4' },
-  { key: 'queued', title: 'Queued', grow: 'grow-5' },
+  { key: 'atWork', title: STATE_LABELS.atWork, grow: 'grow-4' },
+  { key: 'queued', title: STATE_LABELS.queued, grow: 'grow-5' },
 ]
 /** The label at now stands in the first pane: the tallest bar stays under it. */
 const HEADROOM = 1.15

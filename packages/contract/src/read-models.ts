@@ -511,11 +511,11 @@ export const FlowMapModel = z
         count: count.nullable(),
         longestMinutes: z.number().min(0).nullable(),
         usualMinutes: z.number().min(0).nullable(),
-        /** how many there are over their usual time */
+        /** how many there are stuck (`NOW_WORDS.stuck`) */
         over: count.optional(),
       }),
     ),
-    /** the station with the most changes over their usual time, when three or more are; else null */
+    /** the station with the most stuck changes, when three or more are; else null */
     jam: z.enum(FLOW_MAP_STATIONS).nullable(),
     /** the last 50 steps from one station to the next, oldest first; a work repo's are not among them */
     moves: z.array(

@@ -7,7 +7,7 @@ import { flowMembers } from '../../src/api/read-flow-map.ts'
 import { readAtWork } from '../../src/read/at-work.ts'
 import { readFlowMap } from '../../src/read/flow-map.ts'
 import type { QueueReasons } from '../../src/read/flow.ts'
-import { nowReader } from '../../src/read/now.ts'
+import { countedKind, meanAtWork, nowReader } from '../../src/read/now.ts'
 import { readPulse } from '../../src/read/pulse.ts'
 import { readQueueList } from '../../src/read/queue-list.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -61,6 +61,31 @@ beforeAll(async () => {
 afterAll(() => db.stop())
 
 describe('one fact has one answer', () => {
+  test('the usual at work is a mean of the buckets, each by its length', () => {
+    const bucket = (from: string, to: string, atWork: number) => ({
+      from,
+      to,
+      atWork,
+      running: false,
+      shipped: 0,
+      queued: 0,
+    })
+    const buckets = [
+      bucket('2026-11-07T08:00:00.000Z', '2026-11-07T10:00:00.000Z', 30),
+      bucket('2026-11-07T10:00:00.000Z', '2026-11-07T10:15:00.000Z', 3),
+    ]
+    expect([meanAtWork(buckets), meanAtWork([])]).toEqual([27, null])
+  })
+
+  test('a change held only for the days after a closed one waits for a date in both tallies', () => {
+    const hold = { cause: { kind: 'hold' }, waitsFor: ['issue_1'] }
+    expect([countedKind('chain', hold), countedKind('chain', { waitsFor: [], later: 'app/x' })]).toEqual([
+      'date',
+      'plan_later',
+    ])
+    expect(countedKind('chain', { waitsFor: ['issue_1'] })).toBe('chain')
+  })
+
   test('now, the queue, the flow map, at work and the Pulse give the same figures', async () => {
     const now = NowModel.parse(
       await nowReader({ sql, productsFile, queueReasons: () => Promise.resolve(reasons) })({ now: NOW, window: '24h' }),

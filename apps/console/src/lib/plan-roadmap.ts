@@ -10,6 +10,7 @@ import {
   type PlanRoadmapModel,
   type PlanNow,
   shownPlanGroups,
+  STATE_LABELS,
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
@@ -41,7 +42,7 @@ export const planTone = (plan: { state: PlanWord | null; holder: string | null }
 export const PLAN_WORDS: Record<PlanWord, string> = {
   building: 'Building',
   waiting: 'Waiting',
-  proving: 'Proving',
+  proving: STATE_LABELS.proving,
   over: 'Over',
   later: 'Later',
 }

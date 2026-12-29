@@ -319,11 +319,19 @@ export function nowFixture({
     faults,
     counts: { ...figures, lastsHours: quiet ? null : 61 },
     waits: [],
+    usualAtWork: usualOf(buckets),
     cannotYetReasons: quiet ? [] : [{ kind: 'chain', words: 'another change', count: 174 }],
     buckets,
     ...split,
     ...weekParts(at, window, awayDays, shipped),
   }
+}
+
+/** The mean agents at work of the buckets, each by its length, as the server makes it. */
+function usualOf(buckets: NowModel['buckets']): number {
+  const lengths = buckets.map((b) => Date.parse(b.to) - Date.parse(b.from))
+  const whole = lengths.reduce((sum, ms) => sum + ms, 0)
+  return Math.round(buckets.reduce((sum, b, i) => sum + b.atWork * (lengths[i] ?? 0), 0) / whole)
 }
 
 /** A week of the clock adds up to its `shipped`: upkeep takes what the named rows leave. */

@@ -11,10 +11,11 @@ import { format } from '@/lib/format'
 import { plainLine } from '@/lib/talk'
 import { atWorkQuery } from '@/queries/now'
 import { useStory } from '@/queries/story'
+import { STATE_LABELS } from '@software-factory/contract'
 
 const STATE_WORDS: Record<ThreadAgentState, string> = {
   starting: 'Starting',
-  working: 'At work',
+  working: STATE_LABELS.atWork,
   helpers: 'Waits for its helpers',
   resting: 'Resting',
   error: 'Its model had an error',

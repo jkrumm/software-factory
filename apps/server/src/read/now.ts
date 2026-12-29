@@ -100,6 +100,21 @@ export function holdsOf(state: string, queue: QueueReasons, id: string): string[
   return queueHoldsOf(reason.kinds ?? [reason.kind])
 }
 
+/**
+ * The kind a waiting Issue is counted by, beside its cause (`queuedCause`): a change held on others whose wait is only the
+ * days after a closed one waits for a date, and one behind a plan he put off waits for that plan.
+ */
+export function countedKind(
+  hold: string,
+  reason:
+    | { cause?: { kind: string } | undefined; later?: string | undefined; waitsFor?: readonly string[] | undefined }
+    | undefined,
+): string {
+  if (hold !== 'chain' || !reason) return hold
+  if (reason.cause?.kind === 'hold') return 'date'
+  return !reason.waitsFor?.length && reason.later !== undefined ? 'plan_later' : hold
+}
+
 const reasonsOf = (counts: ReadonlyMap<string, number>): NowReason[] =>
   [...counts]
     .map(([kind, count]) => ({ kind, words: limitName(kind), count }))
@@ -134,7 +149,8 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
         product: row,
         change: (id) => ({ kind: 'change', id, short: id, title: id, product: null }),
       })
-      return { row, holds, cause }
+      const [first, ...rest] = holds
+      return { row, holds: first === undefined ? holds : [countedKind(first, reason), ...rest], cause }
     })
   const own = new Map<string, NowReason>()
   for (const name of rows.names) {
@@ -153,7 +169,7 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
 }
 
 /** The agents at work as a mean over the buckets, each by its length; null: no time was read. */
-function meanAtWork(buckets: NowModel['buckets']): number | null {
+export function meanAtWork(buckets: NowModel['buckets']): number | null {
   const lengths = buckets.map((b) => Date.parse(b.to) - Date.parse(b.from))
   const whole = lengths.reduce((sum, ms) => sum + ms, 0)
   return whole <= 0 ? null : Math.round(buckets.reduce((sum, b, i) => sum + b.atWork * (lengths[i] ?? 0), 0) / whole)
@@ -476,6 +492,7 @@ export function nowReader(
       counts: { ...figures(sumOf), lastsHours: asked ? null : (lasts.value?.all ?? null) },
       cannotYetReasons: asked ? [] : (queue.value?.reasons ?? []),
       waits: asked ? [] : (queue.value?.waits ?? []),
+      usualAtWork: meanAtWork(week.value?.buckets ?? []),
       why:
         asked || !work.value || !queue.value
           ? null
