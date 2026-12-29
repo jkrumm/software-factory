@@ -1,0 +1,17 @@
+title: "The needs, now, thread and roadmap reads answer under 200 ms on a loaded host"
+name: "Reads under 200 ms"
+kind: "bug"
+repo: "software-factory"
+facts:
+  why: |-
+    After #2623 (issue 12871) a page's reads still wait at p95 while the host's load is 40 to 50: a cold ask of a chat or the roadmap takes about a second.
+  what: |-
+    Server spans of the hour after the deploy of 29 December 2026 (p50/p95 ms): needs 304/1281 (needs.read 500/1436), now 67/809 (now.lasts p95 1069), threads/:thread 100/989 (thread.plan_cards 423/2099), plan-roadmap 11/1390, yours 11/765, at-work 1/455, flow 188/511, flow-map 302/418, kpis 6269/8924. scripts/page-loads.ts --chat 110: worst route p95 1429 ms. apps/server/src/read/{needs,now,kpis,plan-roadmap}.ts; the plan reading still reads an unredacted and a redacted chain (read/ready.ts readReady).
+  change: |-
+    Take needs first (asked 26 times a minute): profile readNeeds against the live data and remove its dominant part. Then the second, redacted chain of a plan reading, then now.lasts, then kpis (its six windows).
+  acceptance: |-
+    Over a busy hour of server spans GET /v1/plan-roadmap and GET /v1/threads/:thread answer under 200 ms at p95; bun scripts/page-loads.ts reads a route p95 under 150 ms; p50 of GET /v1/now and GET /v1/flow-map is under 200 ms at every window over a day. Where the host's load alone keeps a line unmet, the pull request says so with the same figures at a low load.
+  decided: |-
+    The owner's filing of issue 12871: a ship or a filing still shows on an open page within seconds (tests/e2e/overview.e2e.ts, tests/e2e/talk.e2e.ts); a stored or stale answer that outlives a heard change is out.
+  not: |-
+    No field removed from an answer; no new cache where the cause can be removed.
