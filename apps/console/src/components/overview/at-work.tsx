@@ -1,8 +1,8 @@
-import { Link } from '@tanstack/react-router'
-import { DividedItem, DividedList } from 'basalt-ui/page'
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { linkOptions } from '@tanstack/react-router'
 import { DataTable, useDataTable } from 'basalt-ui/table'
 import { Part } from '@/components/overview/part'
-import { Fold } from '@/components/kit/fold'
 import type { AtWorkList, WaitingRow } from '@/lib/at-work'
 import { atWorkColumns, atWorkControls } from '@/lib/at-work-table'
 import type { Reading } from '@/lib/sealed'
@@ -23,28 +23,26 @@ function Agents({ rows }: { rows: AtWorkList['rows'] }) {
   return <DataTable table={table} />
 }
 
-/** Changes no agent is on, closed until asked for: what waits, and what is watched since it shipped. */
-function Waiting({ title, rows }: { title: string; rows: WaitingRow[] }) {
+/** Changes no agent is on, one group each, closed until asked for. Proving says at the right until when. */
+function Waiting({ title, rows, timed = false }: { title: string; rows: WaitingRow[]; timed?: boolean }) {
   if (rows.length === 0) return null
   return (
-    <Fold title={title} count={rows.length}>
-      <DividedList label={title} padding="compact">
-        {rows.map((row) => (
-          <DividedItem key={row.id} className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-            <Link
-              to="/issues/$id"
-              params={{ id: String(row.number) }}
-              className="min-w-0 rounded-sm focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-            >
-              {row.title}
-            </Link>
-            <span className="text-muted-foreground tabular-nums">
-              {row.product}, {row.words}
-            </span>
-          </DividedItem>
-        ))}
-      </DividedList>
-    </Fold>
+    <RowList
+      size={32}
+      groups={[
+        {
+          label: title,
+          fold: 'closed',
+          items: rows.map((row) => ({
+            key: row.id,
+            label: row.title,
+            place: row.product,
+            ...(timed ? { value: row.words } : { detail: row.words }),
+            href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(row.number) } })),
+          })),
+        },
+      ]}
+    />
   )
 }
 
@@ -56,7 +54,7 @@ export function AtWorkLists({ reading }: { reading: Reading<AtWorkList> }) {
         <>
           <Agents rows={rows} />
           <Waiting title="Aside" rows={aside} />
-          <Waiting title="Proving" rows={proving} />
+          <Waiting title="Proving" rows={proving} timed />
         </>
       )}
     </Part>

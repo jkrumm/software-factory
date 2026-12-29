@@ -1,7 +1,8 @@
-import { Link } from '@tanstack/react-router'
-import { cn } from 'basalt-ui/core/cn'
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { linkOptions } from '@tanstack/react-router'
 import { ChartCard, IntervalTrack, type IntervalSeries } from 'basalt-ui/charts'
-import { DividedItem, DividedList, Heading } from 'basalt-ui/page'
+import { Heading } from 'basalt-ui/page'
 import { useState } from 'react'
 import { SERIES } from '@/components/kit/series'
 import { TONE_TEXT } from '@/components/kit/tone'
@@ -58,22 +59,22 @@ function Stacked({ way }: { way: Way }) {
         legend={false}
         tooltip={{ rows: (piece) => [{ label: piece.lane, value: span(piece.to - piece.from) }] }}
       />
-      <DividedList label="Minutes per lane" padding="compact">
-        {way.lanes.map((lane) => (
-          <DividedItem key={lane} className="flex items-baseline justify-between gap-3 text-sm">
-            <span>{lane}</span>
-            <span className="tabular-nums">
-              {way.pieces.some((p) => p.lane === lane && p.fill === 'failed') ? (
-                <span className={TONE_TEXT.bad}>a run failed </span>
-              ) : null}
-              {way.pieces.some((p) => p.lane === lane && p.mark) ? (
-                <span className={TONE_TEXT.warn}>some for nothing </span>
-              ) : null}
-              {way.sums[lane] === undefined ? 'to come' : span(way.sums[lane])}
-            </span>
-          </DividedItem>
-        ))}
-      </DividedList>
+      <RowList
+        size={32}
+        title="Minutes per lane"
+        items={way.lanes.map((lane) => {
+          const notes = [
+            way.pieces.some((p) => p.lane === lane && p.fill === 'failed') ? 'a run failed' : null,
+            way.pieces.some((p) => p.lane === lane && p.mark) ? 'some for nothing' : null,
+          ].filter(Boolean)
+          return {
+            key: lane,
+            label: lane,
+            ...(notes.length === 0 ? {} : { detail: notes.join(', ') }),
+            value: way.sums[lane] === undefined ? 'to come' : span(way.sums[lane]),
+          }
+        })}
+      />
     </div>
   )
 }
@@ -81,26 +82,26 @@ function Stacked({ way }: { way: Way }) {
 function Cards({ cards }: { cards: readonly Card[] }) {
   if (cards.length === 0) return null
   return (
-    <DividedList label="For nothing" padding="compact">
-      {cards.map((card) => (
-        <DividedItem
-          key={card.id}
-          className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1 text-sm @regular:flex"
-        >
-          <span className={cn('w-24 shrink-0 text-xl font-semibold tabular-nums', TONE_TEXT.warn)}>
-            {span(card.seconds)}
-          </span>
-          <span className="order-last col-span-2 min-w-0 flex-1 @regular:order-none">{card.words}</span>
-          {card.repair ? (
-            <Link to="/issues/$id" params={{ id: issueNumber(card.repair.issue) }} className="underline">
-              {card.repair.state === 'open'
-                ? 'Repair filed'
-                : `Repair is live since ${card.repair.since ? format.date(new Date(card.repair.since)) : 'its ship'}`}
-            </Link>
-          ) : null}
-        </DividedItem>
-      ))}
-    </DividedList>
+    <RowList
+      size={32}
+      title="For nothing"
+      items={cards.map((card) => ({
+        key: card.id,
+        label: card.words,
+        value: span(card.seconds),
+        ...(card.repair
+          ? {
+              act: {
+                label:
+                  card.repair.state === 'open'
+                    ? 'Repair filed'
+                    : `Repair is live since ${card.repair.since ? format.date(new Date(card.repair.since)) : 'its ship'}`,
+                href: navTarget(linkOptions({ to: '/issues/$id', params: { id: issueNumber(card.repair.issue) } })),
+              },
+            }
+          : {}),
+      }))}
+    />
   )
 }
 

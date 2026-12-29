@@ -1,10 +1,11 @@
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { ClockIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useFormat } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList, usePhone } from 'basalt-ui/page'
-import { Lozenge } from '@/components/kit'
+import { usePhone } from 'basalt-ui/page'
 import { Part } from '@/components/overview/part'
-import { ROW_LINK } from '@/components/pulse/list-card'
 import { drawerLink, pageLink } from '@/components/yours/link'
 import type { Yours } from '@/lib/now'
 import type { Reading } from '@/lib/sealed'
@@ -27,27 +28,18 @@ export function YoursBlock({ reading }: { reading: Reading<Yours> }) {
         <>
           <p className={cn(lines.length === 0 || old ? 'text-muted-foreground' : 'font-medium')}>{sentence}</p>
           {lines.length === 0 ? null : (
-            <DividedList label="Yours" ordered padding="compact">
-              {lines.map((line) => (
-                <DividedItem
-                  key={line.id}
-                  className="relative flex min-w-0 items-baseline gap-2 pointer-coarse:min-h-11"
-                >
-                  <span className="grid min-w-0 grow gap-0.5">
-                    <Link {...to(line.id)} data-keynav="" className={cn(ROW_LINK, 'after:-inset-x-2')}>
-                      <span>{line.act}</span>
-                    </Link>
-                    <span className="line-clamp-2 text-xs text-muted-foreground">{line.line}</span>
-                    {line.ends === null ? null : (
-                      <span>
-                        <Lozenge tone={old ? 'neutral' : 'warn'}>{`Ends ${f.time(new Date(line.ends))}`}</Lozenge>
-                      </span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{line.time}</span>
-                </DividedItem>
-              ))}
-            </DividedList>
+            <RowList
+              size={48}
+              items={lines.map((line) => ({
+                key: line.id,
+                label: line.act,
+                detail: line.ends === null ? line.line : `Ends ${f.time(new Date(line.ends))} · ${line.line}`,
+                // an end within a day is what asks for him now
+                ...(line.ends === null || old ? {} : { sign: { icon: ClockIcon, label: 'Ends soon', tone: 'warn' } }),
+                value: line.time === 'no time' ? line.time : `takes ${line.time}`,
+                href: navTarget(to(line.id)),
+              }))}
+            />
           )}
           {lines[0] === undefined ? null : (
             <div className="flex flex-wrap justify-between gap-x-4">

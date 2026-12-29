@@ -31,7 +31,7 @@ changes and the commands. A closed palette reads nothing.
 
 **Keys** (`?` shows basalt-ui's shortcut list: the chords of `src/lib/commands.ts` and the shell's own):
 `g` then `o y l t c p f s m i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
-one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` or a table's rows and Enter opens
+one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav`, a table's rows or a flat list's and Enter opens
 one, `[` and `]` step a chart's window (the Targets' days). The row and window keys are
 `useHotkey` from `basalt-ui/shell`, so they are not in the list; none fires in a text field.
 

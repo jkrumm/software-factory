@@ -172,7 +172,7 @@ test('the pinned collection is a row: it opens beside the table with its pages, 
   await expect(page.getByRole('heading', { name: pinned.title })).toBeVisible()
   const pages = page.locator('main [data-slot="row-list"]').filter({ hasText: 'Pages' }).last()
   await expect(pages.getByRole('link')).toHaveCount(2)
-  await expect(pages.getByRole('link').first()).toContainText('Overview')
+  await expect(pages.getByRole('listitem').first()).toContainText('Overview')
 
   await page.getByRole('button', { name: `Unpin ${pinned.title}` }).click()
   await expect(row(page, pinned.title)).not.toContainText('Pinned')

@@ -119,7 +119,7 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   none; `y` opens Yours in a drawer at the right over any page and closes it (on a phone it leads to `/yours`); Escape
   closes the topmost layer only (a popup, the drawer's open matter, the drawer, the peek), then goes back from a page of
   one thing; `j` and `k` move through the
-  rows a page marks (`data-keynav`) or a table's rows, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Figures page's targets). A key that runs an action is a command; the row and window keys (`useHotkey` from
+  rows a page marks (`data-keynav`), a table's rows or a flat list's, Enter opens one (in Reading they open each item as they step); `[` and `]` step a chart's window shorter or longer (the Figures page's targets). A key that runs an action is a command; the row and window keys (`useHotkey` from
   `basalt-ui/shell`) are not in the list. None fires inside a text field.
 
 ## Buttons
@@ -203,6 +203,11 @@ click, and keeps the working screen where it was.
 - Colour carries state only through the tone map; text is never in a series colour. Load the `dataviz` skill before any
   chart; every chart has a hover tooltip and a table or numbers beside it. Raw colours fail
   `apps/console/test/no-raw-colour.test.ts`.
+- **A list of things is basalt-ui's `RowList` with a `size`** (32 one line, 48 two, 72 with a picture): no card, fixed
+  columns (place, seat, time), 28 px free at the right for "...". Only time at a station stands bare: his own reads
+  "takes 20 min", proving "until 13:29". Text is cut at the row's edge. Built so: Waiting and Proving, the stretch's
+  lines, Yours on the Overview, a chat's documents and earlier agents, a change's minutes, a collection's pages. The other
+  lists still draw their own rows until the part can carry them.
 - Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it. A row of Set by you
   links by its title alone, as its command is a button of its own.
 - Times are relative with the absolute time on hover (none on a time inside a signal's own words, as an EventList body is a
