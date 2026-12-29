@@ -9,6 +9,7 @@ import { findWords, passageOf } from '../kernel/find-words.ts'
 import { boundedRead } from './bounded.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
+import { changeTitle } from './plain.ts'
 import { leadKeyOf } from './sessions.ts'
 import { storedPlanName } from './short-name.ts'
 
@@ -136,7 +137,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
       .map((row): FindHit => ({
         kind: 'change',
         ref: numberOf(row.id),
-        title: row.title,
+        title: changeTitle(row.title),
         state: changeState(row.state, row.outcome),
         at: row.at?.toISOString() ?? null,
         product: productOf(row.repo),
@@ -244,7 +245,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
       WHERE state = 'working' AND attempt IS NOT NULL ORDER BY updated_at DESC NULLS LAST`
     const agents = agentRows
       .map((raw) => AgentRow.parse(raw))
-      .map((row) => ({ row, agent: leadKeyOf(row.id, row.attempt), title: row.title ?? '' }))
+      .map((row) => ({ row, agent: leadKeyOf(row.id, row.attempt), title: changeTitle(row.title ?? '') }))
       .filter(({ agent, title }) => holdsWords(`${title} ${agent}`, words))
       .slice(0, FIND_PER_KIND)
       .map(({ row, agent, title }): FindHit => ({

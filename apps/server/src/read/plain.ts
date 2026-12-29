@@ -112,3 +112,8 @@ export function aboutOf(title: string, goal: string | null): string | null {
   const words = wanted ? firstSentence(plainText(wanted)) : cut(plainText(title), 160)
   return words || null
 }
+
+const TITLE_WORDS_MAX = 80
+
+/** A change's filed title as every list and search shows it: plain text, cut at a word. */
+export const changeTitle = (filed: string): string => cut(plainText(filed), TITLE_WORDS_MAX) || filed
