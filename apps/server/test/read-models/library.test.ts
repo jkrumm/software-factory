@@ -424,6 +424,26 @@ describe('the library', () => {
     expect(current.flatMap((group) => ids(group.documents))).toEqual(['mine'])
     expect(libraryPlain({ ...closed, agents })).toContain(`agents\t${id('spec')}\t`)
     expect((await read({ product: 'other' })).agents.count).toBe(0)
+
+    // a plan only a spec links measures the Issue of a study: the study stays his
+    await file('study', { title: 'Research on speed' })
+    await sql`UPDATE factory.artifacts SET issue_id = 'issue_9' WHERE id = ${id('study')}`
+    await postgresPlanningStore(sql).savePlanRow({
+      project: 'app',
+      key: 'perf-read',
+      plan: 'perf',
+      path: 'docs/plan/perf/perf-read.yaml',
+      open: true,
+      blob: 'b',
+      commit: 'c',
+      head: { title: 'read', issue: 9, measures: 'speed' },
+      facts: null,
+      paths: [],
+      parseError: null,
+      syncedAt: NOW,
+    })
+    await postgresCheckpointStore(sql).addArtifactPlans(id('spec'), [{ plan: 'app/perf', how: 'stated' }], NOW)
+    expect((await read()).current.flatMap((group) => ids(group.documents)).sort()).toEqual(['mine', 'study'])
   })
 
   test('written for the steps the plan had when a fresh revision was stored; unknown for an old one', async () => {

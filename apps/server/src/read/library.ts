@@ -323,10 +323,21 @@ async function readSources(sql: SQL, options: { now: Date; productsFile: unknown
   const entries = entriesOf(rows)
   // a spec is never a document nor a page of one: each stands alone among the agents' own
   const specs: Entry[] = specRows.map((page) => ({ page, pages: [page] }))
-  const wanted = [
-    ...new Set([...entries, ...specs].flatMap((e) => e.pages.flatMap((p) => (p.plans ?? []).map((one) => one.plan)))),
+  const plansOf = (of: readonly Entry[]): string[] => [
+    ...new Set(of.flatMap((e) => e.pages.flatMap((p) => (p.plans ?? []).map((one) => one.plan)))),
   ]
-  const { plans, measured } = await readPlanSources(sql, wanted, { now, products, open })
+  const wanted = plansOf(entries)
+  const known = new Set(wanted)
+  const [{ plans: own, measured }, ofSpecs] = await Promise.all([
+    readPlanSources(sql, wanted, { now, products, open }),
+    // a spec's plan names its product and nothing more: what its rows measure never takes a document off the list
+    readPlanSources(
+      sql,
+      plansOf(specs).filter((plan) => !known.has(plan)),
+      { now, products, open },
+    ),
+  ])
+  const plans = new Map([...own, ...ofSpecs.plans])
 
   /**
    * The products a document stands under, the one it is named by first: its plan's, then its stored product (a repo's
