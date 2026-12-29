@@ -49,7 +49,7 @@ const LINE_TIMEOUT_MS = 2_000
 const DAY_MS = 86_400_000
 /** How far back the finished changes are read for what a station usually takes, and how many it takes to say so. */
 const SAMPLE_DAYS = 7
-export const SAMPLE_MIN = 10
+const SAMPLE_MIN = 10
 /** Nothing is stuck at a station under this many seconds, whatever its usual: ten minutes. */
 const STUCK_FLOOR_S = 600
 /** The runs in a change's worktrees: a check, a step or a merge window run in its lead's directory. */
@@ -102,9 +102,15 @@ interface Sample {
 type Attempt = z.infer<typeof AttemptRow>
 type OpenRow = Awaited<ReturnType<typeof readOpenIssueRows>>[number]
 
-/** The minutes nine of ten finished changes' longest stay stayed under; null under `SAMPLE_MIN` of them. */
-export const stayMinutesOf = (sample: Sample | undefined): number | null =>
-  sample && sample.n >= SAMPLE_MIN ? Math.round(sample.p90 / 6) / 10 : null
+/**
+ * What a station's finished changes say, in minutes: the median of their longest stays and what nine in ten stayed under.
+ * Both null under `SAMPLE_MIN` of them: one gate and one rounding for every read that shows the figures.
+ */
+export const stationFigures = (sample: Sample | undefined): { usual: number | null; stay: number | null } => {
+  if (!sample || sample.n < SAMPLE_MIN) return { usual: null, stay: null }
+  const minutes = (seconds: number) => Math.round(seconds / 6) / 10
+  return { usual: minutes(sample.p50), stay: minutes(sample.p90) }
+}
 
 /** How long a change usually stays at each station at its longest, in seconds, from the finished changes of seven days. */
 async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Sample>> {
@@ -504,6 +510,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     )
     const sample = samples.get(found.station)
     const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
+    const figures = stationFigures(sample)
     const own = {
       events: rows.events.filter((event) => event.issue_id === row.id),
       queued: rows.queued.filter((q) => q.issue_id === row.id),
@@ -524,9 +531,9 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       hereMinutes: here.minutes,
       workedMinutes: here.worked,
       waitedMinutes: here.waited,
-      usualMinutes: usual ? Math.round(usual.p50 / 6) / 10 : null,
+      usualMinutes: figures.usual,
       ...standing,
-      stayMinutes: stayMinutesOf(sample),
+      stayMinutes: figures.stay,
       heardAt: heard?.toISOString() ?? null,
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
