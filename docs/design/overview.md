@@ -152,7 +152,8 @@ buckets. The question is then "what went on in these hours". The head, the three
 column are of the stretch: `GET /v1/now?from=&to=` counts what shipped in it and takes queued and at work as their means,
 said with "about"; the belt and the meters, known only of now, are not drawn; the right column (`components/overview/stretch.tsx`) lists what shipped, what broke and what was changed
 on the machine, in place of what is of now. The clock stays the window's. Esc, a click beside the
-stretch, "Back to now" and Back end it, and a room opened from here keeps it.
+stretch, "Back to now" and Back end it. It is the Overview's alone: a place pressed in the rail opens on now, and Back from there
+brings the stretch again.
 
 ## Ask about it, and the writing box
 

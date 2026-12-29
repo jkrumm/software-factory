@@ -15,7 +15,8 @@ import type { Reading } from '@/lib/sealed'
 import { useScreenReading } from '@/lib/screen-reading'
 
 /**
- * A room's head: its answer, then the tool row with the views of its place, this one marked (the Overview has none), and at
+ * A room's head: its answer, then the tool row with the views of its place, this one marked (the Overview has none; the kept
+ * hour goes along to them and ends at the edge of the place), and at
  * the right its filters and "Beside a chat". Beside a chat the chat's tabs name the room, so only its answer and filters stand in the pane.
  */
 export function RoomHead({
