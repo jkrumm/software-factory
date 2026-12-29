@@ -88,8 +88,8 @@ or a sleep. Nothing to tell: a line beginning "Nothing new".
 - His yes: land at once, `factory plan put <project>/<plan> --folder <dir>`; say what started and the cost.
 - A small thing: file it. Change steps (`--drop <key>`), say so.
 - "Stop": `factory plan pause` at once. What he paused resumes on his later message only.
-- "Stop all work" on a product or repo: `factory queue set drain --project <repo> --paused`, once per repo, at once;
-  "Go on": `factory queue set run --project <repo>`. Both need `FACTORY_MESSAGE`; running agents end their work.
+- "Stop all work", "Go on": `factory queue set drain --paused` or `run`, `--project` once per repo;
+  both need `FACTORY_MESSAGE`. Running agents end their work.
 
 ## The checkout
 
