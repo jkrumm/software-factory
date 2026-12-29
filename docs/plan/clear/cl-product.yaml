@@ -8,6 +8,7 @@ facts:
     apps/console/src/components/product/, project/, routes products.* and projects.*.
   change: |-
     The page of a product and its Overview tab: state sentence, what came out in pictures, open plans one cell a step, its 24 hours; side: yours, at work, chats, documents, parts, each part with what came out last and its age. The writing box at the foot, set to the product. No "Stop all work" button: it is in the menu.
+    Build the acts a product still lacks in docs/design/acts.md ("Not built yet"): its plans, and pin in the rail.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     Argo, Factory and a quiet product tried live; one request for the head.

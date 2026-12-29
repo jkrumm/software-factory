@@ -8,6 +8,7 @@ facts:
     apps/console/src/components/peek/ (issue-card.tsx and the rest), library/left-card.tsx.
   change: |-
     One entry draws the panel, the top of the change's page: path, name, result or why, state, acts. It steps through the list it came from and is the same from everywhere.
+    Build the act "Open beside a chat" of docs/design/acts.md ("Not built yet") for a change.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     The same change opened from Work, a product, a chat, Flow and Find shows the same panel.
