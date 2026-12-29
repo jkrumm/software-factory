@@ -3748,7 +3748,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'why', flag: 'why', kind: 'string', repeatable: false, required: true, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member'],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'console'],
     bodySchema: LimitCorrectBody,
     responses: {
       200: LimitReply,
