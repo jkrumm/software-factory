@@ -39,6 +39,10 @@ import { type PartRead, useWhy, useWorkList } from '@/queries/now'
 import { useProductOf, useReposOf } from '@/queries/products'
 import { useChain, useFlow } from '@/queries/work'
 
+/** A link in running text, 44 px for a thumb. */
+const TEXT_LINK =
+  'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11'
+
 /** A run of rows longer than this starts folded, so the causes stay on one screen. */
 const RUN_OPEN = 6
 const PLACE_CAUSES: ReadonlySet<string> = new Set(['agents_at_once', 'room'])
@@ -151,7 +155,7 @@ function Cause({ group, open }: { group: CannotGroup; open: string | null }) {
         <span className="text-sm font-semibold">{group.label}</span>
         <span className="text-sm text-muted-foreground tabular-nums">{group.count}</span>
         {PLACE_CAUSES.has(group.cause) ? (
-          <Link to="/limits" className="py-1 text-xs underline underline-offset-4 focus-ring">
+          <Link to="/limits" className={`${TEXT_LINK} text-xs`}>
             Why this limit
           </Link>
         ) : null}
@@ -321,7 +325,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                   <p className="flex flex-wrap items-baseline gap-2 text-sm">
                     <span className="font-semibold">Shipped</span>
                     <span className="tabular-nums">{read.shipped} in 24 hours</span>
-                    <Link to="/results" className="underline underline-offset-4 focus-ring">
+                    <Link to="/results" className={TEXT_LINK}>
                       Results
                     </Link>
                   </p>
