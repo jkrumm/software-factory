@@ -13,7 +13,8 @@ type AnswerFacts = NonNullable<ComponentProps<typeof PageSummary>['facts']>
 export const headActs = ([first, second, third]: readonly HeadAction[]): HeadActions | undefined =>
   first && [first, second, third]
 
-/** The act glued to the last word. On a touch screen its line is as tall as the 44 px box, or the facts under it take them. */
+/** The act glued to the last word. On a touch screen its line keeps room for the 44 px box, or the
+ * facts under it take it, and the box is lifted back to the middle of the words. */
 function withMore(sentence: ReactNode, more: ReactNode): ReactNode {
   const words = typeof sentence === 'string' ? sentence : null
   const cut = words === null ? 0 : words.lastIndexOf(' ') + 1
@@ -21,7 +22,10 @@ function withMore(sentence: ReactNode, more: ReactNode): ReactNode {
     <>
       {words === null ? sentence : words.slice(0, cut)}
       <span className="whitespace-nowrap">
-        {words?.slice(cut)} <span className="inline-flex h-lh items-center align-top pointer-coarse:h-11">{more}</span>
+        {words?.slice(cut)}{' '}
+        <span className="inline-flex h-lh items-center align-top pointer-coarse:h-11 pointer-coarse:-translate-y-1.5">
+          {more}
+        </span>
       </span>
     </>
   )
