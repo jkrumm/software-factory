@@ -29,6 +29,20 @@ opens even when nothing is found. An empty query lists Open again first (the doc
 link, copy the `factory` command that shows it, open it in Work, answer it, pin a collection), then the recently active open
 changes and the commands. A closed palette reads nothing.
 
+**Keys** (`?` shows basalt-ui's shortcut list: the chords of `src/lib/commands.ts` and the shell's own):
+`g` then `o n c a p f` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
+one thing once no peek or popup holds it, `j` and `k` move through the rows a page marks with `data-keynav` or a table's rows and Enter opens
+one, `[` and `]` step a chart's window (the Targets' days). The row and window keys are
+`useHotkey` from `basalt-ui/shell`, so they are not in the list; none fires in a text field.
+
+**Peek** (`components/peek/`, kit `Peek`): a plain click on any link to an Issue or an artifact opens it in a right-side
+panel over the current page (`?peek=issues/<n>` or `?peek=artifacts/<id>`, with `peekTab` and `peekRevision`), and the page
+underneath stays mounted. One document-level click handler (`PeekHost`) serves every screen: modifier and middle clicks,
+links with a `target` or `data-peek="off"`, and every link on the Issue's or an artifact's own page keep going to the full
+page. Escape, the close button and the browser's back close it; opening pushes one history entry and swapping what it shows
+replaces it, so closing is one step. Escape yields to an open popover or the palette, and in a field it only leaves the
+field. The address logic is pure (`lib/peek.ts`); the panel's content is its own chunk. The rules: `DESIGN.md` "The peek".
+
 ## Projects
 
 `/projects` redirects to the Projects section of the Figures page (`components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`), fed by one read, `GET /v1/projects`: a line per project that has Issues left, hygiene findings, checks that did not run or something in production, the worst first, the clean ones folded into one line; each line says production in a sentence, the findings with the age of the oldest and the Issues left. A line opens `/projects/<name>/health`, the repo's Checks. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with the Checks and Setup of each of its repos at its foot. A work repo has no product page; its address leads to its Checks. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Checks, Marks, Setup; a work repo has Checks and Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why), `/health` (Checks) the page and `GET /v1/projects/:name/hygiene` (production and the checks; `/hygiene` redirects to it), `/setup` `GET /v1/projects/:name/setup` (the repo's facts and merge window, the monitors the door routes to it, the plan's keys in a closed fold, and the `project.yaml` as a form or the raw file). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
@@ -198,8 +212,9 @@ page (`tests/e2e/build-swap.ts`) and sees the new build id without a reload by h
 Every screen renders a skeleton at its final height while its first read loads (`src/components/skeletons.tsx`). A link to
 an Issue or an artifact warms the read and the chunk on hover and focus: the two routes have a loader that starts the query
 (`prefetchDetail`, `PREFETCH_STALE_MS`, 30 s) without waiting for it, which the router's intent preload runs, and a Needs-you
-card does the same for its review's artifact and its Decision. No page reads a list in advance for the palette, which asks the server as he types (`queries/find.ts`); Needs you reads the
-open Issues' cards for titles. `tests/e2e/speed.e2e.ts` holds the skeleton, the update and the hover guarantees and shoots every skeleton.
+card does the same for its review's artifact and its Decision. No page reads a list in advance for the palette, which asks
+the server as he types (`queries/find.ts`); Needs you reads the open Issues' cards for titles. `tests/e2e/speed.e2e.ts`
+holds the skeleton, the update and the hover guarantees and shoots every skeleton.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/factory`: KPIs, friction, finding
