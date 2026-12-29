@@ -1,6 +1,7 @@
 import {
   notBeforeMs,
   PLAN_CARD_DOCUMENTS,
+  PLAN_GATE_KINDS,
   PLAN_ROADMAP_DAYS,
   HOST_WAIT_WORD,
   PLAN_SHIPPED_OUTCOMES,
@@ -692,11 +693,13 @@ const PlanRow = z.object({
 const MeasureHead = z.object({ measures: z.string().optional(), template: z.string().optional() })
 const GateRow = z.object({
   issue_id: z.string(),
-  kind: z.enum(['date', 'release', 'owner', 'pr']),
+  kind: z.string(),
   ref: z.string(),
   default_answer: z.string().nullable(),
   due: z.date().nullable(),
 })
+/** The stored gate kind when the contract lists it; a kind it does not list is left out of the roadmap, never a failure of it. */
+const gateKindOf = (kind: string): PlanGateKind | null => PLAN_GATE_KINDS.find((known) => known === kind) ?? null
 const TimerRow = z.object({ issue_id: z.string(), until: z.string() })
 const CloseRow = z.object({ issue_id: z.string(), at: z.date() })
 
@@ -916,12 +919,14 @@ export async function readPlanRoadmap(
   )
   const stored = new Map<string, GateFact[]>()
   for (const row of gateRows.map((raw) => GateRow.parse(raw))) {
+    const kind = gateKindOf(row.kind)
+    if (kind === null) continue
     const gate: GateFact =
-      row.kind === 'date'
+      kind === 'date'
         ? { kind: 'date', ref: row.ref, at: row.due ?? dateOf(row.ref), default: null }
-        : row.kind === 'owner'
+        : kind === 'owner'
           ? { kind: 'owner', ref: row.ref, at: row.due, default: row.default_answer }
-          : { kind: row.kind, ref: row.ref, at: null, default: null }
+          : { kind, ref: row.ref, at: null, default: null }
     stored.set(row.issue_id, [...(stored.get(row.issue_id) ?? []), gate])
   }
 
