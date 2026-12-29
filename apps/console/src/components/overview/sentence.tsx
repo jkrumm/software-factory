@@ -59,7 +59,12 @@ export function Sentence({
               under?.words
             ),
           ],
-          aside: <AskAbout label={title} value={line ?? title} read="now" args={readArgs} at={shown.readAt} />,
+          // above the facts: the why line runs under it and would take the lower half of its touch target
+          aside: (
+            <span className="relative z-1">
+              <AskAbout label={title} value={line ?? title} read="now" args={readArgs} at={shown.readAt} />
+            </span>
+          ),
           actions: headActs([
             ...(onNow ? [{ id: 'now', label: 'Back to now', icon: ClockCountdownIcon, run: onNow }] : []),
             ...(under?.action ? [actOf(under.action)] : []),
