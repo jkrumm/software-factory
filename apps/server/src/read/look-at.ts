@@ -164,7 +164,7 @@ async function documents(sql: SQL, from: Date, to: Date): Promise<DocumentRow[]>
     LEFT JOIN factory.issues i ON i.id = a.issue_id
     LEFT JOIN factory.artifact_collections c ON c.id = a.collection_id
     LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
-    LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id AND s.unread_at IS NULL
+    LEFT JOIN factory.artifact_standing s ON s.subject_id = a.id
     LEFT JOIN answered n ON n.artifact_id = a.id
     LEFT JOIN LATERAL (SELECT r.n, r.created_at FROM factory.artifact_revisions r
       WHERE r.artifact_id = a.id AND r.created_at <= ${to} ORDER BY r.n DESC LIMIT 1) r ON true

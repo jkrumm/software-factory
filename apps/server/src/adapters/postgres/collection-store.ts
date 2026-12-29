@@ -49,8 +49,7 @@ async function addSeen(
   ids: readonly CollectionId[],
 ): Promise<void> {
   const marks: { subject_id: string; seen_at: Date }[] = await tx`
-    SELECT subject_id, seen_at FROM factory.artifact_seen
-    WHERE unread_at IS NULL AND subject_id IN ${tx([...ids] as string[])}`
+    SELECT subject_id, seen_at FROM factory.artifact_standing WHERE subject_id IN ${tx([...ids] as string[])}`
   if (marks.length === 0) return
   const marked = tx(marks.map((m) => m.subject_id))
   for (const mark of marks) {
@@ -198,22 +197,25 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
     // showing it, and its mark is what ends the ask and lets its author take the defaults.
     async markCollectionUnread(id, at) {
       await tx`
-        UPDATE factory.artifact_seen SET unread_at = ${at}, unread_by = ${id}
-        WHERE unread_at IS NULL AND (subject_id = ${id}
-          OR subject_id IN (SELECT a.id FROM factory.artifacts a WHERE a.collection_id = ${id}))`
+        INSERT INTO factory.marked_new (subject_id, marked_by, at)
+        SELECT subject, ${id}, ${at} FROM (
+          SELECT ${id}::text AS subject
+          UNION SELECT a.id FROM factory.artifacts a WHERE a.collection_id = ${id}) marked
+        ON CONFLICT DO NOTHING`
     },
 
     async unmarkCollectionUnread(id) {
-      await tx`
-        UPDATE factory.artifact_seen SET unread_at = NULL, unread_by = NULL WHERE unread_by = ${id}`
+      await tx`DELETE FROM factory.marked_new WHERE marked_by = ${id}`
     },
 
     async markCollectionSeen(id, at) {
       await tx`
+        DELETE FROM factory.marked_new
+        WHERE subject_id = ${id} OR subject_id IN (SELECT a.id FROM factory.artifacts a WHERE a.collection_id = ${id})`
+      await tx`
         INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
         VALUES (${id}, 'collection', NULL, ${at})
-        ON CONFLICT (subject_id) DO UPDATE SET seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
-          unread_at = NULL, unread_by = NULL`
+        ON CONFLICT (subject_id) DO UPDATE SET seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at)`
       await tx`
         INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
         SELECT a.id, 'artifact', latest.n, ${at}
@@ -224,8 +226,6 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
         ON CONFLICT (subject_id) DO UPDATE SET
           revision_seen = GREATEST(factory.artifact_seen.revision_seen, EXCLUDED.revision_seen),
           seen_at = GREATEST(factory.artifact_seen.seen_at, EXCLUDED.seen_at),
-          unread_at = NULL,
-          unread_by = NULL,
           relayed_by = NULL`
     },
   }

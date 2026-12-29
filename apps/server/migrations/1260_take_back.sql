@@ -1,11 +1,21 @@
 -- Issue 12661 (plan row cl-fields-his): what the owner marks can be taken back. Expand only: the previous release ignores
--- the column and the tables, and the triggers only observe (rollback: DROP TRIGGER changes_* named here, DROP TABLE
--- factory.not_useful and factory.product_pins, DROP COLUMN factory.artifact_seen.unread_at, unread_by).
+-- the tables and the view, and the triggers only observe (rollback: DROP VIEW factory.artifact_standing, DROP TABLE
+-- factory.marked_new, factory.not_useful and factory.product_pins, DROP TRIGGER changes_threads_read).
 
--- "Mark as new" of a document or collection: its seen row stays (his opens with it) and counts as absent until he reads it.
-ALTER TABLE factory.artifact_seen ADD COLUMN unread_at timestamptz;
--- the document or collection whose mark set it, so that its Undo takes back that act alone
-ALTER TABLE factory.artifact_seen ADD COLUMN unread_by text;
+-- "Mark as new" of a document or collection: one row per subject and act, so a page with no seen row can be marked too,
+-- and an Undo takes back its own act alone. A seen mark under one counts as absent; reading the subject ends them all.
+CREATE TABLE factory.marked_new (
+  subject_id text NOT NULL,
+  -- the document or collection whose mark it is
+  marked_by text NOT NULL,
+  at timestamptz NOT NULL,
+  PRIMARY KEY (subject_id, marked_by)
+);
+CREATE VIEW factory.artifact_standing AS
+  SELECT s.* FROM factory.artifact_seen s
+  WHERE NOT EXISTS (SELECT 1 FROM factory.marked_new m WHERE m.subject_id = s.subject_id);
+CREATE TRIGGER changes_marked_new AFTER INSERT OR DELETE ON factory.marked_new
+  FOR EACH ROW EXECUTE FUNCTION factory.changes_table('artifact', 'seen');
 
 -- A result he called "not useful": an Issue (`issue_<n>`), a plan (`<project>/<plan>`) or a document, one row each.
 CREATE TABLE factory.not_useful (

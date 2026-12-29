@@ -523,6 +523,29 @@ describe('mark as new', () => {
     expect([await mark('one'), await mark('two')]).toEqual(['new', null])
   })
 
+  test('a page read through its collection alone can be marked new', async () => {
+    const shelfId = 'collection_shelf' as CollectionId
+    const collections = postgresCollectionStore(sql)
+    await collections.insertCollection({
+      id: shelfId,
+      key: 'k-shelf' as Key,
+      title: 'Shelf',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: at,
+    })
+    // it asks for comments and he never opened it: the collection's read gives it no row of its own
+    await file('asks', { plans: [], collection: shelfId, asks: true })
+    await collections.markCollectionSeen(shelfId, at)
+    const store = postgresCheckpointStore(sql)
+    expect(await mark('asks')).not.toBe('new')
+    await store.markArtifactUnread(id('asks'), at)
+    expect(await mark('asks')).toBe('new')
+    await store.unmarkArtifactUnread(id('asks'))
+    expect(await mark('asks')).not.toBe('new')
+  })
+
   test('reading it again takes the mark back too', async () => {
     await file('one', { plans: [] })
     const store = postgresCheckpointStore(sql)
