@@ -275,12 +275,9 @@ export function useNowReadings(window: NowWindow, hours: Hours | null = null) {
 export function useCardReadings() {
   const { now, missed } = useHead('24h')
   const clock = useNow(CLOCK_MS)
-  // the hour's color needs what holds it now, from the same read as the card
-  const since = useAwaySince()
-  const present = useQuery(nowQuery('24h', since)).data?.limit?.kind ?? null
   const band = readingOf(shotState(useQuery(limitsQuery(bandHoursOf('24h')))), clock, (view) => ({
     at: view.readAt,
-    value: { buckets: dayBand(view.limits, Date.parse(view.readAt)), present },
+    value: { buckets: dayBand(view.limits, Date.parse(view.readAt)) },
   }))
   const accounts = useMain(shotState(useAccounts()))
   const pool = readingOf(accounts.query, clock, (view) => ({ at: view.at, value: poolWords(view, new Date(clock)) }))

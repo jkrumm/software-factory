@@ -70,7 +70,7 @@ export default function QueueChart() {
               data={shipped}
               x={{ value: (point) => new Date(point.at) }}
               series={[
-                { mark: 'bar', key: 'shipped', label: 'Closed done', color: SERIES.first, y: (point) => point.shipped },
+                { mark: 'bar', key: 'shipped', label: 'Closed done', color: SERIES.bar, y: (point) => point.shipped },
               ]}
             />
           )

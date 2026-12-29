@@ -1,4 +1,4 @@
-import { LIMIT_KINDS, type LimitHourView, type LimitKind, limitName, limitNowWords } from '@software-factory/contract'
+import { type LimitHourView, type LimitKind, limitName, limitNowWords } from '@software-factory/contract'
 import type tokens from '../basalt.tokens.ts'
 import { format } from './format.ts'
 
@@ -198,13 +198,6 @@ export function stretchAt(band: Band, key: string): BandBucket[] {
   let end = start + 1
   while (band.buckets[end]?.state === first.state) end += 1
   return band.buckets.slice(start, end)
-}
-
-/** The states the present limit stands on: they are drawn strong, the others quiet. */
-export function presentStates(kind: string | null): readonly BandState[] {
-  const known = LIMIT_KINDS.find((candidate) => candidate === kind)
-  if (!known || known === 'unknown') return []
-  return [known]
 }
 
 /** What an hour was judged from, one line per fact. */

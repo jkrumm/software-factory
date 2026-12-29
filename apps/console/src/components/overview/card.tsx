@@ -82,9 +82,9 @@ export function FactoryCard() {
       </Part>
       {/* what held each hour, under its bar */}
       <Part name="card-band" reading={band} height={40} stamp={false}>
-        {({ buckets, present }, { old }) => (
+        {({ buckets }, { old }) => (
           <div className={cn(old && 'grayscale')}>
-            <BandLine buckets={buckets} present={present} />
+            <BandLine buckets={buckets} />
           </div>
         )}
       </Part>

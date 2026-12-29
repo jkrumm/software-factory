@@ -55,7 +55,7 @@ function Ring({ chat }: { chat: ThreadListItemView }) {
       ) : null}
       {dot === null ? null : (
         // oxlint-disable-next-line basalt/tw-off-law -- the dot inside the ring, whose words the row says to a screen reader: a Status would add a second glyph; no basalt-ui gap
-        <circle cx="10" cy="10" r="4" data-dot={dot} className={dot === 'new' ? 'fill-brand' : 'fill-good'} />
+        <circle cx="10" cy="10" r="4" data-dot={dot} className={dot === 'new' ? 'fill-brand' : 'fill-lamp'} />
       )}
     </svg>
   )

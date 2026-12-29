@@ -20,14 +20,14 @@ export function stationLink(id: BeltStation) {
 
 const SQUARE_TONE = {
   plain: 'bg-muted-foreground/60',
-  stuck: 'bg-muted-foreground',
+  stuck: 'mark-stuck',
   // oxlint-disable-next-line basalt/tw-off-law -- the amber outline is a state mark on a square, no part draws one; no basalt-ui gap
-  act: 'bg-muted-foreground ring-2 ring-warn',
+  act: 'mark-stuck ring-2 ring-warn',
   live: 'rounded-full bg-muted-foreground/60',
 } as const
 
 /** The same where a square is big enough for a shape: longer than usual is a frame, not only another grey. */
-export const PICTURE_TONE = { ...SQUARE_TONE, stuck: 'border-4 border-muted-foreground' } as const
+export const PICTURE_TONE = { ...SQUARE_TONE, stuck: 'border-4 mark-stuck-frame' } as const
 
 /** The stations whose number counts agents at work. */
 const AT_AGENTS = { building: 1, checking: 1, reviewing: 1, landing: 1, going_live: 1, unknown: 1 }

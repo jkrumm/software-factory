@@ -120,8 +120,8 @@ under 840 px there is no card: the bar's first place carries a dot with a label 
 
 **The band.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): neighbouring hours of one kind are
 one stretch with its word, a corrected hour takes the correction, a longer bucket takes the kind of most of its hours and says
-the share. An hour with no verdict is hatched: "not judged yet", "unknown" or "no record". The kind that holds it now is
-strong, the others quiet; these hues live here and in the limit's room only. A click opens the stored proof beside the clock.
+the share. An hour with no verdict is hatched: "not judged yet", "unknown" or "no record". Each limit has one color, the same in
+light and dark; these hues live here and in the limit's room only. A click opens the stored proof beside the clock.
 A repo's places read "places", or "your rule" where the owner's cap set them in that hour (the hour's `parts.places.ruled`);
 hours judged before that field read "places".
 The band is absent until one hour has a verdict.

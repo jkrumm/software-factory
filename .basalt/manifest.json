@@ -93,7 +93,10 @@
     {
       "out": "apps/console/src/styles/tokens.css",
       "format": "css",
-      "flags": []
+      "flags": [
+        "--surfaces",
+        "bright"
+      ]
     },
     {
       "out": "apps/console/src/styles/basalt.tokens.css",

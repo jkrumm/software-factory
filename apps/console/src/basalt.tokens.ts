@@ -19,30 +19,28 @@ export default {
       s6: { light: '#008300', dark: '#008300' },
       s7: { light: '#6250d6', dark: '#9085e9' },
       s8: { light: '#e34948', dark: '#e66767' },
+      // grey is normal: the bars of a chart
+      bar: { light: '#909096', dark: '#828287' },
+      // the green dot of something at work, the amber of what is stuck
+      lamp: { light: '#2f9e5f', dark: '#65d38d' },
+      amber: { light: '#b97405', dark: '#f3b148' },
+      // the outline of "cannot yet", and the grey of checks
+      cannot: { light: '#7d7d83', dark: '#8c8c91' },
+      press: { light: '#8a8a90', dark: '#8a8a90' },
       // a chart's own reference rule (now, a reset): ink, not a series
       rule: { light: '#c3c2bd', dark: '#4a4a46' },
     },
-    // The colors of the limits, for the band under the clock and the limit's room only (DESIGN.md "The Overview and its
-    // rooms"): the kind that holds the factory now is strong, the others quiet.
+    // What held an hour back: one color per limit, the same in light and dark and on every page; the words in a stretch
+    // are dark (DESIGN.md "Series")
     limit: {
-      mini: { light: '#b4561f', dark: '#c9713f' },
-      memory: { light: '#a83f68', dark: '#c4648a' },
-      accounts: { light: '#2f68ad', dark: '#5b8ccc' },
-      places: { light: '#6a54b8', dark: '#9280cf' },
-      merge: { light: '#16766c', dark: '#3f9d92' },
-      ci: { light: '#6f6f1c', dark: '#9a9a45' },
-      pace: { light: '#546070', dark: '#808b9b' },
-      rest: { light: '#6c6b66', dark: '#8b8a85' },
-    },
-    limitQuiet: {
-      mini: { light: '#daab8f', dark: '#784c32' },
-      memory: { light: '#d49fb4', dark: '#754557' },
-      accounts: { light: '#97b4d6', dark: '#415978' },
-      places: { light: '#b5aadc', dark: '#5c537a' },
-      merge: { light: '#8bbbb6', dark: '#33625b' },
-      ci: { light: '#b7b78e', dark: '#606035' },
-      pace: { light: '#aab0b8', dark: '#535960' },
-      rest: { light: '#b6b5b3', dark: '#595855' },
+      mini: { light: '#b9744a', dark: '#b9744a' },
+      memory: { light: '#b8607e', dark: '#b8607e' },
+      accounts: { light: '#a06ca8', dark: '#a06ca8' },
+      places: { light: '#8b7bcb', dark: '#8b7bcb' },
+      merge: { light: '#46938a', dark: '#46938a' },
+      ci: { light: '#878239', dark: '#878239' },
+      pace: { light: '#5b86c4', dark: '#5b86c4' },
+      rest: { light: '#8a8a90', dark: '#8a8a90' },
     },
   },
 } as const

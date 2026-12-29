@@ -214,7 +214,10 @@ function Queue({ queue }: { queue: QueueBox }) {
         <>
           <div aria-hidden className="flex flex-wrap gap-0.5">
             {Array.from({ length: ready + later }, (_, i) => (
-              <span key={i} className={cn('size-2 border border-muted-foreground/60', i < ready && 'hatch-wait')} />
+              <span
+                key={i}
+                className={cn('size-2 border', i < ready ? 'hatch-wait border-muted-foreground/60' : 'mark-cannot')}
+              />
             ))}
           </div>
           {each > 1 ? <p className="text-xs text-muted-foreground">One small square is {each} changes</p> : null}
@@ -348,7 +351,7 @@ const Legend = () => (
         [PICTURE_TONE.act, 'waits for you'],
         [PICTURE_TONE.live, 'a change that is live'],
         ['hatch-wait border border-muted-foreground/60', 'can start'],
-        ['border border-muted-foreground/60', 'cannot start yet'],
+        ['border mark-cannot', 'cannot start yet'],
       ] as const
     ).map(([look, words]) => (
       <li key={words} className="flex items-center gap-2">

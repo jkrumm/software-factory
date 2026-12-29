@@ -45,8 +45,8 @@ const [, , , , , , ROOM] = ROOMS
 const FILL: Record<WayPart | 'waits', string> = {
   agent: 'bg-foreground/75',
   review: 'bg-foreground/75',
-  checks: 'bg-muted-foreground/80',
-  live: 'bg-muted-foreground/80',
+  checks: 'mark-press',
+  live: 'mark-press',
   github: 'bg-muted-foreground/35',
   start: 'hatch-wait',
   owner: 'hatch-wait',
