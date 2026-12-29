@@ -1,6 +1,7 @@
 import type { LibraryDocument, LibraryPlan } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
-import { Status } from 'basalt-ui/ui/status'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
 import type { ReactNode } from 'react'
 import { markOf, plainSentence, planStateWords, projectOfPlan, titleIn, whenWords } from '@/lib/library'
 
@@ -29,51 +30,23 @@ export function DocumentLink({ id, className, children }: { id: string; classNam
 }
 
 /** One document: title, first sentence, its one mark, when and how long it takes to read. */
-function DocumentRow({
-  document,
-  sent,
-  planSteps,
-  planName,
-  now,
-}: {
-  document: LibraryDocument
-  /** his comments on it without an answer */
-  sent: number
-  planSteps: number | null
-  planName: string | null
-  now: number
-}) {
+function rowOf(
+  document: LibraryDocument,
+  { sent, planSteps, planName, now }: { sent: number; planSteps: number | null; planName: string | null; now: number },
+): NonNullable<RowListProps['items']>[number] {
   const mark = markOf(document, sent, planSteps)
-  const when = whenWords(document.at, now)
   const sentence = plainSentence(document.sentence)
-  const badge = mark ? (
-    <span className="text-sm" data-mark={mark.words}>
-      <Status tone={mark.tone === 'act' ? 'warn' : 'accent'}>{mark.words}</Status>
-    </span>
-  ) : null
-  return (
-    <li className="relative flex min-h-11 min-w-0 items-baseline gap-x-4 rounded-md py-1.5 hover:bg-accent">
-      <div className="min-w-0 flex-1">
-        <p className="line-clamp-1 font-medium wrap-anywhere @regular:line-clamp-none">
-          <DocumentLink id={document.id}>{titleIn(document.title, planName)}</DocumentLink>
-        </p>
-        {sentence ? (
-          <p className="line-clamp-2 text-sm text-muted-foreground wrap-anywhere @regular:line-clamp-1">{sentence}</p>
-        ) : null}
-        <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted-foreground tabular-nums @regular:hidden">
-          <span>
-            {when} · {document.minutes} min
-          </span>
-          {badge}
-        </p>
-      </div>
-      {badge ? <span className="hidden shrink-0 @regular:block">{badge}</span> : null}
-      <div className="hidden min-w-24 shrink-0 text-right text-sm text-muted-foreground tabular-nums @regular:block">
-        <span className="block">{when}</span>
-        <span className="block">{document.minutes} min</span>
-      </div>
-    </li>
-  )
+  return {
+    key: document.id,
+    label: titleIn(document.title, planName),
+    ...(sentence ? { detail: sentence } : {}),
+    ...(mark ? { place: mark.words } : {}),
+    seat: `takes ${document.minutes} min`,
+    value: whenWords(document.at, now),
+    // the page, not the peek, and the page knows that Back leads here
+    href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: document.id }, state: { fromLibrary: true } })),
+    data: { 'data-peek': 'off', 'data-document': document.id, ...(mark ? { 'data-mark': mark.words } : {}) },
+  }
 }
 
 export function DocumentRows({
@@ -82,26 +55,23 @@ export function DocumentRows({
   planSteps = null,
   planName = null,
   now,
+  label = 'Documents',
 }: {
   documents: readonly LibraryDocument[]
   sent: ReadonlyMap<string, number>
   planSteps?: number | null
   planName?: string | null
   now: number
+  label?: string
 }) {
   return (
-    <ul className="min-w-0">
-      {documents.map((document) => (
-        <DocumentRow
-          key={document.id}
-          document={document}
-          sent={sent.get(document.id) ?? 0}
-          planSteps={planSteps}
-          planName={planName}
-          now={now}
-        />
-      ))}
-    </ul>
+    <RowList
+      size={48}
+      label={label}
+      items={documents.map((document) =>
+        rowOf(document, { sent: sent.get(document.id) ?? 0, planSteps, planName, now }),
+      )}
+    />
   )
 }
 
@@ -141,6 +111,7 @@ export function PlanBlock({
           sent={sent}
           planSteps={group?.total ?? null}
           planName={group?.name ?? null}
+          label={group?.name ?? 'Documents without a plan'}
           now={now}
         />
       </div>

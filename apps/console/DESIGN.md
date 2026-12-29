@@ -217,9 +217,11 @@ click, and keeps the working screen where it was.
   `apps/console/test/no-raw-colour.test.ts`.
 - **A list of things is basalt-ui's `RowList` with a `size`** (32 one line, 48 two, 72 with a picture): no card, fixed
   columns (place, seat, time), 28 px free at the right for "...". Only time at a station stands bare: his own reads
-  "takes 20 min", proving "until 13:29". Text is cut at the row's edge. Built so: Waiting and Proving, the stretch's
-  lines, Yours on the Overview, a chat's documents and earlier agents, a change's minutes, a collection's pages. The other
-  lists still draw their own rows until the part can carry them.
+  "takes 20 min", proving "until 13:29". Text is cut at the row's edge, save his act (the
+  owner, 29 December 2026): never cut, two lines in a row of 72, the second may be cut, 12 px before the time. The part
+  cannot wrap a name yet (basalt-ui issue_12829). Built so: Waiting and Proving, the stretch's lines, Yours on the
+  Overview, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
+  Library's documents, a product's live changes, open plans and work. The other lists still draw their own rows.
 - Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it. A row of Set by you
   links by its title alone, as its command is a button of its own.
 - Times are relative with the absolute time on hover (none on a time inside a signal's own words, as an EventList body is a

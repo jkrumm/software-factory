@@ -1,16 +1,16 @@
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import type { AtWork, NowModel, RepoLive } from '@software-factory/contract'
 import { useNow } from 'basalt-ui'
-import { cn } from 'basalt-ui/core/cn'
 import { MiniBars } from 'basalt-ui/charts'
-import { DividedItem, DividedList, Section, usePhone } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
 import { type ReactNode, useState } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
 import { DocumentRows, PlanName } from '@/components/library/row'
 import { BuildNext } from '@/components/overview/build-next'
 import { Bar, PartKey } from '@/components/overview/delivery'
-import { Ago } from '@/components/issue/ago'
-import { Line } from '@/components/shipped/line'
+import { ShippedRows } from '@/components/shipped/rows'
 import { ChatRow } from '@/components/talk/chat-rail'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { PlusIcon } from '@phosphor-icons/react'
@@ -28,6 +28,7 @@ import {
   seenLines,
   SHIPS_SHOWN,
 } from '@/lib/product'
+import { agoWords } from '@/lib/issue'
 import { nextWords } from '@/lib/queue'
 import { hhmm } from '@/lib/sealed'
 import { listOf } from '@/lib/shipped'
@@ -42,6 +43,7 @@ import { useAllThreads } from '@/queries/threads'
 // py: 24 px to hit on a line of text
 const LINK = 'rounded-sm py-0.5 underline-offset-4 focus-ring hover:underline'
 const QUIET = 'text-sm text-muted-foreground'
+type Row = NonNullable<RowListProps['items']>[number]
 
 /** A part whose read is out or failed, in its own frame; null: it has answered. */
 export function unread(title: string, query: { data: unknown; isError: boolean }, height = 64): ReactNode {
@@ -65,35 +67,27 @@ export function UsersHave({ repos }: { repos: readonly RepoLive[] }) {
   const lines = unknown ? [{ ...head, repo: repos.map((repo) => repo.repo).join(', ') }] : repos
   return (
     <Section title="What its users have">
-      <DividedList label="What its users have" padding="compact">
-        {lines.map((repo) => (
-          <DividedItem key={repo.repo} className="min-w-0">
-            <div className="flex min-w-0 flex-col gap-0.5" data-testid="live-repo">
-              {repos.length > 1 ? <span className="text-xs text-muted-foreground">{repo.repo}</span> : null}
-              {repo.change ? (
-                <Link
-                  to="/issues/$id"
-                  params={{ id: repo.change.issue.replace('issue_', '') }}
-                  className={`${LINK} font-medium wrap-anywhere`}
-                >
-                  {repo.change.title}
-                </Link>
-              ) : repo.known ? (
-                <span className="font-medium">None of the recorded changes is live.</span>
-              ) : null}
-              <span className={QUIET}>
-                {repo.since ? (
-                  <>
-                    Live since {format.date(Date.parse(repo.since), 'day')} (<Ago iso={repo.since} now={now} />
-                    ).{' '}
-                  </>
-                ) : null}
-                {behindWords(repo)}
-              </span>
-            </div>
-          </DividedItem>
-        ))}
-      </DividedList>
+      <RowList
+        size={48}
+        label="What its users have"
+        items={lines.map((repo): Row => {
+          const since = repo.since
+            ? `Live since ${format.date(Date.parse(repo.since), 'day')} (${agoWords(repo.since, now)}). `
+            : ''
+          const words = `${since}${behindWords(repo) ?? ''}`
+          const row = {
+            key: repo.repo,
+            // a repo nothing is known of has only the words why
+            label: repo.change?.title ?? (repo.known ? 'None of the recorded changes is live.' : words),
+            ...(repo.change || repo.known ? { detail: words } : {}),
+            ...(repos.length > 1 ? { place: repo.repo } : {}),
+            data: { 'data-testid': 'live-repo' },
+          }
+          if (!repo.change) return row
+          const id = repo.change.issue.replace('issue_', '')
+          return { ...row, href: navTarget(linkOptions({ to: '/issues/$id', params: { id } })) }
+        })}
+      />
     </Section>
   )
 }
@@ -160,11 +154,7 @@ export function CameOut({ product }: { product: string }) {
   return (
     <Section title={title}>
       <div className="@container flex min-w-0 flex-col gap-2">
-        <DividedList label={title} padding="compact">
-          {lines.slice(0, SHIPS_SHOWN).map((line) => (
-            <Line key={line.issue} line={line} whole />
-          ))}
-        </DividedList>
+        <ShippedRows lines={lines.slice(0, SHIPS_SHOWN)} label={title} />
         <Link {...listOf({ window: '7d', product })} className={`${LINK} self-start text-sm`}>
           All {query.data.total} shipped this week
         </Link>
@@ -187,7 +177,6 @@ export function Moves({
   const plans = usePlanRoadmap()
   const queue = useQueueList()
   const [every, setEvery] = useState(false)
-  const phone = usePhone()
   if (!plans.data || !atWork.data || !queue.data) {
     const failed = plans.isError || atWork.isError || queue.isError
     // about the height of a part with plans and work, so what follows stays where it is
@@ -204,17 +193,16 @@ export function Moves({
       <div className="flex min-w-0 flex-col gap-4">
         {open.length > 0 ? (
           <div className="min-w-0">
-            <p className={GROUP}>Open plans</p>
-            <DividedList label="Open plans" padding="compact">
-              {(every ? open : open.slice(0, PLANS_SHOWN)).map((plan) => (
-                <DividedItem key={plan.plan} className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-                  <Link to="/projects/$name/plan" params={{ name: plan.project }} className={`${LINK} font-medium`}>
-                    {plan.name}
-                  </Link>
-                  <span className={`${QUIET} tabular-nums`}>{plan.words}</span>
-                </DividedItem>
-              ))}
-            </DividedList>
+            <RowList
+              size={32}
+              title="Open plans"
+              items={(every ? open : open.slice(0, PLANS_SHOWN)).map((plan) => ({
+                key: plan.plan,
+                label: plan.name,
+                detail: plan.words,
+                href: navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: plan.project } })),
+              }))}
+            />
             {open.length > PLANS_SHOWN ? (
               <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>
                 {every ? `The first ${PLANS_SHOWN}` : `All ${open.length} open plans`}
@@ -224,37 +212,25 @@ export function Moves({
         ) : null}
         {agents.length > 0 ? (
           <div className="min-w-0">
-            <p className={GROUP}>At work</p>
-            <DividedList label="At work" padding="compact">
-              {agents.map((agent) => (
-                <DividedItem key={agent.issue} className="flex min-w-0 flex-col">
-                  <Link
-                    to="/issues/$id"
-                    params={{ id: agent.issue.replace('issue_', '') }}
-                    className={cn(LINK, phone ? 'truncate' : 'wrap-anywhere')}
-                    data-shot-cut="one line a title on the phone; the change it opens has all of it"
-                  >
-                    {agent.title}
-                  </Link>
-                  <span className={QUIET}>
-                    {agent.station === 'unknown' ? 'Station not known' : STATION_NAMES[agent.station]}
-                    {agent.since ? (
-                      <>
-                        , since <Ago iso={agent.since} now={now} />
-                      </>
-                    ) : null}
-                    {agent.agent ? (
-                      <>
-                        {' · '}
-                        <Link to="/agents/$id" params={{ id: agent.agent }} className={LINK}>
-                          Agent
-                        </Link>
-                      </>
-                    ) : null}
-                  </span>
-                </DividedItem>
-              ))}
-            </DividedList>
+            <RowList
+              size={48}
+              title="At work"
+              items={agents.map((agent) => ({
+                key: agent.issue,
+                label: agent.title,
+                detail: agent.station === 'unknown' ? 'Station not known' : STATION_NAMES[agent.station],
+                ...(agent.since ? { value: agoWords(agent.since, now) } : {}),
+                href: navTarget(linkOptions({ to: '/issues/$id', params: { id: agent.issue.replace('issue_', '') } })),
+                ...(agent.agent
+                  ? {
+                      secondAct: {
+                        label: 'Agent',
+                        href: navTarget(linkOptions({ to: '/agents/$id', params: { id: agent.agent } })),
+                      },
+                    }
+                  : {}),
+              }))}
+            />
           </div>
         ) : null}
         {unreadQueue ? <p className={QUIET}>What can start was not read.</p> : null}
