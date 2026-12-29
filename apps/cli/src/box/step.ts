@@ -482,6 +482,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       ...input,
       ssh,
       dir: box.dir,
+      head,
       tree: snap.tree,
       returns,
       files: end.files,
@@ -536,6 +537,8 @@ async function copyChanged(
   input: Input & {
     ssh: readonly string[]
     dir: string
+    /** the caller's HEAD when the step left */
+    head: string
     tree: string
     returns: readonly string[]
     files: readonly BoxFile[] | null
@@ -556,6 +559,29 @@ async function copyChanged(
   if (ignored === null) return lost('git cannot say which of the changed files are ignored')
   const changed = tracked.filter(({ path }) => !ignored.has(path))
   if (changed.length === 0) return run
+  // uncommitted work is never written over by a host: where the run changed such a file, nothing is taken and the mini runs it
+  const uncommitted = await gitText(input, [
+    'diff-tree',
+    '-r',
+    '-z',
+    '--no-renames',
+    '--name-only',
+    input.head,
+    input.tree,
+  ])
+  if (uncommitted === null) return lost('git cannot say which files hold uncommitted work')
+  const dirty = new Set(uncommitted.split('\0'))
+  // a red run removes nothing, so its removals write over nothing
+  const overwritten = changed.filter(
+    ({ path, change }) => dirty.has(path) && (change !== 'removed' || run.exitCode === 0),
+  )
+  if (overwritten.length > 0)
+    return lost(
+      `it changed files that hold uncommitted work (${overwritten
+        .slice(0, 3)
+        .map(({ path }) => path)
+        .join(', ')}${overwritten.length > 3 ? ', …' : ''})`,
+    )
   const back = await returnChanged({
     ssh: input.ssh,
     remoteShell: input.ssh.map(shq).join(' '),
