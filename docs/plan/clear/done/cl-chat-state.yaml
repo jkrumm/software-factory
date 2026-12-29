@@ -1,4 +1,6 @@
 title: "A chat has one state and one line that says where it stands, made from facts"
+issue: 12617
+outcome: done
 facts:
   why: |-
     The list shows a cut answer as a chat's second line and calls a chat quiet while its plan waits for his yes.
