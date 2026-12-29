@@ -119,6 +119,8 @@ export interface WindowFacts {
   keptHome: KeptHomeFact[]
   /** the minutes closed changes lost per cause (`factory.way_time`); absent: not read */
   lost?: LostFact[]
+  /** the step runs per project and tier, before the peak rules: a tier with none in the recent window is gone (`alreadyAtTarget`); absent: not read */
+  tierRuns?: { project: string; tier: string; runs: number }[]
 }
 
 /** One cause of lost minutes in the window: how many ships it hit, their minutes and the products. */
@@ -953,9 +955,20 @@ export interface ProjectBudgets {
 /**
  * Whether a candidate's cost is already gone: its figure over the newest days (`recent`, the window a ship is measured over)
  * is at or under the target. A cost fixed days ago still sits in the 7-day total, and an Issue filed for it could only be
- * closed. A figure the recent days cannot give (no run, no closed Issue) says nothing, so the candidate stands.
+ * closed. A figure the recent days cannot give (no run, no closed Issue) says nothing, so the candidate stands, except a
+ * step tier the recent days have no run of while the project ran other steps in them: that tier is gone.
  */
 export function alreadyAtTarget(recent: WindowFacts, candidate: Candidate): boolean {
+  if (stepTierGone(recent, candidate)) return true
   const figure = figureOf(recent, candidate)
   return figure !== null && figure <= candidate.target
+}
+
+const stepTierGone = (recent: WindowFacts, candidate: Candidate): boolean => {
+  if (candidate.kpi !== 'step_peak_mib' || !recent.tierRuns) return false
+  const ranTier = recent.tierRuns.some(
+    (t) => t.project === candidate.project && t.tier === candidate.subject && t.runs > 0,
+  )
+  const ranProject = recent.runs.some((r) => r.project === candidate.project && r.runs > 0)
+  return ranProject && !ranTier
 }
