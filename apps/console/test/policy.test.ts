@@ -8,6 +8,7 @@ import {
   STREAM_ROOTS,
   unlessMissing,
   type Change,
+  threadsMoved,
 } from '../src/lib/policy.ts'
 
 test('a read whose last answer was a 404 stops polling', () => {
@@ -155,5 +156,19 @@ describe('affected', () => {
       }
     }
     expect([...declared].sort()).toEqual([...STREAM_ROOTS].sort())
+  })
+})
+
+describe('a hook of a chat’s agent', () => {
+  const hook = { kind: 'thread', subject: 'agent', ref: null, detail: { thread: 4 } }
+  const word = { kind: 'thread', subject: 'mark', ref: null, detail: {} }
+
+  test('reads no chat at once, a word of the chat does', () => {
+    for (const root of ['thread', 'thread-notes', 'thread-tiers', 'plan-words', 'talk-marks']) {
+      expect(affected(hook)([root, 4])).toBe(false)
+      expect(affected(word)([root, 4])).toBe(true)
+    }
+    expect(threadsMoved(hook)).toBe(false)
+    expect(threadsMoved(word)).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
 import { api, askHands, form } from './seed.ts'
 import { SPEC_QUOTE, type SeededArtifacts } from './seed-artifacts.ts'
+import { networkQuiet } from './network.ts'
 
 /**
  * Yours against the real server: the groups and their order, the open matter by its address, a matter answered elsewhere,
@@ -176,6 +177,8 @@ test('a list the factory cannot check says since when, and a failed read keeps t
   })
   await page.goto('/yours')
   await expect(page.getByText(/^I cannot check these since \d/)).toBeVisible()
+  // a read still on its way would answer with the new matter after the rows are counted
+  await networkQuiet(page)
   const rows = await list(page).getByRole('listitem').count()
   expect(rows).toBeGreaterThan(0)
 

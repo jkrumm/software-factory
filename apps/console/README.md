@@ -55,9 +55,9 @@ The Projects section of the Figures page (`/factory#projects`, `components/facto
 
 `/` opens on the Overview; its screen plan is `docs/design/overview.md`. The parts are in `src/components/overview/`, the names of the rooms in `src/lib/rooms.ts`, every word and figure in `src/lib/now.ts`, the reads in `src/queries/now.ts` (`GET /v1/now`, `/v1/places`, `/v1/yours`; the words of the meters and the Machines room are in `src/lib/places.ts`).
 A figure leaves `lib/now.ts` sealed with its reading time (`src/lib/sealed.ts`) and only `part.tsx` opens it: old is grey with "read 14:10", never read is a dash. `test/rooms-parts.test.ts` refuses a component that draws a figure another way, `tests/e2e/old.e2e.ts` walks every room with old, refused and missing reads. A new room joins with its line in `lib/rooms.ts` and its components under `src/components/overview/`.
-`GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, at most every second, so a change of station is on screen within 2 seconds.
+`GET /v1/now` follows the change stream at its own pace (`createNowPacer` in `src/lib/live.ts`): 250 ms after a change, then at most every 4 seconds. No station travels with it: the stream carries the agents at work (`?at-work=1`, `src/lib/at-work-push.ts`) and the page puts them into its cache and onto a chat's cards, so a change of station is on screen within 2 seconds with no read.
 An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
-`/work/flow` is the Flow room (`docs/design/flow.md`): words and geometry in `src/lib/flow-room.ts`, the moving squares in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (paced like `/v1/now`) and `/v1/at-work`.
+`/work/flow` is the Flow room (`docs/design/flow.md`): words and geometry in `src/lib/flow-room.ts`, the moving squares in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (at most every second after changes) and `/v1/at-work`.
 
 ## Pulse
 
@@ -177,7 +177,7 @@ file an Issue. And
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
 alters every one). The host's readings (`place`, `load`: once a minute) and the accounts' (`place`, `account`: every 5 minutes) are changes too; the terminal of an agent, the throughput read, the week's spend and a project setup are not pushed.
 Lists and the history
-are paced per root (`PACE_MS`): read at once on a change, then no sooner than the poll they replaced. A new stream-fed query takes `fed(every)`, `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
+are paced per root (`PACE_MS`): read at once on a change after a quiet spell, then at most once a minute, the history every two. A new stream-fed query takes `fed(every)`, `streamFed`, `streamFedUnlessMissing`, `streamInvalidated` or `debounced`, and its root a
 row in `policy.ts`. While the stream is on time a stream-fed query is read again only every 5 minutes, the faults every minute, as not all a page shows moves by a change (a sample, a time that passed, a sum that may
 get the sum from before it). The server sends a `beat` every 5 seconds with
 how long its oldest held change has waited; while that is over 10 s, or no frame came for 11 s, or the stream is not open

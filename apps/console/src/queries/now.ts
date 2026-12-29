@@ -90,7 +90,7 @@ import { useSettled } from './settled.ts'
 
 // The reads of the rooms, handed out as sealed readings: a component of a room gets no raw answer (`lib/sealed.ts`).
 
-/** The factory now. Its changes come through the pacer of `lib/live.ts`: at most one read in 4 seconds. */
+/** The factory now. Its changes come through the pacer of `lib/live.ts` (`COUNTS_GAP_MS`). */
 export const nowQuery = (window: NowWindow, since?: string, hours: Hours | null = null) =>
   liveQuery(
     // another window or stretch keeps the figures on screen until its own arrive
@@ -114,7 +114,7 @@ export const atWorkQuery = liveQuery(
   streamFed,
 )
 
-/** How work flows: paced like the Overview's read (`lib/live.ts`), at most one in 4 seconds. */
+/** How work flows: paced in `lib/live.ts` (`NOW_GAP_MS`), as it shows where each change stands. */
 const flowMapQuery = liveQuery(
   queryOptions({ queryKey: ['flow-map'], queryFn: ({ signal }) => fetchFlowMap(signal) }),
   streamFed,

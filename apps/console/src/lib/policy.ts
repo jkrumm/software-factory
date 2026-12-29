@@ -6,31 +6,38 @@ export const POLL_MS = 15_000
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
 /**
- * The reads a change does not move by station: a change reads one at once, then no sooner than this again, so a busy factory
- * never has a page read it more often than the poll it replaced. `now` and the agents at work keep their own, faster pace.
+ * A list is read at once on a change after a quiet spell, then no sooner than this again. No station travels with it (the
+ * stream carries those), so on a busy factory a page reads each once a minute and stays under a dozen requests.
  */
+const LIST_MS = 60_000
+/** Figures over hours and days, which a minute adds nothing to. */
+const HISTORY_MS = 120_000
+/** The reads a change does not move by station, and how often each is read at most. */
 export const PACE_MS: Readonly<Record<string, number>> = {
-  needs: POLL_MS,
-  yours: POLL_MS,
-  settled: POLL_MS,
-  'look-at': POLL_MS,
-  faults: POLL_MS,
-  // an agent's every step moves it, and its loads are a minute old anyway
-  places: 30_000,
-  pulse: POLL_MS,
-  limit: 60_000,
-  limits: 60_000,
-  bottleneck: 60_000,
-  changes: 60_000,
+  needs: LIST_MS,
+  yours: LIST_MS,
+  settled: LIST_MS,
+  'look-at': LIST_MS,
+  faults: LIST_MS,
+  places: LIST_MS,
+  pulse: LIST_MS,
+  limit: HISTORY_MS,
+  limits: HISTORY_MS,
+  bottleneck: HISTORY_MS,
+  changes: HISTORY_MS,
+  'thread-results': LIST_MS,
 }
 
-/** The list of chats is read at most this often after changes. */
+/** The list of chats is read at most this often after a chat changed: a dot he read away goes on his other pages too. */
 export const THREADS_GAP_MS = 5_000
+/** The list of chats, a chat and its plan words are read at most this often for what an Issue moved. */
+export const CHAT_GAP_MS = 30_000
+/** The Overview's counts: two changes in a row are both on screen within 5 seconds, the read included, and no station travels with them. */
+export const COUNTS_GAP_MS = 4_000
 
 /**
- * The Overview's read (`now`) follows the stream at its own pace: read this long after a change, so a burst is one read,
- * and never sooner than `NOW_GAP_MS` after the last read began. Together with the read itself a change of station is on
- * screen within 2 seconds.
+ * A paced read is read this long after a change, so a burst is one read. `NOW_GAP_MS` is the pace of the flow map, which
+ * shows where each change stands: with the read itself a move is on screen within 2 seconds.
  */
 export const NOW_AFTER_MS = 250
 export const NOW_GAP_MS = 1_000
@@ -146,6 +153,12 @@ const history = either(accounts, on('issue'))
 /** What an agent does: its turns (`session`), its steps and its shifts. */
 const agentMoved = on('agent', 'session', 'issue')
 
+/** A chat's agent sends one at every hook of its session: it says what the agent is at, not that the chat got a word. */
+export const isAgentHook = (change: Change): boolean => change.kind === 'thread' && change.subject === 'agent'
+
+/** A chat changed by a word, an act or a mark. */
+const said: RootRule = (change) => on('thread')(change, ['thread']) && !isAgentHook(change)
+
 /**
  * Every root (`queryKey[0]`) of a `pushed` query, with the changes that can alter it. The account and machine readings
  * (not in the stream), a project's setup, the host history and the throughput read are not pushed: no change refetches them.
@@ -167,7 +180,8 @@ const BY_ROOT: Record<string, RootRule> = {
   left: listsAffected,
   'plan-roadmap': debouncedRoot,
   'plan-graph': debouncedRoot,
-  'plan-words': either(chatViewAffected, on('plan')),
+  // a message and an act on it at once; what an Issue or a plan moved, at its own pace (`live.ts`)
+  'plan-words': said,
   runway: debouncedRoot,
   queue: either(listsAffected, on('queue')),
   'project-index': either(listsAffected, on('plan')),
@@ -179,7 +193,7 @@ const BY_ROOT: Record<string, RootRule> = {
   machines,
   'machine-use': machines,
   accounts,
-  'thread-tiers': either(accounts, on('thread')),
+  'thread-tiers': either(accounts, said),
   limit: history,
   limits: history,
   bottleneck: history,
@@ -200,13 +214,14 @@ const BY_ROOT: Record<string, RootRule> = {
   'ship-went': on('issue'),
   spans: either(issueAffected, on('agent')),
   chat: threadAffected,
-  'talk-marks': threadAffected,
+  // a mark is a word or an answer: no hook writes one. The agent's own page (`chat`) does show what a hook says
+  'talk-marks': (change) => threadAffected(change) && !isAgentHook(change),
   errands: errandsAffected,
   marks: anyChange,
-  thread: chatViewAffected,
+  thread: said,
   // the whole list costs most of a second: paced (`threadsMoved`)
   threads: debouncedRoot,
-  'thread-notes': chatViewAffected,
+  'thread-notes': said,
   library: listsAffected,
   issue: issueAffected,
   decision: (change, key) => detailAffects(change, 'decision', String(key[1])),
@@ -217,7 +232,7 @@ const BY_ROOT: Record<string, RootRule> = {
   'artifact-list': (change, key) =>
     (key[1] !== 'older' && key[1] !== 'thread') ||
     change.kind === 'artifact' ||
-    (key[1] === 'thread' && change.kind === 'thread') ||
+    (key[1] === 'thread' && change.kind === 'thread' && !isAgentHook(change)) ||
     !isKnownKind(change.kind),
   'artifact-collections': anyChange,
   seats: anyChange,
@@ -226,12 +241,10 @@ const BY_ROOT: Record<string, RootRule> = {
 }
 
 /**
- * A chat's page and what stands beside it: not an agent's turns and steps, which only move the stations of its cards,
- * and those the stream carries.
+ * What moves a chat's page besides its own messages: the Issues and questions of its cards. Not an agent's turns and
+ * steps, which only move a card's station, and that the stream carries.
  */
-function chatViewAffected(change: Change): boolean {
-  return ['thread', 'issue', 'decision'].includes(change.kind) || !isKnownKind(change.kind)
-}
+export const chatCardsMoved = (change: Change): boolean => on('issue', 'decision')(change, ['thread'])
 
 /**
  * A chat moves by its own change kind; a state an act shows moves with its Issue, and the station of a card with its
@@ -251,8 +264,8 @@ export const altersNow = (change: Change): boolean => either(listsAffected, mach
 export const altersFlowMap = (change: Change): boolean =>
   either(listsAffected, agentMoved, machines, on('queue'))(change, ['flow-map'])
 
-/** Whether a change can alter the list of chats. */
-export const threadsMoved = (change: Change): boolean => on('thread', 'issue')(change, ['threads'])
+/** Whether a chat changed, and so the list of chats; what an Issue or its agent moves in it is paced slower. */
+export const threadsMoved = (change: Change): boolean => on('thread')(change, ['threads']) && !isAgentHook(change)
 
 /** Whether a change can alter the plans as they are drawn: a plan's rows, or what became of an Issue. */
 export const plansMoved = (change: Change): boolean => either(listsAffected, on('plan'))(change, ['plan-roadmap'])
