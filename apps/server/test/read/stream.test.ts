@@ -337,4 +337,17 @@ describe('triggers', () => {
     expect(changes[10]?.issue).toBeNull()
     expect(changes[11]?.issue).toBe(1)
   })
+
+  test('a write that touches no row, or writes what stands, is no change', async () => {
+    const { sql } = db
+    await sql`INSERT INTO factory.queue_next (issue_id, at, by, why) VALUES ('issue_9', now(), 'owner', 'first')`
+    // a planning pass's UPDATE that matches nothing
+    await sql`UPDATE factory.queue_next SET ended_at = now() WHERE issue_id = 'issue_none'`
+    await sql`DELETE FROM factory.queue_places WHERE project = 'none'`
+    await sql`UPDATE factory.queue_next SET why = 'first' WHERE issue_id = 'issue_9'`
+    await sql`UPDATE factory.queue_next SET why = 'second' WHERE issue_id = 'issue_9'`
+
+    const { changes } = await changesAfter(sql, { cursor: START, limit: 50 })
+    expect(changes.map((c) => `${c.kind}:${c.subject}`)).toEqual(['queue:next', 'queue:next'])
+  })
 })
