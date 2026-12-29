@@ -767,7 +767,7 @@ const DependencyHoldEntry = z.strictObject({
         HYGIENE,
       ),
     ),
-  reason: z.string().trim().min(1).max(300).meta(about('why: the plan and the Checks tab show it', HYGIENE)),
+  reason: z.string().trim().min(1).max(300).meta(about('why: the plan and the Setup view show it', HYGIENE)),
   ecosystem: z
     .enum(DEPENDENCY_ECOSYSTEMS)
     .default('npm')

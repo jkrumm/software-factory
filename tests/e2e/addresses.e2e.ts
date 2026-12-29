@@ -61,9 +61,10 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/agents/unknown', '/agents/unknown', null],
   ['/products/argo', '/products/argo', null],
   ['/projects/argo/plan', '/projects/argo/plan', null],
-  ['/projects/argo/health', '/projects/argo/health', null],
-  ['/projects/argo/hygiene', '/projects/argo/health', null],
-  ['/projects/argo/setup', '/projects/argo/setup', null],
+  ['/products/argo/setup', '/products/argo/setup', null],
+  ['/projects/argo/health', '/products/argo/setup?repo=argo', null],
+  ['/projects/argo/hygiene', '/products/argo/setup?repo=argo', null],
+  ['/projects/argo/setup', '/products/argo/setup?repo=argo', null],
   ['/projects/argo/marks', '/projects/argo/marks', null],
   ['/projects/argo/work', '/work?project=argo', 'List'],
   ['/projects/argo/shipped', '/work?as=done&project=argo', 'List'],
@@ -75,8 +76,9 @@ const partsOf = (address: string) => {
   return { path: url.pathname, search: Object.fromEntries(url.searchParams), hash: url.hash }
 }
 
-/** The tabs of a place's views; a project's sections are link tabs of the same band. */
-const views = (page: Page) => page.locator('[data-slot="page-bar-tabs"] nav:not([aria-label="Project sections"])')
+/** The tabs of a place's views; a project's and a product's sections are link tabs of the same band. */
+const views = (page: Page) =>
+  page.locator('[data-slot="page-bar-tabs"] nav:not([aria-label="Project sections"], [aria-label="Product sections"])')
 /** The marked view of the place, by its name. */
 const marked = (page: Page) => views(page).locator('[aria-current="page"]')
 

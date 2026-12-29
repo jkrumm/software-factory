@@ -7,14 +7,12 @@ export type ProjectScreen = ProjectTab
 
 export const SCREEN_WORDS: Record<ProjectScreen, string> = {
   plan: 'Plan',
-  health: 'Checks',
   marks: 'Marks',
   setup: 'Setup',
 }
 
 const SCREEN_ROUTES = {
   plan: '/projects/$name/plan',
-  health: '/projects/$name/health',
   marks: '/projects/$name/marks',
   setup: '/projects/$name/setup',
 } as const satisfies Record<ProjectScreen, string>

@@ -9,6 +9,7 @@ import { headFacts, stoppedFacts } from '@/lib/product'
 import { atWorkQuery, useProductFaults } from '@/queries/now'
 import { useProjectIndex } from '@/queries/projects'
 import { ProductHours } from './hours'
+import { productTabs } from './product-tabs'
 import { AtWorkRows, CameOut, OpenPlans, Parts, ProductChats, ProductDocuments, Yours } from './sections'
 
 /**
@@ -25,7 +26,7 @@ export function ProductPage({ product }: { product: ProductModel }) {
   const stopped = stoppedFacts(product.repos, { projects: index.data?.projects, isError: index.isError })
   return (
     <Page>
-      <PageHead title={product.name}>
+      <PageHead title={product.name} tools={{ tabs: productTabs(product.key, 'overview') }}>
         <Answer
           testId="product-sentence"
           sentence={product.sentence}

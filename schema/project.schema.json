@@ -852,7 +852,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 300,
-                "description": "why: the plan and the Checks tab show it",
+                "description": "why: the plan and the Setup view show it",
                 "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
               },
               "ecosystem": {

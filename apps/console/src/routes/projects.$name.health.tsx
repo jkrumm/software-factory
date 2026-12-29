@@ -1,20 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { HealthTab } from '@/components/project/health'
-import { ProjectTabSkeleton } from '@/components/skeletons'
-import { useNow } from 'basalt-ui'
-import { prefetchProjectTab, useProjectHygiene, useProjectPage } from '@/queries/projects'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-/** Health: production and the checks, and what is wrong with either. Reads the page and the hygiene. */
+/** Checks and Setup are one page now: the old address leads on. */
 export const Route = createFileRoute('/projects/$name/health')({
-  loader: ({ params }) => prefetchProjectTab(params.name, 'health'),
-  component: ProjectHealth,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/projects/$name/setup', params, replace: true })
+  },
 })
-
-function ProjectHealth() {
-  const { name } = Route.useParams()
-  const page = useProjectPage(name)
-  const hygiene = useProjectHygiene(name)
-  const now = useNow(30_000)
-  if (!page.data || !hygiene.data) return <ProjectTabSkeleton />
-  return <HealthTab page={page.data} hygiene={hygiene.data} now={now} />
-}

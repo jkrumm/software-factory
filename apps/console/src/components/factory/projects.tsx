@@ -75,11 +75,11 @@ function Line({ line }: { line: ProjectLine }) {
       )}
     >
       <Link
-        to="/projects/$name/health"
+        to="/projects/$name/setup"
         params={{ name: line.name }}
         data-keynav=""
         className={cn(ROW_LINK, 'min-w-6 truncate font-medium @max-regular:font-semibold')}
-        onPointerEnter={() => prefetchProjectTab(line.name, 'health')}
+        onPointerEnter={() => prefetchProjectTab(line.name, 'setup')}
       >
         {line.name}
       </Link>
@@ -107,7 +107,7 @@ function Line({ line }: { line: ProjectLine }) {
 /**
  * The projects that need a look and why: one line each with the Issues left, the hygiene findings and the production
  * sentence, the worst first; a project with none of the three is folded into one line below. A line opens the project's
- * Checks tab. The read is `GET /v1/projects` (`docs/design/projects.md`).
+ * Setup view. The read is `GET /v1/projects` (`docs/design/projects.md`).
  */
 export function ProjectsSection({ now }: { now: number }) {
   const index = shotState(useProjectIndex())

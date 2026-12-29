@@ -9,26 +9,28 @@ The question: which projects have something, and what. The answer is a list, the
 - Measures: three figures per line, none of them added across projects.
   - Issues left is a count (queued and at work; Issues in Watch are shipped and are not left).
   - Hygiene is the findings of the newest full pass that made a checkout (the probes' and the document judgment's) with the age of the oldest: "5 findings, oldest 3 d", "Clean", "No findings" with a note, or "Not checked yet". Probes that could not run and a judgment that failed or was skipped ("docs not checked") are a muted note beside it, never a finding and never "Clean". A daily or steady pass changes none of it.
-  - Production is one sentence, the first that holds: "Incident open since 6 Dec" (an incident open, however old), "Regressed, fix queued | fix at work | fix in Watch" (a regression whose Issue is still open; with several, the fix furthest off is the one said), "2 Issues in Watch" (shipped Issues whose check is on), or nothing. The repo's Checks reads the same definitions (`read/project-page.ts` `checksOf`, `read/production.ts`).
+  - Production is one sentence, the first that holds: "Incident open since 6 Dec" (an incident open, however old), "Regressed, fix queued | fix at work | fix in Watch" (a regression whose Issue is still open; with several, the fix furthest off is the one said), "2 Issues in Watch" (shipped Issues whose check is on), or nothing. The setup page reads the same definitions (`read/project-page.ts` `checksOf`, `read/production.ts`).
 - Dimensions: project and Herdr group.
 - Time: current state; the finding's age is measured to now.
 - Reference: none drawn; the age against 7 days decides whether a finding is standing (it takes the bad tone). Amber is spent on a regression waiting for its fix and nothing else: once its fix is in Watch the lamp is neutral.
-- Relationship: a line opens the project's Checks; its screens keep the tabs (Plan, Checks, Marks, Setup) and is reached from here, the roadmap and the palette.
+- Relationship: a line opens the repo's setup, where its health stands (`docs/design/product.md` "Setup"); the repo's screens keep the tabs (Plan, Marks, Setup) and are reached from here, the roadmap and the palette.
 
 A line reads Project, Production, Hygiene, Issues left: why it stands high is beside its name. Exceptions come first: an incident, a regression (fix queued before at work before in Watch), a finding standing for over 7 days, then the project with the most Issues left. A project under the owner's switch shows its Issues as behind it. A project with nothing but Issues in Watch stays folded.
 
 ## What the line says
 
-**Projects.** Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Paused by you means the owner stopped the project's queue. The red dot is an incident or a finding older than 7 days; amber is a regression whose fix has not shipped; grey is a fix in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are those queued or at work. A line opens the project's Checks.
+**Projects.** Worst first: an open incident, a regression, a finding older than 7 days, then the most Issues left. Paused by you means the owner stopped the project's queue. The red dot is an incident or a finding older than 7 days; amber is a regression whose fix has not shipped; grey is a fix in Watch, shipped and still being checked. Hygiene is what the newest full check of the repo found. Issues left are those queued or at work. A line opens the repo's setup.
 
 ## A repo's screens
 
-The operator opens one repo to investigate. Each tab makes one kind of evidence easier to read. Four tabs: Plan (how far the
-plan is beside the tab), Checks (how many findings stand; its address is `/health`), Marks (how many are open,
-`docs/design/marks.md`), Setup. A work repo has Checks and Setup. What a repo's product does is its page
-(`docs/design/product.md`), where `/projects/<name>` leads. What is open and what shipped is Work, filtered to the project
-(its Done tab for what closed); the old `/projects/<name>/work` and `/shipped` redirect there. Plan's and Checks' figures
-beside the tabs come from the list of projects the switcher reads; Marks' comes from the tab's own read.
+The operator opens one repo to investigate. Three tabs: Plan (how far the plan is beside the tab), Marks (how many are
+open, `docs/design/marks.md`), Setup (how many findings stand). Setup and health of a repo of a product are the
+product's Setup view (`/products/<key>/setup?repo=<repo>`, `docs/design/product.md`); the old `/health`, `/hygiene` and
+`/setup` addresses lead there. A work repo, or one in no product, keeps `/projects/<repo>/setup`, the same view without a
+chat: it can be read and copied, not sent. What a repo's product does is its page, where `/projects/<name>` leads. What
+is open and what shipped is Work, filtered to the project (its Done tab for what closed); the old `/projects/<name>/work`
+and `/shipped` redirect there. Plan's and Setup's figures beside the tabs come from the list of projects the switcher
+reads; Marks' comes from the tab's own read.
 
 - Row: an Issue, plan row, probe or configuration key in a detail tab.
 - Measures: open and shipped counts add; medians, ratios and status do not.
@@ -48,34 +50,4 @@ The question: how far is it, and what is in the way. The answer is the meter wit
 - Relationship: a row with an Issue opens it; "Open as chain" shows who waits on whom.
 
 Why names a row it waits for by title. The rows' keys, what each waits for by key, the parser's warnings and the pruned
-rows are the agents', in the closed fold "Plan keys" on Setup. A plan that does not parse is a warn line here.
-
-## Setup
-
-Who opens it: the owner or the orchestrator, to see where the factory reads the project from and what it applies.
-The question: what is in force. The answer is the repo's facts, the merge window's medians, the monitors, then the file.
-A work repo says above the file that a chat cannot change it, so he does not order it there.
-
-- Row: a configuration key; a monitor.
-- Measures: windows and merged are counts; the medians and the slowest tenth do not add.
-- Time: the merge window reads the last 7 days; the file's age is since it was last read.
-- Reference: none drawn.
-- Relationship: the file sits last, it is long; what is short and changes sits above it.
-
-## Health
-
-Who opens it: the owner, to see whether the project is all right.
-The question: is it healthy, what is wrong, and who is on it. The answer is two sentences with a lamp, production's and the checks', each followed by what is wrong.
-
-- Row: an open incident or regression (Production), a finding of the newest full sweep (Checks); a row is its Issue's link.
-- Measures: counts of what is open and of findings, in the lamp sentence; they do not add across the two cards.
-- Dimensions: incident or regression, and the probe a finding came from; the stand of the Issue ("Waits on you" is the one that takes a tone).
-- Time: how long a problem has been open or a finding has stood; one open finding per key.
-- Reference: 7 days. A finding older than that takes the red chip.
-- Relationship: the cards sit side by side from the `@wide` container; under them, closed, History (closed incidents, healed regressions, ships in Watch), the checks that did not run, what agents did on their own and the probe settings.
-
-A check that did not run is never a finding: the lamp says it only where nothing was found, and the fold lists it.
-
-## Remaining lint findings
-
-- **Setup (`setup.tsx`):** The configuration table displays a static read-only schema in file order. It needs native row headers but not sorting, selection or a column menu, so it uses the static table even though the server provides the rows.
+rows are the agents', in the closed fold "Plan keys" at the foot of Setup. A plan that does not parse is a warn line here.

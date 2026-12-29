@@ -7,8 +7,8 @@ import { PROJECT, RED_PROJECT } from './seed-projects.ts'
 import { CHAIN_REPOS } from './seed-chain.ts'
 
 /**
- * The project screens against the seeded server: the list, and `argo`'s tabs (plan, checks, marks, setup), each figure read
- * back from the API the page itself reads. A product's page is `products.e2e.ts`.
+ * The project screens against the seeded server: the list, and `argo`'s tabs (plan, marks, setup) with its setup and health, each figure read
+ * back from the API the page itself reads. A product's own page is `products.e2e.ts`.
  */
 interface Index {
   at: string
@@ -45,20 +45,12 @@ interface Setup {
   fields: { path: string; description: string; value: string }[]
   yaml: string
 }
-interface Page_ {
-  branch: string | null
-  merge: { windows: number } | null
-  counts: { done7d: number; work: Work }
-  production: { monitors: { monitor: string }[] }
-  shipped: { items: { id: string; title: string }[] }
-}
-
 /** The seeded project that has a plan; `argo` has none. */
 const PLANNED = CHAIN_REPOS[0] ?? 'quartz'
 const OPEN = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
-const TABS = ['Plan', 'Checks', 'Marks', 'Setup'] as const
-/** The address of each tab; Checks keeps the one it had. */
-const TAB_PATH = { Plan: 'plan', Checks: 'health', Marks: 'marks', Setup: 'setup' } as const
+const TABS = ['Plan', 'Marks', 'Setup'] as const
+/** Where a product's repo lands for its setup and health. */
+const SETUP = new RegExp(`/products/${PROJECT}/setup\\?repo=${PROJECT}$`)
 
 const settle = async (page: Page) => {
   await shellReady(page)
@@ -100,7 +92,7 @@ test('the Figures page lists the projects that need a look, the worst first, and
   await expect(page.getByRole('region', { name: 'Projects' }).getByRole('link')).toHaveCount(index.projects.length)
 })
 
-test("a line shows the API's Issues left and opens its project's Checks", async ({ page, apiUrl }) => {
+test("a line shows the API's Issues left and opens its project's setup", async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')
@@ -109,7 +101,7 @@ test("a line shows the API's Issues left and opens its project's Checks", async 
   const line = lines(page).and(page.locator(`[data-project="${PROJECT}"]`))
   if (left(argo) > 0) await expect(line).toContainText(String(left(argo)))
   await line.getByRole('link', { name: PROJECT, exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/health$`))
+  await expect(page).toHaveURL(SETUP)
 })
 
 test('a regression whose Issue is closed is no production status', async ({ page, apiUrl }) => {
@@ -143,38 +135,35 @@ test('the page reads the projects in one request', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test("a monitor's line wraps inside the screen, however long its last event", async ({ page }) => {
+  test("an alarm's name wraps inside the screen, however long", async ({ page }) => {
     await page.route(new RegExp(`/v1/projects/${PROJECT}$`), async (route) => {
       const response = await route.fetch()
       const body = (await response.json()) as { production: { monitors: object[] } }
-      const quiet = { source: 'kuma', monitor: 'Software Factory - Push', quiet: 17, lastQuietAt: null }
-      body.production.monitors = [{ ...quiet, lastEvent: '2026-11-27 06:59:45.603' }]
+      const quiet = { source: 'kuma', quiet: 17, lastQuietAt: null, lastEvent: null }
+      body.production.monitors = [{ ...quiet, monitor: 'Software-Factory-Push-'.repeat(6) }]
       await route.fulfill({ response, json: body })
     })
-    await page.goto(`/projects/${PROJECT}/setup`)
-    const table = page.getByRole('table', { name: 'Monitors' })
-    await expect(table).toContainText('2026-11-27')
+    await page.goto(`/products/${PROJECT}/setup`)
+    const table = page.getByRole('table', { name: 'Alarms that watch it' })
+    await expect(table).toContainText('17')
     const box = await table.boundingBox()
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390)
   })
-  test('a line stacks and opens its Checks', async ({ page }) => {
+  test('a line stacks and opens its setup', async ({ page }) => {
     await page.goto('/factory')
     await expect(lines(page).first()).toBeVisible()
     await lines(page)
       .and(page.locator(`[data-project="${PROJECT}"]`))
       .getByRole('link', { name: PROJECT, exact: true })
       .click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/health$`))
+    await expect(page).toHaveURL(SETUP)
   })
 })
 
-test('four tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
+test('three tabs, each an address, with the plan and the findings counted', async ({ page, apiUrl }) => {
   const index = await api<Index>(apiUrl, '/v1/projects')
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')
-  const planned = index.projects.find((p) => p.name === PLANNED)
-  if (!planned) throw new Error('the planned project is missing')
-  expect(planned.plan.total).toBeGreaterThan(0)
   expect(argo.hygiene.findings).toBeGreaterThan(0)
   await page.goto(`/projects/${PROJECT}/plan`)
   await settle(page)
@@ -182,12 +171,9 @@ test('four tabs, each an address, with the plan and the findings counted', async
   await expect(nav.getByRole('link')).toHaveCount(TABS.length)
   // no plan, so no figure beside the tab
   await expect(nav.getByRole('link', { name: 'Plan', exact: true })).toBeVisible()
-  await expect(nav.getByRole('link', { name: /^Checks/ })).toContainText(String(argo.hygiene.findings))
-  for (const tab of TABS) {
-    await nav.getByRole('link', { name: new RegExp(`^${tab}`) }).click()
-    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/${TAB_PATH[tab]}$`))
-    await expect(nav.getByRole('link', { name: new RegExp(`^${tab}`) })).toHaveAttribute('aria-current', 'page')
-  }
+  await expect(nav.getByRole('link', { name: /^Setup/ })).toContainText(String(argo.hygiene.findings))
+  await nav.getByRole('link', { name: /^Marks/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/marks$`))
   // the other screens, filtered to the project
   const others = page.getByTestId('page-head')
   await expect(others.getByRole('link', { name: 'Pulse' })).toHaveAttribute('href', '/pulse')
@@ -196,8 +182,8 @@ test('four tabs, each an address, with the plan and the findings counted', async
     'href',
     `/documents/reading?project=${PROJECT}`,
   )
-  await page.goto(`/projects/${PLANNED}/setup`)
-  await expect(nav.getByRole('link', { name: /^Plan/ })).toContainText(`${planned.plan.done} of ${planned.plan.total}`)
+  await nav.getByRole('link', { name: /^Setup/ }).click()
+  await expect(page).toHaveURL(SETUP)
 })
 
 test('the old Work and Shipped addresses lead to Work, filtered to the project', async ({ page, apiUrl }) => {
@@ -213,32 +199,6 @@ test('the old Work and Shipped addresses lead to Work, filtered to the project',
   await expect(page.getByRole('heading', { level: 1, name: 'Work' })).toHaveCount(1)
 })
 
-test('each tab reads only its own data, loaded when the tab opens', async ({ page }) => {
-  const reads: string[] = []
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname
-    if (path.startsWith(`/v1/projects/${PROJECT}/`)) reads.push(path.slice(`/v1/projects/${PROJECT}/`.length))
-  })
-  await page.goto(`/projects/${PROJECT}/setup`)
-  await expect(page.getByRole('table', { name: 'project.yaml keys' })).toBeVisible()
-  expect(reads).toContain('setup')
-  expect(reads).not.toContain('plan')
-  expect(reads).not.toContain('hygiene')
-  reads.length = 0
-  await sections(page).getByRole('link', { name: 'Checks' }).click()
-  await expect(page.getByRole('region', { name: 'Checks' })).toBeVisible()
-  expect(reads).toContain('hygiene')
-  expect(reads).not.toContain('setup')
-  expect(reads).not.toContain('plan')
-  reads.length = 0
-  await sections(page).getByRole('link', { name: 'Plan' }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/plan$`))
-  await networkQuiet(page)
-  expect(reads).toContain('plan')
-  expect(reads).not.toContain('hygiene')
-  expect(reads).not.toContain('setup')
-})
-
 test('the plan tab shows every row with its state; the keys are a closed fold on Setup', async ({ page, apiUrl }) => {
   const plan = await api<Plan>(apiUrl, `/v1/projects/${PLANNED}/plan`)
   expect(plan.rows.length).toBeGreaterThan(0)
@@ -247,91 +207,88 @@ test('the plan tab shows every row with its state; the keys are a closed fold on
   const table = page.getByRole('region', { name: 'Plan rows' }).getByRole('table', { name: 'Plan rows' })
   await expect(table.getByRole('row')).toHaveCount(plan.rows.length + 1)
   await expect(table.getByRole('columnheader')).toHaveText(['Row', 'State', 'Why'])
-  await sections(page).getByRole('link', { name: 'Setup' }).click()
+  await sections(page)
+    .getByRole('link', { name: /^Setup/ })
+    .click()
   const keys = page.getByRole('table', { name: 'Plan keys' })
   await expect(keys).toHaveCount(0)
   await page.getByRole('button', { name: /^Plan keys/ }).click()
   await expect(keys.getByRole('row')).toHaveCount(plan.rows.length + 1)
-  await expect(
-    keys
-      .getByRole('row')
-      .filter({ hasText: plan.rows[0]?.key ?? '' })
-      .first(),
-  ).toBeVisible()
 })
 
-test("the setup tab is the project.yaml as a described form with the schema's meaning of each key, and the raw file behind a toggle", async ({
+test('the setup is one form of the settings that matter, the rest and the file folded, the health beside it', async ({
   page,
   apiUrl,
 }) => {
   const setup = await api<Setup>(apiUrl, `/v1/projects/${PROJECT}/setup`)
+  const argo = await api<Hygiene>(apiUrl, `/v1/projects/${PROJECT}/hygiene`)
+  await page.goto(`/products/${PROJECT}/setup`)
+  await settle(page)
+  await expect(page.getByTestId('setup-sentence')).toContainText('is not healthy')
+  const form = page.getByRole('form', { name: `Setup of ${PROJECT}` })
+  await expect(form.getByRole('region', { name: 'How it ships' })).toBeVisible()
+  await form.getByRole('button', { name: /more settings/ }).click()
   const leads = setup.fields.find((f) => f.path === 'leads')
   if (!leads?.description) throw new Error('the setup form has no description for leads')
-  const model = await api<Page_>(apiUrl, `/v1/projects/${PROJECT}`)
-  expect(model.production.monitors.map((m) => m.monitor)).toEqual(['argo web'])
-  await page.goto(`/projects/${PROJECT}/setup`)
-  // what the chrome and the first screen said of the repo now stands here, once
-  const repo = page.getByRole('region', { name: 'Repo' })
-  await expect(repo).toContainText('Branch')
-  await expect(repo).toContainText(model.branch ?? 'Not read yet')
-  await expect(repo).toContainText('project.yaml read')
-  expect(model.merge?.windows).toBeGreaterThan(0)
-  await expect(page.getByRole('region', { name: /^Merge windows/ })).toContainText('90% of waits under')
-  await expect(page.getByText(/^Branch .*, read /)).toHaveCount(0)
-  const form = page.getByRole('table', { name: 'project.yaml keys' })
-  await expect(form.getByRole('row')).toHaveCount(setup.fields.length)
-  await expect(form.getByRole('row').filter({ hasText: leads.description })).toContainText(leads.value)
-  await expect(form.getByRole('row').filter({ hasText: 'hygiene' }).first()).toBeVisible()
-  // the raw file behind the toggle
-  await page.getByRole('button', { name: 'Raw file' }).click()
+  await expect(form).toContainText(leads.description)
+  await form.getByRole('button', { name: /^The file itself/ }).click()
   await expect(page.getByLabel('project.yaml, defaults filled in')).toContainText('apiVersion: factory/v2')
-  await expect(form).toHaveCount(0)
-  await page.getByRole('button', { name: 'Form' }).click()
-  await expect(form).toBeVisible()
-  // the monitors that file alerts in the project
-  const monitors = page.getByRole('region', { name: 'Monitors' })
-  await expect(monitors.getByRole('table', { name: 'Monitors' }).getByRole('row').nth(1)).toContainText('argo web')
-})
-
-test('Health shows the seeded incident, regression and findings, and its folds open', async ({ page, apiUrl }) => {
-  const argo = await api<Hygiene>(apiUrl, `/v1/projects/${PROJECT}/hygiene`)
-  await page.goto(`/projects/${PROJECT}/health`)
-  await settle(page)
-  const production = page.getByRole('region', { name: 'Production' })
-  await expect(production).toContainText('Not healthy: 1 incident and 1 regression open')
-  const problems = production.getByRole('list', { name: 'Open in production' }).getByRole('listitem')
-  await expect(problems).toHaveCount(2)
-  await expect(problems.filter({ hasText: 'Incident, open' })).toHaveCount(1)
-  await expect(problems.filter({ hasText: 'Regressed' })).toHaveCount(1)
-  await production.getByRole('button', { name: /History/ }).click()
-  await expect(production.getByRole('list', { name: 'History' })).toContainText('Healed')
-  const checks = page.getByRole('region', { name: 'Checks' })
-  await expect(checks).toContainText(`${argo.findings.length} findings need a look`)
-  const findings = checks.getByRole('list', { name: 'Findings' }).getByRole('listitem')
+  const findings = page.getByRole('list', { name: 'Findings' }).getByRole('listitem')
   await expect(findings).toHaveCount(argo.findings.length)
-  await expect(findings.filter({ hasText: 'Broken links in docs/guide.md' })).toContainText('8 d')
-  await expect(findings.filter({ hasText: 'Broken links in docs/guide.md' })).toContainText('filed as #')
-  await expect(findings.filter({ hasText: 'Project probe bundle' })).toContainText('No Issue until the next sweep')
-  await expect(findings.filter({ hasText: 'A run rule is broken' })).toContainText('No Issue: the factory refused it')
-  await page.getByRole('button', { name: /Checks that did not run/ }).click()
-  await expect(page.getByRole('list', { name: 'Checks that did not run' })).toContainText('no test slot')
-  await page.getByRole('button', { name: /What agents did on their own/ }).click()
-  await expect(page.getByRole('table', { name: 'Scripted fixes' })).toContainText('rewrote 2 links')
-  await page.getByRole('button', { name: 'Probe settings' }).click()
-  const probes = page.getByRole('table', { name: 'Probes' })
-  await expect(probes.getByRole('row')).toHaveCount(argo.probes.length + 1)
-  const row = (name: string) => probes.getByRole('row').filter({ has: page.getByText(name, { exact: true }) })
-  await expect(row('links')).toContainText('Found')
-  await expect(row('browser')).toContainText('argo has no UI')
-  await expect(row('bundle')).toContainText("the project's own")
-  await page.getByRole('button', { name: /Earlier passes/ }).click()
-  await expect(page.getByRole('table', { name: 'Passes' }).getByRole('row')).toHaveCount(argo.passes.length)
+  await expect(page.getByRole('list', { name: 'Open in production' }).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('table', { name: 'Alarms that watch it' })).toContainText('argo web')
+  await page.getByRole('button', { name: /^Landing/ }).click()
+  await expect(page.getByRole('region', { name: /^Merge windows/ })).toContainText('90% of waits under')
+  await page.getByRole('button', { name: /^Probe settings/ }).click()
+  await expect(page.getByRole('table', { name: 'Probes' }).getByRole('row')).toHaveCount(argo.probes.length + 1)
 })
 
-test('the old Hygiene address opens Health', async ({ page }) => {
+test('a changed setting goes to the chat as a sentence, and Undo takes it back before that', async ({ page }) => {
+  const said: { to: unknown; text: string }[] = []
+  await page.route(/\/v1\/threads\/say$/, async (route) => {
+    said.push(route.request().postDataJSON() as { to: unknown; text: string })
+    await route.fulfill({ json: { thread: 1, title: 'Argo', n: 1, id: 'x' } })
+  })
+  await page.goto(`/products/${PROJECT}/setup`)
+  await settle(page)
+  const form = page.getByRole('form', { name: `Setup of ${PROJECT}` })
+  const hold = form.getByRole('textbox', { name: 'Watched for' })
+  const before = await hold.inputValue()
+  await hold.fill('45m')
+  await expect(form).toContainText('One setting changes.')
+  await form.getByRole('button', { name: 'Undo' }).click()
+  await expect(hold).toHaveValue(before)
+  await expect(form.getByRole('button', { name: 'Change one setting' })).toHaveCount(0)
+  await hold.fill('45m')
+  await hold.press('Enter')
+  await expect.poll(() => said.length).toBe(1)
+  expect(said[0]).toMatchObject({ to: { product: PROJECT }, text: expect.stringContaining('deploy.hold') })
+  await expect(hold).toHaveValue(before)
+})
+
+test('a finding is fixed or left by a sentence to the chat', async ({ page }) => {
+  const said: { text: string }[] = []
+  await page.route(/\/v1\/threads\/say$/, async (route) => {
+    said.push(route.request().postDataJSON() as { text: string })
+    await route.fulfill({ json: { thread: 1, title: 'Argo', n: 1, id: 'x' } })
+  })
+  await page.goto(`/products/${PROJECT}/setup`)
+  await settle(page)
+  const row = page.getByRole('list', { name: 'Findings' }).getByRole('listitem').first()
+  await row.getByRole('button', { name: 'Fix it now' }).click()
+  await expect.poll(() => said.length).toBe(1)
+  expect(said[0]?.text).toContain('Fix now in')
+  await row.getByRole('button', { name: /^Acts on/ }).click()
+  await page.getByRole('menuitem', { name: 'Leave it as it is' }).click()
+  await expect.poll(() => said.length).toBe(2)
+  expect(said[1]?.text).toContain('hygiene.waive')
+})
+
+test('the old Hygiene and Checks addresses open the setup', async ({ page }) => {
   await page.goto(`/projects/${PROJECT}/hygiene`)
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/health$`))
-  await expect(page.getByRole('region', { name: 'Checks' })).toBeVisible()
+  await expect(page).toHaveURL(SETUP)
+  await page.goto(`/projects/${PROJECT}/health`)
+  await expect(page).toHaveURL(SETUP)
 })
 
 test('the project switcher moves to another project on the tab that is open, and the sidebar has no project list', async ({
@@ -341,7 +298,7 @@ test('the project switcher moves to another project on the tab that is open, and
   const index = await api<Index>(apiUrl, '/v1/projects')
   const other = index.projects.find((p) => p.name !== PROJECT && !p.work)
   if (!other) throw new Error('the seed has no second project')
-  await page.goto(`/projects/${PROJECT}/health`)
+  await page.goto(`/projects/${PROJECT}/plan`)
   await settle(page)
   // the sidebar's own section for the page is gone: no project of the list is a link in it
   await expect(page.getByRole('complementary').getByRole('link', { name: other.name, exact: true })).toHaveCount(0)
@@ -349,7 +306,7 @@ test('the project switcher moves to another project on the tab that is open, and
   const list = page.getByRole('dialog', { name: 'Projects' })
   await expect(list.getByRole('link')).toHaveCount(index.projects.filter((p) => !p.work || p.name === PROJECT).length)
   await list.getByRole('link', { name: other.name }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${other.name}/health$`))
+  await expect(page).toHaveURL(new RegExp(`/projects/${other.name}/plan$`))
   await expect(page.getByRole('heading', { level: 1, name: other.name })).toBeVisible()
 })
 

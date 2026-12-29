@@ -1,0 +1,65 @@
+import { createFileRoute, Navigate } from '@tanstack/react-router'
+import * as z from 'zod'
+import { Answer, Page, PageHead } from '@/components/page'
+import { productTabs } from '@/components/product/product-tabs'
+import { SetupAnswer, SetupBody } from '@/components/product/setup-view'
+import { ProjectSkeleton } from '@/components/skeletons'
+import { chatTargetOf, keyOfProduct, productAt } from '@/lib/product'
+import { warm } from '@/queries/client'
+import { productsLiveQuery, useProductsLive } from '@/queries/products'
+import { useThreads } from '@/queries/threads'
+
+const Search = z.object({ repo: z.string().optional().catch(undefined) })
+
+/** A product's setup: one repo's settings as a form, with its health beside them (`?repo=` picks the part). */
+export const Route = createFileRoute('/products/$name_/setup')({
+  validateSearch: Search,
+  loader: () => warm(productsLiveQuery),
+  component: ProductSetup,
+})
+
+function ProductSetup() {
+  const { name } = Route.useParams()
+  const { repo } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const live = useProductsLive()
+  const threads = useThreads()
+  const found = live.data ? productAt(live.data.products, name) : undefined
+  // no such product: its own page says so and offers the nearest
+  if (live.data && !found) return <Navigate to="/products/$name" params={{ name }} replace />
+  if (!found) {
+    return (
+      <Page>
+        <PageHead title={name}>
+          <Answer loading />
+        </PageHead>
+        <ProjectSkeleton />
+      </Page>
+    )
+  }
+  const key = keyOfProduct(found)
+  if (key !== name) return <Navigate to="/products/$name/setup" params={{ name: key }} search={true} replace />
+  const repos = found.repos.map((one) => one.repo)
+  const part = repos.find((one) => one === repo) ?? repos[0]
+  const target = threads.data ? chatTargetOf(threads.data.on, found.product) : null
+  return (
+    <Page>
+      <PageHead title={found.product} tools={{ tabs: productTabs(key, 'setup') }}>
+        {part ? (
+          <SetupAnswer repo={part} name={repos.length > 1 ? part : found.product} />
+        ) : (
+          <Answer sentence={`${found.product} has no repo`} />
+        )}
+      </PageHead>
+      {part ? (
+        <SetupBody
+          repo={part}
+          repos={repos}
+          chat={target?.on ? target.slug : null}
+          // oxlint-disable-next-line basalt/router-search -- the one key of this route, no basalt-ui gap
+          onPart={(next) => void navigate({ search: { repo: next }, replace: true })}
+        />
+      ) : null}
+    </Page>
+  )
+}

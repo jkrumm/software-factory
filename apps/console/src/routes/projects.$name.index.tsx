@@ -20,7 +20,7 @@ function ToProduct() {
   if (live.data && page.data) {
     const product = productOfRepo(live.data, page.data.name)
     return product === null ? (
-      <Navigate to="/projects/$name/health" params={{ name: page.data.name }} replace />
+      <Navigate to="/projects/$name/setup" params={{ name: page.data.name }} replace />
     ) : (
       <Navigate to="/products/$name" params={{ name: slugOfProduct(product) }} replace />
     )

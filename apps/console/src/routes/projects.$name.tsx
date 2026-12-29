@@ -11,7 +11,7 @@ import { useScreen, useScreenNote } from '@/lib/screen'
 
 /**
  * A project's page: its name, a switcher between projects and the tabs, with the tab's screen below. The project's own
- * address is the first screen (is it healthy, what moves, what is next, what shipped); `plan`, `health`
+ * address is the first screen (is it healthy, what moves, what is next, what shipped); `plan`, `marks`
  * and `setup` are the tabs, each with its own address and its own reads.
  */
 export const Route = createFileRoute('/projects/$name')({

@@ -96,17 +96,21 @@ async function stop(page: Page, repo: string) {
   })
 }
 
-test("a product of three repos: its parts' live changes and each repo's Checks and Setup", async ({ page }) => {
+test("a product of three repos: its parts' live changes and each repo's setup", async ({ page }) => {
   await page.goto(`/products/${TRIO}`)
   await settle(page)
   await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
   const parts = section(page, 'Its parts').getByTestId('live-repo')
   await expect(parts).toHaveCount(TRIO_REPOS.length)
   for (const repo of TRIO_REPOS) await expect(section(page, 'Its parts')).toContainText(repo)
-  await section(page, 'Its parts').getByRole('link', { name: 'Setup' }).first().click()
-  await expect(page).toHaveURL(/\/projects\/orion\/setup$/)
-  // the repo's own page leads back to its product
-  await page.getByRole('link', { name: TRIO, exact: true }).click()
+  const sections = page.getByRole('navigation', { name: 'Product sections' })
+  await sections.getByRole('link', { name: 'Setup' }).click()
+  await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}/setup$`))
+  const part = page.getByRole('group', { name: 'Which part' })
+  for (const repo of TRIO_REPOS) await expect(part.getByRole('button', { name: repo })).toBeVisible()
+  await part.getByRole('button', { name: TRIO_REPOS[1] ?? '' }).click()
+  await expect(page).toHaveURL(new RegExp(`repo=${TRIO_REPOS[1]}$`))
+  await sections.getByRole('link', { name: 'Overview' }).click()
   await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
 })
 
@@ -194,15 +198,15 @@ test('a product with no chats copies the command instead', async ({ page }) => {
   await expect(page.getByRole('menuitem', { name: 'Copy the command to stop it' })).toBeVisible()
 })
 
-test('the old address of a repo leads to its product; a work repo shows Checks and Setup alone', async ({ page }) => {
+test('the old address of a repo leads to its product; a work repo shows its Setup alone', async ({ page }) => {
   await page.goto('/projects/pearl')
   await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
   await page.goto(`/projects/${PROJECT}`)
   await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}$`))
   await page.goto('/projects/chat')
-  await expect(page).toHaveURL(/\/projects\/chat\/health$/)
+  await expect(page).toHaveURL(/\/projects\/chat\/setup$/)
   const tabs = page.getByRole('navigation', { name: 'Project sections' }).getByRole('link')
-  await expect(tabs).toHaveText([/^Checks/, 'Setup'])
+  await expect(tabs).toHaveText([/^Setup/])
   await page.goto('/products/chat')
   await expect(page.getByText('No product of that name')).toBeVisible()
 })

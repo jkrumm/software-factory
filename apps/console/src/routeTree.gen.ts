@@ -47,6 +47,7 @@ import { Route as ChatsIdOverviewRouteImport } from './routes/chats.$id.overview
 import { Route as ChatsIdQueueRouteImport } from './routes/chats.$id.queue'
 import { Route as ChatsIdSubscriptionsRouteImport } from './routes/chats.$id.subscriptions'
 import { Route as LimitsMachinesPlaceRouteImport } from './routes/limits.machines_.$place'
+import { Route as ProductsNameSetupRouteImport } from './routes/products.$name_.setup'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
 import { Route as ProjectsNameHealthRouteImport } from './routes/projects.$name.health'
 import { Route as ProjectsNameHygieneRouteImport } from './routes/projects.$name.hygiene'
@@ -249,6 +250,11 @@ const LimitsMachinesPlaceRoute = LimitsMachinesPlaceRouteImport.update({
   path: '/limits/machines/$place',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProductsNameSetupRoute = ProductsNameSetupRouteImport.update({
+  id: '/products/$name_/setup',
+  path: '/products/$name/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -349,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/chats/$id/queue': typeof ChatsIdQueueRoute
   '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/limits/machines/$place': typeof LimitsMachinesPlaceRoute
+  '/products/$name/setup': typeof ProductsNameSetupRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -399,6 +406,7 @@ export interface FileRoutesByTo {
   '/chats/$id/queue': typeof ChatsIdQueueRoute
   '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/limits/machines/$place': typeof LimitsMachinesPlaceRoute
+  '/products/$name/setup': typeof ProductsNameSetupRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -452,6 +460,7 @@ export interface FileRoutesById {
   '/chats/$id/queue': typeof ChatsIdQueueRoute
   '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/limits/machines_/$place': typeof LimitsMachinesPlaceRoute
+  '/products/$name_/setup': typeof ProductsNameSetupRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -505,6 +514,7 @@ export interface FileRouteTypes {
     | '/chats/$id/queue'
     | '/chats/$id/subscriptions'
     | '/limits/machines/$place'
+    | '/products/$name/setup'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -555,6 +565,7 @@ export interface FileRouteTypes {
     | '/chats/$id/queue'
     | '/chats/$id/subscriptions'
     | '/limits/machines/$place'
+    | '/products/$name/setup'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -607,6 +618,7 @@ export interface FileRouteTypes {
     | '/chats/$id/queue'
     | '/chats/$id/subscriptions'
     | '/limits/machines_/$place'
+    | '/products/$name_/setup'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -650,6 +662,7 @@ export interface RootRouteChildren {
   ResultsIndexRoute: typeof ResultsIndexRoute
   WorkIndexRoute: typeof WorkIndexRoute
   LimitsMachinesPlaceRoute: typeof LimitsMachinesPlaceRoute
+  ProductsNameSetupRoute: typeof ProductsNameSetupRoute
   ResultsChangesIdRoute: typeof ResultsChangesIdRoute
   ResultsChangesIndexRoute: typeof ResultsChangesIndexRoute
 }
@@ -922,6 +935,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LimitsMachinesPlaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/products/$name_/setup': {
+      id: '/products/$name_/setup'
+      path: '/products/$name/setup'
+      fullPath: '/products/$name/setup'
+      preLoaderRoute: typeof ProductsNameSetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/$name/': {
       id: '/projects/$name/'
       path: '/'
@@ -1106,6 +1126,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResultsIndexRoute: ResultsIndexRoute,
   WorkIndexRoute: WorkIndexRoute,
   LimitsMachinesPlaceRoute: LimitsMachinesPlaceRoute,
+  ProductsNameSetupRoute: ProductsNameSetupRoute,
   ResultsChangesIdRoute: ResultsChangesIdRoute,
   ResultsChangesIndexRoute: ResultsChangesIndexRoute,
 }
