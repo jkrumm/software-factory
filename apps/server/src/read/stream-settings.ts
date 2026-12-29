@@ -1,7 +1,8 @@
 import * as z from 'zod'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 
-const DEFAULT_POLL_MS = 1000
+/** A change is on screen within 2 seconds: this, the page's pace (`NOW_GAP_MS`) and the read. */
+const DEFAULT_POLL_MS = 500
 
 const Env = z.object({
   /** how often the change stream polls, 10 to 60000 ms */

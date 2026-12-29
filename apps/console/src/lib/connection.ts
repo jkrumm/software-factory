@@ -4,6 +4,7 @@ import { ageWords } from './age.ts'
 import { isOfflineFailure } from './api.ts'
 import { pollInterval, refreshingRead, staleReads, type PolledRead, type StaleRead } from './freshness.ts'
 import { queryClient } from '@/queries/client'
+import { streamHealth, subscribeStreamHealth, type Lateness } from './stream-health.ts'
 import { getFailingSince, restartPhase, RESTART_WINDOW_MS, subscribeFailing } from './restart.ts'
 
 const AGE_REFRESH_MS = 30_000
@@ -60,6 +61,8 @@ export interface Connection {
   /** the server is restarting (a deploy): the data on screen stays, the page reconnects by itself */
   restarting: boolean
   live: boolean
+  /** how late an open stream is; null while on time or not open */
+  lateness: Lateness | null
   /** epoch ms of the stream's last frame; null before the first */
   lastEventAt: number | null
   /** epoch ms of the newest data any query holds; 0 when none */
@@ -111,6 +114,7 @@ export function useConnection(): Connection {
   const lastEventAt = lastFrameAt ?? null
   const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine)
   const restarting = useRestarting()
+  const { lateness } = useSyncExternalStore(subscribeStreamHealth, streamHealth)
   const failed = useSyncExternalStore(subscribeCache, () =>
     cache.getAll().some((q) => q.state.status === 'error' && isOfflineFailure(q.state.error)),
   )
@@ -120,7 +124,7 @@ export function useConnection(): Connection {
   const failingSince = useSyncExternalStore(subscribeFailing, getFailingSince)
   // re-render when a read lands: staleness is computed from the cache below
   useSyncExternalStore(subscribeCache, getCacheVersion)
-  const streamLost = failingSince !== null && !live
+  const streamLost = failingSince !== null && !live && !lateness
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), AGE_REFRESH_MS)
@@ -137,6 +141,7 @@ export function useConnection(): Connection {
       offline: false,
       restarting,
       live: false,
+      lateness: null,
       lastEventAt,
       newestDataAt: newest,
       now,
@@ -151,6 +156,7 @@ export function useConnection(): Connection {
       offline: true,
       restarting: false,
       live: false,
+      lateness: null,
       lastEventAt,
       newestDataAt: newest,
       now,
@@ -163,6 +169,7 @@ export function useConnection(): Connection {
     offline: false,
     restarting: false,
     live,
+    lateness,
     lastEventAt,
     newestDataAt: newest,
     now,

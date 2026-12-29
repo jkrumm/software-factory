@@ -1,6 +1,6 @@
-import { ReadChange } from '@software-factory/contract'
+import { ReadChange, StreamBeat } from '@software-factory/contract'
 import type { QueryClient } from '@tanstack/react-query'
-import type { Scheduler } from 'basalt-ui'
+import type { Channel, Scheduler } from 'basalt-ui'
 import { bindInvalidation, createChannel, type Freshness, type Transport } from 'basalt-ui/data'
 import { z } from 'zod'
 import { ApiError } from './api.ts'
@@ -8,19 +8,35 @@ import {
   affected,
   AGGREGATE_ROOTS,
   altersNow,
-  LIVE_SAFETY_MS,
   NOW_AFTER_MS,
   NOW_GAP_MS,
   POLL_MS,
+  plansMoved,
+  threadsMoved,
   ROADMAP_DEBOUNCE_MS,
   STREAM_ROOTS,
+  THREADS_GAP_MS,
   unlessMissing,
 } from './policy.ts'
+import { noteChangeAt, watched } from './stream-health.ts'
 
 // The freshness of what the stream feeds; a query takes one, and its root needs its row in `policy.ts`.
 
-/** A read the change stream keeps current: its changes refetch it, and it polls every 15 s while the stream is not open, once a minute as a safety while it is. */
-export const streamFed = { class: 'pushed', fallback: POLL_MS, safety: LIVE_SAFETY_MS } satisfies Freshness
+/** A read the change stream keeps current: its changes refetch it, and it polls only while the stream is not on time. */
+export const fed = (every: number) => ({ class: 'pushed', fallback: every, safety: false }) satisfies Freshness
+
+/** How often a read the server answers from a stored sum is read again, on time or not. */
+const STORED_MS = 5 * 60_000
+
+/**
+ * As `fed`, for a read the server answers from a stored sum it renews behind the ask: the read a change asked for may get the
+ * sum from before it, so it is read once more, slowly.
+ */
+export const fedStored = (every: number) =>
+  ({ class: 'pushed', fallback: every, safety: STORED_MS }) satisfies Freshness
+
+/** Fed by the stream, read every 15 s while the stream is not on time. */
+export const streamFed = fed(POLL_MS)
 
 const statusOf = (error: unknown): number | null => (error instanceof ApiError ? error.status : null)
 
@@ -31,23 +47,22 @@ type Errored = { state: { error: unknown } }
 export const streamFedUnlessMissing = {
   class: 'pushed',
   fallback: (query: Errored) => unlessMissing(POLL_MS, statusOf(query.state.error)),
-  safety: (query: Errored) => unlessMissing(LIVE_SAFETY_MS, statusOf(query.state.error)),
+  safety: false,
 } satisfies Freshness
 
 /** A read the stream's changes refetch and no timer does: a long list that is only on screen now and then. */
 export const streamInvalidated = { class: 'pushed', fallback: () => false, safety: false } satisfies Freshness
 
 /** A read the stream feeds at its own pace: no change refetches it at once, a gap does, and it polls at this interval. */
-export const debounced = {
-  class: 'pushed',
-  fallback: ROADMAP_DEBOUNCE_MS,
-  safety: ROADMAP_DEBOUNCE_MS,
-} satisfies Freshness
+export const debounced = fedStored(ROADMAP_DEBOUNCE_MS)
 
 const GREETING = 'hello'
+/** The server's beat: the channel replaces a connection silent for three of them. */
+const BEAT_MS = 5_000
 
 /** A change frame's `data:` carries no cursor: the frame's `id:` line is the cursor. One that does not parse alters every pushed query. */
-const Frame = z.object({ data: ReadChange.omit({ cursor: true }) })
+const Change = z.object({ data: ReadChange.omit({ cursor: true }) })
+const Frame = z.union([Change, z.object({ data: StreamBeat })])
 
 export interface LiveHooks {
   /** A connection was greeted: the server answers, and may be newer than this bundle. */
@@ -56,6 +71,20 @@ export interface LiveHooks {
   dropped: () => void
 }
 
+type PacedRoot = 'now' | 'flow-map' | 'plan-roadmap' | 'plan-graph' | 'runway' | 'threads'
+
+/** Which views are paced, at what gap, and which changes move them. */
+const PACED: readonly { root: PacedRoot; gap: number; moved: typeof altersNow }[] = [
+  { root: 'now', gap: NOW_GAP_MS, moved: altersNow },
+  { root: 'flow-map', gap: NOW_GAP_MS, moved: altersNow },
+  { root: 'threads', gap: THREADS_GAP_MS, moved: threadsMoved },
+  ...(['plan-roadmap', 'plan-graph', 'runway'] as const).map((root) => ({
+    root,
+    gap: ROADMAP_DEBOUNCE_MS,
+    moved: plansMoved,
+  })),
+]
+
 const REAL_CLOCK: Scheduler = {
   set: (run, ms) => setTimeout(run, ms),
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
@@ -63,10 +92,16 @@ const REAL_CLOCK: Scheduler = {
 }
 
 /**
- * Reads the Overview (or the Flow room's map) again after a change at its own pace (`NOW_AFTER_MS`, `NOW_GAP_MS`). A read already on its way may have
- * begun before the change, so it is let finish and one more follows; it is never cancelled, or a busy factory would starve it.
+ * Reads a costly view again after a change at its own pace, never sooner than `gap` after its last read. A read already on
+ * its way may have begun before the change, so it is let finish and one more follows; it is never cancelled, or a busy
+ * factory would starve it.
  */
-export function createNowPacer(client: QueryClient, clock: Scheduler = REAL_CLOCK, root: 'now' | 'flow-map' = 'now') {
+export function createNowPacer(
+  client: QueryClient,
+  clock: Scheduler = REAL_CLOCK,
+  root: PacedRoot = 'now',
+  gap: number = NOW_GAP_MS,
+) {
   const queryKey = [root]
   let timer: unknown
   let lastRead = -Infinity
@@ -81,7 +116,7 @@ export function createNowPacer(client: QueryClient, clock: Scheduler = REAL_CLOC
   }
   return {
     changed() {
-      timer ??= clock.set(read, Math.max(NOW_AFTER_MS, lastRead + NOW_GAP_MS - clock.now()))
+      timer ??= clock.set(read, Math.max(NOW_AFTER_MS, lastRead + gap - clock.now()))
     },
     stop() {
       if (timer !== undefined) clock.clear(timer)
@@ -101,21 +136,35 @@ export function createLive(
   hooks: LiveHooks,
   { url = '/v1/stream', ...seam }: { url?: string; transport?: Transport; scheduler?: Scheduler } = {},
 ): { start: () => () => void } {
-  const channel = createChannel({ url, resume: { param: 'since' }, greeting: GREETING, schema: Frame, ...seam })
-  const pacers = (['now', 'flow-map'] as const).map((root) => createNowPacer(client, seam.scheduler, root))
-  const binding = bindInvalidation(client, channel, {
+  const channel = createChannel({
+    url,
+    resume: { param: 'since' },
+    greeting: GREETING,
+    heartbeatMs: BEAT_MS,
+    schema: Frame,
+    ...seam,
+  })
+  const pacers = PACED.map((paced) => ({
+    ...paced,
+    pacer: createNowPacer(client, seam.scheduler, paced.root, paced.gap),
+  }))
+  // beats are kept from the binding, so what reaches it is a change or nothing it can parse
+  const changes = watched(channel, seam.scheduler ?? REAL_CLOCK) as Channel<z.infer<typeof Change>>
+  const binding = bindInvalidation(client, changes, {
     roots: STREAM_ROOTS,
     aggregates: AGGREGATE_ROOTS,
     greeting: GREETING,
     // writes nothing: it only sees every change before the map does
     patch: (frame) => {
-      if (altersNow(frame.data)) for (const pacer of pacers) pacer.changed()
+      noteChangeAt(frame.data.at)
+      for (const { moved, pacer } of pacers) if (moved(frame.data)) pacer.changed()
     },
     map: (frame) => affected(frame.data),
     ...(seam.scheduler && { scheduler: seam.scheduler }),
   })
   return {
     start() {
+      // the raw channel: a late stream is no dropped server
       let status = channel.store.getSnapshot().status
       const offStatus = channel.store.subscribe(() => {
         const previous = status
@@ -127,7 +176,7 @@ export function createLive(
       const stop = binding.start()
       return () => {
         offStatus()
-        for (const pacer of pacers) pacer.stop()
+        for (const { pacer } of pacers) pacer.stop()
         stop()
       }
     },

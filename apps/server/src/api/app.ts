@@ -58,7 +58,7 @@ import type { Threads } from '../app/threads.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { databaseFault } from '../kernel/database-fault.ts'
-import { noteWrite } from '../kernel/fresh-for.ts'
+import { noteChange, noteWrite } from '../kernel/fresh-for.ts'
 import { LineFull, ReadAbandoned, readLine } from '../kernel/turns.ts'
 import { errorAttrs, localLine, logEvent } from '../kernel/telemetry.ts'
 import { noteThrown, requestTelemetry } from './telemetry.ts'
@@ -209,6 +209,9 @@ export function createApp(deps: ApiDeps) {
     .onRequest(({ request }) => {
       // a write of a person's side begins: no answer computed from now on is kept from before it
       if (personWrite(request)) noteWrite()
+      // a page that heard of a change wants no answer from before it
+      const since = request.headers.get('x-factory-since')
+      if (since) noteChange(Number(since))
     })
     .onAfterResponse({ as: 'global' }, ({ request }) => {
       // and answered: a run that started while it was in flight is not kept either

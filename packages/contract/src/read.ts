@@ -568,7 +568,19 @@ export type ReadAccountList = z.infer<typeof ReadAccountList>
 
 // --- the change stream -------------------------------------------------------------------------------------------------
 
-export const CHANGE_KINDS = ['issue', 'session', 'decision', 'artifact', 'errand', 'signal', 'thread'] as const
+export const CHANGE_KINDS = [
+  'issue',
+  'session',
+  'decision',
+  'artifact',
+  'errand',
+  'signal',
+  'thread',
+  'queue',
+  'plan',
+  'place',
+  'agent',
+] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
 /** The `data:` of one frame of `GET /v1/stream`: kinds, ids and states, never an Issue's text. */
@@ -585,6 +597,10 @@ export const ReadChange = z
   })
   .meta({ id: 'ReadChange' })
 export type ReadChange = z.infer<typeof ReadChange>
+
+/** The `data:` of a `beat` frame, sent every 5 seconds: how long the oldest change held back has waited, 0 while none. */
+export const StreamBeat = z.object({ lagMs: z.number().int().min(0) }).meta({ id: 'StreamBeat' })
+export type StreamBeat = z.infer<typeof StreamBeat>
 
 /** The first frame of a stream: the cursor it starts from. */
 export const StreamHello = z

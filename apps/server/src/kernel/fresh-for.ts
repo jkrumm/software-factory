@@ -11,6 +11,21 @@ export function noteWrite(): void {
 
 export const writeGeneration = (): number => writes.generation
 
+/** Counted apart from the writes: the stored readings follow a person's write alone, and a change is too often for them. */
+const changes = { heard: 0, generation: 0 }
+const generationNow = (): number => writes.generation + changes.generation
+
+/**
+ * A page that follows the change stream names the newest change it was told of (`x-factory-since`, the change's own
+ * time). One newer than any named before outdates the shared answers as a write does: the change was committed before the page heard of it, so
+ * every answer computed from now on holds it, and none from before is served. A time far ahead of the clock is not believed.
+ */
+export function noteChange(at: number, now: number = Date.now()): void {
+  if (!(at > changes.heard) || at > now + 60_000) return
+  changes.heard = at
+  changes.generation += 1
+}
+
 /**
  * One run per key at a time: a caller that asks while a run for its key is in flight waits for that run and gets its
  * answer. For the Console's computed screens, which several tabs and the CLI poll: while the host is loaded each answer
@@ -61,7 +76,7 @@ export function sharedRun<K extends string, T>(
     const work = () => read(key, stop.signal)
     const run: Promise<T> = (line ? line.take(work, stop.signal) : work())
       .then((value) => {
-        if (keepMs > 0 && keeps(key) && generation === writes.generation) keep(key, value, generation)
+        if (keepMs > 0 && keeps(key) && generation === generationNow()) keep(key, value, generation)
         return value
       })
       .finally(() => {
@@ -90,7 +105,7 @@ export function sharedRun<K extends string, T>(
   }
   return (key, caller) => {
     if (caller?.aborted) return Promise.reject(new ReadAbandoned())
-    const generation = writes.generation
+    const generation = generationNow()
     const answer = kept.get(key)
     if (answer?.generation === generation) {
       const age = now() - answer.at

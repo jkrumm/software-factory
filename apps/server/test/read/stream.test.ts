@@ -1,3 +1,4 @@
+import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -10,6 +11,7 @@ import {
   nowCursor,
   parseCursor,
   resolveCursor,
+  streamLag,
 } from '../../src/read/stream.ts'
 import { loadStreamSettings } from '../../src/read/stream-settings.ts'
 
@@ -80,17 +82,17 @@ describe('frames', () => {
     )
   })
 
-  test('hello names the version and the cursor, a keepalive is a comment', () => {
+  test('hello names the version and the cursor, a beat says the lag and moves no cursor', () => {
     expect(encodeFrame({ type: 'hello', cursor: '0.0' })).toBe(
       'id: 0.0\nevent: hello\ndata: {"version":"v1","cursor":"0.0"}\n\n',
     )
-    expect(encodeFrame({ type: 'keepalive' })).toBe(': keepalive\n\n')
+    expect(encodeFrame({ type: 'beat', lagMs: 12 })).toBe('event: beat\ndata: {"lagMs":12}\n\n')
   })
 })
 
 describe('settings', () => {
-  test('the poll is 1000 ms unless FACTORY_STREAM_POLL_MS says otherwise', () => {
-    expect(loadStreamSettings({}).pollMs).toBe(1000)
+  test('the poll is 500 ms unless FACTORY_STREAM_POLL_MS says otherwise', () => {
+    expect(loadStreamSettings({}).pollMs).toBe(500)
     expect(loadStreamSettings({ FACTORY_STREAM_POLL_MS: '250' }).pollMs).toBe(250)
     expect(() => loadStreamSettings({ FACTORY_STREAM_POLL_MS: 'soon' })).toThrow('FACTORY_STREAM_POLL_MS')
   })
@@ -162,6 +164,69 @@ describe('changesAfter', () => {
     expect(changes.map((c) => c.subject)).toEqual(['a-late', 'b-committed-first'])
   })
 
+  /** Holds a transaction with an id open on `sql` while `check` runs. */
+  async function holding(sql: typeof db.sql, check: () => Promise<void>): Promise<void> {
+    let finish!: () => void
+    let started!: () => void
+    const held = new Promise<void>((resolve) => (finish = resolve))
+    const begun = new Promise<void>((resolve) => (started = resolve))
+    const open = sql.begin(async (tx) => {
+      await tx`SELECT pg_current_xact_id()`
+      started()
+      await held
+    })
+    await begun
+    try {
+      await check()
+    } finally {
+      finish()
+      await open
+    }
+  }
+
+  const emitted = async () => (await changesAfter(db.sql, { cursor: START, limit: 10 })).changes.map((c) => c.subject)
+
+  test('the lag is the wait of the oldest row held behind a transaction that could still write', async () => {
+    await holding(db.sql, async () => {
+      expect(await streamLag(db.sql)).toBe(0)
+      await insert(db.sql, 'waits')
+      await Bun.sleep(30)
+      expect(await streamLag(db.sql)).toBeGreaterThanOrEqual(20)
+      expect(await emitted()).toEqual([])
+    })
+    expect(await streamLag(db.sql)).toBe(0)
+  })
+
+  test('a long write of another database holds nothing back', async () => {
+    await db.sql`CREATE DATABASE elsewhere`
+    const url = new URL(db.url)
+    url.pathname = '/elsewhere'
+    const other = new SQL({ url: url.toString(), max: 1 })
+    try {
+      await holding(other, async () => {
+        await insert(db.sql, 'seen')
+        expect(await emitted()).toEqual(['seen'])
+      })
+    } finally {
+      await other.close()
+    }
+  })
+
+  test('a long write of a role that cannot write changes holds nothing back', async () => {
+    await db.sql`CREATE ROLE bystander LOGIN`
+    const url = new URL(db.url)
+    url.username = 'bystander'
+    const other = new SQL({ url: url.toString(), max: 1 })
+    try {
+      await holding(other, async () => {
+        await insert(db.sql, 'seen')
+        expect(await emitted()).toEqual(['seen'])
+      })
+    } finally {
+      await other.close()
+    }
+  })
+
   test('a row from a rolled-back transaction never appears', async () => {
     await db.sql
       .begin(async (tx) => {
@@ -194,17 +259,18 @@ describe('resolveCursor', () => {
 describe('follow', () => {
   test('hello first, then changes as they commit, and it stops on abort', async () => {
     const abort = new AbortController()
-    const events = follow(db.sql, { cursor: START, pollMs: 20, signal: abort.signal, keepaliveMs: 60 })
+    const events = follow(db.sql, { cursor: START, pollMs: 20, signal: abort.signal, beatMs: 60 })
     expect((await events.next()).value).toMatchObject({ type: 'hello', cursor: '0.0' })
+    expect((await events.next()).value).toEqual({ type: 'beat', lagMs: 0 })
     await insert(db.sql, 'one')
     const types: string[] = []
     for await (const event of events) {
       types.push(event.type)
       if (event.type === 'change') expect(event.change.subject).toBe('one')
-      if (types.includes('keepalive')) abort.abort()
+      if (types.includes('beat')) abort.abort()
     }
     expect(types[0]).toBe('change')
-    expect(types).toContain('keepalive')
+    expect(types).toContain('beat')
   })
 })
 

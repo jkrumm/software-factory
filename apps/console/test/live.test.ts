@@ -6,6 +6,7 @@ import { encodeFrame } from '../../server/src/read/stream.ts'
 import { ApiError } from '../src/lib/api.ts'
 import { createLive, createNowPacer, streamFed, streamFedUnlessMissing, streamInvalidated } from '../src/lib/live.ts'
 import { NOW_AFTER_MS } from '../src/lib/policy.ts'
+import { SILENT_MS, streamHealth } from '../src/lib/stream-health.ts'
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -123,7 +124,8 @@ test('a connection silent since the machine slept is replaced and goes live agai
   const seen = recorded(client, { transport, scheduler: clock.scheduler })
   await until(() => seen.greeted === 1)
 
-  clock.advance(44_000)
+  // three beats of 5 seconds
+  clock.advance(14_000)
   await Bun.sleep(20)
   expect(cursors).toHaveLength(1)
 
@@ -193,7 +195,7 @@ function interval(client: QueryClient, root: string): unknown {
   return typeof cadence === 'function' && query ? cadence(query as never) : cadence
 }
 
-test('stream-fed reads poll at 15 s with the stream down and 60 s with it open; a 404 and a long list do not', async () => {
+test('stream-fed reads poll at 15 s with the stream down and not at all with it open; a 404 and a long list never', async () => {
   let end = () => {}
   const transport: Transport = async function* ({ signal }) {
     yield hello
@@ -218,7 +220,7 @@ test('stream-fed reads poll at 15 s with the stream down and 60 s with it open; 
 
   const seen = recorded(client, { transport })
   await until(() => seen.greeted === 1)
-  expect(interval(client, 'needs')).toBe(60_000)
+  expect(interval(client, 'needs')).toBe(false)
   expect(interval(client, 'artifact-list')).toBe(false)
 
   end()
@@ -226,7 +228,7 @@ test('stream-fed reads poll at 15 s with the stream down and 60 s with it open; 
   expect(interval(client, 'needs')).toBe(15_000)
 })
 
-test('the Overview reads a burst of changes once, then at most every 4 seconds, and never starves', async () => {
+test('the Overview reads a burst of changes once, then at its own pace, and never starves', async () => {
   const clock = fakeClock()
   const client = createQueryClient()
   cleanups.push(() => client.clear())
@@ -242,14 +244,14 @@ test('the Overview reads a burst of changes once, then at most every 4 seconds, 
   await until(() => now.fetches === 2)
   await settled()
 
-  // a change every 100 ms for 20 seconds: a read every 4, the pace kept however busy it is
+  // a change every 100 ms for 20 seconds: a read every `NOW_GAP_MS`, the pace kept however busy it is
   for (let i = 0; i < 200; i += 1) {
     pacer.changed()
     clock.advance(100)
     await settled()
   }
-  expect(now.fetches - 2).toBeGreaterThanOrEqual(4)
-  expect(now.fetches - 2).toBeLessThanOrEqual(5)
+  expect(now.fetches - 2).toBeGreaterThanOrEqual(17)
+  expect(now.fetches - 2).toBeLessThanOrEqual(21)
 
   pacer.changed()
   pacer.stop()
@@ -259,9 +261,16 @@ test('the Overview reads a burst of changes once, then at most every 4 seconds, 
   expect(now.fetches).toBe(before)
 })
 
-test('a change on the stream makes the Overview read again; a hook event of a lead does not', async () => {
+test('a change on the stream makes the Overview read again; a reading of the accounts does not', async () => {
   const frame = (kind: string) =>
-    JSON.stringify({ kind, issue: null, ref: 'issue_1', subject: null, detail: {}, at: '2026-12-26T00:00:00.000Z' })
+    JSON.stringify({
+      kind,
+      issue: null,
+      ref: 'issue_1',
+      subject: 'account',
+      detail: {},
+      at: '2026-12-26T00:00:00.000Z',
+    })
   let send = (_kind: string) => {}
   const transport: Transport = async function* ({ signal }) {
     yield hello
@@ -281,9 +290,63 @@ test('a change on the stream makes the Overview read again; a hook event of a le
   await until(() => seen.greeted === 1 && now.fetches > 0)
   await Bun.sleep(50)
   const before = now.fetches
-  send('session')
+  send('place')
   await Bun.sleep(NOW_AFTER_MS + 100)
   expect(now.fetches).toBe(before)
   send('issue')
   await until(() => now.fetches === before + 1)
+})
+
+test('a late stream and a silent one poll as today and say so; on time again, the reads are read once and stop', async () => {
+  let beat = (_lagMs: number) => {}
+  const transport: Transport = async function* ({ signal }) {
+    yield hello
+    for (;;) {
+      const lagMs = await new Promise<number>((resolve) => {
+        beat = resolve
+        signal.addEventListener('abort', () => resolve(-1))
+      })
+      if (signal.aborted) return
+      yield { kind: 'frame', event: 'beat', data: JSON.stringify({ lagMs }) }
+    }
+  }
+  const clock = fakeClock()
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const needs = watched(client)
+  cleanups.push(
+    new QueryObserver(
+      client,
+      liveQuery({ queryKey: ['yours'], queryFn: () => Promise.resolve(1) }, streamFed),
+    ).subscribe(() => undefined),
+  )
+  const seen = recorded(client, { transport, scheduler: clock.scheduler })
+  await until(() => seen.greeted === 1)
+  beat(0)
+  await until(() => streamHealth().since !== null)
+  expect(interval(client, 'yours')).toBe(false)
+  await Bun.sleep(20)
+
+  beat(12_000)
+  await until(() => streamHealth().lateness !== null)
+  expect(streamHealth()).toEqual({ lateness: { ms: 12_000, silent: false }, since: null })
+  expect(interval(client, 'yours')).toBe(15_000)
+  // the server answers: a late stream is no restart
+  expect(seen.dropped).toBe(0)
+
+  const late = needs.fetches
+  beat(0)
+  await until(() => streamHealth().since !== null)
+  // the gap read is debounced on the channel's clock
+  clock.advance(1_000)
+  await until(() => needs.fetches > late)
+  expect(interval(client, 'yours')).toBe(false)
+  await Bun.sleep(20)
+
+  clock.advance(SILENT_MS)
+  expect(streamHealth().lateness?.silent).toBe(true)
+  expect(interval(client, 'yours')).toBe(15_000)
+  beat(0)
+  await until(() => streamHealth().since !== null)
+  expect(interval(client, 'yours')).toBe(false)
 })

@@ -140,7 +140,7 @@ export function productsReading(model: NowModel, clock: Clock | null, now: numbe
   const at = oldest ?? model.at
   return seal(productsTableOf(model, clock), {
     at,
-    old: parts.some((part) => part.state === 'old') || isOld(at, now),
+    old: parts.some((part) => part.state === 'old') || isOld(at, now, undefined, model.at),
   })
 }
 

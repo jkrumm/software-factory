@@ -1,20 +1,20 @@
-/** How often a stream-fed query refetches while the stream is not open. */
+/** How often a stream-fed query refetches while the stream is not on time. */
 export const POLL_MS = 15_000
-/** While the stream is open a missed change still shows within this long. */
-export const LIVE_SAFETY_MS = 60_000
 /**
  * The plan roadmap reads every Issue and plan, so no change refetches it at once: it is read again this long after its last
  * read, and a burst of changes costs one read.
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
+/** The list of chats is read at most this often after changes. */
+export const THREADS_GAP_MS = 5_000
 
 /**
  * The Overview's read (`now`) follows the stream at its own pace: read this long after a change, so a burst is one read,
- * and never sooner than `NOW_GAP_MS` after the last read began. Together with the read itself a change is on screen within
- * 5 seconds.
+ * and never sooner than `NOW_GAP_MS` after the last read began. Together with the read itself a change of station is on
+ * screen within 2 seconds.
  */
 export const NOW_AFTER_MS = 250
-export const NOW_GAP_MS = 4_000
+export const NOW_GAP_MS = 1_000
 
 /** A query whose last answer was a 404 stops polling: nothing changes under a number that no Issue has. */
 export const unlessMissing = (every: number, status: number | null): number | false => (status === 404 ? false : every)
@@ -50,6 +50,7 @@ export const reloadNow = (
 /** What a stream frame says about a change; only the fields that decide which queries it can alter. */
 export interface Change {
   kind: string
+  subject?: string | null
   ref: string | null
   issue?: number | null
   detail?: Record<string, unknown>
@@ -77,7 +78,19 @@ const named = (change: Change, field: string): string | null => {
   return typeof value === 'string' ? value : null
 }
 
-const KNOWN_KINDS = new Set(['issue', 'session', 'decision', 'artifact', 'errand', 'signal', 'thread'])
+const KNOWN_KINDS = new Set([
+  'issue',
+  'session',
+  'decision',
+  'artifact',
+  'errand',
+  'signal',
+  'thread',
+  'queue',
+  'plan',
+  'place',
+  'agent',
+])
 const isKnownKind = (kind: string): boolean => KNOWN_KINDS.has(kind)
 
 type RootRule = (change: Change, key: Key) => boolean
@@ -93,6 +106,27 @@ const anyChange: RootRule = () => true
 /** Left to its own cadence (`ROADMAP_DEBOUNCE_MS`; `now`: the pacer of `live.ts`). A gap in the stream still refetches it. */
 const debouncedRoot: RootRule = () => false
 
+/** A change of one of `kinds`, or of a kind this does not know. */
+const on =
+  (...kinds: string[]): RootRule =>
+  (change) =>
+    kinds.includes(change.kind) || !isKnownKind(change.kind)
+const either =
+  (...rules: RootRule[]): RootRule =>
+  (change, key) =>
+    rules.some((rule) => rule(change, key))
+/** The host's readings (`load`, once a minute) and the accounts' (`account`, every 5 minutes): the `place` kind. */
+const reading =
+  (subject: 'load' | 'account'): RootRule =>
+  (change) =>
+    (change.kind === 'place' && change.subject === subject) || !isKnownKind(change.kind)
+const machines = reading('load')
+const accounts = reading('account')
+/** What the factory's history draws: the accounts' hours and the Issues. */
+const history = either(accounts, on('issue'))
+/** What an agent does: its turns (`session`), its steps and its shifts. */
+const agentMoved = on('agent', 'session', 'issue')
+
 /**
  * Every root (`queryKey[0]`) of a `pushed` query, with the changes that can alter it. The account and machine readings
  * (not in the stream), a project's setup, the host history and the throughput read are not pushed: no change refetches them.
@@ -103,26 +137,55 @@ const BY_ROOT: Record<string, RootRule> = {
   needs: listsAffected,
   yours: listsAffected,
   settled: listsAffected,
-  'at-work': listsAffected,
+  'at-work': either(listsAffected, agentMoved, machines, on('queue')),
   'look-at': listsAffected,
   flow: listsAffected,
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
-  chain: listsAffected,
+  chain: either(listsAffected, on('queue')),
   pulse: listsAffected,
   faults: listsAffected,
   left: listsAffected,
   'plan-roadmap': debouncedRoot,
   'plan-graph': debouncedRoot,
-  'plan-words': threadAffected,
+  'plan-words': either(threadAffected, on('plan')),
   runway: debouncedRoot,
-  queue: listsAffected,
-  'project-index': listsAffected,
-  'project-page': listsAffected,
-  'project-plan': listsAffected,
+  queue: either(listsAffected, on('queue')),
+  'project-index': either(listsAffected, on('plan')),
+  'project-page': either(listsAffected, on('plan')),
+  'project-plan': either(listsAffected, on('plan')),
+  places: either(machines, on('agent')),
+  host: machines,
+  'macbook-mode': machines,
+  machines,
+  'machine-use': machines,
+  accounts,
+  'thread-tiers': either(accounts, on('thread')),
+  limit: history,
+  limits: history,
+  bottleneck: history,
+  changes: history,
+  way: on('issue'),
+  'flow-list': on('issue', 'agent', 'queue'),
+  'standing-agent': on('issue', 'agent'),
+  team: on('agent', 'issue'),
+  shipped: on('issue'),
+  'thread-results': on('issue'),
+  'product-shipped': on('issue'),
+  'products-live': on('issue', 'plan'),
+  'impact-shipped': on('issue'),
+  'impact-finders': on('issue'),
+  insights: on('issue'),
+  'decision-results': on('issue', 'decision'),
+  'fix-follow': on('issue'),
+  'ship-went': on('issue'),
+  spans: either(issueAffected, on('agent')),
+  chat: threadAffected,
+  'talk-marks': threadAffected,
   errands: errandsAffected,
   marks: anyChange,
   thread: threadAffected,
-  threads: threadAffected,
+  // the whole list costs most of a second: paced (`threadsMoved`)
+  threads: debouncedRoot,
   'thread-notes': threadAffected,
   library: listsAffected,
   issue: issueAffected,
@@ -137,13 +200,23 @@ const BY_ROOT: Record<string, RootRule> = {
   ...Object.fromEntries(AGGREGATE_ROOTS.map((root) => [root, anyChange])),
 }
 
-/** A chat moves by its own change kind; a state an act shows moves with its Issue. */
+/**
+ * A chat moves by its own change kind; a state an act shows moves with its Issue, and the station of a card with its
+ * agent's turns and steps.
+ */
 function threadAffected(change: Change): boolean {
-  return change.kind === 'thread' || change.kind === 'issue' || !isKnownKind(change.kind)
+  return ['thread', 'issue', 'session', 'agent'].includes(change.kind) || !isKnownKind(change.kind)
 }
 
-/** Whether a change can alter what `/v1/now` counts. */
-export const altersNow = (change: Change): boolean => listsAffected(change, ['now'])
+/** Whether a change can alter what `/v1/now` counts or where a change stands. */
+export const altersNow = (change: Change): boolean =>
+  either(listsAffected, agentMoved, machines, on('queue'))(change, ['now'])
+
+/** Whether a change can alter the list of chats. */
+export const threadsMoved = (change: Change): boolean => on('thread', 'issue')(change, ['threads'])
+
+/** Whether a change can alter the plans as they are drawn: a plan's rows, or what became of an Issue. */
+export const plansMoved = (change: Change): boolean => either(listsAffected, on('plan'))(change, ['plan-roadmap'])
 
 export const STREAM_ROOTS = Object.keys(BY_ROOT)
 

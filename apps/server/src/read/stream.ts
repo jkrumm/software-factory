@@ -16,8 +16,13 @@ import type { SQL } from 'bun'
  * everything emitted; a row below it is already visible. Rows of one transaction commit together and so appear together,
  * and ordered by `seq` within it. The cursor after a batch is its last row, and the next read is strictly after it:
  * no row is sent twice, and none is skipped, whatever the batch size, the reconnect or the commit order.
- * The price: one long open transaction anywhere in the cluster holds the stream at its id until it ends (the server's own
- * transactions are short, and the advisory process lock is a session lock, not a transaction).
+ * **Whose transactions count.** The horizon is the lowest running transaction that could still write a change, not the
+ * lowest running one: a backend of another database of the cluster, and one whose role cannot insert into
+ * `factory.changes`, can never add a row, so it is left out (`horizon`). Without that, one long write of any program on
+ * the shared cluster held the stream still. A transaction with an xid and no backend seen (prepared, or over by the time
+ * the activity is read) counts. The price: a long write of this database by a role that may write changes still holds the
+ * stream, and every beat says how late that makes it (`lagMs`); the server's own transactions are short, and the advisory
+ * process lock is a session lock, not a transaction.
  *
  * A cursor that does not parse, or lies beyond every stored row (`seq` past the largest, `txid` past the next transaction
  * id: another database, a reset), is `CursorGone`: the client starts again from `GET /v1/stream` without `since`.
@@ -85,11 +90,29 @@ function toChange(row: ChangeRow): ReadChange {
   }
 }
 
+/** The `txid` below which every row a reader will ever see is there (see the header): one value for the whole statement. */
+const horizon = (sql: SQL) => sql`COALESCE(
+  (SELECT x FROM pg_snapshot_xip(pg_current_snapshot()) AS x
+   WHERE NOT EXISTS (
+     SELECT 1 FROM pg_stat_activity a
+     WHERE a.backend_xid::text::bigint = x::text::numeric % 4294967296
+       AND (a.datname <> current_database() OR NOT has_table_privilege(a.usesysid, 'factory.changes', 'INSERT')))
+   ORDER BY x LIMIT 1),
+  pg_snapshot_xmax(pg_current_snapshot()))`
+
+/** How long the oldest change held back behind the horizon has waited; 0 while none waits. */
+export async function streamLag(sql: SQL): Promise<number> {
+  const rows: { lag_ms: number | null }[] = await sql`
+    SELECT (extract(epoch FROM clock_timestamp() - min(at)) * 1000)::float8 AS lag_ms FROM factory.changes
+    WHERE txid >= ${horizon(sql)}`
+  return Math.max(0, Math.round(rows[0]?.lag_ms ?? 0))
+}
+
 /** The cursor of the newest row a reader may emit now: where a stream with no `since` begins. `0.0` while there is none. */
 export async function nowCursor(sql: SQL): Promise<Cursor> {
   const rows: { seq_text: string; txid_text: string }[] = await sql`
     SELECT seq::text AS seq_text, txid::text AS txid_text FROM factory.changes
-    WHERE txid < pg_snapshot_xmin(pg_current_snapshot())
+    WHERE txid < ${horizon(sql)}
     ORDER BY txid DESC, seq DESC LIMIT 1`
   const row = rows[0]
   return row ? { txid: BigInt(row.txid_text), seq: BigInt(row.seq_text) } : { txid: 0n, seq: 0n }
@@ -130,7 +153,7 @@ export async function changesAfter(
   const rows: ChangeRow[] = await sql`
     SELECT seq::text AS seq_text, txid::text AS txid_text, at, kind, issue_id, subject, detail FROM factory.changes
     WHERE (txid, seq) > (${cursor.txid.toString()}::xid8, ${cursor.seq.toString()}::bigint)
-      AND txid < pg_snapshot_xmin(pg_current_snapshot())
+      AND txid < ${horizon(sql)}
       ${only}
     ORDER BY txid, seq LIMIT ${limit}`
   const changes = rows.map(toChange)
@@ -144,13 +167,14 @@ export async function changesAfter(
 export type StreamEvent =
   | { type: 'hello'; cursor: string }
   | { type: 'change'; change: ReadChange }
-  | { type: 'keepalive' }
+  | { type: 'beat'; lagMs: number }
 
 /** A frame as SSE text. A change's `data:` carries no cursor of its own: the `id:` line is the cursor. */
 export function encodeFrame(event: StreamEvent): string {
   switch (event.type) {
-    case 'keepalive':
-      return ': keepalive\n\n'
+    case 'beat':
+      // no `id:`: a beat moves no cursor
+      return `event: beat\ndata: ${JSON.stringify({ lagMs: event.lagMs })}\n\n`
     case 'hello':
       return `id: ${event.cursor}\nevent: hello\ndata: ${JSON.stringify({ version: READ_API_VERSION, cursor: event.cursor })}\n\n`
     case 'change': {
@@ -172,12 +196,13 @@ const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener('abort', done)
   })
 
-const KEEPALIVE_MS = 15_000
+const BEAT_MS = 5_000
 const BATCH = 200
 
 /**
  * The stream from `cursor` until `signal` aborts: `hello` with the cursor it starts from, then every change after it, polled
- * every `pollMs`, and a keepalive after `keepaliveMs` with nothing sent. A reader that fell behind drains without sleeping.
+ * every `pollMs`, and a beat at once and every `beatMs` with how late the stream is. A reader that fell behind drains
+ * without sleeping.
  */
 export async function* follow(
   sql: SQL,
@@ -186,27 +211,26 @@ export async function* follow(
     issue?: string | null
     pollMs: number
     signal: AbortSignal
-    keepaliveMs?: number
+    beatMs?: number
     batch?: number
   },
 ): AsyncGenerator<StreamEvent> {
   const { signal, pollMs, issue } = input
-  const keepaliveMs = input.keepaliveMs ?? KEEPALIVE_MS
+  const beatMs = input.beatMs ?? BEAT_MS
   const batch = input.batch ?? BATCH
   let cursor = input.cursor
   yield { type: 'hello', cursor: formatCursor(cursor) }
-  let lastSentAt = Date.now()
+  let lastBeatAt = -Infinity
   while (!signal.aborted) {
+    if (Date.now() - lastBeatAt >= beatMs) {
+      yield { type: 'beat', lagMs: await streamLag(sql) }
+      lastBeatAt = Date.now()
+    }
     const { changes, next } = await changesAfter(sql, { cursor, issue, limit: batch })
     for (const change of changes) yield { type: 'change', change }
     cursor = next
-    if (changes.length > 0) lastSentAt = Date.now()
     if (changes.length === batch) continue
-    if (Date.now() - lastSentAt >= keepaliveMs) {
-      yield { type: 'keepalive' }
-      lastSentAt = Date.now()
-    }
-    await sleep(Math.min(pollMs, keepaliveMs), signal)
+    await sleep(Math.min(pollMs, beatMs), signal)
   }
 }
 

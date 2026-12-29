@@ -1,10 +1,11 @@
 import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { type Freshness, liveQuery, shotState } from 'basalt-ui/data'
+import { liveQuery, shotState } from 'basalt-ui/data'
 import { fetchShipped } from '@/lib/api'
+import { fed } from '@/lib/live'
 import { type ShippedAsk, shippedSearch } from '@/lib/shipped'
 
-/** The stream says nothing about a picture or a page of a long list: once a minute is enough. */
-const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
+/** A ship reads it again; without the stream once a minute. */
+const everyMinute = fed(60_000)
 
 const shippedQuery = (ask: ShippedAsk) =>
   liveQuery(

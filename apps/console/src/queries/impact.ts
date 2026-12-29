@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
-import { type Freshness, liveQuery } from 'basalt-ui/data'
+import { liveQuery } from 'basalt-ui/data'
 import {
   fetchDecisionResults,
   fetchFinders,
@@ -8,11 +8,14 @@ import {
   fetchShipped,
   fetchShipSplit,
 } from '@/lib/api'
+import { fed, fedStored } from '@/lib/live'
 import { type ImpactWindow, WENT_WEEKS, windowStart } from '@/lib/impact'
 
-// The reads of the Impact page. All move by the ship or by the day, so once a minute is enough and no change refetches them.
+// The reads of the Impact page. All move by the ship or by the day, so an Issue's change reads them again.
 
-const everyMinute = { class: 'ticker', every: 60_000 } satisfies Freshness
+const everyMinute = fed(60_000)
+/** The sums the server stores. */
+const stored = fedStored(60_000)
 
 /** The changes of a window: the counts by who sees them, and with `seenBy` the changes of one part, pictured first. */
 export const impactShippedQuery = (window: ImpactWindow, seenBy: string) =>
@@ -34,12 +37,12 @@ export const impactShippedQuery = (window: ImpactWindow, seenBy: string) =>
 
 export const insightsQuery = liveQuery(
   queryOptions({ queryKey: ['insights'], queryFn: ({ signal }) => fetchInsights(signal) }),
-  everyMinute,
+  stored,
 )
 
 export const decisionResultsQuery = liveQuery(
   queryOptions({ queryKey: ['decision-results'], queryFn: ({ signal }) => fetchDecisionResults(signal) }),
-  everyMinute,
+  stored,
 )
 
 export const fixFollowQuery = (days: number) =>
@@ -49,7 +52,7 @@ export const fixFollowQuery = (days: number) =>
       queryFn: ({ signal }) => fetchFixFollow(days, signal),
       placeholderData: keepPreviousData,
     }),
-    everyMinute,
+    stored,
   )
 
 /** One day more than the weeks drawn: the first of the days the read touches is a part day. */
@@ -64,5 +67,5 @@ export const shipWentQuery = liveQuery(
 /** The server keeps its answer a while, as long as the read costs. */
 export const impactFindersQuery = liveQuery(
   queryOptions({ queryKey: ['impact-finders'], queryFn: ({ signal }) => fetchFinders(signal) }),
-  everyMinute,
+  stored,
 )
