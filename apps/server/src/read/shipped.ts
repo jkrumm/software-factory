@@ -17,8 +17,7 @@ import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
 import { readProductRows } from './now.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { seenOf, shippedSince } from './ship-split.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange, shortOf } from './short-name.ts'
 import { plain } from './words.ts'
 
 /**
@@ -209,7 +208,9 @@ async function linesOf(
         look: showOf.get(one.id)?.look ?? null,
         at: new Date(one.at).toISOString(),
       }))
-      const title = change.fold?.title ?? changeTitle(name?.title ?? change.id)
+      const { title, short } = change.fold
+        ? { title: change.fold.title, short: shortOf(null, change.fold.title) }
+        : namedChange(name?.name, name?.title ?? change.id)
       const result = (change.fold?.of ?? [change])
         .map((one) => why?.get(one.id) ?? showOf.get(one.id)?.result)
         .find(Boolean)
@@ -217,7 +218,7 @@ async function linesOf(
       return {
         issue: change.id,
         title,
-        short: shortOf(change.fold ? null : name?.name, title),
+        short,
         line: lineBeside(result && plain(result, RESULT_MAX), title),
         ...(members ? { members } : {}),
         product: several ? '' : change.product,

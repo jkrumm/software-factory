@@ -2,7 +2,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readWaitingEdges } from './open-edges.ts'
 import { issueNumberOf } from './sessions.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /** A timed wait with other open Issues held behind it, for as long as it lasts. */
 export interface LongWait {
@@ -86,8 +86,7 @@ export async function readLongWaits(sql: SQL, thresholdMs: number): Promise<Long
           {
             issue: row.id,
             repo: row.repo,
-            title: row.title ?? row.id,
-            short: shortOf(row.name, row.title ?? row.id, row.repo),
+            ...namedChange(row.name, row.title ?? row.id, row.repo),
             origin: row.origin,
             since: row.began,
             until: new Date(row.until).toISOString(),

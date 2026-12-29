@@ -6,7 +6,7 @@ import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject, REDACTED_REPO } from './work.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -72,7 +72,7 @@ function withRepairs(
       const named = repairs.find((repair) => repair.filed.includes(`- ${step.name}: `))
       if (!named) return { ...step, repair: null }
       const title = named.title ?? named.issue_id
-      return { ...step, repair: { issue: named.issue_id, title, short: shortOf(named.name, title) } }
+      return { ...step, repair: { issue: named.issue_id, ...namedChange(named.name, title) } }
     }),
   }))
 }

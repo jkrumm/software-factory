@@ -19,7 +19,7 @@ import { loadProjects } from './project-page.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { shipClassOf } from './ship-split.ts'
 import { changeTitle } from './plain.ts'
-import { namedChange, shortOf } from './short-name.ts'
+import { shortOf } from './short-name.ts'
 import { plain } from './words.ts'
 
 /**
@@ -330,7 +330,8 @@ function documentCandidate(
     id: row.id,
     product,
     plan: row.plan,
-    ...namedChange(null, row.title),
+    title: changeTitle(row.title),
+    short: shortOf(null, row.title),
     openedAt: row.opened_at,
     address: `/artifacts/${row.id}`,
     look: null,
