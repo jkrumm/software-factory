@@ -100,14 +100,10 @@ describe('how old a figure is', () => {
   })
 })
 
-test('at work stands against its average, each bucket by its length', () => {
+test("at work stands against the read's own usual, never a mean the Console makes", () => {
   const model = day()
-  const [bucket] = model.buckets
-  if (!bucket) throw new Error('the fixture has no bucket')
-  const whole = { ...bucket, from: '2026-12-26T12:00:00.000Z', to: '2026-12-26T14:00:00.000Z', atWork: 30 }
-  const part = { ...bucket, from: '2026-12-26T14:00:00.000Z', to: '2026-12-26T14:15:00.000Z', atWork: 3 }
-  expect(open(read({ ...model, buckets: [whole, part] }).usual)).toBe('27')
-  expect(read({ ...model, buckets: [] }).usual.state).toBe('failed')
+  expect(open(read({ ...model, usualAtWork: 27 }).usual)).toBe('27')
+  expect(read({ ...model, usualAtWork: null }).usual.state).toBe('failed')
 })
 
 describe('the clock', () => {

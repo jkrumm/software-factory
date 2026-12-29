@@ -76,8 +76,8 @@ beforeAll(async () => {
     VALUES ('app', '/src/app', '{}'::jsonb, 'file', ${NOW})`
   await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
     VALUES ('secret', '/src/secret', '{"work":true}'::jsonb, 'file', ${NOW})`
-  // ten finished visits to building of 1 to 10 minutes: usual 5.5 minutes
-  for (let i = 1; i <= 10; i++) await finished(900 + i, { building: [i * 60] })
+  // ten finished changes whose longest stay building was 1 to 10 minutes: usual 5.5, the short stays between counting nothing
+  for (let i = 1; i <= 10; i++) await finished(900 + i, { building: [5, 5, i * 60, 5] })
   // and ten visits to Checking of one minute: its usual is a minute, so the ten-minute floor is what holds
   for (let i = 1; i <= 10; i++) await finished(950 + i, { checking: [60] })
   await change(1, 'working')

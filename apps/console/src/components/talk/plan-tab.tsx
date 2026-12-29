@@ -16,6 +16,7 @@ import { blockersInOrder, drawnSteps, openPlan, planEnd, planFigures, stepLine, 
 import { planCount } from '@/lib/plan-roadmap'
 import { usePlanGraph } from '@/queries/plans'
 import { usePlanRoadmap } from '@/queries/roadmap'
+import { NOW_WORDS } from '@software-factory/contract'
 
 /** Wide enough for a title of five or six words and the line under it. */
 const STEP = { width: 200, height: 64 }
@@ -113,7 +114,7 @@ function Steps({ graph }: { graph: PlanGraphModel }) {
         waitsOn={(step) => blockers.get(step.id) ?? []}
         face={(step) => {
           const line = stepLine(step, graph, now)
-          return { title: step.title, sub: line, done: step.closed, selected: line === 'at work' }
+          return { title: step.title, sub: line, done: step.closed, selected: line === NOW_WORDS.atWork.word }
         }}
         nodeSize={STEP}
         onActivate={open}

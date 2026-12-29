@@ -2,6 +2,7 @@ import { CaretRightIcon } from '@phosphor-icons/react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { WorkLines } from '@/components/agent/work-lines'
 import { lengthWords, type TurnWork } from '@/lib/work-lines'
+import { NOW_WORDS } from '@software-factory/contract'
 
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -48,7 +49,7 @@ export function TurnWorkView({ work }: { work: TurnWork }) {
     <div className="flex min-w-0 flex-col gap-2" data-testid="talk-work">
       {work.lines.length > 0 ? <WorkLines lines={work.lines} timed={false} /> : null}
       {work.helpers.length > 0 ? (
-        <Fold words={`${count(work.helpers.length, 'helper')} at work`}>
+        <Fold words={`${count(work.helpers.length, 'helper')} ${NOW_WORDS.atWork.word}`}>
           <ul className="flex flex-col gap-1 pt-1 pl-5 text-sm text-muted-foreground">
             {work.helpers.map((helper) => (
               <li key={helper.id} className="wrap-anywhere">

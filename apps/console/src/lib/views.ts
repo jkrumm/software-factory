@@ -1,4 +1,5 @@
 import { ROOMS } from './rooms.ts'
+import { STATE_LABELS } from '@software-factory/contract'
 
 type Room = (typeof ROOMS)[number]
 
@@ -19,7 +20,11 @@ export const PLACES = [
     views: [
       { name: 'List', sentence: 'Every open change, what cannot start yet and who waits on whom', to: '/work' },
       ROOM.queue,
-      { name: 'At work', sentence: 'Every agent at work, the longest at its station first', to: '/work/at-work' },
+      {
+        name: STATE_LABELS.atWork,
+        sentence: 'Every agent at work, the longest at its station first',
+        to: '/work/at-work',
+      },
       ROOM.flow,
     ],
   },

@@ -498,16 +498,17 @@ function stationsOf(facts: StationFacts): FlowMapModel['stations'] {
       count: mine.length,
       longestMinutes: oldest(spent),
       usualMinutes: usual,
-      over: usual === null || usual <= 0 ? 0 : spent.filter((ms) => ms > usual * 60_000).length,
+      // the at-work read's own `stuck`: one bar for a change and for a jam
+      over: facts.atWork.agents.filter((agent) => agent.station === station && agent.stuck).length,
     }
   }
   return FLOW_MAP_STATIONS.map(at)
 }
 
-/** A jam needs this many changes over their usual time at one station: one slow change is not a jam. */
+/** A jam needs this many stuck changes at one station: one slow change is not a jam. */
 const JAM_CHANGES = 3
 
-/** The station with the most changes over their usual time, of `JAM_CHANGES` or more; of equals, the one furthest past it. */
+/** The station with the most stuck changes, of `JAM_CHANGES` or more; of equals, the one furthest past it. */
 export function jamOf(stations: FlowMapModel['stations']): FlowMapModel['jam'] {
   const past = stations.flatMap((s) =>
     (s.over ?? 0) >= JAM_CHANGES

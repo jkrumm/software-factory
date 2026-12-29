@@ -4,6 +4,7 @@ import type { ProjectQueue } from './project-page.ts'
 import { RepoLive } from './product-live.ts'
 import { CHAT_STATES } from './threads.ts'
 import { distance } from './view-spec.ts'
+import { NOW_WORDS } from './now.ts'
 
 /**
  * How a product stands: `GET /v1/products` (every product's head, for the table and the rail) and `GET /v1/products/:key`
@@ -242,7 +243,7 @@ export function productSentence(facts: ProductHeadFacts, day: (at: string) => st
   }
   if (stopped) return queued > 0 ? `${stopped} ${plural(queued, 'change')} queued.` : stopped
   if (queued > 0)
-    return `Nothing at work. ${plural(queued, 'change')} queued${own ? `, mostly because of: ${own}` : ''}.`
+    return `Nothing ${NOW_WORDS.atWork.word}. ${plural(queued, 'change')} ${NOW_WORDS.queued.word}${own ? `, mostly because of: ${own}` : ''}.`
   if (facts.lastShip === undefined) return 'Quiet now.'
   if (facts.lastShip === null) return 'Quiet for more than a month.'
   return `Quiet since ${day(facts.lastShip)}.`

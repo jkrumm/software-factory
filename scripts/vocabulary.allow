@@ -10,3 +10,6 @@ apps/console/src/components/pulse/done.tsx waiting  # "Waiting" is a plan state 
 apps/console/src/lib/plan-roadmap.ts waiting  # "Waiting" is a plan state (docs/language.md "Plan state"), not the stored Issue state
 apps/console/src/lib/changes.ts waiting  # "Waiting for proof" is a change's verdict in the words of plan row ov-clock-band, not the stored Issue state
 apps/console/src/lib/notes.ts stands  # "Where it stands" is a heading of a chat's stored notes (contract NOTE_HEADINGS), matched by its text
+integrations/herdr/jk-glance/main.js at-work  # the glance mod runs in herdr and imports nothing of the workspace
+integrations/herdr/jk-glance/main.js queued  # the same
+integrations/herdr/jk-glance/main.js proving  # the same

@@ -17,6 +17,7 @@ import {
   whenWords,
   dayWords,
   waitCauseSentence,
+  NOW_WORDS,
 } from '@software-factory/contract'
 import type { Invocation } from './operation.ts'
 import type {
@@ -421,7 +422,7 @@ export function queuePlain(data: unknown, flags: Invocation['flags']): string {
   const { queued, canStart, cannotYet } = model.counts
   const waits = (model.waits ?? []).map((wait) => `${wait.words}${wait.by === 'you' ? ' (you)' : ''} ${wait.count}`)
   return [
-    `queued ${queued} · can start ${canStart} · cannot yet ${cannotYet}${model.look.state === 'old' ? ' · old look' : ''}`,
+    `${NOW_WORDS.queued.word} ${queued} · ${NOW_WORDS.canStart.word} ${canStart} · ${NOW_WORDS.cannotYet.word} ${cannotYet}${model.look.state === 'old' ? ' · old look' : ''}`,
     ...(waits.length > 0 ? [`waits: ${waits.join(', ')}`] : []),
     ...model.entries.flatMap((entry) => [
       [
@@ -429,7 +430,7 @@ export function queuePlain(data: unknown, flags: Invocation['flags']): string {
         numbered(entry.issue),
         entry.product,
         entry.short,
-        `${entry.canStart ? 'can start' : 'cannot yet'}: ${waitCauseSentence(entry.waitCause)}`,
+        `${entry.canStart ? NOW_WORDS.canStart.word : NOW_WORDS.cannotYet.word}: ${waitCauseSentence(entry.waitCause)}`,
       ].join('\t'),
       ...(flags.full ? entry.reasons.filter((r) => r.message).map((r) => `  ${r.kind}: ${r.message}`) : []),
     ]),
@@ -1400,7 +1401,7 @@ export const atWorkPlain = (data: unknown): string => {
           agent.say.words,
         ].join('\t'),
       ),
-      ...proving.map((one) => `${one.issue}\tproving\t${one.until ?? '-'}\t${one.product ?? '-'}`),
+      ...proving.map((one) => `${one.issue}\t${NOW_WORDS.proving.word}\t${one.until ?? '-'}\t${one.product ?? '-'}`),
       ...aside.map((one) => `${one.issue}\tset aside\t${one.reason}\t${one.product ?? '-'}`),
     ].join('\n') || 'no agent at work'
   )
@@ -1410,7 +1411,7 @@ export const atWorkPlain = (data: unknown): string => {
 export const productPlacesPlain = (data: unknown): string => {
   const { inUse, products } = data as ProductPlacesModel
   return [
-    `at work\t${inUse}`,
+    `${NOW_WORDS.atWork.word}\t${inUse}`,
     'product\trepo\tin use/places\tlent\tstopped\tset by\tuntil\tfull h of 24',
     ...products.flatMap((product) =>
       product.repos.length === 0

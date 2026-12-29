@@ -1,5 +1,5 @@
 import type { IssueSpans, ReadIssueDetail, SessionStory, ThreadAgentState, WorkKind } from '@software-factory/contract'
-import { WORK_KINDS } from '@software-factory/contract'
+import { WORK_KINDS, STATE_LABELS } from '@software-factory/contract'
 import { format } from './format.ts'
 import { isFile, PHASE_WORD, type StoryEntry } from './work-lines.ts'
 
@@ -121,7 +121,7 @@ export function presentStep(input: {
     }
   if (card?.state === 'idle') return { words: card.summary, since: heardAt, tone: 'wait' }
   if (card?.state === 'starting') return { words: 'Starting up', since: null, tone: 'live' }
-  return { words: 'At work', since: heardAt, tone: 'live' }
+  return { words: STATE_LABELS.atWork, since: heardAt, tone: 'live' }
 }
 
 /** Whether his word holds the Issue: it goes on only when he says so. */

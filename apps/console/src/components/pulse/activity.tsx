@@ -9,6 +9,7 @@ import { pulseFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { ACTIVITY_BUCKET, activityPoints, BUCKET_WORD, WINDOW_WORD, wholeTicks } from '@/lib/pulse-page'
 import { useFlowTrend } from '@/queries/work'
+import { STATE_LABELS } from '@software-factory/contract'
 
 const one = (v: number): string => format.number(v, { maximumFractionDigits: 1 })
 
@@ -56,7 +57,7 @@ export function Activity() {
               data={points}
               x={{ value: (p) => p.at, format: (at) => bucketWords(+at, bucket) }}
               y={{ title: 'Issues', domain: { floor: 0, ceil: issueTicks.at(-1) ?? 1 }, ticks: issueTicks }}
-              y2={{ title: 'Queued', domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
+              y2={{ title: STATE_LABELS.queued, domain: { floor: 0, ceil: nextTicks.at(-1) ?? 1 }, ticks: nextTicks }}
               naming="legend"
               series={[
                 {
@@ -77,7 +78,7 @@ export function Activity() {
                 {
                   mark: 'line',
                   key: 'startable',
-                  label: 'Queued',
+                  label: STATE_LABELS.queued,
                   axis: 'right',
                   color: tokens.series.console.s4,
                   format: one,

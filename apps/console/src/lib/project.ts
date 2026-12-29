@@ -11,7 +11,7 @@ import type {
 } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 import { drainWords } from '@/lib/standing'
-import { queueSwitchWords, ON_YOU_WORD } from '@software-factory/contract'
+import { queueSwitchWords, ON_YOU_WORD, STATE_LABELS } from '@software-factory/contract'
 
 /** The pure logic of the project screens: words, tones and sums. The reads are `lib/api.ts`, the screens `routes/projects.*`. */
 
@@ -167,7 +167,7 @@ const PLAN_ROW_WORDS: Record<Exclude<PlanRowView['state'], 'open'>, string> = {
 
 const OPEN_ROW_WORDS: Record<NonNullable<PlanRowView['stands']>, string> = {
   later: 'Later',
-  work: 'At work',
+  work: STATE_LABELS.atWork,
   waits: 'Waits',
 }
 
@@ -235,8 +235,8 @@ export function standingWords({ count, reason }: Standing): { text: string; tone
   if (reason === ON_YOU_WORD) return { text: 'Waits on you', tone: 'warn' }
   if (reason === 'stalled') return { text: 'Stalled', tone: 'warn' }
   if (count === 'checking') return { text: 'In Watch', tone: 'neutral' }
-  if (count === 'notStarted') return { text: 'Queued', tone: 'neutral' }
-  return { text: reason === 'running' ? 'At work' : `At work, ${reason}`, tone: 'neutral' }
+  if (count === 'notStarted') return { text: STATE_LABELS.queued, tone: 'neutral' }
+  return { text: reason === 'running' ? STATE_LABELS.atWork : `At work, ${reason}`, tone: 'neutral' }
 }
 
 /** How long a finding has stood, as its chip: red over 7 days. */

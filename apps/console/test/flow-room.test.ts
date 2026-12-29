@@ -11,7 +11,7 @@ describe('the head', () => {
   test('names the jam with its count, its oldest and the usual', () => {
     const { jam } = picture({ jam: true }).head
     expect(`${jam?.count} ${jam?.words}`).toBe(
-      '9 changes at landing are over their usual 8 minutes, the longest 31 minutes',
+      '9 changes at landing are stuck, the longest 31 minutes, usually 8 minutes',
     )
   })
 
@@ -33,7 +33,7 @@ describe('the head', () => {
       one.station === 'landing' ? { ...one, usualMinutes: 0.6, over: 1 } : one,
     )
     const { jam } = flowPicture({ ...map, stations }, { ...work, agents: landing }, new Set(), NOW).head
-    expect(jam?.words).toBe('change at landing is over its usual under a minute, at 31 minutes')
+    expect(jam?.words).toBe('change at landing is stuck at 31 minutes, usually under a minute')
   })
 })
 

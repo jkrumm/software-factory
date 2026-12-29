@@ -2,6 +2,7 @@ import { Figure, Part } from '@/components/overview/part'
 import type { Hours } from '@/lib/hours'
 import { listOf, type PageWindow } from '@/lib/shipped'
 import type { NowReadings } from '@/lib/now'
+import { NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
 
 /** Queued, at work, shipped: the three counts, each with what it splits into. */
 export function Counts({
@@ -19,7 +20,12 @@ export function Counts({
   return (
     <section aria-label="Counts" data-testid="overview-counts" className="grid min-w-0 grid-cols-3 gap-4">
       {/* the queue behind the figure is the one of now: a stretch opens no list */}
-      <Figure label="Queued" word="queued" reading={now.queued} {...(hours ? {} : { list: { to: '/work/queued' } })}>
+      <Figure
+        label={STATE_LABELS.queued}
+        word="queued"
+        reading={now.queued}
+        {...(hours ? {} : { list: { to: '/work/queued' } })}
+      >
         {hours ? null : (
           <Part
             name="split"
@@ -37,9 +43,9 @@ export function Counts({
           </Part>
         )}
       </Figure>
-      <Figure label="At work" word="at work" reading={now.atWork}>
+      <Figure label={STATE_LABELS.atWork} word={NOW_WORDS.atWork.word} reading={now.atWork}>
         <Part name="proving" reading={now.proving} height={16} stamp={false}>
-          {(proving) => `and ${proving} proving`}
+          {(proving) => `and ${proving} ${NOW_WORDS.proving.word}`}
         </Part>
         <Part name="usual" reading={now.usual} height={16} stamp={now.usual.readAt !== now.atWork.readAt}>
           {(usual) => `usually ${usual}`}

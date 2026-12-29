@@ -21,7 +21,7 @@ import {
   queueViewOf,
   ROWS_SHOWN,
 } from '@/lib/queue'
-import { PLACE_QUEUE_KINDS } from '@software-factory/contract'
+import { PLACE_QUEUE_KINDS, STATE_LABELS } from '@software-factory/contract'
 import { ROOMS } from '@/lib/rooms'
 import { useLastsReading, useQueueReading } from '@/queries/now'
 
@@ -144,18 +144,18 @@ function Lists({ model, old }: { model: QueueListModel; old: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', size === 'expanded' && 'grid-cols-2')}>
-        <Section title={`Can start ${full.canStart.length}`}>
+        <Section title={`${STATE_LABELS.canStart} ${full.canStart.length}`}>
           {view.canStart.length === 0 ? (
             <p className="text-sm text-muted-foreground">No change can start right now.</p>
           ) : (
-            <DividedList label="Can start" ordered padding="compact">
+            <DividedList label={STATE_LABELS.canStart} ordered padding="compact">
               {view.canStart.map((entry) => (
                 <Row key={entry.issue} entry={entry} place={places.get(entry.issue) ?? 0} {...rows} />
               ))}
             </DividedList>
           )}
         </Section>
-        <Section title={`Cannot yet ${full.matched - full.canStart.length}`}>
+        <Section title={`${STATE_LABELS.cannotYet} ${full.matched - full.canStart.length}`}>
           <div className="flex min-w-0 flex-col gap-6">
             {full.cannot.length > 1 ? (
               <nav aria-label="Reasons" data-testid="queue-reasons" className="flex flex-wrap gap-2">

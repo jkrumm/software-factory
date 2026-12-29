@@ -88,7 +88,11 @@ const WatchRow = z.object({ issue_id: z.string(), started_at: date, window_ms: z
 const SaidRow = z.object({ session: z.string(), text: z.string(), at: date })
 const CursorRow = z.object({ session: z.string(), state: z.unknown() })
 const WayRow = z.object({ visits: z.partialRecord(z.enum(AT_WORK_STATIONS), z.array(z.coerce.number())) })
-/** One station's usual, in seconds: how many finished visits it had, and the median and nine-in-ten of one visit's time there. */
+/**
+ * One station's usual, in seconds: how many finished changes were at it, and the median and nine-in-ten of a change's
+ * longest stay there. A change's stays are many and most are cut to seconds by a check or a review between them, so the
+ * median of all of them would call ordinary work stuck.
+ */
 interface Sample {
   station: AtWorkStation
   n: number
@@ -98,14 +102,14 @@ interface Sample {
 type Attempt = z.infer<typeof AttemptRow>
 type OpenRow = Awaited<ReturnType<typeof readOpenIssueRows>>[number]
 
-/** What a visit to each station usually takes, in seconds, from the finished changes of seven days. */
+/** How long a change usually stays at each station at its longest, in seconds, from the finished changes of seven days. */
 async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Sample>> {
   const rows: unknown[] =
     await tx`SELECT visits FROM factory.way_time WHERE closed_at >= ${from} AND visits IS NOT NULL`
   const all = rows.map((row) => WayRow.parse(row).visits)
   const samples = new Map<AtWorkStation, Sample>()
   for (const station of AT_WORK_STATIONS) {
-    const taken = all.flatMap((visits) => visits[station] ?? []).filter((seconds) => seconds > 0)
+    const taken = all.map((visits) => Math.max(0, ...(visits[station] ?? []))).filter((seconds) => seconds > 0)
     if (taken.length === 0) continue
     samples.set(station, {
       station,
@@ -485,7 +489,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       workedMinutes: here.worked,
       waitedMinutes: here.waited,
       usualMinutes: usual ? Math.round(usual.p50 / 6) / 10 : null,
-      // longer here than nine of ten visits there took, and over the floor
+      // longer here than the longest stay of nine in ten finished changes there, and over the floor
       stuck: usual !== null && here.minutes !== null && here.minutes * 60 > Math.max(usual.p90, STUCK_FLOOR_S),
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,

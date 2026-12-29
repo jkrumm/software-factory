@@ -12,6 +12,7 @@ import { hoursWords, lowEndWords, planNext, runwayRows, runwayWords, trackDays }
 import { usePulse } from '@/queries/pulse'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { useFlowTrend } from '@/queries/work'
+import { STATE_LABELS } from '@software-factory/contract'
 
 const INFO = [
   `${LANGUAGE.runway}. The figures: how long all the work filed now lasts at every lead's pace together, how many leads work now against their 24-hour mean, what shipped in 24 hours against the mean day, and what a lead can take next.`,
@@ -77,8 +78,8 @@ const columnsOf = (trackHours: number) =>
       format: (hours: number | null) => (hours === null ? '–' : hoursWords(hours)),
       sentence: (row) => `${row.project} runs dry in ${row.range}`,
     }),
-    c.number('running', { header: 'At work', priority: 2, card: 'meta', ...plain }),
-    c.number('ready', { header: 'Can start', priority: 2, card: 'meta', ...plain }),
+    c.number('running', { header: STATE_LABELS.atWork, priority: 2, card: 'meta', ...plain }),
+    c.number('ready', { header: STATE_LABELS.canStart, priority: 2, card: 'meta', ...plain }),
     // blocked is mostly zero: on a card too narrow for every count it is the one that moves to the row's details
     c.number('blocked', { header: 'Blocked', priority: 3, ...plain }),
     c.number('planned', { header: 'Planned', priority: 2, card: 'meta', ...plain }),
@@ -185,7 +186,7 @@ export function Runway() {
             ),
           },
           {
-            label: 'Queued',
+            label: STATE_LABELS.queued,
             value: toStart,
             sub: all ? (toStart === 0 ? 'Nothing to start' : `${all.ready} free to start`) : undefined,
           },

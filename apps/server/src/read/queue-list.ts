@@ -15,7 +15,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows } from './flow.ts'
-import { holdsOf, queueOf } from './now.ts'
+import { countedKind, holdsOf, queueOf } from './now.ts'
 import { readProductRows } from './product-rows.ts'
 import { namedChange, namedChanges } from './short-name.ts'
 import { namedBy, otherRef, queuedCause, readWaitNames, yourEnds } from './wait-cause.ts'
@@ -167,14 +167,18 @@ export async function readQueueList(
           ? { at: entryNext.at.toISOString(), auto: entryNext.auto, why: secret ? '' : entryNext.why }
           : null,
         reasons: reasons.map((reason) => ({
-          kind: reason.kind,
-          words: limitName(reason.kind),
+          kind: countedKind(reason.kind, reason),
+          words: limitName(countedKind(reason.kind, reason)),
           message: secret ? '' : reason.message,
           opensAt: reason.opensAt?.toISOString() ?? null,
           ...(reason.cause && !secret ? { cause: reason.cause } : {}),
         })),
         // the cause says who ends it where the reason's kind alone would not: his gate beside a date, a broken edge
-        ends: !first ? null : cause.by !== 'you' ? endsOf(first.kind) : { by: 'you', words: yourEnds(first) },
+        ends: !first
+          ? null
+          : cause.by !== 'you'
+            ? endsOf(countedKind(first.kind, first))
+            : { by: 'you', words: yourEnds(first) },
         waitsOn:
           blocker && !hidden(blocker.repo)
             ? {

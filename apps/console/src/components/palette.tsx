@@ -60,6 +60,7 @@ import { plainDays, plainSentence } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
 import { SEARCH_MIN, useLibrary } from '@/queries/library'
 import { useThreads } from '@/queries/threads'
+import { STATE_LABELS } from '@software-factory/contract'
 
 const KIND_WORD: Record<RecentType, string> = {
   issue: 'Issue',
@@ -132,7 +133,7 @@ const KIND_GROUP: Record<FindKind, string> = {
   product: 'Products',
   plan: 'Plans',
   document: 'Documents',
-  agent: 'At work',
+  agent: STATE_LABELS.atWork,
 }
 
 const KIND_FOUND: Record<FindKind, PaletteRow['icon']> = {

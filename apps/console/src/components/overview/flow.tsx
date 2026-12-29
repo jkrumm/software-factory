@@ -331,7 +331,7 @@ const Legend = () => (
     {(
       [
         ['working', 'one agent with its change'],
-        ['stuck', 'longer than usual, or waits for you'],
+        ['stuck', 'far longer than usual, or waits for you'],
         ['shipped', 'a change that is live'],
         ['ready', WAITING_WORDS.ready],
         ['blocked', WAITING_WORDS.blocked],

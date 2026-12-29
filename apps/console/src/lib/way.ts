@@ -1,5 +1,6 @@
 import type { IssueSpans, SpanKind } from '@software-factory/contract'
 import { format } from './format.ts'
+import { STATE_LABELS } from '@software-factory/contract'
 
 /**
  * The model of "Its way" (`GET /v1/issues/:id/spans`): one lane per kind that occurs on one clock, the stretches that were
@@ -15,7 +16,7 @@ const LANES = [
   'Merge line',
   'Checks at GitHub',
   'Going live',
-  'Proving',
+  STATE_LABELS.proving,
 ] as const
 export type Lane = (typeof LANES)[number]
 
@@ -31,7 +32,7 @@ const LANE_OF: Record<SpanKind, Lane> = {
   merge_window: 'Merge line',
   ci: 'Checks at GitHub',
   live: 'Going live',
-  watch: 'Proving',
+  watch: STATE_LABELS.proving,
 }
 
 /** The order a change passes through, which is not the order the lanes are listed in: CI runs before the merge window. */
@@ -43,7 +44,7 @@ const FLOW: readonly Lane[] = [
   'Checks at GitHub',
   'Merge line',
   'Going live',
-  'Proving',
+  STATE_LABELS.proving,
 ]
 
 /** The kinds a lane's usual time is the sum of; a lane without one here is never announced as still to come. */

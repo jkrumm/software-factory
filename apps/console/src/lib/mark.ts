@@ -2,6 +2,7 @@ import type { PlanStep, PlanStepKind } from '@software-factory/contract'
 import type { ChangeState } from 'basalt-ui/ui/change-mark'
 import type { Square } from './at-work.ts'
 import type { PlanFigures } from './talk.ts'
+import { NOW_WORDS } from '@software-factory/contract'
 
 // One change is one mark, the same everywhere (docs/design/clear.md, "The grammar"): the id every mark of a change
 // shares, its look by where it stands, and the marks a plan's bar draws.
@@ -18,7 +19,7 @@ export const SQUARE_STATE = {
 } as const satisfies Record<Square['tone'], ChangeState>
 
 /** What a key says of a square whose step has not begun, the same on Flow and under a plan's marks. */
-export const WAITING_WORDS = { ready: 'can start', blocked: 'cannot start yet' } as const satisfies Partial<
+export const WAITING_WORDS = { ready: NOW_WORDS.canStart.word, blocked: 'cannot start yet' } as const satisfies Partial<
   Record<ChangeState, string>
 >
 

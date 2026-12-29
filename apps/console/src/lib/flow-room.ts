@@ -102,7 +102,7 @@ export interface StandingPanel {
 export interface Jam {
   station: AtWorkStation
   count: string
-  /** "changes at landing are over their usual 8 minutes, the longest 31 minutes" */
+  /** "changes at landing are stuck, the longest 31 minutes, usually 8 minutes" */
   words: string
 }
 
@@ -150,8 +150,8 @@ function jamOf(map: FlowMapModel, work: AtWork, now: number): Jam | null {
     count: n(found.over),
     words:
       found.over === 1
-        ? `change at ${at} is over its usual ${minutesWords(usual)}, at ${minutesWords(minutes)}`
-        : `changes at ${at} are over their usual ${minutesWords(usual)}, the longest ${minutesWords(minutes)}`,
+        ? `change at ${at} is stuck at ${minutesWords(minutes)}, usually ${minutesWords(usual)}`
+        : `changes at ${at} are stuck, the longest ${minutesWords(minutes)}, usually ${minutesWords(usual)}`,
   }
 }
 

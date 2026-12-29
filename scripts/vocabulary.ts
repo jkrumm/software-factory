@@ -15,16 +15,25 @@
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import { NOW_WORDS } from '../packages/contract/src/now.ts'
 import { REASON_COUNT_WORDS } from '../packages/contract/src/reasons.ts'
 
 /** The stored state words no screen shows. */
 export const STATE_WORDS = ['waiting', 'working', 'watching', 'settling'] as const
 const BANNED = new RegExp(`\\b(${STATE_WORDS.join('|')})\\b`, 'i')
 
+/** The entries of `NOW_WORDS` no screen spells out; the other words there are ordinary ones too ("shipped", "lasts"). */
+const STATE_LABELS = ['atWork', 'proving', 'queued', 'canStart', 'cannotYet'] as const
+
 /** Other words for a state that has its one word (`NOW_WORDS`): cannot yet, set aside, queued, stuck. */
 export const SYNONYM_WORDS = ['held', 'aside', 'not started', 'stands', 'hangs'] as const
 // 'set aside' is the word itself
 const SYNONYM = new RegExp(`\\b(${SYNONYM_WORDS.join('|').replace('aside', '(?<!set )aside')})\\b`, 'i')
+
+/** A state's or count's one word, written as its own label instead of read from `NOW_WORDS` or the reason table. */
+const COPIED = [...new Set([...Object.values(REASON_COUNT_WORDS), ...STATE_LABELS.map((key) => NOW_WORDS[key].word)])]
+/** The word alone, or behind the number it counts: "At work", "{n} can start". */
+const COPY = new RegExp(`^\\s*(?:\\d+\\s+)?(${COPIED.join('|')})\\s*$`, 'i')
 
 /** The retired labels of a count: each was a count of its own before the three counts of the reason table. */
 export const RETIRED_COUNT_WORDS = ['ready', 'held', 'paused'] as const
@@ -67,7 +76,7 @@ export interface Finding {
   word: string
   text: string
   /** a stored state word, a retired count label or a synonym of a state's one word */
-  kind: 'state' | 'count' | 'synonym'
+  kind: 'state' | 'count' | 'synonym' | 'copy'
 }
 
 export interface Exception {
@@ -217,6 +226,15 @@ export function findingsIn(file: string, source: string): Finding[] {
         text,
         kind: 'synonym',
       })
+    const copy = COPY.exec(piece.text)
+    if (copy?.[1])
+      findings.push({
+        file,
+        line: lineOf(source, piece.at + copy.index),
+        word: copy[1].toLowerCase(),
+        text,
+        kind: 'copy',
+      })
     const retired = countLabelIn(piece.text, !piece.jsx)
     if (retired) {
       const at = piece.text.toLowerCase().indexOf(retired)
@@ -257,6 +275,7 @@ export function parseExceptions(text: string): { exceptions: Exception[]; proble
     ...STATE_WORDS,
     ...RETIRED_COUNT_WORDS,
     ...SYNONYM_WORDS.map((word) => word.replace(' ', '-')),
+    ...COPIED.map((word) => word.replace(' ', '-')),
   ])
   text.split('\n').forEach((raw, i) => {
     const line = raw.trim()
@@ -300,6 +319,12 @@ export async function checkVocabulary(root: string, allowText: string, surfaces:
       const exception = exceptions.find((e) => e.file === f.file && (e.word === '*' || e.word === f.word))
       if (exception) {
         used.add(exception)
+        continue
+      }
+      if (f.kind === 'copy') {
+        out.push(
+          `${f.file}:${f.line}: "${f.word}" is a copy of a state's word: read it from NOW_WORDS or REASON_COUNT_WORDS in @software-factory/contract; in: ${f.text}`,
+        )
         continue
       }
       out.push(

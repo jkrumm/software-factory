@@ -5,6 +5,7 @@ import { BandLine } from '@/components/overview/band'
 import { Part, ReadAt } from '@/components/overview/part'
 import type { Reading } from '@/lib/sealed'
 import { useCardReadings } from '@/queries/now'
+import { NOW_WORDS } from '@software-factory/contract'
 
 /** The oldest of the old readings: the one time the card names. */
 const oldestOf = (readings: readonly Reading<unknown>[]): string | null =>
@@ -90,7 +91,7 @@ export function FactoryCard() {
       </Part>
       <div className="flex justify-between gap-2 whitespace-nowrap">
         <Count word="shipped, 24 h" part="card-shipped" reading={now.shipped} />
-        <Count word="at work" part="card-at-work" reading={now.atWork} />
+        <Count word={NOW_WORDS.atWork.word} part="card-at-work" reading={now.atWork} />
         <Count word="queued" part="card-queued" reading={now.queued} />
       </div>
     </section>

@@ -12,6 +12,7 @@ import {
 } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
+import { STATE_LABELS } from '@software-factory/contract'
 
 const INFO = [
   'A group of plans is one line that opens its plans. Plans being built or waiting for you, in your order: build rows done of all, where each is, estimated end, rows at work now. Others are under Done; paused plans are on neither.',
@@ -42,7 +43,7 @@ const COLUMNS = [
   }),
   c.text('ends', { header: 'Ends', priority: 2 }),
   // the rows in work stand in the footer too, so they give way first on a narrow card
-  c.number('atWork', { header: 'At work', priority: 3 }),
+  c.number('atWork', { header: STATE_LABELS.atWork, priority: 3 }),
 ] as const
 
 /**

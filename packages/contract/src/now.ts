@@ -30,9 +30,20 @@ export const NOW_WORDS = {
   goingLive: { word: 'going live', sentence: 'It is being deployed.' },
   setAside: { word: 'set aside', sentence: 'Started, then it waits for something that is not him.' },
   pausedByYou: { word: 'paused by you', sentence: 'He paused it or put it off: it never counts as waiting for him.' },
-  stuck: { word: 'stuck', sentence: 'Far longer at its station than a visit there usually takes.' },
+  stuck: { word: 'stuck', sentence: 'Longer at its station than nine in ten finished changes ever stayed there.' },
   asksYou: { word: 'asks you', sentence: 'It waits for his answer or his hands.' },
 } as const satisfies Record<string, { word: string; sentence: string }>
+
+const label = <W extends string>(word: W) => `${word.charAt(0).toUpperCase()}${word.slice(1)}` as Capitalize<W>
+
+/** The counts' words as a label starts them; a screen never writes one itself (`scripts/vocabulary.ts`). */
+export const STATE_LABELS = {
+  atWork: label(NOW_WORDS.atWork.word),
+  proving: label(NOW_WORDS.proving.word),
+  queued: label(NOW_WORDS.queued.word),
+  canStart: label(NOW_WORDS.canStart.word),
+  cannotYet: label(NOW_WORDS.cannotYet.word),
+} as const
 
 /** The queue reasons of a product with no free agent: its own places or its lane are all taken. */
 export const PLACE_QUEUE_KINDS: ReadonlySet<string> = new Set<StoredQueueKind>(['claim', 'lane'])
@@ -312,6 +323,8 @@ export const NowModel = z
     }),
     /** the one line of why so little runs, with its counts; null: not read, or a stretch is asked; absent from an older server */
     why: z.string().nullable().optional(),
+    /** the mean of the agents at work over seven days, the one "usually" of every screen; null: not read; absent from an older server */
+    usualAtWork: count.nullable().optional(),
     /** `cannotYet` by its first reason, the largest first: they add up to it */
     cannotYetReasons: z.array(NowReason),
     /** the whole queue's causes by kind and by who ends them, counted as `read queue` counts them; empty: unread */
