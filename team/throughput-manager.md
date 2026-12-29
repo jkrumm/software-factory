@@ -40,6 +40,8 @@ The line is the end state record. Its format:
 
 `Throughput Manager - step wait on the mini 900 to 400 min - limit: <limit>, <figure> - repair: <issue>, or none - judged: <n>`
 
+A factory limit's figure is the one `factory read limits` holds for the newest judged hour, with that hour (`processor 8 sets, 05h`); another measure may follow it. A red test is named with its branch count, then that hour's limit. The line stays within 280 characters.
+
 Lessons of earlier rounds:
 
 - Check the reader before the finding: a cut log, a total that does not add up.
