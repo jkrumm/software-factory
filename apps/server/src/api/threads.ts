@@ -77,10 +77,11 @@ import { type ChatSeat, seatView, shownSeat } from '../domains/threads/model.ts'
 import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
 import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
+import { requestPart } from '../kernel/telemetry.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { questionsOfIssues } from '../read/questions.ts'
 import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
-import { chatsOf, headOf, readChatFacts, readChatPlanCards, readChatPlanStates, standingOf } from '../read/chats.ts'
+import { chatsOf, headOf, readChatFacts, readChatPlans, standingOf } from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
 import { readShownCards } from '../read/chat-shown.ts'
@@ -90,7 +91,7 @@ import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { AtWorkReader } from './read-at-work.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
-import { faultSources, pollMode, type ReadModelDeps } from './read-models.ts'
+import { faultSources, pollMode, screenMode, type ReadModelDeps } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -291,10 +292,11 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     ])
     return { sql: reads.sql, options: { now: now(), queue, productsFile, seatTable: reads.seatTable, slate: slateOf } }
   }
-  const readStates = async (key: string) => {
+  const readPlans = async (key: string) => {
     const { sql, options } = await horizon()
-    return [...(await readChatPlanStates(sql, JSON.parse(key) as string[], options))]
+    return readChatPlans(sql, JSON.parse(key) as string[], options)
   }
+  const readStates = async (key: string) => [...(await readPlans(key)).states]
   /** the rail asks on every page: where this process stores readings, the plans' figures are one of them */
   const planStates = sharedRun(readStates, { keepMs: PLANS_FRESH_MS })
   const storedStates =
@@ -308,19 +310,16 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       behindAfterWrite: true,
       read: readStates,
     }) ?? planStates
-  const planCards = sharedRun(
-    async (key: string) => {
-      const { sql, options } = await horizon()
-      return readChatPlanCards(sql, JSON.parse(key) as string[], options)
-    },
-    { keepMs: CARDS_FRESH_MS },
-  )
-  const workOf = async (thread: number): Promise<Pick<ThreadView, 'work' | 'workCounts' | 'questions'>> => {
+  const planCards = sharedRun(async (key: string) => (await readPlans(key)).cards, { keepMs: CARDS_FRESH_MS })
+  const workOf = async (
+    thread: number,
+    screen: boolean,
+  ): Promise<Pick<ThreadView, 'work' | 'workCounts' | 'questions'>> => {
     if (!reads) return { work: [], workCounts: workCounts([]), questions: [] }
     const entries = (await readChatWork(reads.sql, [thread])).get(thread) ?? []
     const work = await readWorkViews(reads.sql, entries, {
-      // a finished answer is good enough for a chat's page
-      atWork: () => atWork('at-work|poll'),
+      // a finished answer is good enough for the chat page his screen shows
+      atWork: () => atWork(`at-work|${screen ? 'poll' : 'fresh'}`),
       queue: queueNow,
       seatTable: reads.seatTable,
       keptPicture: reads.keptPicture,
@@ -371,21 +370,27 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     )
   }
   /** A chat's page, its landed plans as they stand now; with no read models their lines stay lines. */
-  const pageWithCards = async (done: ThreadPage): Promise<Response> => {
+  const pageWithCards = async (done: ThreadPage, request: Request): Promise<Response> => {
+    const screen = screenMode(request) === 'poll'
     const acts = [...done.own, ...done.messages.flatMap((m) => m.acts)]
     const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))].toSorted()
-    const cards = reads && refs.length > 0 ? await planCards(JSON.stringify(refs)) : new Map<string, ThreadPlanCard>()
+    const cards =
+      reads && refs.length > 0
+        ? await requestPart('thread.plan_cards', () => planCards(JSON.stringify(refs)))
+        : new Map<string, ThreadPlanCard>()
     const named = [...new Set(done.messages.flatMap((m) => m.card ?? []))]
     const shown =
       reads && named.length > 0
-        ? await readShownCards(reads.sql, named, { minutesOf, keptPicture: reads.keptPicture })
+        ? await requestPart('thread.shown', () =>
+            readShownCards(reads.sql, named, { minutesOf, keptPicture: reads.keptPicture }),
+          )
         : new Map<string, ThreadShownView>()
     const factory = await threads?.factorySeat()
     if (!factory?.ok) return factory ? refused(factory.error) : unwired()
     const [work, stands, traces] = await Promise.all([
-      workOf(done.thread.thread),
-      standingNow(done.thread),
-      traceViews(done.messages),
+      requestPart('thread.work', () => workOf(done.thread.thread, screen)),
+      requestPart('thread.standing', () => standingNow(done.thread)),
+      requestPart('thread.traces', () => traceViews(done.messages)),
     ])
     return page(done, work, stands, factory.value, cards, traces, shown)
   }
@@ -406,14 +411,16 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       async ({ query, request }) => {
         if (!threads || !reads) return unwired()
         const states = pollMode(request) === 'poll' ? storedStates : planStates
-        const [done, on] = await Promise.all([threads.list(), threads.products()])
+        const [done, on] = await requestPart('threads.list', () => Promise.all([threads.list(), threads.products()]))
         if (!done.ok) return refused(done.error)
         if (!on.ok) return refused(on.error)
-        const facts = await readChatFacts(
-          reads.sql,
-          done.value,
-          async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
-          queueNow,
+        const facts = await requestPart('threads.facts', () =>
+          readChatFacts(
+            reads.sql,
+            done.value,
+            async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
+            queueNow,
+          ),
         )
         const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
         const [seats, factory] = await Promise.all([
@@ -589,7 +596,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           ...(body.tier && body.effort ? { seat: { tier: body.tier, effort: body.effort } } : {}),
           author: messageAuthor(request),
         })
-        return done.ok ? pageWithCards(done.value) : refused(done.error)
+        return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
       {
         body: ThreadNewBody,
@@ -602,10 +609,10 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     )
     .post(
       '/threads/open',
-      async ({ body }) => {
+      async ({ request, body }) => {
         if (!threads) return unwired()
         const done = await threads.open({ ...body, plans: body.plans ?? [] })
-        return done.ok ? pageWithCards(done.value) : refused(done.error)
+        return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
       {
         body: ThreadOpenBody,
@@ -713,10 +720,10 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     )
     .get(
       '/threads/:thread',
-      async ({ params, query }) => {
+      async ({ params, query, request }) => {
         if (!threads) return unwired()
-        const done = await threads.read(params.thread, query)
-        return done.ok ? pageWithCards(done.value) : refused(done.error)
+        const done = await requestPart('thread.read', () => threads.read(params.thread, query))
+        return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
       {
         params: ByNumber,

@@ -23,7 +23,7 @@ const P95_LIMIT_MS = 150
 /** A path ending in `|poll` is asked as the Console's polls ask it. */
 const SHELL = ['needs|poll', 'yours|poll', 'now?window=24h', 'at-work', 'limits?hours=26', 'accounts', 'threads|poll']
 const PAGES: Record<string, string[]> = {
-  overview: ['places', 'changes?days=2', 'look-at', 'settled|poll', 'plan-roadmap', 'faults|poll', 'limit'],
+  overview: ['places', 'changes?days=2', 'look-at', 'settled|poll', 'plan-roadmap|poll', 'faults|poll', 'limit'],
   yours: ['settled|poll', 'marks?state=deferred'],
   work: ['flow|poll', 'chain'],
   flow: ['flow-map'],

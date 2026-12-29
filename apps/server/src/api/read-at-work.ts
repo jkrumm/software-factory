@@ -4,10 +4,10 @@ import { storedStep } from '../domains/leads/story.ts'
 import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
 import { readAtWork, readStationSamples } from '../read/at-work.ts'
 import { errorResponses } from './errors.ts'
-import { polled, pollMode, type ReadModelDeps } from './read-models.ts'
+import { polled, screenMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
-/** How long a poll is served a finished answer: each look asks the host for the merge line. The Console asks without the poll header, as for `/v1/now`. */
+/** How long the Console's ask is served a finished answer: each look asks the host for the merge line. A change it names drops it. */
 const AT_WORK_FRESH_MS = 10_000
 
 /** What a station usually takes is a seven-day figure, and the slowest query of the answer. */
@@ -44,7 +44,7 @@ export const atWorkReader = (deps: AtWorkDeps | undefined) => {
     },
     { keepMs: AT_WORK_FRESH_MS, keeps: polled.keeps },
   )
-  return run
+  return Object.assign(run, { samples })
 }
 
 export type AtWorkReader = ReturnType<typeof atWorkReader>
@@ -54,7 +54,7 @@ export const readAtWorkRoutes = (run: AtWorkReader) =>
   new Elysia({ prefix: '/v1' }).get(
     '/at-work',
     async ({ request }) => {
-      const model = await run(`at-work|${pollMode(request)}`)
+      const model = await run(`at-work|${screenMode(request)}`)
       return model ? Response.json(model) : unavailable()
     },
     {

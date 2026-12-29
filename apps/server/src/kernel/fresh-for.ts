@@ -1,4 +1,4 @@
-import { reportLine } from './telemetry.ts'
+import { reportLine, requestPart } from './telemetry.ts'
 import { ReadAbandoned, type Turns } from './turns.ts'
 
 /** Bumped by `noteWrite`: an answer computed before the latest counted write is never served or kept. */
@@ -49,6 +49,8 @@ export function sharedRun<K extends string, T>(
     now?: () => number
     keeps?: (key: K) => boolean
     line?: Turns
+    /** only a person's write outdates a kept answer; a change the stream told of does not (it is at most `staleMs` behind) */
+    afterWritesOnly?: boolean
   } = {},
 ): (key: K, caller?: AbortSignal) => Promise<T> {
   const keepMs = options.keepMs ?? 0
@@ -56,6 +58,7 @@ export function sharedRun<K extends string, T>(
   const now = options.now ?? Date.now
   const keeps = options.keeps ?? (() => true)
   const { line } = options
+  const generationOf = options.afterWritesOnly ? writeGeneration : generationNow
   interface Run {
     run: Promise<T>
     generation: number
@@ -76,7 +79,7 @@ export function sharedRun<K extends string, T>(
     const work = () => read(key, stop.signal)
     const run: Promise<T> = (line ? line.take(work, stop.signal) : work())
       .then((value) => {
-        if (keepMs > 0 && keeps(key) && generation === generationNow()) keep(key, value, generation)
+        if (keepMs > 0 && keeps(key) && generation === generationOf()) keep(key, value, generation)
         return value
       })
       .finally(() => {
@@ -105,7 +108,7 @@ export function sharedRun<K extends string, T>(
   }
   return (key, caller) => {
     if (caller?.aborted) return Promise.reject(new ReadAbandoned())
-    const generation = generationNow()
+    const generation = generationOf()
     const answer = kept.get(key)
     if (answer?.generation === generation) {
       const age = now() - answer.at
@@ -124,7 +127,9 @@ export function sharedRun<K extends string, T>(
     }
     const shared = running.get(key)
     const joins = shared !== undefined && (line !== undefined || shared.generation === generation)
-    return join(key, joins ? shared : start(key, generation), caller)
+    if (!joins) return join(key, start(key, generation), caller)
+    // the parts of a run are recorded on the request that started it: a joiner says it waited for one
+    return requestPart('wait.shared_run', () => join(key, shared, caller))
   }
 }
 

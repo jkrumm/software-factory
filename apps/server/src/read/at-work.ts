@@ -10,7 +10,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
 import { STATION_OF, visitsOf } from '../kernel/visits.ts'
-import { reportLine } from '../kernel/telemetry.ts'
+import { reportLine, requestPart } from '../kernel/telemetry.ts'
 import { leadKeyOf } from './sessions.ts'
 import { boundedRead } from './bounded.ts'
 import { readOpenIssueRows } from './flow.ts'
@@ -419,20 +419,24 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
   // the samples are the slowest part and need nothing of the rows: read beside them
   const [products, rows, samples] = await Promise.all([
     readProductRows(sql, options.productsFile),
-    boundedRead(sql, TIMEOUT_MS, readRows),
-    options.samples ? options.samples() : readStationSamples(sql, options),
+    requestPart('at-work.rows', () => boundedRead(sql, TIMEOUT_MS, readRows)),
+    requestPart('at-work.samples', () => (options.samples ? options.samples() : readStationSamples(sql, options))),
   ])
   const attemptsOf = Map.groupBy(rows.attempts, (a) => a.issue_id)
   const worktreeOf = (id: string) => attemptsOf.get(id)?.at(-1)?.worktree ?? null
   const working = rows.open.filter((row) => row.state === 'working')
   const worktrees = working.flatMap((row) => worktreeOf(row.id) ?? [])
   // outside the transaction: the line is asked of the host, and the seats call the role table's port
-  const seats = await readLeadSeats(
-    sql,
-    working.map((row) => row.id),
-    options.seatTable,
+  const seats = await requestPart('at-work.seats', () =>
+    readLeadSeats(
+      sql,
+      working.map((row) => row.id),
+      options.seatTable,
+    ),
   )
-  const lines = mergeLine ? await standingsWithin(mergeLine, worktrees, lineTimeoutMs) : null
+  const lines = mergeLine
+    ? await requestPart('at-work.merge_line', () => standingsWithin(mergeLine, worktrees, lineTimeoutMs))
+    : null
   const plans = new Map(rows.plans.map((p) => [p.id, p.plan]))
   const watches = new Map(rows.watches.map((w) => [w.issue_id, w]))
 

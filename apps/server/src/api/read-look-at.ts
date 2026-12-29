@@ -8,14 +8,17 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
+import type * as z from 'zod'
 import { markLooked } from '../adapters/postgres/looked-store.ts'
 import { markNotUseful } from '../adapters/postgres/owner-mark-store.ts'
 import * as shelf from '../app/library-shelf.ts'
+import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLookAt } from '../read/look-at.ts'
 import { readProductsFile } from '../read/roadmap.ts'
 import type { KeptPicture } from '../read/ship-shown.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
+import { polled, screenMode } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
 /** What "Look at" reads from and writes to. */
@@ -40,29 +43,48 @@ const invalid = (error: string) => Response.json(ErrorBody.parse({ error, code: 
  */
 const SUBJECT = /^(issue_[1-9][0-9]*|artifact_[A-Za-z0-9-]+|[^/]+\/[^/]+)$/
 
+/**
+ * The Console's ask is answered with a finished answer for 15 s, then, up to 60 s, with that one while a new one is read
+ * behind it. What he opens or calls not useful, or a change the ask names, drops it: the next ask reads anew.
+ */
+const LOOK_FRESH_MS = 15_000
+const LOOK_STALE_MS = 60_000
+
 /** `GET /v1/look-at` and `POST /v1/looked`. The read token gets a work repo's entries without words. */
-export const lookAtRoutes = (deps: LookAtDeps | undefined) =>
-  new Elysia({ prefix: '/v1' })
+export const lookAtRoutes = (deps: LookAtDeps | undefined) => {
+  const read = async (key: string) => {
+    if (!deps) return null
+    const { query, redact } = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as {
+      query: z.infer<typeof LookAtQuery>
+      redact: boolean
+    }
+    return LookAtModel.parse(
+      await readLookAt(deps.sql, {
+        now: (deps.now ?? (() => new Date()))(),
+        shelf,
+        productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+        keptPicture: deps.keptPicture,
+        at: query.at === undefined ? undefined : new Date(query.at),
+        since: query.since === undefined ? undefined : new Date(query.since),
+        all: query.all === 'true',
+        seen: query.seen === 'true',
+        redact,
+      }),
+    )
+  }
+  const run = sharedRun(read, {
+    keepMs: LOOK_FRESH_MS,
+    staleMs: LOOK_STALE_MS,
+    keeps: polled.keeps,
+  })
+  return new Elysia({ prefix: '/v1' })
     .get(
       '/look-at',
       async ({ request, query }) => {
         if (!deps) return unavailable
-        const now = (deps.now ?? (() => new Date()))()
-        return Response.json(
-          LookAtModel.parse(
-            await readLookAt(deps.sql, {
-              now,
-              shelf,
-              productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-              keptPicture: deps.keptPicture,
-              at: query.at === undefined ? undefined : new Date(query.at),
-              since: query.since === undefined ? undefined : new Date(query.since),
-              all: query.all === 'true',
-              seen: query.seen === 'true',
-              redact: callerOf(request) === 'read',
-            }),
-          ),
-        )
+        const asked = JSON.stringify({ query, redact: callerOf(request) === 'read' })
+        const model = await run(`${asked}|${screenMode(request)}`)
+        return model ? Response.json(model) : unavailable
       },
       {
         query: LookAtQuery,
@@ -130,3 +152,4 @@ export const lookAtRoutes = (deps: LookAtDeps | undefined) =>
         },
       },
     )
+}

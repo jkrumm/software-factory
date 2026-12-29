@@ -113,12 +113,14 @@ export async function readWeek(
     productsFile: string
     /** the product of a repo, '' for a work repo's, null for no project: the rule the headline counts by */
     rowOf: (repo: string) => string | null
+    /** keeps the plan rows, the costly read that moves slowly (`NowSources.slow`); ships are always read anew */
+    slow?: <T>(key: string, read: () => Promise<T>) => Promise<T>
   },
 ): Promise<NowWeek> {
-  const { now, from, rowOf } = input
+  const { now, from, rowOf, slow = (_key, read) => read() } = input
   const [read, shared, projects, initiatives, closedShipped, planRows] = await Promise.all([
     readProductsFile(input.productsFile).then((productsFile) => plansRead(sql, { now, productsFile })),
-    readRowSources(sql, now),
+    slow('row-sources', () => readRowSources(sql, now)),
     loadProjects(sql),
     readInitiatives(sql),
     shippedSince(sql, from),

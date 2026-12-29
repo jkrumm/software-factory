@@ -1,4 +1,5 @@
 import { sharedRun } from '../kernel/fresh-for.ts'
+import { requestPart } from '../kernel/telemetry.ts'
 import type { ReadingSpec, StoredReadings } from '../kernel/stored-readings.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
@@ -399,6 +400,8 @@ const POLLED_FRESH_MS = 30_000
 /** A Console poll sends this header and may be served a finished answer; on the polled screens every other reader (the CLI, a script) reads fresh. `/v1/finders` and `/v1/capacity-loop` serve their kept answer to every caller. */
 const POLL_HEADER = 'x-factory-poll'
 export const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
+/** The Console's screens read `/v1/now`, `at-work`, `look-at` and a chat without the header: its ask is a poll too. */
+export const screenMode = (request: Request) => (callerOf(request) === 'console' ? 'poll' : pollMode(request))
 /** the polled runs keep the answer of a poll only: their keys end in `|poll` */
 export const polled = {
   keepMs: POLLED_FRESH_MS,
@@ -451,14 +454,16 @@ export const readModelRoutes = (
       readProjectGroups(deps.projectGroupsFile),
       readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
     ])
-    const needs = await readNeeds(deps.sql, now(), {
-      longWaitMs: deps.longWaitMs,
-      timed: deps.timed,
-      seatTable: deps.seatTable,
-      epoch: deps.epoch,
-      queue,
-      roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
-    })
+    const needs = await requestPart('needs.read', () =>
+      readNeeds(deps.sql, now(), {
+        longWaitMs: deps.longWaitMs,
+        timed: deps.timed,
+        seatTable: deps.seatTable,
+        epoch: deps.epoch,
+        queue,
+        roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
+      }),
+    )
     return NeedsModel.parse(needsModel(needs, { redact: key.startsWith('redact') }))
   }, polled)
   const yoursRun = sharedRun(async (_key: string) => {
