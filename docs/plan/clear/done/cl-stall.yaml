@@ -1,5 +1,7 @@
 title: "No page load waits three to six seconds for everything at once"
 kind: "bug"
+issue: 12625
+outcome: done
 facts:
   why: |-
     On 6 of 26 page loads all requests waited 3 to 6 seconds together, down to reads that normally take 5 ms; pages then show grey blocks. plan-roadmap takes 1.6 to 2.4 s and stands in the first paint of the Overview and of every chat, week-spend 4.2 s cold.
