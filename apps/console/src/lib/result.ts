@@ -1,4 +1,4 @@
-import { TALK_TABS, sideTabOf, type TalkTab } from './talk'
+import { type SideTab, TALK_TABS, type TalkTab } from './talk'
 import type { MarkView, ShippedLine, ThreadState } from '@software-factory/contract'
 import { answerWords, hasAfter, markNumber, ownMarks } from './marks.ts'
 import { webAddress } from './shipped.ts'
@@ -10,48 +10,45 @@ export const RESULT_DAYS = 30
 
 export const issueNumber = (line: Pick<ShippedLine, 'issue'>): string => line.issue.replace(/^issue_/, '')
 
-/** The one the address names, else the newest; the lines come newest first. */
-export const openResult = (lines: readonly ShippedLine[], asked: string): ShippedLine | null =>
-  lines.find((line) => issueNumber(line) === asked) ?? lines[0] ?? null
-
 /**
- * What a chat shows of its results, in one place for the tabs, the cards and the keys. The standing chat is the talk
- * alone: it has none. `lines` undefined: the read is not there, and an address that asks for the tab keeps it.
- * `covers`: Full size lies over the talk, so the talk's keys rest.
+ * What stands beside a chat's talk, in one place for the tabs, the cards and the keys: a tab only where it holds
+ * something, so a chat with nothing is the talk alone. The standing chat has only its notes. `lines` undefined: the
+ * read is not there, and an address that asks for results keeps the tab. `covers`: Full size lies over the talk, so the
+ * talk's keys rest.
  */
-export function resultView(of: {
+export function sideView(of: {
   standing: boolean
   lines: readonly ShippedLine[] | undefined
+  /** the Issue the address names, else empty */
   asked: string
+  /** the tab the address names */
   tab: TalkTab
   full: boolean
   wide: boolean
-  /** the chat has documents, or they could not be read: a tab nobody fills is not drawn */
-  docs?: boolean
+  /** a change was ordered or a plan is held; an open one among them */
+  work: 'open' | 'done' | 'none'
+  /** the chat has documents, or they could not be read, or the address names one */
+  docs: boolean
+  /** someone wrote into the notes */
+  notes: boolean
 }) {
   const lines = of.standing ? [] : (of.lines ?? [])
-  const has = !of.standing && (lines.length > 0 || (of.lines === undefined && of.tab === 'result'))
-  const line = openResult(lines, of.asked)
-  const shownTab: TalkTab = of.tab === 'result' && !has ? 'plan' : of.tab
-  const side = sideTabOf(shownTab)
+  const has = {
+    work: !of.standing && of.work !== 'none',
+    result: !of.standing && (lines.length > 0 || of.docs || (of.lines === undefined && of.tab === 'result')),
+    // the address may ask for notes nobody has written yet, to write the first
+    // Just talk has no tabs of its own: its notes stand only where the address names them
+    notes: of.tab === 'notes' || (!of.standing && of.notes),
+  }
+  const tabs: readonly TalkTab[] = TALK_TABS.filter((one) => one === 'talk' || has[one])
+  const shownTab: TalkTab = tabs.includes(of.tab) ? of.tab : 'talk'
+  // beside the talk stands what matters: open work, then what came out, then what was done
+  const first = (['work', 'result', 'notes'] as const).filter((one) => has[one])
+  const preferred = of.work === 'open' ? first[0] : (first.find((one) => one !== 'work') ?? first[0])
+  const side: SideTab | null = shownTab === 'talk' ? (preferred ?? null) : shownTab
+  const line = lines.find((one) => issueNumber(one) === of.asked) ?? null
   const covers = of.full && line?.picture === true && (of.wide ? side : shownTab) === 'result'
-  const filled = (one: TalkTab) =>
-    (one !== 'result' || has) && (one !== 'docs' || of.docs === true || of.tab === 'docs')
-  return { lines, line, shownTab, side, covers, tabs: TALK_TABS.filter(filled) }
-}
-
-/** The picker's groups: each plan with its results, the plan of the newest one first. */
-export function resultsByPlan(lines: readonly ShippedLine[]): { plan: string; lines: ShippedLine[] }[] {
-  // two projects may each have a plan of one name: then both say their project
-  const groups = [...Map.groupBy(lines, (line) => line.planRef ?? '')].map(([ref, of]) => ({
-    ref,
-    name: of[0]?.plan ?? 'No plan',
-    lines: of,
-  }))
-  return groups.map(({ ref, name, lines: of }) => ({
-    plan: groups.filter((other) => other.name === name).length > 1 ? ref : name,
-    lines: of,
-  }))
+  return { lines, line, shownTab, side, covers, tabs }
 }
 
 /** "Live on <where>, tried live" or "Tested, not tried live"; null: the ship says neither. */

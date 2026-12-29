@@ -1,7 +1,9 @@
 title: "A chat shows its work and results beside the talk, or nothing"
 repo: "software-factory"
 prio: 50
-after: ["cl-base-rows","cl-mark","cl-fields-work-chat"]
+after: [ "cl-base-rows", "cl-mark", "cl-fields-work-chat" ]
+issue: 12920
+outcome: done
 facts:
   why: |-
     A chat that shipped six changes says "No plan yet" beside its talk; Plan, Agents, Result, Documents and Notes are five tabs, most of them empty.

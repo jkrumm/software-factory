@@ -1310,6 +1310,18 @@ test.describe('the results of a chat', () => {
     await expect(page.getByTestId('result-tried')).toHaveText('Tested, not tried live')
   })
 
+  test('the results stand as pictures and rows, and one opens with its way back', async ({ page }) => {
+    const { thread } = await seed(8191)
+    await page.goto(`/chats/${thread}?tab=result`)
+    const results = page.getByTestId('chat-results')
+    await expect(results.getByRole('img').first()).toBeVisible()
+    await expect(results.getByRole('link', { name: 'Open the real page' })).toHaveAttribute('target', '_blank')
+    await results.getByRole('button', { name: 'Open Mail: the desk, newest mail open' }).click()
+    await expect(page.getByTestId('talk-result')).toContainText('Mail: the desk, newest mail open')
+    await page.getByRole('button', { name: 'All results' }).click()
+    await expect(results).toBeVisible()
+  })
+
   test('only a result whose picture is kept asks for it', async ({ page }) => {
     const { thread } = await seed(8181)
     // issue 8182's ship names a picture this host does not hold
@@ -1338,7 +1350,7 @@ test.describe('the results of a chat', () => {
 
   test('a batch of marks reads in the talk and at its result, and an answer arrives by itself', async ({ page }) => {
     const { thread, marks } = await seed(8111)
-    await page.goto(`/chats/${thread}?tab=result`)
+    await page.goto(`/chats/${thread}?tab=result&issue=8111`)
     const talk = page.getByTestId('talk-message').filter({ has: page.getByTestId('talk-mark') })
     const tab = page.getByTestId('talk-result')
     await expect(talk.getByTestId('talk-mark')).toHaveCount(3)
@@ -1370,7 +1382,7 @@ test.describe('the results of a chat', () => {
 
   test('a tap and a drag with the mouse are points of one message, and Esc takes one back', async ({ page }) => {
     const { thread } = await seed(8131)
-    await page.goto(`/chats/${thread}?tab=result`)
+    await page.goto(`/chats/${thread}?tab=result&issue=8131`)
     const surface = page.getByTestId('result-surface')
     const box = await surface.boundingBox()
     if (!box) throw new Error('no picture')
@@ -1427,7 +1439,7 @@ test.describe('the results of a chat', () => {
 
     test('two points by touch are one message, and unsent ones outlive a reload', async ({ page }) => {
       const { thread } = await seed(8141)
-      await page.goto(`/chats/${thread}?tab=result`)
+      await page.goto(`/chats/${thread}?tab=result&issue=8141`)
       const surface = page.getByTestId('result-surface')
       const first = await surface.boundingBox()
       if (!first) throw new Error('no picture')
@@ -1478,14 +1490,14 @@ test.describe('the results of a chat', () => {
       })
       await page.getByRole('button', { name: 'Send 2 points' }).tap()
       await page.getByRole('tab', { name: 'Talk' }).tap()
-      await page.getByRole('tab', { name: 'Result' }).tap()
+      await page.getByRole('tab', { name: 'Results' }).tap()
       await expect(page.getByRole('button', { name: 'Send 2 points' })).toBeDisabled()
       await surface.tap({ position: { x: box.width * 0.4, y: box.height * 0.5 }, force: true })
       await expect(page.getByTestId('result-point')).toHaveCount(2)
       release()
       // sent, the phone shows the talk; the draft under the picture is empty
       await expect(page.getByTestId('talk-points')).toBeVisible()
-      await page.getByRole('tab', { name: 'Result' }).tap()
+      await page.getByRole('tab', { name: 'Results' }).tap()
       await expect(surface).toBeVisible()
       await expect(page.getByRole('button', { name: 'Send 2 points' })).toHaveCount(0)
       await page.getByRole('tab', { name: 'Talk' }).tap()
@@ -1495,7 +1507,7 @@ test.describe('the results of a chat', () => {
 
     test('the marks stand below the picture, never over it', async ({ page }) => {
       const { thread } = await seed(8121)
-      await page.goto(`/chats/${thread}?tab=result`)
+      await page.goto(`/chats/${thread}?tab=result&issue=8121`)
       const picture = page.getByTestId('result-picture')
       await expect(picture).toBeVisible()
       await expect(page.getByTestId('talk-result').getByTestId('talk-mark')).toHaveCount(3)
@@ -1575,14 +1587,14 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   expect(ids).toHaveLength(PASSAGES.length)
 
   await page.goto(`/chats/${thread}`)
-  const tab = page.getByRole('tab', { name: /^Documents/ })
+  const tab = page.getByRole('tab', { name: /^Results/ })
   await expect(tab).toContainText('1')
   const line = page.getByTestId('talk-comments')
   await expect(line).toHaveText(`5 comments on ${title}`)
   await box(page).fill('One more thing about the week')
 
   await line.click()
-  await expect(page).toHaveURL(new RegExp(`tab=docs.*doc=${artifact.id}`))
+  await expect(page).toHaveURL(new RegExp(`tab=result.*doc=${artifact.id}`))
   const reader = page.getByTestId('chat-document-open')
   await expect(reader.getByRole('heading', { level: 2, name: title })).toBeVisible()
   await expect(reader.getByText('Comment 5 on the forecast.')).toBeVisible()
@@ -1620,7 +1632,7 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   await page.goBack()
   await expect(reader.getByText('All five are in the text now.')).toBeVisible()
 
-  await reader.getByRole('button', { name: 'Documents', exact: true }).click()
+  await reader.getByRole('button', { name: 'Results', exact: true }).click()
   await expect(page.getByTestId('chat-documents')).toContainText(title)
 
   // the document's own page leads back to its chat, and Back returns to the page

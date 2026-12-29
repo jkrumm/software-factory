@@ -100,7 +100,7 @@ function ArtifactMeta({
           to="/chats/$id"
           params={{ id: String(detail.chat.thread) }}
           // oxlint-disable-next-line basalt/router-search -- the chat route's own fields, written from another page; no basalt-ui gap
-          search={{ tab: 'docs', doc: artifact.id }}
+          search={{ tab: 'result', doc: artifact.id }}
           className="inline-flex min-w-0 items-center gap-1 rounded-md py-1 pointer-coarse:min-h-11 text-foreground underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           In the chat<span className="font-semibold">{detail.chat.title}</span>

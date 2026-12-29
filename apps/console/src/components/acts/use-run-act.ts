@@ -140,7 +140,6 @@ export function useRunAct(openDialog: OpenDialog) {
       newChat(ref.kind === 'product' ? ref.slug : null)
     } else if (way.go === 'new-chat') newChat(way.product)
     else if (way.go === 'queue') void navigate({ to: '/work/queued', search: { product: way.product } as never })
-    else if (way.go === 'agents') router.history.push(`/chats/${way.thread}?tab=agents`)
     else if (ref.kind === 'chat') openDialog(way.go, ref.thread)
   }
 

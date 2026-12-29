@@ -1,15 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { MarkView, ShippedLine } from '@software-factory/contract'
-import {
-  markStand,
-  marksOfResult,
-  openFirst,
-  openResult,
-  pinOf,
-  resultView,
-  stillArriving,
-  triedWords,
-} from '../src/lib/result.ts'
+import { markStand, marksOfResult, openFirst, pinOf, sideView, stillArriving, triedWords } from '../src/lib/result.ts'
 
 const mark = (over: Partial<MarkView> = {}): MarkView =>
   ({
@@ -55,13 +46,9 @@ test('the marks of a result are those of this chat on its page, in the order sen
   expect(marksOfResult(marks, 7, 'factory read now')).toEqual([])
 })
 
-test('open marks come first, and the newest result opens unless the address names one', () => {
+test('open marks come first', () => {
   const items = [{ mark: mark({ disposition: 'applied' }) }, { mark: mark() }]
   expect(openFirst(items).map((one) => one.mark.disposition)).toEqual([null, 'applied'])
-  const lines = [{ issue: 'issue_2' }, { issue: 'issue_1' }] as ShippedLine[]
-  expect(openResult(lines, '1')?.issue).toBe('issue_1')
-  expect(openResult(lines, '')?.issue).toBe('issue_2')
-  expect(openResult([], '1')).toBeNull()
 })
 
 test('an answer or a crop still to come keeps the marks read', () => {
@@ -83,21 +70,41 @@ test('a pin stands at the place on the picture, further down on a tall one', () 
   expect(pinOf(mark({ viewport: null }), { width: 1000, height: 500 })).toBeNull()
 })
 
-test('the standing chat has no result, and only Full size on a picture in sight rests the answer keys', () => {
-  const lines = [{ issue: 'issue_2', picture: true }] as ShippedLine[]
-  const of = { standing: false, lines, asked: '', tab: 'result' as const, full: true, wide: true }
-  expect(resultView(of)).toMatchObject({
-    covers: true,
-    shownTab: 'result',
-    tabs: ['talk', 'plan', 'agents', 'result', 'notes'],
+const beside = {
+  standing: false,
+  lines: [{ issue: 'issue_2', picture: true }] as ShippedLine[],
+  asked: '',
+  tab: 'talk' as const,
+  full: false,
+  wide: true,
+  work: 'none' as const,
+  docs: false,
+  notes: false,
+}
+
+test('a tab stands only where it holds something, and with none the talk is alone', () => {
+  expect(sideView({ ...beside, lines: [] })).toMatchObject({ tabs: ['talk'], side: null, shownTab: 'talk' })
+  expect(sideView({ ...beside, work: 'open', notes: true })).toMatchObject({
+    tabs: ['talk', 'work', 'result', 'notes'],
+    side: 'work',
   })
-  expect(resultView({ ...of, standing: true })).toMatchObject({
-    lines: [],
-    line: null,
-    covers: false,
-    shownTab: 'plan',
-  })
-  expect(resultView({ ...of, full: false }).covers).toBe(false)
-  expect(resultView({ ...of, tab: 'talk', wide: false }).covers).toBe(false)
-  expect(resultView({ ...of, lines: undefined }).shownTab).toBe('result')
+  // nothing open: what came out stands there
+  expect(sideView({ ...beside, work: 'done' }).side).toBe('result')
+  expect(sideView({ ...beside, lines: [], work: 'done' }).side).toBe('work')
+  // an address that names an empty tab gets the talk, save the notes, where the first line is written
+  expect(sideView({ ...beside, lines: [], tab: 'work' }).shownTab).toBe('talk')
+  expect(sideView({ ...beside, lines: [], tab: 'notes' })).toMatchObject({ shownTab: 'notes', side: 'notes' })
+})
+
+test('one result opens where the address names it, and Full size on its picture rests the answer keys', () => {
+  const of = { ...beside, tab: 'result' as const, asked: '2', full: true }
+  expect(sideView(beside).line).toBeNull()
+  expect(sideView(of)).toMatchObject({ covers: true, shownTab: 'result', line: { issue: 'issue_2' } })
+  expect(sideView({ ...of, standing: true })).toMatchObject({ lines: [], line: null, covers: false, side: null })
+  // Just talk has no tabs of its own, written notes or not; an address still opens them
+  expect(sideView({ ...of, standing: true, notes: true }).side).toBeNull()
+  expect(sideView({ ...of, standing: true, tab: 'notes' }).side).toBe('notes')
+  expect(sideView({ ...of, full: false }).covers).toBe(false)
+  expect(sideView({ ...of, tab: 'talk', wide: false }).covers).toBe(false)
+  expect(sideView({ ...of, lines: undefined }).shownTab).toBe('result')
 })

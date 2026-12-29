@@ -33,7 +33,6 @@ export type Way =
   | { go: 'look'; url: string }
   | { go: 'new-chat'; product: string }
   | { go: 'queue'; product: string }
-  | { go: 'agents'; thread: number }
   | { go: 'rename' | 'join' | 'move' }
 
 export type Does =
@@ -69,7 +68,8 @@ export type ActId =
   | 'end'
   | 'move'
   | 'join'
-  | 'earlier-agents'
+  | 'notes'
+  | 'its-agent'
   | 'open-again'
   | 'continue'
   | 'new-chat'
@@ -351,7 +351,9 @@ export function chatActs(chat: ChatFacts): Act[] {
     ...end,
     move,
     pageWay('join', 'Join with', { go: 'join' }, { more: true }),
-    pageWay('earlier-agents', 'Earlier agents', { go: 'agents', thread }, { more: true }),
+    // the notes have no tab until someone wrote, and the chat's agent has its own page
+    pageWay('notes', 'Notes', { go: 'open', path: `/chats/${thread}?tab=notes` }, { more: true }),
+    pageWay('its-agent', 'Its agent', { go: 'agent', path: `/agents/thread-${thread}` }, { more: true }),
   ]
 }
 

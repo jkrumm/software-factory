@@ -2,7 +2,7 @@ import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { addMessage, makeChat } from './seed-thread.ts'
 
-/** The Notes and Agents of a chat and the marks its talk carries, against the real server. */
+/** The Notes of a chat and the marks its talk carries, against the real server. */
 
 // a service worker's fetches pass `page.route` by
 test.use({ serviceWorkers: 'block', viewport: { width: 1800, height: 1200 } })
@@ -64,7 +64,7 @@ test('a change over a stale base shows both lines, and his is taken with one cli
   await expect.poll(async () => (await newest(thread)).text).toContain('1. File the screens today.')
 })
 
-test('the line of a fresh agent opens what it was told, and the agents before stand in their tab', async ({ page }) => {
+test('the line of a fresh agent opens what it was told, and the agents before stand as its lines', async ({ page }) => {
   const thread = await chatOf('A full account')
   await withSql(async (sql) => {
     const ended = new Date(Date.now() - 60_000)
@@ -81,8 +81,6 @@ test('the line of a fresh agent opens what it was told, and the agents before st
   await expect(line).toContainText('A fresh agent goes on · Its account was full')
   await line.getByRole('button', { name: 'What it was told' }).click()
   await expect(page.getByTestId('talk-told')).toContainText('Two steps are live, one waits.')
-  await page.getByRole('tab', { name: 'Agents' }).click()
-  await expect(page.getByRole('list', { name: 'Before this one' })).toContainText('Its account was full')
 })
 
 test('Stop ends the rhythm', async ({ page }) => {
