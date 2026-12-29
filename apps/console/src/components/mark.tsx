@@ -51,7 +51,7 @@ const Unnamed = ({ state }: { state: ChangeState }) => (
   <span aria-hidden data-state={state} className={changeMarkVariants({ state })} />
 )
 
-function Marks({ name, marks }: { name: string; marks: PlanMark[] }) {
+export function Marks({ name, marks }: { name: string; marks: PlanMark[] }) {
   const named = marks.filter((mark) => mark.label !== null)
   const { roving, onKeyDown } = useMarkKeys(named.map((mark) => mark.change))
   return (

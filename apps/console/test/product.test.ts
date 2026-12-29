@@ -1,21 +1,21 @@
 import { expect, test } from 'bun:test'
-import type { RepoLive, ShippedLine } from '@software-factory/contract'
+import { productSentence, type ProductHeadFacts, type ProductShip, type RepoLive } from '@software-factory/contract'
 import {
   behindWords,
-  headSentence,
+  cameOutShown,
+  headFacts,
+  stoppedFacts,
   nearestProducts,
   productAt,
   productChats,
   productDocuments,
-  seenLines,
+  productPoints,
   stoppedOf,
   switchActs,
   goOnFor,
-  type HeadFacts,
 } from '../src/lib/product.ts'
 
-const NOW = Date.parse('2026-11-16T12:00:00Z')
-const facts: HeadFacts = {
+const facts: ProductHeadFacts = {
   broken: false,
   stopped: { all: false, whole: false },
   atWork: 0,
@@ -25,7 +25,7 @@ const facts: HeadFacts = {
   mergeMinutes: null,
   lastShip: null,
 }
-const say = (patch: Partial<HeadFacts>) => headSentence({ ...facts, ...patch }, NOW)
+const say = (patch: Partial<ProductHeadFacts>) => productSentence({ ...facts, ...patch }, (at) => at.slice(0, 10))
 
 test('the sentence says the fault first, then what moves and what holds it, then since when it is quiet', () => {
   expect(say({ broken: true, atWork: 3 })).toBe('Something is broken here now.')
@@ -35,8 +35,7 @@ test('the sentence says the fault first, then what moves and what holds it, then
   )
   expect(say({ atWork: 1, stopped: { all: true, whole: false } })).toBe('1 agent at work. Work is stopped here.')
   expect(say({ queued: 2, own: 'a date' })).toBe('Nothing at work. 2 changes queued, mostly because of: a date.')
-  expect(say({ lastShip: '2026-11-10T12:00:00Z' })).toBe('Quiet since 10 Nov.')
-  expect(say({ lastShip: '2026-11-13T12:00:00Z' })).toBe('Quiet since Friday.')
+  expect(say({ lastShip: '2026-11-10T12:00:00Z' })).toBe('Quiet since 2026-11-10.')
   expect(say({})).toBe('Quiet for more than a month.')
   expect(say({ lastShip: undefined })).toBe('Quiet now.')
 })
@@ -63,16 +62,33 @@ test('what stands behind the live change, and a read that does not know says why
   )
 })
 
-test('the seen changes leave out what nobody can see, pictures first', () => {
-  const line = (issue: string, seenBy: ShippedLine['seenBy'], picture: boolean, at: string) =>
-    ({ issue, seenBy, picture, at }) as ShippedLine
-  const lines = [
-    line('issue_1', 'him', false, '2026-11-15T12:00:00Z'),
-    line('issue_2', 'agents', true, '2026-11-15T12:00:00Z'),
-    line('issue_3', 'others', true, '2026-11-14T12:00:00Z'),
-    line('issue_4', null, true, '2026-11-15T12:00:00Z'),
-  ]
-  expect(seenLines(lines).map((one) => one.issue)).toEqual(['issue_3', 'issue_1'])
+test('the line under the sentence says what shipped and what is queued, and a part not read says so', () => {
+  const counts = { atWork: 1, proving: 0, queued: 3, canStart: 1, cannotYet: 2, shipped: 31, shippedWeek: 55 }
+  expect(headFacts(counts)).toEqual(['31 shipped in 24 hours', '3 queued: 1 can start, 2 cannot yet'])
+  expect(headFacts({ ...counts, queued: 0, shipped: 0 })).toEqual(['0 shipped in 24 hours', 'Nothing is queued'])
+  expect(headFacts({ ...counts, queued: null, shipped: null })).toEqual([
+    'What shipped was not read',
+    'What is queued was not read',
+  ])
+})
+
+test('pictures come first, and without one the newest stand as rows', () => {
+  const line = (issue: string, picture: boolean) => ({ issue, picture }) as ProductShip
+  const shown = cameOutShown([line('issue_1', false), line('issue_2', true)])
+  expect([shown.pictures.map((one) => one.issue), shown.rows]).toEqual([['issue_2'], []])
+  expect(cameOutShown([line('issue_1', false)]).rows.map((one) => one.issue)).toEqual(['issue_1'])
+})
+
+test('an hour of the day ends where the next begins, the running one at the read', () => {
+  const points = productPoints({
+    from: '2026-11-16T10:00:00Z',
+    at: '2026-11-16T11:30:00Z',
+    hours: { shipped: [2, 1], atWork: [1, 0.5], queued: [0, 4] },
+  })
+  expect(points.map((point) => [point.to.toISOString(), point.shipped, point.queued])).toEqual([
+    ['2026-11-16T11:00:00.000Z', 2, 0],
+    ['2026-11-16T11:30:00.000Z', 1, 4],
+  ])
 })
 
 test('a stopped repo offers Go on, a running one Stop, and the factory switch neither', () => {
@@ -130,4 +146,12 @@ test("Undo of a repo's switch goes into its product's chat, and nowhere when non
   })
   expect(goOnFor('iris', on)).toBeNull()
   expect(goOnFor(null, on)).toBeNull()
+})
+
+test('an index not read is never "nothing is stopped"', () => {
+  expect(stoppedFacts(['argo'], { projects: undefined, isError: false })).toEqual(['Reading whether work is stopped'])
+  expect(stoppedFacts(['argo'], { projects: undefined, isError: true })).toEqual([
+    'Stop state not read. Reload the page to try again.',
+  ])
+  expect(stoppedFacts(['argo'], { projects: [], isError: false })).toEqual([])
 })

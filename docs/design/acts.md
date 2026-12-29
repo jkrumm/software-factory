@@ -31,12 +31,13 @@ Rows carry no "..." of their own.
 | Drawn | Why not |
 |-|-|
 | Open beside a chat (key B) | the rooms that stand beside a chat are the places; a change, chat or product page is none of them, and a panel lies over the chat instead |
-| A product: pin in the rail | the write is there (`/v1/products/:key/pin`), but the rail lists no pinned product yet (row `cl-frame-rail`), so he would see nothing change |
 | A change: "Start the check again" | the drawing's one proposal, for a stuck change in Find: not an act but a sentence to its agent, and the menu reads no "stuck" |
 | Key letters in Find | basalt-ui's palette would bind a printed key for the whole page: it needs a part that only prints it |
 
 ## Stand-ins
 
-- "Its plans" opens the repo's plan table. A product of several repos has none, so the line is grey there.
+- "Its plans" opens the repo's plan table; for a product of several repos, the open plans on its page.
+- "Pin" keeps the product's name in the rail, with a pin sign, also with no chat.
+- A product no chat takes offers "Copy the command to stop it" (or to go on) instead.
 - "Stop them too" is in the toast after Stop answering while helpers run, as a sentence to the chat: there is no write
   that stops helpers.

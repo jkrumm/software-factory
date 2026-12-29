@@ -26,6 +26,8 @@ export const PACE_MS: Readonly<Record<string, number>> = {
   bottleneck: HISTORY_MS,
   changes: HISTORY_MS,
   'thread-results': LIST_MS,
+  product: LIST_MS,
+  products: HISTORY_MS,
 }
 
 /** The list of chats is read at most this often after a chat changed: a dot he read away goes on his other pages too. */
@@ -204,8 +206,9 @@ const BY_ROOT: Record<string, RootRule> = {
   team: on('agent', 'issue'),
   shipped: on('issue'),
   'thread-results': on('issue'),
-  'product-shipped': on('issue'),
   'products-live': on('issue', 'plan'),
+  product: on('issue', 'plan', 'decision'),
+  products: on('issue', 'plan'),
   'impact-shipped': on('issue'),
   'impact-finders': on('issue'),
   insights: on('issue'),

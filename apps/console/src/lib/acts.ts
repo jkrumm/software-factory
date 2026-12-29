@@ -77,6 +77,8 @@ export type ActId =
   | 'stop-work'
   | 'work-again'
   | 'its-plans'
+  | 'copy-go-on'
+  | 'copy-stop'
   | 'ask'
   | 'open'
   | 'copy-link'
@@ -362,6 +364,11 @@ export interface ProductFacts {
   /** the sentences of its switch (`switchActs`), null where nothing of it runs or nothing is stopped */
   stop: string | null
   goOn: string | null
+  /** the commands of the same switch, for a product no chat takes */
+  stopCommand: string | null
+  goOnCommand: string | null
+  /** he keeps it in the rail; null: not read, so neither pin nor unpin is offered */
+  pinned: boolean | null
   repos: readonly string[]
   installed: boolean
 }
@@ -373,23 +380,65 @@ export function productActs(product: ProductFacts): Act[] {
   return [
     pageWay('new-chat', 'New chat for it', { go: 'new-chat', product: slug }, { key: 'n' }),
     pageWay('what-waits', 'What waits', { go: 'queue', product: name }),
-    ...(product.goOn === null ? [] : [sentence('work-again', 'Let it work again', to, product.goOn, { grey: noChat })]),
+    ...(product.goOn === null
+      ? []
+      : [
+          product.hasChat || product.goOnCommand === null
+            ? sentence('work-again', 'Let it work again', to, product.goOn, { grey: noChat })
+            : pageWay('copy-go-on', 'Copy the command to go on', {
+                go: 'copy',
+                text: product.goOnCommand,
+                said: 'Command copied',
+              }),
+        ]),
+    ...(product.pinned === null ? [] : [pinAct(slug, product.pinned)]),
     ...theEnd({
       path: `/products/${slug}`,
       command: `factory project show ${product.repos[0] ?? slug}`,
       ask: { label: name, value: 'product', read: 'project show', args: [product.repos[0] ?? slug] },
       installed: product.installed,
     }),
-    sentence('stop-work', 'Stop its work', to, product.stop ?? `Stop all work on ${name}.`, {
-      grey: noChat ?? (product.stop === null ? 'It is stopped already' : undefined),
-      more: true,
-    }),
+    product.hasChat || product.stopCommand === null
+      ? sentence('stop-work', 'Stop its work', to, product.stop ?? `Stop all work on ${name}.`, {
+          grey: noChat ?? (product.stop === null ? 'It is stopped already' : undefined),
+          more: true,
+        })
+      : pageWay(
+          'copy-stop',
+          'Copy the command to stop it',
+          { go: 'copy', text: product.stopCommand, said: 'Command copied' },
+          { more: true },
+        ),
     // a plan table is one repo's: a product of several lists its open plans on its own page
     pageWay(
       'its-plans',
       'Its plans',
-      { go: 'open', path: `/projects/${product.repos[0] ?? slug}/plan` },
-      { grey: product.repos.length > 1 ? 'Its page lists them by plan' : undefined, more: true },
+      {
+        go: 'open',
+        path: product.repos.length > 1 ? `/products/${slug}#open-plans` : `/projects/${product.repos[0] ?? slug}/plan`,
+      },
+      { more: true },
     ),
   ]
+}
+
+/** Keeps a product in the rail, the same on every device, and takes it out again. */
+function pinAct(key: string, pinned: boolean): Act {
+  const verb = (name: 'pin' | 'unpin'): Write => ({
+    method: 'POST',
+    route: `/v1/products/:key/${name}`,
+    params: { key },
+    body: {},
+  })
+  return {
+    id: pinned ? 'unpin' : 'pin',
+    label: pinned ? 'Unpin' : 'Pin',
+    does: {
+      kind: 'write',
+      write: verb(pinned ? 'unpin' : 'pin'),
+      undo: verb(pinned ? 'pin' : 'unpin'),
+      done: pinned ? 'Unpinned' : 'Pinned to the rail',
+      failed: pinned ? 'Not unpinned' : 'Not pinned',
+    },
+  }
 }

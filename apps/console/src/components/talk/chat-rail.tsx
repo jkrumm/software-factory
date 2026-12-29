@@ -10,6 +10,7 @@ import { chatTime, dotOf, type RailGroup, railGroups } from '@/lib/chat-rail'
 import { chatOfPath } from '@/lib/iris'
 import { planCount } from '@/lib/plan-roadmap'
 import { useDownProducts } from '@/queries/now'
+import { useProductHeads } from '@/queries/products'
 import { useThreads } from '@/queries/threads'
 
 const MINUTE_MS = 60_000
@@ -141,6 +142,7 @@ function ProductChats({
   oneLine = false,
   large = false,
   broken = false,
+  pinned = false,
   now,
 }: {
   group: RailGroup
@@ -149,6 +151,8 @@ function ProductChats({
   oneLine?: boolean
   large?: boolean
   broken?: boolean
+  /** he keeps this product in the rail */
+  pinned?: boolean
   now: Date
 }) {
   const [open, setOpen] = useState(false)
@@ -178,6 +182,7 @@ function ProductChats({
             {group.name}
           </Link>
         )}
+        {pinned ? <PushPinIcon aria-label="Pinned" className="size-icon shrink-0 text-muted-foreground" /> : null}
         {broken ? (
           <span className="flex items-center">
             {/* oxlint-disable-next-line basalt/tw-off-law -- one mark on a product's name, whose words follow for a screen reader: a Status would add a verdict word to every outage; no basalt-ui gap */}
@@ -256,7 +261,7 @@ function listening(setUnder: (under: boolean) => void) {
 }
 
 /** The order and the rows of `view`, held while a mouse is over the list, each row still saying what is new. */
-function useHeld(view: ThreadsView | undefined) {
+function useHeld(view: ThreadsView | undefined, pinned: readonly { key: string; name: string }[]) {
   const [under, setUnder] = useState(false)
   const [kept, setKept] = useState(view)
   const [ref] = useState(() => listening(setUnder))
@@ -264,7 +269,7 @@ function useHeld(view: ThreadsView | undefined) {
   const placed = under ? (kept ?? view) : view
   return {
     ref,
-    groups: placed ? railGroups(placed) : [],
+    groups: placed ? railGroups(placed, pinned) : [],
     chats: new Map([...(placed?.threads ?? []), ...(view?.threads ?? [])].map((chat) => [chat.thread, chat])),
   }
 }
@@ -275,7 +280,8 @@ export function ChatList({ large = false }: { large?: boolean }) {
   const down = useDownProducts()
   const standing = view?.threads.find((chat) => chat.standing)?.thread ?? null
   const current = useLocation({ select: (location) => chatOfPath(location.pathname, standing) })
-  const { ref, groups, chats } = useHeld(view)
+  const pinned = useProductHeads().data?.products.filter((one) => one.pinned) ?? []
+  const { ref, groups, chats } = useHeld(view, pinned)
   const now = new Date(useNow(MINUTE_MS))
   if (!view) return null
   const oneLine = !large && view.threads.filter((chat) => chat.state !== 'ended').length > MANY_CHATS
@@ -308,6 +314,7 @@ export function ChatList({ large = false }: { large?: boolean }) {
           oneLine={oneLine}
           large={large}
           broken={group.product !== null && down.has(group.product)}
+          pinned={pinned.some((one) => one.key === group.product)}
           now={now}
         />
       ))}

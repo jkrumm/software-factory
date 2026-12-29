@@ -1,15 +1,14 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type { NowModel, ProductsLiveModel } from '@software-factory/contract'
-import { wayFixture } from './delivery-fixture.ts'
+import type { ProductModel } from '@software-factory/contract'
 import { faultFixture } from './now-fixture.ts'
-import { libraryFixture, liveFixture, shippedNowFixture } from './a-product-fixture.ts'
+import { libraryFixture, productFixture } from './a-product-fixture.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { PROJECT } from './seed-projects.ts'
-import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
+import { pictureFixture } from './shipped-fixture.ts'
 import { shellReady } from './shell-support.ts'
 
 /**
@@ -68,7 +67,7 @@ const settle = async (page: Page) => {
 }
 const sentence = (page: Page) => page.getByTestId('product-sentence')
 const section = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-const repos = (page: Page) => page.getByRole('navigation', { name: 'Repos of this product' })
+const menu = (page: Page) => page.getByRole('button', { name: 'Product actions' }).click()
 
 /** The page's queue of one repo, stopped by his switch. */
 async function stop(page: Page, repo: string) {
@@ -90,56 +89,60 @@ async function stop(page: Page, repo: string) {
   })
 }
 
-test("a product of three repos: its repos' live changes, its counts and each repo's Checks and Setup", async ({
-  page,
-  apiUrl,
-}) => {
-  const now = await api<Now>(apiUrl, '/v1/now')
-  const row = now.products.find((one) => one.product === TRIO)
-  if (!row) throw new Error('the overlay made no product')
+test("a product of three repos: its parts' live changes and each repo's Checks and Setup", async ({ page }) => {
   await page.goto(`/products/${TRIO}`)
   await settle(page)
-  await expect(page.getByRole('heading', { level: 1, name: TRIO })).toBeVisible()
-  if (row.atWork) await expect(sentence(page)).toContainText(`${row.atWork} agent`)
-  // nothing is known of any of the three, said once
-  const live = section(page, 'What its users have').getByTestId('live-repo')
-  await expect(live).toHaveCount(1)
-  for (const repo of TRIO_REPOS) await expect(live).toContainText(repo)
-  for (const repo of TRIO_REPOS) await expect(repos(page)).toContainText(repo)
-  await expect(repos(page).getByRole('link', { name: 'Checks' })).toHaveCount(TRIO_REPOS.length)
-  await repos(page).getByRole('link', { name: 'Setup' }).first().click()
+  await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
+  const parts = section(page, 'Its parts').getByTestId('live-repo')
+  await expect(parts).toHaveCount(TRIO_REPOS.length)
+  for (const repo of TRIO_REPOS) await expect(section(page, 'Its parts')).toContainText(repo)
+  await section(page, 'Its parts').getByRole('link', { name: 'Setup' }).first().click()
   await expect(page).toHaveURL(/\/projects\/orion\/setup$/)
   // the repo's own page leads back to its product
   await page.getByRole('link', { name: TRIO, exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
 })
 
-test('the busy product: the clock, what moves, its chats and documents', async ({ page }) => {
+test('the busy product: its plans, its day, its chats and documents', async ({ page }) => {
   await page.goto(`/products/${PROJECT}`)
   await settle(page)
-  await expect(page.getByTestId('product-clock').locator('[data-clock]')).toHaveCount(3)
-  await expect(section(page, 'Moves')).toBeVisible()
+  await expect(section(page, 'Open plans')).toBeVisible()
+  await expect(section(page, 'At work')).toBeVisible()
   const chats = page.getByTestId('product-chats')
-  await expect(chats.getByRole('link', { name: 'New chat' })).toHaveAttribute('href', `/chats?for=${PROJECT}&new=true`)
+  await expect(page.getByRole('link', { name: 'New chat' }).last()).toHaveAttribute(
+    'href',
+    `/chats?for=${PROJECT}&new=true`,
+  )
   const ended = chats.getByRole('button', { name: /ended/ })
   const before = await chats.locator('[data-chat]').count()
   await ended.click()
   expect(await chats.locator('[data-chat]').count()).toBeGreaterThan(before)
 })
 
-test('a quiet product of one repo is one screen of facts, with no empty box', async ({ page, apiUrl }) => {
+test('a quiet product says so, with no empty box', async ({ page, apiUrl }) => {
   const now = await api<Now>(apiUrl, '/v1/now')
   const quiet = now.products.find((one) => one.product !== TRIO && one.atWork === 0 && one.queued === 0)
   if (!quiet) throw new Error('the seed has no quiet product')
   await page.goto(`/products/${quiet.product}`)
   await settle(page)
   await expect(sentence(page)).toContainText('Quiet')
-  await expect(section(page, 'Moves')).toHaveCount(0)
+  await expect(section(page, 'At work')).toContainText('Nothing is at work.')
   await expect(section(page, 'Documents')).toHaveCount(0)
-  expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
 })
 
-test('a stopped repo says so and offers Go on as a sentence into its chat', async ({ page }) => {
+test('his pin keeps a product in the rail, and Unpin takes it out', async ({ page }) => {
+  await page.goto(`/products/${TRIO_KEY}`)
+  await settle(page)
+  const rail = page.getByTestId('chat-list')
+  await menu(page)
+  await page.getByRole('menuitem', { name: 'Pin', exact: true }).click()
+  await expect(rail.getByRole('link', { name: TRIO, exact: true })).toBeVisible()
+  await menu(page)
+  await page.getByRole('menuitem', { name: 'Unpin', exact: true }).click()
+  await expect(rail.getByRole('link', { name: TRIO, exact: true })).toHaveCount(0)
+})
+
+test('a stopped repo lets its work go on as a sentence into its chat', async ({ page }) => {
   await stop(page, PROJECT)
   const said: { to: unknown; text: string }[] = []
   await page.route(/\/v1\/threads\/say$/, async (route) => {
@@ -148,15 +151,13 @@ test('a stopped repo says so and offers Go on as a sentence into its chat', asyn
   })
   await page.goto(`/products/${PROJECT}`)
   await settle(page)
-  await expect(sentence(page)).toContainText('Work is stopped here.')
-  const acts = page.getByTestId('page-head')
-  await expect(acts.getByRole('button', { name: 'Stop all work here' })).toHaveCount(0)
-  await acts.getByRole('button', { name: 'Go on' }).click()
+  await menu(page)
+  await page.getByRole('menuitem', { name: 'Let it work again' }).click()
   await expect.poll(() => said.length).toBe(1)
   expect(said[0]).toMatchObject({ to: { product: PROJECT }, text: expect.stringContaining('Go on with argo') })
 })
 
-test('a fault that hits a repo under another name is in the sentence', async ({ page }) => {
+test('a fault that hits a repo under another name is shown over the page', async ({ page }) => {
   await page.route(/\/v1\/faults$/, (route) =>
     route.fulfill({
       json: {
@@ -167,13 +168,15 @@ test('a fault that hits a repo under another name is in the sentence', async ({ 
   )
   await page.goto(`/products/${PROJECT}`)
   await settle(page)
-  await expect(sentence(page)).toContainText('Something is broken here now.')
+  await expect(page.getByRole('main')).toContainText('A host does not answer')
 })
 
 test('a product with no chats copies the command instead', async ({ page }) => {
-  await page.goto(`/products/${TRIO}`)
+  await page.goto(`/products/${TRIO_KEY}`)
   await settle(page)
-  await expect(page.getByTestId('page-head').getByRole('button', { name: /command: Stop all work here/ })).toBeVisible()
+  await menu(page)
+  await page.getByRole('menuitem', { name: 'More' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Copy the command to stop it' })).toBeVisible()
 })
 
 test('the old address of a repo leads to its product; a work repo shows Checks and Setup alone', async ({ page }) => {
@@ -200,30 +203,16 @@ test('a name nobody knows says so', async ({ page }) => {
  * pictures alone, so they show the page as it is on a day with work.
  */
 async function serveDay(page: Page, product: string) {
-  await page.route(/\/v1\/products\/live$/, async (route) => {
+  await page.route(new RegExp(`/v1/products/${product}$`), async (route) => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: liveFixture((await response.json()) as ProductsLiveModel, product) })
+    await route.fulfill({ response, json: productFixture((await response.json()) as ProductModel) })
   })
-  await page.route(/\/v1\/now\?/, async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: shippedNowFixture((await response.json()) as NowModel, product) })
-  })
-  await page.route(/\/v1\/shipped\?/, (route) =>
-    route.fulfill({ json: shippedFixture(new URL(route.request().url()).searchParams) }),
-  )
   await page.route(/\/v1\/issues\/9\d{3}\/picture$/, (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
       body: pictureFixture(Number(/9\d{3}/.exec(route.request().url())?.[0])),
     }),
   )
-  await page.route(/\/v1\/way\?/, (route) => {
-    const way = wayFixture(new URLSearchParams({ window: '7d' }))
-    const [first] = way.products
-    const [lost] = way.lost.lines
-    if (first && lost) Object.assign(first, { product, topLost: { ...lost, product } })
-    return route.fulfill({ json: way })
-  })
   await page.route(/\/v1\/library\?/, (route) => route.fulfill({ json: libraryFixture(product) }))
 }
 

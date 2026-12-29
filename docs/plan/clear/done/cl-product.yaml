@@ -1,6 +1,8 @@
 title: "A product page says how it stands and what came out"
 repo: "software-factory"
-after: ["cl-frame","cl-acts","cl-mark","cl-product-read","cl-plan-end"]
+after: [ "cl-frame", "cl-acts", "cl-mark", "cl-product-read", "cl-plan-end" ]
+issue: 12905
+outcome: done
 facts:
   why: |-
     A product needs 27 reads and 2.1 MB.

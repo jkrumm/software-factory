@@ -45,6 +45,9 @@ const product: ProductFacts = {
   hasChat: true,
   stop: 'Stop all work on Argo: pause the queue of argo.',
   goOn: 'Go on with Argo: run the queue of argo again.',
+  stopCommand: 'factory queue set drain --project argo --paused',
+  goOnCommand: 'factory queue set run --project argo',
+  pinned: false,
   repos: ['argo'],
   installed: false,
 }
@@ -65,6 +68,7 @@ const LISTS: Record<string, Act[]> = {
   standingChat: chatActs({ ...chat, standing: true }),
   product: productActs(product),
   stoppedProduct: productActs({ ...product, stop: null }),
+  pinnedProduct: productActs({ ...product, pinned: true }),
   silentProduct: productActs({ ...product, hasChat: false, goOn: null }),
 }
 
@@ -126,15 +130,19 @@ describe('every list', () => {
     expect(grey('waiting', 'write')).toBe('Its agent has ended')
     expect(grey('quietChat', 'stop-answering')).toBe('It is not answering')
     expect(grey('stoppedProduct', 'stop-work')).toBe('It is stopped already')
-    expect(grey('silentProduct', 'stop-work')).toBe('No chat takes it')
+    // no chat takes it: the command is copied instead
+    expect(grey('silentProduct', 'copy-stop')).toBeUndefined()
   })
 })
 
-test('a product of one repo opens its plans; of several it says where they stand', () => {
+test('a product of one repo opens its plan table; of several, the plans on its page', () => {
   const plans = (repos: string[]) => productActs({ ...product, repos }).find((act) => act.id === 'its-plans')
   expect(plans(['argo'])?.does).toEqual({ kind: 'way', way: { go: 'open', path: '/projects/argo/plan' } })
   expect(plans(['argo'])?.grey).toBeUndefined()
-  expect(plans(['argo', 'argo-mail'])?.grey).toBe('Its page lists them by plan')
+  expect(plans(['argo', 'argo-mail'])?.does).toEqual({
+    kind: 'way',
+    way: { go: 'open', path: '/products/argo#open-plans' },
+  })
 })
 
 test('stopping a chat offers to stop its helpers by a sentence to that chat', () => {
