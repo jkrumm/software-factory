@@ -69,17 +69,14 @@ Two folds of How fast (`/results/fast`, `components/fast/`; screen plan `docs/de
 
 ## Work
 
-`/work` (`routes/work.index.tsx`) is the one place that lists Issues: five counts, then a tab per list (**Moving**: at work, proving,
-waiting and ready; **Held**; **Done**: what closed in the last day) and the **chain**, picked by `as=`. A list is one line per Issue
-from `GET /v1/flow` (basalt-ui's `DataTable`). The address holds the filters by column name
-(`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
-device, and the first visit is a default view that hides the origin, seat and age-bar columns (`src/lib/work-table.tsx`).
-States and reasons are the Pulse's (`pulseStateOf`, `pulseReasonOf` in the contract, `src/lib/work.ts`). The retired
-`as=list`, `as=board` and `state=held` or `state=closed` addresses redirect to the tab that holds them (`workTabSearch`).
-The counts are `components/work/summary.tsx`; the limit and the stalled leads are the Figures page's. `DESIGN.md`
-"The screens" holds the design.
+`/work` (`routes/work.index.tsx`, `components/work/list.tsx`) is the one place that lists changes: one list in the order of the
+stations (`src/lib/work-list.ts`), beside it what cannot start yet by cause under the queue of the last day. Its reads are
+`GET /v1/at-work`, `/v1/queue`, `/v1/flow` (what closed in the last day) and Yours (what asks him). The address holds the
+filters (`?station=cannot&product=argo`, also `cause=`, `seat=`, `q=`; `src/lib/work-list-table.ts`); saved views stay on the
+device. The addresses of the retired tabs, of Queued and of At work redirect with their filters (`src/lib/old-addresses.ts`,
+`src/lib/work-url.ts`). [docs/design/work.md](../../docs/design/work.md) holds the design.
 
-**Chain** (`as=chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
+**Chain** (`/work/chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
 `GET /v1/chain` with basalt-ui's `ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a
 blocker left of the node that waits for it), its own chunk so the list does not carry it. A node is the title, a line with
 an Issue's number, the project and the letters of its seat once started, and the state as a word; a plan row has no number and reads
