@@ -92,8 +92,8 @@ export interface PlanRoadmapFacts {
   queue?: QueueReasons | null | undefined
   /** the lead places of each project, by its name */
   places?: ReadonlyMap<string, number>
-  /** the project a node's repo text belongs to; absent: the text is the name */
-  projectName?: (repo: string) => string
+  /** the project a node's repo text belongs to; required, so the reader cannot leave a path uncapped */
+  projectName: (repo: string) => string
   /** every project it builds, or the whole queue, is drained */
   drained: boolean
   /** the read rows by key: the figure the row names, null when only its template says it reads */
@@ -183,7 +183,7 @@ function atOnceOf(facts: PlanRoadmapFacts, build: readonly { node: PlanGraphNode
   return Math.max(
     0,
     ...[...layers.values()].map((layer) =>
-      [...Map.groupBy(layer, (one) => facts.projectName?.(one.node.repo) ?? one.node.repo)].reduce(
+      [...Map.groupBy(layer, (one) => facts.projectName(one.node.repo))].reduce(
         (sum, [repo, same]) => sum + Math.min(same.length, facts.places?.get(repo) ?? same.length),
         0,
       ),

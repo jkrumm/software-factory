@@ -64,6 +64,7 @@ const facts = (plan: string, over: Partial<PlanRoadmapFacts> & { nodes: PlanGrap
     outcome: null,
     drained: false,
     measures: new Map(),
+    projectName: (repo) => repo,
     status: 'active',
     graph: graph ?? { at: NOW.toISOString(), plan: `app/${plan}`, nodes, edges: [], chunks: {}, critical: [] },
     closedAt: new Map(),
