@@ -61,6 +61,7 @@ import {
   takePlain,
   threadListPlain,
   threadShowPlain,
+  atWorkPlain,
   threadFindPlain,
 } from './plain-forms.ts'
 
@@ -362,6 +363,7 @@ const signalKindHint =
 
 /** What a command says beyond its generated contract: help text, hints for a rejected field, hints per status. */
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
+  'read.at-work': { plain: atWorkPlain },
   'thread.list': { plain: threadListPlain },
   'thread.show': { plain: threadShowPlain },
   'thread.find': {

@@ -16,6 +16,13 @@ const change = {
   startedAt: z.string().nullable(),
 }
 
+/** The most characters of an agent's line. */
+export const AT_WORK_SAY_MAX = 90
+
+/** What an agent at work does now, in one line, and since when that is so; never older than its last turn. */
+export const AtWorkSay = z.object({ words: z.string().max(AT_WORK_SAY_MAX), at: z.string() }).meta({ id: 'AtWorkSay' })
+export type AtWorkSay = z.infer<typeof AtWorkSay>
+
 const AtWorkAgent = z.object({
   ...change,
   station: z.enum(AT_WORK_STATIONS),
@@ -27,6 +34,11 @@ const AtWorkAgent = z.object({
   usualMinutes: z.number().nullable(),
   /** longer here than nine of ten finished changes took there in seven days, and over ten minutes; false under ten of them */
   stuck: z.boolean(),
+  /**
+   * the first sentence of the last thing the agent wrote itself in this turn, else what its open step is; a work repo's
+   * change says its station's words only
+   */
+  say: AtWorkSay,
   /** what the station rests on */
   on: z.string(),
   /** the agent's own page (`/agents/<id>`), the lead of the last attempt; null where no lead has started */

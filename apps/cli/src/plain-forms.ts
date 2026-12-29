@@ -16,6 +16,7 @@ import {
   FAULT_VERDICTS,
 } from '@software-factory/contract'
 import type {
+  AtWork,
   InsightsModel,
   LimitsView,
   ArtifactList,
@@ -1323,6 +1324,27 @@ export const threadListPlain = (data: unknown): string => {
   return [...lines, ...(counted.length > 0 ? [`not shown:\t${counted.join(', ')}`] : [])].join('\n')
 }
 
+/** `read at-work`: one line per agent with what it does now, then the watches and the waits. */
+export const atWorkPlain = (data: unknown): string => {
+  const { agents, proving, aside } = data as AtWork
+  const minutes = (value: number | null) => (value === null ? '-' : `${Math.round(value)}m`)
+  return (
+    [
+      ...agents.map((agent) =>
+        [
+          agent.issue,
+          agent.station,
+          `${minutes(agent.hereMinutes)} of ${minutes(agent.usualMinutes)}${agent.stuck ? ' stuck' : ''}`,
+          agent.product ?? '-',
+          agent.say.words,
+        ].join('\t'),
+      ),
+      ...proving.map((one) => `${one.issue}\tproving\t${one.until ?? '-'}\t${one.product ?? '-'}`),
+      ...aside.map((one) => `${one.issue}\taside\t${one.reason}\t${one.product ?? '-'}`),
+    ].join('\n') || 'no agent at work'
+  )
+}
+
 /** `thread show <n>`: the chat as `key<TAB>value` lines, then a line for each thing it ordered or holds. */
 export const threadShowPlain = (data: unknown): string => {
   const { work, workCounts: counts, ...chat } = data as ThreadView
@@ -1334,7 +1356,7 @@ export const threadShowPlain = (data: unknown): string => {
       item.ref.plan ?? '-',
       item.seat?.name ?? '-',
       item.ref.short,
-      item.question ?? item.cause ?? item.result ?? item.outcome ?? '-',
+      item.question ?? item.cause ?? item.say?.words ?? item.result ?? item.outcome ?? '-',
       item.picture ? 'picture' : '-',
     ].join('\t'),
   )

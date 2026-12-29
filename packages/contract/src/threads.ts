@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { AT_WORK_STATIONS } from './at-work.ts'
+import { AtWorkSay, AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
 import { Effort, Tier } from './roles.ts'
@@ -368,6 +368,10 @@ export const ThreadWorkView = z
     station: z.enum([...AT_WORK_STATIONS, 'queued', 'proving', 'set_aside', 'shipped', 'closed']),
     /** since when it stands there; null: a plan step not filed yet */
     since: Iso.nullable(),
+    /** of one with an agent at work: what it does now (`say` of `GET /v1/at-work`) */
+    say: AtWorkSay.nullable(),
+    /** of one with an agent at work: the usual minutes at its station; null: under ten finished changes to say it */
+    usualMinutes: z.number().nullable(),
     /** of one that waits: why, in one sentence */
     cause: z.string().nullable(),
     /** its lead's tier and effort, `name` as a page writes them; null: none known */

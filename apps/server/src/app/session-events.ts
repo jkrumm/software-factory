@@ -195,7 +195,9 @@ export function sessionEvents(deps: SessionEventsDeps): SessionEvents {
           session,
           entries: page.entries.map(viewOf),
           more: page.more,
-          present: step ? { ...step, since: step.since.toISOString() } : null,
+          present: step
+            ? { work: step.work, since: step.since.toISOString(), count: step.count, name: step.name }
+            : null,
           lastSentence: said ? { text: said.text ?? '', at: said.from.toISOString() } : null,
           helpers: (state?.helpers ?? []).map(({ from, ...helper }) => ({
             ...helper,

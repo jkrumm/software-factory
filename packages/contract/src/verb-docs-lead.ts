@@ -737,7 +737,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read at-work': {
     task: 'read',
-    line: 'every agent at work, its station and since when',
+    line: 'every agent at work, its station and what it does now',
     example: 'factory read at-work --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },

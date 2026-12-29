@@ -1,6 +1,7 @@
 import {
   type AtWork,
   type AtWorkAgent,
+  type AtWorkSay,
   type AtWorkStation,
   SPAN_KINDS,
   type SpanKind,
@@ -28,6 +29,7 @@ import {
   WindowRow,
 } from './issue-spans.ts'
 import { readProductRows } from './now.ts'
+import { firstSentence, type OpenStep, stationWords } from './say.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { percentile } from './stats.ts'
 import { REDACTED_TITLE } from './work.ts'
@@ -79,6 +81,8 @@ const SlotRow = z.object({
 })
 const PlanRow = z.object({ id: z.string(), plan: z.string().nullable() })
 const WatchRow = z.object({ issue_id: z.string(), started_at: date, window_ms: z.coerce.number() })
+const SaidRow = z.object({ session: z.string(), text: z.string(), at: date })
+const CursorRow = z.object({ session: z.string(), state: z.unknown() })
 const WayRow = z.object({ seconds: z.partialRecord(z.enum(SPAN_KINDS), z.coerce.number()) })
 /** One station's usual/** One station's usual, in seconds: how many finished changes visited it, and the median and nine-in-ten of their time there. */
 interface Sample {
@@ -125,7 +129,19 @@ async function readRows(tx: SQL) {
   const open = (await readOpenIssueRows(tx)).filter((row) => ['working', 'waiting', 'watching'].includes(row.state))
   const ids = open.map((row) => row.id)
   if (ids.length === 0)
-    return { open, attempts: [], hooks: [], slots: [], plans: [], watches: [], steps: [], windows: [], ci: [] }
+    return {
+      open,
+      attempts: [],
+      hooks: [],
+      slots: [],
+      plans: [],
+      watches: [],
+      steps: [],
+      windows: [],
+      ci: [],
+      said: [],
+      cursors: [],
+    }
   const attempts: unknown[] = await tx`
     SELECT issue_id, attempt, branch, worktree_path AS worktree, started_at, first_try_at, gone_at
     FROM factory.lead_attempts WHERE issue_id IN ${tx(ids)} ORDER BY issue_id, attempt`
@@ -140,6 +156,24 @@ async function readRows(tx: SQL) {
             AND (kind IN ('turn_started', 'turn_ended', 'api_error', 'session_ended', 'pane_gone')
               OR (kind = 'session_started' AND coalesce(payload->>'source', '') <> 'compact'))
           ORDER BY session, at, seq`
+  // of each working change's last lead: its newest sentence and what is open in its story
+  const sessions = working.flatMap((id) => {
+    const last = attempts.map((row) => AttemptRow.parse(row)).findLast((a) => a.issue_id === id)
+    return last ? [leadKeyOf(id, last.attempt)] : []
+  })
+  const said: unknown[] =
+    sessions.length === 0
+      ? []
+      : await tx`
+          SELECT s.session, x.text, x.from_at AS at FROM unnest(${tx.array(sessions, 'TEXT')}) AS s(session)
+          CROSS JOIN LATERAL (
+            SELECT text, from_at FROM factory.session_story
+            WHERE session = s.session AND kind = 'sentence' AND text IS NOT NULL ORDER BY n DESC LIMIT 1
+          ) x`
+  const cursors: unknown[] =
+    sessions.length === 0
+      ? []
+      : await tx`SELECT session, state FROM factory.session_story_cursors WHERE session IN ${tx(sessions)}`
   const slots: unknown[] = await tx`
     SELECT name, requested_at, granted_at, slot, leased_until, seen_at, host, cwd FROM factory.capacity_slots`
   const plans: unknown[] = await tx`SELECT id, plan FROM factory.issues WHERE id IN ${tx(ids)}`
@@ -176,6 +210,8 @@ async function readRows(tx: SQL) {
     steps: steps.map((row) => StepRow.parse(row)),
     windows: windows.map((row) => WindowRow.parse(row)),
     ci: ci.map((row) => CiRow.parse(row)),
+    said: said.map((row) => SaidRow.parse(row)),
+    cursors: cursors.map((row) => CursorRow.parse(row)),
   }
 }
 
@@ -297,6 +333,49 @@ function stationAt(
   }
 }
 
+/** When the change's last lead last began a turn; null where none is stored. */
+function turnOf(hooks: readonly z.infer<typeof HookRow>[], issue: string, attempt: number | undefined): Date | null {
+  const starts = hooks.filter((h) => h.issue_id === issue && h.attempt === attempt && h.kind === 'turn_started')
+  return starts.length === 0 ? null : new Date(Math.max(...starts.map((h) => h.at.getTime())))
+}
+
+/** The check or merge wait that runs now, by name (without its repo's). */
+function openSpan(spans: readonly Placed[], repo: string): Parameters<typeof stationWords>[1] {
+  const span = spans.findLast(
+    (s) => s.to === null && ['check', 'slot_wait', 'merge_line', 'merge_window'].includes(s.kind),
+  )
+  if (!span) return null
+  const name = span.name?.startsWith(`${repo} `) ? span.name.slice(repo.length + 1) : (span.name ?? null)
+  return { kind: span.kind as 'check' | 'slot_wait' | 'merge_line' | 'merge_window', name }
+}
+
+/**
+ * What the agent says: its own sentence of this turn, else its open step in the words of the station. A change with no
+ * words (`quiet`) says the station alone.
+ */
+function sayOf(options: {
+  found: Found
+  repo: string
+  quiet: boolean
+  turn: Date | null
+  said: z.infer<typeof SaidRow> | undefined
+  step: OpenStep | null
+  now: Date
+}): AtWorkSay {
+  const { found, repo, quiet, turn, said, step, now } = options
+  const own = !quiet && said && (!turn || said.at >= turn) ? firstSentence(said.text) : null
+  if (own && said) return { words: own, at: said.at.toISOString() }
+  // a step last heard before this turn began says nothing of it
+  const fresh = !quiet && step && (!turn || step.to >= turn) ? step : null
+  const open = quiet ? null : openSpan(found.spans, repo)
+  const usesStep = fresh !== null && (found.station === 'building' || found.station === 'unknown')
+  const since = usesStep ? fresh.since : found.since ? new Date(found.since) : (turn ?? now)
+  return {
+    words: stationWords(found.station, open, fresh),
+    at: (turn && turn > since ? turn : since).toISOString(),
+  }
+}
+
 /** Minutes at a station in all the visits of a change: the exclusive split of its spans, counted as a finished change's is. A station with no usual says the time since it came. */
 function hereOf(found: Found, now: Date): number | null {
   if (STATION_KINDS[found.station] === undefined)
@@ -332,6 +411,8 @@ export interface AtWorkOptions {
   /** the live merge line; absent, it did not answer */
   mergeLine?: MergeStandings | undefined
   lineTimeoutMs?: number
+  /** the open step of a session from its stored story state; absent, an agent with no sentence says its station */
+  openStep?: ((state: unknown, now: Date) => OpenStep | null) | undefined
 }
 
 export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWork> {
@@ -370,6 +451,8 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
   }
 
   const hooksOf = hooksByIssue(rows.hooks)
+  const saidBy = new Map(rows.said.map((row) => [row.session, row]))
+  const stateOf = new Map(rows.cursors.map((row) => [row.session, row.state]))
   const agents = working.map((row): AtWorkAgent => {
     const worktree = worktreeOf(row.id)
     const line = worktree ? (lines ? lines.get(worktree) : null) : undefined
@@ -384,6 +467,9 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
     const here = hereOf(found, now)
     const at = change(row)
+    const attempt = attemptsOf.get(row.id)?.at(-1)
+    const agent = agentOf(row.id, attempt)
+    const state = agent === null ? undefined : stateOf.get(agent)
     return {
       ...at,
       station: found.station,
@@ -394,7 +480,16 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       stuck: usual !== null && here !== null && here * 60 > Math.max(usual.p90, STUCK_FLOOR_S),
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
-      agent: agentOf(row.id, attemptsOf.get(row.id)?.at(-1)),
+      say: sayOf({
+        found,
+        repo: row.repo,
+        quiet: at.product === null,
+        turn: turnOf(hooksOf(row.id), row.id, attempt?.attempt),
+        said: agent === null ? undefined : saidBy.get(agent),
+        step: state === undefined ? null : (options.openStep?.(state, now) ?? null),
+        now,
+      }),
+      agent,
       seat: seats.get(row.id) ?? null,
     }
   })
