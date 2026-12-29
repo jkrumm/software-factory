@@ -79,6 +79,19 @@ const TEXTS: Readonly<Record<number, readonly string[]>> = {
     ].join('\n'),
     'Cancel that Issue, then answer with the one word: cancelled.',
   ],
+  // sent into a chat whose first message has its answer: the split then starts no agent
+  28: [
+    [
+      'Try each act on your own chat and its way back, in this order, each as its own shell command.',
+      '1. factory thread name "Probe of the acts", then: factory thread name --clear',
+      '2. factory thread move $FACTORY_THREAD --product factory --format json, then move it back to the product its answer names under was.',
+      '3. factory thread split $FACTORY_THREAD --n <the number of the first message of this chat: factory thread show $FACTORY_THREAD> --id probe-acts-$FACTORY_THREAD',
+      '4. In one command: factory thread end --out nothing --waits nothing --yours nothing && factory thread reopen $FACTORY_THREAD',
+      'Answer with what each command printed, one line each.',
+    ].join('\n'),
+  ],
+  // sent by hand into the chat that case 28 split off
+  29: ['Run factory thread undo $FACTORY_THREAD and answer with what it printed.'],
 }
 
 /** The words of one message of a case; null when the case has no such message. */

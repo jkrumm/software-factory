@@ -897,6 +897,8 @@ export const THREAD_PROBES: readonly ThreadProbe[] = [
   { case: 25, name: 'told when what it filed has ended', next: ['answered'], told: true },
   { case: 26, name: 'a choice that is his', ends: 'question' },
   { case: 27, name: 'a step that can be undone', next: ['answered'], ends: 'act' },
+  { case: 28, name: 'name, move, split and end, each taken back' },
+  { case: 29, name: 'a split taken back, sent into the chat it made' },
 ]
 
 /** A message of a probe. It names a case and never words: what an agent is told to do is the server's fixed text. */
