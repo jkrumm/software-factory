@@ -28,6 +28,8 @@ export interface QueuedIssue {
   filedAt: Date
   /** someone noted or amended it under an actor of their own */
   worded?: boolean
+  /** a lead has had it: the newer bump waits for it (`app/bump-replace.ts`) */
+  started?: boolean
 }
 
 const numberOf = (id: string): number => Number(id.slice(id.indexOf('_') + 1))
@@ -73,6 +75,8 @@ export function queuedSection(queued: readonly QueuedIssue[], repos: Repos, now:
         // a higher version filed before this one is no newer Issue: it reads as a duplicate to look at
         if (numberOf(one.issue) > numberOf(keeper.issue)) {
           duplicates.push(`- likely duplicate, ${name}: ${keeper.issue}, ${one.issue} (two bumps, the newer is lower)`)
+        } else if (one.started) {
+          // no line: it is finished, and the newer one waits for it
         } else if (one.worded) {
           // no cancel line: its words would go with it
           duplicates.push(
@@ -134,13 +138,15 @@ const Row = z.object({
   title: z.string().nullable(),
   filed_at: z.date(),
   worded: z.boolean(),
+  started: z.boolean(),
 })
 
 export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
   const raw: unknown[] = await sql`
     SELECT i.id AS issue, i.repo, COALESCE(i.title, e.payload->>'title') AS title, e.at AS filed_at,
       EXISTS (SELECT 1 FROM factory.issue_events w
-        WHERE w.issue_id = i.id AND w.kind = ANY(${sql.array([...WORD_EVENTS], 'TEXT')}) AND w.actor <> ALL(${sql.array([...LOOP_ACTORS], 'TEXT')})) AS worded
+        WHERE w.issue_id = i.id AND w.kind = ANY(${sql.array([...WORD_EVENTS], 'TEXT')}) AND w.actor <> ALL(${sql.array([...LOOP_ACTORS], 'TEXT')})) AS worded,
+      COALESCE(i.attempt, 0) > 0 AS started
     FROM factory.issues i
     JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.result = 'applied'
     WHERE i.state IN ('settling', 'queued')`
@@ -156,5 +162,6 @@ export async function readQueued(sql: SQL): Promise<QueuedIssue[]> {
     notes: texts.get(row.issue as IssueId)?.notes ?? [],
     filedAt: row.filed_at,
     worded: row.worded,
+    started: row.started,
   }))
 }

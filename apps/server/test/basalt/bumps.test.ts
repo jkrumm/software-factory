@@ -5,6 +5,7 @@ import { bumpDepsOf } from '../../src/app/loops/basalt-drift.ts'
 import { cancelIssue } from '../../src/app/issue-owner.ts'
 import type { NewIssueDeps } from '../../src/app/issue-new.ts'
 import {
+  statedVersion,
   breakingEntries,
   type BumpSheet,
   migratingSections,
@@ -516,5 +517,14 @@ describe('the filing path on Postgres', () => {
       reason: 'late',
     })
     expect(late.ok).toBe(false)
+  })
+})
+
+describe("the version a bump's ship states", () => {
+  test('the newest one given to that package, never a sibling package’s', () => {
+    expect(statedVersion('The Console runs on basalt-ui 3.71.0.', 'basalt-ui')).toBe('3.71.0')
+    expect(statedVersion('Moved basalt-ui from 3.67.0 to `3.71.0`.', 'basalt-ui')).toBe('3.71.0')
+    expect(statedVersion('basalt-ui@3.71.0 and basalt-server 4.0.0 are in use.', 'basalt-ui')).toBe('3.71.0')
+    expect(statedVersion('The page has a new table.', 'basalt-ui')).toBeNull()
   })
 })

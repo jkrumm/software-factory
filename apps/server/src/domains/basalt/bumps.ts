@@ -1,4 +1,4 @@
-import { bumpOf } from '../../kernel/bump-title.ts'
+import { bumpOf, compareVersions } from '../../kernel/bump-title.ts'
 import { type DriftParts, type Library, LIBRARIES } from './drift.ts'
 
 /**
@@ -41,6 +41,17 @@ export function releaseBumpOf(title: string, source: string | null): { pkg: Libr
   const library = LIBRARIES.find((one) => one === bump?.pkg)
   if (!bump?.version || !library || source !== `agent:${libraryProject(library)}`) return null
   return { pkg: library, version: bump.version }
+}
+
+/** The newest version the text gives the package (`basalt-ui 3.71.0`, `basalt-ui@3.71.0`, `… from 3.67.0 to 3.71.0`). */
+export function statedVersion(text: string, library: Library): string | null {
+  const version = String.raw`v?\d+\.\d+\.\d+`
+  const named = new RegExp(
+    String.raw`(?<![\w-])${library}(?![\w-])(?:\s*@\s*|\s+(?:(?:at|version|from\s+${version}|${version}(?=\s*(?:->|→|to\b)))\s+)*(?:(?:to|->|→)\s*)?)v?(\d+\.\d+\.\d+)`,
+    'gi',
+  )
+  const found = [...text.replaceAll('`', '').matchAll(named)].flatMap((match) => (match[1] ? [match[1]] : []))
+  return found.toSorted(compareVersions).at(-1) ?? null
 }
 
 /** A consumer takes at most one release bump of a package in this long after its last one shipped. */

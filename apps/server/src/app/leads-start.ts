@@ -7,6 +7,7 @@ import {
   VERB_DOCS,
   verbIndex,
 } from '@software-factory/contract'
+import { filedSource, releaseBumpOf } from '../domains/basalt/bumps.ts'
 import { type BriefInput, buildBrief, fitNotes, MAX_BRIEF_SIGNALS } from '../domains/leads/brief.ts'
 import {
   HANDOVER_TURN_GRACE_MS,
@@ -359,6 +360,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       checks: tiers.ok ? tiers.value : null,
       mergeGuard,
       basaltSkill,
+      bump: releaseBumpOf(current.title, filedSource(history[0]?.payload)),
       merge: policy.ok ? policy.value : null,
       signals,
       filedReport,

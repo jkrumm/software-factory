@@ -102,7 +102,7 @@ import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { packetReader, shiftPacket } from './compose-packet.ts'
 import { composeRead } from './compose-read.ts'
 import { loadIntakeEnv } from './adapters/intake/settings.ts'
-import { replaceOlderBumps } from './app/bump-replace.ts'
+import { closeCoveredBumps, replaceOlderBumps, replaceOpenBumps } from './app/bump-replace.ts'
 import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
 import { composeIssues } from './compose-issues.ts'
 import { allowOnly, rootedRepos } from './adapters/git/repos.ts'
@@ -296,6 +296,10 @@ async function serve(booted: Booted): Promise<void> {
       'boot.test_clock',
     )
   const writes = { uow, clock, ids: systemIds }
+  /** A pass over the release bumps that could not run is a warning: the next release or start runs it again. */
+  const reportBumps = (pass: 'replace' | 'close' | 'sweep', done: Awaited<ReturnType<typeof replaceOpenBumps>>) => {
+    if (!done.ok) reportLine('warn', `bump ${pass} failed`, 'bump.replace_failed', kindAttrs(done.error))
+  }
   // No call of an earlier process is running: an open call to agw is taken up again under its own key (a run agw started is joined).
   const lapsed = await uow.run(async ({ loops }) => ok(await loops.lapseOpen(new Date())))
   if (lapsed.ok && lapsed.value > 0)
@@ -458,12 +462,7 @@ async function serve(booted: Booted): Promise<void> {
     projects: planning.signals,
     triage: agwAmend(agw),
     replaceBumps: async (issue) => {
-      const replaced = await replaceOlderBumps({ ...writes, window: mergeWindow }, issue)
-      if (!replaced.ok)
-        reportLine('warn', `bump replace of ${issue} failed`, 'bump.replace_failed', {
-          issue,
-          ...kindAttrs(replaced.error),
-        })
+      reportBumps('replace', await replaceOlderBumps(writes, issue))
     },
   })
   disagreementSignals.file = (body) => intake.api.file(body, 'agent')
@@ -1059,7 +1058,13 @@ async function serve(booted: Booted): Promise<void> {
     }),
     capacity: { ...planning.capacity, awayLetter: (input) => readAwayLetter(checkpointDeps, input) },
     quality: {
-      ship: (input) => shipIssue(shipping, input),
+      ship: async (input) => {
+        const answer = await shipIssue(shipping, input)
+        // after the ship is stored: a failure here refuses nothing, the waiting bump's own lead finds it done
+        if (answer.ok && answer.value.result !== 'refused' && input.result)
+          reportBumps('close', await closeCoveredBumps(writes, input.issueId, input.result))
+        return answer
+      },
       reopen: (input) => reopenIssue(writes, input),
       show: (issueId) => showQuality({ uow }, issueId),
       picture: (issueId) => shipPicture({ uow, pictures }, issueId),
@@ -1244,6 +1249,8 @@ async function serve(booted: Booted): Promise<void> {
     fetch: marks,
   })
   console.log(`marks listening on http://${HOSTNAME}:${marksServer.port}`)
+  // beside the boot, never in its way: a release whose replacement did not run leaves two bumps open until this pass
+  void replaceOpenBumps(writes).then((swept) => reportBumps('sweep', swept))
   await lifecycle.boot('schedules', async () => {
     stopReadings = selfPaced('readings', READINGS_TICK_MS, () => readings.renewDue(), {
       firstMs: 0,
