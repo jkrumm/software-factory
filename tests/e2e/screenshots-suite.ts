@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { BrowserContext, Page } from '@playwright/test'
-import { expect, suiteNow, test } from './fixtures.ts'
+import { expect, preparePage, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { networkQuiet, watchNetwork } from './network.ts'
 import { SPEC_QUOTE } from './seed-artifacts.ts'
@@ -81,8 +81,7 @@ export type VariantName = (typeof VARIANTS)[number]['name']
 async function freshPage(context: BrowserContext, last?: Page): Promise<Page> {
   await last?.close()
   const page = await context.newPage()
-  if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
-  watchNetwork(page)
+  await preparePage(page)
   return page
 }
 

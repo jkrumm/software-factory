@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test'
+import { test as base, type Page } from '@playwright/test'
 import { watchNetwork } from './network.ts'
 
 export { expect } from '@playwright/test'
@@ -27,12 +27,17 @@ export const suiteNow = (): number => {
   return at
 }
 
+/** What every page a test reads gets before its first load; the `page` fixture does it, a page a test makes itself needs it too. */
+export async function preparePage(page: Page): Promise<void> {
+  if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
+  watchNetwork(page)
+}
+
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
   // every page is followed from its first request, for `networkQuiet`
   // and its routes are dropped before it closes: a handler still in `route.fetch` would fail the next test
   page: async ({ page }, use) => {
-    if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
-    watchNetwork(page)
+    await preparePage(page)
     await use(page)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   },
