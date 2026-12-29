@@ -1,7 +1,9 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import {
+  PLAN_GATE_KINDS,
   PLAN_SHIPPED_OUTCOMES,
+  type PlanGateKind,
   type PlanGraphEdge,
   type PlanGraphModel,
   type PlanGraphNode,
@@ -74,7 +76,13 @@ const EdgeRow = z.object({
   held_at: z.date().nullable(),
 })
 const FiledRow = z.object({ id: z.string(), plan: z.string() })
-const GateRow = z.object({ issue_id: z.string(), kind: z.enum(['date', 'release', 'owner', 'pr']) })
+const GateRow = z.object({ issue_id: z.string(), kind: z.string() })
+
+/** A stored gate of a kind the contract lists; one of any other kind is left out, so it never fails the plan's whole graph. */
+const gateOf = (row: z.infer<typeof GateRow>): { issue_id: string; kind: PlanGateKind }[] => {
+  const kind = PLAN_GATE_KINDS.find((known) => known === row.kind)
+  return kind ? [{ issue_id: row.issue_id, kind }] : []
+}
 
 /** The order `planning_edges` is read in: by Issue, what it waits for, the kind. */
 const byEdge = (a: z.infer<typeof EdgeRow>, b: z.infer<typeof EdgeRow>): number =>
@@ -259,7 +267,7 @@ async function readPlanGraphFacts(sql: SQL, shared: PlanGraphShared, plans: read
     members,
     edges,
     history,
-    gates: gateRows.map((row) => GateRow.parse(row)),
+    gates: gateRows.flatMap((row) => gateOf(GateRow.parse(row))),
     seats,
     approved: new Set(approved.map((row) => row.id)),
     chunks: new Map(chunkRows.map((row) => [row.id, row.chunks] as const)),

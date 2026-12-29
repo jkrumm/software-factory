@@ -112,6 +112,21 @@ describe('GET /v1/plan-graph', () => {
     expect(model.critical).toEqual(['issue_5', 'row:app:third'])
   })
 
+  test('a plan with each gate kind answers 200, and a stored kind the contract does not list is left out', async () => {
+    const { sql } = db
+    await issue('issue_21', 'queued')
+    await sql`UPDATE factory.issues SET plan = 'app/gates' WHERE id = 'issue_21'`
+    await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at) VALUES
+      ('issue_21', 'date', 'the day', 'row', ${NOW}), ('issue_21', 'release', 'ui 5', 'row', ${NOW}),
+      ('issue_21', 'owner', 'which one', 'row', ${NOW}), ('issue_21', 'pr', '#12', 'row', ${NOW}),
+      ('issue_21', 'timer', 'a kind no contract lists', 'row', ${NOW})`
+    const response = await get('plan=app%2Fgates')
+    expect(response.status).toBe(200)
+    const model = PlanGraphModel.parse(await response.json())
+    const node = model.nodes.find((one) => one.id === 'issue_21')
+    expect(node?.gates.slice().sort()).toEqual(['date', 'owner', 'pr', 'release'])
+  })
+
   test('the read token gets no word of a work repo a node waits on', async () => {
     expect(await (await get('plan=app%2Ftables')).text()).toContain('the private question')
     const response = await get('plan=app%2Ftables', TOKENS.read)
