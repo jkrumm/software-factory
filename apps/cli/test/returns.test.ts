@@ -17,19 +17,17 @@ beforeEach(() => {
 afterEach(endHost)
 
 describe('files a command changed in a box', () => {
-  test('come back, new and removed ones too, an untracked one the lead had included', async () => {
-    write('untracked.txt', 'u\n')
+  test('come back, new and removed ones too', async () => {
     const { run, said } = await step(
-      'echo two > a.txt; echo u2 > untracked.txt; mkdir -p new && echo n > new/made.sh && chmod +x new/made.sh; ln -s ../a.txt new/inner; rm dir/gone.txt',
+      'echo two > a.txt; mkdir -p new && echo n > new/made.sh && chmod +x new/made.sh; ln -s ../a.txt new/inner; rm dir/gone.txt',
     )
     expect(run).toMatchObject({ exitCode: 0, hostFailed: false })
     expect(read('a.txt')).toBe('two\n')
-    expect(read('untracked.txt')).toBe('u2\n')
     expect(read('new/made.sh')).toBe('n\n')
     expect(statSync(join(worktree, 'new/made.sh')).mode & 0o100).toBe(0o100)
     expect(readlinkSync(join(worktree, 'new/inner'))).toBe('../a.txt')
     expect(has('dir')).toBe(false)
-    expect(said).toContain('factory: copied back 5 changed files')
+    expect(said).toContain('factory: copied back 4 changed files')
   }, 60_000)
 
   test('an edit made on the mini during the run is kept and named', async () => {

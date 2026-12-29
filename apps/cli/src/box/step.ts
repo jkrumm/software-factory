@@ -560,11 +560,21 @@ async function copyChanged(
   const changed = tracked.filter(({ path }) => !ignored.has(path))
   if (changed.length === 0) return run
   // uncommitted work is never written over by a host: where the run changed such a file, nothing is taken and the mini runs it
-  const uncommitted = await gitText(input, ['diff-tree', '-r', '-z', '--no-renames', '--name-only', input.head, input.tree])
+  const uncommitted = await gitText(input, [
+    'diff-tree',
+    '-r',
+    '-z',
+    '--no-renames',
+    '--name-only',
+    input.head,
+    input.tree,
+  ])
   if (uncommitted === null) return lost('git cannot say which files hold uncommitted work')
   const dirty = new Set(uncommitted.split('\0'))
   // a red run removes nothing, so its removals write over nothing
-  const overwritten = changed.filter(({ path, change }) => dirty.has(path) && (change !== 'removed' || run.exitCode === 0))
+  const overwritten = changed.filter(
+    ({ path, change }) => dirty.has(path) && (change !== 'removed' || run.exitCode === 0),
+  )
   if (overwritten.length > 0)
     return lost(
       `it changed files that hold uncommitted work (${overwritten

@@ -38,7 +38,8 @@ export function keptByWords(command: readonly string[]): string | null {
   }
   for (const line of linesOf(command)) {
     const verb = GIT_WRITES.exec(line)?.[1]
-    if (verb !== undefined) return `the command runs \`git ${verb}\`, and what git does on a step host does not come back`
+    if (verb !== undefined)
+      return `the command runs \`git ${verb}\`, and what git does on a step host does not come back`
   }
   return null
 }
