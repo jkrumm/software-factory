@@ -13,6 +13,7 @@ const row = (i: number, at: number): ChainNode => ({
   kind: 'row',
   repo: 'argo',
   title: `row ${i}`,
+  short: `row ${i}`,
   state: 'waiting',
   stands: null,
   planned: 'date',

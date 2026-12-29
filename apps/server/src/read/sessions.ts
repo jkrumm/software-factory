@@ -8,10 +8,11 @@ import type { SQL } from 'bun'
 import type { HookFact, SessionView } from '../domains/leads/session.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { transcriptPathNow } from '../kernel/transcript-archive.ts'
-import { cut, plainText } from './plain.ts'
+import { changeTitle } from './plain.ts'
 import type { SeatTable } from './seats.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { loadUsage, type IssueUsage, type UsageFigures } from './usage.ts'
+import { shortOf } from './short-name.ts'
 
 /**
  * A session is one lead attempt: its id is the lead key `lead-<n>-<attempt>`, its state is what its hook events derive when
@@ -41,6 +42,7 @@ export interface IssueBrief {
   number: number
   repo: string
   title: string
+  name: string | null
   visible: boolean
   closed: boolean
 }
@@ -90,8 +92,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export async function loadBriefs(sql: SQL, ids: readonly string[]): Promise<Map<string, IssueBrief>> {
   const found = new Map<string, IssueBrief>()
   if (ids.length === 0) return found
-  const rows: { id: string; repo: string; title: string; state: string; work: boolean }[] = await sql`
-    SELECT i.id, i.repo, i.state, f.payload->>'title' AS title,
+  const rows: { id: string; repo: string; title: string; name: string | null; state: string; work: boolean }[] =
+    await sql`
+    SELECT i.id, i.repo, i.state, i.name, f.payload->>'title' AS title,
       NOT EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.source = 'file' AND COALESCE(p.project->>'work', 'false') <> 'true' AND (p.name = i.repo OR p.repo = i.repo OR left(i.repo, length(p.repo) + 1) = p.repo || '/')) AS work
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -102,6 +105,7 @@ export async function loadBriefs(sql: SQL, ids: readonly string[]): Promise<Map<
       number: issueNumberOf(row.id),
       repo: row.repo,
       title: row.title,
+      name: row.name,
       visible: row.work,
       closed: row.state === 'closed',
     })
@@ -320,7 +324,8 @@ export async function deriveLeads(
           issueRef: brief.id,
           parent: null,
           role: 'lead',
-          title: `Issue lead: ${cut(plainText(brief.title), 80)}`,
+          title: `Issue lead: ${changeTitle(brief.title)}`,
+          short: shortOf(brief.name, brief.title, brief.repo ?? undefined),
           summary: sentenceOf(state, view),
           state,
           status: state,

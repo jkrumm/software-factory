@@ -11,7 +11,7 @@ import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { changeTitle } from './plain.ts'
 import { leadKeyOf } from './sessions.ts'
-import { storedPlanName } from './short-name.ts'
+import { shortOf, storedPlanName } from './short-name.ts'
 
 const TIMEOUT_MS = 2_000
 
@@ -26,6 +26,7 @@ const ChangeRow = z.object({
   state: z.string(),
   outcome: z.string().nullable(),
   title: z.string(),
+  name: z.string().nullable(),
   at: date.nullable(),
   result: z.string().nullable(),
   in_title: z.boolean(),
@@ -58,6 +59,7 @@ const AgentRow = z.object({
   state: z.string(),
   attempt: z.coerce.number().int(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   at: date.nullable(),
 })
 
@@ -121,7 +123,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         WHERE e.kind = 'shipped' AND e.result = 'applied' AND factory.find_words(e.payload->>'result') @@ asked.q
         UNION
         SELECT i.id FROM factory.issues i WHERE i.id = ${changeRef === undefined ? null : `issue_${changeRef}`}::text)
-      SELECT i.id, i.repo, i.state, i.outcome, COALESCE(i.title, '') AS title,
+      SELECT i.id, i.repo, i.state, i.outcome, COALESCE(i.title, '') AS title, i.name,
         COALESCE(i.closed_at, i.updated_at, i.filed_at) AS at,
         (SELECT e.payload->>'result' FROM factory.issue_events e
           WHERE e.issue_id = i.id AND e.kind = 'shipped' AND e.result = 'applied' AND e.payload->>'result' <> ''
@@ -138,6 +140,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         kind: 'change',
         ref: numberOf(row.id),
         title: changeTitle(row.title),
+        short: shortOf(row.name, row.title, row.repo),
         state: changeState(row.state, row.outcome),
         at: row.at?.toISOString() ?? null,
         product: productOf(row.repo),
@@ -241,7 +244,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
       }))
 
     const agentRows: unknown[] = await tx`
-      SELECT id, repo, state, attempt, title, updated_at AS at FROM factory.issues
+      SELECT id, repo, state, attempt, title, name, updated_at AS at FROM factory.issues
       WHERE state = 'working' AND attempt IS NOT NULL ORDER BY updated_at DESC NULLS LAST`
     const agents = agentRows
       .map((raw) => AgentRow.parse(raw))
@@ -252,6 +255,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
         kind: 'agent',
         ref: agent,
         title,
+        short: shortOf(row.name, row.title ?? '', row.repo),
         state: changeState(row.state, null),
         at: row.at?.toISOString() ?? null,
         product: productOf(row.repo),

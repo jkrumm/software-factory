@@ -42,6 +42,7 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /v1/marks/file': () => ({}),
   'POST /issues': (_, body) => ({ repos: words(body.repo), issues: issues(body.after), plans: words(body.plan) }),
   'POST /v1/issues/:id/amend': onIssue,
+  'POST /v1/issues/:id/name': onIssue,
   'POST /issues/:id/cancel': (id, body) => ({ issues: issues(id, body.by), movedFrom: body.by ? issues(id) : [] }),
   'POST /issues/:id/seat': onIssue,
   'POST /issues/:id/prio': onIssue,

@@ -18,6 +18,7 @@ const node = (id: string, title: string): ChainNode => ({
   kind: 'issue',
   repo: 'software-factory',
   title,
+  short: title,
   state: 'waiting',
   stands: null,
   planned: 'issue',

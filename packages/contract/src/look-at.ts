@@ -43,6 +43,7 @@ export const LookAtEntry = z
     product: z.string().nullable(),
     plan: z.string().nullable(),
     title: z.string(),
+    short: z.string(),
     /** what is new about it, from the record; empty: nothing to say beside the title */
     line: z.string(),
     /** the changes of one version bump that this entry stands for, newest first; absent: itself alone */

@@ -1,6 +1,7 @@
 import { parse, YAMLParseError } from 'yaml'
 import * as z from 'zod'
 import { filingAdvice } from './filing.ts'
+import { NameInput } from './issues.ts'
 import { CheckpointName, LaneName } from './lane.ts'
 import { NotBefore, notBeforeMs } from './not-before.ts'
 import { PLAN_LIMITS } from './planning.ts'
@@ -36,6 +37,8 @@ export const PlanRow = z
   .strictObject({
     key: PlanKey,
     title: z.string().trim().min(1).max(200).optional(),
+    /** the short name pages show: a thing or an effect; none: made from the title */
+    name: NameInput.optional(),
     /** what the filed Issue's lead reads: free-form; the conventional keys are `FACTS_KEYS` (packages/contract/src/filing.ts) */
     facts: z.record(z.string(), z.unknown()).optional(),
     /** what the Issue is; default `feature` */

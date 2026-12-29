@@ -48,6 +48,7 @@ export const QueueListEntry = z.strictObject({
   place: z.number().int().positive(),
   issue: IssueRef,
   title: z.string(),
+  short: z.string(),
   product: z.string(),
   /** the plan's name; null: no plan */
   plan: z.string().nullable(),
@@ -65,7 +66,7 @@ export const QueueListEntry = z.strictObject({
   /** what ends the first reason; null: no reason */
   ends: QueueListEnds.nullable(),
   /** the change that must be live first, of a wait on another change; null: none, or it is not named */
-  waitsOn: z.strictObject({ issue: IssueRef, title: z.string() }).nullable(),
+  waitsOn: z.strictObject({ issue: IssueRef, title: z.string(), short: z.string() }).nullable(),
   /** who paused its product or plan, and since when */
   pause: z.strictObject({ by: z.string(), since: at }).nullable(),
 })

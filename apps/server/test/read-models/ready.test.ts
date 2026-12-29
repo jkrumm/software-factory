@@ -13,6 +13,7 @@ const node = (id: string, state: string, extra: Partial<ChainNode> = {}): ChainN
   kind: 'issue',
   repo: 'app',
   title: id,
+  short: id,
   state,
   stands: null,
   planned: null,

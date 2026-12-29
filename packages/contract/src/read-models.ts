@@ -50,6 +50,8 @@ export const NeedItem = z
     /** the product it is about: that of its plan, else of its repo; null when nothing says, and for a work-repo item the caller may not read */
     product: z.string().nullable(),
     title: z.string(),
+    /** a long wait's: the short name of its Issue; no other item's title is a change's */
+    short: z.string().optional(),
     summary: z.string(),
     since: at,
     ageMs: z.number().int().min(0),
@@ -159,6 +161,8 @@ export const SetByYou = z
     /** a switch's state; null for a pause */
     state: z.literal('drain').nullable(),
     title: z.string(),
+    /** a paused change only: its short name */
+    short: z.string().optional(),
     /** what the switch does, or the reason of the pause */
     summary: z.string(),
     /** null for a setting: the env file says no start */
@@ -393,6 +397,7 @@ export const FlowIssue = z
     id: IssueRef,
     repo: z.string(),
     title: z.string(),
+    short: z.string(),
     /** where it came from: a shape, so a work repo's Issue shows it too */
     origin: z.enum(ISSUE_ORIGINS),
     /** the settled kind, else the filed one: a shape, so a work repo's Issue shows it too */
@@ -421,6 +426,7 @@ export const FlowClosed = z
     id: IssueRef,
     repo: z.string(),
     title: z.string(),
+    short: z.string(),
     origin: z.enum(ISSUE_ORIGINS),
     kind: z.enum(ISSUE_KINDS),
     outcome: z.enum(ISSUE_OUTCOMES),
@@ -510,7 +516,7 @@ export const FlowMapModel = z
         at: z.string(),
         from: z.string(),
         to: z.string(),
-        /** the change's title, cut at 60 characters; null: it names a work repo */
+        /** the change's short name; null: it names a work repo */
         name: z.string().nullable(),
         /** how long it was at `from`; null: the record does not say when it came there */
         minutes: z.number().min(0).nullable(),
@@ -575,6 +581,7 @@ export const FlowListModel = z
       z.strictObject({
         at: z.string(),
         title: z.string(),
+        short: z.string(),
         issue: z.string().nullable(),
         product: z.string().nullable(),
         /** what came in: whether it led to work; null for what came back */
@@ -696,6 +703,7 @@ export const ChainNode = z
     kind: z.enum(['issue', 'row']),
     repo: z.string().nullable(),
     title: z.string(),
+    short: z.string(),
     /** an Issue's state, or a row's: `filable` or `waiting` (stored names; a screen shows `stands` or `planned`) */
     state: z.string(),
     /** a plan row's Planned and why: `due` (to file now), `issue` (after another Issue) or `date` (not before a time); null for an Issue */
@@ -1576,10 +1584,12 @@ export const FixPair = z
   .strictObject({
     issue: z.string(),
     title: z.string(),
+    short: z.string(),
     product: z.string(),
     /** the Issue whose fix followed; null: no Issue holds the commit */
     fix: z.string().nullable(),
     fixTitle: z.string().nullable(),
+    fixShort: z.string().nullable(),
     landedAt: at,
   })
   .meta({ id: 'FixPair' })
@@ -1638,6 +1648,7 @@ export const FollowUp = z
     act: z.enum(FOLLOW_UP_ACTS),
     at,
     title: z.string(),
+    short: z.string(),
   })
   .meta({ id: 'FollowUp' })
 
@@ -1645,7 +1656,7 @@ export const FollowUpEntry = z
   .strictObject({
     followUp: FollowUp,
     /** the Issue of the same repo that shipped last before the act, within 14 days */
-    followed: z.strictObject({ issue: z.string(), title: z.string(), shippedAt: at }),
+    followed: z.strictObject({ issue: z.string(), title: z.string(), short: z.string(), shippedAt: at }),
     hoursSinceShip: z.number().min(0),
     /** the plan row key of the followed Issue; null when no plan row filed it */
     planRow: z.string().nullable(),
@@ -1706,6 +1717,7 @@ export const DecidedEntry = z
     kind: z.enum(['decided', 'idea']),
     issue: z.string(),
     title: z.string(),
+    short: z.string(),
     shippedAt: at,
     /** the plan row key when the Issue was filed from a row; null when none filed it */
     planRow: z.string().nullable(),
@@ -1835,7 +1847,7 @@ export const MachineUseModel = z
             runs: z.number().int(),
             cpuHours: z.number(),
             /** the open Issue the throughput loop filed to let this step leave the mini; null or absent: none names it */
-            repair: z.strictObject({ issue: z.string(), title: z.string() }).nullable().optional(),
+            repair: z.strictObject({ issue: z.string(), title: z.string(), short: z.string() }).nullable().optional(),
           }),
         ),
       }),
@@ -2031,6 +2043,7 @@ export const SinceItem = z
     /** null for a dismissed signal that never became an Issue */
     issue: IssueRef.nullable(),
     title: z.string(),
+    short: z.string(),
     repo: z.string().nullable(),
     at,
   })
@@ -3730,6 +3743,7 @@ export const ReadyIssue = z.strictObject({
   key: z.string().nullable(),
   repo: z.string().nullable(),
   title: z.string(),
+  short: z.string(),
 })
 export type ReadyIssue = z.infer<typeof ReadyIssue>
 
@@ -3743,6 +3757,7 @@ export const ReadyRoot = z.strictObject({
   key: z.string().nullable(),
   repo: z.string().nullable(),
   title: z.string(),
+  short: z.string(),
   /** why it is the root, in words built in code */
   why: z.string(),
   gate: ReadyGate.nullable(),
@@ -3801,6 +3816,7 @@ export const PlanGraphNode = z.strictObject({
   key: z.string().nullable(),
   repo: z.string(),
   title: z.string(),
+  short: z.string(),
   issue: z.number().int().nullable(),
   /** the Issue's state; `row` for a row not yet filed */
   state: z.string(),

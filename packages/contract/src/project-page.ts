@@ -133,7 +133,7 @@ export type ProjectIndexModel = z.infer<typeof ProjectIndexModel>
 
 // -- the page ------------------------------------------------------------------------------------------------------------
 
-const PageIssue = z.strictObject({ id: IssueRef, title: z.string(), kind: z.string() })
+const PageIssue = z.strictObject({ id: IssueRef, title: z.string(), short: z.string(), kind: z.string() })
 
 /** A monitor whose alerts the door files in this project (Uptime Kuma, ClickStack), with the last thing it said. */
 export const ProjectMonitor = z

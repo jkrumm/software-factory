@@ -61,6 +61,7 @@ export function issueColumnsOf(issue: Issue) {
     outcome: issue.outcome,
     version: issue.version,
     title: issue.title,
+    name: issue.name ?? null,
     kind: issue.kind,
     origin: issue.origin,
     seat: issue.seat ?? null,
@@ -80,6 +81,7 @@ export type IssueColumns = ReturnType<typeof issueColumnsOf>
 /** The columns a read takes instead of folding events (migration 1098), as an UPDATE sets them. */
 export const FOLDED_COLUMNS = [
   'title',
+  'name',
   'kind',
   'origin',
   'seat',
@@ -98,7 +100,7 @@ export const FOLDED_COLUMNS = [
 export const foldedSet = (tx: SQL, issue: Issue) => {
   const c = issueColumnsOf(issue)
   return tx`
-    title = ${c.title}, kind = ${c.kind}, origin = ${c.origin}, seat = ${c.seat}, size = ${c.size},
+    title = ${c.title}, name = ${c.name}, kind = ${c.kind}, origin = ${c.origin}, seat = ${c.seat}, size = ${c.size},
     checkpoint = ${c.checkpoint}, attempt = ${c.attempt}, watch = ${c.watch}, filed_at = ${c.filed_at},
     updated_at = ${c.updated_at}, closed_at = ${c.closed_at}, wait = ${c.wait}, plan = ${c.plan}`
 }
@@ -163,9 +165,9 @@ export function postgresWorkStore(tx: SQL): WorkStore {
     async insertIssue(issue) {
       const c = issueColumnsOf(issue)
       await tx`
-        INSERT INTO factory.issues (id, repo, state, wait_reason, outcome, version, title, kind, origin, seat, size,
+        INSERT INTO factory.issues (id, repo, state, wait_reason, outcome, version, title, name, kind, origin, seat, size,
           checkpoint, attempt, watch, filed_at, updated_at, closed_at, wait, plan)
-        VALUES (${issue.id}, ${c.repo}, ${c.state}, ${c.wait_reason}, ${c.outcome}, ${c.version}, ${c.title}, ${c.kind},
+        VALUES (${issue.id}, ${c.repo}, ${c.state}, ${c.wait_reason}, ${c.outcome}, ${c.version}, ${c.title}, ${c.name}, ${c.kind},
           ${c.origin}, ${c.seat}, ${c.size}, ${c.checkpoint}, ${c.attempt}, ${c.watch}, ${c.filed_at}, ${c.updated_at},
           ${c.closed_at}, ${c.wait}, ${c.plan})`
     },

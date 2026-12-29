@@ -24,6 +24,10 @@ const closedFixture = {
   shipping: recorded.shipping.map((ship: object) => ({ decided: [], idea: [], ...ship })),
   id: 7,
   ref: 'issue_7',
+  // and the short names and the why
+  sessions: recorded.sessions.map((session: object) => ({ ...session, short: 'A recorded Issue' })),
+  short: 'A recorded Issue',
+  why: null,
 }
 const openFixture = { ...closedFixture, state: 'working', outcome: null, closedAt: null }
 let issueDetail: object = openFixture

@@ -74,6 +74,7 @@ import type { UnitOfWork } from '../unit-of-work.ts'
 import { readGate, type FinderGate } from './gate.ts'
 import { type Ledger, settleClosed } from './ledger.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { nameFrom } from '../../kernel/name.ts'
 
 export interface HygieneDeps {
   uow: UnitOfWork<{
@@ -222,6 +223,7 @@ async function fileBatch(
       from: `agent:${swept.repo}`,
       kind: 'request',
       title,
+      name: sections.length === 1 ? nameFrom(title) : `${sections.length} hygiene findings`,
       text: batchSignalText(sections, swept),
       repo: input.repoText,
       probe: false,

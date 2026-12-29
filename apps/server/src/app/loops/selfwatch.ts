@@ -79,6 +79,7 @@ import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
+import { nameFrom } from '../../kernel/name.ts'
 
 export type SelfwatchStores = {
   planning: PlanningStore
@@ -503,6 +504,7 @@ async function selfwatchPass(deps: SelfwatchDeps, standing: Standing): Promise<R
         from: `agent:${finding.repo ?? deps.repo}`,
         kind: 'request',
         title: finding.title.slice(0, 512),
+        name: nameFrom(finding.title),
         text: signalText(
           finding,
           finding.repo ?? deps.repo,

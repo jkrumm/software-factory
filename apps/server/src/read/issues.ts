@@ -26,7 +26,8 @@ import { orderedByOfIssue } from './ordered-by.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
-import { aboutOf, changeTitle, firstSentence, plainText } from './plain.ts'
+import { aboutOf, changeTitle, firstSentence, plainText, whyOf } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import {
   deriveLeads,
   emptyInsights,
@@ -56,6 +57,8 @@ interface IssueRow {
   wait_detail: string | null
   outcome: string | null
   title: string | null
+  /** the short name it was given; null: made from the title */
+  name: string | null
   kind: string | null
   size: string | null
   /** the seat asked for at filing or by a later `seated` */
@@ -99,6 +102,7 @@ const ISSUE_COLUMNS = (sql: SQL) => sql`
       (SELECT w.wait->>'detail' FROM factory.issue_events w WHERE w.issue_id = i.id AND w.result = 'applied' ORDER BY w.version DESC LIMIT 1) END
   END AS wait_detail,
   CASE WHEN i.filed_at IS NOT NULL THEN i.title ELSE f.payload->>'title' END AS title,
+  i.name,
   CASE WHEN i.filed_at IS NOT NULL THEN i.kind ELSE COALESCE(
     (SELECT s.payload->>'kind' FROM factory.issue_events s WHERE s.issue_id = i.id AND s.kind = 'settled' AND s.result = 'applied' ORDER BY s.version DESC LIMIT 1),
     f.payload->>'kind') END AS kind,
@@ -266,6 +270,7 @@ function cardOf(input: {
     ref: row.id,
     filedTitle,
     title: changeTitle(filedTitle),
+    short: shortOf(row.name, filedTitle, row.repo),
     summary,
     about: aboutOf(filedTitle, extras.goals.get(row.id) ?? null),
     state: row.state,
@@ -576,6 +581,7 @@ export async function issueDetail(
   return {
     ...card,
     ...(facts.length > 0 ? { facts } : {}),
+    why: whyOf(facts),
     filer: filer.success ? filer.data : null,
     plan: row.plan,
     orderedBy,

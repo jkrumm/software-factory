@@ -122,7 +122,14 @@ describe('the closing card of a finished plan', () => {
     expect(await cardOf('app/cancelled')).toEqual({
       verdict: 'missed',
       figures: [],
-      notReached: [{ title: 'title of ca-one-apply', why: 'cancelled', reason: 'no longer needed' }],
+      notReached: [
+        {
+          title: 'Title of ca-one-apply',
+          short: 'Title of ca-one-apply',
+          why: 'cancelled',
+          reason: 'no longer needed',
+        },
+      ],
       elsewhere: [],
       left: [],
       pictures: [],
@@ -142,7 +149,7 @@ describe('the closing card of a finished plan', () => {
     await seedPlan('app', 'silent', [{ key: 'si-one-read', measures: 'lead time' }])
     expect(await cardOf('app/silent')).toMatchObject({
       verdict: 'unclear',
-      notReached: [{ title: 'title of si-one-read', why: 'not_measured', reason: null }],
+      notReached: [{ title: 'Title of si-one-read', short: 'Title of si-one-read', why: 'not_measured', reason: null }],
     })
     await seedPlan('app', 'met', [
       { key: 'me-one-read', measures: 'cost', payload: { reason: 'read', measured: [figure('cost', 'met')] } },
@@ -165,7 +172,7 @@ describe('the closing card of a finished plan', () => {
       verdict: 'not_measured',
       figures: [],
       notReached: [],
-      elsewhere: [{ issue: joined, title: 'a follow-up that joined' }],
+      elsewhere: [{ issue: joined, title: 'A follow-up that joined', short: 'A follow-up that joined' }],
       left: [
         { kind: 'errand', issue: joined, text: 'Press the button' },
         { kind: 'decision', issue: joined, text: 'Keep it?' },
@@ -278,7 +285,8 @@ describe('the closing card of a finished plan', () => {
     expect(card?.pictures).toEqual(
       [5, 2, 1].map((at) => ({
         issue: issues[at]?.id ?? '',
-        title: `title of ${keys[at]}`,
+        title: `Title of ${keys[at]}`,
+        short: `Title of ${keys[at]}`,
         look: 'https://example.com/',
         live: 'the mini',
         tried: 'live',

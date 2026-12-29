@@ -9,6 +9,7 @@ import { boundedRead } from './bounded.ts'
 import { filerRow } from './filer-row.ts'
 import { loadProjects } from './project-page.ts'
 import { projectOf } from '../kernel/project-of.ts'
+import { shortOf } from './short-name.ts'
 
 const DAY_MS = 24 * 3_600_000
 const TIMEOUT_MS = 5_000
@@ -18,6 +19,7 @@ const Row = z.object({
   issue_id: z.string(),
   title: z.string().nullable(),
   shipped_at: z.date(),
+  name: z.string().nullable(),
   plan_row: z.string().nullable(),
   filer_plan: z.string().nullable(),
   decided: z.array(z.string()).nullable(),
@@ -47,7 +49,7 @@ export async function readDecided(
   const from = new Date(to.getTime() - input.days * DAY_MS)
   const rows = await boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const found: unknown[] = await tx`
-      SELECT e.issue_id, f.payload->>'title' AS title, e.at AS shipped_at, p.row_key AS plan_row,
+      SELECT e.issue_id, f.payload->>'title' AS title, i.name, e.at AS shipped_at, p.row_key AS plan_row,
         f.payload->'filer'->>'plan' AS filer_plan, e.payload->'decided' AS decided, e.payload->'idea' AS idea
       FROM factory.issue_events e
       JOIN factory.issues i ON i.id = e.issue_id
@@ -64,6 +66,7 @@ export async function readDecided(
     const base = {
       issue: row.issue_id,
       title: row.title ?? '',
+      short: shortOf(row.name, row.title ?? '', project.name),
       shippedAt: row.shipped_at.toISOString(),
       planRow: row.plan_row ?? filerRow(row.filer_plan, projects, project.name, input.redact ?? false),
     }

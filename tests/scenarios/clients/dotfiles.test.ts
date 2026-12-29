@@ -186,6 +186,8 @@ describe('rd', () => {
       'example',
       '--title',
       'Warm the cache after seeding',
+      '--name',
+      'A warm cache',
       '--facts',
       '{"host":"mini","count":3}',
       '--after',

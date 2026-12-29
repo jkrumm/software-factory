@@ -51,6 +51,7 @@ import { type FinderGate, readGate } from './gate.ts'
 import { settleClosed } from './ledger.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
+import { nameFrom } from '../../kernel/name.ts'
 
 /** A project the loop may review: its name and the repo text intake and the checkout know it by. */
 export interface TelemetryProject {
@@ -431,6 +432,7 @@ async function fileFindings(
         from: `agent:${project.project}`,
         kind: 'request',
         title: signalTitle(finding),
+        name: nameFrom(signalTitle(finding)),
         text: signalText({ finding, product: project.project, week: pass.week, asleep }),
         repo: project.repo,
         probe: false,

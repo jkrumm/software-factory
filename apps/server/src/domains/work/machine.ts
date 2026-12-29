@@ -88,6 +88,7 @@ function evolve(
   return {
     ...rest,
     ...(title ? { title } : {}),
+    ...(kind === 'named' ? { name: PAYLOADS.named.parse(payload).name } : {}),
     ...(checkpoint ? { checkpoint } : {}),
     ...(kind === 'seated' ? { seat: PAYLOADS.seated.parse(payload) } : {}),
     kind: refined ?? issue.kind,

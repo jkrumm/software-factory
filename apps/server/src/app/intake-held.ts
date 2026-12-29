@@ -58,6 +58,7 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
           payload: {
             repo,
             title: r.signal.title,
+            ...(r.signal.name ? { name: r.signal.name } : {}),
             kind: issueKindOf(r),
             origin: r.signal.origin,
             filer: { source: r.signal.source },

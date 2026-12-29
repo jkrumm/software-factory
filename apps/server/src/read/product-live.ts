@@ -1,7 +1,8 @@
 import { ProductsLiveModel, type RepoLive } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import { REDACTED_TITLE } from './work.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -12,6 +13,7 @@ const Row = z.object({
   commit: z.string().nullable(),
   issue_id: z.string().nullable(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   issue_repo: z.string().nullable(),
   since: z.date().nullable(),
   behind: z.number().int().nullable(),
@@ -43,7 +45,7 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
   const open = projects.filter((p) => !products.isWork(p.name))
   const rows: unknown[] = await sql`
     SELECT l.repo, l.ref, l.commit, l.issue_id, l.since, l.behind, l.bumps, l.checked_at, l.problem,
-      i.title, i.repo AS issue_repo
+      i.title, i.name, i.repo AS issue_repo
     FROM factory.product_live l LEFT JOIN factory.issues i ON i.id = l.issue_id`
   const stored = new Map(
     rows.map((raw) => {
@@ -59,7 +61,10 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
             ? null
             : {
                 issue: row.issue_id,
-                title: products.isWork(row.issue_repo ?? '') ? REDACTED_TITLE : plain(row.title ?? '', 120),
+                title: products.isWork(row.issue_repo ?? '') ? REDACTED_TITLE : changeTitle(row.title ?? ''),
+                short: products.isWork(row.issue_repo ?? '')
+                  ? REDACTED_TITLE
+                  : shortOf(row.name, row.title ?? '', row.issue_repo ?? undefined),
               },
         since: row.since?.toISOString() ?? null,
         behind: row.behind,

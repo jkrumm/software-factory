@@ -23,9 +23,20 @@ const fullCard = {
     { figure: 'Searches with no result', before: '12 %', target: '5 %', now: '9 %', verdict: 'missed' },
   ],
   notReached: [
-    { title: 'Apply the new ranking to old documents', why: 'cancelled', reason: 'the index is rebuilt next quarter' },
+    {
+      title: 'Apply the new ranking to old documents',
+      short: 'Apply the new ranking to old documents',
+      why: 'cancelled',
+      reason: 'the index is rebuilt next quarter',
+    },
   ],
-  elsewhere: [{ issue: 'issue_101', title: 'Search also finds archived documents' }],
+  elsewhere: [
+    {
+      issue: 'issue_101',
+      title: 'Search also finds archived documents',
+      short: 'Search also finds archived documents',
+    },
+  ],
   left: [{ kind: 'errand', issue: 'issue_101', text: 'Approve the larger search index' }],
 }
 
@@ -208,6 +219,7 @@ export const roadmapOf = (now: number) => ({
           kind: 'date',
           row: 'bill-ledger-read',
           title: 'Read the ledger after a week',
+          short: 'Read the ledger after a week',
           at: new Date(now + 3 * DAY).toISOString(),
           days: null,
           ref: null,
@@ -217,6 +229,7 @@ export const roadmapOf = (now: number) => ({
           kind: 'owner',
           row: 'bill-ledger-go',
           title: 'Switch billing to the ledger',
+          short: 'Switch billing to the ledger',
           at: new Date(now + 8 * DAY).toISOString(),
           days: null,
           ref: 'Switch billing to the ledger now?',
@@ -281,7 +294,18 @@ export const manyPlansOf = (now: number) => {
     name: `Plan ${at + 1}`,
     // work past the last day and a read with no date: the estimate runs to the axis's end beside the count
     estimateDays: 40,
-    marks: [{ kind: 'date', row: `read-${at}`, title: 'Read it', at: null, days: null, ref: null, default: null }],
+    marks: [
+      {
+        kind: 'date',
+        row: `read-${at}`,
+        title: 'Read it',
+        short: 'Read it',
+        at: null,
+        days: null,
+        ref: null,
+        default: null,
+      },
+    ],
   }))
   return { ...model, entries }
 }

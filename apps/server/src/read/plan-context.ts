@@ -70,7 +70,6 @@ const RECORD_CAPS = [
   { lines: 6, items: 5, text: 140 },
 ] as const
 const RECORD_FLOOR = { lines: 2, items: 2, text: 100 } as const
-const RECORD_TITLE_MAX = 80
 
 /** One line, cut with `…` when longer than `max`. */
 const cut = (text: string, max: number): string => {
@@ -136,7 +135,7 @@ function recordOf(record: PlanContextRecord, caps: { lines: number; items: numbe
       record.handovers.total,
       record.handovers.items.slice(0, caps.items).map((handover) => ({
         ...handover,
-        title: cut(handover.title, RECORD_TITLE_MAX),
+        title: handover.title,
         reason: cut(handover.reason, caps.text),
       })),
     ),
@@ -153,7 +152,8 @@ function recordOf(record: PlanContextRecord, caps: { lines: number; items: numbe
           issue: entry.followUp.issue,
           act: entry.followUp.act,
           at: entry.followUp.at,
-          title: cut(entry.followUp.title, RECORD_TITLE_MAX),
+          title: entry.followUp.title,
+          short: entry.followUp.short,
           followed: entry.followed.issue,
           hoursSinceShip: entry.hoursSinceShip,
           planRow: entry.planRow,
@@ -225,7 +225,8 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
   const sinceOf = (node: ChainNode): string | null => holdOf.get(node.id)?.since ?? node.since
   const issueOf = (node: ChainNode): PlanContextIssue => ({
     issue: node.id,
-    title: cut(node.title, TITLE_MAX),
+    title: node.title,
+    short: node.short,
     state: node.state,
     word: wordOf(node),
     since: sinceOf(node),
@@ -244,7 +245,8 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
     return {
       plan: holder,
       key: row.key,
-      title: row.title === null ? null : cut(row.title, TITLE_MAX),
+      title: row.title,
+      short: row.short,
       state: row.state,
       reason: row.reason === null ? null : cut(row.reason, WORD_MAX),
       after: row.after.slice(0, 6),

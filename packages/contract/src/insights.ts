@@ -65,6 +65,7 @@ export const DECISION_OVERDUE_DAYS = 14
 export const DecisionMeasure = z.strictObject({
   row: z.string(),
   title: z.string(),
+  short: z.string(),
   issue: z.string().nullable(),
   state: z.enum(DECISION_READINGS),
   /** the day the figure is due, YYYY-MM-DD; null: nothing sets it yet */

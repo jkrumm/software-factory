@@ -13,7 +13,7 @@ export const RepoLive = z
     ref: z.string().nullable(),
     commit: z.string().nullable(),
     /** the newest finished change the users have; null: the ref holds none of the recorded ships, or not known */
-    change: z.strictObject({ issue: IssueId, title: z.string() }).nullable(),
+    change: z.strictObject({ issue: IssueId, title: z.string(), short: z.string() }).nullable(),
     /** when that change shipped (with a ref) or was seen live (without one) */
     since: At.nullable(),
     /** shipped changes that deploy something and that the users do not have, library bumps aside */

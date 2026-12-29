@@ -23,6 +23,7 @@ import { type CureIssueRow, type CureRows, readCureFacts, readCureIssues } from 
 import type { CureLines } from '../read/packet-throughput-manager.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { putNext } from './queue-next.ts'
+import { shortOf } from '../read/short-name.ts'
 
 /** A shipped cure is named this long while its limit still holds. */
 const LIVE_MS = 7 * 86_400_000
@@ -138,11 +139,13 @@ export async function limitCure(
       .map((row) => [row.id, row]),
   )
   const { cure, others } = shownCure([...rows.values()].map((row) => cureIssue(row, facts.undone)))
-  const title = (issue: IssueId): string => rows.get(issue)?.title ?? `Issue ${issueNumber(issue)}`
+  const words = (issue: IssueId): { title: string; short: string } => {
+    const row = rows.get(issue)
+    const title = row?.title ?? `Issue ${issueNumber(issue)}`
+    return { title, short: shortOf(row?.name, title, row?.repo) }
+  }
   return {
-    cure: cure ? { ...cure, title: title(cure.issue), since: cure.since?.toISOString() ?? null } : 'none',
-    others: others
-      .slice(0, CURE_OTHERS)
-      .map((one) => ({ issue: one.issue, title: title(one.issue), state: one.state })),
+    cure: cure ? { ...cure, ...words(cure.issue), since: cure.since?.toISOString() ?? null } : 'none',
+    others: others.slice(0, CURE_OTHERS).map((one) => ({ issue: one.issue, ...words(one.issue), state: one.state })),
   }
 }

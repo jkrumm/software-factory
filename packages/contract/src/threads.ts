@@ -574,6 +574,8 @@ export const ThreadShownView = z
     ref: z.string(),
     /** null: it is no longer there to open */
     title: z.string().nullable(),
+    /** of a shipped Issue: its short name */
+    short: z.string().optional(),
     /** of a document: its first line */
     line: z.string().nullable(),
     /** of a document: how long it takes to read; null: not known */
@@ -624,6 +626,8 @@ export const ThreadActView = z
     /** what it acted on: an Issue, a plan at a commit, an artifact, a collection; empty when the act names nothing */
     target: z.string(),
     title: z.string().nullable(),
+    /** of an Issue: its short name */
+    short: z.string().optional(),
     state: z.string().nullable(),
     /** of a waiting Issue: why; `paused` is his Stop */
     wait: z.string().nullable(),

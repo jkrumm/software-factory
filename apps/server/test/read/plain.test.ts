@@ -1,3 +1,4 @@
+import { shortOf } from '../../src/read/short-name.ts'
 import { describe, expect, test } from 'bun:test'
 import type {
   ReadAsk,
@@ -119,6 +120,7 @@ const card = (visible: boolean): ReadIssueCard => ({
   ref: 'issue_12',
   filedTitle: 'secret title',
   title: 'secret title',
+  short: 'secret title',
   summary: 'secret summary',
   about: 'secret about',
   state: 'waiting',
@@ -166,6 +168,7 @@ const session = (visible: boolean): ReadSessionCard => ({
   parent: null,
   role: 'lead',
   title: 'Issue lead: secret',
+  short: 'Issue lead: secret',
   summary: 'secret',
   state: 'working',
   status: 'working',
@@ -244,6 +247,7 @@ describe('the read token', () => {
     const detail: ReadIssueDetail = {
       ...card(true),
       orderedBy: { thread: 1, title: 'work words', message: null },
+      why: 'secret why',
       filer: { session: 's-1', folder: 'work-repo-1' },
       plan: 'work-repo-1/upkeep',
       ranOn: null,
@@ -347,6 +351,7 @@ describe('the read token', () => {
     const red = redactIssueDetail(detail)
     expect(red.filer).toBeNull()
     expect(red.plan).toBeNull()
+    expect(red.why).toBeNull()
     expect(redactIssueDetail({ ...detail, visible: false }).plan).toBeNull()
     // an open repo's Issue keeps its words, never its filer: the folder may be a work repo's name
     expect(redactIssueDetail({ ...detail, visible: false }).filer).toBeNull()
@@ -418,4 +423,10 @@ describe('the read token', () => {
 test('a word with an underscore is no id: an id needs a digit after it', () => {
   expect(plainText('the event_loop and the signal_handler stall')).toBe('The event_loop and the signal_handler stall')
   expect(plain('the issue_id column of errand_0199')).toBe('the issue_id column of an Errand')
+})
+
+test('a raw name of an unfiled row is cleaned like a stored one, and one with no words gives way to the title', () => {
+  expect(shortOf('fix(mail): Mail saves', 'A title')).toBe('Mail saves')
+  expect(shortOf(`Mail ${'saves '.repeat(30)}`, 'A title').length).toBeLessThanOrEqual(60)
+  expect(shortOf('chore:', 'A title')).toBe('A title')
 })

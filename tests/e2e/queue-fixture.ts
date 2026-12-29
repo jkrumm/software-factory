@@ -47,6 +47,7 @@ export function queueFixture({
       place: n,
       issue: `issue_${1000 + n}`,
       title: TITLES[n % TITLES.length] ?? 'A change',
+      short: TITLES[n % TITLES.length] ?? 'A change',
       product: PRODUCTS[n % PRODUCTS.length] ?? 'Argo',
       plan: n % 3 === 0 ? 'overview' : null,
       size: null,
@@ -68,7 +69,7 @@ export function queueFixture({
       canStart: false,
       reasons: [{ kind, words: spec.words, message: '', opensAt }],
       ends: { by: spec.by, words: spec.ends },
-      ...(kind === 'chain' ? { waitsOn: { issue: 'issue_1001', title: TITLES[1] } } : {}),
+      ...(kind === 'chain' ? { waitsOn: { issue: 'issue_1001', title: TITLES[1], short: TITLES[1] } } : {}),
       ...(kind === 'drain' ? { pause: { by: 'owner', since: iso(now - 2 * DAY) } } : {}),
     }
   }

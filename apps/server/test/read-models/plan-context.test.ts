@@ -56,6 +56,7 @@ const rowOf = (
 ) => ({
   key,
   title: `Row ${key}`,
+  short: `Row ${key}`,
   kind: 'feature',
   state,
   issue: null,
@@ -487,6 +488,7 @@ describe('the size of a packet', () => {
     kind: 'issue',
     repo: 'app',
     title: `An Issue with a long title ${'x'.repeat(300)}`,
+    short: `An Issue with a long title ${'x'.repeat(300)}`,
     state: 'queued',
     planned: null,
     stands: { count: 'notStarted', reason: 'drain' },
@@ -667,6 +669,7 @@ describe('the queue', () => {
     kind: 'issue',
     repo,
     title: id,
+    short: id,
     state: 'queued',
     planned: null,
     stands: { count: 'notStarted', reason: HOST_WAIT_WORD },

@@ -26,9 +26,10 @@ import { waitsOnOwner } from './waits-on-owner.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 
 const TITLE_MAX = 200
-const SHORT_MAX = 60
 
 const nullDate = z.coerce.date().nullable()
 const FiledRow = z.object({ thread: z.number().int(), issue_id: z.string(), at: z.date() })
@@ -40,6 +41,7 @@ const RowFile = z.object({
   key: z.string(),
   open: z.boolean(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   issue_id: z.string().nullable(),
 })
 const PlanIssue = z.object({ thread: z.number().int(), plan: z.string(), issue_id: z.string() })
@@ -51,6 +53,7 @@ const IssueRow = z.object({
   wait_reason: z.string().nullable(),
   outcome: z.enum(['done', 'dropped', 'healed', 'cancelled']).nullable(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   plan: z.string().nullable(),
   closed_at: nullDate,
   since: nullDate,
@@ -69,6 +72,8 @@ export interface WorkEntry {
   /** `<project>/<plan>`; null for a single change */
   plan: string | null
   title: string
+  /** a step with no Issue: the name its row file gives */
+  name?: string | null
   group: WorkGroup
   /** the first open question, errand or owner gate of its change */
   question: string | null
@@ -77,14 +82,6 @@ export interface WorkEntry {
 }
 
 const earliest = (a: Date | null, b: Date | null): Date | null => (a === null || (b !== null && b < a) ? b : a)
-
-/** A thing or an effect in at most `SHORT_MAX` characters: the title's first clause when it is long, else its words. */
-function shortWork(title: string): string {
-  if (title.length <= SHORT_MAX) return title
-  const head = (title.split(/[:;,(]| - | – /)[0] ?? '').trim()
-  if (head.length >= 12 && head.length <= SHORT_MAX) return head
-  return plain(title, SHORT_MAX)
-}
 
 /** The open questions for the owner of these Issues, the first of each. */
 async function questionsOf(sql: SQL, ids: readonly string[]): Promise<Map<string, string>> {
@@ -122,7 +119,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
       WHERE a.act IN ${sql([...FILING_ACTS])} AND starts_with(a.target, 'issue_')
       GROUP BY j.root, a.target`,
     sql`WITH ${held}
-      SELECT h.thread, r.project, r.plan, r.key, r.open, r.head->>'title' AS title,
+      SELECT h.thread, r.project, r.plan, r.key, r.open, r.head->>'title' AS title, r.head->>'name' AS name,
         COALESCE('issue_' || (r.head->>'issue'), f.issue_id) AS issue_id
       FROM held h
       JOIN factory.plan_rows r ON r.project = h.project AND r.plan = h.plan
@@ -157,7 +154,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
     ids.length === 0
       ? Promise.resolve([] as unknown[])
       : (sql`
-          SELECT i.id, i.repo, i.state, i.wait_reason, i.outcome, i.title, issue_plan.plan, i.closed_at, s.at AS since,
+          SELECT i.id, i.repo, i.state, i.wait_reason, i.outcome, i.title, i.name, issue_plan.plan, i.closed_at, s.at AS since,
             i.wait->>'until' AS wait_until
           FROM factory.issues i
           JOIN ${issuePlanRows(sql)} ON issue_plan.issue_id = i.id
@@ -209,6 +206,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
           key: row.key,
           plan,
           title: row.title ?? row.key,
+          name: row.name,
           group: row.open ? 'waits' : 'done',
           question: null,
           filedAt: null,
@@ -306,8 +304,8 @@ export async function readWorkViews(
           issue: issue?.id ?? null,
           key: entry.key,
           plan: entry.plan,
-          short: shortWork(entry.title),
-          title: plain(entry.title, TITLE_MAX),
+          short: shortOf(issue ? issue.name : entry.name, entry.title, issue?.repo),
+          title: changeTitle(entry.title),
         },
         group: entry.group,
         station,

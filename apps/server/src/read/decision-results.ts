@@ -13,6 +13,8 @@ import { isReadRow, listed, servedFolderRows, type FolderRow } from '@software-f
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import { plain } from './words.ts'
 import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -38,6 +40,7 @@ const Need = z.union([
 ])
 const Head = z.object({
   title: z.string().optional(),
+  name: z.string().optional(),
   repo: z.string().optional(),
   issue: z.number().int().optional(),
   needs: z.array(Need).optional(),
@@ -48,6 +51,7 @@ const Filed = z.object({ project: z.string(), row_key: z.string(), issue_id: z.s
 const IssueRow = z.object({
   id: z.string(),
   repo: z.string(),
+  name: z.string().nullable(),
   closed_at: z.date().nullable(),
   outcome: z.string().nullable(),
   measured: z.unknown(),
@@ -145,7 +149,7 @@ export async function readDecisionResults(
     wanted.size === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, i.closed_at, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
+          SELECT i.id, i.repo, i.name, i.closed_at, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
             (SELECT e.payload->'measured' FROM factory.issue_events e
               WHERE e.issue_id = i.id AND e.result = 'applied' AND e.kind IN ('shipped', 'closed')
                 AND e.payload->'measured' IS NOT NULL
@@ -170,7 +174,8 @@ export async function readDecisionResults(
             : 'due'
     return {
       row: row.key,
-      title: plain(row.head.title ?? row.key, 120),
+      title: changeTitle(row.head.title ?? row.key),
+      short: shortOf(own?.name ?? row.head.name, row.head.title ?? row.key),
       issue: row.issue,
       state,
       due: due === null ? null : day(due),

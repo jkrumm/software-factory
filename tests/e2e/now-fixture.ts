@@ -375,7 +375,7 @@ export function faultFixture(over: Partial<Fault> & { name?: string } = {}, now 
     projects: [name],
     since,
     endedAt: null,
-    change: { at: iso(now - 40 * 60_000), issue: 101, title: 'A change to argo' },
+    change: { at: iso(now - 40 * 60_000), issue: 101, title: 'A change to argo', short: 'A change to argo' },
     onIt: { issue: 102, station: 'working' },
     lookAgainAt: iso(now + 20 * 60_000),
     matter: null,
@@ -425,6 +425,7 @@ export function atWorkFixture({
     return {
       issue: `issue_${n}`,
       title: `${title} ${n}`,
+      short: `${title} ${n}`,
       product: PRODUCTS[n % PRODUCTS.length] ?? null,
       plan: null,
       startedAt: iso(at - 90 * 60_000),

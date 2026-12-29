@@ -1,4 +1,5 @@
-import { cleanBody, type Filer } from '@software-factory/contract'
+import { basename } from 'node:path'
+import { cleanText, cleanBody, type Filer } from '@software-factory/contract'
 import {
   amendedSheet,
   changedFacts,
@@ -12,7 +13,9 @@ import {
 import type { Actor, CollabActor, PlanActor } from '../kernel/events.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import { replay } from '../domains/work/machine.ts'
 import { type Key, key } from '../kernel/keys.ts'
+import { givenName } from '../kernel/name.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { type IssueWriteError, type IssueWrites, type Recorded, recordIn, type WriteDeps } from './issues.ts'
 
@@ -179,5 +182,36 @@ export function amendStewardKey(
     reason: input.reason,
     actor: input.actor ?? 'steward',
     call: input.call,
+  })
+}
+
+export interface NameInput {
+  issueId: IssueId
+  name: string
+  actor: CollabActor
+  call?: string | undefined
+  filer?: Filer | undefined
+}
+
+/**
+ * `issue name`: the short name pages show, cut to the rules of a name (`kernel/name.ts`), never refused for its length.
+ * `notice` says what was stored when it is not what was given.
+ */
+export async function nameIssue(
+  deps: Deps,
+  input: NameInput,
+): Promise<Result<Recorded & { notice?: string }, AmendRefused | IssueWriteError | PortError>> {
+  const eventKey = key('named', input.issueId, input.actor, input.call ?? deps.ids.next('call'))
+  return deps.uow.run<Recorded & { notice?: string }, AmendRefused | IssueWriteError>(async ({ work }) => {
+    const history = await work.history(input.issueId)
+    if (!history) return err({ kind: 'unknown_issue', issueId: input.issueId })
+    const { name, notice } = givenName(cleanText(input.name), basename(replay(input.issueId, history).repo))
+    if (!name) return refused('the name has no words')
+    const recorded = await recordIn(work, deps, {
+      issueId: input.issueId,
+      key: eventKey,
+      event: { kind: 'named', payload: { name, ...(input.filer ? { filer: input.filer } : {}) }, actor: input.actor },
+    })
+    return recorded.ok && notice ? ok({ ...recorded.value, notice }) : recorded
   })
 }

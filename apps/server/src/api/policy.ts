@@ -298,6 +298,7 @@ export const POLICY: readonly Rule[] = [
   // -- collab: the team's verbs, beside the owner's (a member is recorded as itself) ----------------------------------
   rule('POST', '/issues', byThread(COLLAB)),
   rule('POST', '/v1/issues/:id/amend', byThread(COLLAB)),
+  rule('POST', '/v1/issues/:id/name', byThread(COLLAB)),
   // a member's cancel of an Issue a plan row filed needs shippedElsewhere: `cancelIssue` refuses the rest, 403 naming the row
   rule('POST', '/issues/:id/cancel', byThread(COLLAB)),
   rule('POST', '/issues/:id/seat', byThread(COLLAB)),

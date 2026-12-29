@@ -512,6 +512,7 @@ describe('the filing path on Postgres', () => {
     const late = await deps.amend({
       issue: id,
       title: 'Bump basalt-ui',
+      name: 'Bump basalt-ui',
       facts: { why: 'late', what: '', change: '', acceptance: '', decided: '', not: '' },
       call: 'late',
       reason: 'late',

@@ -390,6 +390,7 @@ describe('chainSection', () => {
     kind: hours === null ? 'row' : 'issue',
     repo: 'app',
     title: 'x',
+    short: 'x',
     state: 'queued',
     planned: null,
     issueKind: 'feature',

@@ -13,7 +13,8 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { holdsOf, queueOf, readProductRows } from './now.ts'
-import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { issueNames, shortOf } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
 /** A look older than this is shown as old. */
@@ -93,6 +94,7 @@ export async function readQueueList(
     .filter((issue) => !seen.has(issue.id))
     .map((issue): LookEntry => ({ issue: issue.id, project: null, kind: issue.kind ?? 'chore', reason: null }))
   const hidden = (repo: string): boolean => !names && isWorkRepo(repo, openProjects)
+  const given = await issueNames(sql, byId.keys())
 
   const all = [...looked, ...unlooked].flatMap((entry, i): QueueListEntry[] => {
     const issue = waiting.get(entry.issue)
@@ -118,7 +120,8 @@ export async function readQueueList(
       {
         place: i + 1,
         issue: issue.id,
-        title: secret ? OTHER_WORK : plain(issue.title, 200),
+        title: secret ? OTHER_WORK : changeTitle(issue.title),
+        short: secret ? OTHER_WORK : shortOf(given.get(issue.id), issue.title, issue.repo),
         product: rows.rowOf(issue.repo) || OTHER_WORK,
         plan: secret || !entry.plan ? null : entry.plan.slice(entry.plan.indexOf('/') + 1),
         size: entry.size ?? null,
@@ -136,7 +139,14 @@ export async function readQueueList(
           ...(reason.cause && !secret ? { cause: reason.cause } : {}),
         })),
         ends: first ? endsOf(first.kind) : null,
-        waitsOn: blocker && !hidden(blocker.repo) ? { issue: blocker.id, title: plain(blocker.title, 200) } : null,
+        waitsOn:
+          blocker && !hidden(blocker.repo)
+            ? {
+                issue: blocker.id,
+                title: changeTitle(blocker.title),
+                short: shortOf(given.get(blocker.id), blocker.title, blocker.repo),
+              }
+            : null,
         pause: held && !secret ? { by: held.by, since: held.since.toISOString() } : null,
       },
     ]

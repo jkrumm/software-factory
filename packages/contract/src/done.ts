@@ -36,6 +36,7 @@ export const DoneLine = z
     row: z.string(),
     /** the Issue's title; the read token gets a fixed words for a work repo */
     title: z.string(),
+    short: z.string(),
     issue: IssueRef,
     at,
   })

@@ -30,6 +30,7 @@ const titleOf = (group: ShippedGroup, index: number): string =>
 const line = (group: ShippedGroup, index: number, now: number, at: number): ShippedLine => ({
   issue: `issue_${9000 + at}`,
   title: titleOf(group, index),
+  short: titleOf(group, index),
   line: '',
   product: PRODUCTS[at % PRODUCTS.length] ?? 'Basalt UI',
   project: 'app',

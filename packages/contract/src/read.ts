@@ -102,8 +102,10 @@ export const ReadIssueCard = z
     ref: z.string(),
     /** the title as it was filed */
     filedTitle: z.string(),
-    /** short, plain words: the filed title cut at a word, no ids */
+    /** the filed title in plain words, no ids, never cut */
     title: z.string(),
+    /** the change's short name, at most 60 characters: the given one, else made from the title */
+    short: z.string(),
     /** one plain sentence on where it stands; null when nothing is known */
     summary: z.string().nullable(),
     /** one plain sentence on what the Issue is for */
@@ -167,6 +169,7 @@ export const ReadSessionCard = z
     parent: z.string().nullable(),
     role: z.string().nullable(),
     title: z.string(),
+    short: z.string(),
     summary: z.string(),
     state: z.enum(READ_SESSION_STATES),
     /** the board's word for `state` */
@@ -407,6 +410,8 @@ export const ReadGateLine = z
 export type ReadGateLine = z.infer<typeof ReadGateLine>
 
 export const ReadIssueDetail = ReadIssueCard.extend({
+  /** the first sentence of the filed `why`; null with none, and always for the read token */
+  why: z.string().nullable().default(null),
   /** the filed facts as they stand, amendments included, in filing order; absent with none, and always for the read token */
   facts: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
   /** the Issue's owner gates, oldest first; absent with none */

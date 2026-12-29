@@ -12,6 +12,7 @@ const node = (id: string, repo: string, kind: 'issue' | 'row', state: string): C
   stands: kind === 'row' ? null : standingOf({ state, waitReason: state === 'waiting' ? 'timer' : null }),
   planned: kind === 'row' ? (state === 'filable' ? 'due' : 'issue') : null,
   title: id,
+  short: id,
   issueKind: 'feature',
   since: kind === 'issue' ? '2026-11-08T00:00:00.000Z' : null,
   waitReason: null,

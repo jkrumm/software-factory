@@ -320,7 +320,13 @@ export interface ThreadAct {
 }
 
 /** An act with its target's title and state as they are now. */
-export type ReadThreadAct = ThreadAct & { title: string | null; state: string | null; wait: string | null }
+export type ReadThreadAct = ThreadAct & {
+  title: string | null
+  state: string | null
+  wait: string | null
+  /** of an Issue: its short name */
+  short?: string
+}
 
 export { LANDED_ACT }
 /** The act of a write that brought a product into the chat: its target is the product's slug. */

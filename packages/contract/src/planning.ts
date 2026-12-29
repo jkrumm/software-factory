@@ -60,6 +60,8 @@ export const PlanRowView = z
     key: z.string(),
     /** the row's title; null for a row that adopts an Issue filed by hand */
     title: z.string().nullable(),
+    /** the short name (at most 60 characters); null beside a null title */
+    short: z.string().nullable(),
     kind: z.string().nullable(),
     /** `open`: its Issue is not closed; `done`: its Issue closed; `filable`: due, not filed yet; `waiting`: see `reason` */
     state: z.enum(ROW_STATES),

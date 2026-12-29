@@ -22,10 +22,23 @@ export const routeLeft = async (
 
 /** A card with something of every kind. */
 export const fullLeft = (issue: string): Partial<LeftModel> => ({
-  pictures: [{ issue, title: 'Export button on the dashboard', at: '2026-12-09T10:00:00Z' }],
+  pictures: [
+    {
+      issue,
+      title: 'Export button on the dashboard',
+      short: 'Export button on the dashboard',
+      at: '2026-12-09T10:00:00Z',
+    },
+  ],
   pages: [{ url: 'https://app.example.com/export', tried: 'live', issue }],
   documents: [
-    { id: 'artifact_launch_2', title: 'Launch the export', kind: 'concept', minutes: 3, at: '2026-12-08T10:00:00Z' },
+    {
+      id: 'artifact_launch_2',
+      title: 'Launch the export',
+      kind: 'concept',
+      minutes: 3,
+      at: '2026-12-08T10:00:00Z',
+    },
   ],
   plans: [
     {

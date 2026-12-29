@@ -26,7 +26,8 @@ import { readProductRows } from './now.ts'
 import { loadProjects } from './project-page.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { percentile } from './stats.ts'
-import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 
 /**
  * The Delivery read (`GET /v1/way`): the ships of the window from `factory.way_time` with the time they were filed and
@@ -63,6 +64,7 @@ const ShipRow = z.object({
   seconds_to_live: z.partialRecord(z.enum(SPAN_KINDS), z.coerce.number()).nullable(),
   lost: z.partialRecord(z.enum(LOST_CAUSES), z.coerce.number()),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   filed_at: z.coerce.date().nullable(),
   live_at: z.coerce.date().nullable(),
 })
@@ -153,7 +155,8 @@ function rowOf(product: string | null, ships: readonly Ship[], gate: 'before' | 
             const toLive = toLiveOf(ship)
             return {
               issue: ship.issue_id,
-              title: plain(ship.title ?? ship.issue_id, 120),
+              title: changeTitle(ship.title ?? ship.issue_id),
+              short: shortOf(ship.name, ship.title ?? ship.issue_id),
               toLive: toLive === null ? null : round(toLive),
               parts: own,
             }
@@ -177,7 +180,7 @@ function rowOf(product: string | null, ships: readonly Ship[], gate: 'before' | 
 
 async function readRows(tx: SQL, from: Date, to: Date): Promise<Ship[]> {
   const rows: unknown[] = await tx`
-    SELECT w.issue_id, w.project, w.closed_at, w.seconds, w.seconds_to_live, w.lost, i.title,
+    SELECT w.issue_id, w.project, w.closed_at, w.seconds, w.seconds_to_live, w.lost, i.title, i.name,
       (SELECT e.at FROM factory.issue_events e WHERE e.issue_id = w.issue_id AND e.kind = 'filed' AND e.version = 1
         LIMIT 1) AS filed_at,
       (SELECT min(s.live_seen_at) FROM factory.quality_ships s

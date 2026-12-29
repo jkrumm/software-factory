@@ -117,7 +117,7 @@ Filing is for work the factory runs alone. "Start an agent now" or "let Claude d
 A request "do X in <repo>" becomes **one signal per distinct request**. You never implement and never run `factory issue new`.
 
 ```bash
-FACTORY_TOKEN="$FACTORY_SIGNAL_TOKEN" factory signal file --from owner:hermes --repo <repo> --title "<short title, the request's language>" --text - <<'TEXT'
+FACTORY_TOKEN="$FACTORY_SIGNAL_TOKEN" factory signal file --from owner:hermes --repo <repo> --title "<short title, the request's language>" --name "<thing or effect>" --text - <<'TEXT'
 <the request, STT repaired, in his words>
 
 why: …
@@ -129,6 +129,7 @@ TEXT
 
 - Only what he said or clearly implied in `why`, `what`, `acceptance`; never invent a product decision. `via`: `iris voice memo` or `chat`. Plain text on stdin; no secrets, tokens or hostnames.
 - Run it under the signal token: `FACTORY_TOKEN="$FACTORY_SIGNAL_TOKEN"` on that one command (Hermes README). Flags: `factory signal file --help`.
+- `--name`: at most 60 characters, a thing or an effect; good: "Mail settings save on the phone", bad: "fix(mail): apps/web/settings.tsx, three bugs".
 - Do not set `--kind`. Run it **once** per request.
 - Adding to filed work: look it up with `factory issue show <id>`, then file one signal naming `issue_<n>` that carries only the addition.
 - `--repo` is the bare directory name under `~/SourceRoot/` (`ls ~/SourceRoot` resolves a misheard name). No match: file nothing, say so.

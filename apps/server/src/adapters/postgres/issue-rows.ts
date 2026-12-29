@@ -46,7 +46,7 @@ async function readBatch(sql: SQL, after: string): Promise<Row[]> {
   return await sql`
     WITH batch AS (SELECT * FROM factory.issues WHERE id > ${after} ORDER BY id LIMIT ${BATCH})
     SELECT b.id AS r_id, b.repo AS r_repo, b.state AS r_state, b.wait_reason AS r_wait_reason, b.outcome AS r_outcome,
-      b.version AS r_version, b.title AS r_title, b.kind AS r_kind, b.origin AS r_origin, b.seat AS r_seat, b.size AS r_size,
+      b.version AS r_version, b.title AS r_title, b.name AS r_name, b.kind AS r_kind, b.origin AS r_origin, b.seat AS r_seat, b.size AS r_size,
       b.checkpoint AS r_checkpoint, b.attempt AS r_attempt, b.watch AS r_watch, b.filed_at AS r_filed_at,
       b.updated_at AS r_updated_at, b.closed_at AS r_closed_at, b.wait AS r_wait, b.plan AS r_plan, e.*
     FROM batch b LEFT JOIN factory.issue_events e ON e.issue_id = b.id AND e.result = 'applied'

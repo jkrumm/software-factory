@@ -43,6 +43,7 @@ function rowOf(
     list: Array.from({ length: 3 }, (_, i) => ({
       issue: `issue_${8000 + at * 10 + i}`,
       title: `The room link shows who is still voting, ship ${i + 1}`,
+      short: `The room link shows who is still voting, ship ${i + 1}`,
       toLive: sum * (3 - i),
       parts: partsOf(values.map((value) => value * (3 - i))),
     })),

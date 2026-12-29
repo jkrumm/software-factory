@@ -10,7 +10,7 @@ import {
 } from './app/artifact-collections.ts'
 import { linkArtifactToIssue, newStandaloneArtifact, readArtifact, setArtifactRetired } from './app/artifact-new.ts'
 import { answerIssue } from './app/issue-answer.ts'
-import { amendIssue } from './app/issue-amend.ts'
+import { amendIssue, nameIssue } from './app/issue-amend.ts'
 import { fileNewIssue, type NewIssueDeps } from './app/issue-new.ts'
 import {
   cancelIssue,
@@ -74,6 +74,7 @@ export function composeIssues(input: {
       return cascade ? cancelCascade(filing, request) : cancelIssue(writes, request)
     },
     amend: (request) => amendIssue(writes, request),
+    name: (request) => nameIssue(writes, request),
     pause: (request) => pauseAndStop({ ...writes, terminals: input.terminals }, request),
     withdraw: (request) => withdrawIssue(writes, request),
     note: (request) => noteIssue(writes, request),

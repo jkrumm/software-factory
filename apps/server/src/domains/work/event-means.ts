@@ -15,6 +15,8 @@ export const EVENT_MEANS: Record<EventKind, string> = {
     "The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else once, an hour after it stalled; after three new starts in all only a note starts another, and one signal is filed for the cause",
   seated:
     'The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named',
+  named:
+    "The short name pages show (`short`) was set or changed (`issue name`, a plan row's `name:`); no lead hears it and no state moves; a closed Issue refuses it",
   noted:
     'An amend or a note is recorded and typed to the lead; while it waits, when the wait ends. A note that every alert is up again (`recovered`) is recorded and typed to no watching lead, whose Watch reads the alerts; one that only some are (`partial`) is typed to no working or watching lead',
   amended:

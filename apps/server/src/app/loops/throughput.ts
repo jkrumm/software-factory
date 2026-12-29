@@ -65,6 +65,7 @@ import { WORKFLOWS } from '../../kernel/workflows.ts'
 import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring, type Problem } from './runner.ts'
+import { nameFrom } from '../../kernel/name.ts'
 
 /** A project the loop works for: its name, the repo text intake files on, and its peak budget (null: the default). */
 export interface ThroughputProject {
@@ -310,6 +311,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
         from: `agent:${project}`,
         kind: 'request',
         title: improvementTitle(candidate).slice(0, 512),
+        name: nameFrom(improvementTitle(candidate)),
         text: improvementText(candidate, { date, reopens }),
         repo: target.repo,
         probe: false,
@@ -603,6 +605,7 @@ async function fileReviewItems(
         from: `agent:${target.project}`,
         kind: 'request',
         title: itemTitle(item),
+        name: nameFrom(itemTitle(item)),
         text: scrub(itemText(item, { trigger, date })),
         repo: target.repo,
         probe: false,

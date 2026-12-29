@@ -240,6 +240,7 @@ const node = (id: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode => (
   key: id,
   repo: 'app',
   title: `Step ${id}`,
+  short: `Step ${id}`,
   issue: 1,
   state: 'queued',
   closed: false,

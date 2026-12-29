@@ -68,6 +68,7 @@ import { type DeferStores, recordDeferral, settleIssue } from '../planning-chain
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { declareLoop, passLoop, problemText, type Problem, type LoopSpec, type LoopWiring } from './runner.ts'
+import { nameFrom } from '../../kernel/name.ts'
 
 export type StewardStores = DeferStores & { loops: LoopStore; loopReads: LoopReads; leads: LeadStore }
 
@@ -374,6 +375,7 @@ async function keepWork(deps: StewardDeps, facts: StallFacts, account: string): 
       repo: facts.repo,
       kind: 'request',
       title: scrub(`${LEFT_UNDONE}${facts.title}`).slice(0, MAX_TITLE_CHARS),
+      name: nameFrom(scrub(`${LEFT_UNDONE}${facts.title}`)),
       text: scrub(
         `The stall steward dropped Issue ${issueNumber(facts.issue)} (${facts.title}). Its work is left undone.\n\n${account}\n\n` +
           `Read it first: \`factory issue show ${facts.issue}\`; its branch may hold work.`,
@@ -405,6 +407,7 @@ async function stop(deps: StewardDeps, facts: StallFacts, cause: string): Out<bo
       repo: facts.repo,
       kind: 'request',
       title: scrub(`Leads are lost to one cause: ${cause}`).slice(0, MAX_TITLE_CHARS),
+      name: nameFrom(scrub(`Leads are lost to one cause: ${cause}`)),
       text: scrub(
         `The stall steward stopped requeuing Issue ${issueNumber(facts.issue)} (${facts.title}): its lead was lost ${lost} times, ` +
           `\`${cause}\`. Other Issues of this repo lost to the same cause are noted, not filed again.\n\n` +

@@ -8,6 +8,7 @@ export type AtWorkStation = (typeof AT_WORK_STATIONS)[number]
 const change = {
   issue: z.string(),
   title: z.string(),
+  short: z.string(),
   /** null for a work repo and for a repo of no known project */
   product: z.string().nullable(),
   /** `<project>/<plan>`; null for no plan and for a work repo */

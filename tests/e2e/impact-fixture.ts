@@ -63,9 +63,11 @@ export const INSIGHTS: Insight[] = [
       {
         issue: 'issue_101',
         title: 'The queue says why a row waits',
+        short: 'The queue says why a row waits',
         product: 'software-factory',
         fix: 'issue_110',
         fixTitle: 'A waiting row no longer says the wrong reason',
+        fixShort: 'A waiting row no longer says the wrong reason',
         landedAt: new Date(Date.now() - 4 * DAY).toISOString(),
       },
     ],
@@ -120,6 +122,7 @@ export function impactDecisions(): DecisionResultsModel {
           {
             row: 'ov-read',
             title: 'Read in ten seconds',
+            short: 'Read in ten seconds',
             issue: 'issue_12',
             state: 'read',
             due: day(5),
@@ -133,7 +136,17 @@ export function impactDecisions(): DecisionResultsModel {
         product: 'Planning Poker',
         date: day(9),
         decided: [{ date: day(9), words: 'A guest joins a room without an account.' }],
-        measures: [{ row: 'guest', title: 'Guests who stay', issue: null, state: 'due', due: day(-6), figures: [] }],
+        measures: [
+          {
+            row: 'guest',
+            title: 'Guests who stay',
+            short: 'Guests who stay',
+            issue: null,
+            state: 'due',
+            due: day(-6),
+            figures: [],
+          },
+        ],
       },
       {
         plan: 'basalt-ui/charts',
@@ -145,6 +158,7 @@ export function impactDecisions(): DecisionResultsModel {
           {
             row: 'labels',
             title: 'Charts with a label',
+            short: 'Charts with a label',
             issue: 'issue_40',
             state: 'read',
             due: day(17),
@@ -185,17 +199,21 @@ export function impactTwice(): FixFollowModel {
       {
         issue: 'issue_101',
         title: 'The queue says why a row waits',
+        short: 'The queue says why a row waits',
         product: 'software-factory',
         fix: 'issue_110',
         fixTitle: 'A waiting row no longer says the wrong reason',
+        fixShort: 'A waiting row no longer says the wrong reason',
         landedAt: new Date(Date.now() - 4 * DAY).toISOString(),
       },
       {
         issue: 'issue_90',
         title: 'A guest sees who voted',
+        short: 'A guest sees who voted',
         product: 'Planning Poker',
         fix: null,
         fixTitle: null,
+        fixShort: null,
         landedAt: new Date(Date.now() - 5 * DAY).toISOString(),
       },
     ],

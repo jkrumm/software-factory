@@ -49,6 +49,7 @@ import { decisionAtOwner, reviewAtOwner } from './at-owner.ts'
 import { DEFAULT_LONG_WAIT_MS } from './needs-settings.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
+import { changeTitle } from './plain.ts'
 
 export { isWorkRepo, REDACTED_SUMMARY, REDACTED_TITLE }
 
@@ -133,6 +134,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
         product: hideProduct ? null : item.product,
         ...(hide ? { gate: undefined, thing: undefined, exchange: undefined } : {}),
         title: hide ? REDACTED_TITLE : item.title,
+        ...(hide && item.short !== undefined ? { short: REDACTED_TITLE } : {}),
         summary: hide ? REDACTED_SUMMARY : item.summary,
         judge: hide ? null : item.judge,
         doThis: hide ? REDACTED_DO_THIS : item.doThis,
@@ -718,7 +720,8 @@ export async function readNeeds(
       id: wait.issue,
       issue: wait.issue,
       repo: wait.repo,
-      title: plain(wait.title, 120),
+      title: changeTitle(wait.title),
+      short: wait.short,
       summary: `Deferred to a later time; ${wait.held === 1 ? '1 open Issue waits' : `${wait.held} open Issues wait`} behind it.`,
       defaultAt: null,
       judge: null,

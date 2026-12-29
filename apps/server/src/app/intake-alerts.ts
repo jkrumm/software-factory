@@ -214,6 +214,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
         payload: {
           repo: signal.repo as string,
           title: signal.title,
+          ...(signal.name ? { name: signal.name } : {}),
           kind: issueKindOf(r),
           origin: signal.origin,
           filer: { source: signal.source },

@@ -3,6 +3,7 @@ import { FILER_HEADER, filerHeader, filerOfHeader, GOOD_ISSUE_LINE } from '@soft
 import { createApp } from '../../src/api/app.ts'
 import type { IssueApi } from '../../src/api/issues.ts'
 import { ALERT_NOTICE, fileNewIssue, filedAs, type NewIssueDeps, type NewIssueInput } from '../../src/app/issue-new.ts'
+import { nameIssue } from '../../src/app/issue-amend.ts'
 import { cancelIssue, noteIssue, seatIssue } from '../../src/app/issue-owner.ts'
 import { deriveSession } from '../../src/domains/leads/session.ts'
 import { memberToken } from '../../src/kernel/member-token.ts'
@@ -41,6 +42,7 @@ function filing() {
     note: (input: Parameters<typeof noteIssue>[1]) => noteIssue(world.deps, input),
     cancel: (input: Parameters<typeof cancelIssue>[1]) => cancelIssue(world.deps, input),
     seat: (input: Parameters<typeof seatIssue>[1]) => seatIssue(deps, input),
+    name: (input: Parameters<typeof nameIssue>[1]) => nameIssue(world.deps, input),
   } as unknown as IssueApi
   const read = createReader({
     sql: world.db.sql,
@@ -85,7 +87,7 @@ describe('POST /issues with source alert', () => {
     const answer = await filing()(TOKENS.owner, { repo: 'app', title: 'Down', source: 'alert' })
     expect(answer.status).toBe(200)
     const body = (await answer.json()) as { id: string; notice?: string }
-    expect(body.notice).toBeUndefined()
+    expect(body.notice).not.toContain(ALERT_NOTICE)
     expect(await kindOf(body.id)).toEqual({ kind: 'incident', origin: 'application' })
   })
 
@@ -93,7 +95,7 @@ describe('POST /issues with source alert', () => {
     const answer = await filing()(TOKENS.orchestrator, { repo: 'app', title: 'Improve', source: 'alert' })
     expect(answer.status).toBe(200)
     const body = (await answer.json()) as { id: string; notice?: string }
-    expect(body.notice).toBe(ALERT_NOTICE)
+    expect(body.notice).toStartWith(ALERT_NOTICE)
     expect(body.notice).toContain('only a monitor or the owner')
     expect(body.notice).toContain('factory issue prio')
     expect(await kindOf(body.id)).toEqual({ kind: 'bug', origin: 'you' })
@@ -102,7 +104,7 @@ describe('POST /issues with source alert', () => {
   test('a request stays a feature for both callers, with no notice', async () => {
     const file = filing()
     for (const token of [TOKENS.owner, TOKENS.orchestrator]) {
-      const body = (await (await file(token, { repo: 'app', title: `Ask ${token}` })).json()) as {
+      const body = (await (await file(token, { repo: 'app', title: `Ask ${token}`, name: 'Ask' })).json()) as {
         id: string
         notice?: string
       }
@@ -176,6 +178,36 @@ describe('a seat above the lead row needs a reason, and nothing is refused', () 
     )
     expect(kept.seat).toEqual({ tier: 'opus', effort: 'high', why })
     expect(kept.seatNotice).toBeUndefined()
+  })
+})
+
+describe('the short name of a change', () => {
+  const named = async (id: string) =>
+    (await world.db.sql`SELECT name FROM factory.issues WHERE id = ${id}`)[0]?.name as string | null
+  type Answer = { id: string; notice?: string }
+
+  test('a filing with a name stores it; one without is never refused and says what is shown', async () => {
+    const api = filing()
+    const given = (await (await api(TOKENS.owner, { repo: 'app', title: 'A', name: 'Mail saves' })).json()) as Answer
+    expect(given.notice).toBeUndefined()
+    expect(await named(given.id)).toBe('Mail saves')
+    const title = 'Errand view shows the deadline: today it is only on the Issue page'
+    const bare = (await (await api(TOKENS.owner, { repo: 'app', title })).json()) as Answer
+    expect(bare.notice).toContain('"Errand view shows the deadline"')
+    expect(bare.notice).toContain(`factory issue name ${bare.id}`)
+    expect(await named(bare.id)).toBeNull()
+  })
+
+  test('issue name changes it, cuts a long one with a notice, and a closed Issue refuses', async () => {
+    const api = filing()
+    const { id } = (await (await api(TOKENS.owner, { repo: 'app', title: 'A' })).json()) as Answer
+    const set = await api.call(`/v1/issues/${id}/name`, TOKENS.owner, { name: 'fix(app): Mail saves' })
+    expect(set.status).toBe(200)
+    expect(((await set.json()) as Answer).notice).toContain('"Mail saves"')
+    expect(await named(id)).toBe('Mail saves')
+    expect((await api.call(`/issues/${id}/cancel`, TOKENS.owner, { reason: 'no' })).status).toBe(200)
+    expect((await api.call(`/v1/issues/${id}/name`, TOKENS.owner, { name: 'Later' })).status).toBe(409)
+    expect(await named(id)).toBe('Mail saves')
   })
 })
 

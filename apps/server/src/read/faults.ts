@@ -19,8 +19,9 @@ import { loopHung } from './health.ts'
 import { readProductRows } from './now.ts'
 import { readOutages } from './outages.ts'
 import { loadProjects } from './project-page.ts'
-import { cut, plainText } from './plain.ts'
+import { changeTitle, cut, plainText } from './plain.ts'
 import { issueNumberOf } from './sessions.ts'
+import { shortOf } from './short-name.ts'
 
 /**
  * What is broken (`GET /v1/faults`): one entry per event, joined from what the factory already stores. Incidents that wait
@@ -459,7 +460,12 @@ function loopFaults(loops: readonly LoopView[]): Found[] {
   return [base({ id: 'loops', kind: 'factory', name: 'Factory', what, hits: 'agents', since, seen: since })]
 }
 
-const ShipRow = z.object({ at: z.date(), issue_id: z.string(), title: z.string().nullable() })
+const ShipRow = z.object({
+  at: z.date(),
+  issue_id: z.string(),
+  title: z.string().nullable(),
+  name: z.string().nullable(),
+})
 const AtRow = z.object({ at: z.date().nullable() })
 const ErrandRow = z.object({ id: z.string(), summary: z.string() })
 
@@ -469,7 +475,7 @@ async function detailsOf(sql: SQL, fault: Found): Promise<Found> {
   const issue = fault.onIt ? `issue_${fault.onIt.issue}` : null
   if (fault.repo !== null) {
     const [ship]: unknown[] = await sql`
-      SELECT q.at, q.issue_id, f.payload->>'title' AS title
+      SELECT q.at, q.issue_id, f.payload->>'title' AS title, i.name
       FROM factory.quality_ships q
       JOIN factory.issues i ON i.id = q.issue_id
       LEFT JOIN factory.issue_events f ON f.issue_id = q.issue_id AND f.kind = 'filed' AND f.version = 1
@@ -481,7 +487,8 @@ async function detailsOf(sql: SQL, fault: Found): Promise<Found> {
       found.change = {
         at: row.at.toISOString(),
         issue: issueNumberOf(row.issue_id),
-        title: row.title === null ? null : cut(plainText(row.title), WHAT_MAX),
+        title: row.title === null ? null : changeTitle(row.title),
+        short: row.title === null ? null : shortOf(row.name, row.title, fault.repo),
       }
     }
   }

@@ -18,6 +18,8 @@ import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { shipClassOf } from './ship-split.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import { plain } from './words.ts'
 
 /**
@@ -84,6 +86,7 @@ const ShipRow = z.object({
   at: z.date(),
   repo: z.string(),
   title: z.string(),
+  name: z.string().nullable(),
   plan: z.string().nullable(),
   picture: z.string().nullable(),
   look: z.string().nullable(),
@@ -103,7 +106,7 @@ const marksLine = (marks: number, applied: number): string => {
 /** The ships that answer a mark of his, or carry a picture he or a user can see. */
 async function ships(sql: SQL, from: Date, to: Date): Promise<z.infer<typeof ShipRow>[]> {
   const rows: unknown[] = await sql`
-    SELECT s.issue_id, s.at, i.repo, i.title, issue_plan.plan,
+    SELECT s.issue_id, s.at, i.repo, i.title, i.name, issue_plan.plan,
       NULLIF(s.payload->>'picture', '') AS picture, NULLIF(s.payload->>'look', '') AS look,
       s.payload->>'seenBy' AS seen_by, m.marks, m.applied,
       (SELECT e.payload->>'result' FROM factory.issue_events e
@@ -256,6 +259,7 @@ async function finishedPlans(
       product: plan.product,
       plan: ref,
       title: plain(plan.name, 120),
+      short: shortOf(null, plan.name),
       line: plain(plan.outcome ?? plan.name, 160),
       at: plan.overSince as Date,
       openedAt: null,
@@ -297,7 +301,8 @@ function shipCandidate(
     product,
     plan: row.plan,
     // of no plan, the sentence is the only name the thing has: a product's name says nothing to try, a sweep's less
-    title: plain((housekeeping ? undefined : plan?.name) ?? row.title, 160),
+    title: changeTitle((housekeeping ? undefined : plan?.name) ?? row.title),
+    short: !housekeeping && plan?.name ? shortOf(null, plan.name) : shortOf(row.name, row.title, row.repo),
     // the ship's sentence of what there is now; none where it said none
     line: answers ? marksLine(row.marks, row.applied) : plain(row.result ?? '', 160),
     at: row.at,
@@ -325,7 +330,8 @@ function documentCandidate(
     id: row.id,
     product,
     plan: row.plan,
-    title: plain(row.title, 120),
+    title: changeTitle(row.title),
+    short: shortOf(null, row.title),
     openedAt: row.opened_at,
     address: `/artifacts/${row.id}`,
     look: null,
@@ -406,6 +412,7 @@ function folded(candidates: readonly Candidate[]): Candidate[] {
     return {
       ...stands,
       title,
+      short: shortOf(null, title),
       line: of.find((one) => one.line !== '' && one.line !== one.title)?.line ?? '',
       members,
       product: new Set(members.map((member) => member.product)).size > 1 ? null : stands.product,
@@ -449,6 +456,7 @@ async function entryOf(one: Candidate, options: LookAtOptions): Promise<LookAtEn
       plan: null,
       product: null,
       title: HIDDEN,
+      short: HIDDEN,
       line: '',
       look: null,
       picture: null,

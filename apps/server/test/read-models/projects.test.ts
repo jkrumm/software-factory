@@ -397,6 +397,7 @@ test('the page shows the shipped bars and the production facts', async () => {
     {
       id: 'issue_3',
       title: 'Queued one',
+      short: 'Queued one',
       kind: 'feature',
       openedAt: ago(4).toISOString(),
       open: true,

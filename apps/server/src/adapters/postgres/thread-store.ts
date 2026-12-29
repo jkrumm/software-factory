@@ -34,6 +34,7 @@ import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
+import { shortOf } from '../../read/short-name.ts'
 
 const ThreadRow = z.object({
   thread: z.number().int(),
@@ -135,9 +136,15 @@ const ActRow = z.object({
   title: z.string().nullable(),
   state: z.string().nullable(),
   wait: z.string().nullable(),
+  issue_title: z.string().nullable(),
+  issue_name: z.string().nullable(),
+  issue_repo: z.string().nullable(),
 })
 
-const actOf = (raw: unknown): ReadThreadAct => ActRow.parse(raw)
+const actOf = (raw: unknown): ReadThreadAct => {
+  const { issue_title: filed, issue_name: name, issue_repo: repo, ...act } = ActRow.parse(raw)
+  return { ...act, ...(filed === null ? {} : { short: shortOf(name, filed, repo) }) }
+}
 
 const MarkRow = z.object({ thread: z.number().int(), read_n: z.coerce.number().int(), pinned: z.boolean() })
 
@@ -398,7 +405,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
   const readActs = (acts: unknown) => tx`
     SELECT a.act, a.target, a.message, a.detail, a.at,
       COALESCE(i.title, p.title, r.title, c.title, e.summary) AS title,
-      i.state, i.wait_reason AS wait
+      i.state, i.wait_reason AS wait, i.title AS issue_title, i.name AS issue_name, i.repo AS issue_repo
     FROM (${acts}) a
     LEFT JOIN factory.issues i ON i.id = a.target
     LEFT JOIN factory.plans p ON p.id = split_part(a.target, '@', 1)
