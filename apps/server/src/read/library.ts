@@ -72,7 +72,7 @@ const ArtifactRow = z.object({
 type ArtifactRow = z.infer<typeof ArtifactRow>
 
 /** `answeredSince`: the answered comments counted are those answered from then on. */
-const artifactRows = async (sql: SQL, answeredSince: Date): Promise<ArtifactRow[]> => {
+const artifactRows = async (sql: SQL, answeredSince: Date, kinds: string[]): Promise<ArtifactRow[]> => {
   const rows: unknown[] = await sql`
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
       c.lead_artifact_id = a.id AS lead, c.lead_artifact_id IS NOT NULL AS has_lead,
@@ -105,7 +105,7 @@ const artifactRows = async (sql: SQL, answeredSince: Date): Promise<ArtifactRow[
         count(*) FILTER (WHERE disposition = 'deferred' AND disposed_at > ${answeredSince})::int AS deferred,
         count(*) FILTER (WHERE disposition = 'declined' AND disposed_at > ${answeredSince})::int AS declined
       FROM factory.annotations WHERE author = 'owner' GROUP BY artifact_id) n ON n.artifact_id = a.id
-    WHERE a.kind IN ('report', 'concept') AND a.retired_at IS NULL`
+    WHERE a.kind IN ${sql(kinds)} AND a.retired_at IS NULL`
   return rows.map((row) => ArtifactRow.parse(row))
 }
 
@@ -310,17 +310,34 @@ export async function readPlanStates(
 }
 
 /** What the library and the search's product filter are both made from. */
-async function readSources(sql: SQL, options: { now: Date; productsFile: unknown }) {
+async function readSources(sql: SQL, options: { now: Date; productsFile: unknown; specs?: boolean }) {
   const { now } = options
-  const [rows, projects] = await Promise.all([
-    artifactRows(sql, new Date(now.getTime() - COMMENT_SHOWN_MS)),
+  const since = new Date(now.getTime() - COMMENT_SHOWN_MS)
+  const [rows, specRows, projects] = await Promise.all([
+    artifactRows(sql, since, ['report', 'concept']),
+    options.specs ? artifactRows(sql, since, ['spec']) : [],
     loadProjects(sql),
   ])
   const products = productsOf(options.productsFile, { order: [], of: () => 'Other' }, projects)
   const open = new Set(projects.filter((project) => !project.work).map((project) => project.name))
   const entries = entriesOf(rows)
-  const wanted = [...new Set(entries.flatMap((e) => e.pages.flatMap((p) => (p.plans ?? []).map((one) => one.plan))))]
-  const { plans, measured } = await readPlanSources(sql, wanted, { now, products, open })
+  // a spec is never a document nor a page of one: each stands alone among the agents' own
+  const specs: Entry[] = specRows.map((page) => ({ page, pages: [page] }))
+  const plansOf = (of: readonly Entry[]): string[] => [
+    ...new Set(of.flatMap((e) => e.pages.flatMap((p) => (p.plans ?? []).map((one) => one.plan)))),
+  ]
+  const wanted = plansOf(entries)
+  const known = new Set(wanted)
+  const [{ plans: own, measured }, ofSpecs] = await Promise.all([
+    readPlanSources(sql, wanted, { now, products, open }),
+    // a spec's plan names its product and nothing more: what its rows measure never takes a document off the list
+    readPlanSources(
+      sql,
+      plansOf(specs).filter((plan) => !known.has(plan)),
+      { now, products, open },
+    ),
+  ])
+  const plans = new Map([...own, ...ofSpecs.plans])
 
   /**
    * The products a document stands under, the one it is named by first: its plan's, then its stored product (a repo's
@@ -333,7 +350,7 @@ async function readSources(sql: SQL, options: { now: Date; productsFile: unknown
     const named = linked[0] ?? stored ?? (page.repo === null ? null : products.productOf(page.repo))
     return [...new Set(named === null ? linked : [named, ...linked])]
   }
-  return { entries, plans, measured, standsUnder }
+  return { entries, specs, plans, measured, standsUnder }
 }
 
 /** Every artifact, each page of a collection too, to the products its document stands under. */
@@ -360,10 +377,12 @@ export async function readLibrary(
     product?: string | undefined
     /** list the past documents by month */
     past?: boolean
+    /** list the agents' own documents */
+    agents?: boolean
   },
 ): Promise<LibraryModel> {
   const { now, shelf } = options
-  const { entries, plans, measured, standsUnder } = await readSources(sql, options)
+  const { entries, specs, plans, measured, standsUnder } = await readSources(sql, { ...options, specs: true })
 
   /** a lead's figure of a measure row: a line at its plan, not a document of the list */
   const isMeasurement = ({ page, pages }: Entry): boolean =>
@@ -381,7 +400,12 @@ export async function readLibrary(
       collected: page.collection_id !== null,
     })
 
-  const sessions = [...new Set(entries.flatMap((entry) => entry.page.session ?? []))]
+  const agentsOwn = [...entries.filter((entry) => isMeasurement(entry) || !isListed(entry)), ...specs].filter(
+    (entry) => (options.product === undefined ? true : standsUnder(entry).includes(options.product)),
+  )
+  const sessions = [
+    ...new Set([...entries, ...(options.agents ? specs : [])].flatMap((entry) => entry.page.session ?? [])),
+  ]
   const facts = await readSessionFacts(sql, sessions)
 
   const documentOf = (entry: Entry) => {
@@ -543,6 +567,13 @@ export async function readLibrary(
           : Number(b.count > 0) - Number(a.count > 0) || b.since.localeCompare(a.since),
       ),
     products: [...new Set(all.flatMap((one) => one.document.product ?? []))].sort((a, b) => a.localeCompare(b)),
+    agents: {
+      count: agentsOwn.length,
+      // no mark: what was written for agents is never new to him
+      ...(options.agents
+        ? { documents: agentsOwn.map((entry) => ({ ...documentOf(entry).document, mark: null })).sort(newestFirst) }
+        : {}),
+    },
     past: {
       count: past.length,
       ...(options.past

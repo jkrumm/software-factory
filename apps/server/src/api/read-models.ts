@@ -726,7 +726,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.yours',
           summary:
-            'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number',
+            'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; the quarantined signals that wait stand beside the list as rows, outside its count',
         },
       },
     )
@@ -1350,6 +1350,7 @@ export const readModelRoutes = (
           productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
           product: query.product,
           past: query.past === 'true',
+          agents: query.agents === 'true',
         })
         return Response.json(LibraryModel.parse(model))
       },
@@ -1359,7 +1360,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.library',
           summary:
-            "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments (open ones, and those answered in the last 14 days with what became of them), and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one",
+            "the documents in one order: the four he opened last, the current ones by plan (name, product, state, built of total), what asks him, his comments (open ones, and those answered in the last 14 days with what became of them), and the past ones as a number (--past true lists them by month); --product narrows it. Specs, Decisions and an Issue's evidence are no documents; a collection with a lead page is one. The agents' own documents (specs, evidence, measured figures) are a number beside them (--agents true lists them) and never count as new",
         },
       },
     )

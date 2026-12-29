@@ -22,8 +22,9 @@ interface Yours {
   blindSince: string | null
   head: { count: number; sentence: string }
   matters: Matter[]
-  intake: number
+  quarantined: { id: string; title: string; source: string }[]
 }
+const FINDINGS = [1, 2, 3].map((n) => ({ id: `signal_${n}`, title: `Finding ${n}`, source: 'GitHub' }))
 interface Head {
   here: { count: number; sentence: string }
 }
@@ -92,7 +93,7 @@ test('the sentence, the groups in their order and the minutes at each row, then 
     }) as Matter
   await rewrite(page, (model) => ({
     ...model,
-    intake: 3,
+    quarantined: FINDINGS,
     matters: [
       { ...matter('m-here', 'Answer the here one', 'here', 1), endsAt: soon },
       matter('m-mac', 'Switch off the old account', 'macbook', 2),
@@ -154,7 +155,7 @@ test('with nothing his the page says so and holds nothing else', async ({ page }
     blindSince: null,
     head: { ...model.head, count: 0, sentence: 'Nothing is yours' },
     matters: [],
-    intake: 3,
+    quarantined: FINDINGS,
   }))
   await page.goto('/yours')
   await expect(sentence(page)).toHaveText('Nothing is yours.')

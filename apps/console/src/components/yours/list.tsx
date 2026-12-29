@@ -55,7 +55,8 @@ export function YoursList({
 }) {
   const f = useFormat()
   const small = usePhone()
-  const { head, matters, blindSince, intake } = yours
+  const { head, matters, blindSince } = yours
+  const intake = yours.quarantined.length
   const old = readAt !== null || blindSince !== null
   const [entries] = useControl(outbox)
   const state: RowState = { frame, openId, phone, kept: new Set(entries.map((entry) => entry.matterId)), now }

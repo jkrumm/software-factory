@@ -1,5 +1,7 @@
 title: "His lists give rows where they gave a count"
 repo: "software-factory"
+issue: 12687
+outcome: done
 facts:
   why: |-
     Some lists give a bare count where he should see rows.

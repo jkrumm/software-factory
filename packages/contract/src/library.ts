@@ -4,12 +4,13 @@ import { ArtifactPlan, ArtifactWriter } from './checkpoints.ts'
 /**
  * The library (`GET /v1/library`, `factory read library`, `apps/server/src/read/library.ts`): the documents in one order:
  * open again, current by plan, what asks him, his open and lately answered comments, and what is past. A collection with a
- * lead page is one document, shown as its lead page.
+ * lead page is one document, shown as its lead page. The agents' own documents stand apart, counted and listed on request.
  */
 
 export const LibraryQuery = z.object({
   product: z.string().min(1).max(200).optional(),
   past: z.enum(['true', 'false']).optional().describe('list the past documents by month, not their number alone'),
+  agents: z.enum(['true', 'false']).optional().describe("list the agents' own documents, not their number alone"),
 })
 
 export const LibraryDocument = z
@@ -67,6 +68,11 @@ export const LibraryModel = z
       )
       .describe('documents with a comment of his that is open, or that he made in the last 14 days; open ones first'),
     products: z.array(z.string()).describe('every product that has a document, unfiltered'),
+    agents: z
+      .strictObject({ count: z.number().int(), documents: z.array(LibraryDocument).optional() })
+      .describe(
+        "what agents wrote for agents: specs, an Issue's evidence and the measured figures of plan rows, newest first; never marked new",
+      ),
     past: z.strictObject({
       count: z.number().int(),
       months: z.array(z.strictObject({ month: z.string(), documents: z.array(LibraryDocument) })).optional(),

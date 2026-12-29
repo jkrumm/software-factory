@@ -312,6 +312,8 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
     },
     matters,
     later,
-    intake: needs.items.length - items.length,
+    quarantined: needs.items.flatMap((item) =>
+      item.kind === 'held_signal' ? [{ id: item.id, title: item.title, source: item.source ?? 'not known' }] : [],
+    ),
   }
 }
