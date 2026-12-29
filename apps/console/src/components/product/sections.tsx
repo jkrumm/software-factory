@@ -8,7 +8,6 @@ import { navTarget } from 'basalt-ui/router'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { type ReactNode, useState } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
-import { DocumentRows, PlanName } from '@/components/library/row'
 import { ChangeRow, Mark, MarkLegend, Marks } from '@/components/mark'
 import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
@@ -17,7 +16,15 @@ import { libraryFilters, queueFilters, yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
 import { changeId, planMarks, SQUARE_STATE } from '@/lib/mark'
 import { projectOfPlan } from '@/lib/plan-roadmap'
-import { behindWords, cameOutShown, chatTargetOf, PLANS_SHOWN, productChats, productDocuments } from '@/lib/product'
+import {
+  AT_WORK_SHOWN,
+  behindWords,
+  cameOutShown,
+  chatTargetOf,
+  PLANS_SHOWN,
+  productChats,
+  productDocuments,
+} from '@/lib/product'
 import { listOf } from '@/lib/shipped'
 import { planEnd, planFigures } from '@/lib/talk'
 import { useLibrary } from '@/queries/library'
@@ -202,6 +209,7 @@ export function AtWorkRows({
   product: ProductModel
   atWork: { data: AtWork | undefined; isError: boolean }
 }) {
+  const [every, setEvery] = useState(false)
   if (!atWork.data) return unread(STATE_LABELS.atWork, atWork, 96)
   const agents = atWork.data.agents
     .filter((agent) => agent.product === product.name)
@@ -223,7 +231,7 @@ export function AtWorkRows({
         <p className={QUIET}>Nothing is at work.</p>
       ) : (
         <DividedList label={STATE_LABELS.atWork} padding="compact">
-          {agents.map((agent) => {
+          {(every ? agents : agents.slice(0, AT_WORK_SHOWN)).map((agent) => {
             const number = numberOf(agent.issue)
             const station = agent.station === 'unknown' ? 'station not known' : STATION_NAMES[agent.station]
             return (
@@ -252,6 +260,11 @@ export function AtWorkRows({
           })}
         </DividedList>
       )}
+      {agents.length > AT_WORK_SHOWN ? (
+        <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>
+          {every ? `The first ${AT_WORK_SHOWN}` : `All ${agents.length} ${STATE_LABELS.atWork.toLowerCase()}`}
+        </Button>
+      ) : null}
     </Section>
   )
 }
@@ -271,7 +284,7 @@ export function Parts({ product }: { product: ProductModel }) {
           return {
             key: repo,
             label: repo,
-            detail: live.change ? `${live.change.title}. ${words}` : words,
+            detail: live.change ? `${live.change.short}. ${words}` : words,
             ...(live.since ? { value: `live ${agoWords(live.since, now)}` } : {}),
             // a live change opens the change; the repo's Checks and Setup stay one press away
             ...(live.change
@@ -340,7 +353,7 @@ export function ProductChats({ product, large }: { product: string; large: boole
   )
 }
 
-/** The current documents by plan, at most eight, in the rows of the Library. */
+/** The newest current documents, a title and an age each: their sentences are the Library's. */
 export function ProductDocuments({ product }: { product: string }) {
   const query = useLibrary(product)
   const now = useNow(60_000)
@@ -356,21 +369,22 @@ export function ProductDocuments({ product }: { product: string }) {
         </Link>
       }
     >
-      <div className="@container flex min-w-0 flex-col gap-3" data-testid="product-documents">
-        {groups.map(({ group, documents }) => (
-          <div key={group.plan ?? ''} className="min-w-0">
-            <p className="text-sm font-semibold wrap-anywhere">
-              <PlanName group={group} />
-            </p>
-            <DocumentRows
-              documents={documents}
-              sent={new Map()}
-              planSteps={group.total}
-              planName={group.name}
-              now={now}
-            />
-          </div>
-        ))}
+      <div className="min-w-0" data-testid="product-documents">
+        <RowList
+          size={32}
+          label="Documents"
+          items={groups
+            .flatMap(({ documents }) => documents)
+            .map((document): Row => ({
+              key: document.id,
+              label: document.title,
+              value: document.mark === 'new' ? 'new' : agoWords(document.at, now),
+              href: navTarget(
+                linkOptions({ to: '/artifacts/$id', params: { id: document.id }, state: { fromLibrary: true } }),
+              ),
+              data: { 'data-peek': 'off', 'data-document': document.id },
+            }))}
+        />
       </div>
     </Section>
   )

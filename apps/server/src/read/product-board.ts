@@ -80,12 +80,17 @@ async function listProducts(sql: SQL, productsPath: string) {
   return [...byKey.values()].toSorted((a, b) => a.name.localeCompare(b.name))
 }
 
-/** A day as a sentence says it: a weekday within a week, else the date. */
-const dayWords = (now: Date, zone: string | undefined) => (at: string) =>
-  new Intl.DateTimeFormat('en-GB', {
+/** A day as a sentence says it: today or yesterday, a weekday within a week, else the date. */
+const dayWords = (now: Date, zone: string | undefined) => (at: string) => {
+  const calendar = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'short' })
+  const day = calendar.format(new Date(at))
+  if (day === calendar.format(now)) return 'today'
+  if (day === calendar.format(new Date(now.getTime() - DAY_MS))) return 'yesterday'
+  return new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
     ...(now.getTime() - Date.parse(at) < 6 * DAY_MS ? { weekday: 'long' } : { day: 'numeric', month: 'short' }),
   }).format(new Date(at))
+}
 
 export async function readProductBoard(sql: SQL, sources: BoardSources, options: BoardOptions): Promise<ProductBoard> {
   const { now, productsFile } = options

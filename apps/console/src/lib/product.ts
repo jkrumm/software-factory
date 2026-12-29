@@ -17,11 +17,12 @@ import { projectSwitchWords } from './project.ts'
 /** The words and picks of a product's page (`routes/products.$name.tsx`); the reads are `queries/products.ts`. Pure. */
 
 /** The documents the page shows before "All N". */
-const DOCUMENTS_SHOWN = 8
+const DOCUMENTS_SHOWN = 4
 /** The seen changes the page shows before "All N". */
 const SHIPS_SHOWN = 4
 /** The open plans the page draws before "All N". */
-export const PLANS_SHOWN = 8
+export const PLANS_SHOWN = 5
+export const AT_WORK_SHOWN = 5
 
 /** Each stopped repo of the product in words; the factory's own switch once, without a repo's name. */
 export function stoppedFacts(
@@ -119,7 +120,7 @@ export function behindWords({ known, behind, bumps, problem }: RepoLive): string
   const libraries = bumps ? plural(bumps, 'library update') : ''
   if (behind === 0) return libraries ? `Only ${libraries} wait behind it.` : 'Nothing waits behind it.'
   const also = libraries ? `, and ${libraries}` : ''
-  return `${plural(behind, 'change')} ${behind === 1 ? 'stands' : 'stand'} behind it${also}.`
+  return `${plural(behind, 'change')} behind it${also}.`
 }
 
 /** What Undo of a repo's switch says, into its product's chat; null where no chat takes it. */
