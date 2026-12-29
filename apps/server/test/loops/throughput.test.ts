@@ -22,6 +22,7 @@ import {
   budgetFindings,
   failBreachHeld,
   figureOf,
+  alreadyAtTarget,
   hasRemoval,
   rankCandidates,
   type FindingRow,
@@ -172,6 +173,21 @@ describe('the ranking', () => {
     expect(figureOf(f, { project: 'a', kpi: 'process_growth_mib', subject: 'x' })).toBe(0)
     expect(figureOf(f, { project: 'software-factory', kpi: 'queued_minutes', subject: 'memory' })).toBe(0)
     expect(figureOf(f, { project: 'a', kpi: 'queued_minutes', subject: '*' })).toBeNull()
+  })
+
+  test('a step tier with no run in the recent days is gone while its project ran other steps', () => {
+    const candidate = rankCandidates(
+      facts({ steps: [{ project: 'a', tier: 'full', runs: 4, peakP90Mib: 3000, budgetMib: 2048, overMinutes: 40 }] }),
+    ).find((c) => c.kpi === 'step_peak_mib')
+    if (!candidate) throw new Error('no step_peak_mib candidate')
+    const ranOther = [{ project: 'a', runs: 5, failedRuns: 0, failedMinutes: 0, minutes: 50 }]
+    const gone = facts({ days: 3, runs: ranOther, tierRuns: [{ project: 'a', tier: 'fast', runs: 5 }] })
+    expect(alreadyAtTarget(gone, candidate)).toBe(true)
+    // no step of the project ran in the recent days: nothing says the tier is gone, so the candidate stands
+    expect(alreadyAtTarget(facts({ days: 3, tierRuns: [] }), candidate)).toBe(false)
+    // the tier ran in the recent days, though its peak was not counted: it is not gone
+    const uncounted = facts({ days: 3, runs: ranOther, tierRuns: [{ project: 'a', tier: 'full', runs: 2 }] })
+    expect(alreadyAtTarget(uncounted, candidate)).toBe(false)
   })
 
   test('moved, flat or worse against the before, ten percent being flat', () => {
@@ -1171,6 +1187,27 @@ describe('step peaks count the default gate only', () => {
       over: true,
       value: expect.stringContaining('4000 MiB: `adhoc measure` on mini, branch factory/70-1'),
     })
+  })
+})
+
+describe('a step tier the recent days no longer run', () => {
+  test('its old peak is not asked for again; the recent window reads the tier as run nowhere', async () => {
+    await step({ repo: 'gone', name: 'gone check', at: ago(5 * DAY), ms: 60_000, peak: 4000 })
+    await step({ repo: 'gone', name: 'gone browsers', at: ago(HOUR), ms: 60_000, peak: 500 })
+    const ranked = rankCandidates(
+      await readWindowFacts(db.sql, { from: ago(7 * DAY), to: T0, baseline: false, peakBudgetMib: new Map() }),
+    )
+    const candidate = ranked.find((c) => c.kpi === 'step_peak_mib' && c.project === 'gone')
+    if (!candidate) throw new Error('no step_peak_mib candidate for the old tier')
+    expect(candidate.subject).toBe('full')
+    const recent = await readWindowFacts(db.sql, {
+      from: ago(3 * DAY),
+      to: T0,
+      baseline: false,
+      peakBudgetMib: new Map(),
+    })
+    expect(recent.tierRuns).toContainEqual({ project: 'gone', tier: 'browsers', runs: 1 })
+    expect(alreadyAtTarget(recent, candidate)).toBe(true)
   })
 })
 

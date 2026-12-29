@@ -455,6 +455,7 @@ export async function readWindowFacts(
 
     const sessions = sessionsByStep(steps.filter((row) => row.peak !== null && ofGateLine(row)))
     const runs = new Map<string, WindowFacts['runs'][number]>()
+    const tierRuns = new Map<string, { project: string; tier: string; runs: number }>()
     const peaks = new Map<
       string,
       { project: string; tier: string; peaks: number[]; minutes: number[]; rows: z.infer<typeof StepRow>[] }
@@ -481,8 +482,10 @@ export async function readWindowFacts(
         r.failed?.push(stepRunOf(row))
       }
       runs.set(row.repo, r)
-      if (row.peak === null || !ofGateLine(row) || !peakCounts(row, sessions)) continue
       const tier = tierOf(row.name)
+      const tierKey = `${row.repo}\n${tier}`
+      tierRuns.set(tierKey, { project: row.repo, tier, runs: (tierRuns.get(tierKey)?.runs ?? 0) + 1 })
+      if (row.peak === null || !ofGateLine(row) || !peakCounts(row, sessions)) continue
       const k = `${row.repo}\n${tier}`
       const p = peaks.get(k) ?? { project: row.repo, tier, peaks: [], minutes: [], rows: [] }
       p.rows.push(row)
@@ -553,6 +556,7 @@ export async function readWindowFacts(
     return {
       days,
       runs: [...runs.values()],
+      tierRuns: [...tierRuns.values()],
       perIssue: [...projects].map((project) => ({
         project,
         minutes: (runs.get(project)?.minutes ?? 0) - (leftOut.get(project) ?? 0),
