@@ -3,6 +3,8 @@ import { LOOP_ACTORS } from './events.ts'
 const BUMP_TITLES = [
   /^bump\s+(@?[\w./-]+?)(?:\s+to\s+v?(\d+(?:\.\d+)*).*|\s*)$/i,
   /^(?:upgrade|update)\s+(@?[\w./-]+?)\s+to\s+v?(\d+(?:\.\d+)*).*$/i,
+  // the short name of a bump, `basalt-ui 3.70.0`
+  /^(?!(?:release|version)\s)(@?[\w./-]+)\s+v?(\d+\.\d+\.\d+)$/i,
 ]
 
 /** A title that bumps one package, and the version it names. */

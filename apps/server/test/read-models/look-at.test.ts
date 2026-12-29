@@ -31,9 +31,9 @@ describe('look at', () => {
     at?: Date
     open?: boolean
     seenBy?: string
-    picture?: boolean
     /** the ship's sentence of what there is now */
     result?: string
+    picture?: boolean
     /** the running page its ship named; null: none */
     look?: string | null
     marks?: ('applied' | 'declined' | null)[]
@@ -177,7 +177,7 @@ describe('look at', () => {
     expect(await look()).toEqual({ at: NOW.toISOString(), entries: [], more: 0, minutes: 0 })
   })
 
-  test('the order: a result to try, a finished plan, an answer, a new document, a result with no address', async () => {
+  test('the order: what he can see, his marks first of the results, then documents to read', async () => {
     const local = await ship({ plan: 'app/five', look: 'http://127.0.0.1:7733/wiki', at: ago(0.05) })
     await building('app/five')
     const doc = await document({ plan: 'app/three', at: ago(0.1) })
@@ -187,17 +187,61 @@ describe('look at', () => {
     const result = await ship({ plan: 'app/four', at: ago(5), marks: ['applied'] })
     await building('app/four')
     const model = await look()
-    expect(ids(model)).toEqual([result, 'app/two', answered, doc, local])
+    expect(ids(model)).toEqual([result, 'app/two', local, answered, doc])
     expect(model.entries.map((e) => [e.kind, e.line])).toEqual([
-      ['result', 'change 6'],
+      ['result', ''],
       ['plan', 'What he asks for is found in seconds.'],
+      ['result', ''],
       ['answer', 'Second version, 5 comments answered'],
       ['document', 'First sentence of Plan: thing 3.'],
-      ['result', 'change 1'],
     ])
     expect(model.minutes).toBe(6)
     expect(model.entries[0]).toMatchObject({ picture: '/v1/issues/6/picture', address: '/issues/6', minutes: null })
-    expect(model.entries[3]).toMatchObject({ address: `/artifacts/${doc}`, picture: null, minutes: 3 })
+    expect(model.entries[4]).toMatchObject({ address: `/artifacts/${doc}`, picture: null, minutes: 3 })
+  })
+
+  test('eleven equal bumps are one entry with eleven members, behind everything else', async () => {
+    const bumps: string[] = []
+    for (let i = 0; i < 11; i++) {
+      await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+        VALUES (${`p${i}`}, ${`/src/p${i}`}, 'file', '{}'::jsonb)`
+      bumps.push(
+        await ship({
+          repo: `p${i}`,
+          title: 'Bump basalt-ui to 3.69.0 (three point six nine)',
+          at: ago(0.01 * i + 0.01),
+        }),
+      )
+    }
+    const other = await ship({ title: 'basalt-ui 3.68.0', at: ago(0.001) })
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) seen.push(await ship({ at: ago(1 + i) }))
+    const doc = await document({ at: ago(2), answered: { at: ago(1), comments: 1 } })
+    const model = await look()
+    expect(ids(model)).toEqual([...seen, doc])
+    const all = await look('?all=true')
+    const fold = all.entries.find((entry) => entry.members)
+    expect(fold).toMatchObject({ id: bumps[0], title: 'basalt-ui 3.69.0 in 11 products', line: '', product: null })
+    expect(fold?.members?.map((member) => member.issue).toSorted() as string[]).toEqual(bumps.toSorted())
+    expect(all.entries).toHaveLength(7)
+    expect(ids(all)).toContain(other)
+    expect(all.entries.filter((entry) => entry.line === entry.title)).toEqual([])
+
+    expect((await looked(bumps[0] ?? '')).status).toBe(200)
+    expect((await look('?all=true')).entries.filter((entry) => entry.members)).toEqual([])
+  })
+
+  test('equal bumps of one plan count as that plan’s one entry', async () => {
+    for (const title of ['basalt-ui 3.69.0', 'basalt-ui 3.69.0', 'react 19.1.0', 'react 19.1.0'])
+      await ship({ plan: 'app/kit', title })
+    await building('app/kit')
+    expect((await look()).entries).toHaveLength(1)
+  })
+
+  test('the line is the ship’s result, never the title again', async () => {
+    await ship({ title: 'Search', result: 'The list is searched as you type.' })
+    await ship({ title: 'Same words', result: 'Same words', at: ago(2) })
+    expect((await look()).entries.map((entry) => entry.line)).toEqual(['The list is searched as you type.', ''])
   })
 
   test('a night of four results, two sweep plans and three answered documents: results first, no sweep', async () => {
@@ -229,11 +273,11 @@ describe('look at', () => {
     expect(ids(await look('?seen=true'))).toEqual(['app/bare', doc])
   })
 
-  test('a card says the sentence of the ship, and the name where it said none', async () => {
+  test('a card says the sentence of the ship, and nothing where it said none', async () => {
     const said = await ship({ title: 'Model selector', result: 'A chat shows its model.', at: ago(0.1) })
     const silent = await ship({ title: 'Older change', at: ago(1) })
     const lines = new Map((await look()).entries.map((entry) => [entry.id, entry.line]))
-    expect([lines.get(said), lines.get(silent)]).toEqual(['A chat shows its model.', 'Older change'])
+    expect([lines.get(said), lines.get(silent)]).toEqual(['A chat shows its model.', ''])
   })
 
   test('a code page is nothing to try, and a fix of a sweep is named by what it says', async () => {
@@ -243,12 +287,13 @@ describe('look at', () => {
     await building('app/sweep')
     await building('app/one')
     const entries = (await look()).entries
-    expect(entries.map((entry) => entry.id)).toEqual([fix, code])
-    expect(entries[0]?.title).toBe('The list scrolls on a phone')
+    // upkeep stands behind a result that is none
+    expect(entries.map((entry) => entry.id)).toEqual([code, fix])
+    expect(entries[1]?.title).toBe('The list scrolls on a phone')
     for (const page of ['https://github.com/someone/app/pull/328', 'https://github.com/someone/app/commit/bbfe87b']) {
       await db.sql`UPDATE factory.issue_events SET payload = jsonb_set(payload, '{look}', to_jsonb(${page}::text))
         WHERE issue_id = ${code} AND kind = 'shipped'`
-      expect(ids(await look())).toEqual([fix, code])
+      expect(ids(await look())).toEqual([code, fix])
     }
   })
 

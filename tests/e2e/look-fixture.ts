@@ -12,7 +12,7 @@ const ago = (hours: number): string => new Date(suiteNow() - hours * 3_600_000).
 const entry = (over: Partial<LookAtEntry> & Pick<LookAtEntry, 'id' | 'kind' | 'title'>): LookAtEntry => ({
   product: 'argo',
   plan: null,
-  line: over.title,
+  line: '',
   picture: null,
   at: ago(2),
   address: `/issues/${over.id.replace('issue_', '')}`,

@@ -11,15 +11,18 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import type * as Shelf from '../domains/checkpoints/shelf.ts'
+import type { IssueId } from '../kernel/ids.ts'
+import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
 import { readPlanSources } from './library.ts'
 import { type Products, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import type { KeptPicture } from './ship-shown.ts'
+import { shipClassOf } from './ship-split.ts'
 import { plain } from './words.ts'
 
 /**
  * "Look at" (`GET /v1/look-at`): what there is for the owner to check out, from the record by rules. Taken in the order of
- * `Rank`; one entry a plan, the highest rank and then the newest. An entry leaves when he opens it, when he has
+ * `Rank`; one entry a plan, the highest rank and then the newest, and one for equal version bumps. An entry leaves when he opens it, when he has
  * opened a newer one of its plan, or after seven days. Read-only SQL.
  */
 
@@ -43,8 +46,13 @@ export interface LookAtOptions {
 const DAY_MS = 86_400_000
 const HIDDEN = 'Item of a work repository.'
 const DOCUMENT_ORDER: Partial<Record<Shelf.DocumentKind, number>> = { plan: 0, pictures: 1, study: 2 }
-/** The order the entries are taken in: what he can open and try, a finished plan, what answers him, the rest. */
-const RANK = { try: 0, plan: 1, answer: 2, document: 3, result: 4 } as const
+/**
+ * The order the entries are taken in: what changes what a person sees (what he can open and try, a finished plan, what
+ * answers him, the other results), then documents to read, then upkeep and version bumps.
+ */
+const RANK = { try: 0, plan: 1, answer: 2, result: 3, document: 4, upkeep: 5 } as const
+/** The finders whose findings keep things in order: nothing new to see. */
+const UPKEEP_FINDERS: ReadonlySet<string> = new Set(['alerts', 'hygiene', 'basalt'])
 type Rank = (typeof RANK)[keyof typeof RANK]
 /** Plans that are housekeeping: a finished one is nothing to look at. */
 const HOUSEKEEPING = /^(sweep|upkeep)(-|$)/
@@ -63,6 +71,8 @@ interface Candidate extends Omit<LookAtEntry, 'at' | 'picture'> {
   /** the order among documents */
   order: number
   work: boolean
+  /** the version bump it is, which equal ones are folded by */
+  bump?: string | null
   /** the Issue whose kept picture stands for it, and the name the ship stated */
   shot: { issue: string; name: string } | null
 }
@@ -261,11 +271,12 @@ async function finishedPlans(
   return { cards, names, measured: sources.measured, shipped: recent }
 }
 
-/** A ship's candidate: a result to try, else what answers him, else a result to see. */
+/** A ship's candidate: upkeep, else a result to try, else what answers him, else a result to see. */
 function shipCandidate(
   row: z.infer<typeof ShipRow>,
   { products, isWork }: Context,
   names: ReadonlyMap<string, { name: string; product: string }>,
+  upkeep: boolean,
 ): Candidate {
   const plan = row.plan === null ? undefined : names.get(row.plan)
   const product = plan?.product ?? products.productOf(row.repo)
@@ -273,23 +284,29 @@ function shipCandidate(
   const tries =
     seen && row.picture !== null && row.look !== null && OPENABLE.test(row.look) && !CODE_PAGE.test(row.look)
   const answers = !tries && row.marks > 0
+  const work = isWork(row.repo)
+  const bump = bumpKey(row.title)
+  const housekeeping = HOUSEKEEPING.test(row.plan?.split('/')[1] ?? '')
+  // what answers a mark of his is his, whatever kind of change carried it
+  const last = row.marks === 0 && (bump !== null || housekeeping || upkeep)
   return {
+    bump: work || row.marks > 0 ? null : bump,
     id: row.issue_id,
     kind: answers ? 'answer' : 'result',
-    rank: tries ? RANK.try : answers ? RANK.answer : RANK.result,
+    rank: last ? RANK.upkeep : tries ? RANK.try : answers ? RANK.answer : RANK.result,
     product,
     plan: row.plan,
     // of no plan, the sentence is the only name the thing has: a product's name says nothing to try, a sweep's less
-    title: plain((HOUSEKEEPING.test(row.plan?.split('/')[1] ?? '') ? undefined : plan?.name) ?? row.title, 160),
-    // the ship's sentence of what there is now; the name where it said none
-    line: answers ? marksLine(row.marks, row.applied) : plain(row.result ?? row.title, 160),
+    title: plain((housekeeping ? undefined : plan?.name) ?? row.title, 160),
+    // the ship's sentence of what there is now; none where it said none
+    line: answers ? marksLine(row.marks, row.applied) : plain(row.result ?? '', 160),
     at: row.at,
     openedAt: null,
     order: 0,
     address: issuePath(row.issue_id),
     look: row.look,
     minutes: null,
-    work: isWork(row.repo),
+    work,
     shot: row.picture ? { issue: row.issue_id, name: row.picture } : null,
   }
 }
@@ -325,10 +342,11 @@ function documentCandidate(
       return {
         ...base,
         kind: 'answer',
-        rank: RANK.answer,
+        rank: RANK.document,
         line: versionLine(revision, row.answered),
         at,
-        order: 0,
+        // before the new documents: it answers him
+        order: -1,
         quiet,
       }
   }
@@ -367,6 +385,39 @@ async function withLooks(sql: SQL, candidates: readonly Candidate[]): Promise<Ca
   return candidates.map((one) => ({ ...one, openedAt: later(one.openedAt, looked.get(one.id)) }))
 }
 
+/** Equal version bumps as one candidate: its newest with a picture stands for them, and a newer one makes it news again. */
+function folded(candidates: readonly Candidate[]): Candidate[] {
+  const bumps = foldBumps(candidates, {
+    key: (one) => one.bump ?? null,
+    id: (one) => one.id,
+    at: (one) => one.at.getTime(),
+    product: (one) => one.product,
+    pictured: (one) => one.shot !== null,
+  })
+  return bumps.map(({ stands, newest, members: of, title }) => {
+    if (title === null) return stands
+    const members = of.map((one) => ({
+      issue: one.id as IssueId,
+      product: one.product,
+      look: one.look,
+      at: one.at.toISOString(),
+    }))
+    const opened = of.flatMap((one) => one.openedAt?.getTime() ?? [])
+    return {
+      ...stands,
+      title,
+      line: of.find((one) => one.line !== '' && one.line !== one.title)?.line ?? '',
+      members,
+      product: new Set(members.map((member) => member.product)).size > 1 ? null : stands.product,
+      // of one plan, it still counts as that plan's one entry
+      plan: of.every((one) => one.plan === stands.plan) ? stands.plan : null,
+      at: newest.at,
+      openedAt: opened.length === 0 ? null : new Date(Math.max(...opened)),
+      quiet: of.every((one) => one.quiet === true),
+    }
+  })
+}
+
 const isOpened = (one: Candidate, to: Date): boolean =>
   one.openedAt !== null && one.openedAt <= to && one.openedAt >= one.at
 
@@ -388,7 +439,7 @@ function fresh(candidates: readonly Candidate[], to: Date): Candidate[] {
 }
 
 async function entryOf(one: Candidate, options: LookAtOptions): Promise<LookAtEntry> {
-  const { at, openedAt: _openedAt, order: _order, rank: _rank, quiet: _quiet, work, shot, ...entry } = one
+  const { at, openedAt: _openedAt, order: _order, rank: _rank, quiet: _quiet, bump: _bump, work, shot, ...entry } = one
   if (work && options.redact) {
     // a plan's ref and address carry the work project's name and the plan's
     const named = entry.kind === 'plan' ? { id: 'work-plan', address: '/' } : {}
@@ -398,7 +449,7 @@ async function entryOf(one: Candidate, options: LookAtOptions): Promise<LookAtEn
       plan: null,
       product: null,
       title: HIDDEN,
-      line: HIDDEN,
+      line: '',
       look: null,
       picture: null,
       at: at.toISOString(),
@@ -407,6 +458,7 @@ async function entryOf(one: Candidate, options: LookAtOptions): Promise<LookAtEn
   const kept = shot !== null && options.keptPicture !== undefined && (await options.keptPicture(shot.name))
   return {
     ...entry,
+    line: lineBeside(entry.line, entry.title),
     picture: shot && kept ? `/v1${issuePath(shot.issue)}/picture` : null,
     at: at.toISOString(),
   }
@@ -429,18 +481,27 @@ export async function readLookAt(sql: SQL, options: LookAtOptions): Promise<Look
   const [shipRows, documentRows] = await Promise.all([ships(sql, from, to), documents(sql, from, to)])
   const planned = [...shipRows, ...documentRows].flatMap((row) => row.plan ?? [])
   const { cards, names, measured } = await finishedPlans(sql, context, planned)
-  const candidates = await withLooks(sql, [
-    ...shipRows.map((row) => shipCandidate(row, context, names)),
-    ...documentRows.flatMap((row) => documentCandidate(row, context, names, { shelf: options.shelf, measured }) ?? []),
-    ...cards,
-  ])
+  const shipIds = shipRows.map((row) => row.issue_id as IssueId)
+  const classOf = await shipClassOf(sql, shipIds)
+  const candidates = folded(
+    await withLooks(sql, [
+      ...shipRows.map((row) => {
+        const shipped = classOf(row.issue_id)
+        return shipCandidate(row, context, names, !shipped.planned && UPKEEP_FINDERS.has(shipped.upkeep))
+      }),
+      ...documentRows.flatMap(
+        (row) => documentCandidate(row, context, names, { shelf: options.shelf, measured }) ?? [],
+      ),
+      ...cards,
+    ]),
+  )
 
   const listed = options.seen
     ? candidates
         .filter((one) => isOpened(one, to) && (one.openedAt as Date) >= week)
         .sort((a, b) => (b.openedAt as Date).getTime() - (a.openedAt as Date).getTime())
     : fresh(candidates, to).sort(byRank)
-  const shown =
+  const taken =
     options.seen || options.all
       ? options.seen
         ? listed
@@ -448,8 +509,8 @@ export async function readLookAt(sql: SQL, options: LookAtOptions): Promise<Look
       : listed.slice(0, LOOK_AT_FIVE)
   return {
     at: to.toISOString(),
-    entries: await Promise.all(shown.map((one) => entryOf(one, options))),
-    more: listed.length - shown.length,
+    entries: await Promise.all(taken.map((one) => entryOf(one, options))),
+    more: listed.length - taken.length,
     minutes: listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0),
   }
 }

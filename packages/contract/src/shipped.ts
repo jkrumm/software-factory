@@ -37,10 +37,27 @@ export type ShippedQuery = z.infer<typeof ShippedQuery>
 const at = z.string().describe('an ISO instant')
 const count = z.number().int().min(0)
 
-export const ShippedLine = z
+/** One change of an entry that stands for the same version bump in several places. */
+export const FoldedMember = z
   .strictObject({
     issue: IssueRef,
+    /** null: of no product */
+    product: z.string().nullable(),
+    /** the address to look at it; null: none was named */
+    look: z.string().nullable(),
+    at: z.string().describe('an ISO instant'),
+  })
+  .meta({ id: 'FoldedMember' })
+export type FoldedMember = z.infer<typeof FoldedMember>
+
+export const ShippedLine = z
+  .strictObject({
+    /** of several members, the one that stands for them */
+    issue: IssueRef,
     title: z.string(),
+    /** the changes of one version bump that this line stands for, newest first; absent: itself alone */
+    members: z.array(FoldedMember).optional(),
+    /** empty: its members are of several products */
     product: z.string(),
     project: z.string(),
     /** the plan it came from; null: none */
@@ -55,7 +72,7 @@ export const ShippedLine = z
     picture: z.boolean(),
     /** a ship named a picture and it is no longer kept */
     pictureGone: z.boolean(),
-    /** what there is now, in the ship's sentence; its name where the ship said none */
+    /** what there is now, in the ship's sentence; empty where it said none or only the title */
     line: z.string(),
     /** where it runs, in the ship's words; null: not said */
     live: z.string().nullable(),
