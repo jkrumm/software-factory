@@ -1,6 +1,7 @@
 import type { ArtifactList, MarkView, ThreadActView, ThreadView } from '@software-factory/contract'
 import { ArrowClockwiseIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
+import { cn } from 'basalt-ui'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
 import { Prose } from 'basalt-ui/page'
@@ -466,6 +467,21 @@ function Item({
   )
 }
 
+/** A day's name; the standing chat rules it off. At a row's foot its margins give it the room it has above a row. */
+function Day({ day, rule, foot }: { day: string | undefined; rule: boolean; foot?: boolean }) {
+  if (day === undefined) return null
+  const look = rule ? 'border-t pt-2' : 'text-center'
+  return (
+    <p
+      // oxlint-disable-next-line basalt/app-spacing -- takes back the row's padding under a day at its foot; no basalt-ui gap
+      className={cn(look, 'text-xs text-muted-foreground', foot && 'mt-3 -mb-3')}
+      data-testid="talk-day"
+    >
+      {day}
+    </p>
+  )
+}
+
 /** The messages of a chat in their scroller; a day is named once, above the first message of it. */
 export function Talk({
   items,
@@ -500,13 +516,14 @@ export function Talk({
   onRetry: () => void
   onDrop: (id: string) => void
 }) {
+  // A day stands at the foot of the row before its first message: an older page then only adds rows above. Put on the
+  // message itself, it would appear over the line he reads when that page ends on the day before.
+  const named = items.map((item) => format.date(item.at, 'day'))
   const days = new Map(
     items.map((item, index) => {
-      const day = format.date(item.at, 'day')
-      const before = items[index - 1]
-      const named = before ? format.date(before.at, 'day') !== day : !more
-      // never taken away again by an older page: the line he reads would move with it
-      return [item.id, named ? day : null]
+      const next = named[index + 1]
+      const above = index === 0 && !more ? named[index] : undefined
+      return [item.id, { above, below: next === named[index] ? undefined : next }]
     }),
   )
   const newest = items
@@ -534,16 +551,7 @@ export function Talk({
       >
         {(item) => (
           <div className="flex min-w-0 flex-col gap-3">
-            {days.get(item.id) ? (
-              <p
-                className={
-                  splits ? 'border-t pt-2 text-xs text-muted-foreground' : 'text-center text-xs text-muted-foreground'
-                }
-                data-testid="talk-day"
-              >
-                {days.get(item.id)}
-              </p>
-            ) : null}
+            <Day day={days.get(item.id)?.above} rule={splits !== null} />
             <Item
               documents={documents}
               item={item}
@@ -555,6 +563,7 @@ export function Talk({
               onDrop={onDrop}
               splits={splits}
             />
+            <Day day={days.get(item.id)?.below} rule={splits !== null} foot />
           </div>
         )}
       </Conversation>
