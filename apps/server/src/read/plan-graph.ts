@@ -73,7 +73,12 @@ const EdgeRow = z.object({
   satisfied_at: z.date().nullable(),
   held_at: z.date().nullable(),
 })
+const FiledRow = z.object({ id: z.string(), plan: z.string() })
 const GateRow = z.object({ issue_id: z.string(), kind: z.enum(['date', 'release', 'owner', 'pr']) })
+
+/** The order `planning_edges` is read in: by Issue, what it waits for, the kind. */
+const byEdge = (a: z.infer<typeof EdgeRow>, b: z.infer<typeof EdgeRow>): number =>
+  a.issue_id.localeCompare(b.issue_id) || a.after_issue.localeCompare(b.after_issue) || a.kind.localeCompare(b.kind)
 
 type Head = Partial<PlanRowFile> & { issue?: number }
 
@@ -86,9 +91,7 @@ export type PlanGraphOptions = Omit<ReadyOptions, 'plan' | 'repo' | 'product' | 
 }
 
 /** The chunks the plan's plan.md names; none when it names none or the plan has no plan.md. */
-async function chunksOf(sql: SQL, id: string): Promise<PlanChunks> {
-  const found: { chunks: unknown }[] = await sql`SELECT chunks FROM factory.plans WHERE id = ${id}`
-  const stored = found[0]?.chunks
+function chunksOf(stored: unknown): PlanChunks {
   const parsed = PlanChunks.safeParse(typeof stored === 'string' ? JSON.parse(stored) : stored)
   return parsed.success ? parsed.data : {}
 }
@@ -136,71 +139,98 @@ export async function readPlanGraphShared(sql: SQL, options: Omit<PlanGraphOptio
   return { roots, served, resolve, chain, folderRows, openProjects, minutesOf, repoOfNode, repoOfRow }
 }
 
-/** Null: no such plan, or one the caller may not see. `shared`: what `readPlanGraphShared` read, for a caller that reads many plans. */
-export async function readPlanGraph(
-  sql: SQL,
-  options: PlanGraphOptions & { shared?: PlanGraphShared },
-): Promise<PlanGraphModel | null> {
-  const { now, id } = options
-  const redact = options.redact === true
+/** A plan's rows and the Issues filed into it: what its graph is of. */
+function membersOf(shared: PlanGraphShared, id: string, filedInto: readonly string[]) {
   const [project = '', name = ''] = id.split('/')
-  const { roots, served, resolve, folderRows, openProjects, minutesOf, repoOfNode, repoOfRow } =
-    options.shared ?? (await readPlanGraphShared(sql, options))
-  const hidden = (repo: string): boolean => redact && isWorkRepo(repo, openProjects)
-  if (hidden(project)) return null
-
+  const { served, resolve, folderRows } = shared
   // which folder rows exist is the chain's one rule
   const stored = (folderRows.get(project) ?? []).filter(
     (row) => row.plan === name && served.has(`${project}:${row.key}`),
   )
-  const filedInto: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE plan = ${id} ORDER BY id`
   if (stored.length === 0 && filedInto.length === 0) return null
-
-  const rows = stored.map((row) => {
-    const node = resolve(project, row.key) ?? `row:${project}:${row.key}`
-    return {
-      key: row.key,
-      head: headOf(row.head),
-      id: node,
-      done: !row.open,
-    }
-  })
+  const rows = stored.map((row) => ({
+    key: row.key,
+    head: headOf(row.head),
+    id: resolve(project, row.key) ?? `row:${project}:${row.key}`,
+    done: !row.open,
+  }))
   const idOf = (ref: string): string => {
     if (ref.startsWith('#')) return `issue_${ref.slice(1)}`
     return resolve(project, ref) ?? `row:${ref.includes(':') ? ref : `${project}:${ref}`}`
   }
-
   const members = new Map(rows.map((row) => [row.id, row]))
-  const extra = filedInto.map((row) => row.id).filter((issue) => !members.has(issue))
-  const ids = [...members.keys(), ...extra]
+  const ids = [...members.keys(), ...filedInto.filter((issue) => !members.has(issue))]
   const issueIds = ids.filter((node) => node.startsWith('issue_'))
-  const edgeRows: unknown[] =
-    issueIds.length === 0
-      ? []
-      : await sql`
-          SELECT issue_id, after_issue, kind, days, satisfied_at, held_at FROM factory.planning_edges
-          WHERE issue_id IN ${sql(issueIds)} ORDER BY issue_id, after_issue, kind`
-  const storedEdges = edgeRows.map((row) => EdgeRow.parse(row))
-  // The planning pass files a row without storing its waits. A pair the store has ever held (added, relaxed, removed)
-  // is the store's; any other wait of a filed row is the one its file writes.
-  const history: { issue_id: string; target: string }[] =
-    issueIds.length === 0
-      ? []
-      : await sql`
-          SELECT issue_id, target FROM factory.edge_events
-          WHERE issue_id IN ${sql(issueIds)} AND kind IN ('after', 'needs')`
-  const storedWaits = new Set([
-    ...history.map((row) => `${row.issue_id}>${row.target}`),
-    ...storedEdges.flatMap((edge) =>
-      edge.kind === 'after' || edge.kind === 'needs' ? [`${edge.issue_id}>${edge.after_issue}`] : [],
-    ),
-  ])
+  return { project, rows, idOf, members, ids, issueIds }
+}
 
+/** What the graphs of the plans given read from the store, one query each for all of them together. */
+async function readPlanGraphFacts(sql: SQL, shared: PlanGraphShared, plans: readonly string[], table?: SeatTable) {
+  const filedRows: unknown[] =
+    plans.length === 0
+      ? []
+      : await sql`SELECT id, plan FROM factory.issues WHERE plan IN ${sql([...plans])} ORDER BY id`
+  const filed = Map.groupBy(
+    filedRows.map((row) => FiledRow.parse(row)),
+    (row) => row.plan,
+  )
+  const members = new Map(
+    plans.flatMap((id) => {
+      const found = membersOf(shared, id, filed.get(id)?.map((row) => row.id) ?? [])
+      return found ? [[id, found] as const] : []
+    }),
+  )
+  const issueIds = [...new Set([...members.values()].flatMap((one) => one.issueIds))]
+  const none = issueIds.length === 0
+  const [edgeRows, historyRows, gateRows, seats, approved, chunkRows] = await Promise.all([
+    none
+      ? []
+      : (sql`
+          SELECT issue_id, after_issue, kind, days, satisfied_at, held_at FROM factory.planning_edges
+          WHERE issue_id IN ${sql(issueIds)} ORDER BY issue_id, after_issue, kind` as Promise<unknown[]>),
+    // The planning pass files a row without storing its waits. A pair the store has ever held (added, relaxed, removed)
+    // is the store's; any other wait of a filed row is the one its file writes.
+    none
+      ? []
+      : (sql`
+          SELECT issue_id, target FROM factory.edge_events
+          WHERE issue_id IN ${sql(issueIds)} AND kind IN ('after', 'needs')` as Promise<
+          { issue_id: string; target: string }[]
+        >),
+    none
+      ? []
+      : (sql`
+          SELECT g.issue_id, g.kind FROM factory.planning_gates g
+          JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+          WHERE g.passed_at IS NULL AND g.issue_id IN ${sql(issueIds)} ORDER BY g.issue_id, g.kind` as Promise<
+          unknown[]
+        >),
+    readLeadSeats(sql, issueIds, table),
+    none
+      ? []
+      : (sql`
+          SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}` as Promise<
+          { id: string }[]
+        >),
+    members.size === 0
+      ? []
+      : (sql`SELECT id, chunks FROM factory.plans WHERE id IN ${sql([...members.keys()])}` as Promise<
+          { id: string; chunks: unknown }[]
+        >),
+  ])
+  const edges = Map.groupBy(
+    edgeRows.map((row) => EdgeRow.parse(row)),
+    (row) => row.issue_id,
+  )
+  const history = Map.groupBy(historyRows, (row) => row.issue_id)
+  // the issues the plans name: their members, what their stored edges wait for and what their row files do
   const named = [
     ...new Set([
       ...issueIds,
-      ...storedEdges.map((edge) => edge.after_issue),
-      ...rows.flatMap((row) => rowEdges(row.head).map((edge) => idOf(edge.ref))),
+      ...[...edges.values()].flatMap((rows) => rows.map((edge) => edge.after_issue)),
+      ...[...members.values()].flatMap(({ rows, idOf }) =>
+        rows.flatMap((row) => rowEdges(row.head).map((edge) => idOf(edge.ref))),
+      ),
     ]),
   ].filter((node) => node.startsWith('issue_'))
   const issueRows: unknown[] =
@@ -213,33 +243,72 @@ export async function readPlanGraph(
           FROM factory.issues i
           LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
           WHERE i.id IN ${sql(named)}`
-  const issues = new Map(issueRows.map((row) => IssueRow.parse(row)).map((row) => [row.id, row]))
-  const gateRows: unknown[] =
-    issueIds.length === 0
-      ? []
-      : await sql`
-          SELECT g.issue_id, g.kind FROM factory.planning_gates g
-          JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
-          WHERE g.passed_at IS NULL AND g.issue_id IN ${sql(issueIds)} ORDER BY g.issue_id, g.kind`
-  const openGates = gateRows.map((row) => GateRow.parse(row))
-
-  const seats = await readLeadSeats(sql, issueIds, options.seatTable)
   // a row may ask for its seat by role: the role table says what that is today
   const roleSeats = new Map<string, { tier: string; effort: string }>()
   for (const role of new Set(
-    rows.flatMap((row) => (row.head.seat && 'role' in row.head.seat ? [row.head.seat.role] : [])),
+    [...members.values()].flatMap(({ rows }) =>
+      rows.flatMap((row) => (row.head.seat && 'role' in row.head.seat ? [row.head.seat.role] : [])),
+    ),
   )) {
-    const found = await options.seatTable
+    const found = await table
       ?.row?.(role)()
       .catch(() => null)
     if (found) roleSeats.set(role, found)
   }
-  const approved: { id: string }[] =
-    issueIds.length === 0
-      ? []
-      : await sql`
-          SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}`
-  const specPassed = new Set(approved.map((row) => row.id))
+  return {
+    members,
+    edges,
+    history,
+    gates: gateRows.map((row) => GateRow.parse(row)),
+    seats,
+    approved: new Set(approved.map((row) => row.id)),
+    chunks: new Map(chunkRows.map((row) => [row.id, row.chunks] as const)),
+    issues: new Map(issueRows.map((row) => IssueRow.parse(row)).map((row) => [row.id, row])),
+    roleSeats,
+  }
+}
+
+/** The graphs of the plans given, by id; null: no such plan, or one the caller may not see. */
+export async function readPlanGraphs(
+  sql: SQL,
+  options: Omit<PlanGraphOptions, 'id'> & { shared?: PlanGraphShared },
+  plans: readonly string[],
+): Promise<Map<string, PlanGraphModel | null>> {
+  const shared = options.shared ?? (await readPlanGraphShared(sql, options))
+  const redact = options.redact === true
+  const shown = plans.filter((id) => !(redact && isWorkRepo(id.split('/')[0] ?? '', shared.openProjects)))
+  const facts = await readPlanGraphFacts(sql, shared, shown, options.seatTable)
+  return new Map(plans.map((id) => [id, planGraphOf(shared, facts, { ...options, id })] as const))
+}
+
+/** Null: no such plan, or one the caller may not see. `shared`: what `readPlanGraphShared` read, for a caller that reads many plans. */
+export async function readPlanGraph(
+  sql: SQL,
+  options: PlanGraphOptions & { shared?: PlanGraphShared },
+): Promise<PlanGraphModel | null> {
+  return (await readPlanGraphs(sql, options, [options.id])).get(options.id) ?? null
+}
+
+function planGraphOf(
+  shared: PlanGraphShared,
+  facts: Awaited<ReturnType<typeof readPlanGraphFacts>>,
+  options: PlanGraphOptions,
+): PlanGraphModel | null {
+  const { now, id } = options
+  const redact = options.redact === true
+  const found = facts.members.get(id)
+  if (!found) return null
+  const { project, rows, idOf, members, ids, issueIds } = found
+  const { roots, openProjects, minutesOf, repoOfNode, repoOfRow } = shared
+  const hidden = (repo: string): boolean => redact && isWorkRepo(repo, openProjects)
+  const { issues, seats, roleSeats, approved: specPassed, gates: openGates } = facts
+  const storedEdges = issueIds.flatMap((issue) => facts.edges.get(issue) ?? []).sort(byEdge)
+  const storedWaits = new Set([
+    ...issueIds.flatMap((issue) => (facts.history.get(issue) ?? []).map((row) => `${row.issue_id}>${row.target}`)),
+    ...storedEdges.flatMap((edge) =>
+      edge.kind === 'after' || edge.kind === 'needs' ? [`${edge.issue_id}>${edge.after_issue}`] : [],
+    ),
+  ])
 
   // a root's ref names a node: one the reader may not see, or that nothing here places, goes unnamed
   const rootShown = (id: string): PlanGraphNode['root'] => {
@@ -356,6 +425,6 @@ export async function readPlanGraph(
     nodes,
     edges,
     critical: criticalChain(nodes, edges),
-    chunks: await chunksOf(sql, id),
+    chunks: chunksOf(facts.chunks.get(id)),
   }
 }

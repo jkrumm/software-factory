@@ -22,11 +22,13 @@ import { errorResponses } from './errors.ts'
 import { productPlacesRoutes } from './read-product-places.ts'
 import { wayRoutes } from './read-way.ts'
 import { readFaults } from '../read/faults.ts'
-import { faultSources, polled, pollMode, type ReadModelDeps } from './read-models.ts'
+import { faultSources, polled, screenMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
 /** How long a poll is served a finished answer; never an older one, as the pulse's polls may be: its parts would say `ok` over figures minutes old. */
 const NOW_FRESH_MS = 15_000
+/** How long the slow parts of a poll's answer are kept (`NowSources.slow`): means over hours, to which a minute adds nothing. */
+const SLOW_FRESH_MS = 60_000
 
 const unavailable = Response.json(
   ErrorBody.parse({ error: 'the read models are not wired in this process', code: 'unavailable' }),
@@ -61,22 +63,35 @@ export const readNowRoutes = (
       >
     | undefined,
 ) => {
-  const read =
-    deps &&
-    nowReader({
-      ...deps,
-      productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
-      faults: (now) => readFaults(faultSources(deps), now),
-    })
+  const reads = new Map<string, () => Promise<unknown>>()
+  const keptSlow = sharedRun(async (key: string) => reads.get(key)?.(), {
+    keepMs: SLOW_FRESH_MS,
+    afterWritesOnly: true,
+  })
+  const slow = <T>(key: string, fresh: () => Promise<T>): Promise<T> => {
+    reads.set(key, fresh)
+    return keptSlow(key) as Promise<T>
+  }
+  const sources = deps && {
+    ...deps,
+    productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
+    faults: (now: Date) => readFaults(faultSources(deps), now),
+  }
+  const reader = sources && { poll: nowReader({ ...sources, slow }), fresh: nowReader(sources) }
   const run = sharedRun(
     async (key: `${NowWindow}|${string}|${string}|${string}|${'poll' | 'fresh'}`) => {
-      if (!read) return null
-      const [window, since, from, to] = key.split('|') as [NowWindow, string, string, string]
+      if (!deps || !reader) return null
+      const [window, since, from, to, mode] = key.split('|') as [NowWindow, string, string, string, 'poll' | 'fresh']
       const now = (deps.now ?? (() => new Date()))()
       // a stretch that reaches into the running hour ends at the reading
       const stretch = from ? { from: new Date(from), to: new Date(Math.min(Date.parse(to), now.getTime())) } : undefined
       return NowModel.parse(
-        await read({ now, window, ...(since ? { since: new Date(since) } : {}), ...(stretch ? { stretch } : {}) }),
+        await reader[mode]({
+          now,
+          window,
+          ...(since ? { since: new Date(since) } : {}),
+          ...(stretch ? { stretch } : {}),
+        }),
       )
     },
     { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
@@ -131,7 +146,7 @@ export const readNowRoutes = (
       const refused = stretchRefusal(from, to, (deps?.now ?? (() => new Date()))())
       if (refused) return Response.json(ErrorBody.parse({ error: refused, code: 'invalid_window' }), { status: 422 })
       const model = await run(
-        `${query.window ?? '24h'}|${query.since ?? ''}|${from ?? ''}|${to ?? ''}|${pollMode(request)}`,
+        `${query.window ?? '24h'}|${query.since ?? ''}|${from ?? ''}|${to ?? ''}|${screenMode(request)}`,
       )
       return model ? Response.json(model) : unavailable
     },

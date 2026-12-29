@@ -12,6 +12,7 @@ import * as z from 'zod'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import type * as Shelf from '../domains/checkpoints/shelf.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import { requestPart } from '../kernel/telemetry.ts'
 import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
 import { readPlanSources } from './library.ts'
 import { type Products, productsOf } from './products.ts'
@@ -495,11 +496,13 @@ export async function readLookAt(sql: SQL, options: LookAtOptions): Promise<Look
   const products = productsOf(options.productsFile, { order: [], of: () => 'Other' }, projects)
   const context: Context = { from, to, products, open, isWork: (repo) => repo === null || products.isWork(repo) }
 
-  const [shipRows, documentRows] = await Promise.all([ships(sql, from, to), documents(sql, from, to)])
+  const [shipRows, documentRows] = await requestPart('look-at.rows', () =>
+    Promise.all([ships(sql, from, to), documents(sql, from, to)]),
+  )
   const planned = [...shipRows, ...documentRows].flatMap((row) => row.plan ?? [])
-  const { cards, names, measured } = await finishedPlans(sql, context, planned)
+  const { cards, names, measured } = await requestPart('look-at.plans', () => finishedPlans(sql, context, planned))
   const shipIds = shipRows.map((row) => row.issue_id as IssueId)
-  const classOf = await shipClassOf(sql, shipIds)
+  const classOf = await requestPart('look-at.classes', () => shipClassOf(sql, shipIds))
   const candidates = folded(
     await withLooks(sql, [
       ...shipRows.map((row) => {
@@ -526,7 +529,7 @@ export async function readLookAt(sql: SQL, options: LookAtOptions): Promise<Look
       : listed.slice(0, LOOK_AT_FIVE)
   return {
     at: to.toISOString(),
-    entries: await Promise.all(taken.map((one) => entryOf(one, options))),
+    entries: await requestPart('look-at.entries', () => Promise.all(taken.map((one) => entryOf(one, options)))),
     more: listed.length - taken.length,
     minutes: listed.reduce((sum, one) => sum + (one.minutes ?? 0), 0),
   }

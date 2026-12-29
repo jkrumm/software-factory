@@ -151,6 +151,38 @@ interface Scope {
 
 const scopes = new AsyncLocalStorage<Scope>()
 
+/** A named part of one request's work and when it ran: a child span of a slow request (`requestPart`). */
+interface Part {
+  name: string
+  startMs: number
+  endMs: number
+}
+
+const requestParts = new AsyncLocalStorage<Part[]>()
+
+/** A request this slow keeps the spans of its parts, and only the parts that took this long. */
+const SLOW_REQUEST_MS = 200
+const PART_MIN_MS = 10
+
+/** Begins collecting the parts of the request in hand; `recordRequest` is given what it returns. */
+export function beginRequestParts(): Part[] {
+  const parts: Part[] = []
+  requestParts.enterWith(parts)
+  return parts
+}
+
+/** Times one part of a request's work: where a slow request's trace says its time went. Outside a request, `run` alone. */
+export async function requestPart<T>(name: string, run: () => Promise<T>): Promise<T> {
+  const parts = requestParts.getStore()
+  if (!sink || !parts) return run()
+  const times = startTimes()
+  try {
+    return await run()
+  } finally {
+    parts.push({ name, startMs: times.startMs, endMs: times.endMs() })
+  }
+}
+
 /** The W3C traceparent of the pass in scope, for a child process to join its trace; null outside a pass or with telemetry off. */
 function currentTraceparent(): string | null {
   return traceparentOf(scopes.getStore()?.span ?? null)
@@ -288,8 +320,11 @@ const startTimes = (): { startMs: number; endMs: () => number } => {
 }
 
 /** A span that is already over: opened and ended at once. */
-const emit = (call: Call, parent: OpenSpan | null): void =>
-  close(open({ name: call.name, kind: call.kind, startMs: call.startMs, parent }), call)
+const emit = (call: Call, parent: OpenSpan | null): OpenSpan | null => {
+  const span = open({ name: call.name, kind: call.kind, startMs: call.startMs, parent })
+  close(span, call)
+  return span
+}
 
 /**
  * One loop pass. The calls inside it are spans when they failed, were slow or were agw calls, and are counted otherwise; at the
@@ -468,12 +503,14 @@ export function recordRequest(request: {
   caller?: string | null
   /** the terminal key of the lead that made it (`lead-<issue>-<attempt>`), from its own token */
   lead?: string | null
+  /** what `beginRequestParts` collected */
+  parts?: readonly Part[] | undefined
 }): void {
   if (!sink) return
-  const { method, route, status, startMs, errorType, caller, lead } = request
+  const { method, route, status, startMs, errorType, caller, lead, parts } = request
   const endMs = Date.now()
   const failed = status >= 500
-  emit(
+  const span = emit(
     {
       name: route ? `${method} ${route}` : method,
       kind: 'server',
@@ -493,4 +530,7 @@ export function recordRequest(request: {
     },
     null,
   )
+  if (endMs - startMs < SLOW_REQUEST_MS) return
+  for (const part of parts ?? [])
+    if (part.endMs - part.startMs >= PART_MIN_MS) emit({ ...part, failed: false, status: 'unset', attrs: {} }, span)
 }

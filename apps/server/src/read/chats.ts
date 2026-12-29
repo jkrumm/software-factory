@@ -449,15 +449,15 @@ export async function readChatPlanStates(
   return (await planFigures(sql, refs, options)).found
 }
 
-/** The plans given as their cards in a chat read them: figures, name, outcome and the rows in work. */
-export async function readChatPlanCards(
+/** The plans given as the list and as their cards in a chat read them, off one reading. */
+export async function readChatPlans(
   sql: SQL,
   refs: readonly string[],
   options: HorizonOptions & { slate: SlateOf },
-): Promise<ReadonlyMap<string, ThreadPlanCard>> {
+): Promise<{ states: Map<string, PlanFigures>; cards: Map<string, ThreadPlanCard> }> {
   const { roadmap, found, named } = await planFigures(sql, refs, options)
   const entries = new Map(roadmap.entries.map((entry) => [entry.plan, entry]))
-  return new Map(
+  const cards = new Map(
     refs.flatMap((ref) => {
       const figures = found.get(ref)
       if (!figures) return []
@@ -472,10 +472,11 @@ export async function readChatPlanCards(
       return [[ref, card] as const]
     }),
   )
+  return { states: found, cards }
 }
 
 async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOptions & { slate: SlateOf }) {
-  const roadmap = await readPlanRoadmap(sql, options)
+  const roadmap = await readPlanRoadmap(sql, { ...options, only: new Set(refs) })
   const found = new Map<string, PlanFigures>(
     roadmap.entries.map(({ plan, name, built, buildTotal, steps, atOnce, notLookedAt, now, end, next }) => [
       plan,

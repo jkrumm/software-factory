@@ -261,11 +261,15 @@ async function refusedBy(response: Response, path: string): Promise<ApiError> {
 
 /**
  * A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one.
- * `x-factory-since` names the newest change the stream told of: a kept answer from before it would hide it.
+ * `x-factory-since` names the newest change the stream told of: a kept answer from before it would hide it. `now`,
+ * `at-work` and `look-at` send it alone (`sinceHeaders`): the server keeps their answers for the Console without being asked.
  */
+const sinceHeaders = (): Record<string, string> => ({
+  ...(lastChangeAt() > 0 && { 'x-factory-since': String(lastChangeAt()) }),
+})
 const pollHeaders = (): Record<string, string> => ({
   'x-factory-poll': '1',
-  ...(lastChangeAt() > 0 && { 'x-factory-since': String(lastChangeAt()) }),
+  ...sinceHeaders(),
 })
 export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsModel, signal, pollHeaders())
 /** The owner's matters with their minutes, the one count and the one sentence (`GET /v1/yours`). */
@@ -302,7 +306,7 @@ export const fetchPulse = (signal?: AbortSignal) => getJson('/v1/pulse', PulseMo
  * the stream just told of.
  */
 /** Every agent at work with its station. */
-export const fetchAtWork = (signal?: AbortSignal) => getJson('/v1/at-work', AtWork, signal)
+export const fetchAtWork = (signal?: AbortSignal) => getJson('/v1/at-work', AtWork, signal, sinceHeaders())
 /** How work comes in, where it stands and which standing agent acts on it. */
 export const fetchFlowMap = (signal?: AbortSignal) => getJson('/v1/flow-map', FlowMapModel, signal)
 /** The list behind one of its counts. */
@@ -318,7 +322,7 @@ export const fetchNow = (
   signal?: AbortSignal,
 ) => {
   const search = new URLSearchParams({ window, ...(since ? { since } : {}), ...hours })
-  return getJson(`/v1/now?${search}`, NowModel, signal)
+  return getJson(`/v1/now?${search}`, NowModel, signal, sinceHeaders())
 }
 /** What was done between two instants: the plan rows that shipped by product, the upkeep by class. */
 export const fetchDone = ({ from, to }: { from: string; to: string }, signal?: AbortSignal) =>
@@ -336,7 +340,7 @@ export const fetchFaults = (signal?: AbortSignal) => getJson('/v1/faults', Fault
 
 /** What there is for him to check out: `search` is the query of `GET /v1/look-at`. */
 export const fetchLookAt = (search: string, signal?: AbortSignal) =>
-  getJson(`/v1/look-at?${search}`, LookAtModel, signal)
+  getJson(`/v1/look-at?${search}`, LookAtModel, signal, sinceHeaders())
 
 /** The limit of each of the last `hours` hours that have ended. */
 export const fetchLimits = (hours: number, signal?: AbortSignal) =>

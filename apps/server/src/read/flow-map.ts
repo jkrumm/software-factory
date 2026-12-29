@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
 import { projectOf } from '../kernel/project-of.ts'
-import { reportLine } from '../kernel/telemetry.ts'
+import { reportLine, requestPart } from '../kernel/telemetry.ts'
 import { readAtWork, readStationSamples } from './at-work.ts'
 import { boundedRead } from './bounded.ts'
 import { rollbacksIn } from './deploy-log.ts'
@@ -536,6 +536,8 @@ export interface FlowMapOptions {
   loops: () => readonly LoopView[]
   dataDir?: string | undefined
   samples?: (() => ReturnType<typeof readStationSamples>) | undefined
+  /** the agents at work as the caller already has them; null or absent: read here */
+  atWork?: (() => Promise<AtWork | null>) | undefined
 }
 
 async function readRollbacks(dataDir: string | undefined, window: { from: Date; to: Date }): Promise<Date[] | null> {
@@ -644,15 +646,20 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     loadProjects(sql),
     readOpenIssueRows(sql),
     options.queueReasons?.().catch(() => null) ?? null,
-    readAtWork(sql, { ...options, samples: () => samples }),
-    samples,
+    requestPart(
+      'flow-map.at_work',
+      async () => (await options.atWork?.()) ?? readAtWork(sql, { ...options, samples: () => samples }),
+    ),
+    requestPart('flow-map.samples', () => samples),
     countedShipped(sql, from),
-    boundedRead(sql, TIMEOUT_MS, async (tx) => ({
-      came: await readCame(tx, from),
-      entries: await readEntries(tx, from),
-      back: await readBack(tx, from),
-      acts: await readLoopActs(tx, from),
-    })),
+    requestPart('flow-map.record', () =>
+      boundedRead(sql, TIMEOUT_MS, async (tx) => ({
+        came: await readCame(tx, from),
+        entries: await readEntries(tx, from),
+        back: await readBack(tx, from),
+        acts: await readLoopActs(tx, from),
+      })),
+    ),
     readRollbacks(options.dataDir, { from, to: now }),
   ])
 

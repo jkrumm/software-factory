@@ -19,8 +19,7 @@ import {
   runwayPaceOf,
   runwayRangeOf,
 } from '@software-factory/contract'
-import type { SQL } from 'bun'
-import { reportLine } from '../kernel/telemetry.ts'
+import { reportLine, requestPart } from '../kernel/telemetry.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { readLimitNow } from './limit-now.ts'
 import { awayFromOf, type NowFactSources, readHeadAndDates } from './now-facts.ts'
@@ -52,6 +51,12 @@ const WINDOW_MS = { '24h': DAY_MS, '7d': 7 * DAY_MS, '14d': 14 * DAY_MS, '30d': 
 const BUCKET_MS = { hour: HOUR_MS, '3h': 3 * HOUR_MS, day: DAY_MS } as const
 
 export interface NowSources extends NowFactSources {
+  /**
+   * Keeps what moves slowly and costs most of the answer (how long the work lasts, the states behind the clock's means, the
+   * week's plan rows);
+   * absent, each answer reads it anew. Counts, the queue and ships are always read anew.
+   */
+  slow?: <T>(key: string, read: () => Promise<T>) => Promise<T>
   queueReasons?: (() => Promise<QueueReasons | null>) | undefined
   seatTable?: SeatTable | undefined
   /** the products file (`config/products.json`) */
@@ -141,10 +146,17 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
   }
 }
 
-async function readClock(sql: SQL, rows: Rows, { now, window }: { now: Date; window: NowWindow }) {
+async function readClock(
+  { sql, slow = readNew }: Pick<NowSources, 'sql' | 'slow'>,
+  rows: Rows,
+  { now, window }: { now: Date; window: NowWindow },
+) {
   const buckets = nowBuckets(now, window)
   const origin = new Date(now.getTime() - WINDOW_MS[window])
-  const [intervals, closed] = await Promise.all([readStateIntervals(sql, { now, origin }), shippedSince(sql, origin)])
+  const [intervals, closed] = await Promise.all([
+    slow(`intervals|${window}`, () => readStateIntervals(sql, { now, origin })),
+    shippedSince(sql, origin),
+  ])
   const shipped = new Map<string, number[]>()
   const lastDay: string[] = []
   for (const issue of closed) {
@@ -223,6 +235,8 @@ function lastsOf(now: Date, rows: Rows, runway: RunwayModel) {
   }
 }
 
+const readNew = <T>(_key: string, read: () => Promise<T>): Promise<T> => read()
+
 async function readReasons({ queueReasons }: NowSources): Promise<QueueReasons> {
   const queue = await queueReasons?.()
   if (!queue) throw new Error('the queue reasons were not read')
@@ -249,7 +263,7 @@ async function readNowLimit(
  * Absent: not asked. Null: it could not be read, which is said in the log.
  */
 async function readNowWeek(
-  sources: Pick<NowSources, 'sql' | 'productsFile'>,
+  sources: Pick<NowSources, 'sql' | 'productsFile' | 'slow'>,
   {
     now,
     window,
@@ -266,6 +280,7 @@ async function readNowWeek(
       from: away ?? new Date(now.getTime() - WINDOW_MS['7d']),
       productsFile: sources.productsFile,
       rowOf,
+      ...(sources.slow && { slow: sources.slow }),
     })
   } catch (error) {
     reportLine('warn', `the now read has no week: ${String(error)}`, 'read.now_part_failed', { part: 'week' })
@@ -309,7 +324,7 @@ export function nowReader(
     read: () => Promise<T>,
   ): Promise<NowPart & { value: T | null }> {
     try {
-      const value = await read()
+      const value = await requestPart(`now.${key.split('|')[0]}`, read)
       last.set(key, { at: now, value })
       return { state: 'ok', readAt: now.toISOString(), value }
     } catch (error) {
@@ -332,19 +347,24 @@ export function nowReader(
     const [work, queue, clock, lasts] = await Promise.all([
       part('work', now, async () => workOf(await openRead, await rowsRead)),
       part('queue', now, async () => queueOf(await openRead, await rowsRead, await reasonsRead)),
-      part(`clock|${window}`, now, async () => readClock(sql, await rowsRead, { now, window })),
+      part(`clock|${window}`, now, async () => readClock(sources, await rowsRead, { now, window })),
       part('lasts', now, async () => {
         const [rows, reasons, productsFile] = await Promise.all([
           rowsRead,
           reasonsRead,
           readProductsFile(sources.productsFile),
         ])
-        const runway = await readRunway(sql, { now, queue: reasons, productsFile, seatTable: sources.seatTable })
+        const { slow = readNew } = sources
+        const runway = await slow('lasts', () =>
+          readRunway(sql, { now, queue: reasons, productsFile, seatTable: sources.seatTable }),
+        )
         return { names: rows.names, ...lastsOf(now, rows, runway) }
       }),
     ])
 
-    const asked = stretch ? await readStretch(sql, { ...stretch, now, rows: rowsRead }) : null
+    const asked = stretch
+      ? await requestPart('now.stretch', () => readStretch(sql, { ...stretch, now, rows: rowsRead }))
+      : null
     // what only the present knows has no figure in a stretch
     const perRow = asked
       ? {
@@ -392,27 +412,34 @@ export function nowReader(
     ]
       .filter((name) => name !== OTHER)
       .sort((a, b) => a.localeCompare(b))
-    const [limit, broken] = await Promise.all([readNowLimit(sources, rowsRead, now), readNowFaults(sources, now)])
+    const [limit, broken] = await Promise.all([
+      requestPart('now.limit', () => readNowLimit(sources, rowsRead, now)),
+      requestPart('now.faults', () => readNowFaults(sources, now)),
+    ])
     const rows = await rowsRead.catch(() => null)
     const from = await awayFromOf(sql, since, now)
     // the week is told of up to now: a stretch of hours has none
-    const undertakings = stretch ? undefined : await readNowWeek(sources, { now, window, from, rowsRead })
+    const undertakings = stretch
+      ? undefined
+      : await requestPart('now.week', () => readNowWeek(sources, { now, window, from, rowsRead }))
     const longAway = from !== null && now.getTime() - from.getTime() >= NOW_WEEK_AWAY_MS
-    const headAndDates = await readHeadAndDates(sources, {
-      now,
-      window,
-      aheadMs: WINDOW_MS[window],
-      from,
-      plansDone: longAway ? (undertakings?.plansDone ?? null) : null,
-      limit,
-      stretch:
-        stretch && asked
-          ? { ...stretch, shipped: asked.shipped ? sumOf(asked.shipped) : null, limit: asked.limit }
-          : undefined,
-      rowOf: rows?.rowOf ?? null,
-      broken,
-      dated: lasts.value?.dated ?? [],
-    })
+    const headAndDates = await requestPart('now.head', () =>
+      readHeadAndDates(sources, {
+        now,
+        window,
+        aheadMs: WINDOW_MS[window],
+        from,
+        plansDone: longAway ? (undertakings?.plansDone ?? null) : null,
+        limit,
+        stretch:
+          stretch && asked
+            ? { ...stretch, shipped: asked.shipped ? sumOf(asked.shipped) : null, limit: asked.limit }
+            : undefined,
+        rowOf: rows?.rowOf ?? null,
+        broken,
+        dated: lasts.value?.dated ?? [],
+      }),
+    )
     const stateOf = ({ state, readAt }: NowPart): NowPart => ({ state, readAt })
 
     return {

@@ -13,20 +13,17 @@ import type { SQL } from 'bun'
 import { z } from 'zod'
 import { postgresTeamStore } from '../adapters/postgres/team-store.ts'
 import { memberShifts, memberStanding } from '../app/flow-map-members.ts'
-import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
-import { readStationSamples } from '../read/at-work.ts'
+import { sharedRun } from '../kernel/fresh-for.ts'
 import { CHARTER_DIR, readCharters, readFlowList, readFlowMap, readWordsFilter } from '../read/flow-map.ts'
 import { readWrites } from '../read/team.ts'
 import { errorResponses } from './errors.ts'
 import type { LoopsApi } from './loops.ts'
-import type { ReadModelDeps } from './read-models.ts'
+import type { AtWorkReader } from './read-at-work.ts'
+import { screenMode, type ReadModelDeps } from './read-models.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
 
 /** How long one answer is kept: under the page's pace (`NOW_GAP_MS`), so a read after a change never gets the answer from before it. */
 const FLOW_MAP_FRESH_MS = 750
-
-/** What a station usually takes is a seven-day figure, and the slowest query of the answer. */
-const SAMPLES_FRESH_MS = 5 * 60_000
 
 /** Every charter's member over the window, from the record. */
 export const flowMembers =
@@ -65,13 +62,18 @@ export async function readStanding(
 }
 
 /** `GET /v1/flow-map`: how work comes in, where it stands and which standing agent acts on it. */
-export const readFlowMapRoutes = (deps: ReadModelDeps | undefined, loops: LoopsApi | undefined) => {
+export const readFlowMapRoutes = (
+  deps: ReadModelDeps | undefined,
+  loops: LoopsApi | undefined,
+  /** the agents at work and the station samples are the at-work read's own: one reading serves both */
+  atWork: AtWorkReader,
+) => {
   const clock = deps?.now ?? (() => new Date())
-  const samples =
-    deps && freshFor(SAMPLES_FRESH_MS, () => readStationSamples(deps.sql, { now: clock(), epoch: deps.epoch }))
+  const { samples } = atWork
   const run = sharedRun(
-    async (window: FlowMapWindow) => {
+    async (key: `${FlowMapWindow}|${'poll' | 'fresh'}`) => {
       if (!deps || !loops) return null
+      const [window, mode] = key.split('|') as [FlowMapWindow, 'poll' | 'fresh']
       return FlowMapModel.parse(
         await readFlowMap(deps.sql, {
           now: clock(),
@@ -84,6 +86,7 @@ export const readFlowMapRoutes = (deps: ReadModelDeps | undefined, loops: LoopsA
           loops: () => loops.view(),
           dataDir: deps.dataDir,
           samples,
+          atWork: () => atWork(`at-work|${mode}`),
           members: flowMembers(deps.sql, deps.teamMembers ?? []),
         }),
       )
@@ -93,8 +96,8 @@ export const readFlowMapRoutes = (deps: ReadModelDeps | undefined, loops: LoopsA
   return new Elysia({ prefix: '/v1' })
     .get(
       '/flow-map',
-      async ({ query }) => {
-        const model = await run(query.window ?? '24h')
+      async ({ query, request }) => {
+        const model = await run(`${query.window ?? '24h'}|${screenMode(request)}`)
         return model ? Response.json(model) : unavailable()
       },
       {

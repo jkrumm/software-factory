@@ -180,7 +180,8 @@ how long its oldest held change has waited; while that is over 10 s, or no frame
 (`src/lib/stream-health.ts`), they poll at their `every` (15 s unless said) and the header says `Polling` and why, and a
 read once on time again catches up. A `debounced` one (the roadmap, which reads every Issue and plan), the Overview's read and
 the chat list are refetched at their own pace after a change (`PACED` in `src/lib/live.ts`). The page names the newest change
-it heard of (`x-factory-since`) on its polled reads, so the server's kept answers never hide it. A reading the stream holds
+it heard of (`x-factory-since`) on its polled reads and on `/v1/now`, `/v1/at-work` and
+`/v1/look-at`, so the server's kept answers never hide it (the slow estimate in `/v1/now` alone may be a minute old). A reading the stream holds
 current is never shown as old. The channel replaces a connection that stayed silent for 15 s (a half-open socket, or a
 machine that slept) and starts over on a 410. The listener marks every API answer `no-store`,
 and the app fetches with `cache: 'no-store'`. A restored snapshot is a first paint only: restoring it refetches everything.
