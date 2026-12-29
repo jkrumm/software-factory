@@ -1,5 +1,7 @@
 title: "A question of an agent stands as one card in the chat that ordered it, in Yours and on the change"
-after: ["cl-chat-work"]
+after: [ "cl-chat-work" ]
+issue: 12656
+outcome: done
 facts:
   why: |-
     When an agent under a chat needs him, the chat's agent hears only 'one waits for him' (apps/server/src/domains/threads/orders.ts line 68), without the question; for a step of a plan no way exists. He has to find it in Yours, away from the talk that explains it.
