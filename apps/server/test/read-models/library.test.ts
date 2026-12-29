@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { LibraryModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
+import { libraryPlain } from '../../../cli/src/plain-forms.ts'
 import { postgresCheckpointStore } from '../../src/adapters/postgres/checkpoint-store.ts'
 import { postgresCollectionStore } from '../../src/adapters/postgres/collection-store.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
@@ -399,6 +400,30 @@ describe('the library', () => {
     // the search narrows by the same mapping
     const under = await readDocumentProducts(sql, { now: NOW, productsFile: { products: [] } })
     expect(under.get(id('theirs'))).toEqual(['client'])
+  })
+
+  test("the agents' own documents are a number, listed on request and never new", async () => {
+    await file('mine')
+    // a spec and a lead's evidence report are written for agents
+    await file('spec', { title: 'Spec of the change' })
+    await sql`UPDATE factory.artifacts SET kind = 'spec' WHERE id = ${id('spec')}`
+    await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_9', 'app', 'queued', 1)`
+    await file('evidence', { title: 'Findings', days: 2 })
+    await sql`UPDATE factory.artifacts SET issue_id = 'issue_9' WHERE id = ${id('evidence')}`
+
+    const closed = await read()
+    expect(closed.agents).toEqual({ count: 2 })
+    expect(closed.current.flatMap((group) => ids(group.documents))).toEqual(['mine'])
+
+    const { agents, current } = LibraryModel.parse(
+      await readLibrary(sql, { now: NOW, productsFile: { products: [] }, shelf, agents: true }),
+    )
+    expect(ids(agents.documents ?? [])).toEqual(['evidence', 'spec'])
+    expect(agents.count).toBe(agents.documents?.length ?? -1)
+    expect(agents.documents?.map((one) => one.mark)).toEqual([null, null])
+    expect(current.flatMap((group) => ids(group.documents))).toEqual(['mine'])
+    expect(libraryPlain({ ...closed, agents })).toContain(`agents\t${id('spec')}\t`)
+    expect((await read({ product: 'other' })).agents.count).toBe(0)
   })
 
   test('written for the steps the plan had when a fresh revision was stored; unknown for an old one', async () => {

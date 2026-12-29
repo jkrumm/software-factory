@@ -302,8 +302,10 @@ export const YoursModel = z
         words: z.string().nullable(),
       }).meta({ id: 'LaterMatter' }),
     ),
-    /** what waits in intake, not part of the list (`read needs` has it) */
-    intake: z.number().int().min(0),
+    /** the quarantined signals that wait for a look, newest first where they hold the same; not part of the list above */
+    quarantined: z.array(
+      z.strictObject({ id: z.string(), title: z.string(), source: z.string() }).meta({ id: 'QuarantinedSignal' }),
+    ),
   })
   .meta({ id: 'YoursModel' })
 export type YoursModel = z.infer<typeof YoursModel>
@@ -360,6 +362,11 @@ export const SettledEntry = z
     /** since when the thing `proof` names holds (a limit), else null */
     since: at.nullable(),
     back: SettledBack.nullable(),
+    /**
+     * by who notices the change: true where only agents or nobody do (a lent place, or the ship of every Issue it is
+     * about says so); false where he, others or a library's users notice it or nobody has said, so he may see it differently
+     */
+    technical: z.boolean(),
   })
   .meta({ id: 'SettledEntry' })
 export type SettledEntry = z.infer<typeof SettledEntry>

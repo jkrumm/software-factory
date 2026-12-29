@@ -131,7 +131,7 @@ test('no minutes is counted as unknown, and an end in 20 minutes comes first', a
     sentence: 'Two things, about 3 minutes, one without a time',
     next: { id: 'errand_2', endsAt: at(20).toISOString() },
   })
-  expect(yoursPlain(yours)).toContain('groups\there 2, macbook 0, hands 0\tintake 0')
+  expect(yoursPlain(yours)).toContain('groups\there 2, macbook 0, hands 0\tquarantined 0')
 })
 
 test('a desk pass of an hour ago leaves a matter with a check unchecked since then', async () => {
@@ -241,4 +241,17 @@ test('a matter he put off leaves the count and stands in `later` with its time',
   expect(blind).toContain(`blind\tno check since ${whenWords(at(0))}`)
   expect(blind).toContain(`next\terrand_2\t${whenWords(at(90))}\tRead`)
   await sql`DELETE FROM factory.matters_later`
+})
+
+test('quarantined signals are rows with title, source and id, outside the count of his list', async () => {
+  await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state)
+    VALUES ('signal_1', 'github', 'request', 'github', 'outside', 'app', 'f1', 'Public report', 'words', ${at(-5)}, 'held')`
+  try {
+    const yours = await read()
+    expect(yours.quarantined).toEqual([{ id: 'signal_1', title: 'Public report', source: 'GitHub' }])
+    expect(yours.head.count).toBe(0)
+    expect(yoursPlain(yours)).toContain('quarantined\tsignal_1\tGitHub\tPublic report')
+  } finally {
+    await sql`DELETE FROM factory.intake_signals`
+  }
 })

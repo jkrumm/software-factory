@@ -10,6 +10,7 @@ import {
   parseCure,
   plainAct,
   plainText,
+  type SeenBy,
   SETTLED_MAX_ENTRIES,
   type SettledBack,
   type SettledEntry,
@@ -23,9 +24,12 @@ import { STATUS_AFTER, type PlanEventKind, PLAN_EVENT_KINDS } from '../kernel/pl
 import { boundedRead } from './bounded.ts'
 import { loadProjects } from './project-page.ts'
 import { productsOf } from './products.ts'
+import { seenOf } from './ship-split.ts'
 import { plain } from './words.ts'
 
 const DAY_MS = 24 * 3_600_000
+/** Who sees a change that he need not look at: no person does. */
+const UNNOTICED: ReadonlySet<SeenBy | undefined> = new Set<SeenBy>(['agents', 'nobody'])
 const TIMEOUT_MS = 5_000
 /** Errands of one thing that ended this close together are one entry. */
 const TOGETHER_MS = 10 * 60_000
@@ -37,7 +41,16 @@ interface Context {
   now: Date
   product: (repo: string | null) => string | null
 }
-type Source = (context: Context) => Promise<SettledEntry[]>
+/** An entry before who notices it is read. */
+type Found = Omit<SettledEntry, 'technical'> & {
+  /** the Issues of its changes, empty where one has none; null: nobody notices it, whatever they are */
+  changes: readonly string[] | null
+}
+type Source = (context: Context) => Promise<Found[]>
+
+/** The Issues of a group of records; empty where one of them names none, as who notices that one is not said. */
+const changesOf = (ids: readonly (string | null)[]): string[] =>
+  ids.every((id) => id !== null) ? ids.filter((id) => id !== null) : []
 
 const proofOf = (...said: (string | null | undefined)[]): string | null => {
   for (const one of said) {
@@ -110,7 +123,7 @@ const matters: Source = async ({ tx, from, now, product }) => {
       if (row.thing !== null) open.set(row.thing, made)
     }
   }
-  return groups.map((group): SettledEntry => {
+  return groups.map((group): Found => {
     const [head] = group as [z.infer<typeof ErrandRow>, ...z.infer<typeof ErrandRow>[]]
     const reopen = group.filter((row) => row.returned === null && (row.expires_at === null || row.expires_at > now))
     const act = sentence(plain(plainAct(head.summary, product(head.repo)), 200))
@@ -120,6 +133,7 @@ const matters: Source = async ({ tx, from, now, product }) => {
       product: product(head.repo),
       plan: head.plan,
       issue: head.issue_id,
+      changes: changesOf(group.map((row) => row.issue_id)),
       at: head.done_at.toISOString(),
       words: group.length > 1 ? `${act} ${countWord(group.length)} requests closed.` : act,
       proof: proofOf(
@@ -165,7 +179,7 @@ const decisions: Source = async ({ tx, from, product }) => {
     FROM factory.decisions d LEFT JOIN factory.issues i ON i.id = d.issue_id
     WHERE d.answered_at >= ${from} AND d.settled_by NOT IN ('owner', 'owner:hermes')
     ORDER BY d.answered_at DESC, d.id DESC`
-  return found.map((raw): SettledEntry => {
+  return found.map((raw): Found => {
     const row = DecisionRow.parse(raw)
     const others = row.options.map((option) => option.label).filter((label) => label !== row.answer)
     const held = row.changed_to ?? row.answer
@@ -175,6 +189,7 @@ const decisions: Source = async ({ tx, from, product }) => {
       product: product(row.repo),
       plan: row.plan,
       issue: row.issue_id,
+      changes: [row.issue_id],
       at: row.answered_at.toISOString(),
       words: `${sentence(plain(row.question, DECISION_LIMITS.question))} ${row.changed_to === null ? 'Taken' : 'Changed to'}: ${sentence(plain(held, 80))}`,
       proof: proofOf(row.checked),
@@ -204,7 +219,7 @@ const gates: Source = async ({ tx, from, product }) => {
     FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id
     WHERE g.kind = 'owner' AND g.answered_by = 'factory' AND g.defaulted_at >= ${from}
     ORDER BY g.defaulted_at DESC, g.id DESC`
-  return found.map((raw): SettledEntry => {
+  return found.map((raw): Found => {
     const row = GateRow.parse(raw)
     const others = (row.answers ?? []).map((option) => option.answer).filter((answer) => answer !== row.outcome)
     return {
@@ -213,6 +228,7 @@ const gates: Source = async ({ tx, from, product }) => {
       product: product(row.repo),
       plan: row.plan,
       issue: row.issue_id,
+      changes: [row.issue_id],
       at: row.defaulted_at.toISOString(),
       words: `${sentence(plain(row.ref, DECISION_LIMITS.question))} Taken: ${sentence(plain(row.outcome, 80))}`,
       proof: null,
@@ -269,7 +285,7 @@ const pauses: Source = async ({ tx, from, product }) => {
       AND COALESCE(e.payload->>'reason', '') !~ ${ON_HIS_MESSAGE}
     ORDER BY e.at DESC, e.issue_id DESC`
   return [
-    ...ofPlans.map((raw): SettledEntry => {
+    ...ofPlans.map((raw): Found => {
       const row = PlanPauseRow.parse(raw)
       const [project = '', ...plan] = row.plan_id.split('/')
       return {
@@ -278,6 +294,7 @@ const pauses: Source = async ({ tx, from, product }) => {
         product: product(project),
         plan: row.plan_id,
         issue: null,
+        changes: [],
         at: row.at.toISOString(),
         words: `Paused the plan ${plain(row.plan_title ?? plan.join('/'), 80)}.`,
         proof: proofOf(row.reason),
@@ -286,7 +303,7 @@ const pauses: Source = async ({ tx, from, product }) => {
         back: row.latest ? { kind: 'resume', command: `factory plan resume ${row.plan_id} --reason "go on"` } : null,
       }
     }),
-    ...ofIssues.map((raw): SettledEntry => {
+    ...ofIssues.map((raw): Found => {
       const row = IssuePauseRow.parse(raw)
       return {
         id: `pause_${row.issue_id}_${row.version}`,
@@ -294,6 +311,7 @@ const pauses: Source = async ({ tx, from, product }) => {
         product: product(row.repo),
         plan: row.plan,
         issue: row.issue_id,
+        changes: [row.issue_id],
         at: row.at.toISOString(),
         words: `Paused: ${sentence(plain(row.title ?? row.issue_id, 160))}`,
         proof: proofOf(row.reason),
@@ -340,7 +358,7 @@ const next: Source = async ({ tx, from, product }) => {
     if (rows) rows.push(row)
     else stretches.set(key, [row])
   }
-  return [...stretches.values()].map((rows): SettledEntry => {
+  return [...stretches.values()].map((rows): Found => {
     // the newest first, as read; a group is never empty
     const row = rows[0] as z.output<typeof NextRow>
     const waiting = rows.filter((one) => one.ended_how === null && one.state !== 'closed').map((one) => one.issue_id)
@@ -360,6 +378,7 @@ const next: Source = async ({ tx, from, product }) => {
       product: product(row.repo),
       plan: row.plan,
       issue: row.issue_id,
+      changes: rows.map((one) => one.issue_id),
       at: row.at.toISOString(),
       words: `The cure of ${limit ?? 'a limit'} is built next: ${named}`,
       proof: limit === null ? null : `${limit.charAt(0).toUpperCase()}${limit.slice(1)} was the limit`,
@@ -388,7 +407,7 @@ const lent: Source = async ({ tx, from, product }) => {
     LEFT JOIN factory.issue_events f ON f.issue_id = c.issue_id AND f.kind = 'filed' AND f.version = 1
     WHERE c.source = 'queue lend' AND c.at >= ${from}
     ORDER BY c.at DESC, c.id DESC`
-  return found.map((raw): SettledEntry => {
+  return found.map((raw): Found => {
     const row = LentRow.parse(raw)
     const name = product(row.project) ?? row.project
     return {
@@ -397,6 +416,8 @@ const lent: Source = async ({ tx, from, product }) => {
       product: name,
       plan: row.plan,
       issue: row.issue_id,
+      // a place lent is the machine's own business
+      changes: null,
       at: row.at.toISOString(),
       words: `${name} took a lent place${row.title === null ? '.' : `: ${sentence(plain(row.title, 140))}`}`,
       proof: null,
@@ -468,7 +489,7 @@ const chats: Source = async ({ tx, from, product }) => {
     return kind !== undefined && STATUS_AFTER[kind] !== 'active'
   }
   const minutes = Map.groupBy(rows, (row) => `${row.thread}:${Math.floor(row.at.getTime() / 60_000)}`)
-  return [...minutes.values()].map((acts): SettledEntry => {
+  return [...minutes.values()].map((acts): Found => {
     const [head] = acts as [z.infer<typeof ActRow>, ...z.infer<typeof ActRow>[]]
     const landed = acts.find((row) => row.act === 'plan.landed')
     const plan = landed?.target.split('@')[0] ?? null
@@ -482,6 +503,7 @@ const chats: Source = async ({ tx, from, product }) => {
       product: product(head.repo),
       plan,
       issue: head.issue,
+      changes: changesOf(acts.map((row) => row.issue)),
       at: head.at.toISOString(),
       words: `${actWords(head)}${more > 0 ? `, and ${more} more` : ''}.`,
       proof: null,
@@ -501,23 +523,27 @@ export async function readSettled(
   const projects = await loadProjects(sql)
   const products = productsOf(input.productsFile, { order: [], of: () => 'Other' }, projects)
   const from = new Date(input.now.getTime() - input.days * DAY_MS)
-  const all = await boundedRead(sql, TIMEOUT_MS, async (tx) => {
+  const { all, seen } = await boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const context: Context = {
       tx,
       from,
       now: input.now,
       product: (repo) => (repo === null || repo === '' ? null : products.productOf(repo)),
     }
-    const found: SettledEntry[] = []
+    const found: Found[] = []
     // one connection: the sources are read in turn
     for (const source of SOURCES) found.push(...(await source(context)))
-    return found
+    const changes = [...new Set(found.flatMap((one) => one.changes ?? []))]
+    return { all: found, seen: await seenOf(tx, changes as IssueId[]) }
   })
   all.sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
   return {
     asOf: input.now.toISOString(),
     days: input.days,
-    entries: all.slice(0, SETTLED_MAX_ENTRIES),
+    entries: all.slice(0, SETTLED_MAX_ENTRIES).map(({ changes, ...entry }) => ({
+      ...entry,
+      technical: changes === null || (changes.length > 0 && changes.every((id) => UNNOTICED.has(seen.get(id)?.word))),
+    })),
     omitted: Math.max(0, all.length - SETTLED_MAX_ENTRIES),
   }
 }

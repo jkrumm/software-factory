@@ -219,3 +219,32 @@ test('150 entries are cut to the newest 100 and the rest is counted', async () =
   expect(model.omitted).toBe(50)
   expect(model.entries[0]?.id).toBe('errand_1')
 })
+
+test('technical: a lent place, or every change shipped for agents or nobody; unsaid may be seen differently', async () => {
+  const shipped = (id: string, seenBy: string | null) => event(id, 'shipped', 'lead', 2, seenBy ? { seenBy } : {})
+  for (const [name, seenBy] of [
+    [2, 'agents'],
+    [3, 'nobody'],
+    [4, 'him'],
+    [5, null],
+  ] as const) {
+    await issue(`issue_${name}`)
+    await shipped(`issue_${name}`, seenBy)
+    await errand(`errand_${name}`, 'check')
+    await sql`UPDATE factory.errands SET issue_id = ${`issue_${name}`} WHERE id = ${`errand_${name}`}`
+  }
+  await errand('errand_6', 'check')
+  await sql`INSERT INTO factory.machine_changes (key, at, what, by, figure, source, project, issue_id)
+    VALUES ('lend_1', ${ago(5)}, 'lent a place', 'factory', 'places', 'queue lend', 'app', 'issue_4')`
+  const found = Object.fromEntries(
+    (await entries()).map((one) => [one.kind === 'lent' ? 'lent' : one.id, one.technical]),
+  )
+  expect(found).toEqual({
+    errand_2: true,
+    errand_3: true,
+    errand_4: false,
+    errand_5: false,
+    errand_6: false,
+    lent: true,
+  })
+})

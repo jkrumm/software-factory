@@ -17,6 +17,7 @@ const entries = (now: number): SettledEntry[] => [
     by: 'check',
     since: null,
     back: { kind: 'undo_next', issues: ['issue_12442'] },
+    technical: false,
   },
   {
     id: 'errand_shot_settled_yesterday',
@@ -30,6 +31,7 @@ const entries = (now: number): SettledEntry[] => [
     by: 'the factory',
     since: null,
     back: null,
+    technical: false,
   },
 ]
 

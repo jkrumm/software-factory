@@ -66,6 +66,7 @@ export function libraryFixture(product: string): LibraryModel {
     asks: [],
     comments: [],
     products: [product],
+    agents: { count: 0 },
     past: { count: 21 },
   }
 }
