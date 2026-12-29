@@ -90,7 +90,7 @@ export interface ClosedRow {
   id: string
   number: number
   title: string
-  project: string
+  product: string
   since: string
   why: string
 }
@@ -210,7 +210,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       id: row.id,
       number: row.number,
       title: row.title,
-      product: row.project,
+      product: row.product,
       station: 'closed',
       detail: row.why,
       value: minutes(row.since, now),
@@ -250,14 +250,22 @@ export function cannotGroups(items: readonly WorkItem[]): CannotGroup[] {
 
 const count = (n: number, one: string, many: string): string => `${n === 1 ? 'One' : n} ${n === 1 ? one : many}`
 
+/** Which of the two parts have answered: a part that has not says nothing, never zero. */
+export interface Known {
+  agents: boolean
+  queue: boolean
+}
+
 /** The head of the page: what is stuck, else how it moves. */
-export function workSentence(items: readonly WorkItem[]): string {
+export function workSentence(items: readonly WorkItem[], known: Known): string {
   const of = (station: Station) => items.filter((item) => item.station === station)
   const stuck = items.filter((item) => item.stuck)
   const [first] = stuck
   if (first) return stuck.length === 1 ? `${first.title} is stuck, the rest moves` : `${stuck.length} changes are stuck`
+  if (!known.agents) return 'Work'
   const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
   const ready = of('can_start').length
+  if (!known.queue) return agents === 0 ? 'No agent is at work' : `${count(agents, 'agent', 'agents')} at work`
   if (agents === 0)
     return ready === 0 ? 'No agent is at work, nothing can start' : `${ready} can start, no agent is at work`
   if (ready === 0 && of('cannot').length > 0) return `${count(agents, 'agent', 'agents')} at work, nothing can start`

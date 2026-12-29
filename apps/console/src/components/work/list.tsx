@@ -24,6 +24,7 @@ import { openPeek } from '@/lib/peek'
 import { SERIES } from '@/components/kit/series'
 import {
   cannotGroups,
+  type Known,
   type CannotGroup,
   STATION_LABELS,
   STATIONS,
@@ -35,7 +36,7 @@ import { workListColumns, workListControls } from '@/lib/work-list-table'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { workRows } from '@/lib/work'
 import { type PartRead, useWhy, useWorkList } from '@/queries/now'
-import { useReposOf } from '@/queries/products'
+import { useProductOf, useReposOf } from '@/queries/products'
 import { useChain, useFlow } from '@/queries/work'
 
 /** A run of rows longer than this starts folded, so the causes stay on one screen. */
@@ -223,8 +224,8 @@ function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: bool
 }
 
 /** Who is at it and what can start: the line under the head's sentence; null until both are read. */
-function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>): string | null {
-  if (counts === null) return null
+function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>, known: Known): string | null {
+  if (!known.agents || counts === null) return null
   const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
   return `${agents} at work, ${counts.canStart} can start`
 }
@@ -234,7 +235,7 @@ function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>): string 
  * filters, the search and the saved views are a table's, which draws nothing: the rows are `RowList`'s.
  */
 export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
-  const read = useWorkList()
+  const read = useWorkList(useProductOf())
   useScreenReading(read.queue)
   const [hours] = useHours()
   const tabs = viewTabs(view === 'list' ? '/work' : '/work/chain', hours ? { ...hours } : undefined)
@@ -276,8 +277,10 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
   const causes = cannotGroups(rows)
   const cannot = causes.reduce((sum, group) => sum + group.count, 0)
   // a filter that leaves one side empty gives its width away
-  const listShown = !filtered || groups.length > 0
-  const sideShown = !filtered || cannot > 0
+  const answered = (part: PartRead) => part.state === 'live' || part.state === 'old'
+  const known: Known = { agents: answered(read.agents), queue: answered(read.queue) && !read.unread }
+  const listShown = !filtered || groups.length > 0 || !read.settled
+  const sideShown = !filtered || cannot > 0 || !known.queue
   const wide = size === 'expanded' && listShown && sideShown
   const before = read.queuedSeries[0]?.queued
   const counts = read.counts
@@ -293,8 +296,8 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
       >
         <Answer
           loading={read.agents.state === 'loading' && !read.agents.note}
-          sentence={workSentence(read.items)}
-          facts={[read.agents.note, read.queue.note, atWorkWords(read), why, ...read.missing]}
+          sentence={workSentence(read.items, known)}
+          facts={[read.agents.note, read.queue.note, atWorkWords(read, known), why, ...read.missing]}
           testId="work-answer"
         />
       </PageHead>
@@ -305,7 +308,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
           <Chain items={rows} filtered={filtered} />
         ) : (
           <>
-            {filtered && groups.length === 0 && cannot === 0 ? (
+            {filtered && read.settled && groups.length === 0 && cannot === 0 ? (
               <p className="text-sm text-muted-foreground">No change matches these filters.</p>
             ) : null}
             <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>

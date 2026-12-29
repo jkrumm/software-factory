@@ -7,6 +7,7 @@ import { oldWorkSearch } from '../src/lib/work-url.ts'
 const NOW = Date.parse('2026-12-26T14:10:00Z')
 const work = atWorkFixture({ now: NOW, stations: { building: 2, landing: 1 }, proving: 1, aside: 1 })
 const queue = queueFixture()
+const BOTH = { agents: true, queue: true }
 const items = workItems({ work, queue, matters: [], closed: [] }, NOW)
 
 describe('the one list of Work', () => {
@@ -45,9 +46,22 @@ describe('the one list of Work', () => {
     const [agent] = work.agents
     if (!agent) throw new Error('the fixture has no agent')
     const stuck = { ...work, agents: [{ ...agent, stuck: true }] }
-    expect(workSentence(workItems({ work: stuck, queue, matters: [], closed: [] }, NOW))).toBe(
+    expect(workSentence(workItems({ work: stuck, queue, matters: [], closed: [] }, NOW), BOTH)).toBe(
       `${agent.short} is stuck, the rest moves`,
     )
+  })
+
+  test('says nothing of a part it did not read', () => {
+    expect(workSentence([], { agents: false, queue: true })).toBe('Work')
+    expect(workSentence([], { agents: true, queue: false })).toBe('No agent is at work')
+  })
+
+  test('names a closed change by its product, so its filter keeps it', () => {
+    const closed = [
+      { id: 'issue_9', number: 9, title: 'x', product: 'Basalt UI', since: new Date(NOW).toISOString(), why: '' },
+    ]
+    const [item] = workItems({ work: undefined, queue: undefined, matters: [], closed }, NOW)
+    expect(item?.product).toBe('Basalt UI')
   })
 
   test('keeps the filters of the lists that are gone', () => {

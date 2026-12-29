@@ -721,7 +721,7 @@ const partOf = (
  * Work's reads: the agents at work, the queue, what waits for him, what closed in the last day and the day's figures.
  * The first two are the page's parts, each with its own age; a failed one gives no rows and says so.
  */
-export function useWorkList() {
+export function useWorkList(productOf: (repo: string) => string) {
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
   const agents = useMain(shotState(useQuery(atWorkQuery)))
@@ -738,7 +738,7 @@ export function useWorkList() {
           id: row.id,
           number: row.number,
           title: row.title,
-          project: row.project,
+          product: productOf(row.project),
           since: row.since,
           why: row.reason ? (WHY_WORDS[row.reason] ?? '') : '',
         }))
@@ -762,6 +762,13 @@ export function useWorkList() {
     /** admission has not looked since the server started: there is no line to show yet */
     unread: line?.look.state === 'unread',
     counts: line?.counts ?? null,
+    /** what a list can be drawn from has answered, so an empty one means nothing is there */
+    settled:
+      work !== undefined &&
+      line !== undefined &&
+      line.look.state !== 'unread' &&
+      flow.data !== undefined &&
+      !yours.isPending,
     /** the reads beside the two parts that failed, in words */
     missing: [yours.isError ? 'Yours was not read' : null, flow.isError ? 'What closed was not read' : null],
     shipped: day.data?.counts.shipped24h ?? null,
