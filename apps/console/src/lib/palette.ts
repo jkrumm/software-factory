@@ -141,7 +141,7 @@ function resolveRecent(recent: readonly RecentEntry[], source: PaletteSource): R
 }
 
 /** The Issue number a query names when it is only a number, else null. */
-export function numberOf(query: string): number | null {
+function numberOf(query: string): number | null {
   const digits = NUMBER_QUERY.exec(query.trim())?.[1]
   if (digits === undefined) return null
   const n = Number(digits)

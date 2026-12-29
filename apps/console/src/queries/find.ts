@@ -3,7 +3,7 @@ import { fetchFind } from '@/lib/api'
 import { useRested } from './library.ts'
 
 /** The shortest words Find is asked for; a change's number is asked from its first digit. */
-export const FIND_MIN = 2
+const FIND_MIN = 2
 
 const findQuery = (q: string) => queryOptions({ queryKey: ['find', q], queryFn: ({ signal }) => fetchFind(q, signal) })
 

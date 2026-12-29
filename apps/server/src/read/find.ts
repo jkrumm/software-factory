@@ -58,7 +58,7 @@ const AgentRow = z.object({
 })
 
 /** Whether every word starts a word of `text`; words are letters and digits only. */
-export function holdsWords(text: string, words: readonly string[]): boolean {
+function holdsWords(text: string, words: readonly string[]): boolean {
   return words.every((word) => new RegExp(`(?<![\\p{L}\\p{N}])${word}`, 'iu').test(text))
 }
 
@@ -73,7 +73,7 @@ const STATE_SAID: Record<string, string> = {
   watching: 'checking',
 }
 const CLOSED_SAID: Record<string, string> = { done: 'shipped' }
-export const changeState = (state: string, outcome: string | null): string =>
+const changeState = (state: string, outcome: string | null): string =>
   state === 'closed' ? (CLOSED_SAID[outcome ?? ''] ?? outcome ?? 'closed') : (STATE_SAID[state] ?? state)
 
 /** The title that begins with the first word goes before one that only holds it. */
