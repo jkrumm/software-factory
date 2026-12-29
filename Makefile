@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-clock shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-clock shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -67,7 +67,7 @@ check-steps:
 check-fast-steps:
 	@echo "==> install (bun install --frozen-lockfile)"
 	@bun install --frozen-lockfile
-	@$(MAKE) --no-print-directory test-unit-changed
+	@$(MAKE) --no-print-directory test-unit-changed-run
 	@echo "==> check-fast passed (CI runs the scenarios and the Console suite)"
 
 # The checks of a few seconds at most that need only the tree: generated files, docs, screen words, and the pins, dead code,
@@ -205,10 +205,19 @@ LOCAL_BAIL = $(if $(CI),,$(UNIT_BAIL))
 # 419 s serial and 124 s with 4 workers on the mini (4201 tests, all green; Issue 3190), and a slot's minutes are wall time. `UNIT_PARALLEL=` runs them serially.
 UNIT_PARALLEL ?= --parallel=4
 UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
+# A lead's own `make test-unit-changed` takes the slot `unit-changed`, a step of its own (project.yaml `steps.unit-changed`,
+# `remote: true`), so placement may take a step host as check-fast's does. The step's command is a bare `make` that names the
+# variables it reads on its command line (CHECK_FAST_STEP_WORDS): a value set on the command line is not in the environment a
+# step host receives, so `vars` alone would drop it.
 test-unit-changed:
+	@$(call slot,unit-changed) make --no-print-directory test-unit-changed-run $(CHECK_FAST_STEP_WORDS)
+
+# The run itself takes no slot: check-fast-steps and a step host already hold one, and a nested `slot run` under this step's
+# name would print a declared-remote notice on every check-fast run.
+test-unit-changed-run:
 	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \
 	  echo "==> unit tests of the changed files (bun test --changed=$(UNIT_BASE)), the branch's own test files first (scripts/unit-changed.sh)"; \
-	  $(SLOT) bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
+	  bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
 
 # SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards of the scenarios (CI's matrix; seconds per file in
 # tests/scenarios/shard-weights.json); unset, all of them. The files run in UNIT_PARALLEL's worker processes, as the unit tests do:
