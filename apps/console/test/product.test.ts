@@ -64,7 +64,7 @@ test('what stands behind the live change, and a read that does not know says why
 
 test('the line under the sentence says what shipped and what is queued, and a part not read says so', () => {
   const counts = { atWork: 1, proving: 0, queued: 3, canStart: 1, cannotYet: 2, shipped: 31, shippedWeek: 55 }
-  expect(headFacts(counts)).toEqual(['31 shipped in 24 hours', '3 queued: 1 can start, 2 cannot start yet'])
+  expect(headFacts(counts)).toEqual(['31 shipped in 24 hours', '3 queued: 1 can start, 2 cannot yet'])
   expect(headFacts({ ...counts, queued: 0, shipped: 0 })).toEqual(['0 shipped in 24 hours', 'Nothing is queued'])
   expect(headFacts({ ...counts, queued: null, shipped: null })).toEqual([
     'What shipped was not read',

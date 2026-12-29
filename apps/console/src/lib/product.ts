@@ -10,7 +10,7 @@ import type {
   ThreadListItemView,
   ThreadsView,
 } from '@software-factory/contract'
-import { distance, productSlug, stoppedOf } from '@software-factory/contract'
+import { distance, NOW_WORDS, productSlug, stoppedOf } from '@software-factory/contract'
 import { format } from './format.ts'
 import { projectSwitchWords } from './project.ts'
 
@@ -80,9 +80,10 @@ export { stoppedOf, type Stopped }
 
 /** The line under the sentence: what shipped in a day and what is queued. A part the server did not read says so. */
 export function headFacts({ shipped, queued, canStart, cannotYet }: ProductCounts): string[] {
-  const split = [canStart ? `${canStart} can start` : null, cannotYet ? `${cannotYet} cannot start yet` : null].filter(
-    (part) => part !== null,
-  )
+  const split = [
+    canStart ? `${canStart} ${NOW_WORDS.canStart.word}` : null,
+    cannotYet ? `${cannotYet} ${NOW_WORDS.cannotYet.word}` : null,
+  ].filter((part) => part !== null)
   return [
     shipped === null ? 'What shipped was not read' : `${format.number(shipped)} shipped in 24 hours`,
     queued === null
@@ -90,8 +91,8 @@ export function headFacts({ shipped, queued, canStart, cannotYet }: ProductCount
       : queued === 0
         ? 'Nothing is queued'
         : split.length > 0
-          ? `${format.number(queued)} queued: ${split.join(', ')}`
-          : `${format.number(queued)} queued`,
+          ? `${format.number(queued)} ${NOW_WORDS.queued.word}: ${split.join(', ')}`
+          : `${format.number(queued)} ${NOW_WORDS.queued.word}`,
   ]
 }
 

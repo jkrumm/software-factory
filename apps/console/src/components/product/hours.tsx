@@ -1,4 +1,4 @@
-import { type ProductModel, STATE_LABELS } from '@software-factory/contract'
+import { NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { CartesianChart, ChartCard, type Series, useChartFocus, useFocusScope } from 'basalt-ui/charts'
 import { Section } from 'basalt-ui/page'
@@ -28,7 +28,7 @@ const seriesOf = ({ key, label }: (typeof LANES)[number]): Series<Point> =>
     : { mark: 'line', key, label, legend: false, color: SERIES.quiet, format: mean, y: (point) => point[key] }
 
 const read = (point: Point): string =>
-  `${hhmm(+point.from)}: ${point.shipped} shipped, ${mean(point.atWork)} at work, ${mean(point.queued)} queued`
+  `${hhmm(+point.from)}: ${point.shipped} shipped, ${mean(point.atWork)} ${NOW_WORDS.atWork.word}, ${mean(point.queued)} ${NOW_WORDS.queued.word}`
 
 /** Shipped, agents at work and queued of one product on one time axis, one slot an hour. */
 export function ProductHours({ product }: { product: ProductModel }) {
