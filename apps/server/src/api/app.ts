@@ -23,6 +23,7 @@ import { markCropRoutes } from './mark-crops.ts'
 import { shipPictureRoutes } from './ship-picture.ts'
 import { readNowRoutes } from './read-now.ts'
 import { atWorkReader, readAtWorkRoutes } from './read-at-work.ts'
+import { findRoutes } from './find.ts'
 import { readFlowMapRoutes } from './read-flow-map.ts'
 import { readSpanRoutes } from './read-spans.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
@@ -320,7 +321,12 @@ export function createApp(deps: ApiDeps) {
     .use(markCropRoutes(deps.marks))
     .use(threadRoutes(deps.threads, deps.readModels, atWork))
     .use(changeRoutes(deps.changes))
-    .use(new Elysia().use(queueNextRoutes(deps.queueNext, deps.queuePlaces)).use(macbookRoutes(deps.macbook)))
+    .use(
+      new Elysia()
+        .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
+        .use(macbookRoutes(deps.macbook))
+        .use(findRoutes(deps.readModels, deps.threads)),
+    )
     .use(limitRoutes(deps.limits, deps.insights))
     .use(viewRoutes(deps.checkpoints ?? documentOnlyUses, deps.openProjects, views, undefined, deps.artifactPlans))
   for (const route of app.routes) {

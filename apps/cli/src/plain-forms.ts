@@ -66,6 +66,7 @@ import type {
   ThreadNamedView,
   ThreadRhythmView,
   ThreadNotesView,
+  FindView,
   ThreadFindView,
   ThreadSaidView,
   CiModel,
@@ -524,6 +525,16 @@ export function artifactSearchPlain(data: unknown): string {
       ].join('\n')
     })
     .join('\n')
+}
+
+/** `find --format plain`: one line a hit, `<kind>\t<ref>\t<state>\t<product>\t<date>\t<title>`, its passage under it. */
+export function findPlain(data: unknown): string {
+  const { results, unread } = data as FindView
+  const lines = results.map((hit) => {
+    const head = [hit.kind, hit.ref, hit.state, hit.product ?? '-', hit.at?.slice(0, 10) ?? '-', hit.title].join('\t')
+    return hit.passage === '' ? head : `${head}\n  ${hit.passage}`
+  })
+  return [...lines, ...unread.map((kind) => `not read: ${kind}`)].join('\n')
 }
 
 /** `thread find --format plain`: one line a chat, `#<chat>\t<product>\t<date>\t<state>\t<title>`, its passage under it. */

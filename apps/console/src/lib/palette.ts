@@ -1,14 +1,13 @@
-import type { ArtifactSearch, LibraryModel } from '@software-factory/contract'
-import { GLOBAL_PATH } from './artifact.ts'
+import type { LibraryModel } from '@software-factory/contract'
 import { queryWords } from './highlight.ts'
 import { peekOf } from './peek.ts'
 import type { RecentEntry } from './recent.ts'
+import { ROOMS } from './rooms.ts'
+import { SCREENS } from './screens.ts'
 
-/** How many Issues the palette lists. */
-export const MAX_ISSUES = 8
-const MAX_OTHERS = 5
 /** Issues shown for an empty query: the most recently active open ones. */
 const RECENT_ISSUES = 5
+const MAX_COLLECTIONS = 5
 
 export interface IssueEntry {
   number: number
@@ -18,15 +17,6 @@ export interface IssueEntry {
   state: string
   /** ISO time of the last activity */
   updatedAt: string
-}
-export interface ProjectEntry {
-  name: string
-  open: number
-}
-export interface ArtifactEntry {
-  id: string
-  title: string
-  kind: string
 }
 export interface CollectionEntry {
   id: string
@@ -41,24 +31,23 @@ export interface CommandEntry {
 }
 
 export interface PaletteSource {
+  /** the open Issues, read while the palette is open: what an empty query lists */
   issues: IssueEntry[]
-  projects: ProjectEntry[]
-  artifacts: ArtifactEntry[]
+  /** the titles of the documents at hand, for the recent visits */
+  documents: { id: string; title: string }[]
   collections: CollectionEntry[]
   /** actions on the thing in view (`contextActions`), shown as "This page" */
   context?: ContextAction[]
 }
 
 export interface PaletteResult {
+  /** the recently active Issues of an empty query; empty for words, which the server answers */
   issues: IssueEntry[]
-  projects: ProjectEntry[]
-  artifacts: ArtifactEntry[]
+  places: Place[]
   collections: CollectionEntry[]
   context: ContextAction[]
-  /** a number was typed and no listed Issue has it: the row "Open Issue #n" still opens it */
+  /** a number was typed: "Open Issue #n" unless what the server found holds that change */
   openNumber: number | null
-  /** the query is a project's whole name: that project leads the list and is what Enter opens, ahead of Issues whose titles start with it */
-  projectFirst: boolean
   /** the last visited things, newest first, resolved to titles; empty for a query */
   recent: RecentRow[]
 }
@@ -93,18 +82,6 @@ export function textScore(title: string, query: string, extra = ''): number {
   return startsWords ? 200 : 100
 }
 
-/** An Issue's score: its exact number first, a number prefix next, then its title; 0 is no match. */
-export function issueScore(issue: IssueEntry, query: string): number {
-  const asNumber = NUMBER_QUERY.exec(query.trim())
-  const digits = asNumber?.[1]
-  if (digits !== undefined) {
-    const number = String(issue.number)
-    if (number === digits) return 1000
-    if (number.startsWith(digits)) return 400
-  }
-  return textScore(issue.title, query)
-}
-
 /** Keeps what matches, best first; equal scores keep the order they came in (newest activity first for Issues). */
 function rank<T>(items: readonly T[], score: (item: T) => number): T[] {
   return items
@@ -114,9 +91,33 @@ function rank<T>(items: readonly T[], score: (item: T) => number): T[] {
     .map((entry) => entry.item)
 }
 
-/** An artifact's or collection's score: its whole id finds it, else its title by the words; a part of its id finds nothing. */
-function documentScore(id: string, title: string, query: string): number {
+/** A collection's score: its whole id finds it, else its title by the words; a part of its id finds nothing. */
+function collectionScore(id: string, title: string, query: string): number {
   return id.toLowerCase() === queryWords(query).join(' ') ? 300 : textScore(title, query)
+}
+
+/** A page of the Console that words name: a room by its name, a screen also by the label it has elsewhere. */
+export interface Place {
+  to: string
+  name: string
+}
+
+const PLACES: ReadonlyArray<Place & { also: readonly string[] }> = [
+  ...ROOMS.map(({ to, name }) => ({
+    to: to as string,
+    name: name as string,
+    also: SCREENS.filter((screen) => (screen.to as string) === (to as string)).map((screen) => screen.label as string),
+  })),
+  ...SCREENS.filter((screen) => !ROOMS.some((room) => (room.to as string) === (screen.to as string))).map(
+    ({ to, label }) => ({ to: to as string, name: label as string, also: [] }),
+  ),
+]
+
+/** The places whose name a word starts, best first: what Find puts ahead of everything it searched. */
+export function placesFor(query: string): Place[] {
+  const score = (place: (typeof PLACES)[number]) =>
+    Math.max(...[place.name, ...place.also].map((name) => textScore(name, query)))
+  return rank(PLACES, (place) => (score(place) >= 200 ? score(place) : 0)).map(({ to, name }) => ({ to, name }))
 }
 
 const byRecent = (a: IssueEntry, b: IssueEntry): number => b.updatedAt.localeCompare(a.updatedAt)
@@ -128,15 +129,14 @@ function resolveRecent(recent: readonly RecentEntry[], source: PaletteSource): R
       return { ...entry, title: found?.title ?? `Issue #${entry.id}`, reference: `#${entry.id}` }
     }
     if (entry.type === 'artifact') {
-      const found = source.artifacts.find((artifact) => artifact.id === entry.id)
-      return { ...entry, title: found?.title ?? `Artifact ${entry.id}`, reference: entry.id }
+      const found = source.documents.find((document) => document.id === entry.id)
+      return { ...entry, title: found?.title ?? `Document ${entry.id}`, reference: entry.id }
     }
     if (entry.type === 'collection') {
       const found = source.collections.find((collection) => collection.id === entry.id)
       return { ...entry, title: found?.title ?? `Collection ${entry.id}`, reference: entry.id }
     }
-    const found = source.projects.find((project) => project.name === entry.id)
-    return { ...entry, title: entry.id, reference: found ? `${found.open} open` : '' }
+    return { ...entry, title: entry.id, reference: '' }
   })
 }
 
@@ -149,10 +149,9 @@ export function numberOf(query: string): number | null {
 }
 
 /**
- * What the palette lists. An empty query shows the recent visits first, the actions on the page in view, the five most
- * recently active open Issues that are not already recent; a query ranks each kind by its score
- * (see `textScore`, `issueScore`) and lists at most eight Issues. A bare number no Issue in the list
- * has comes back as `openNumber`, so an Issue by number opens before the list has loaded.
+ * What the palette lists from what it holds. An empty query shows the recent visits first, the actions on the page in view
+ * and the five most recently active open Issues that are not already recent. Words name places, actions and collections
+ * here; everything else is the server's (`GET /v1/find`). A bare number comes back as `openNumber`.
  */
 export function searchPalette(
   query: string,
@@ -167,65 +166,26 @@ export function searchPalette(
       .sort(byRecent)
     return {
       issues: open.slice(0, RECENT_ISSUES),
-      projects: [],
-      artifacts: [],
+      places: [],
       collections: [],
       context,
       openNumber: null,
-      projectFirst: false,
       recent: resolveRecent(recent, source),
     }
   }
-  const issues = rank(source.issues, (issue) => issueScore(issue, query))
-  const number = numberOf(query)
-  const projects = rank(source.projects, (project) => textScore(project.name, query)).slice(0, MAX_OTHERS)
-  const named = query.trim().toLowerCase()
   return {
-    issues: issues.slice(0, MAX_ISSUES),
-    projects,
-    artifacts: rank(source.artifacts, (artifact) => documentScore(artifact.id, artifact.title, query)).slice(
-      0,
-      MAX_OTHERS,
-    ),
-    collections: rank(source.collections, (collection) => documentScore(collection.id, collection.title, query)).slice(
-      0,
-      MAX_OTHERS,
-    ),
+    issues: [],
+    places: placesFor(query),
+    collections: rank(source.collections, (collection) =>
+      collectionScore(collection.id, collection.title, query),
+    ).slice(0, MAX_COLLECTIONS),
     context: rank(context, (command) => textScore(command.title, query, command.keywords)),
-    openNumber: number !== null && !source.issues.some((issue) => issue.number === number) ? number : null,
-    projectFirst: projects[0]?.name.toLowerCase() === named,
+    openNumber: numberOf(query),
     recent: [],
   }
 }
 
-// -- Documents by their text -------------------------------------------------------------------------------------------
-
-export type SearchHit = ArtifactSearch['results'][number]
-
-export const MAX_DOCUMENTS = 8
-export const MAX_COMMENTS = 4
-
-export interface DocumentRow {
-  id: string
-  title: string
-  /** the product it belongs to; empty when unknown */
-  product: string
-  /** the text around the words; empty for a title match the text search did not return */
-  passage: string
-  /** the words to open it at; absent when the passage does not hold them */
-  at?: string
-}
-
-export interface CommentRow {
-  /** the comment's id */
-  id: string
-  document: string
-  documentTitle: string
-  comment: string
-  /** ISO time he made it */
-  madeAt: string
-  at?: string
-}
+// -- Words in a text -------------------------------------------------------------------------------------------------
 
 const WORD_EDGE = '[\\p{L}\\p{N}]'
 
@@ -268,75 +228,6 @@ export function fromWord(text: string, query: string): string {
   if (at <= LEAD) return text
   const space = text.indexOf(' ', at - LEAD)
   return `…${text.slice(space !== -1 && space < at ? space + 1 : at)}`
-}
-
-/** A passage without the heading it repeats at its start: the row's title says it already. */
-const withoutHeading = (passage: string, title: string): string =>
-  passage.startsWith(title) ? passage.slice(title.length).trimStart() : passage
-
-/**
- * The documents of a text search: first the ones whose title starts with the words (also before the words are whole, which
- * the text search does not find), then the text search's own order. A hit only a comment of his made is his comment's row,
- * not the document's.
- */
-export function documentRows(
-  query: string,
-  artifacts: readonly ArtifactEntry[],
-  hits: readonly SearchHit[],
-): DocumentRow[] {
-  const byId = new Map(hits.map((hit) => [hit.id, hit]))
-  const rowOf = (id: string, title: string): DocumentRow => {
-    const hit = byId.get(id)
-    const passage = hit?.inText ? hit.passage : ''
-    const at = wordIn(passage, query)
-    return {
-      id,
-      title,
-      product: hit?.product ?? '',
-      passage: fromWord(withoutHeading(passage, title), query),
-      ...(at === undefined ? {} : { at }),
-    }
-  }
-  const leading = artifacts
-    .filter((artifact) => textScore(artifact.title, query) === 300)
-    .map((artifact) => rowOf(artifact.id, artifact.title))
-  const led = new Set(leading.map((row) => row.id))
-  const found = hits
-    .filter((hit) => !led.has(hit.id) && (hit.inText || hit.comment?.author !== 'owner'))
-    .map((hit) => {
-      const row = rowOf(hit.id, hit.title)
-      return hit.inText ? row : { ...row, passage: fromWord(hit.passage, query) }
-    })
-  const placed = new Set([...led, ...found.map((row) => row.id)])
-  // the text search takes whole words only: a title that holds a word still being typed comes after its answers
-  // the whole id finds its document; a part of one would match every document ("art")
-  const titled = rank(artifacts, (artifact) => (artifact.id === query.trim() ? 300 : textScore(artifact.title, query)))
-    .filter((artifact) => !placed.has(artifact.id))
-    .map((artifact) => rowOf(artifact.id, artifact.title))
-  return [...leading, ...found, ...titled].slice(0, MAX_DOCUMENTS)
-}
-
-/** His comments the words are in, each a row of its own, in the text search's order. */
-export function commentRows(query: string, hits: readonly SearchHit[]): CommentRow[] {
-  return hits
-    .flatMap((hit): CommentRow[] => {
-      const comment = hit.comment
-      if (comment?.author !== 'owner') return []
-      return [
-        {
-          id: comment.id,
-          document: hit.id,
-          documentTitle: hit.title,
-          comment: fromWord(comment.comment, query),
-          madeAt: comment.at,
-          // a comment on the whole document or on a picture has no passage to open at
-          ...(comment.quote === '' || comment.path === GLOBAL_PATH || /^Image \d+($|:| ·)/.test(comment.quote)
-            ? {}
-            : { at: comment.quote.slice(0, 500) }),
-        },
-      ]
-    })
-    .slice(0, MAX_COMMENTS)
 }
 
 /** A row's title: cut to the word only when the line under it does not show the word either. */

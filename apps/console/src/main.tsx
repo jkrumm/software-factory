@@ -65,11 +65,6 @@ if (location.pathname === '/pulse') {
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }
 
-// Work's code and data wait until the page is idle, so a `g c` or a tap finds them loaded
-const whenIdle = (run: () => void) =>
-  'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1500)
-whenIdle(() => void router.preloadRoute({ to: '/work' }))
-
 const SNAPSHOT_EXCLUDED = new Set([
   'artifact',
   'issue',

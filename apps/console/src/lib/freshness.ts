@@ -119,7 +119,7 @@ const LABELS: Record<string, string> = {
   chat: 'Chat',
   thread: 'Chat',
   threads: 'Chats',
-  'thread-find': 'Search',
+  find: 'Search',
   'thread-notes': 'Chat notes',
   'thread-note-versions': 'Note versions',
   'thread-told': 'What an agent was told',

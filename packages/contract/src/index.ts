@@ -53,6 +53,7 @@ export * from './limits.ts'
 export * from './bottleneck.ts'
 export * from './insights.ts'
 export * from './threads.ts'
+export * from './find.ts'
 export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {
   AmendBody,

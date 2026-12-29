@@ -4,11 +4,9 @@ import { linesAround, previewFacts, type PreviewData } from '../src/lib/palette-
 
 const data: PreviewData = {
   hits: [],
-  chats: [],
   names: new Map([['factory', 'Factory']]),
   library: undefined,
   issues: [{ number: 7, title: 'A wide palette', repo: 'ember', kind: null, state: 'open', updatedAt: '2026-01-02' }],
-  projects: [{ name: 'ember', open: 3 }],
 }
 
 describe('the lines around the word', () => {
@@ -49,9 +47,25 @@ describe('the facts of a row', () => {
     expect(previewFacts('99', data)).toEqual({ issue: '99' })
   })
 
-  test('a project and a command', () => {
-    expect(previewFacts('ember', data).words).toBe('3 open Issues')
+  test('a command has no facts', () => {
     expect(previewFacts('context-copy-link', data)).toEqual({})
+  })
+
+  test('a found thing by its row id: a change is read, his comment stands above its document', () => {
+    const hit = (kind: 'change' | 'document' | 'chat', where: 'title' | 'comment') => ({
+      kind,
+      ref: '7',
+      title: 'A found thing',
+      state: 'in work',
+      at: null,
+      product: 'factory',
+      where,
+      passage: where === 'title' ? '' : 'too slow',
+      message: null,
+    })
+    const found = { ...data, hits: [hit('change', 'title'), hit('document', 'comment')] }
+    expect(previewFacts('find-change-7', found)).toMatchObject({ issue: '7', product: 'Factory' })
+    expect(previewFacts('find-document-7', found)).toMatchObject({ artifact: '7', comment: 'too slow' })
   })
 })
 

@@ -484,6 +484,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue withdraw 5128 --from agent:software-factory --reason "Already fixed"',
     index: ['agent'],
   },
+  'read find': {
+    task: 'read',
+    line: 'search all of the factory by words',
+    example: 'factory read find flow',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   land: {
     task: 'land',
     line: 'rebase, review, push and merge the branch',
@@ -743,7 +749,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read at-work': {
     task: 'read',
-    line: 'every agent at work, its station and what it does now',
+    line: 'each agent at work, its station and now',
     example: 'factory read at-work --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
@@ -785,7 +791,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read now': {
     task: 'read',
-    line: 'at work, queued, shipped and how long it lasts, per product',
+    line: 'at work, queued, shipped, per product',
     example: 'factory read now --window 7d --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
@@ -893,13 +899,13 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read agents': {
     task: 'read',
-    line: 'what each loop and member filed and what became of it',
+    line: 'what loops and members filed, and its fate',
     example: 'factory read agents --days 14 --format plain',
     index: ['read', 'hermes'],
   },
   'read ci': {
     task: 'read',
-    line: 'CI minutes, reds and green times, window against days before',
+    line: 'CI minutes, reds and green times, by window',
     example: 'factory read ci --from 2026-12-27T21:00:00Z --to 2026-12-28T07:00:00Z --format plain',
     index: ['read', 'hermes'],
   },

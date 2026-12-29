@@ -41,7 +41,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'read open-for-you': {
     task: 'read',
-    line: 'the artifacts addressed to the owner that are open',
+    line: 'open artifacts addressed to the owner',
     example: 'factory read open-for-you --format plain',
     index: ['owner', 'orchestrator', 'hermes', 'read'],
   },

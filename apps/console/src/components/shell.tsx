@@ -31,32 +31,9 @@ import { NAV, RAIL_HIDDEN } from '@/lib/nav'
 import type { CardSignal } from '@/lib/now'
 import { RAIL_KEY } from '@/lib/rail'
 import { useCardReadings } from '@/queries/now'
-import { prefetchPalette } from '@/queries/palette'
 import { useOutbox } from '@/queries/outbox'
 import { useYours } from '@/queries/yours'
 import { useRecordVisits } from '@/lib/recent'
-
-/** The palette's 550 KB lists wait this long after the page is idle, so they never share the first seconds with what the screen shows. */
-const PALETTE_PREFETCH_DELAY_MS = 4000
-
-/** Fetches the palette's lists once the browser is idle after the first paint. */
-function usePalettePrefetch(): void {
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const load = () => {
-      timer = setTimeout(prefetchPalette, PALETTE_PREFETCH_DELAY_MS)
-    }
-    if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(load, { timeout: 2000 })
-      return () => {
-        cancelIdleCallback(id)
-        clearTimeout(timer)
-      }
-    }
-    load()
-    return () => clearTimeout(timer)
-  }, [])
-}
 
 /**
  * The peek lies over the work surface, so it stays put while the page under it scrolls: the shell has no slot for it, so
@@ -184,7 +161,6 @@ export function Shell() {
   // the shell's own line between rail and section bar: under 840 px
   const bar = useSizeClass() === 'compact'
   const dot = bar ? cardBadge(card) : null
-  usePalettePrefetch()
   useRecordVisits()
   useListKeys()
   useVisitMark()
