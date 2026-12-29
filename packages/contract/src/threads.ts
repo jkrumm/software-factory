@@ -756,6 +756,22 @@ export const ThreadAgentView = z
   .meta({ id: 'ThreadAgentView' })
 export type ThreadAgentView = z.infer<typeof ThreadAgentView>
 
+/** The figure a chat measures, by full UTC day: one the factory already counts. */
+export const ThreadFigureView = z
+  .object({
+    key: z.enum(['step_wait', 'shipped']),
+    title: z.string(),
+    unit: z.enum(['minutes', 'changes']),
+    /** which way is the good one */
+    better: z.enum(['up', 'down']),
+    /** oldest first */
+    days: z.array(z.object({ day: z.string().describe('YYYY-MM-DD'), value: z.number().int().min(0) })),
+    /** the mean a day of the 7 days before the chat began; null: none of them is counted */
+    usual: z.number().int().min(0).nullable(),
+  })
+  .meta({ id: 'ThreadFigureView' })
+export type ThreadFigureView = z.infer<typeof ThreadFigureView>
+
 /** A chat with a page of its messages, oldest first; `more` says older messages exist (`before` the first n). */
 export const ThreadView = z
   .object({
@@ -812,6 +828,8 @@ export const ThreadView = z
     /** what the agents under the chat ask him, the oldest first */
     questions: z.array(Question).default([]),
     workCounts: ThreadWorkCounts,
+    /** what the chat measures, with its series; null: nothing */
+    figure: ThreadFigureView.nullable().default(null),
     /** which model answers, now and next */
     seat: ThreadSeatView,
     more: z.boolean(),
