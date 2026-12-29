@@ -12,7 +12,7 @@ import {
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { namedChange } from './short-name.ts'
+import { namedChanges } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 import { readProductRows } from './product-rows.ts'
 
@@ -199,8 +199,6 @@ const ChangeRow = z.object({
   id: z.string(),
   repo: z.string(),
   state: z.string(),
-  title: z.string(),
-  name: z.string().nullable(),
 })
 
 /** The things a wait names, read once for a page: the changes' names and the product of each repo. */
@@ -215,15 +213,13 @@ export async function readWaitNames(
   mask: (cause: WaitCause) => WaitCause
 }> {
   const ids = [...new Set(options.ids)]
-  const [rows, products, projects] = await Promise.all([
+  const [rows, products, projects, named] = await Promise.all([
     ids.length === 0
       ? Promise.resolve([] as unknown[])
-      : (sql`
-          SELECT i.id, i.repo, i.state, f.payload->>'title' AS title, i.name FROM factory.issues i
-          JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-          WHERE i.id IN ${sql(ids)}` as Promise<unknown[]>),
+      : (sql`SELECT id, repo, state FROM factory.issues WHERE id IN ${sql(ids)}` as Promise<unknown[]>),
     readProductRows(sql, options.productsFile),
     loadOpenProjects(sql),
+    namedChanges(sql, ids),
   ])
   const found = new Map(rows.map((raw) => ChangeRow.parse(raw)).map((row) => [row.id, row]))
   const productOf = products.shownAs
@@ -242,12 +238,13 @@ export async function readWaitNames(
     change: (id) => {
       const row = found.get(id)
       const number = `#${id.replace(/^issue_/, '')}`
-      if (!row) return ref('change', id, number, null)
+      const names = named.get(id)
+      if (!row || !names) return ref('change', id, number, null)
       if (options.names === false && isWorkRepo(row.repo, projects)) return ref('change', id, OTHER_WORK, OTHER_WORK)
       return {
         kind: 'change',
         id,
-        ...namedChange(row.name, row.title, row.repo),
+        ...names,
         product: productOf(row.repo),
       }
     },

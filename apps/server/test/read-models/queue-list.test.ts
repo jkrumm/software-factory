@@ -289,3 +289,12 @@ test("a plan row's ref names the repo's product, as the queue does", async () =>
     { id: 'Suite', short: 'Suite', title: 'Suite', product: 'Suite' },
   ])
 })
+
+test('a ref names an amended change by its new title', async () => {
+  const ids = await seed()
+  await world.db.sql`UPDATE factory.issues SET title = 'the amended change' WHERE id = ${ids.second}`
+  await look()
+  const entry = (await list()).entries?.find((found) => found.issue === ids.waits)
+  expect(entry?.waitCause.on[0]?.title).toBe(entry?.waitsOn?.title)
+  expect(entry?.waitCause.on[0]?.title).toBe('The amended change')
+})
