@@ -50,7 +50,8 @@ function rowOf(row: WorkRow, group: keyof WorkGroups, now: number): RowListItem 
   const atWork = group === 'atWork'
   const since = atWork ? (agent?.since ?? one.since) : null
   const here = since === null ? null : Math.max(0, Math.round((now - Date.parse(since)) / 60_000))
-  const usual = agent?.usualMinutes ?? one.usualMinutes
+  // at building the median is no figure for a whole stay (`lib/stay.ts`): the time stands alone
+  const usual = one.station === 'building' ? null : (agent?.usualMinutes ?? one.usualMinutes)
   const station = stationWords(one)
   const said = detailOf(row, group)
   // a narrow row writes the place behind the detail: the station's own word is not said twice

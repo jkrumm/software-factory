@@ -466,6 +466,8 @@ interface StationFacts {
   /** the unstarted Issues with what holds each; null: the queue's reasons were not read */
   queued: readonly { since: Date; held: boolean }[] | null
   usual: ReadonlyMap<string, number>
+  /** the minutes nine of ten finished changes' longest stay stayed under */
+  stay: ReadonlyMap<string, number>
   live: number
 }
 
@@ -493,7 +495,9 @@ function stationsOf(facts: StationFacts): FlowMapModel['stations'] {
       station === 'proving' ? facts.atWork.proving : facts.atWork.agents.filter((agent) => agent.station === station)
     const spent = mine.flatMap((change) => spentOf(change))
     const usual = facts.usual.get(station) ?? null
+    const stay = facts.stay.get(station)
     return {
+      ...(stay === undefined ? {} : { stayMinutes: stay }),
       station,
       count: mine.length,
       longestMinutes: oldest(spent),
@@ -680,6 +684,12 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
         const sample = usual.get(station)
         // the at-work read's rule: under `SAMPLE_MIN` finished ones nothing is usual
         return sample && sample.n >= SAMPLE_MIN ? [[station, minutes(sample.p50 * 1000)] as const] : []
+      }),
+    ),
+    stay: new Map(
+      AT_WORK_STATIONS.flatMap((station) => {
+        const sample = usual.get(station)
+        return sample && sample.n >= SAMPLE_MIN ? [[station, minutes(sample.p90 * 1000)] as const] : []
       }),
     ),
     live: shipped.length,

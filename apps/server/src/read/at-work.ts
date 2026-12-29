@@ -353,7 +353,8 @@ function standingAt(station: AtWorkStation, usual: Sample | null, hereMinutes: n
   if (usual === null) return { long: false, stuck: false }
   const limit = Math.max(usual.p90, STUCK_FLOOR_S)
   const long = hereMinutes !== null && hereMinutes * 60 > limit
-  return { long, stuck: long && (station !== 'building' || silentMs === null || silentMs > limit * 1000) }
+  // a silence nobody knows is no evidence of one
+  return { long, stuck: long && (station !== 'building' || (silentMs !== null && silentMs > limit * 1000)) }
 }
 
 /** The check or merge wait that runs now, by name (without its repo's). */

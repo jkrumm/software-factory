@@ -186,8 +186,7 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
     const own = at.get(id) ?? []
     if (id === 'unknown' && own.length === 0) return []
     const usual = usualOf(id)
-    // nine in ten is a figure of the station, and every agent there carries it
-    const stay = own.find((agent) => agent.stayMinutes != null)?.stayMinutes
+    const stay = map.stations.find((one) => one.station === id)?.stayMinutes
     return [
       {
         id,
