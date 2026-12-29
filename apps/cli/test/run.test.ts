@@ -1101,7 +1101,6 @@ describe('thread name', () => {
 
   test('--clear sends a null title, the way back of a chat that had no name', async () => {
     answer = { status: 200, body: { thread: 12, title: 'his words', was: 'Queue speed' } }
-    seen = undefined
     expect((await cli(['thread', 'name', '--clear'], env)).code).toBe(0)
     expect(seen?.url).toEndWith('/v1/threads/12/name')
     expect(seen?.body).toBe('{"title":null}')
