@@ -1,7 +1,6 @@
 import { CHANGE_DAYS_MAX, CHANGE_WORDS, type ChangeView } from '@software-factory/contract'
-import { XIcon } from '@phosphor-icons/react'
 import { useControl } from 'basalt-ui'
-import { ControlHome } from 'basalt-ui/controls'
+import { ControlHome, FilterSet, filter } from 'basalt-ui/controls'
 import { Button } from 'basalt-ui/ui/button'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import { ChangeList } from '@/components/fast/change-list'
@@ -23,7 +22,7 @@ export function changesSummary(reading: Reading<ChangeView[]>): string {
   return `The last year: ${changes.filter((change) => change.verdict === 'worked').length} of ${changes.length} worked`
 }
 
-/** What was changed on the machine, newest first, narrowed by verdict (and by the limit a link names). */
+/** What was changed on the machine, newest first, narrowed by verdict and by the limit each serves. */
 export function FactoryChanges({ reading }: { reading: Reading<ChangeView[]> }) {
   return (
     <Part name="changes" reading={reading} height={480}>
@@ -34,9 +33,10 @@ export function FactoryChanges({ reading }: { reading: Reading<ChangeView[]> }) 
 
 function Narrowed({ changes }: { changes: ChangeView[] }) {
   const [verdict, setVerdict] = useControl(fastFilters.field.verdict)
-  const [limit, setLimit] = useControl(fastFilters.field.limit)
+  const [limit] = useControl(fastFilters.field.limit)
   const [shown, setShown] = useControl(fastFilters.field.shown)
   const ofLimit = limit === '' ? changes : changes.filter((change) => change.limit === limit)
+  const limits = [...new Set(changes.flatMap((change) => change.limit ?? []))].toSorted()
   const listed = verdict === '' ? ofLimit : ofLimit.filter((change) => change.verdict === verdict)
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -58,11 +58,14 @@ function Narrowed({ changes }: { changes: ChangeView[] }) {
             ]}
           />
         </ControlHome>
-        {limit === '' ? null : (
-          <Button size="sm" variant="secondary" onClick={() => setLimit('')}>
-            Limit: {limit}
-            <XIcon aria-hidden />
-          </Button>
+        {limits.length === 0 && limit === '' ? null : (
+          <FilterSet
+            specs={[
+              filter(fastFilters.field.limit, 'Limit', {
+                options: [{ value: '', label: 'All' }, ...limits.map((name) => ({ value: name, label: name }))],
+              }),
+            ]}
+          />
         )}
       </div>
       {listed.length === 0 ? (
