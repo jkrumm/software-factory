@@ -71,7 +71,6 @@ test.describe('the palette', () => {
       await open(page, query)
       const first = dialog(page).getByRole('option').first()
       await expect(first).toContainText(`#${issue.number}`)
-      await expect(first).toContainText('Issue')
       await expect(first).toHaveAttribute('data-highlighted', '')
       await page.keyboard.press('Escape')
       await expect(dialog(page)).toBeHidden()
@@ -97,7 +96,7 @@ test.describe('the palette', () => {
     const { project } = await world(apiUrl)
     await page.goto('/needs-you')
     await open(page, project)
-    const row = dialog(page).getByRole('option').filter({ hasText: 'Project' }).filter({ hasText: project })
+    const row = dialog(page).getByRole('option').filter({ hasText: project }).filter({ hasText: /\d+ open/ })
     await row.first().click()
     await expect(page).toHaveURL(new RegExp(`/products/${project}$`))
   })
@@ -120,7 +119,7 @@ test.describe('the palette', () => {
     await expect(flow.locator('kbd')).toHaveText(['g', 'p'], { ignoreCase: true })
     await expect(flow).toContainText('Command')
     await expect(dialog(page).getByText('Recently active')).toBeVisible()
-    await expect(dialog(page).getByRole('option').filter({ hasText: 'Issue' }).first()).toBeVisible()
+    await expect(dialog(page).getByRole('option').filter({ hasText: 'Change' }).first()).toBeVisible()
     // the places are listed once: as commands with the Console's keys, not again as basalt's navigation rows
     await expect(dialog(page).getByRole('option', { name: /Go to Pulse/ })).toHaveCount(1)
   })
@@ -187,7 +186,7 @@ test.describe('the palette', () => {
     await expect.poll(() => painted(frame, 'factory-active')).toBe(false)
   })
 
-  test('lists a comment of his as a row of its own, and all results lead to the Library', async ({ page, apiUrl }) => {
+  test('finds a document by a comment of his and opens it at the commented words', async ({ page, apiUrl }) => {
     const word = unique('tardy')
     const title = `Commented ${unique('c')}`
     const id = await file(apiUrl, title, 'The lead writes a plan.')
@@ -199,15 +198,14 @@ test.describe('the palette', () => {
     await page.goto('/needs-you')
     await open(page, word)
     const row = option(page, `Too ${word}`)
-    await expect(row).toContainText(/You, \d+ \p{L}+:/u)
     await expect(row).toContainText(title)
-    // only his comment holds the word, so the document has no row of its own
+    // one row a document: the comment is how it was found
     await expect(option(page, title)).toHaveCount(1)
     await row.click()
     await expect(page).toHaveURL(new RegExp(`/artifacts/${id}\\?at=writes`))
 
     await open(page, word)
-    await option(page, 'All results').click()
+    await option(page, 'All documents with these words').click()
     await expect(page).toHaveURL(new RegExp(`/library\\?q=${word}`))
     await expect(page.getByRole('list', { name: 'Found' })).toContainText(title)
   })
@@ -220,7 +218,7 @@ test.describe('the palette', () => {
     await file(apiUrl, quickTitle, `The ${second} one.`)
     const held = Promise.withResolvers<void>()
     const late = Promise.withResolvers<void>()
-    await page.route(`**/v1/artifacts/search?q=${first}*`, async (route) => {
+    await page.route(`**/v1/find?q=${first}*`, async (route) => {
       await held.promise
       // the page gave the request up: there is nothing left to answer
       await route.continue().catch(() => undefined)
@@ -370,14 +368,12 @@ test.describe('the palette', () => {
     await expect(dialog(page).getByRole('combobox')).toBeFocused()
   })
 
-  test('searches titles and says so while the text search is away', async ({ page, apiUrl }) => {
-    const title = `Offline ${unique('o')}`
-    const id = await file(apiUrl, title, 'Anything.')
-    await page.route('**/v1/artifacts/search?*', (route) => route.abort())
+  test('says so while Find is away, and still opens its own commands', async ({ page }) => {
+    await page.route('**/v1/find?*', (route) => route.abort())
     await page.goto('/needs-you')
-    await open(page, title)
-    await expect(dialog(page).getByText('Titles only: the text search does not answer')).toBeVisible()
-    await option(page, title).click()
-    await expect(page).toHaveURL(new RegExp(`/artifacts/${id}$`))
+    await open(page, 'figures')
+    await expect(option(page, 'Find does not answer')).toBeVisible()
+    await option(page, 'Figures').first().click()
+    await expect(page).toHaveURL(/\/factory$/)
   })
 })
