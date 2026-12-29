@@ -38,3 +38,24 @@ test('a long answer is found again: a link lands on it and its foot leads back t
   await back.click()
   await expect.poll(async () => Math.abs(await top())).toBeLessThan(2)
 })
+
+test('the scroll height holds while he reads up past a tall turn', async ({ page }) => {
+  const { thread } = await seedTall()
+  await page.goto(`/chats/${thread}`)
+  const scroller = page.getByRole('region', { name: 'Conversation' })
+  await expect(scroller.getByText('Question 24', { exact: true })).toBeVisible()
+  await expect(scroller.getByText('Question 1', { exact: true })).toBeAttached()
+  const heights: number[] = []
+  for (let step = 0; step < 100; step += 1) {
+    const read = await scroller.evaluate(async (node) => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const at = { height: node.scrollHeight, top: node.scrollTop }
+      node.scrollBy(0, -300)
+      return at
+    })
+    heights.push(read.height)
+    if (read.top === 0) break
+  }
+  expect(await scroller.evaluate((node) => node.scrollTop)).toBe(0)
+  expect(Math.max(...heights) / Math.min(...heights)).toBeLessThanOrEqual(1.1)
+})
