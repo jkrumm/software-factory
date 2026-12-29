@@ -16,6 +16,8 @@ export function ChangeList({ changes, label }: { changes: readonly ChangeView[];
         const id = changeId(change)
         return {
           key: id,
+          // the row lights with the marks of its change
+          change: id,
           label: change.what,
           detail: [VERDICT_WORDS[change.verdict], whenWords(change.at), change.project].filter(Boolean).join(' · '),
           href: navTarget(linkOptions({ to: '/results/changes/$id', params: { id } })),

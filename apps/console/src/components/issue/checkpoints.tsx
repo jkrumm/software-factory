@@ -83,6 +83,7 @@ function AskBlock({ ask, now, asked }: { ask: Ask; now: number; asked: boolean }
 }
 
 export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
+  const f = useFormat()
   return (
     <div className="flex flex-col gap-8 text-sm">
       <Section divided title="Decisions" info={infoOf('decision')} count={issue.asks.length}>
@@ -120,6 +121,7 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
                 .join(' · '),
               place: ARTIFACT_KIND_LABEL[artifact.kind] ?? artifact.kind,
               value: agoWords(artifact.at, now),
+              valueTooltip: f.dateTime(new Date(artifact.at), 'long'),
               href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: artifact.id } })),
             }))}
           />
