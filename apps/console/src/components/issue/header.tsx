@@ -111,7 +111,8 @@ export function IssueLead({ issue }: { issue: ReadIssueDetail }) {
   const summary = descriptions(issue).header
   const { questions } = issue.atOwner
   // a question is answered here, on its card; the strip only speaks of what has none
-  const strip = waiting && !questions.some((one) => one.id === waiting.id) ? waiting : null
+  const carded = questions.some((one) => one.id === waiting?.id)
+  const strip = carded ? null : waiting
   if (!summary && !strip && questions.length === 0) return null
   return (
     <div className="flex min-w-0 flex-col gap-3">
