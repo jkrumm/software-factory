@@ -1,11 +1,13 @@
-import { Link } from '@tanstack/react-router'
+import { linkOptions } from '@tanstack/react-router'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { externalHref } from 'basalt-ui'
+import { navTarget } from 'basalt-ui/router'
 import type { LeftDocument, LeftModel, LeftPlan } from '@software-factory/contract'
-import { DividedItem, DividedList, useSizeClass } from 'basalt-ui/page'
+import { useSizeClass } from 'basalt-ui/page'
 import { Card, CardBand } from 'basalt-ui/ui/card'
-import { type ReactNode, useCallback, useState } from 'react'
-import { SourceLink } from '@/components/issue/source-link'
+import { useCallback, useState } from 'react'
+import { isOutsideLink, SourceLink } from '@/components/issue/source-link'
 import { Fold } from '@/components/kit/fold'
-import { LINK } from '@/components/project/parts'
 import { ShipPictures } from '@/components/ship-picture'
 import type { LeftOf } from '@/lib/left'
 import { PLAN_WORDS, planCount, projectOfPlan } from '@/lib/plan-roadmap'
@@ -17,22 +19,6 @@ const numberOf = (ref: string): string => ref.replace('issue_', '')
 const isEmpty = (left: LeftModel): boolean =>
   [left.pictures, left.pages, left.documents, left.plans, left.pulls, left.rest].every((kind) => kind.length === 0)
 
-/** One row: what it is in the narrow column, the thing itself beside it. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <DividedItem className="flex items-baseline gap-3 text-sm">
-      <span className="w-24 shrink-0 text-muted-foreground">{label}</span>
-      <span className="flex min-w-0 flex-1 flex-col wrap-anywhere">{children}</span>
-    </DividedItem>
-  )
-}
-
-const Quiet = ({ children }: { children: ReactNode }) => (
-  <span className="text-xs text-muted-foreground tabular-nums">{children}</span>
-)
-
-const ROW_LINK = `${LINK} inline-flex min-h-6 items-center underline pointer-coarse:min-h-11`
-
 const planLine = ({ state, built, total, figures }: LeftPlan): string =>
   [
     `${PLAN_WORDS[state]}, ${planCount({ built, total })}`,
@@ -43,46 +29,57 @@ const planLine = ({ state, built, total, figures }: LeftPlan): string =>
     .filter(Boolean)
     .join(' · ')
 
+/** One thing it left: what it is, the thing and a word on it. */
+function rowsOf({ pages, documents, plans, rest }: LeftModel): NonNullable<RowListProps['items']>[number][] {
+  return [
+    ...pages
+      .filter((page) => isOutsideLink(page.url))
+      .map((page) => ({
+        key: page.url,
+        label: page.url.replace(/^https?:\/\//i, ''),
+        place: 'Open',
+        ...(page.tried ? { detail: page.tried } : {}),
+        href: externalHref(page.url),
+        // an outside page opens in a tab of its own
+        onClick: (event: { preventDefault: () => void }) => {
+          event.preventDefault()
+          window.open(page.url, '_blank', 'noopener,noreferrer')
+        },
+      })),
+    ...documents.map((one) => ({
+      key: one.id,
+      label: one.title,
+      place: KINDS[one.kind],
+      detail: `${one.minutes} min read`,
+      href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: one.id } })),
+    })),
+    ...plans.map((plan) => ({
+      key: plan.plan,
+      label: plan.name,
+      place: 'Plan',
+      detail: planLine(plan),
+      href: navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(plan.plan) } })),
+    })),
+    ...rest.map((one) => ({
+      key: `${one.kind}|${one.issue}|${one.text}`,
+      label: one.text,
+      labelLines: 2 as const,
+      place: 'For you',
+      href: navTarget(linkOptions({ to: '/issues/$id', params: { id: numberOf(one.issue) } })),
+    })),
+  ]
+}
+
 /** What the card holds, pictures first and pull requests last and closed; an empty kind is not drawn. */
 function Contents({ left }: { left: LeftModel }) {
-  const { pictures, pages, documents, plans, pulls, rest } = left
+  const { pictures, pulls, rest } = left
+  const rows = rowsOf(left)
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <ShipPictures pictures={pictures} />
-      {pages.length + documents.length + plans.length + rest.length > 0 ? (
-        <DividedList padding="compact" label="What it left">
-          {pages.map((page) => (
-            <Row key={page.url} label="Open">
-              <SourceLink href={page.url}>
-                <span className="min-w-0 wrap-anywhere">{page.url.replace(/^https?:\/\//i, '')}</span>
-              </SourceLink>
-              {page.tried ? <Quiet>{page.tried}</Quiet> : null}
-            </Row>
-          ))}
-          {documents.map((one) => (
-            <Row key={one.id} label={KINDS[one.kind]}>
-              <Link to="/artifacts/$id" params={{ id: one.id }} className={ROW_LINK}>
-                {one.title}
-              </Link>
-              <Quiet>{`${one.minutes} min read`}</Quiet>
-            </Row>
-          ))}
-          {plans.map((plan) => (
-            <Row key={plan.plan} label="Plan">
-              <Link to="/projects/$name/plan" params={{ name: projectOfPlan(plan.plan) }} className={ROW_LINK}>
-                {plan.name}
-              </Link>
-              <Quiet>{planLine(plan)}</Quiet>
-            </Row>
-          ))}
-          {rest.map((one) => (
-            <Row key={`${one.kind}|${one.issue}|${one.text}`} label="For you">
-              <Link to="/issues/$id" params={{ id: numberOf(one.issue) }} className={ROW_LINK}>
-                {one.text}
-              </Link>
-            </Row>
-          ))}
-        </DividedList>
+      {rows.length > 0 ? (
+        // what is for him is never cut: two lines
+        <RowList size={rest.length > 0 ? 72 : 48} label="What it left" items={rows} />
       ) : null}
       {pulls.length > 0 ? (
         <Fold title="Pull requests" count={pulls.length} quiet>

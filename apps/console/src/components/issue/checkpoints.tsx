@@ -1,12 +1,14 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { infoOf } from '@/components/kit/info-hint'
 import { needsFilters } from '@/lib/filters'
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
 import { useFormat } from 'basalt-ui'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Lozenge } from '@/components/kit/lozenge'
 import type { Tone } from '@/components/kit/tone'
-import { askStatusWords, deliveryWords, answeredByWords, verdictWords } from '@/lib/issue'
+import { agoWords, askStatusWords, deliveryWords, answeredByWords, verdictWords } from '@/lib/issue'
 import { ASK_TONES, type OptionChip, optionChips } from '@/lib/issue-page'
 import { ARTIFACT_KIND_LABEL } from '@/lib/needs'
 import { Ago } from './ago'
@@ -81,6 +83,7 @@ function AskBlock({ ask, now, asked }: { ask: Ask; now: number; asked: boolean }
 }
 
 export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
+  const f = useFormat()
   return (
     <div className="flex flex-col gap-8 text-sm">
       <Section divided title="Decisions" info={infoOf('decision')} count={issue.asks.length}>
@@ -103,35 +106,25 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
         {issue.artifacts.length === 0 ? (
           <p className={EMPTY}>No Concept, Spec or Report yet.</p>
         ) : (
-          <DividedList padding="none">
-            {issue.artifacts.map((artifact) => (
-              <DividedItem key={artifact.id}>
-                <Link
-                  to="/artifacts/$id"
-                  params={{ id: artifact.id }}
-                  // oxlint-disable-next-line basalt/app-spacing -- optical offset: the hover surface reaches 8 px past the row's text, which stays aligned with the section's heading; no basalt-ui gap
-                  className="-mx-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-md px-2 py-2.5 outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  <span className="w-20 shrink-0 text-xs text-muted-foreground">
-                    {ARTIFACT_KIND_LABEL[artifact.kind] ?? artifact.kind}
-                  </span>
-                  <span className="min-w-0 flex-1 font-medium">
-                    {artifact.title}
-                    {artifact.linked ? (
-                      <span className="pl-2 text-xs font-normal text-muted-foreground">linked</span>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {artifact.revisions} {artifact.revisions === 1 ? 'revision' : 'revisions'}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {verdictWords(artifact.verdict, artifact.verdictBy)}
-                  </span>
-                  <Ago iso={artifact.at} now={now} className="font-mono text-xs text-muted-foreground" />
-                </Link>
-              </DividedItem>
-            ))}
-          </DividedList>
+          <RowList
+            size={48}
+            label="Specs, Concepts and Reports"
+            items={issue.artifacts.map((artifact) => ({
+              key: artifact.id,
+              label: artifact.title,
+              detail: [
+                verdictWords(artifact.verdict, artifact.verdictBy),
+                `${artifact.revisions} ${artifact.revisions === 1 ? 'revision' : 'revisions'}`,
+                artifact.linked ? 'linked' : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              place: ARTIFACT_KIND_LABEL[artifact.kind] ?? artifact.kind,
+              value: agoWords(artifact.at, now),
+              valueTooltip: f.dateTime(new Date(artifact.at), 'long'),
+              href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: artifact.id } })),
+            }))}
+          />
         )}
       </Section>
       <Section divided title="Notes you sent" count={issue.notes.length}>

@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import {
   WAY_PARTS,
   type WayLost,
@@ -8,6 +8,8 @@ import {
   type WayRow,
 } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { filters, filter } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
@@ -266,47 +268,33 @@ function Products({ model }: { model: WayModel }) {
   )
 }
 
-function Line({ line }: { line: WayLost }) {
-  const now = useNow(60_000)
-  const phone = useRoomPhone()
-  const repair = line.repair ? (
-    <Link
-      to="/issues/$id"
-      params={{ id: line.repair.issue.replace('issue_', '') }}
-      className="w-fit shrink-0 py-1 text-sm underline underline-offset-4 focus-ring"
-    >
-      {repairWords(line.repair, now)}
-    </Link>
-  ) : null
-  const minutes = minuteWords(line.minutes)
-  return (
-    <DividedItem>
-      <div data-testid="way-lost-line" className="flex min-w-0 items-baseline gap-x-4">
-        {phone ? null : <span className="w-20 shrink-0 text-sm font-semibold tabular-nums">{minutes}</span>}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-sm">{causeWords(line)}</span>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {phone ? <span className="font-semibold text-foreground">{minutes}, </span> : null}
-            {productName(line.product)}, {shipWords(line.ships)}
-          </span>
-          {phone ? repair : null}
-        </span>
-        {phone ? null : repair}
-      </div>
-    </DividedItem>
-  )
+function lostRow(line: WayLost, now: number): NonNullable<RowListProps['items']>[number] {
+  return {
+    key: `${line.cause} ${line.product}`,
+    label: causeWords(line),
+    detail: `${productName(line.product)}, ${shipWords(line.ships)}`,
+    value: minuteWords(line.minutes),
+    ...(line.repair
+      ? {
+          act: {
+            label: repairWords(line.repair, now),
+            href: navTarget(
+              linkOptions({ to: '/issues/$id', params: { id: line.repair.issue.replace('issue_', '') } }),
+            ),
+          },
+        }
+      : {}),
+    data: { 'data-testid': 'way-lost-line' },
+  }
 }
 
 function Lost({ lost }: { lost: WayModel['lost'] }) {
+  const now = useNow(60_000)
   if (nothingLost(lost))
     return <p className="text-sm text-muted-foreground">No cause cost a product more than 30 minutes.</p>
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <DividedList label="Where time was lost" padding="compact">
-        {lost.lines.map((line) => (
-          <Line key={`${line.cause} ${line.product}`} line={line} />
-        ))}
-      </DividedList>
+      <RowList size={48} label="Where time was lost" items={lost.lines.map((line) => lostRow(line, now))} />
       {lost.rest.lines > 0 ? (
         <p className="text-xs text-muted-foreground tabular-nums">{restWords(lost.rest)}</p>
       ) : null}

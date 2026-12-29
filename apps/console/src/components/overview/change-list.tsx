@@ -1,36 +1,29 @@
 import type { ChangeView } from '@software-factory/contract'
-import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList } from 'basalt-ui/page'
-import { ChangeLink, VERDICT_TONE } from '@/components/overview/points'
+import { linkOptions } from '@tanstack/react-router'
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
 import { changeId, VERDICT_WORDS, whenWords } from '@/lib/changes'
+import { useOpenPanel } from '@/components/overview/points'
 
-/** A change's mark in a list: its verdict as a small dot of the same look as on the clock. */
-const Mark = ({ change }: { change: ChangeView }) => (
-  <span aria-hidden className="flex h-6 shrink-0 items-center">
-    <span className={cn('size-2.5 rounded-full border-2', VERDICT_TONE[change.verdict])} />
-  </span>
-)
-
-/** The changes as lines, newest first: what, its verdict and when. */
+/** The changes as rows, newest first: what, its verdict and when. */
 export function ChangeList({ changes, label }: { changes: readonly ChangeView[]; label: string }) {
+  const open = useOpenPanel()
   return (
-    <DividedList padding="compact" label={label}>
-      {changes.map((change) => (
-        <DividedItem key={changeId(change)} className="flex items-start gap-3 text-sm">
-          <Mark change={change} />
-          <span className="flex min-w-0 flex-col">
-            <ChangeLink
-              change={change}
-              className="min-h-6 pointer-coarse:min-h-11 rounded-sm focus-ring hover:underline"
-              label={change.what}
-            />
-            <span className="text-muted-foreground tabular-nums">
-              {VERDICT_WORDS[change.verdict]} · {whenWords(change.at)}
-              {change.project ? ` · ${change.project}` : ''}
-            </span>
-          </span>
-        </DividedItem>
-      ))}
-    </DividedList>
+    <RowList
+      size={48}
+      label={label}
+      items={changes.map((change) => {
+        const id = changeId(change)
+        return {
+          key: id,
+          // the row lights with the marks of its change
+          change: id,
+          label: change.what,
+          detail: [VERDICT_WORDS[change.verdict], whenWords(change.at), change.project].filter(Boolean).join(' · '),
+          href: navTarget(linkOptions({ to: '/results/changes/$id', params: { id } })),
+          onClick: open(id),
+        }
+      })}
+    />
   )
 }
