@@ -123,7 +123,7 @@ export function refused(error: ThreadError | PortError): Response {
     case 'work_repo':
       return failure(
         403,
-        `${error.repo} is a work repo: the agent of a chat files and steers nothing there`,
+        `${error.repo} is a work repo (no project.yaml of its own, or work: true): the agent of a chat files and steers nothing there, its first project.yaml included. Tell the owner: that change is made in a session of his own, not from a chat`,
         'forbidden',
       )
     case 'not_report':

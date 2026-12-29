@@ -124,8 +124,9 @@ const text = (value: unknown, placeholder: string): string =>
  * What a lead runs when `issue new` answers 403: the same filing as a signal. The facts file is the signal's text when
  * it is a file; facts given inline or on stdin are the lead's to write into the text.
  */
-function signalFixOf({ invocation, env, status }: FixContext): string {
-  if (status !== 403 || !(env.FACTORY_SESSION ?? '')) return ''
+function signalFixOf({ invocation, env, status, message }: FixContext): string {
+  // a work repo drops an agent's signal (NL18): the refusal of a chat's agent there has no command that gets past it
+  if (status !== 403 || !(env.FACTORY_SESSION ?? '') || message.includes(' is a work repo')) return ''
   const { repo, title, facts } = invocation.flags
   const target = text(repo, '<repo>')
   const file = typeof facts === 'string' && facts.startsWith('@') && !facts.startsWith('@@') ? facts : '@<your facts>'
