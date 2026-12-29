@@ -44,8 +44,8 @@ const switchWords = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, whole
     : isPaused(row)
       ? 'Nothing starts here but security fixes until you set it to run.'
       : row.project !== '' && !wholeDrained
-      ? 'No new lead starts here, except an incident, until you set it to run.'
-      : 'No new lead starts here until you set it to run.'
+        ? 'No new lead starts here, except an incident, until you set it to run.'
+        : 'No new lead starts here until you set it to run.'
 
 /** Since when, by whom and why, then what the switch does. */
 const switchSummary = (row: z.infer<typeof SwitchRow> & { lapsed: boolean }, wholeDrained: boolean): string => {
