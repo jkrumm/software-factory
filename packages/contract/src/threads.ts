@@ -388,15 +388,18 @@ export const ThreadWorkView = z
 export type ThreadWorkView = z.infer<typeof ThreadWorkView>
 
 /**
- * Where a chat stands, computed from the record, the first that fits: it asks him, it or what it ordered is at work, it
+ * Where a chat stands, computed from the record, the first that fits: it asks him, it is stuck (a message of his is held
+ * back), it or what it ordered is at work, it
  * waits (the line says for what), it came back with something he has not seen, it is quiet. `ended` once it has ended,
  * whatever else holds.
  */
-export const CHAT_STATES = ['asks', 'works', 'waits', 'back', 'quiet', 'ended'] as const
+export const CHAT_STATES = ['asks', 'stuck', 'works', 'waits', 'back', 'quiet', 'ended'] as const
 export type ChatState = (typeof CHAT_STATES)[number]
 
 /** The most characters of a chat's line; a longer one is cut at a word. */
 export const CHAT_SENTENCE_MAX = 60
+/** The most characters of the sentence at a chat's head. */
+export const CHAT_HEAD_MAX = 90
 
 /** The most chats the rail shows at once. */
 export const CHATS_SHOWN_MAX = 15
@@ -715,6 +718,9 @@ export const ThreadView = z
     state: z.enum(CHAT_STATES).optional(),
     sentence: z.string().max(CHAT_SENTENCE_MAX).optional(),
     since: Iso.optional(),
+    /** its head: where the chat stands as a sentence, and one line of facts under it, both made by code */
+    head: z.string().max(CHAT_HEAD_MAX).optional(),
+    headFacts: z.string().max(CHAT_SENTENCE_MAX).optional(),
     /** each with what it led to */
     messages: z.array(
       ThreadMessageView.extend({

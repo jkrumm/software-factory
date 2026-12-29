@@ -11,6 +11,7 @@ import {
   type ChatState,
   type PlanNow,
   REASON_COUNT_WORDS,
+  REASONS,
   reasonOf,
   type ThreadListItemView,
   type ThreadPlanCard,
@@ -87,6 +88,11 @@ function workAskOf(entries: readonly WorkEntry[]): Said | null {
   return asks.toSorted((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null
 }
 
+const isStalled = (entry: WorkEntry): boolean =>
+  entry.group === 'waits' &&
+  entry.issue?.state === 'waiting' &&
+  reasonOf({ state: 'waiting', waitReason: entry.issue.wait_reason })?.word === REASONS.blocked.word
+
 function workWaitOf(entries: readonly WorkEntry[], queue: QueueReasons | null): WorkWait | null {
   const waiting = entries.filter((entry) => entry.group === 'waits')
   if (waiting.length === 0) return null
@@ -128,6 +134,8 @@ export interface ChatFacts {
   workCounts: ThreadWorkCounts
   /** the question of what it ordered that asks him longest */
   workAsk: Said | null
+  /** how many changes it ordered are stalled */
+  workStuck: number
   /** why what it ordered waits */
   workWait: WorkWait | null
 }
@@ -166,23 +174,19 @@ function planOf(plans: readonly ChatPlan[]): ChatPlan | undefined {
 
 const planAsks = (plan: ChatPlan | undefined): boolean => plan?.now?.state === 'waiting' && plan.now.holder === 'you'
 
-/** An unsent text in the agent's terminal holds his message back until he clears it: his to act on. */
-const DRAFT = 'draft'
-
 function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
   const { chat, question, workAsk, held, workCounts: counts } = facts
   const quietSince = facts.lastAt ?? chat.madeAt
   if (chat.endedAt) return { state: 'ended', since: chat.endedAt }
   if (question) return { state: 'asks', since: question.at }
   if (workAsk) return { state: 'asks', since: workAsk.at }
-  if (held?.why === DRAFT) return { state: 'asks', since: held.at }
   const plan = planOf(facts.plans)
   const planSince = plan?.now?.since ? new Date(plan.now.since) : (plan?.since ?? quietSince)
   if (counts.asks > 0) return { state: 'asks', since: quietSince }
   if (planAsks(plan)) return { state: 'asks', since: planSince }
+  if (held) return { state: 'stuck', since: held.at }
   if (atWork(facts)) return { state: 'works', since: facts.openSince ?? facts.session?.since ?? quietSince }
   if (counts.atWork > 0) return { state: 'works', since: quietSince }
-  if (held) return { state: 'waits', since: held.at }
   if (plan?.now && BUSY_PLAN.includes(plan.now.state)) return { state: 'waits', since: planSince }
   if (counts.waits > 0) return { state: 'waits', since: quietSince }
   if (facts.new) return { state: 'back', since: facts.unread ?? quietSince }
@@ -252,6 +256,49 @@ export function standingOf(
   return { state: stands.state, sentence: sentenceOf(facts, stands, now, zone), since: stands.since.toISOString() }
 }
 
+const HEAD_WORDS: Record<ChatState, string> = {
+  asks: 'It asks you',
+  stuck: 'Stuck',
+  works: 'Working',
+  waits: 'Waiting',
+  back: 'Something new for you',
+  quiet: 'Nothing is open',
+  ended: 'Ended',
+}
+
+/** How far what it holds has come: the steps of its plans, else the changes it ordered; null: it holds neither. */
+function progressOf({ plans, workCounts: counts }: ChatFacts): string | null {
+  const steps = plans.reduce((sum, plan) => sum + plan.total, 0)
+  const built = plans.reduce((sum, plan) => sum + plan.built, 0)
+  if (steps > 0) return `${built} of ${steps} ${steps === 1 ? 'step is' : 'steps are'} live`
+  const changes = counts.asks + counts.atWork + counts.waits + counts.done
+  if (changes === 0) return null
+  return `${counts.done} of ${changes} ${changes === 1 ? 'change is' : 'changes are'} done`
+}
+
+/** The head of a chat: where it stands as a sentence, and one line of facts under it. */
+export function headOf(
+  facts: ChatFacts,
+  stands: { state: ChatState; sentence: string },
+  now: Date,
+  zone?: string,
+): { head: string; headFacts: string } {
+  const progress = progressOf(facts)
+  const { asks } = facts.workCounts
+  const stuck = facts.workStuck
+  const tail =
+    stuck > 0
+      ? `, ${stuck === 1 ? 'one is' : `${stuck} are`} stuck`
+      : asks > 0
+        ? `, ${asks === 1 ? 'one waits' : `${asks} wait`} for you`
+        : ''
+  const answering = stands.state === 'works' && atWork(facts) && facts.hisAt
+  return {
+    head: progress === null ? HEAD_WORDS[stands.state] : `${progress}${tail}`,
+    headFacts: answering ? `Working on your words of ${whenWords(answering, now, zone)}.` : stands.sentence,
+  }
+}
+
 /** Products first, then new products by name, then those over several. */
 const rankOfPlace = (chat: Thread): number => (chat.product === null ? (chat.newProduct === null ? 2 : 1) : 0)
 
@@ -282,11 +329,10 @@ function railOf(listed: readonly Listed[]): ReadonlySet<number> {
       .slice(0, RECENT_HIS)
       .map((one) => one.thread),
   )
-  const rankOf = ({ item, facts }: Listed): number | null => {
+  const rankOf = ({ item }: Listed): number | null => {
     if (item.standing) return -1
-    if (item.new || item.state === 'asks') return 0
+    if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
     if (item.state === 'ended') return null
-    if (facts.held) return 0
     if (item.state === 'works') return 1
     if (item.pinned) return 2
     return recent.has(item.thread) ? 3 : null
@@ -541,6 +587,7 @@ export async function readChatFacts(
         workCounts: workCounts(work.get(chat.thread) ?? []),
         workAsk: workAskOf(work.get(chat.thread) ?? []),
         workWait: workWaitOf(work.get(chat.thread) ?? [], queue),
+        workStuck: (work.get(chat.thread) ?? []).filter(isStalled).length,
       },
     ]
   })

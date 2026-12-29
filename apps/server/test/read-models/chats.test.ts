@@ -6,7 +6,7 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { createApp } from '../../src/api/app.ts'
 import { threads } from '../../src/app/threads.ts'
 import { composeUow } from '../../src/compose-store.ts'
-import { type ChatFacts, chatsOf, readChatFacts, standingOf } from '../../src/read/chats.ts'
+import { type ChatFacts, chatsOf, headOf, readChatFacts, standingOf } from '../../src/read/chats.ts'
 import { openingOf } from '../../src/read/plain.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { CHAT_MODEL } from '../support/chat-model.ts'
@@ -136,13 +136,13 @@ describe('where a chat stands and its sentence', () => {
     expect((await one(thread)).state).toBe('back')
   })
 
-  test('a held message: an unsent text asks him, any other hold waits, and why', async () => {
+  test('a held message: stuck, and why', async () => {
     const thread = await chat('a')
     await say(thread, 'message', 'go', { held: 'draft' })
-    expect(await one(thread)).toMatchObject({ state: 'asks', sentence: 'Waits: an unsent text is in its terminal' })
+    expect(await one(thread)).toMatchObject({ state: 'stuck', sentence: 'Waits: an unsent text is in its terminal' })
     const walled = await chat('b')
     await say(walled, 'message', 'go', { held: 'No account is open' })
-    expect(await one(walled)).toMatchObject({ state: 'waits', sentence: 'No account is open', shown: true })
+    expect(await one(walled)).toMatchObject({ state: 'stuck', sentence: 'No account is open', shown: true })
   })
 
   test('a live session with an open message or background work: works', async () => {
@@ -180,7 +180,7 @@ describe('where a chat stands and its sentence', () => {
     const wrote = expect.stringMatching(/^You wrote \d\d:\d\d$/)
     expect(await one(thread)).toMatchObject({ state: 'back', sentence: wrote, since: ago(20).toISOString(), new: true })
     const page = await (await call('owner', `/${thread}`)).json()
-    expect(page).toMatchObject({ state: 'back', sentence: wrote })
+    expect(page).toMatchObject({ state: 'back', sentence: wrote, head: 'Something new for you', headFacts: wrote })
     await read(thread, news)
     expect(await one(thread)).toMatchObject({ state: 'quiet', sentence: wrote, new: false })
   })
@@ -300,6 +300,7 @@ describe('the line of what it ordered', () => {
     workCounts: NONE,
     workAsk: null,
     workWait: null,
+    workStuck: 0,
     ...over,
   })
   const stands = (over: Partial<ChatFacts>) => standingOf(facts(over), NOW, 'UTC')
@@ -339,6 +340,19 @@ describe('the line of what it ordered', () => {
     expect(await line(async () => new Map([['issue_1', { kind: 'drain', message: 'drained', opensAt: null }]]))).toBe(
       '1 waits: your switch',
     )
+  })
+
+  test('the head says how far it has come and what is stuck, the line under it what it works on', () => {
+    const of = (over: Partial<ChatFacts>) => headOf(facts(over), stands(over), NOW, 'UTC')
+    const plans = [{ ref: 'poker/rooms', since: ago(60), built: 11, total: 17, now: null }]
+    expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1 } }).head).toBe(
+      '11 of 17 steps are live, one is stuck',
+    )
+    expect(of({ openSince: ago(5), session: { background: false, since: ago(5) } })).toEqual({
+      head: 'Working',
+      headFacts: 'Working on your words of 11:40.',
+    })
+    expect(of({ workCounts: { ...NONE, done: 2 } })).toEqual({ head: '2 of 2 changes are done', headFacts: '2 done' })
   })
 
   test('a question of its work asks him before any count', () => {

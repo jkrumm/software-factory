@@ -77,7 +77,7 @@ import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
-import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates, standingOf } from '../read/chats.ts'
+import { chatsOf, headOf, readChatFacts, readChatPlanCards, readChatPlanStates, standingOf } from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
 import { readShownCards } from '../read/chat-shown.ts'
@@ -174,7 +174,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
 const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat }: ThreadPage,
   work: Pick<ThreadView, 'work' | 'workCounts'>,
-  stands: Pick<ThreadView, 'state' | 'sentence' | 'since'>,
+  stands: Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>,
   factory: ChatSeat,
   cards: ReadonlyMap<string, ThreadPlanCard>,
   traces: ReadonlyMap<number, ThreadTraceView>,
@@ -319,7 +319,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   }
   const queueNow = async () => (await reads?.queueReasons?.().catch(() => null)) ?? null
   /** The chat's state and line, from the same facts as the list's. */
-  const standingNow = async (thread: Thread): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since'>> => {
+  const standingNow = async (thread: Thread): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>> => {
     if (!reads) return {}
     const [facts] = await readChatFacts(
       reads.sql,
@@ -327,7 +327,10 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       async (refs) => new Map(await planStates(JSON.stringify(refs.toSorted()))),
       queueNow,
     )
-    return facts ? standingOf(facts, now()) : {}
+    if (!facts) return {}
+    const at = now()
+    const stands = standingOf(facts, at)
+    return { ...stands, ...headOf(facts, stands, at) }
   }
   /** What the lines of the factory on a page are about, read now: what became of an offer, the times of a fault. */
   const traceViews = async (messages: ThreadPage['messages']): Promise<ReadonlyMap<number, ThreadTraceView>> => {
