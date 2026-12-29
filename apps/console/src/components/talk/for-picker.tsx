@@ -1,10 +1,10 @@
-import { PackageIcon, PlusIcon, StackIcon } from '@phosphor-icons/react'
+import { PlusIcon, StackIcon } from '@phosphor-icons/react'
 import type { NowModel } from '@software-factory/contract'
 import { ControlHome } from 'basalt-ui/controls'
 import { Combobox } from 'basalt-ui/ui/combobox'
 import { Status } from 'basalt-ui/ui/status'
 import { useRef, useState } from 'react'
-import { ProductIcon, productIcon } from '@/components/talk/product-icon'
+import { productIcon } from '@/components/talk/product-icon'
 import { forGroups, forWords, newChoice, newNameOf, stateOf, type ForProduct } from '@/lib/for-picker'
 
 // The one part that asks for a product: basalt-ui's Combobox behind a button, its list in groups with a search field on
@@ -42,7 +42,10 @@ export function ForPicker({
   value,
   onValueChange,
   onDone,
+  none,
 }: ForPickerProps & {
+  /** what the button says with nothing chosen */
+  none?: string
   /** one product or all of them: a pick ends it, and the row under the list is the choice of none */
   single?: boolean
   /** the list is what he asked for: it opens at once */
@@ -51,9 +54,8 @@ export function ForPicker({
 }) {
   const [open, setOpen] = useState(startOpen)
   const [query, setQuery] = useState('')
-  // unset until he says so: the choice may still be on its way when the list opens
-  const [asked, setSeveral] = useState<boolean | null>(null)
-  const several = !single && (asked ?? value.length > 1)
+  // one or several, ticked: only a move takes one
+  const several = !single
   // he asked for a new product with no name typed: the field takes it
   const [naming, setNaming] = useState(false)
   // the pick that is on its way leaves the list open
@@ -79,7 +81,6 @@ export function ForPicker({
     if (next) {
       setQuery('')
       setNaming(false)
-      setSeveral(null)
     }
     setOpen(next)
     if (!next) onDone?.()
@@ -99,24 +100,13 @@ export function ForPicker({
       change(false)
       return
     }
-    // stays several while he unchecks down to one
-    if (several) setSeveral(true)
     onValueChange(picked.filter((one) => newNameOf(one) === null))
   }
 
-  const words = forWords(value, on)
-  const one = value.length === 1 ? on.find((product) => product.product === value[0]) : undefined
+  const words = value.length === 0 && none !== undefined ? none : forWords(value, on)
   const face = (
     <>
-      {one ? (
-        <ProductIcon slug={one.product} className="size-icon shrink-0 text-muted-foreground" />
-      ) : value.length === 1 && newNameOf(value[0] ?? '') !== null ? (
-        <PlusIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
-      ) : value.length === 0 ? (
-        <StackIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
-      ) : (
-        <PackageIcon aria-hidden="true" className="size-icon shrink-0 text-muted-foreground" />
-      )}
+      <span className="shrink-0 text-muted-foreground">For</span>
       <span className="min-w-0 truncate">{words}</span>
     </>
   )
@@ -158,19 +148,18 @@ export function ForPicker({
             </span>
           )
         }}
-        footer={{
-          label: single ? 'Several products' : several ? 'One product only' : 'Choose several',
-          icon: StackIcon,
-          onSelect: () => {
-            if (single) {
-              onValueChange([])
-              change(false)
-              return
+        {...(single
+          ? {
+              footer: {
+                label: 'Several products',
+                icon: StackIcon,
+                onSelect: () => {
+                  onValueChange([])
+                  change(false)
+                },
+              },
             }
-            setSeveral(!several)
-            if (several) onValueChange(value.slice(0, 1))
-          },
-        }}
+          : {})}
       />
     </ControlHome>
   )

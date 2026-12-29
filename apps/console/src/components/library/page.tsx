@@ -1,3 +1,4 @@
+import { PageBox } from '@/components/talk/page-box'
 import type { ArtifactSearch, LibraryDocument, LibraryModel, LibraryPlan } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
@@ -376,6 +377,7 @@ export function LibraryPage() {
           </Link>
         </p>
       </div>
+      <PageBox hint="Ask about any document" about={product ? `Documents of ${product}` : 'Documents'} of={product} />
     </Page>
   )
 }

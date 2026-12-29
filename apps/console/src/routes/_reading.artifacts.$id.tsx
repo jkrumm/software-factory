@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import * as z from 'zod'
+import { DocumentOverBox } from '@/components/talk/document-over-box'
 import { ArtifactView } from '@/components/artifact-view'
 import { artifactQuery, prefetchDetail } from '@/queries/detail'
 import { PREFETCH_STALE_MS, queryClient } from '@/queries/client'
@@ -38,14 +39,16 @@ function ArtifactPage() {
   const navigate = Route.useNavigate()
   // another revision or comparison is the same document: no history step, and where he came from stays
   return (
-    <ArtifactView
-      id={id}
-      revision={revision}
-      compare={compare}
-      at={at}
-      onPick={(search) => void navigate({ search, replace: true, state: true })}
-      // oxlint-disable-next-line basalt/router-search -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
-      onAtRead={() => void navigate({ search: { revision, compare }, replace: true, state: true })}
-    />
+    <DocumentOverBox id={id} revision={revision}>
+      <ArtifactView
+        id={id}
+        revision={revision}
+        compare={compare}
+        at={at}
+        onPick={(search) => void navigate({ search, replace: true, state: true })}
+        // oxlint-disable-next-line basalt/router-search -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
+        onAtRead={() => void navigate({ search: { revision, compare }, replace: true, state: true })}
+      />
+    </DocumentOverBox>
   )
 }

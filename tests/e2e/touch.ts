@@ -36,10 +36,11 @@ export const untouchable = (page: Page): Promise<string[]> =>
       return false
     }
     // parts basalt-ui draws at its own height, filed on its tracker: not the Console's to override
+    // (the last one is the folded writing box, issue_12860)
     const LIBRARY = '[data-slot="shell-rail-toggle"] button, [data-slot="shell-header-row"] [data-name="pressable"], [data-slot="shell-rail-row"], [data-slot="tabs-tab"], ' +
       '[data-slot="info-hint"], [data-name="segmented-item"], [data-slot="input"], [data-slot="page-breadcrumb-parent"], [data-slot="page-bar"] button, ' +
       '[data-slot="collapsible-trigger"], [data-slot="table-head"] *, [data-slot="table-row"] *, ' +
-      '[data-split-back]'
+      '[data-split-back], [data-slot="composer-input"].h-6'
     for (const el of document.querySelectorAll(CONTROLS)) {
       if (el.matches(LIBRARY)) continue
       if (el.disabled || el.getAttribute('aria-disabled') === 'true' || inSentence(el) || srOnly(el)) continue

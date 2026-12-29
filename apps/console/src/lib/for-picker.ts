@@ -84,14 +84,14 @@ export function stateOf(
   return { words: row.queued > 0 ? `${row.queued} not started` : 'quiet', atWork: false }
 }
 
-/** What the button says for a choice: one name, "Argo and 2 more", or that it is over several. */
+/** What the button says for a choice: its names ("Argo, Factory"), past three "Argo, Factory and 2 more". */
 export function forWords(chosen: readonly string[], on: readonly ForProduct[]): string {
-  const [first, ...rest] = chosen.map((slug) => {
+  const names = chosen.map((slug) => {
     const name = newNameOf(slug)
     return name === null ? (on.find((one) => one.product === slug)?.name ?? slug) : `New: ${name}`
   })
-  if (first === undefined) return 'Several products'
-  return rest.length === 0 ? first : `${first} and ${rest.length} more`
+  if (names.length === 0) return 'Several products'
+  return names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 
 /** The product a page he came from shows, by the repo it is about. */

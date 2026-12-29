@@ -28,9 +28,9 @@ const NAMES: Readonly<Record<Tier, string>> = {
 }
 
 const LINES: Readonly<Record<ChatTier, string>> = {
-  haiku: 'Fastest and lightest, for short questions and lookups.',
-  sonnet: 'Everyday work: most questions, planning and filing work.',
-  opus: 'Strongest, for hard judgment and long conversations.',
+  haiku: 'Quick answers, small upkeep',
+  sonnet: 'Most changes, clear orders',
+  opus: 'Plans, hard causes, long talks',
 }
 
 export const shownSeat = ({ tier, effort }: ChatSeat) => ({ tier, effort, name: `${NAMES[tier]}, ${effort}` })

@@ -1,11 +1,4 @@
-import type {
-  LibraryModel,
-  NeedsModel,
-  ProjectPageModel,
-  PulseModel,
-  ThreadsView,
-  YoursModel,
-} from '@software-factory/contract'
+import type { LibraryModel, NeedsModel, ProjectPageModel, PulseModel, YoursModel } from '@software-factory/contract'
 import { productionHeadline } from './project.ts'
 import type { WorkState } from './work.ts'
 
@@ -65,16 +58,6 @@ export function workAnswer({ held, closed, ...moving }: Record<WorkState, number
     sentence: open === 0 ? 'No change is open' : `${count(open, 'change')} ${open === 1 ? 'is' : 'are'} open`,
     facts: [closed === 0 ? null : `${closed} closed in the last day`],
   }
-}
-
-/** The list also holds ended chats he has not looked at: those are not open. */
-export function chatsAnswer({
-  threads,
-}: {
-  threads: readonly Pick<ThreadsView['threads'][number], 'state'>[]
-}): string {
-  const open = threads.filter((chat) => chat.state !== 'ended').length
-  return open === 0 ? 'No chat is open' : `${count(open, 'chat')} open`
 }
 
 export function projectAnswer({ production, shipped }: Pick<ProjectPageModel, 'production' | 'shipped'>): Said {

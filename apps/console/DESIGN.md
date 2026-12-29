@@ -435,6 +435,10 @@ will go on. Pushed down to the box, its lines would move up with every line that
 ("Read 14 files") and one for its helpers ("3 helpers at work", which opens their titles). After the answer all of it folds to
 "Worked for 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
 
+**The writing box** is one part: one line at rest with "+", For, the model with its effort and Send. New chat asks "What
+should happen?" and offers three chats to go on with. It also stands at the foot of Overview, a product, a plan, a change
+no agent works on, Documents and a document, where it begins a chat about what is shown (`docs/design/talk.md`).
+
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
 
 **Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **From 1200 px** the talk stands

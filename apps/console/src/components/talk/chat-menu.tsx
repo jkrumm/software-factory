@@ -139,7 +139,8 @@ function JoinChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
   )
 }
 
-function MoveChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
+/** The "For" of a chat that is there: a pick moves it to that product, or to none. */
+export function ChatFor({ chat, startOpen, onDone }: { chat: MenuChat; startOpen?: boolean; onDone?: () => void }) {
   const view = useThreads().data
   const now = useQuery(nowQuery('24h')).data
   const run = useWrite(chat.thread)
@@ -157,21 +158,20 @@ function MoveChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
     )
   }
   return (
-    <DialogContent title={`Move “${chat.title}” to`} form size="sm">
-      <ForPicker
-        single
-        startOpen
-        on={on}
-        used={usedLast(view?.used ?? [], on)}
-        fresh={[]}
-        now={now?.products}
-        value={chat.product === null ? [] : [chat.product]}
-        onValueChange={(chosen) => {
-          move(chosen)
-          close()
-        }}
-      />
-    </DialogContent>
+    <ForPicker
+      single
+      {...(startOpen === undefined ? {} : { startOpen })}
+      on={on}
+      used={usedLast(view?.used ?? [], on)}
+      fresh={[]}
+      now={now?.products}
+      value={chat.product === null ? [] : [chat.product]}
+      {...(chat.newProduct === null ? {} : { none: chat.newProduct })}
+      onValueChange={(chosen) => {
+        move(chosen)
+        onDone?.()
+      }}
+    />
   )
 }
 
@@ -213,7 +213,11 @@ export function useChatMenu(chat: MenuChat): { items: ReactNode; dialog: ReactNo
   const dialog = (
     <Dialog open={choosing !== null} onOpenChange={(open) => (open ? undefined : close())}>
       {choosing === 'join' ? <JoinChoices chat={chat} close={close} /> : null}
-      {choosing === 'move' ? <MoveChoices chat={chat} close={close} /> : null}
+      {choosing === 'move' ? (
+        <DialogContent title={`Move “${chat.title}” to`} form size="sm">
+          <ChatFor chat={chat} startOpen onDone={close} />
+        </DialogContent>
+      ) : null}
     </Dialog>
   )
   return { items, dialog }

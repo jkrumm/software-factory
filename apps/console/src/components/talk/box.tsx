@@ -19,11 +19,16 @@ const hasFiles = (event: DragEvent): boolean => event.dataTransfer.types.include
 export function WritingBox({
   box,
   onSend,
-  under,
+  heldBy,
   ...composer
 }: {
-  /** the quiet line directly under the box, at its right end */
-  under?: ReactNode
+  /** "For", at the foot */
+  choices?: ReactNode
+  model?: ComponentProps<typeof Composer>['model']
+  /** rests on one line until it is used */
+  collapse?: boolean
+  /** what the chat stands still for, one line over the box */
+  heldBy?: string | undefined
   box: Box
   /** `plan`: the one the message is about, where the Composer's chip named it */
   onSend: (text: string, files: string[], about: ThreadAbout[], plan?: string) => void
@@ -74,30 +79,28 @@ export function WritingBox({
           event.currentTarget.value = ''
         }}
       />
-      <div className="flex min-w-0 flex-col gap-1">
-        <Composer
-          {...composer}
-          // Send needs words: with a picture there the box asks for them
-          placeholder={pictures.length > 0 ? 'Add words to send' : composer.placeholder}
-          add={[{ id: 'picture', label: 'Add picture', icon: ImageIcon, onSelect: () => picker.current?.click() }]}
-          onSend={(message) => {
-            const files = pictures.flatMap((one) => (one.sha ? [one.sha] : []))
-            if (preparing || files.length < pictures.length) {
-              say(
-                pictures.some((one) => one.why)
-                  ? 'A picture failed. Try again or remove it.'
-                  : "Still uploading. Press Send again once it's there.",
-              )
-              // the composer gives the words back
-              throw new Error('the pictures are not all there')
-            }
-            onSend(message.text, files, aboutStore(box).get(), message.about[0]?.id)
-            clear()
-            aboutStore(box).set([])
-          }}
-        />
-        {under ? <div className="flex justify-end">{under}</div> : null}
-      </div>
+      <Composer
+        {...composer}
+        {...(heldBy === undefined ? {} : { waiting: { label: heldBy } })}
+        // Send needs words: with a picture there the box asks for them
+        placeholder={pictures.length > 0 ? 'Add words to send' : composer.placeholder}
+        add={[{ id: 'picture', label: 'Add picture', icon: ImageIcon, onSelect: () => picker.current?.click() }]}
+        onSend={(message) => {
+          const files = pictures.flatMap((one) => (one.sha ? [one.sha] : []))
+          if (preparing || files.length < pictures.length) {
+            say(
+              pictures.some((one) => one.why)
+                ? 'A picture failed. Try again or remove it.'
+                : "Still uploading. Press Send again once it's there.",
+            )
+            // the composer gives the words back
+            throw new Error('the pictures are not all there')
+          }
+          onSend(message.text, files, aboutStore(box).get(), message.about[0]?.id)
+          clear()
+          aboutStore(box).set([])
+        }}
+      />
     </div>
   )
 }

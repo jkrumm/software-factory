@@ -13,10 +13,10 @@ import { AddRoom, RoomActs, RoomPane, useBeside } from '@/components/talk/beside
 import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
-import { ChatMoreButton } from '@/components/talk/chat-menu'
+import { ChatFor, ChatMoreButton } from '@/components/talk/chat-menu'
 import { AgentAsked, ChatAsked, QuestionDock, type Step } from '@/components/questions/card'
 import { Talk } from '@/components/talk/conversation'
-import { ModelMenu } from '@/components/talk/model-menu'
+import { useModelPicker } from '@/components/talk/model-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab, SentPoints } from '@/components/talk/result-tab'
@@ -163,6 +163,11 @@ function Chat({ thread }: { thread: number }) {
   // read each second only while its agent is at work; a hidden tab is skipped by the ticker
   const atWork = data?.agent != null && data.agent.state !== 'resting'
   const story = useStory(`thread-${thread}`, atWork)
+  const model = useModelPicker(
+    data ? choiceBefore(data.seat) : null,
+    modelNote({ working: data?.agent?.state === 'working', fresh: data?.seat.switch === 'fresh_agent' }),
+    (choice) => void (data && pickModel(choice, choiceBefore(data.seat))),
+  )
   const now = useNow(1_000)
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const [stopping, setStopping] = useState(false)
@@ -527,23 +532,37 @@ function Chat({ thread }: { thread: number }) {
               box={thread}
               aria-label="Message"
               placeholder={
-                data.endedAt ? 'Write, and it opens again' : data.standing ? 'Say anything' : `Write to ${data.title}`
+                data.endedAt
+                  ? 'Write, and it opens again'
+                  : data.agent?.state === 'working'
+                    ? 'Add to what it does now'
+                    : data.standing
+                      ? 'Say anything'
+                      : `Write to ${data.title}`
               }
               defaultValue={kept}
               onDraftChange={(text) => draft.set(text)}
+              collapse
               // an ended chat takes no choice until a message opens it again
-              under={
-                data.endedAt === null ? (
-                  <ModelMenu
-                    value={choiceBefore(data.seat)}
-                    note={modelNote({
-                      working: data.agent?.state === 'working',
-                      fresh: data.seat.switch === 'fresh_agent',
-                    })}
-                    onPick={(choice) => void pickModel(choice, choiceBefore(data.seat))}
-                  />
-                ) : null
-              }
+              {...(data.endedAt === null ? { model } : {})}
+              // the standing chat cannot be moved
+              {...(data.standing
+                ? {}
+                : {
+                    choices: (
+                      <ChatFor
+                        chat={{
+                          thread,
+                          title: data.title,
+                          product: data.product,
+                          newProduct: data.newProduct,
+                          pinned: data.pinned,
+                          ended: data.endedAt !== null,
+                        }}
+                      />
+                    ),
+                  })}
+              heldBy={data.state === 'waits' ? (data.sentence ?? undefined) : undefined}
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
                 put({

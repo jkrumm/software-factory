@@ -348,7 +348,7 @@ test.describe('an HTML artifact', () => {
     expect(box.y).toBeGreaterThanOrEqual(frameBox.y + inFrame.bottom - 1)
     expect(box.y).toBeLessThanOrEqual(frameBox.y + inFrame.bottom + 24)
     // the frame fills its pane's height and width: no box, no border
-    expect(frameBox.height).toBeGreaterThan(900)
+    expect(frameBox.height).toBeGreaterThan(800)
     expect(frameBox.width).toBeGreaterThan(550)
     // cancelled, the same passage can be chosen again
     await composer.getByRole('button', { name: 'Cancel' }).click()
