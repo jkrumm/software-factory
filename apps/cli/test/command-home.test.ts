@@ -21,6 +21,8 @@ describe('a command line that stays on the mini', () => {
     'ls | xargs -n 1 -I{} git add {}',
     'time -p git merge x',
     'bash -lc "git push" && bunx tsc',
+    "'git' commit -m x; bunx tsc",
+    'git --git-dir .git --no-pager commit -m x',
   ])('%s', (line) => {
     expect(keptByWords(wrapped(line))).not.toBeNull()
   })
@@ -32,6 +34,14 @@ describe('a command line that stays on the mini', () => {
     'cat .gitignore; ls my-git add; bunx tsc',
   ])('leaves %s to the placement', (line) => {
     expect(keptByWords(wrapped(line))).toBeNull()
+  })
+
+  test.each([
+    ['timeout', '60', 'git', 'commit'],
+    ['env', '-i', 'git', 'add', '.'],
+    ['xargs', '-n', '1', 'git', 'add'],
+  ])('a git write behind %s among the words', (...command) => {
+    expect(keptByWords(command)).not.toBeNull()
   })
 
   test('a shell with options before -c', () => {
