@@ -1,6 +1,8 @@
 title: "The Throughput Manager runs"
 kind: chore
-needs: [thr-packet, thr-wakes]
+needs: [ thr-packet, thr-wakes ]
+issue: 12573
+outcome: done
 facts:
   why: "A member is off until FACTORY_TEAM names it."
   what: "~/.config/factory/env on the mini (FACTORY_TEAM), docs/operations.md, docs/architecture.md, docs/throughput-loop.md."
