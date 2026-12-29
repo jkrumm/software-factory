@@ -242,7 +242,7 @@ describe('where a chat stands and its sentence', () => {
         expect(refs).toEqual(['poker/rooms'])
         const now = {
           state: 'waiting' as const,
-          sentence: '1 of 3 built. The rest waits for you.',
+          sentence: '1 of 3 shipped. The rest waits for you.',
           since: ago(50).toISOString(),
           holder: 'you' as const,
           until: null,
@@ -252,7 +252,7 @@ describe('where a chat stands and its sentence', () => {
     )
     expect(chatsOf({ now: NOW, chats: facts }).threads[0]).toMatchObject({
       state: 'asks',
-      sentence: '1 of 3 built. The rest waits for you.',
+      sentence: '1 of 3 shipped. The rest waits for you.',
       since: ago(50).toISOString(),
       built: 1,
       total: 3,

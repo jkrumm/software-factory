@@ -7,6 +7,7 @@ import {
   type PlanGraphModel,
   type PlanGraphNode,
   type PlanNow,
+  type PlanEnd,
   type PlanRoadmapModel,
   ChatEffort,
   ChatTier,
@@ -22,6 +23,7 @@ import * as z from 'zod'
 import { ApiError } from './api.ts'
 import type { DraftPoint } from './points.ts'
 import { format } from './format.ts'
+import { endWords } from './plan-roadmap.ts'
 
 type Message = ThreadView['messages'][number]
 
@@ -815,33 +817,27 @@ export interface PlanFigures {
   built: number | null
   total: number | null
   now: PlanNow | null
-  estimateDays: number | null
+  /** null: the roadmap says none (a finished plan, a later one) */
+  end: PlanEnd | null
 }
 
 /** What the roadmap says about one plan: an open one, one finished lately or one not being built yet. */
 export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string): PlanFigures {
   const entry = roadmap?.entries.find((one) => one.plan === ref)
-  if (entry) return { built: entry.built, total: entry.buildTotal, now: entry.now, estimateDays: entry.estimateDays }
+  if (entry) return { built: entry.built, total: entry.buildTotal, now: entry.now, end: entry.end }
   const done = roadmap?.recent.find((one) => one.plan === ref)
-  if (done) return { built: done.shipped, total: done.shipped, now: done.now, estimateDays: null }
+  if (done) return { built: done.shipped, total: done.shipped, now: done.now, end: null }
   const later = roadmap?.later.find((one) => one.plan === ref)
-  if (later) return { built: 0, total: later.rows, now: later.now, estimateDays: null }
-  return { built: null, total: null, now: null, estimateDays: null }
+  if (later) return { built: 0, total: later.rows, now: later.now, end: null }
+  return { built: null, total: null, now: null, end: null }
 }
 
 const DAY_MS = 86_400_000
 const dayWords = (at: number): string => format.date(new Date(at), 'long', { year: undefined })
 
-/** When a plan ends: the date it waits for, else one counted from its remaining days; null when neither is known. */
-export function planEnd(
-  figures: Pick<PlanFigures, 'now' | 'estimateDays' | 'built' | 'total'>,
-  now: number,
-): string | null {
-  if (figures.now?.state === 'over') return null
-  if (figures.now?.until) return dayWords(Date.parse(figures.now.until))
-  if (figures.estimateDays === null || figures.estimateDays <= 0) return null
-  return `about ${dayWords(now + figures.estimateDays * DAY_MS)}`
-}
+/** When a plan ends, in the words every page prints; null for one that is over or says nothing. */
+export const planEnd = (figures: Pick<PlanFigures, 'now' | 'end'>, now: number): string | null =>
+  figures.now?.state === 'over' || figures.end === null ? null : endWords(figures.end, now)
 
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 

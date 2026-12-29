@@ -60,7 +60,7 @@ const COLUMNS = [
 export function Building({ now }: { now: number }) {
   const query = shotState(usePlanRoadmap())
   const model = query.data
-  const rows = model ? buildingRows(model, now) : undefined
+  const rows = model ? buildingRows(model) : undefined
   const table = useDataTable({
     id: 'pulse-building',
     label: 'Building',

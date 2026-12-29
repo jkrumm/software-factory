@@ -217,6 +217,8 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
         built: entry.built,
         total: entry.buildTotal,
         standing: entry.now.sentence,
+        end: entry.end,
+        next: entry.next,
       })),
       cameOut: (shipped?.lines ?? [])
         .filter((line) => SEEN_BY_A_PERSON.has(line.seenBy))

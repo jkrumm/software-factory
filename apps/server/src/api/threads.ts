@@ -27,6 +27,7 @@ import {
   ThreadLandedBody,
   ThreadLandedView,
   PlanNow,
+  PlanEnd,
   PlanStep,
   ThreadListQuery,
   ThreadMarkView,
@@ -243,6 +244,9 @@ const PlanStates = z.array(
       steps: z.array(PlanStep),
       atOnce: z.number(),
       notLookedAt: z.string().optional(),
+      // a figure stored before the read carried them is read again within a minute
+      end: PlanEnd.nullable().default(null),
+      next: z.string().nullable().default(null),
       now: PlanNow.pick({ state: true, sentence: true, since: true, holder: true, until: true }).nullable(),
     }),
   ]),

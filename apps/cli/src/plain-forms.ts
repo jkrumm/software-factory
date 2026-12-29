@@ -768,7 +768,8 @@ export function planRoadmapPlain(data: unknown): string {
       entry.rows.inWork,
       entry.rows.waiting,
       entry.rows.held,
-      entry.estimateDays === null ? '-' : `${entry.estimateDays}d`,
+      entry.end.endsAt === null ? `unknown: ${entry.end.why}` : `${entry.end.endsAt} by ${entry.end.by}`,
+      entry.next,
       entry.marks[0] ? markOf(entry.marks[0]) : '-',
     ].join('\t'),
   )

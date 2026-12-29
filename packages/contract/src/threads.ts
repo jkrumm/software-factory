@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { AtWorkSay, AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
-import { PlanStep } from './plan-roadmap.ts'
+import { PlanEnd, PlanStep } from './plan-roadmap.ts'
 import { Effort, Tier } from './roles.ts'
 import { isStorable } from './storable.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
@@ -406,6 +406,10 @@ const chatPlanShape = {
   atOnce: z.number().int().min(0),
   /** what the plan says was not looked at; absent where it says none */
   notLookedAt: z.string().optional(),
+  /** when it ends, the roadmap's own answer; null: no open row */
+  end: PlanEnd.nullable(),
+  /** what comes next, in one short line; null: no open row */
+  next: z.string().nullable(),
 }
 
 /** A plan a chat holds, as the list of chats shows it. */

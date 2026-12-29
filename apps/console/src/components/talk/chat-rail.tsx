@@ -141,7 +141,7 @@ export function ChatRow({
               {chat.sentence}
             </span>
             <span className="sr-only">
-              {[dot === null ? null : DOT_WORDS[dot], chat.total > 0 ? `${chat.built} of ${chat.total} built` : null]
+              {[dot === null ? null : DOT_WORDS[dot], chat.total > 0 ? `${chat.built} of ${chat.total} shipped` : null]
                 .filter(Boolean)
                 .join(', ')}
             </span>

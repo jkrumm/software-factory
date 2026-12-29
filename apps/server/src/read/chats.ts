@@ -10,6 +10,7 @@ import {
   RHYTHM_IDS,
   type ChatState,
   type PlanNow,
+  type PlanEnd,
   type PlanStep,
   REASON_COUNT_WORDS,
   REASONS,
@@ -48,6 +49,8 @@ export interface ChatPlan {
   total: number
   steps: PlanStep[]
   atOnce: number
+  end: PlanEnd | null
+  next: string | null
   notLookedAt?: string | undefined
   /** null for a plan with no open row */
   now: Pick<PlanNow, 'state' | 'sentence' | 'since' | 'holder' | 'until'> | null
@@ -377,13 +380,15 @@ export function chatsOf(input: {
           ...standingOf(facts, now, zone),
           built: facts.plans.reduce((sum, plan) => sum + plan.built, 0),
           total: facts.plans.reduce((sum, plan) => sum + plan.total, 0),
-          plans: facts.plans.map(({ ref, name, built, total, steps, atOnce, notLookedAt }) => ({
+          plans: facts.plans.map(({ ref, name, built, total, steps, atOnce, notLookedAt, end, next }) => ({
             plan: ref,
             name,
             built,
             total,
             steps,
             atOnce,
+            end,
+            next,
             ...(notLookedAt ? { notLookedAt } : {}),
           })),
           workCounts: facts.workCounts,
@@ -471,9 +476,9 @@ export async function readChatPlanCards(
 async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOptions & { slate: SlateOf }) {
   const roadmap = await readPlanRoadmap(sql, options)
   const found = new Map<string, PlanFigures>(
-    roadmap.entries.map(({ plan, name, built, buildTotal, steps, atOnce, notLookedAt, now }) => [
+    roadmap.entries.map(({ plan, name, built, buildTotal, steps, atOnce, notLookedAt, now, end, next }) => [
       plan,
-      { name, built, total: buildTotal, steps, atOnce, ...(notLookedAt ? { notLookedAt } : {}), now },
+      { name, built, total: buildTotal, steps, atOnce, ...(notLookedAt ? { notLookedAt } : {}), now, end, next },
     ]),
   )
   // a plan with no open row has no entry: its rows are counted as the roadmap counts a group's
@@ -509,6 +514,8 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
       total,
       steps,
       atOnce: 0,
+      end: null,
+      next: null,
       ...(plan?.not_looked_at ? { notLookedAt: plan.not_looked_at } : {}),
       now: null,
     })

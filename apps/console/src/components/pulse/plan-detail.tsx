@@ -9,7 +9,7 @@ import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
 import { LeftCard } from '@/components/library/left-card'
 import {
-  endAt,
+  endWords,
   figureLine,
   groupStandsWords,
   notReachedLine,
@@ -45,7 +45,6 @@ function RowsLink({ plan }: { plan: string }) {
 }
 
 function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
-  const at = endAt(entry, now)
   const shipped = entry.closed.reduce((sum, one) => sum + one.rows, 0)
   const rows = entry.rows
   return (
@@ -66,16 +65,9 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
         rows={[
           { label: 'Product', value: entry.product },
           { label: 'Stands', value: standsWords(entry) },
-          { label: 'Built', value: `${entry.built} of ${entry.buildTotal} build rows` },
-          {
-            label: entry.phase === 'proving' ? 'Proving until' : 'Ends',
-            value:
-              entry.phase === 'proving' && entry.proofDate
-                ? day(Date.parse(entry.proofDate))
-                : at === null
-                  ? 'No estimate'
-                  : day(at),
-          },
+          { label: 'Shipped', value: `${entry.built} of ${entry.buildTotal} build rows` },
+          { label: 'Ends', value: endWords(entry.end, now) },
+          { label: 'Next', value: entry.next },
           { label: 'Builds', value: entry.about.join(', ') || projectOfPlan(entry.plan) },
         ]}
       />
@@ -83,9 +75,9 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
         title="Shipped in 14 days"
         value={shipped}
         sub={
-          entry.estimateDays === null
+          entry.end.hoursLeft === null
             ? undefined
-            : `about ${format.number(entry.estimateDays, { maximumFractionDigits: 1 })} days of work left`
+            : `about ${format.number(entry.end.hoursLeft, { maximumFractionDigits: 0 })} hours to go`
         }
         chart={(box) => (
           <MiniBars
@@ -198,7 +190,7 @@ function GroupOfPlans({ group }: { group: PlanRoadmapInitiative }) {
           { label: 'Stands', value: groupStandsWords(group) },
           ...(card ? [{ label: 'Verdict', value: PLAN_VERDICT_WORDS[card.verdict] }] : []),
           ...(group.overAt ? [{ label: 'Finished', value: day(Date.parse(group.overAt)) }] : []),
-          { label: 'Built', value: `${format.number(group.built)} of ${format.number(group.total)} steps` },
+          { label: 'Shipped', value: `${format.number(group.built)} of ${format.number(group.total)} steps` },
           { label: 'Plans over', value: `${format.number(group.over)} of ${format.number(group.plans.length)}` },
         ]}
       />

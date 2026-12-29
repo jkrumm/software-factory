@@ -210,28 +210,29 @@ const soon = {
 } as const
 
 describe('how far a plan is and when it ends', () => {
-  const figures = { built: 14, total: 18, now: soon, estimateDays: 12 }
+  const end = { endsAt: '2027-01-08T12:00:00Z', hoursLeft: 12, by: 'pace', why: null } as const
+  const figures = { built: 14, total: 18, now: soon, end }
   const day = (iso: string) => format.date(new Date(iso), 'long', { year: undefined })
 
-  test('the date it waits for goes before the count of days', () => {
-    expect(planEnd({ ...figures, now: { ...soon, until: '2027-01-04T00:00:00Z' } }, NOW)).toBe(
-      day('2027-01-04T00:00:00Z'),
+  test('the end the read says, in one wording; none for a plan that is over or says nothing', () => {
+    expect(planEnd(figures, NOW)).toBe(`about ${day(end.endsAt)}`)
+    expect(planEnd({ ...figures, end: { endsAt: null, hoursLeft: null, by: 'unknown', why: 'Paused' } }, NOW)).toBe(
+      'Paused',
     )
-    expect(planEnd(figures, NOW)).toBe(`about ${day('2027-01-08T12:00:00Z')}`)
-    expect(planEnd({ ...figures, estimateDays: null }, NOW)).toBeNull()
+    expect(planEnd({ ...figures, end: null }, NOW)).toBeNull()
     expect(planEnd({ ...figures, now: { ...soon, state: 'over' } }, NOW)).toBeNull()
   })
 
   test('comes from the roadmap: open, finished lately, later, else unknown', () => {
     const roadmap = {
-      entries: [{ plan: 'app/open', built: 14, buildTotal: 18, now: soon, estimateDays: 2 }],
+      entries: [{ plan: 'app/open', built: 14, buildTotal: 18, now: soon, end }],
       recent: [{ plan: 'app/done', shipped: 5, now: soon }],
       later: [{ plan: 'app/later', rows: 3, now: soon }],
     } as unknown as PlanRoadmapModel
-    expect(planFigures(roadmap, 'app/open')).toMatchObject({ built: 14, total: 18, estimateDays: 2 })
+    expect(planFigures(roadmap, 'app/open')).toMatchObject({ built: 14, total: 18, end })
     expect(planFigures(roadmap, 'app/done')).toMatchObject({ built: 5, total: 5 })
     expect(planFigures(roadmap, 'app/later')).toMatchObject({ built: 0, total: 3 })
-    expect(planFigures(roadmap, 'app/old')).toEqual({ built: null, total: null, now: null, estimateDays: null })
+    expect(planFigures(roadmap, 'app/old')).toEqual({ built: null, total: null, now: null, end: null })
   })
 })
 

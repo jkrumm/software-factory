@@ -105,12 +105,28 @@ export type PlanRoadmapChunk = z.infer<typeof PlanRoadmapChunk>
 export const PLAN_STEP_KINDS = ['shipped', 'stuck', 'at_work', 'can_start', 'cannot_yet'] as const
 export type PlanStepKind = (typeof PLAN_STEP_KINDS)[number]
 
+/** What decides when a plan ends; `unknown`: nothing says it yet, and `why` names what. */
+export const PLAN_END_BY = ['pace', 'date', 'chain', 'unknown'] as const
+export type PlanEndBy = (typeof PLAN_END_BY)[number]
+
+/** When a plan ends, the same on every page (`kernel/plan-end.ts`). An estimate, never a promise. */
+export const PlanEnd = z.strictObject({
+  endsAt: z.string().nullable().describe('an ISO timestamp'),
+  hoursLeft: z.number().min(0).nullable(),
+  by: z.enum(PLAN_END_BY),
+  /** why no end can be said; null where `endsAt` stands */
+  why: z.string().nullable(),
+})
+export type PlanEnd = z.infer<typeof PlanEnd>
+
 /** One build step of a plan. `can_start`: only a free agent of the host is missing; every other wait is `cannot_yet`. */
 export const PlanStep = z.strictObject({
   /** the row's key; null for a row with none */
   key: z.string().nullable(),
   issue: z.number().int().nullable(),
   kind: z.enum(PLAN_STEP_KINDS),
+  /** the end hangs on it: on the longest chain or the date; absent on every other step */
+  decides: z.boolean().optional(),
 })
 export type PlanStep = z.infer<typeof PlanStep>
 
@@ -157,8 +173,9 @@ export const PlanRoadmapEntry = z.strictObject({
   chunks: z.array(PlanRoadmapChunk),
   /** rows closed shipped per UTC day, the last 14 days, oldest first, today last */
   closed: z.array(z.strictObject({ day: z.string().describe('a UTC day, YYYY-MM-DD'), rows: z.number().int().min(0) })),
-  /** the remaining critical path in days: the longest chain of the open rows by the median working time of each seat, with the dates and days waits on it; null when unknown (paused, a row held, an owner gate with no default date) */
-  estimateDays: z.number().min(0).nullable(),
+  end: PlanEnd,
+  /** what comes next, in one short line made by code */
+  next: z.string(),
   /**
    * What the plan waits on while no row of it is being built: `watch` (every row in work is an Issue in its Watch), `date` (every
    * open row is a dated read) or `programme` (an open row waits on a row outside the plan); null while a row is in work or ready,

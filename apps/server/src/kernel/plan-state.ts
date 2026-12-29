@@ -71,7 +71,7 @@ const answer = (
 /** The answer of a plan whose rows are all closed; `at` is the last close among them. */
 export function planOver(input: { now: Date; at: Date | null; built: number }): PlanNow {
   const { now, at, built } = input
-  return answer('over', [built > 0 ? `All ${built} built.` : '', at ? `Finished on ${dayOf(at, now)}.` : 'Finished.'], {
+  return answer('over', [built > 0 ? `All ${built} shipped.` : '', at ? `Finished on ${dayOf(at, now)}.` : 'Finished.'], {
     since: at ?? undefined,
   })
 }
@@ -108,7 +108,7 @@ export function planStateOf(input: { now: Date; parked: PlanParked | null; rows:
   const open = rows.filter((row) => row.open)
   const builds = rows.filter((row) => !row.measurement)
   const done = builds.filter((row) => !row.open).length
-  const built = builds.length > 0 ? `${done} of ${builds.length} built.` : ''
+  const built = builds.length > 0 ? `${done} of ${builds.length} shipped.` : ''
 
   if (parked) return parkedOf(parked, built)
   if (rows.length === 0) return answer('waiting', ['No rows yet.'])

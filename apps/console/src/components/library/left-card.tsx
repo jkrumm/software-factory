@@ -35,7 +35,7 @@ const ROW_LINK = `${LINK} inline-flex min-h-6 items-center underline pointer-coa
 
 const planLine = ({ state, built, total, figures }: LeftPlan): string =>
   [
-    `${PLAN_WORDS[state]}, ${built} of ${total} built`,
+    `${PLAN_WORDS[state]}, ${built} of ${total} shipped`,
     figures.met > 0 ? `${counted(figures.met, 'figure')} met` : null,
     figures.missed > 0 ? `${figures.missed} missed` : null,
     figures.unclear > 0 ? `${figures.unclear} unclear` : null,

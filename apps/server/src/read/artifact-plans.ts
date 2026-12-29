@@ -55,7 +55,7 @@ export function plainSentence({
   built,
   buildTotal,
 }: Pick<PlanRoadmapModel['entries'][number], 'now' | 'built' | 'buildTotal'>): string {
-  const counted = `${built} of ${buildTotal} built.`
+  const counted = `${built} of ${buildTotal} shipped.`
   if (now.state === 'waiting' && now.holder === 'stopped') return `${counted} The rest is stopped.`
   if (now.state === 'later' && now.holder === 'plan') return `Later, after another plan. ${counted}`
   return now.sentence
@@ -73,7 +73,7 @@ async function standings(
   ])
   const found = new Map<string, Standing>()
   for (const [plan, facts] of states) {
-    const parked = facts.built < facts.total ? `${facts.built} of ${facts.total} built.` : ''
+    const parked = facts.built < facts.total ? `${facts.built} of ${facts.total} shipped.` : ''
     found.set(plan, {
       name: facts.name,
       state: facts.state,
@@ -83,7 +83,7 @@ async function standings(
           ? overSentence(now, facts.overSince, facts.built, facts.total)
           : facts.state === 'later'
             ? ['Later.', parked].filter(Boolean).join(' ')
-            : `${facts.built} of ${facts.total} built.`,
+            : `${facts.built} of ${facts.total} shipped.`,
       built: facts.built,
       total: facts.total,
     })
