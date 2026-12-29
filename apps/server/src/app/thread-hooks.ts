@@ -4,6 +4,7 @@ import {
   blockNumbers,
   closingSha,
   isStopped,
+  onlyPoints,
   type ThreadMessage,
   OWN_IDS,
   readClosing,
@@ -59,6 +60,12 @@ async function close(
     stopped: open.filter(isStopped).map((message) => message.n),
     answered: await store.answeredAmong(thread, blockNumbers(closingText), at),
   })
+  // the question this turn ended on, when nothing came after it; a woken turn's own question is one stored since it woke
+  const newest = await store.newestAt(thread, at)
+  const ofThisTurn =
+    input.wokenSince === undefined ||
+    (input.wokenAt !== undefined && newest !== null && newest.storedAt.getTime() >= Date.parse(input.wokenAt))
+  const asked = newest?.kind === 'question' && newest.author === 'thread' && ofThisTurn ? newest : null
   let stored = false
   const said = { thread, author: 'thread' as const, sourceSha, at }
   for (const { kind, to, text } of closing.said) {
@@ -69,6 +76,8 @@ async function close(
     }
     // the three lines closed an ended chat: what its agent says after them is no news
     if (chat.endedAt !== null) continue
+    // a word on another message is not the pointer
+    if (asked && (to === null || to === asked.to) && onlyPoints(text)) continue
     const id = `${OWN_IDS}closing:${thread}:${at.toISOString()}:${sourceSha}:${to ?? ''}` as Key
     stored = (await store.add({ ...said, id, plan: null, kind, to, text })) !== null || stored
   }
@@ -106,6 +115,7 @@ export function threadHooks(deps: { uow: ThreadUow; clock: Clock }) {
                 backgroundTasks: payload.backgroundTasks === true,
                 stopHookActive: payload.stopHookActive === true,
                 wokenSince: typeof payload.wokenSince === 'string' ? payload.wokenSince : undefined,
+                wokenAt: typeof payload.wokenAt === 'string' ? payload.wokenAt : undefined,
                 canSendBack: false,
               })
             : null

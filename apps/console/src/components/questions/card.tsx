@@ -140,22 +140,6 @@ export function ChatAsked({
   )
 }
 
-/** The thin line a question of the chat leaves in the talk once he answered it. */
-export function AnsweredLine({ text, answer }: { text: string; answer: string }) {
-  return (
-    <div className="min-w-0" data-testid="question-answered">
-      <QuestionCard
-        who=""
-        question={questionLine(text)}
-        answers={[]}
-        proposed=""
-        answered={answer}
-        onAnswer={() => undefined}
-      />
-    </div>
-  )
-}
-
 /** One card at a time: several questions are stepped through by the arrows in the card's head. */
 export function QuestionDock({ cards }: { cards: readonly { key: string; render: (step: Step) => ReactNode }[] }) {
   const [at, setAt] = useState<string | null>(null)

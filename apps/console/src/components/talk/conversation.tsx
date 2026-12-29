@@ -1,5 +1,11 @@
-import type { ArtifactList, MarkView, ThreadActView, ThreadView } from '@software-factory/contract'
-import { ArrowClockwiseIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
+import {
+  plainText,
+  type ArtifactList,
+  type MarkView,
+  type ThreadActView,
+  type ThreadView,
+} from '@software-factory/contract'
+import { ArrowClockwiseIcon, CheckIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui'
 import type { ReactNode } from 'react'
@@ -13,7 +19,6 @@ import { AboutChips } from '@/components/talk/ask-about'
 import { OwnChat } from '@/components/talk/own-chat'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { format } from '@/lib/format'
-import { AnsweredLine } from '@/components/questions/card'
 import { MarksMessage } from '@/components/talk/marks-message'
 import { useSplit } from '@/components/talk/chat-menu'
 import { Ending, EndingLines } from '@/components/talk/ending'
@@ -175,16 +180,39 @@ function OwnChatMenu({ thread, n }: { thread: number; n: number }) {
   )
 }
 
-/** A question in the talk: its card stands over the box, so here stays what it said and, once answered, a thin line. */
+/** A question in the talk: while open its card stands over the box; once closed here stay its answers, the one he tapped marked. */
 function AskedHere({ message, asked }: { message: ChatMessage; asked: Asked | undefined }) {
-  if (asked?.picked != null) return <AnsweredLine text={message.text} answer={asked.picked} />
+  const open = asked?.open === true
   // the card over the box says a question of one sentence: here stays one quiet line
-  if (asked?.open && questionLine(message.text) === plainLine(message.text))
+  if (open && questionLine(message.text) === plainLine(message.text))
     return <p className="text-sm text-muted-foreground">Asked you</p>
+  const picked = asked?.picked ?? null
   return (
     <div className="flex min-w-0 flex-col items-start gap-2">
-      <Badge tone="warn">Question</Badge>
+      <Badge tone={open ? 'warn' : 'neutral'}>Question</Badge>
       <Words text={message.text} plain={false} />
+      {open ? null : (
+        <>
+          <ul className="flex min-w-0 flex-col gap-1 text-sm" data-testid="question-closed">
+            {message.options?.map(({ answer, means }) => {
+              const leads = plainText(means) ?? ''
+              const taken = answer === picked
+              return (
+                <li key={answer} className="flex min-w-0 items-start gap-2" aria-current={taken ? 'true' : undefined}>
+                  <span className="flex h-5 w-4 shrink-0 items-center" aria-hidden="true">
+                    {taken ? <CheckIcon /> : '·'}
+                  </span>
+                  <span className={cn('min-w-0 wrap-anywhere', taken ? 'font-medium' : 'text-muted-foreground')}>
+                    {leads === '' ? answer : `${answer}: ${leads}`}
+                    {taken ? <span className="sr-only"> (your answer)</span> : null}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          {picked === null ? <p className="text-xs text-muted-foreground">Closed: you wrote instead</p> : null}
+        </>
+      )}
     </div>
   )
 }

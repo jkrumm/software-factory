@@ -1379,7 +1379,7 @@ describe("the hooks of a chat's agent", () => {
   }
   const check = async (
     closingText: string,
-    over: { stopHookActive?: boolean; backgroundTasks?: boolean; wokenSince?: string } = {},
+    over: { stopHookActive?: boolean; backgroundTasks?: boolean; wokenSince?: string; wokenAt?: string } = {},
   ) => {
     const result = await hooks().stopCheck(chat, {
       stopHookActive: false,
@@ -1397,6 +1397,16 @@ describe("the hooks of a chat's agent", () => {
     if (!result.ok) throw new Error(result.error.kind)
     return result.value.messages.map((m) => m.n) as [number, number]
   }
+  const asks = (to: number) =>
+    chats.say(chat, {
+      kind: 'question',
+      text: 'which?',
+      to,
+      options: [
+        { answer: 'yes', means: 'go' },
+        { answer: 'no', means: 'stay' },
+      ],
+    })
   const said = async () =>
     (await read(chat)).messages
       .filter((m) => m.author === 'thread')
@@ -1406,6 +1416,40 @@ describe("the hooks of a chat's agent", () => {
 
   beforeEach(async () => {
     chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+  })
+
+  test('a turn that ended on a question adds no news that only points at it', async () => {
+    const [a] = await taken()
+    await asks(a)
+    expect(await check('The question is in the chat.')).toEqual({ sendBack: false, message: null })
+    await record(line('turn_ended', { closingText: `[#${a}]\nSee the question.` }, later(100)))
+    expect(await said()).toEqual([{ kind: 'question', to: a, text: 'which?' }])
+    const full = 'The build is green.\nIt is not deployed yet.'
+    await check(full)
+    expect((await said()).at(-1)).toEqual({ kind: 'news', to: null, text: full })
+  })
+
+  test('a word on another message is kept beside the question', async () => {
+    const [a, b] = await taken('second')
+    await asks(a)
+    await check(`[#${b} goes on]\nBuild started.`)
+    expect((await said()).at(-1)).toEqual({ kind: 'news', to: b, text: 'Build started.' })
+  })
+
+  test('a woken turn that asked its own question adds no pointer', async () => {
+    const [a] = await taken()
+    await asks(a)
+    const woken = { wokenSince: later(-2_000).toISOString(), wokenAt: later(-1_000).toISOString() }
+    await check('See the question above.', woken)
+    expect((await said()).map((m) => m.kind)).toEqual(['question'])
+  })
+
+  test('a later turn that a background task started keeps its short news', async () => {
+    const [a] = await taken()
+    await asks(a)
+    // the hook sends the last typed line's time, which is before the question of the turn that line started
+    await check('The build is green.', { wokenSince: later(-1_000).toISOString(), wokenAt: later(500).toISOString() })
+    expect((await said()).at(-1)).toEqual({ kind: 'news', to: null, text: 'The build is green.' })
   })
 
   test('two blocks are two answers, and what stands before them goes with the first', async () => {

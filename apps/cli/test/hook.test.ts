@@ -79,12 +79,23 @@ describe('a chat turn a background task woke', () => {
     writeFileSync(path, `${entries.join('\n')}\n{"cut":`)
     return toEvent('stop', { transcript_path: path }, { FACTORY_SESSION: 'thread-1' })?.payload?.wokenSince
   }
+  const wokenAt = (...entries: string[]) => {
+    woken(...entries)
+    const path = join(dir, 'transcript.jsonl')
+    return toEvent('stop', { transcript_path: path }, { FACTORY_SESSION: 'thread-1' })?.payload?.wokenAt
+  }
   const typed = prompt('human', '2026-01-01T10:00:00.000Z')
   const task = prompt('task-notification', '2026-01-01T10:01:00.000Z')
 
   test('names when the last line was typed to the agent, past every task end', () => {
     const interrupt = JSON.stringify({ type: 'user', message: { content: '[Request interrupted by user]' } })
     expect(woken(typed, interrupt, task, task)).toBe('2026-01-01T10:00:00.000Z')
+  })
+
+  test('names when the newest task ended', () => {
+    const later = prompt('task-notification', '2026-01-01T10:02:00.000Z')
+    expect(wokenAt(typed, task, later)).toBe('2026-01-01T10:02:00.000Z')
+    expect(wokenAt(typed, task, typed)).toBeUndefined()
   })
 
   test('says nothing of a turn a typed line started, or with no transcript', () => {

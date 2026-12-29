@@ -123,13 +123,13 @@ const his = (thread: number) =>
     return [...rows] as { text: string; answers: number | null }[]
   })
 
-test('a picked answer is sent once, and the card leaves a thin line in the talk', async ({ page }) => {
+test('a picked answer is sent once, and the talk keeps the answers with his marked', async ({ page }) => {
   const { thread, question } = await asking('Tap')
   await page.goto(`/chats/${thread}`)
   await choice(page, 'Next week').click()
   await answerButton(page).dblclick()
   await expect(card(page)).toHaveCount(0)
-  await expect(page.getByTestId('question-answered')).toContainText('Next week')
+  await expect(page.getByTestId('question-closed').locator('[aria-current="true"]')).toContainText('Next week')
   await expect(said(page, 'Next week')).toContainText('Received')
   expect(await his(thread)).toEqual([{ text: 'Next week', answers: question }])
 })
@@ -191,6 +191,12 @@ test('a written answer closes the question', async ({ page }) => {
   await expect(card(page)).toHaveCount(0)
   await expect(said(page, 'Wait until the tour is over.')).toContainText('Received')
   expect(await his(thread)).toEqual([{ text: 'Wait until the tour is over.', answers: null }])
+  // the answers stay readable after his later message, none marked
+  const closed = page.getByTestId('question-closed')
+  await expect(closed.getByRole('listitem')).toHaveCount(3)
+  await expect(closed.getByRole('listitem').last()).toContainText('Not now')
+  await expect(closed.locator('[aria-current]')).toHaveCount(0)
+  await expect(page.getByText('Closed: you wrote instead')).toBeVisible()
 })
 
 test('words of his own in the card are a message that closes the question', async ({ page }) => {

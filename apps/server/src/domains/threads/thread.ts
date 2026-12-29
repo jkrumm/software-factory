@@ -254,6 +254,16 @@ function textBlocks(text: string, open: readonly number[], answered: readonly nu
     .filter((block) => block.text !== '')
 }
 
+/** How long a closing line may be and still only point at the question just asked. */
+const POINTER_MAX = 100
+
+/**
+ * Whether the news of a turn that ended on a question is that filler ("the question is in the chat"): one short line
+ * with no link. The question already takes the answer's place.
+ */
+export const onlyPoints = (text: string): boolean =>
+  text.length <= POINTER_MAX && !text.includes('\n') && !/\]\(|https?:/.test(text)
+
 /** What one stop of a chat's agent comes to. */
 export interface Closing {
   /** in the order of the text */
@@ -694,6 +704,8 @@ export interface ThreadStore {
   goOn(thread: number, at: Date): Promise<void>
   /** what was said to the chat's agent and has no answer yet, oldest first */
   unanswered(thread: number): Promise<ThreadMessage[]>
+  /** the newest message of the chat stored by `at` */
+  newestAt(thread: number, at: Date): Promise<ThreadMessage | null>
   /** what was taken and had no answer at `at`, oldest first */
   openAt(thread: number, at: Date): Promise<ThreadMessage[]>
   /** the numbers among `ns` that are messages to the agent in this chat and had their answer at `at` */
