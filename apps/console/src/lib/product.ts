@@ -144,16 +144,13 @@ export function productChats(
   return { open: mine.filter((chat) => chat.state !== 'ended'), ended: mine.filter((chat) => chat.state === 'ended') }
 }
 
-/** The current documents by plan, cut at `DOCUMENTS_SHOWN`, and how many the library holds of the product. */
+/** The newest current documents, cut at `DOCUMENTS_SHOWN`, and how many the library holds of the product. */
 export function productDocuments(model: Pick<LibraryModel, 'current' | 'past'>) {
-  let left = DOCUMENTS_SHOWN
-  const groups = model.current.flatMap((group) => {
-    const documents = group.documents.slice(0, Math.max(0, left))
-    left -= documents.length
-    return documents.length === 0 ? [] : [{ group, documents }]
-  })
-  const total = model.current.reduce((sum, group) => sum + group.documents.length, model.past.count)
-  return { groups, total }
+  // the library puts a document under every plan it is current for: each stands once, the newest first
+  const current = [
+    ...new Map(model.current.flatMap((group) => group.documents).map((one) => [one.id, one])).values(),
+  ].toSorted((a, b) => b.at.localeCompare(a.at))
+  return { documents: current.slice(0, DOCUMENTS_SHOWN), total: current.length + model.past.count }
 }
 
 const commands = (repos: readonly string[], tail: string): string =>

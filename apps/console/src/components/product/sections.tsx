@@ -358,8 +358,8 @@ export function ProductDocuments({ product }: { product: string }) {
   const query = useLibrary(product)
   const now = useNow(60_000)
   if (!query.data) return unread('Documents', query)
-  const { groups, total } = productDocuments(query.data)
-  if (groups.length === 0) return null
+  const { documents, total } = productDocuments(query.data)
+  if (documents.length === 0) return null
   return (
     <Section
       title="Documents"
@@ -373,17 +373,15 @@ export function ProductDocuments({ product }: { product: string }) {
         <RowList
           size={32}
           label="Documents"
-          items={groups
-            .flatMap(({ documents }) => documents)
-            .map((document): Row => ({
-              key: document.id,
-              label: document.title,
-              value: document.mark === 'new' ? 'new' : agoWords(document.at, now),
-              href: navTarget(
-                linkOptions({ to: '/artifacts/$id', params: { id: document.id }, state: { fromLibrary: true } }),
-              ),
-              data: { 'data-peek': 'off', 'data-document': document.id },
-            }))}
+          items={documents.map((document): Row => ({
+            key: document.id,
+            label: document.title,
+            value: document.mark === 'new' ? 'new' : agoWords(document.at, now),
+            href: navTarget(
+              linkOptions({ to: '/artifacts/$id', params: { id: document.id }, state: { fromLibrary: true } }),
+            ),
+            data: { 'data-peek': 'off', 'data-document': document.id },
+          }))}
         />
       </div>
     </Section>
