@@ -634,7 +634,7 @@ describe('the queue switch', () => {
     const message = await said('stop all work on poker and iris')
     for (const repo of ['poker', 'iris']) expect((await put(pause(repo), { message })).status).toBe(200)
     const acts = await db.sql`SELECT act, target FROM factory.thread_acts WHERE act LIKE 'queue.%' ORDER BY target`
-    expect(acts).toMatchObject([
+    expect([...acts]).toEqual([
       { act: 'queue.pause', target: 'iris' },
       { act: 'queue.pause', target: 'poker' },
     ])
