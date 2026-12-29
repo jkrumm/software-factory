@@ -31,6 +31,39 @@ export const suiteNow = (): number => {
 export async function preparePage(page: Page): Promise<void> {
   if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
   watchNetwork(page)
+  await splitBatches(page)
+}
+
+/**
+ * A batch of the page is asked for read by read, from the page itself, so a test that answers or holds one read with
+ * `page.route` reaches it however it was sent. The batching and the server's answer to it have their own unit tests.
+ */
+async function splitBatches(page: Page): Promise<void> {
+  await page.route('**/v1/batch?*', async (route) => {
+    const request = route.request()
+    const reads = new URL(request.url()).searchParams.getAll('read')
+    const headers = Object.fromEntries(
+      Object.entries(request.headers()).filter(([name]) => name === 'accept' || name.startsWith('x-factory-')),
+    )
+    try {
+      const answers = await page.evaluate(
+        async ({ reads, headers }) =>
+          Promise.all(
+            reads.map(async (read) => {
+              const response = await fetch(read, { headers, cache: 'no-store' })
+              const text = await response.text()
+              const json = (response.headers.get('content-type') ?? '').includes('json') && text !== ''
+              return { status: response.status, body: json ? (JSON.parse(text) as unknown) : text }
+            }),
+          ),
+        { reads, headers },
+      )
+      await route.fulfill({ json: { answers } })
+    } catch {
+      // the page navigated or closed with the batch on its way, as it would drop the request; or a read was aborted
+      await route.abort().catch(() => undefined)
+    }
+  })
 }
 
 export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({

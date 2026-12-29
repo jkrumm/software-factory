@@ -21,6 +21,7 @@ import { type LineSources, readHealthLines } from './lines.ts'
 import { redactHealth, redactIssueCard, redactIssueDetail, redactOverview, redactSessionCard } from './surface.ts'
 import { deriveLeads, issueRefOf, loadAttempts, loadBriefs, type SessionDeps } from './sessions.ts'
 import type { AtWorkFeed } from './at-work-push.ts'
+import type { NowFeed } from './now-push.ts'
 import { follow, resolveCursor, type StreamEvent } from './stream.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
@@ -70,6 +71,7 @@ export interface ReadApi {
     issue?: string
     signal: AbortSignal
     atWork?: AtWorkFeed
+    now?: NowFeed
   }): Promise<AsyncGenerator<StreamEvent>>
 }
 
@@ -209,9 +211,9 @@ export function createReader(deps: ReadDeps): ReadApi {
 
     accounts: () => readAccounts(sql, clock.now()),
 
-    async stream({ since, issue, signal, atWork }) {
+    async stream({ since, issue, signal, atWork, now }) {
       const cursor = await resolveCursor(sql, since)
-      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, atWork })
+      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, atWork, now })
     },
   }
 }

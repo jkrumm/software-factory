@@ -1,3 +1,4 @@
+import { holdStreamAtWork, holdStreamNow } from './stream-at-work.ts'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -57,6 +58,8 @@ test.afterAll(async () => {
 // The Console's now and at-work reads are kept ones until a change is named, and writing the overlay names none: a test that ran
 // before in this world would hand the page a run without the product. The API reads anew for any other caller.
 test.beforeEach(async ({ page, apiUrl }) => {
+  await holdStreamNow(page)
+  await holdStreamAtWork(page)
   await page.route(/\/v1\/(now|at-work)(\?|$)/, async (route) => {
     const { pathname, search } = new URL(route.request().url())
     const path = pathname.slice(pathname.indexOf('/v1/'))

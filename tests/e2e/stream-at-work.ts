@@ -1,8 +1,8 @@
 import type { AtWork } from '@software-factory/contract'
 import type { Page } from '@playwright/test'
 
-// The stream carries the agents at work of the real server (`?at-work=1`): a test that stands in for `/v1/at-work` takes
-// that part of the stream over too, or the real agents would take the fixture's place.
+// The stream carries the agents at work and the counts of the real server (`?at-work=1&now=1`): a test that stands in for
+// `/v1/at-work` or `/v1/now` takes that part of the stream over too, or the real figures would take the fixture's place.
 
 const HELD = `
   const native = window.fetch
@@ -31,6 +31,17 @@ const HELD = `
     return new Response(body, { status: response.status, headers: response.headers })
   }
 `
+
+/** The same for the counts: the frames of `now` never reach the page. */
+const HELD_NOW = HELD.replace('window.__pushAtWork = (work) =>', 'window.__unused = (work) =>').replace(
+  "startsWith('event: at-work')",
+  "startsWith('event: now')",
+)
+
+/** Keeps the server's counts off the page's stream. Before the page loads. */
+export async function holdStreamNow(page: Page): Promise<void> {
+  await page.addInitScript(HELD_NOW)
+}
 
 /** Keeps the server's agents at work off the page's stream. Before the page loads. */
 export async function holdStreamAtWork(page: Page): Promise<void> {

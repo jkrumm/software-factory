@@ -15,7 +15,9 @@ import { issueRefOf } from '../read/sessions.ts'
 import { CursorGone, encodeFrame, streamResponse } from '../read/stream.ts'
 import { noteChange, sharedRun } from '../kernel/fresh-for.ts'
 import { atWorkFeed } from '../read/at-work-push.ts'
+import { nowFeed } from '../read/now-push.ts'
 import type { AtWorkReader } from './read-at-work.ts'
+import { type NowRunner, PUSHED_NOW } from './read-now.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
@@ -42,6 +44,7 @@ export const readRoutes = (
   draining?: AbortSignal,
   line: Turns = readLine(),
   atWork?: AtWorkReader,
+  counts?: NowRunner,
 ) => {
   /**
    * `GET /v1/issues` builds every card of the list (the stored events, the quota, the queue reasons): 1,178 of the 4,672
@@ -210,6 +213,7 @@ export const readRoutes = (
               ...(query['at-work'] && atWork
                 ? { atWork: atWorkFeed({ read: () => atWork('at-work|poll'), heard: noteChange }) }
                 : {}),
+              ...(query.now && counts ? { now: nowFeed({ read: () => counts(PUSHED_NOW), heard: noteChange }) } : {}),
               // the stream also ends at the server's stop: it would never answer by itself
               signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
             })
@@ -224,6 +228,7 @@ export const readRoutes = (
             since: z.string().optional(),
             issue: z.string().meta(ISSUE_ID_META).optional(),
             'at-work': z.literal('1').optional(),
+            now: z.literal('1').optional(),
           }),
           detail: { hide: true },
         },

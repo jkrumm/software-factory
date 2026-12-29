@@ -3,10 +3,22 @@ import { QueryObserver, type QueryClient } from '@tanstack/react-query'
 import type { Scheduler } from 'basalt-ui'
 import { createQueryClient, liveQuery, type Freshness, type Transport } from 'basalt-ui/data'
 import { encodeFrame } from '../../server/src/read/stream.ts'
-import { ApiError } from '../src/lib/api.ts'
-import { createLive, createNowPacer, streamFed, streamFedUnlessMissing, streamInvalidated } from '../src/lib/live.ts'
-import { NOW_AFTER_MS } from '../src/lib/policy.ts'
+import { ApiError, fetchYours } from '../src/lib/api.ts'
+import { batched, collect } from '../src/lib/batch.ts'
+import {
+  createDueReads,
+  createLive,
+  createNowPacer,
+  streamFed,
+  streamFedUnlessMissing,
+  streamInvalidated,
+} from '../src/lib/live.ts'
+import { nowTaker } from '../src/lib/now-push.ts'
+import { DUE_SPACING_MS, NOW_AFTER_MS } from '../src/lib/policy.ts'
 import { SILENT_MS, streamHealth } from '../src/lib/stream-health.ts'
+
+const CHANGE = { kind: 'issue', ref: null }
+const YOURS = {}
 
 const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -59,7 +71,7 @@ function streamServer(port: number, since: (string | null)[]) {
   })
 }
 
-test('after a server restart the stream is live again, resumes from its cursor and refetches', async () => {
+test('after a server restart the stream is live again, resumes from its cursor and reads nothing again', async () => {
   const since: (string | null)[] = []
   let server = streamServer(0, since)
   const port = server.port ?? 0
@@ -78,7 +90,9 @@ test('after a server restart the stream is live again, resumes from its cursor a
   server = streamServer(port, since)
 
   await until(() => seen.greeted === 2)
-  await until(() => needs.fetches > before)
+  // past the binding's debounce: what moved while it was down is replayed as changes, so nothing is read for the gap
+  await Bun.sleep(1_200)
+  expect(needs.fetches).toBe(before)
   expect(since).toEqual([null, '7.1'])
   expect(seen.dropped).toBe(1)
 })
@@ -389,4 +403,99 @@ test('a list a change alters is read at once, then no more than once a minute, h
   }
   expect(needs.fetches - before).toBeGreaterThanOrEqual(2)
   expect(needs.fetches - before).toBeLessThanOrEqual(3)
+})
+
+test('the reads due together go out in one request, and then no sooner than the spacing', async () => {
+  const clock = fakeClock()
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const sent: string[] = []
+  const fetchWas = globalThis.fetch
+  cleanups.push(() => void (globalThis.fetch = fetchWas))
+  globalThis.fetch = ((path: string) => {
+    sent.push(path)
+    const reads = new URL(path, 'http://console').searchParams.getAll('read')
+    const body = reads.length ? { answers: reads.map(() => ({ status: 200, body: YOURS })) } : YOURS
+    return Promise.resolve(Response.json(body))
+  }) as typeof fetch
+  for (const root of ['yours', 'thread']) {
+    const options = liveQuery({ queryKey: [root], queryFn: () => fetchYours().catch(() => 1) }, streamFed)
+    cleanups.push(new QueryObserver(client, options).subscribe(() => undefined))
+  }
+  const settled = () => until(() => client.isFetching() === 0)
+  await settled()
+  sent.length = 0
+  const due = createDueReads(
+    client,
+    [
+      { root: 'yours', gap: 0, moved: () => true },
+      { root: 'thread', gap: 0, moved: () => true },
+    ],
+    clock.scheduler,
+  )
+  cleanups.push(() => due.stop())
+
+  due.changed(CHANGE)
+  clock.advance(NOW_AFTER_MS)
+  await settled()
+  expect(sent).toEqual(['/v1/batch?read=%2Fv1%2Fyours&read=%2Fv1%2Fyours'])
+
+  due.changed(CHANGE)
+  clock.advance(DUE_SPACING_MS - 1)
+  expect(sent).toHaveLength(1)
+  clock.advance(1)
+  await settled()
+  expect(sent).toHaveLength(2)
+})
+
+test('the counts the stream carries are written over, and an absence keeps its own sentence', async () => {
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const model = (title: string, kind: string, at: string) => ({ at, head: { kind, title }, undertakings: title })
+  client.setQueryData(['now', '24h', '', '', ''], model('old', 'limit', '1'))
+  client.setQueryData(['now', '24h', 'since', '', ''], model('away', 'away', '1'))
+  client.setQueryData(['now', '7d', '', '', ''], model('week', 'limit', '1'))
+  const take = nowTaker(client)
+  const data = (since: string, window = '24h') => client.getQueryData<object>(['now', window, since, '', ''])
+
+  await take({ now: model('new', 'limit', '2') as never })
+  expect(data('')).toEqual(model('new', 'limit', '2'))
+  expect(data('since')).toEqual({ ...model('away', 'away', '2') })
+  expect(data('', '7d')).toEqual(model('week', 'limit', '1'))
+
+  await take({ changed: { at: '3', head: { kind: 'broken', title: 'broke' } as never } })
+  expect(data('since')).toEqual({ at: '3', head: { kind: 'broken', title: 'broke' }, undertakings: 'away' })
+})
+
+test('one read cancelled leaves the rest of its batch to be answered', async () => {
+  let aborted = false
+  let answer = (_response: Response) => {}
+  const via = (_path: string, init: RequestInit) => {
+    init.signal?.addEventListener('abort', () => (aborted = true))
+    return new Promise<Response>((resolve) => (answer = resolve))
+  }
+  const [one, two] = [new AbortController(), new AbortController()]
+  const reads: Promise<Response>[] = []
+  batched(() => {
+    for (const [path, { signal }] of [
+      ['/v1/needs', one],
+      ['/v1/threads', two],
+    ] as const) {
+      const read = collect({ path, headers: {}, signal }, via)
+      if (read) reads.push(read)
+    }
+  })
+  one.abort()
+  expect(aborted).toBe(false)
+  answer(
+    Response.json({
+      answers: [
+        { status: 200, body: 1 },
+        { status: 200, body: 2 },
+      ],
+    }),
+  )
+  expect(await (await reads[1])?.json()).toBe(2)
+  two.abort()
+  expect(aborted).toBe(true)
 })

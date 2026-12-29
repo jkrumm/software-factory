@@ -98,7 +98,7 @@ import { useSettled } from './settled.ts'
 
 // The reads of the rooms, handed out as sealed readings: a component of a room gets no raw answer (`lib/sealed.ts`).
 
-/** The factory now. Its changes come through the pacer of `lib/live.ts` (`COUNTS_GAP_MS`). */
+/** The factory now. The last day's counts come on the change stream; another window or a stretch is a due read (`lib/live.ts`). */
 export const nowQuery = (window: NowWindow, since?: string, hours: Hours | null = null) =>
   liveQuery(
     // another window or stretch keeps the figures on screen until its own arrive

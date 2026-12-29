@@ -6,6 +6,7 @@ import {
   LimitHourKey,
   LimitNowReply,
   NOW_STRETCH_MAX_DAYS,
+  PUSHED_NOW_WINDOW,
   NowModel,
   NowQuery,
   type NowWindow,
@@ -45,24 +46,25 @@ function stretchRefusal(from: string | undefined, to: string | undefined, now: D
   return null
 }
 
-/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds; `GET /v1/limit`: its limit alone. */
-export const readNowRoutes = (
-  deps:
-    | Pick<
-        ReadModelDeps,
-        | 'sql'
-        | 'now'
-        | 'queueReasons'
-        | 'seatTable'
-        | 'productsFile'
-        | 'accounts'
-        | 'loops'
-        | 'stepHostReadings'
-        | 'ciCapJobs'
-        | 'mergeLines'
-      >
-    | undefined,
-) => {
+type NowDeps = Pick<
+  ReadModelDeps,
+  | 'sql'
+  | 'now'
+  | 'queueReasons'
+  | 'seatTable'
+  | 'productsFile'
+  | 'accounts'
+  | 'loops'
+  | 'stepHostReadings'
+  | 'ciCapJobs'
+  | 'mergeLines'
+>
+
+/**
+ * The one now read of a process, for its route and for the change stream: its slow sums run once. Null: the read models
+ * are not wired.
+ */
+export const nowRunner = (deps: NowDeps | undefined) => {
   const reads = new Map<string, () => Promise<unknown>>()
   const keptSlow = sharedRun(async (key: string) => reads.get(key)?.(), {
     keepMs: SLOW_FRESH_MS,
@@ -81,7 +83,7 @@ export const readNowRoutes = (
     poll: nowReader({ ...sources, slow }),
     fresh: nowReader(sources),
   }
-  const run = sharedRun(
+  return sharedRun(
     async (key: `${NowWindow}|${string}|${string}|${string}|${'poll' | 'fresh'}`) => {
       if (!deps || !reader) return null
       const [window, since, from, to, mode] = key.split('|') as [NowWindow, string, string, string, 'poll' | 'fresh']
@@ -99,6 +101,15 @@ export const readNowRoutes = (
     },
     { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
   )
+}
+
+export type NowRunner = ReturnType<typeof nowRunner>
+
+/** The key of the answer the change stream carries: the last day, no absence and no stretch. */
+export const PUSHED_NOW = `${PUSHED_NOW_WINDOW}||||poll` as const
+
+/** `GET /v1/now`: the one read of the Factory card, the Overview and its rooms, kept for polls for 15 seconds; `GET /v1/limit`: its limit alone. */
+export const readNowRoutes = (deps: NowDeps | undefined, run: NowRunner) => {
   const app = new Elysia({ prefix: '/v1' }).get(
     '/limit',
     async () => {

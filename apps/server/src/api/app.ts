@@ -21,7 +21,8 @@ import type { MarksVerbs } from '../app/marks-verbs.ts'
 import { markVerbRoutes } from './marks-verbs.ts'
 import { markCropRoutes } from './mark-crops.ts'
 import { shipPictureRoutes } from './ship-picture.ts'
-import { readNowRoutes } from './read-now.ts'
+import { batchRoutes, type BatchTransport } from './batch.ts'
+import { nowRunner, readNowRoutes } from './read-now.ts'
 import { atWorkReader, readAtWorkRoutes } from './read-at-work.ts'
 import { findRoutes } from './find.ts'
 import { readFlowMapRoutes } from './read-flow-map.ts'
@@ -183,6 +184,7 @@ export function createApp(deps: ApiDeps) {
   }
   /** how a view reaches the reads it binds to, filled once the routes exist (below) */
   const views: ViewTransport = { paths: new Map() }
+  const batch: BatchTransport = {}
   const line = readLine()
   // the day's reads in one plugin: the chain below is as long as Elysia's types can follow
   const dayReads = new Elysia()
@@ -192,6 +194,7 @@ export function createApp(deps: ApiDeps) {
     .use(productsRoutes(deps.products))
     .use(productPageRoutes(deps.readModels, deps.threads))
   const atWork = atWorkReader(deps.readModels)
+  const now = nowRunner(deps.readModels)
   const app = new Elysia()
     .use(
       deps.docs
@@ -311,13 +314,13 @@ export function createApp(deps: ApiDeps) {
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))
     .use(readSpanRoutes(deps.readModels))
-    .use(readNowRoutes(deps.readModels))
+    .use(readNowRoutes(deps.readModels, now))
     .use(new Elysia().use(readAtWorkRoutes(atWork)).use(readFlowMapRoutes(deps.readModels, deps.loops, atWork)))
     .use(intakeRoutes(deps.intake ?? unwiredIntake))
     .use(planningRoutes(deps.planning, deps.readModels, line))
     .use(capacityRoutes(deps.capacity))
     .use(loopRoutes(deps.loops))
-    .use(readRoutes(deps.read, deps.draining, line, atWork))
+    .use(readRoutes(deps.read, deps.draining, line, atWork, now))
     .use(readModelRoutes(deps.readModels, undefined, line))
     .use(roadmapRoutes(deps.roadmap))
     .use(teamRoutes(deps.team))
@@ -329,6 +332,7 @@ export function createApp(deps: ApiDeps) {
     .use(
       new Elysia()
         .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
+        .use(batchRoutes(batch))
         .use(macbookRoutes(deps.macbook))
         .use(findRoutes(deps.readModels, deps.threads)),
     )
@@ -341,6 +345,7 @@ export function createApp(deps: ApiDeps) {
     if (route.method === 'GET') views.paths.set(id, route.path)
   }
   views.handle = (request) => app.handle(request)
+  batch.handle = (request) => app.handle(request)
   return app
 }
 
