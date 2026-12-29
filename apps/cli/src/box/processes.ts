@@ -9,25 +9,39 @@ export const RUN_MARK = 'FACTORY_BOX_RUN'
 const POLL_MS = 50
 /** How long a killed process may take to be gone: one stuck in the kernel is not waited for. */
 const GONE_MS = 2_000
+/** How long a live process's environment may read empty before it is taken as having none: an `execve` is over in that time. */
+const EXEC_MS = 500
 
-/** A process of the run outside its group (a database that made a session of its own); `/proc` only, so none is found on macOS. */
-function strays(mark: string): number[] {
+/** Alive with memory of its own, so not a zombie or a kernel thread: an empty environment of such a process may be an `execve`'s. */
+function hasMemory(stat: string): boolean {
+  // `pid (name) state ...`: the name may hold spaces and brackets; vsize is field 23
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
+  return fields[0] !== 'Z' && Number(fields[20]) > 0
+}
+
+/**
+ * The processes of the run outside its group (a database that made a session of its own), and those that cannot be told
+ * yet: Linux reads `environ` empty while a process is inside `execve`. `/proc` only, so none is found on macOS.
+ */
+function scan(proc: string, mark: string): { marked: number[]; unread: number[] } {
+  const found: { marked: number[]; unread: number[] } = { marked: [], unread: [] }
   let names: string[]
   try {
-    names = readdirSync('/proc')
+    names = readdirSync(proc)
   } catch {
-    return []
+    return found
   }
-  return names
-    .filter((name) => /^\d+$/.test(name))
-    .flatMap((name) => {
-      try {
-        const marked = readFileSync(`/proc/${name}/environ`, 'utf8').split('\0').includes(`${RUN_MARK}=${mark}`)
-        return marked ? [Number(name)] : []
-      } catch {
-        return []
-      }
-    })
+  for (const name of names.filter((entry) => /^\d+$/.test(entry))) {
+    try {
+      const environ = readFileSync(join(proc, name, 'environ'), 'utf8')
+      if (environ.split('\0').includes(`${RUN_MARK}=${mark}`)) found.marked.push(Number(name))
+      else if (environ === '' && hasMemory(readFileSync(join(proc, name, 'stat'), 'utf8')))
+        found.unread.push(Number(name))
+    } catch {
+      // gone since the listing, or another user's
+    }
+  }
+  return found
 }
 
 function signal(pid: number, name: 'SIGTERM' | 'SIGKILL' | 0): boolean {
@@ -40,24 +54,45 @@ function signal(pid: number, name: 'SIGTERM' | 'SIGKILL' | 0): boolean {
 }
 
 /** Ends the run's group and its strays: TERM, KILL after `graceMs`. Resolves once none is left. */
-export async function endProcesses(run: { mark: string; group: number; graceMs: number }): Promise<void> {
-  const all = (name: 'SIGTERM' | 'SIGKILL'): void => {
-    signal(-run.group, name)
-    for (const pid of strays(run.mark)) signal(pid, name)
+export async function endProcesses(run: {
+  mark: string
+  group: number
+  graceMs: number
+  proc?: string
+}): Promise<void> {
+  /** when each process was first seen with an empty environment */
+  const unreadSince = new Map<number, number>()
+  /** One look: the run's strays, and whether nothing of it can still be there. */
+  const look = (): { strays: number[]; gone: boolean } => {
+    const { marked, unread } = scan(run.proc ?? '/proc', run.mark)
+    const now = Date.now()
+    let mayBeInExec = false
+    for (const pid of unread) {
+      const since = unreadSince.get(pid) ?? now
+      unreadSince.set(pid, since)
+      if (now - since < EXEC_MS) mayBeInExec = true
+    }
+    return { strays: marked, gone: !signal(-run.group, 0) && marked.length === 0 && !mayBeInExec }
   }
-  const goneWithin = async (ms: number): Promise<boolean> => {
+  /** Sends `name` to the group, and to each stray as it is first seen; true once nothing is left. */
+  const endedWithin = async (name: 'SIGTERM' | 'SIGKILL', ms: number): Promise<boolean> => {
+    signal(-run.group, name)
+    const sent = new Set<number>()
     const until = Date.now() + ms
-    while (signal(-run.group, 0) || strays(run.mark).length > 0) {
+    for (;;) {
+      const { strays, gone } = look()
+      if (gone) return true
+      for (const pid of strays.filter((stray) => !sent.has(stray))) {
+        sent.add(pid)
+        signal(pid, name)
+      }
       if (Date.now() >= until) return false
       await Bun.sleep(POLL_MS)
     }
-    return true
   }
-  if (await goneWithin(0)) return
-  all('SIGTERM')
-  if (await goneWithin(run.graceMs)) return
-  all('SIGKILL')
-  await goneWithin(GONE_MS)
+  if (look().gone) return
+  if (await endedWithin('SIGTERM', run.graceMs)) return
+  await endedWithin('SIGKILL', GONE_MS)
 }
 
 export interface Cost {
