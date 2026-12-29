@@ -950,3 +950,34 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   picked on the figures they are reported on, so expect a smaller gain ahead. Cost: about 17 % of light attempts move to the
   lead row, five in six of which light would have finished. Decided: layout is read from words (`layoutWork`, contract
   package), not from paths: a `.tsx` path predicts less (13 % against 10 %). Revert: the one commit.
+
+
+- **NL102 A single jump holds the lead aim for 10 minutes, not 30 (Issue 12811, 2026-12-29).** It narrows NL70. The filing's
+  decision: the 30 minutes are for memory that goes on. A jump is one minute of swapouts over the ceiling with swap not
+  growing and no level 4, and it opens an episode only when no trouble came in the 30 minutes before it. Read from
+  `factory.slot_shadow` and `factory.host_samples`, 15 to 29 December (20,097 minutes, the store's 14 days):
+
+  | Replay, 15 to 29 December | Figure |
+  |-|-|
+  | Real memory episodes (swap growing, swapouts over 2,048 MB, level 4) | 70 |
+  | Jump minutes | 11: 2 open an episode; 9 follow trouble within 30 minutes |
+  | Returns after the 2 jumps that open an episode | after 122 and 1,195 minutes; none within 30 |
+  | Returns of the 64 closed episodes that do not start with a jump | within 10 min 7, 11 to 30 min 12, after 30 min 45 |
+  | Base rate: trouble within 30 min after any quiet minute | 8.9 % (7.9 % once quiet 30 min) |
+  | Base rate: trouble within 10 min after any quiet minute | 3.2 % |
+  | Still quiet after 30 min: trouble within the next 30 | 7 of 50 (14 %) |
+  | Held minutes of the 30-minute hold, all 20,161 minutes | 2,000 |
+  | Minutes a 10-minute hold on the 2 jumps frees | 40, none with trouble in them |
+
+  The 30 minutes stay for trouble that goes on: 12 of the 64 returns came at 11 to 30 minutes, and 14 % of the episodes still
+  quiet after 30 minutes returned within the next 30 (base 7.9 %). The jump's 10 minutes rest on two events, with no trouble
+  within 30 minutes after either: a reversible default to count, not a proof. Decided: `episodeAt` holds a single jump (swapouts over the
+  ceiling, swap not growing, no level 4, and no trouble in the 30 minutes before, a blip included) 10 minutes, as a blip is
+  (`LEAD_SHORT_QUIET_MS`, NL79); swapouts within 30 minutes of trouble, swap growing and level 4 hold 30. The episode stores
+  when its hold ends (`lead_episode_until`, migration 1259). Revert: the
+  one commit (migration 1259's column stays). This does not cure `ramp`. The 29 December episode (07:09 to 07:12) was swap
+  growing, so its 30 minutes are unchanged; the count there stayed under 21 until the episode ended at 07:51, which the replay
+  test in `lead-aim.test.ts` shows. The recorded count went back to 21 at several minutes inside that episode (07:19 to 07:20,
+  07:24 to 07:37, 07:40 to 07:44), which the hold does not explain: the aim's own waiting count is not stored, and the test
+  takes the queue for it. Count after three days: hours a day named `ramp` in `factory read limits`, and swap-growth episodes
+  a day against the three days before.

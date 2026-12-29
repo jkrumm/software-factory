@@ -227,6 +227,7 @@ const LeadAimRow = z.object({
   lead_return_to: z.number().int().nullable(),
   lead_episode_began: z.number().int().nullable(),
   lead_episode_last: z.date().nullable(),
+  lead_episode_until: z.date().nullable(),
 })
 const SizeRow = z.object({ repo: z.string(), mib: z.number().int(), n: z.coerce.number().int() })
 
@@ -1142,14 +1143,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async leadAim() {
       const [raw] = await tx`
-        SELECT lead_target, lead_since, lead_return_to, lead_episode_began, lead_episode_last
+        SELECT lead_target, lead_since, lead_return_to, lead_episode_began, lead_episode_last, lead_episode_until
         FROM factory.slot_aim WHERE id = 1`
       if (!raw) return null
       const row = LeadAimRow.parse(raw)
       if (row.lead_target === null) return null
       const back = row.lead_return_to === null ? {} : { returnTo: row.lead_return_to }
-      const { lead_episode_began: began, lead_episode_last: last } = row
-      const episode = began === null || last === null ? {} : { episode: { began, last } }
+      const { lead_episode_began: began, lead_episode_last: last, lead_episode_until: until } = row
+      const episode = began === null || last === null || until === null ? {} : { episode: { began, last, until } }
       return { target: row.lead_target, since: row.lead_since, ...back, ...episode } satisfies LeadAim
     },
 
@@ -1158,7 +1159,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`
         UPDATE factory.slot_aim SET lead_target = ${state.target}, lead_since = ${state.since},
           lead_return_to = ${state.returnTo ?? null}, lead_episode_began = ${state.episode?.began ?? null},
-          lead_episode_last = ${state.episode?.last ?? null} WHERE id = 1`
+          lead_episode_last = ${state.episode?.last ?? null}, lead_episode_until = ${state.episode?.until ?? null} WHERE id = 1`
     },
 
     async recordSlotShadow(r) {
