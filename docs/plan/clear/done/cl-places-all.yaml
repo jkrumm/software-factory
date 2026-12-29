@@ -1,5 +1,7 @@
 title: "One list says how many places each product has, uses and lends"
 repo: "software-factory"
+issue: 12663
+outcome: done
 facts:
   why: |-
     Limits shall show places of all products beside what holds the factory back; today they come repo by repo.
