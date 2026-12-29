@@ -1032,7 +1032,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.project-setup',
           summary:
-            "one project's project.yaml in force as a form: each key in the schema's order with the schema's description, its value and whether that is the default, and the file with its defaults filled in as YAML; the read token gets 404 for a work project",
+            "one project's project.yaml in force as a form: each setting in the schema's order with its description, value, whether that is the default, and how it is edited (kind, choices, unit, label, group), and the file with its defaults filled in as YAML; the read token gets 404 for a work project",
         },
       },
     )
