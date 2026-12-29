@@ -1,4 +1,5 @@
 import {
+  NOW_WORDS,
   OPEN_ISSUE_STATES,
   REASON_COUNT_WORDS,
   type FlowModel,
@@ -8,7 +9,6 @@ import {
   type Standing,
   type WorkInput,
 } from '@software-factory/contract'
-import { NOW_WORDS } from '@software-factory/contract'
 
 export const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
