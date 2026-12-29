@@ -478,6 +478,12 @@ function entryOf(
   }
 }
 
+/** The name of the project a stored repo text belongs to; a text of no project stands for itself. */
+export const projectNameOf =
+  (projects: readonly { name: string; repo: string }[]) =>
+  (repo: string): string =>
+    projectOf(projects, repo)?.name ?? repo
+
 const PlacesRow = z.object({ project: z.string(), places: z.coerce.number() })
 
 /**
@@ -774,6 +780,7 @@ export async function readPlanRoadmap(
   const projects = allProjects
   const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
   const places = await readLeadPlaces(sql, projects, now)
+  const projectName = projectNameOf(projects)
   const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const stored = new Map<string, GateFact[]>()
@@ -878,7 +885,7 @@ export async function readPlanRoadmap(
         notLookedAt: synced?.not_looked_at ?? null,
         queue: options.queue,
         places,
-        projectName: (repo) => projectOf(projects, repo)?.name ?? repo,
+        projectName,
         drained: drains.has(WHOLE_QUEUE) || built.every((one) => drains.has(one)),
         measures: measuresOf(rows),
         status: plan.status,

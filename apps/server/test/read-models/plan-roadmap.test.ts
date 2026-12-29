@@ -10,6 +10,7 @@ import {
   type PlanRoadmapFacts,
   planRoadmapOf,
   plannedOf,
+  projectNameOf,
   shortNameOf,
 } from '../../src/read/plan-roadmap.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -569,7 +570,12 @@ describe('the steps of a plan', () => {
     expect(entry({ ...rows, places: new Map([['app', 2]]) })?.atOnce).toBe(2)
     // a step stored under a path counts against its project's places
     const graph = { ...rows.graph, nodes: rows.graph.nodes.map((one) => ({ ...one, repo: '/src/app' })) }
-    const named = { ...rows, graph, places: new Map([['app', 2]]), projectName: () => 'app' }
+    const named = {
+      ...rows,
+      graph,
+      places: new Map([['app', 2]]),
+      projectName: projectNameOf([{ name: 'app', repo: '/src/app' }]),
+    }
     expect(entry(named)?.atOnce).toBe(2)
   })
 
