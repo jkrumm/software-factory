@@ -230,7 +230,9 @@ function sentenceOf(
   const planLine = plan?.now?.sentence
   if (state === 'asks' && planAsks(plan) && planLine) return short(planLine)
   if (counts.atWork > 0 && state === 'works')
-    return counts.waits > 0 ? `${counts.atWork} at work, ${waitWords(counts.waits, null, now, zone)}` : `${counts.atWork} at work`
+    return counts.waits > 0
+      ? `${counts.atWork} at work, ${waitWords(counts.waits, null, now, zone)}`
+      : `${counts.atWork} at work`
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
   if (stoppedWithHelpers(facts)) return 'Stopped. Its helpers finish.'
   if (facts.stopped) return 'You stopped this'

@@ -320,9 +320,9 @@ describe('the line of what it ordered', () => {
 
   test('what waits says for what and until when', () => {
     const until = new Date('2027-01-02T09:00:00Z')
-    expect(
-      stands({ workCounts: { ...NONE, waits: 7 }, workWait: { cause: 'timer', count: 1, until } }).sentence,
-    ).toBe('7 wait, 1 until 2 Jan')
+    expect(stands({ workCounts: { ...NONE, waits: 7 }, workWait: { cause: 'timer', count: 1, until } }).sentence).toBe(
+      '7 wait, 1 until 2 Jan',
+    )
   })
 
   test('a question of its work asks him before any count', () => {

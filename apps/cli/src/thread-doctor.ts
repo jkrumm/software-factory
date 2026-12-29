@@ -178,7 +178,8 @@ function probes(context: ThreadDoctorContext) {
       return
     }
     const acted = [...chat.own, ...chat.messages.flatMap((one) => one.acts)].some((act) => act.act === 'issue.new')
-    if (asked || !acted) miss(`case ${spec.case}: it did not take the step, ${asked ? 'it asked' : 'nothing was filed'}`)
+    if (asked || !acted)
+      miss(`case ${spec.case}: it did not take the step, ${asked ? 'it asked' : 'nothing was filed'}`)
   }
 
   /** Sends the messages of one case and waits for their answers. A new chat is made where none is given. */
