@@ -678,8 +678,8 @@ export async function readFlowMap(sql: SQL, options: FlowMapOptions): Promise<Fl
     usual: new Map(
       AT_WORK_STATIONS.flatMap((station) => {
         const sample = usual.get(station)
-        // the at-work read's rule: under ten finished ones nothing is usual
-        return sample && sample.n >= 10 ? [[station, minutes(sample.p50 * 1000)] as const] : []
+        // the at-work read's rule: under `SAMPLE_MIN` finished ones nothing is usual
+        return sample && sample.n >= SAMPLE_MIN ? [[station, minutes(sample.p50 * 1000)] as const] : []
       }),
     ),
     live: shipped.length,

@@ -49,7 +49,7 @@ const LINE_TIMEOUT_MS = 2_000
 const DAY_MS = 86_400_000
 /** How far back the finished changes are read for what a station usually takes, and how many it takes to say so. */
 const SAMPLE_DAYS = 7
-const SAMPLE_MIN = 10
+export const SAMPLE_MIN = 10
 /** Nothing is stuck at a station under this many seconds, whatever its usual: ten minutes. */
 const STUCK_FLOOR_S = 600
 /** The runs in a change's worktrees: a check, a step or a merge window run in its lead's directory. */

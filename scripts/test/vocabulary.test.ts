@@ -59,6 +59,11 @@ describe('what counts as text a person reads', () => {
     ])
   })
 
+  test('a regex with a backtick in it hides nothing after it', () => {
+    const source = `const bare = (s: string) => s.replaceAll(/[\`*]|x\\//g, '')\nconst a = 'At work'`
+    expect(findingsIn('a.ts', source).map((f) => [f.line, f.kind])).toEqual([[2, 'copy']])
+  })
+
   test('the words of the three counts are not state words', () => {
     expect(findingsIn('a.tsx', `<p>Queued, At work (3 running) and Proving</p>`)).toEqual([])
     // "queued" is the one word for a change no agent has yet (`NOW_WORDS`)

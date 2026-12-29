@@ -144,6 +144,18 @@ export function literalsOf(source: string): Piece[] {
       i = end === -1 ? n : end + 2
       continue
     }
+    // a regex literal: a quote or backtick in it opens no string
+    if (c === '/' && /(^|[(,=:[!&|?{;]|\breturn)\s*$/.test(source.slice(Math.max(0, i - 40), i))) {
+      let inClass = false
+      for (i++; i < n && source[i] !== '\n'; i++) {
+        if (source[i] === '\\') i++
+        else if (source[i] === '[') inClass = true
+        else if (source[i] === ']') inClass = false
+        else if (source[i] === '/' && !inClass) break
+      }
+      i++
+      continue
+    }
     if (c === "'" || c === '"') {
       const start = i + 1
       i++
