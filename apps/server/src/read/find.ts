@@ -5,7 +5,7 @@
 import { FIND_PER_KIND, type FindHit } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { findWords, passageOf } from '../domains/threads/find.ts'
+import { findWords, passageOf } from '../kernel/find-words.ts'
 import { boundedRead } from './bounded.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
