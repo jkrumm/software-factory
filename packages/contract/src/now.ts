@@ -30,7 +30,10 @@ export const NOW_WORDS = {
   goingLive: { word: 'going live', sentence: 'It is being deployed.' },
   setAside: { word: 'set aside', sentence: 'Started, then it waits for something that is not him.' },
   pausedByYou: { word: 'paused by you', sentence: 'He paused it or put it off: it never counts as waiting for him.' },
-  stuck: { word: 'stuck', sentence: 'Longer at its station than nine in ten finished changes ever stayed there.' },
+  stuck: {
+    word: 'stuck',
+    sentence: 'Longer at its station than nine in ten finished changes ever stayed there, and over ten minutes.',
+  },
   asksYou: { word: 'asks you', sentence: 'It waits for his answer or his hands.' },
 } as const satisfies Record<string, { word: string; sentence: string }>
 

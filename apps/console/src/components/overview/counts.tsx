@@ -22,7 +22,7 @@ export function Counts({
       {/* the queue behind the figure is the one of now: a stretch opens no list */}
       <Figure
         label={STATE_LABELS.queued}
-        word="queued"
+        word={NOW_WORDS.queued.word}
         reading={now.queued}
         {...(hours ? {} : { list: { to: '/work/queued' } })}
       >

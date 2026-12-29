@@ -169,7 +169,7 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
 }
 
 /** The agents at work as a mean over the buckets, each by its length; null: no time was read. */
-function meanAtWork(buckets: NowModel['buckets']): number | null {
+export function meanAtWork(buckets: NowModel['buckets']): number | null {
   const lengths = buckets.map((b) => Date.parse(b.to) - Date.parse(b.from))
   const whole = lengths.reduce((sum, ms) => sum + ms, 0)
   return whole <= 0 ? null : Math.round(buckets.reduce((sum, b, i) => sum + b.atWork * (lengths[i] ?? 0), 0) / whole)

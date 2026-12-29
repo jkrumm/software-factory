@@ -92,7 +92,7 @@ export function FactoryCard() {
       <div className="flex justify-between gap-2 whitespace-nowrap">
         <Count word="shipped, 24 h" part="card-shipped" reading={now.shipped} />
         <Count word={NOW_WORDS.atWork.word} part="card-at-work" reading={now.atWork} />
-        <Count word="queued" part="card-queued" reading={now.queued} />
+        <Count word={NOW_WORDS.queued.word} part="card-queued" reading={now.queued} />
       </div>
     </section>
   )
