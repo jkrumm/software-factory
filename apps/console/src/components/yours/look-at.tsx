@@ -157,7 +157,9 @@ function useOpening(readAt: string) {
       <Lightbox
         label={picture?.title ?? 'Picture'}
         items={
-          picture?.picture ? [{ src: picture.picture, alt: `Picture of ${picture.title}`, caption: picture.line }] : []
+          picture?.picture
+            ? [{ src: picture.picture, alt: `Picture of ${picture.title}`, caption: picture.line || picture.title }]
+            : []
         }
         index={0}
         onIndexChange={() => {}}
@@ -168,7 +170,7 @@ function useOpening(readAt: string) {
             {opened && picture ? (
               <AskAbout
                 label={picture.title}
-                value={picture.line}
+                value={picture.line || picture.title}
                 read="look-at"
                 args={['--seen', 'true']}
                 at={opened.at}
@@ -226,7 +228,7 @@ function PlanWords({ entry }: { entry: LookAtEntry }) {
   const project = PLAN_ADDRESS.exec(entry.address)?.[1]
   return (
     <div className="flex min-w-0 flex-col gap-2 p-4 text-sm">
-      <p>{entry.line}</p>
+      {entry.line === '' ? null : <p>{entry.line}</p>}
       {project ? (
         <Link to="/projects/$name/plan" params={{ name: project }} className={LINK}>
           Open the project's plan
@@ -276,12 +278,12 @@ function Rows({ model }: { model: LookAtModel }) {
                 entry,
                 () => keep(entry),
                 // with no second line, the title is the whole sentence
-                <span className={cn('font-medium', entry.line === entry.title ? 'line-clamp-3' : 'line-clamp-1')}>
+                <span className={cn('font-medium', entry.line === '' ? 'line-clamp-3' : 'line-clamp-1')}>
                   {entry.title}
                 </span>,
                 cn(ROW_LINK, 'hover:underline after:-inset-x-2'),
               )}
-              {entry.line === entry.title ? null : <span className="line-clamp-3">{entry.line}</span>}
+              {entry.line === '' ? null : <span className="line-clamp-3">{entry.line}</span>}
               <Meta entry={entry} now={now} />
             </span>
           </DividedItem>
@@ -343,15 +345,13 @@ export function LookCards({
               {link(
                 entry,
                 () => keep(entry),
-                <span
-                  className={cn('text-sm font-semibold', entry.line === entry.title ? 'line-clamp-5' : 'line-clamp-2')}
-                >
+                <span className={cn('text-sm font-semibold', entry.line === '' ? 'line-clamp-5' : 'line-clamp-2')}>
                   {entry.title}
                 </span>,
                 cn(ROW_LINK, 'hover:underline'),
               )}
             </span>
-            {entry.line === entry.title ? null : <span className="line-clamp-3 text-sm">{entry.line}</span>}
+            {entry.line === '' ? null : <span className="line-clamp-3 text-sm">{entry.line}</span>}
             <Meta entry={entry} now={now} />
           </li>
         ))}

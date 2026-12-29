@@ -13,6 +13,7 @@ import {
 } from '@software-factory/contract'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import type { IssueId } from '../kernel/ids.ts'
+import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
 import { readProductRows } from './now.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { seenOf, shippedSince } from './ship-split.ts'
@@ -20,7 +21,8 @@ import { plain } from './words.ts'
 
 /**
  * The list behind "shipped" (`GET /v1/shipped`): the now read's changes (`shippedSince`, `readProductRows`) between two
- * instants, what a person can see first. A window with no `to` of its own takes everything from `from`, as the now read's
+ * instants, what a person can see first. Equal version bumps are one line with its members, except in a chat's results.
+ * The counts and the total count changes, not lines. A window with no `to` of its own takes everything from `from`, as the now read's
  * headline does. Read-only SQL.
  */
 
@@ -49,6 +51,33 @@ interface Change {
   group: ShippedGroup
   /** 1: its ship named a picture, and the list puts those first; else 0 */
   pictured: number
+  /** the changes of one version bump it stands for, newest first; absent: itself alone */
+  fold?: { title: string; of: readonly Change[] }
+}
+
+/** Equal version bumps as one change: in the widest group among them, at the newest time, by the one with a picture. */
+function folded(
+  changes: readonly Change[],
+  titleOf: ReadonlyMap<string, Named>,
+  showOf: ReadonlyMap<string, Shown>,
+): Change[] {
+  const bumps = foldBumps(changes, {
+    key: (change) => bumpKey(titleOf.get(change.id)?.title ?? ''),
+    id: (change) => change.id,
+    at: (change) => change.at,
+    product: (change) => change.product,
+    pictured: (change) => Boolean(showOf.get(change.id)?.picture),
+  })
+  return bumps.map(({ stands, newest, members, title }) => {
+    if (title === null) return stands
+    return {
+      ...stands,
+      at: newest.at,
+      group: members.toSorted((a, b) => RANK[a.group] - RANK[b.group])[0]?.group ?? stands.group,
+      pictured: Math.max(...members.map((one) => one.pictured)),
+      fold: { title, of: members },
+    }
+  })
 }
 
 const RANK: Record<ShippedGroup, number> = Object.fromEntries(
@@ -76,6 +105,7 @@ export function cursorAt(text: string): Pick<Change, 'group' | 'at' | 'id' | 'pi
 }
 
 const Named = z.object({ id: z.string(), title: z.string().nullable(), plan: z.string().nullable() })
+type Named = z.infer<typeof Named>
 const Shown = z.object({
   issue_id: z.string(),
   look: z.string().nullable(),
@@ -126,35 +156,47 @@ async function chatIssues(sql: SQL, thread: number): Promise<Set<string>> {
   return new Set(rows.map((raw) => OfChat.parse(raw).issue_id))
 }
 
+/** The title and plan of each Issue, the plan by the one rule of an Issue's plan, as `<project>/<plan>`. */
+async function namesOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, Named>> {
+  if (ids.length === 0) return new Map()
+  const rows: unknown[] = await sql`SELECT i.id, i.title, issue_plan.plan FROM ${issuePlanRows(sql)}
+    JOIN factory.issues i ON i.id = issue_plan.issue_id
+    WHERE issue_plan.issue_id IN ${sql(ids)}`
+  return new Map(rows.map((raw) => Named.parse(raw)).map((row) => [row.id, row]))
+}
+
 /** The words of one page's Issues, and what their ships show. */
 async function linesOf(
   sql: SQL,
   page: readonly Change[],
   showOf: ReadonlyMap<string, Shown>,
+  nameOf: ReadonlyMap<string, Named>,
   kept: KeptPicture | undefined,
 ): Promise<ShippedLine[]> {
-  if (page.length === 0) return []
-  const ids = page.map((change) => change.id)
-  // the plan by the one rule of an Issue's plan, as `<project>/<plan>`
-  const named: unknown[] = await sql`SELECT i.id, i.title, issue_plan.plan FROM ${issuePlanRows(sql)}
-    JOIN factory.issues i ON i.id = issue_plan.issue_id
-    WHERE issue_plan.issue_id IN ${sql(ids)}`
-  const nameOf = new Map(named.map((raw) => Named.parse(raw)).map((row) => [row.id, row]))
   return Promise.all(
     page.map(async (change): Promise<ShippedLine> => {
       const name = nameOf.get(change.id)
       const shown = showOf.get(change.id)
       const picture = shown?.picture
       const have = picture && kept ? await kept(picture) : false
-      const title = plain(name?.title ?? change.id, 120)
+      const members = change.fold?.of.map((one) => ({
+        issue: one.id,
+        product: one.product,
+        look: showOf.get(one.id)?.look ?? null,
+        at: new Date(one.at).toISOString(),
+      }))
+      const title = change.fold?.title ?? plain(name?.title ?? change.id, 120)
+      const result = (change.fold?.of ?? [change]).map((one) => showOf.get(one.id)?.result).find(Boolean)
+      const several = new Set(members?.map((member) => member.product)).size > 1
       return {
         issue: change.id,
         title,
-        line: shown?.result ? plain(shown.result, RESULT_MAX) : title,
-        product: change.product,
+        line: lineBeside(result && plain(result, RESULT_MAX), title),
+        ...(members ? { members } : {}),
+        product: several ? '' : change.product,
         project: change.project,
-        plan: name?.plan?.slice(name.plan.indexOf('/') + 1) ?? null,
-        planRef: name?.plan ?? null,
+        plan: change.fold ? null : (name?.plan?.slice(name.plan.indexOf('/') + 1) ?? null),
+        planRef: change.fold ? null : (name?.plan ?? null),
         seenBy: change.group === 'notSaid' ? null : change.group,
         look: shown?.look ?? null,
         picture: have,
@@ -209,14 +251,32 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
   for (const change of changes) counts[change.group]++
 
   const after = options.cursor === undefined ? null : cursorAt(options.cursor)
+  // a fold takes the names of every change, and which of them has a picture
+  const nameOf = await namesOf(
+    sql,
+    changes.map((change) => change.id),
+  )
+  const bumps = changes.filter((change) => bumpKey(nameOf.get(change.id)?.title ?? '') !== null)
+  const showOf = new Map(
+    shownAll ??
+      (await shownOf(
+        sql,
+        bumps.map((change) => change.id),
+      )),
+  )
   const listed = ofChat
     ? changes.toSorted((a, b) => b.at - a.at || a.id.localeCompare(b.id))
-    : changes
-        .filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody'))
+    : folded(
+        changes.filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody')),
+        nameOf,
+        showOf,
+      )
         .filter((change) => after === null || before(change, after) > 0)
         .sort(before)
   const page = listed.slice(0, SHIPPED_PAGE)
   const last = ofChat ? undefined : page.at(-1)
+  const unread = page.flatMap((change) => (showOf.has(change.id) ? [] : change.id))
+  for (const [id, shown] of await shownOf(sql, unread)) showOf.set(id, shown)
 
   const dropped: unknown[] = await sql`
     SELECT repo FROM factory.issues
@@ -235,16 +295,7 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     otherWork,
     dropped: droppedRows.length,
     products: [...products].sort((a, b) => a.localeCompare(b, 'en')),
-    lines: await linesOf(
-      sql,
-      page,
-      shownAll ??
-        (await shownOf(
-          sql,
-          page.map((change) => change.id),
-        )),
-      options.keptPicture,
-    ),
+    lines: await linesOf(sql, page, showOf, nameOf, options.keptPicture),
     next: last && listed.length > page.length ? cursorOf(last) : null,
   }
 }

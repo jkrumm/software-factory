@@ -1,8 +1,9 @@
 import * as z from 'zod'
+import { FoldedMember } from './shipped.ts'
 
 /**
  * "Look at" (`GET /v1/look-at`, `readLookAt` of `apps/server/src/read/look-at.ts`): what there is for the owner to check
- * out, by rules in place of a model's choice. At most `LOOK_AT_FIVE` entries, one a plan.
+ * out, by rules in place of a model's choice. At most `LOOK_AT_FIVE` entries, one a plan, and one a version bump.
  */
 
 export const LOOK_AT_FIVE = 5
@@ -42,8 +43,10 @@ export const LookAtEntry = z
     product: z.string().nullable(),
     plan: z.string().nullable(),
     title: z.string(),
-    /** what is new about it, from the record */
+    /** what is new about it, from the record; empty: nothing to say beside the title */
     line: z.string(),
+    /** the changes of one version bump that this entry stands for, newest first; absent: itself alone */
+    members: z.array(FoldedMember).optional(),
     /** the address of a small picture of it; null: none is kept */
     picture: z.string().nullable(),
     at: z.string().describe('an ISO instant'),

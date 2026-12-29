@@ -151,7 +151,7 @@ test('a line says the sentence of the ship, else the name, and a done change say
   const said = lines.find((line) => line.issue === ids.him)
   expect(said?.line).toBe('The list opens at once.')
   const silent = lines.find((line) => line.issue === ids.unsaid)
-  expect(silent?.line).toBe(silent?.title ?? '')
+  expect(silent?.line).toBe('')
   const deps = { sql: db.sql, clock: fixedClock(NOW.toISOString()), deriveSession }
   const summaryOf = async (id: string | undefined) =>
     (await issueDetail(deps, { id: id ?? '', quota: new Map() }))?.summary
@@ -270,4 +270,30 @@ test("a chat's results: its plan's ships and those of Issues it filed that show 
   })
   expect(model.lines[2]).toMatchObject({ picture: false, pictureGone: true })
   expect((await shipped({ thread: String(theirs) })).lines.map((line) => line.issue)).toEqual([elsewhere])
+})
+
+test('eleven equal bumps are one line with its members, and the counts still count changes', async () => {
+  const bumps: string[] = []
+  for (let i = 0; i < 11; i++) {
+    const id = await closed({
+      repo: i % 2 ? 'full' : 'app',
+      ago: DAY + i * 60_000,
+      ships: [{ seenBy: i === 3 ? 'others' : 'him', ...(i === 4 ? { picture: 'kept.png', result: 'New kit.' } : {}) }],
+    })
+    await db.sql`UPDATE factory.issues SET title = 'Bump basalt-ui to 3.69.0 (three point six nine)' WHERE id = ${id}`
+    bumps.push(id)
+  }
+  const model = await shipped({ from: since(DAY + HOUR), to: since(DAY - HOUR) })
+  expect(model.lines).toHaveLength(1)
+  expect(model.lines[0]).toMatchObject({
+    issue: bumps[4],
+    title: 'basalt-ui 3.69.0 in 2 products',
+    line: 'New kit.',
+    product: '',
+    seenBy: 'others',
+    picture: true,
+    at: since(DAY),
+  })
+  expect(model.lines[0]?.members?.map((member) => member.issue) as string[]).toEqual(bumps)
+  expect([model.total, model.counts.him, model.counts.others]).toEqual([11, 10, 1])
 })
