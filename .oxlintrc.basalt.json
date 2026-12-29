@@ -146,6 +146,7 @@
         "Spinner": "div",
         "StaticTable": "div",
         "Status": "div",
+        "SuggestInput": "div",
         "Swatch": "div",
         "SwatchButton": "button",
         "SwatchPicker": "div",
@@ -1402,6 +1403,19 @@
                   "display"
                 ],
                 "message": "SwatchButton owns its height and display: eject it (basalt-ui eject status) to change them."
+              },
+              {
+                "pattern": "^SuggestInput$",
+                "allow": [
+                  "layout"
+                ],
+                "deny": [
+                  "h-*",
+                  "min-h-*",
+                  "size-*",
+                  "display"
+                ],
+                "message": "SuggestInput owns its height and display: eject it (basalt-ui eject suggest-input) to change them."
               },
               {
                 "pattern": "^SwatchPicker$",

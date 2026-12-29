@@ -29,15 +29,16 @@ export function YoursBlock({ reading }: { reading: Reading<Yours> }) {
           <p className={cn(lines.length === 0 || old ? 'text-muted-foreground' : 'font-medium')}>{sentence}</p>
           {lines.length === 0 ? null : (
             <RowList
-              size={48}
+              size={72}
               items={lines.map((line) => ({
                 key: line.id,
                 label: line.act,
+                // what he has to do is never cut: two lines, the second may be
+                labelLines: 2,
                 detail: line.ends === null ? line.line : `Ends ${f.time(new Date(line.ends))} · ${line.line}`,
                 // an end within a day is what asks for him now
                 ...(line.ends === null || old ? {} : { sign: { icon: ClockIcon, label: 'Ends soon', tone: 'warn' } }),
-                // the 104 px column: the 56 px one is too narrow for these words, and they ran into the act
-                seat: line.time === 'no time' ? line.time : `takes ${line.time}`,
+                value: line.time === 'no time' ? line.time : `takes ${line.time}`,
                 href: navTarget(to(line.id)),
               }))}
             />

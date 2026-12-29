@@ -279,6 +279,32 @@ test('Yours shows at most four matters, counts as the header does, and opens one
   await expect(drawer.getByTestId('matter')).toBeVisible()
 })
 
+for (const width of [390, 1800])
+  test(`what he has to do is never cut: two lines and 12 px before the time, at ${width}`, async ({ page }) => {
+    const act =
+      'Unlock the console of the small machine and stay connected until every waiting test row has run through'
+    await page.route('**/v1/yours*', async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as { matters: { act: string }[] }
+      const [first] = body.matters
+      if (first) first.act = act
+      await route.fulfill({ response, json: body })
+    })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    const row = part(page, 'yours').getByRole('listitem').first()
+    const label = row.locator('[data-slot="row-list-label"]')
+    await expect(label).toHaveText(act)
+    const box = await label.boundingBox()
+    // one line of the name is 20 px
+    expect(box?.height).toBeGreaterThanOrEqual(36)
+    const time = await row
+      .locator('[data-slot="row-list-value"] > *, [data-slot="row-list-value"]')
+      .last()
+      .boundingBox()
+    expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
+  })
+
 const rows = (page: Page) => page.getByTestId('product-row')
 const shown = async (page: Page, column: string) => {
   const texts = await page.getByTestId('overview-products').locator(`[data-column="${column}"]`).allInnerTexts()

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "profile": "app",
-  "version": "3.77.0",
+  "version": "3.78.0",
   "roots": {
     "apps/console/src": "app"
   },
@@ -21,7 +21,7 @@
     ".claude/skills/basalt-app/references/setup.md": "da8078813dcc21fa94642c4c6c04d2883228c5d93e630477042962ea388ae85c",
     ".claude/skills/basalt-app/references/testing.md": "e2b09add3cb1b92c32034510d2e710e7702ac4f561cd8af1ec5d4910d474334f",
     ".claude/skills/basalt-app/SKILL.md": "0cb654a5ad9e02bb185c13cb8ae59bd92716f8e51c34451e38e3b7b115cc330c",
-    ".claude/skills/basalt-charts/references/advanced.md": "fab0a9217c1a5637a3c66ce85b94a5837c1ae75799173aa92276254a7c47b8c7",
+    ".claude/skills/basalt-charts/references/advanced.md": "605d440454d6dce883b337c4d960e82c41c04841f89f92a2a0fdf6160d7a91ef",
     ".claude/skills/basalt-charts/references/custom-marks.md": "1d5edf5025dfe3f61dc33835574766a9de8031e3606b4cd2b718811b254fa9ba",
     ".claude/skills/basalt-charts/references/linked-parts.md": "f76815746fbe344c43e6bb368a1475008e39cf22ac05ffe96467d4028a377178",
     ".claude/skills/basalt-charts/SKILL.md": "0a3d1a19bf6759bfc34b7510756a23261401e59ae1f03ad0509b6cd03c1ebcc1",
@@ -42,7 +42,7 @@
     ".claude/skills/basalt-design/references/gaps.md": "87df5899525c79ac62ace5beef8b7b6c60254dce2245fb3bbb5ca97a0283917f",
     ".claude/skills/basalt-design/references/ladder.md": "7a8d97ec82cee067589bb9efd3acf6144bdbc376fe31cc0ca1e7f769933cfa55",
     ".claude/skills/basalt-design/references/motion.md": "78e99f7c2f512d38df85b04ab19790125db6fdb614d78e312924f6c6312f17bf",
-    ".claude/skills/basalt-design/references/parts.md": "d50431445bf81d8e557d10450f5e80d86a1882dec6c86e460c19d3e531dd27c6",
+    ".claude/skills/basalt-design/references/parts.md": "71326db083e8672f0f94b107b14c90a7ed8a58d18510d3db5fb13eb8a0eb7acc",
     ".claude/skills/basalt-design/references/phone.md": "3cd2a2dc403dbf20759217c6cbf987e55f341bc36087ec45a7b9f3144e487ed6",
     ".claude/skills/basalt-design/references/state.md": "80dfdaa627667b209f81658556ecc44c42e7c0c3932b4520133e5d5a291fe778",
     ".claude/skills/basalt-design/references/states.md": "d6a406366cf882820dcf711a73ad051affb808de4324567e6700a2dc15a9ee3a",
