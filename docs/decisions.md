@@ -981,3 +981,18 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
   07:24 to 07:37, 07:40 to 07:44), which the hold does not explain: the aim's own waiting count is not stored, and the test
   takes the queue for it. Count after three days: hours a day named `ramp` in `factory read limits`, and swap-growth episodes
   a day against the three days before.
+
+- **NL103 The 30-minute hold stays for a burst that has ended (Issue 12912, 2026-12-29).** It takes NL102's replay one step on and decides no change. The question: can a swap burst that is over (swapouts back to 0, swap in use flat or falling) free the lead aim before its 30 minutes? Read from `factory.slot_shadow`, 15 to 29 December (19,713 quiet minutes). Definitions: a burst is a memory episode that starts with swap growing (`swap_growing`, 53 of 55 episodes; the 30-minute merge of trouble minutes, as `episodeAt` holds them). Its end is the last minute of the first contiguous run of trouble. Ended for N: each of the N minutes after that end has no swapouts and swap in use no higher than at the end. Going on: one of them has swapouts or swap above the end's level. A return: in the minutes after N up to 30 after the end, level 4, swapouts over 2,048 MB, or swap above the end's level.
+
+  | Replay, 15 to 29 December | Bursts | Returns after N, up to minute 30 | Freed quiet minutes: trouble within 30 min after | Held minutes: Issues waiting, count binding, tripwire clear |
+  |-|-|-|-|-|
+  | N 3, ended | 46 | 8 of 46 (17 %) | 1,195 at 18 % | 487 (99 with trouble) |
+  | N 3, going on | 5 | 2 of 5 | 128 at 15 % | 29 (4) |
+  | N 5, ended | 46 | 8 of 46 (17 %) | 1,103 at 18 % | 443 (94) |
+  | N 5, going on | 5 | 2 of 5 | 120 at 14 % | 25 (4) |
+  | N 10, ended | 42 | 6 of 42 (14 %) | 806 at 16 % | 308 (65) |
+  | N 10, going on | 7 | 1 of 7 | 136 at 24 % | 15 (1) |
+  | Base: trouble within 30 min after any quiet minute | | | 9.3 % of 19,713 | |
+
+  Bursts missing a minute in their window are left out (2, 2 and 4). Sensitivity, every contiguous run of trouble as a burst (70 start with swap growing): the ended group returns 19 % at N 3 (11 of 59), 19 % at N 5 (11 of 58) and 18 % at N 10 (9 of 51). NL102's base read 8.9 % on its own window; the 30-minute merge here gives 55 episodes where its "70 real memory episodes" does not reproduce. "Issues waiting" is the slot aim's `waiters`: the queue of Issues is not stored per minute. Of the returns at N 5, the 8 came 7 to 30 minutes after the burst's end, spread over the window. Read: no N gives an ended burst a return rate near the base, and the ended group returns about twice as often as a quiet minute (an 8 of 46 range of 9 % to 31 %, so the base sits at its bottom edge). `ramp` is not cured by this. Decided: no code change; the 30 minutes hold for every swap-growth burst, ended or not. Revert: none (no code changed). Count after three days, as decided: hours a day named `ramp` in `factory read limits`, and bursts over the 2,048 MB ceiling a day against the 8 of the 24 h to 29 December 18:03Z.
+
