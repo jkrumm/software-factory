@@ -14,7 +14,7 @@ export type Step = QuestionCardProps['step']
  * The words of a question's card, the same wherever it stands: who asks, the one matter, each answer with what it leads
  * to, the proposed one marked, and what happens without an answer.
  */
-export function useQuestionWords(question: Question) {
+function useQuestionWords(question: Question) {
   const f = useFormat()
   const now = useNow(60_000)
   const { change, matter, answers, proposed, otherwise, defaultAt } = question
