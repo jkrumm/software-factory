@@ -1,4 +1,6 @@
 title: "Ending, moving and naming a chat can be taken back or done from the Console"
+issue: 12615
+outcome: done
 facts:
   why: |-
     Pin and join have an Undo, End, Move and 'Continue in its own chat' do not, and he cannot rename a chat from the page.
