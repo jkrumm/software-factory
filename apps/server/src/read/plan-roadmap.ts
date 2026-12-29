@@ -8,6 +8,7 @@ import {
   type PlanStepKind,
   reasonOf,
   type PlanGateKind,
+  type PlanClosingCard,
   type PlanGraphModel,
   type PlanGraphNode,
   type PlanRoadmapDone,
@@ -48,7 +49,13 @@ import { readPlanClosing } from './plan-closing.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { type GroupMember, groupOf, inStepOrder, readGroupCounts } from './plan-group.ts'
 import { readPlanDocuments } from './plan-documents.ts'
-import { type PlanGraphShared, readPlanGraphShared, readPlanGraphs } from './plan-graph.ts'
+import {
+  type ChainRead,
+  type PlanGraphShared,
+  readChainRead,
+  readPlanGraphShared,
+  readPlanGraphs,
+} from './plan-graph.ts'
 import { readPlanRows } from './plan-rows.ts'
 import { productOfAbout } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -806,10 +813,18 @@ export async function readPlanRoadmap(
     shared?: PlanGraphShared | Promise<PlanGraphShared>
     /** whether a ship's picture is still kept (`Pictures.has`); absent, no card shows one */
     keptPicture?: KeptPicture
+    /** `entries` alone, for a chat's figures: no finished, later or grouped plan is read and no document */
+    entriesOnly?: boolean
+    /** the unredacted chain the caller read at the same `now`; absent, it is read here */
+    chainRead?: ChainRead
   },
 ): Promise<PlanRoadmapModel> {
-  const { now } = options
-  const found = await requestPart('roadmap.plans', () => readPlans(sql, options))
+  const { now, entriesOnly = false } = options
+  // one unredacted chain serves the standing of the plans and the graphs: it is the costliest part of the reading
+  const read = options.shared
+    ? undefined
+    : (options.chainRead ?? (await requestPart('roadmap.chain', () => readChainRead(sql, options))))
+  const found = await requestPart('roadmap.plans', () => readPlans(sql, { ...options, chain: read?.chain }))
   const slated = await requestPart('roadmap.slate', () => readSlate(sql, found, options.slate))
   const slate = slated.flatMap((entry) =>
     entry.status === 'closed' || entry.status === 'later' || options.only?.has(entry.plan) === false
@@ -825,11 +840,11 @@ export async function readPlanRoadmap(
     redact: true,
   }
   const shared = await requestPart(
-    'roadmap.chain',
-    async () => options.shared ?? readPlanGraphShared(sql, graphOptions),
+    'roadmap.shared',
+    async () => options.shared ?? readPlanGraphShared(sql, graphOptions, read),
   )
   // a work project's initiative and plans are on no caller's roadmap
-  const [allProjects, allInitiatives] = await Promise.all([loadProjects(sql), readInitiatives(sql)])
+  const [allProjects, allInitiatives] = await Promise.all([loadProjects(sql), entriesOnly ? [] : readInitiatives(sql)])
   const workProjects = new Set(allProjects.filter((project) => project.work).map((project) => project.name))
   const initiatives = allInitiatives
     .filter((one) => !workProjects.has(one.project))
@@ -859,11 +874,13 @@ export async function readPlanRoadmap(
     return graph ? [{ plan, graph }] : []
   })
 
-  const finished = await readFinished(sql, now, {
-    quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
-    issues: planRowsOf.issues,
-    dating: planRowsOf.dating,
-  })
+  const finished = entriesOnly
+    ? []
+    : await readFinished(sql, now, {
+        quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
+        issues: planRowsOf.issues,
+        dating: planRowsOf.dating,
+      })
 
   const issueIds = [
     ...new Set(
@@ -932,18 +949,22 @@ export async function readPlanRoadmap(
 
   // a work project's plan is on no caller's roadmap
   const ended = finished.filter((one) => workOf.get(projectOfRef(one.plan)) !== true)
-  const cards = await requestPart('roadmap.closing', () =>
-    readPlanClosing(sql, {
-      plans: [...new Set([...ended.map((one) => one.plan), ...grouped])],
-      issues: planRowsOf.issues,
-      shared,
-      projects,
-      keptPicture: options.keptPicture,
-    }),
-  )
-  const counts = await requestPart('roadmap.groups', () =>
-    readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared, projects }),
-  )
+  const cards = entriesOnly
+    ? new Map<string, PlanClosingCard>()
+    : await requestPart('roadmap.closing', () =>
+        readPlanClosing(sql, {
+          plans: [...new Set([...ended.map((one) => one.plan), ...grouped])],
+          issues: planRowsOf.issues,
+          shared,
+          projects,
+          keptPicture: options.keptPicture,
+        }),
+      )
+  const counts = entriesOnly
+    ? new Map<string, never>()
+    : await requestPart('roadmap.groups', () =>
+        readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared, projects }),
+      )
   const closedPlans = new Set(slated.flatMap((entry) => (entry.status === 'closed' ? [entry.plan] : [])))
   const members = new Map(
     grouped.map((plan): [string, GroupMember] => [
@@ -991,7 +1012,7 @@ export async function readPlanRoadmap(
   const model = planRoadmapOf({
     now,
     recent,
-    later: await readLaterPlans(sql, { now, products: found.read.products, open }),
+    later: entriesOnly ? [] : await readLaterPlans(sql, { now, products: found.read.products, open }),
     initiatives,
     members,
     outside,
@@ -1039,6 +1060,7 @@ export async function readPlanRoadmap(
     }),
   })
   // only documents of projects that are not work: a work repo is on this roadmap for no caller
+  if (entriesOnly) return model
   const documents = await readPlanDocuments(sql, {
     plans: [...model.entries, ...model.recent].map((one) => one.plan),
     open: projects.filter((project) => !project.work),

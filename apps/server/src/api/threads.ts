@@ -82,7 +82,15 @@ import type { PortError, Result } from '../kernel/result.ts'
 import { questionsOfIssues } from '../read/questions.ts'
 import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
 import { figureOfChat, readFigure } from '../read/thread-figure.ts'
-import { chatsOf, headOf, readChatFacts, readChatPlans, standingOf } from '../read/chats.ts'
+import {
+  chatsOf,
+  headOf,
+  type PlanFigures,
+  readChatFacts,
+  readChatPlans,
+  readHeldPlans,
+  standingOf,
+} from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
 import { readShownCards } from '../read/chat-shown.ts'
@@ -316,7 +324,8 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       behindAfterWrite: true,
       read: readStates,
     }) ?? planStates
-  const planCards = sharedRun(async (key: string) => (await readPlans(key)).cards, { keepMs: CARDS_FRESH_MS })
+  /** a chat page's plans: its cards and its standing off one reading */
+  const planPage = sharedRun(readPlans, { keepMs: CARDS_FRESH_MS })
   const workOf = async (
     thread: number,
     screen: boolean,
@@ -338,12 +347,15 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   /** The chat's state and line, from the same facts as the list's. */
   const standingNow = async (
     thread: Thread,
+    /** the figures the page already read, those of the chat's held plans among them */
+    read?: ReadonlyMap<string, PlanFigures>,
   ): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>> => {
     if (!reads) return {}
     const [facts] = await readChatFacts(
       reads.sql,
       [thread],
-      async (refs) => new Map(await planStates(JSON.stringify(refs.toSorted()))),
+      async (refs) =>
+        read && refs.every((ref) => read.has(ref)) ? read : new Map(await planStates(JSON.stringify(refs.toSorted()))),
       queueNow,
     )
     if (!facts) return {}
@@ -395,11 +407,15 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
   const pageWithCards = async (done: ThreadPage, request: Request): Promise<Response> => {
     const screen = screenMode(request) === 'poll'
     const acts = [...done.own, ...done.messages.flatMap((m) => m.acts)]
-    const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))].toSorted()
-    const cards =
+    const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))]
+    const plans =
       reads && refs.length > 0
-        ? await requestPart('thread.plan_cards', () => planCards(JSON.stringify(refs)))
-        : new Map<string, ThreadPlanCard>()
+        ? await requestPart('thread.plan_cards', async () => {
+            const held = await readHeldPlans(reads.sql, done.thread.thread)
+            return planPage(JSON.stringify([...new Set([...refs, ...held])].toSorted()))
+          })
+        : undefined
+    const cards = plans?.cards ?? new Map<string, ThreadPlanCard>()
     const named = [...new Set(done.messages.flatMap((m) => m.card ?? []))]
     const shown =
       reads && named.length > 0
@@ -411,7 +427,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     if (!factory?.ok) return factory ? refused(factory.error) : unwired()
     const [work, stands, traces, figure] = await Promise.all([
       requestPart('thread.work', () => workOf(done.thread.thread, screen)),
-      requestPart('thread.standing', () => standingNow(done.thread)),
+      requestPart('thread.standing', () => standingNow(done.thread, plans?.states)),
       requestPart('thread.traces', () => traceViews(done.messages)),
       requestPart('thread.figure', () => figureNow(done)),
     ])

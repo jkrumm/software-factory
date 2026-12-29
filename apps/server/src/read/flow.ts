@@ -178,39 +178,48 @@ export async function readFlow(
     hidden(row.repo) ? { title: REDACTED_TITLE, short: REDACTED_TITLE } : namedChange(row.name, row.title, row.repo)
   // matched on the name the answer shows, so the read token cannot ask for a work repo by its own name
   const wanted = (repo: string): boolean => options.repo === undefined || repoOf(repo) === options.repo
-  const open = await readOpenIssueRows(sql)
-  const closedRows: unknown[] = await sql`
-    SELECT i.id, i.repo, i.outcome, f.payload->>'title' AS title, i.name, f.payload->>'origin' AS origin,
-      COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, c.at AS closed_at
-    FROM factory.issues i
-    JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
-      ORDER BY x.version DESC LIMIT 1
-    ) c ON true
-    WHERE i.state = 'closed' AND c.at >= ${new Date(now.getTime() - RECENT_MS)}
-    ORDER BY c.at DESC, i.id DESC`
-  const closed = closedRows.map((raw) => Closed.parse(raw)).filter((row) => wanted(row.repo))
   const samples = Array.from({ length: 8 }, (_, i) => new Date(now.getTime() - (7 - i) * DAY_MS))
   const first = samples[0] ?? now
   const before = new Date(first.getTime() - 7 * DAY_MS)
-  // the state of an Issue at T is the to_state of its latest applied event at or before T; sample n is now - (7 - n) days
-  const trendStates: unknown[] = await sql`
+  // six reads that need nothing of each other: one after another they cost their sum
+  const [open, closedRows, trendStates, trendHourly, closedInReach, scopes] = await Promise.all([
+    readOpenIssueRows(sql),
+    // the recent closes are read off their events first: asking every closed Issue for its close costs the whole history
+    sql`
+    WITH c AS (
+      SELECT DISTINCT ON (issue_id) issue_id, at FROM factory.issue_events
+      WHERE result = 'applied' AND to_state = 'closed' AND at >= ${new Date(now.getTime() - RECENT_MS)}
+      ORDER BY issue_id, version DESC
+    )
+    SELECT i.id, i.repo, i.outcome, f.payload->>'title' AS title, i.name, f.payload->>'origin' AS origin,
+      COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, c.at AS closed_at
+    FROM c
+    JOIN factory.issues i ON i.id = c.issue_id AND i.state = 'closed'
+    JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
+    ORDER BY c.at DESC, i.id DESC` as Promise<unknown[]>,
+    // the state of an Issue at T is the to_state of its latest applied event at or before T; sample n is now - (7 - n) days
+    // an Issue closed before the first sample stood closed at all of them: only the others are asked
+    sql`
     SELECT g.n, s.to_state AS state, count(*)::int AS count
-    FROM generate_series(0, 7) g(n)
-    CROSS JOIN factory.issues i
+    FROM factory.issues i
+    CROSS JOIN generate_series(0, 7) g(n)
     CROSS JOIN LATERAL (
       SELECT x.to_state FROM factory.issue_events x
       WHERE x.issue_id = i.id AND x.result = 'applied' AND x.at <= ${now}::timestamptz - (7 - g.n) * interval '1 day'
       ORDER BY x.version DESC LIMIT 1
     ) s
-    WHERE s.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
-    GROUP BY g.n, s.to_state`
-  // the counted ships, in windows that end at `now`: 168 hourly ones (bucket 0 the oldest) and 30 daily ones; `weeks`
-  // are the daily ones (before, before + 1 d]: 0-6 the week before the samples, 7-13 the week they cover
-  const trendHourly = await readShippedHourly(sql, now)
-  const closedInReach = await countedShipped(sql, new Date(Math.min(before.getTime(), now.getTime() - 30 * DAY_MS)))
+    WHERE (i.state <> 'closed' OR i.closed_at IS NULL OR i.closed_at > ${first})
+      AND s.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
+    GROUP BY g.n, s.to_state` as Promise<unknown[]>,
+    // the counted ships, in windows that end at `now`: 168 hourly ones (bucket 0 the oldest) and 30 daily ones; `weeks`
+    // are the daily ones (before, before + 1 d]: 0-6 the week before the samples, 7-13 the week they cover
+    readShippedHourly(sql, now),
+    countedShipped(sql, new Date(Math.min(before.getTime(), now.getTime() - 30 * DAY_MS))),
+    sql`SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states` as Promise<
+      unknown[]
+    >,
+  ])
+  const closed = closedRows.map((raw) => Closed.parse(raw)).filter((row) => wanted(row.repo))
   const weeks = Array<number>(14).fill(0)
   const daily30 = Array<number>(30).fill(0)
   for (const { at } of closedInReach) {
@@ -220,8 +229,6 @@ export async function readFlow(
     const day = 29 - Math.floor((now.getTime() - at.getTime()) / DAY_MS)
     if (day >= 0 && day < 30) daily30[day] = (daily30[day] ?? 0) + 1
   }
-  const scopes: unknown[] = await sql`
-    SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states`
 
   const seats = await readLeadSeats(
     sql,

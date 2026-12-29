@@ -118,20 +118,38 @@ export interface PlanGraphShared {
   repoOfRow: ReadonlyMap<string, string | null>
 }
 
-export async function readPlanGraphShared(sql: SQL, options: Omit<PlanGraphOptions, 'id'>): Promise<PlanGraphShared> {
+/** The unredacted chain with what it says of the plan folders' rows. */
+export type ChainRead = Pick<PlanGraphShared, 'chain' | 'served' | 'resolve'>
+
+export async function readChainRead(
+  sql: SQL,
+  options: Pick<PlanGraphOptions, 'now' | 'seatTable'> & { queue?: PlanGraphOptions['queue'] },
+): Promise<ChainRead> {
+  let served: ReadonlySet<string> = new Set()
+  let resolve: PlanGraphShared['resolve'] = () => null
+  const chain = await readChain(sql, options.now, {
+    seatTable: options.seatTable,
+    queue: options.queue ?? undefined,
+    onPlans: (plans) => {
+      served = plans.folderRows
+      resolve = plans.resolve
+    },
+  })
+  return { chain, served, resolve }
+}
+
+export async function readPlanGraphShared(
+  sql: SQL,
+  options: Omit<PlanGraphOptions, 'id'>,
+  /** a chain the caller already read at the same `now`: it is the costliest part, so one reading takes one */
+  read?: ChainRead,
+): Promise<PlanGraphShared> {
   const { now } = options
   const openProjects = options.redact === true ? await loadOpenProjects(sql) : []
   const roots = new Map<string, NonNullable<PlanGraphNode['root']>>()
-  let served: ReadonlySet<string> = new Set()
-  let resolve: PlanGraphShared['resolve'] = () => null
-  const [chain, folderRows] = await Promise.all([
-    readChain(sql, now, {
-      seatTable: options.seatTable,
-      onPlans: (plans) => {
-        served = plans.folderRows
-        resolve = plans.resolve
-      },
-    }),
+  const [{ chain, served, resolve }, folderRows] = await Promise.all([
+    // the graph's chain carries no queue reasons: its readers ask them apart
+    read ?? readChainRead(sql, { now, seatTable: options.seatTable }),
     readFolderRows(sql),
     readReady(sql, {
       ...options,

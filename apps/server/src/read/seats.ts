@@ -109,7 +109,14 @@ export async function readLeadSeats(
   const seats = new Map<string, LeadSeat>()
   if (ids.length === 0) return seats
   const rows: EventRow[] = await sql`
-    SELECT DISTINCT ON (e.issue_id, e.kind) e.issue_id, e.kind, e.version, e.payload, i.state, i.checkpoint
+    SELECT DISTINCT ON (e.issue_id, e.kind) e.issue_id, e.kind, e.version,
+      -- a filing's payload is the whole request text: only the fields read below cross the wire
+      CASE e.kind
+        WHEN 'filed' THEN jsonb_build_object('seat', e.payload->'seat', 'kind', e.payload->'kind', 'title', e.payload->'title')
+        WHEN 'lead_started' THEN jsonb_build_object('seat', e.payload->'seat')
+        WHEN 'admitted' THEN NULL
+        ELSE e.payload
+      END AS payload, i.state, i.checkpoint
     FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.issue_id IN ${sql(ids)} AND e.result = 'applied' AND e.kind IN ('filed', 'seated', 'admitted', 'lead_started', 'moved_up')
     ORDER BY e.issue_id, e.kind, e.version DESC`
