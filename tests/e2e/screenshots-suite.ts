@@ -11,17 +11,16 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 const SCREENS = [
   { name: 'yours', path: '/yours' },
   { name: 'overview', path: '/' },
-  { name: 'at-work', path: '/work/at-work' },
   { name: 'flow', path: '/work/flow' },
   { name: 'fast', path: '/results/fast' },
   { name: 'fast-plans', path: '/results/fast?open=plans' },
   { name: 'work', path: '/work' },
-  { name: 'work-waiting', path: '/work?state=waiting' },
-  { name: 'work-held', path: '/work?as=held' },
-  { name: 'work-done', path: '/work?as=done' },
+  { name: 'work-aside', path: '/work?station=aside' },
+  { name: 'work-held', path: '/work?station=cannot' },
+  { name: 'work-done', path: '/work?station=closed' },
   { name: 'product-argo', path: '/products/argo' },
   { name: 'product-argo-setup', path: '/products/argo/setup' },
-  { name: 'chain', path: '/work?as=chain' },
+  { name: 'chain', path: '/work/chain' },
   { name: 'factory', path: '/factory' },
   { name: 'subscriptions', path: '/limits/subscriptions' },
   { name: 'machines', path: '/limits/machines' },
@@ -268,7 +267,7 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-overview-issue')
       await open(`/?peek=issues/${rich}&peekTab=activity`)
       await shotFull('peek-overview-issue-activity')
-      await open(`/work?as=chain&peek=issues/${middle}&peekTab=checkpoints`)
+      await open(`/work/chain?peek=issues/${middle}&peekTab=checkpoints`)
       await shotFull('peek-chain-issue')
       await open(`/yours?peek=artifacts/${shotSpec}`)
       await shotFull('peek-needs-artifact')

@@ -1,4 +1,5 @@
 import { listStateOf } from './flow.ts'
+import { CAUSES } from './work-list.ts'
 import { workSearchOf } from './work.ts'
 
 type Search = Record<string, unknown>
@@ -16,8 +17,6 @@ interface Lead {
  */
 const MOVED: Readonly<Record<string, string>> = {
   '/needs-you': '/yours',
-  '/queue': '/work/queued',
-  '/at-work': '/work/at-work',
   '/flow': '/work/flow',
   '/shipped': '/results',
   '/look': '/results',
@@ -59,7 +58,15 @@ const OLD_FLOW = ['project', 'origin', 'state', 'class', 'q']
 /** The new address of an old one; null for an address that is not old. */
 export function leadsTo(pathname: string, search: Search): Lead | null {
   const path = pathname.replace(/\/+$/, '')
-  if (path === '/chain') return { to: '/work', search: { ...search, as: 'chain' } }
+  if (path === '/chain') return { to: '/work/chain', search }
+  if (path === '/queue' || path === '/work/queued') {
+    // the Queued room narrowed by `reason`, its own address
+    const { reason, all: _all, ...rest } = search
+    const cause = (CAUSES as readonly unknown[]).includes(reason) ? { cause: reason } : {}
+    return { to: '/work', search: { station: 'can_start,cannot', ...rest, ...cause } }
+  }
+  if (path === '/at-work' || path === '/work/at-work')
+    return { to: '/work', search: { station: 'building,checking,reviewing,landing,going_live', ...search } }
   if (path === '/projects') return { to: '/factory', search: {}, hash: 'projects' }
   if (path === '/flow' && OLD_FLOW.some((key) => key in search)) {
     const work = workSearchOf({ ...search, state: listStateOf(search.state) })

@@ -6,7 +6,15 @@ import { blockersOf, issueNumber, lozengeOf, stateWord } from '@/lib/chain'
 import { type ChainGroup, type CollapsedView, groupTitle } from '@/lib/chain-collapse'
 import { openPeek } from '@/lib/peek'
 import { STATE_WORDS, type WorkState } from '@/lib/work'
-import { STATE_TONE } from '@/lib/work-table'
+
+const STATE_TONE = {
+  running: 'accent',
+  proving: 'accent',
+  waiting: 'warn',
+  ready: 'neutral',
+  held: 'neutral',
+  closed: 'neutral',
+} as const
 
 type ChainNode = CollapsedView['nodes'][number]
 /** Wide enough for a title of five or six words at the drawn size. */

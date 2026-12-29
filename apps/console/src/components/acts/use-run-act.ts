@@ -10,6 +10,7 @@ import { ApiError, fetchChat, fetchThreads, sendAct } from '@/lib/api'
 import { peekSearch } from '@/lib/peek'
 import { addToDraft } from '@/lib/talk'
 import type { ThingRef } from '@/lib/thing'
+import { markBuiltNext } from '@/queries/now'
 
 const UNDO_MS = 10_000
 
@@ -98,6 +99,8 @@ export function useRunAct(openDialog: OpenDialog) {
   }
 
   const writeAct = async (does: Extract<Does, { kind: 'write' }>): Promise<void> => {
+    // "Build it next" moves its row at once; the read below says what stands, a refusal included
+    if (does.write.route === '/v1/queue/next') markBuiltNext(client, (does.write.body as { issue: string }).issue, true)
     try {
       const answer = await send(does.write)
       const missed = unmet(does.write, answer)
@@ -146,7 +149,8 @@ export function useRunAct(openDialog: OpenDialog) {
         search: peekSearch({ kind: 'issue', id: String(way.change), beside: true }) as never,
       })
     else if (way.go === 'new-chat') newChat(way.product)
-    else if (way.go === 'queue') void navigate({ to: '/work/queued', search: { product: way.product } as never })
+    else if (way.go === 'queue')
+      void navigate({ to: '/work', search: { station: 'can_start,cannot', product: way.product } as never })
     else if (ref.kind === 'chat') openDialog(way.go, ref.thread)
   }
 

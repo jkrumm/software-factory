@@ -1,0 +1,62 @@
+import { describe, expect, test } from 'bun:test'
+import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
+import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
+import { cannotGroups, workItems, workSentence } from '../src/lib/work-list.ts'
+import { oldWorkSearch } from '../src/lib/work-url.ts'
+import { CAUSES } from '../src/lib/work-list.ts'
+
+const NOW = Date.parse('2026-12-26T14:10:00Z')
+const work = atWorkFixture({ now: NOW, stations: { building: 2, landing: 1 }, proving: 1, aside: 1 })
+const queue = queueFixture()
+const items = workItems({ work, queue, matters: [], closed: [] }, NOW)
+
+describe('the one list of Work', () => {
+  test('holds every change once, in the order of its station', () => {
+    expect(new Set(items.map((item) => item.id)).size).toBe(items.length)
+    const stations = items.map((item) => item.station)
+    expect(stations.indexOf('building')).toBeLessThan(stations.indexOf('can_start'))
+    expect(stations.lastIndexOf('can_start')).toBeLessThan(stations.indexOf('aside'))
+  })
+
+  test('counts what cannot start yet by cause, the largest first, as the queue does', () => {
+    const groups = cannotGroups(items)
+    const counts = groups.map((group) => group.count)
+    expect(counts).toEqual(counts.toSorted((a, b) => b - a))
+    expect(counts.reduce((sum, n) => sum + n, 0)).toBe(queue.counts?.cannotYet ?? -1)
+  })
+
+  test('puts a change he put first at the head of what can start', () => {
+    const [, second] = (queue.entries ?? []).filter((entry) => entry.canStart && !entry.next)
+    if (!second) throw new Error('the fixture has no second entry')
+    const next = { at: new Date(NOW).toISOString(), auto: false, why: 'x' }
+    const entries = (queue.entries ?? []).map((entry) => (entry.issue === second.issue ? { ...entry, next } : entry))
+    const moved = workItems({ work, queue: { ...queue, entries }, matters: [], closed: [] }, NOW)
+    const order = moved.filter((item) => item.station === 'can_start').map((item) => item.id)
+    const held = entries.filter((entry) => entry.canStart && !entry.next).map((entry) => entry.issue)
+    expect(held.every((id) => order.indexOf(second.issue) < order.indexOf(id))).toBe(true)
+  })
+
+  test('gives no rows for a read it did not get, and keeps the others', () => {
+    const without = workItems({ work, queue: undefined, matters: [], closed: [] }, NOW)
+    expect(without.some((item) => item.station === 'can_start' || item.station === 'cannot')).toBe(false)
+    expect(without.some((item) => item.station === 'building')).toBe(true)
+  })
+
+  test('says what is stuck first', () => {
+    const [agent] = work.agents
+    if (!agent) throw new Error('the fixture has no agent')
+    const stuck = { ...work, agents: [{ ...agent, stuck: true }] }
+    expect(workSentence(workItems({ work: stuck, queue, matters: [], closed: [] }, NOW))).toBe(
+      `${agent.short} is stuck, the rest moves`,
+    )
+  })
+
+  test('keeps the filters of the lists that are gone', () => {
+    expect(oldWorkSearch({ as: 'done' }, CAUSES)).toEqual({ station: 'closed' })
+    expect(oldWorkSearch({ state: 'ready,proving', peek: 'issues/3' }, CAUSES)).toEqual({
+      station: 'can_start,proving',
+      peek: 'issues/3',
+    })
+    expect(oldWorkSearch({ station: 'landing', product: 'Argo' }, CAUSES)).toBeNull()
+  })
+})

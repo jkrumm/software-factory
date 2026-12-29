@@ -15,17 +15,17 @@ const report = () => seeded('E2E_ARTIFACTS').shotReport ?? ''
 
 /** What he opens, where he lands (path, search, hash) and the view that is marked; null: a page with no views. */
 const MOVED: readonly (readonly [from: string, to: string, view: string | null])[] = [
-  ['/queue?product=Argo&reason=date', '/work/queued?product=Argo&reason=date', 'Queued'],
-  ['/at-work?station=building', '/work/at-work?station=building', 'At work'],
+  ['/queue?product=Argo&reason=date', '/work?station=can_start%2Ccannot&product=Argo&cause=date', 'List'],
+  ['/at-work?station=building', '/work?station=building', 'List'],
   ['/flow', '/work/flow', 'Flow'],
   ['/flow?list=plans', '/work/flow?list=plans', 'Flow'],
-  ['/flow?project=argo', '/work?project=argo', 'List'],
-  ['/flow?state=checking', '/work?state=proving', 'List'],
-  ['/work?state=waiting', '/work?state=waiting', 'List'],
-  ['/work?as=held', '/work?as=held', 'List'],
-  ['/chain', '/work?as=chain', 'List'],
-  ['/chain?project=argo', '/work?as=chain&project=argo', 'List'],
-  ['/?project=argo', '/work?project=argo', 'List'],
+  ['/flow?project=argo', '/work?product=argo', 'List'],
+  ['/flow?state=checking', '/work?station=proving', 'List'],
+  ['/work?state=waiting', '/work?station=aside', 'List'],
+  ['/work?as=held', '/work?station=cannot', 'List'],
+  ['/chain', '/work/chain', 'Chain'],
+  ['/chain?project=argo', '/work/chain?product=argo', 'Chain'],
+  ['/?project=argo', '/work?product=argo', 'List'],
   ['/shipped?window=7d&seenBy=him', '/results?window=7d&seenBy=him', 'What came out'],
   ['/look', '/results', 'What came out'],
   ['/results/look', '/results', 'What came out'],
@@ -69,8 +69,8 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/projects/argo/hygiene', '/products/argo/setup?repo=argo', null],
   ['/projects/argo/setup', '/products/argo/setup?repo=argo', null],
   ['/projects/argo/marks', '/projects/argo/marks', null],
-  ['/projects/argo/work', '/work?project=argo', 'List'],
-  ['/projects/argo/shipped', '/work?as=done&project=argo', 'List'],
+  ['/projects/argo/work', '/work?product=argo', 'List'],
+  ['/projects/argo/shipped', '/work?station=closed&product=argo', 'List'],
 ]
 
 /** The parts of an address, its filters in no order. */
@@ -107,7 +107,7 @@ test('a change and a document keep their address, as page and as panel', async (
   }
   // an open panel comes along to the new address
   await page.goto(`/chain?peek=issues/${issue()}`)
-  await expect(page).toHaveURL(/\/work\?/)
+  await expect(page).toHaveURL(/\/work\/chain\?/)
   await expect(page.locator('[data-slot="peek"]')).toBeVisible()
 })
 

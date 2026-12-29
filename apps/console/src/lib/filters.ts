@@ -161,20 +161,6 @@ type DaysWord = ReturnType<typeof daysWord>
 const DAYS_WORDS = WINDOW_DAYS.map(daysWord)
 const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
 
-/** The Queued room: the product and the reason it is narrowed to (empty: all), and whether every row is drawn. */
-export const queueFilters = defineControls({
-  id: 'queue',
-  scope: 'page',
-  fields: {
-    product: field.string('', { history: 'push' }),
-    reason: field.string('', { history: 'push' }),
-    all: field.boolean(false),
-    /** the Overview's stretch, carried through the room and back */
-    from: field.string(''),
-    to: field.string(''),
-  },
-})
-
 /** The Flow room narrows nothing: its fields are the count whose list is open and the standing agent that is. */
 export const flowFilters = defineControls({
   id: 'flow',

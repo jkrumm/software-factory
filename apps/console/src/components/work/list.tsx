@@ -1,0 +1,349 @@
+import { Link, linkOptions } from '@tanstack/react-router'
+import { useControl, useNow } from 'basalt-ui'
+import { RowList, type RowListItem, type RowListGroup } from 'basalt-ui/cards'
+import { Lines } from 'basalt-ui/charts'
+import { cn } from 'basalt-ui/core/cn'
+import { Section } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
+import { useDataTable, useTableViews } from 'basalt-ui/table'
+import { Meter } from 'basalt-ui/ui/meter'
+import type { ReactNode } from 'react'
+import { WorkChain } from '@/components/chain/view'
+import { Skeleton } from '@/components/kit/skeleton'
+import { useHours } from '@/components/overview/hours'
+import { ReadAt } from '@/components/overview/part'
+import { Answer, Page, PageHead } from '@/components/page'
+import { usePeekedIssue } from '@/components/peek/use-peeked'
+import { viewTabs } from '@/components/views'
+import { SIGNS } from '@/components/work/marks'
+import type { ChainFilters } from '@/lib/chain'
+import { useRoomSize } from '@/lib/pane'
+import { useScreenReading } from '@/lib/screen-reading'
+import { openPeek } from '@/lib/peek'
+import { SERIES } from '@/components/kit/series'
+import {
+  cannotGroups,
+  type CannotGroup,
+  STATION_LABELS,
+  STATIONS,
+  type Station,
+  type WorkItem,
+  workSentence,
+} from '@/lib/work-list'
+import { workListColumns, workListControls } from '@/lib/work-list-table'
+import { useScreen, useScreenNote } from '@/lib/screen'
+import { workRows } from '@/lib/work'
+import { type PartRead, useReposOf, useWhy, useWorkList } from '@/queries/now'
+import { useChain, useFlow } from '@/queries/work'
+
+/** A run of rows longer than this starts folded, so the causes stay on one screen. */
+const RUN_OPEN = 6
+const PLACE_CAUSES: ReadonlySet<string> = new Set(['agents_at_once', 'room'])
+/** The stations of the list, in its order; what cannot start yet stands beside it. */
+const LIST = STATIONS.filter((station) => station !== 'cannot')
+
+/** The head a row stands under. */
+const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.station)
+
+/** `side`: a row of the narrow column, which holds no sentence and no seat. */
+function rowOf(item: WorkItem, side: boolean): RowListItem {
+  const { number, matter, here, usual } = item
+  const stuck = item.stuck === true
+  const station = placeOf(item)
+  return {
+    key: item.id,
+    label: item.title,
+    place: item.product,
+    ...(item.detail === '' || side ? {} : { detail: item.detail }),
+    ...(item.seat === '' || side ? {} : { seat: item.seat }),
+    ...(item.value === '' ? {} : { value: item.value }),
+    sign: {
+      icon: SIGNS[station],
+      label: STATION_LABELS[station],
+      ...(stuck ? { tone: 'warn' as const } : item.station === 'asks' ? { tone: 'info' as const } : {}),
+    },
+    ...(number === null
+      ? { href: navTarget(linkOptions({ to: '/yours' })) }
+      : {
+          change: String(number),
+          href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(number) } })),
+        }),
+    ...(matter === null
+      ? {}
+      : {
+          onClick: (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return
+            event.preventDefault()
+            openPeek({ kind: 'need', id: matter })
+          },
+        }),
+    ...(here === null || usual === null
+      ? {}
+      : {
+          chart: () => (
+            <Meter
+              bare
+              value={here}
+              max={Math.max(here, usual * 2)}
+              target={usual}
+              tone={stuck ? 'warn' : 'neutral'}
+              sentence={`${Math.round(here)} min here, usually ${Math.round(usual)}`}
+            />
+          ),
+        }),
+  }
+}
+
+/** A part says when it was read once it is old, and that it was not read once it failed. */
+function Part({
+  name,
+  read,
+  hidden,
+  className,
+  children,
+}: {
+  name: string
+  read: PartRead
+  className?: string
+  hidden: boolean
+  children: ReactNode
+}) {
+  if (hidden) return null
+  if (read.state === 'loading')
+    return (
+      <div aria-busy="true" className="min-w-0">
+        <Skeleton height={240} />
+      </div>
+    )
+  if (read.state === 'failed')
+    return (
+      <p data-part={name} data-reading="failed" className="text-muted-foreground">
+        – <span className="text-xs">not read</span>
+      </p>
+    )
+  const old = read.state === 'old'
+  return (
+    <div
+      data-part={name}
+      data-reading={read.state}
+      className={cn('flex min-w-0 flex-col gap-4', old && 'text-muted-foreground', className)}
+    >
+      {old && read.readAt ? <ReadAt at={read.readAt} /> : null}
+      {children}
+    </div>
+  )
+}
+
+function Cause({ group, open }: { group: CannotGroup; open: string | null }) {
+  const items = (rows: readonly WorkItem[]) => rows.map((item) => rowOf(item, true))
+  const groups: RowListGroup[] = group.runs.map((run) => ({
+    key: run.key,
+    label: run.label ?? 'Others',
+    fold: run.items.length > RUN_OPEN ? 'closed' : 'open',
+    items: items(run.items),
+  }))
+  return (
+    <div data-testid="queue-group" data-kind={group.cause} className="flex min-w-0 flex-col gap-1">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-sm font-semibold">{group.label}</span>
+        <span className="text-sm text-muted-foreground tabular-nums">{group.count}</span>
+        {PLACE_CAUSES.has(group.cause) ? (
+          <Link to="/limits" className="py-1 text-xs underline underline-offset-4 focus-ring">
+            Why this limit
+          </Link>
+        ) : null}
+      </p>
+      {group.runs.some((run) => run.label !== null) ? (
+        <RowList size={32} label={group.label} groups={groups} active={open} />
+      ) : (
+        <RowList size={32} label={group.label} items={items(group.runs.flatMap((run) => run.items))} active={open} />
+      )}
+    </div>
+  )
+}
+
+/** The queue of the last day in steps: a count, never a curve. */
+function QueueSteps({ series }: { series: { at: Date; queued: number }[] }) {
+  if (series.length < 2) return null
+  return (
+    <Lines
+      label="Queued in the last day, each hour's mean"
+      data={series}
+      x={{ value: (point) => point.at }}
+      series={[
+        {
+          mark: 'line',
+          key: 'queued',
+          label: 'Queued',
+          legend: false,
+          color: SERIES.quiet,
+          curve: 'stepAfter',
+          area: 'fade',
+          y: (point) => Math.round(point.queued),
+        },
+      ]}
+      naming="legend"
+      height={120}
+    />
+  )
+}
+
+/**
+ * The chain of the changes the filters keep. A plan row is no change and has a repo alone, so it stays only while the
+ * product is all that narrows.
+ */
+function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: boolean }) {
+  const chain = useChain()
+  const screen = useScreen(chain)
+  const note = useScreenNote(screen, chain.error)
+  const flow = useFlow()
+  const [state] = useControl(workListControls.field.table)
+  const now = useNow(30_000)
+  const states = new Map((flow.data ? workRows(flow.data, now, true) : []).map((row) => [row.id, row.state]))
+  const products = state.request.filters.find((one) => one.id === 'product')?.values ?? []
+  const repos = useReposOf(products)
+  const rowsToo = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
+  const ids = new Set(items.map((item) => (item.number === null ? item.id : `issue_${item.number}`)))
+  const filters: ChainFilters = filtered
+    ? {
+        own: (node) => (node.kind === 'row' ? rowsToo && node.repo !== null && repos.has(node.repo) : ids.has(node.id)),
+      }
+    : {}
+  return (
+    <WorkChain
+      data={chain.data}
+      filters={filters}
+      states={states}
+      failed={screen === 'failed' ? { message: note ?? '', retry: () => void chain.refetch() } : undefined}
+    />
+  )
+}
+
+/**
+ * Work as one list in the order of its stations, with what cannot start yet beside it (`docs/design/work.md`). The
+ * filters, the search and the saved views are a table's, which draws nothing: the rows are `RowList`'s.
+ */
+export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
+  const read = useWorkList()
+  useScreenReading(read.queue)
+  const [hours] = useHours()
+  const tabs = viewTabs(view === 'list' ? '/work' : '/work/chain', hours ? { ...hours } : undefined)
+  const why = useWhy()
+  const [state] = useControl(workListControls.field.table)
+  const size = useRoomSize()
+  useNow(30_000)
+  const peeked = usePeekedIssue()
+  const open = peeked ? `issue_${peeked}` : null
+  const table = useDataTable({
+    id: 'work',
+    label: 'Work',
+    columns: workListColumns,
+    data: read.items,
+    getRowId: (item) => item.id,
+    mode: { kind: 'client' },
+    state: workListControls.field.table,
+  })
+  const views = useTableViews(table)
+  const matched = table.table.matched
+  const filtered = state.request.filters.length > 0 || state.request.q !== ''
+  const stations = state.request.filters.find((one) => one.id === 'station')?.values ?? []
+  // what closed is listed only when asked for
+  const rows = stations.includes('closed') ? matched : matched.filter((item) => item.station !== 'closed')
+  const byStation = Map.groupBy(rows, placeOf)
+  const groups = LIST.flatMap((station: Station): RowListGroup[] => {
+    const items = byStation.get(station)
+    if (!items) return []
+    const folded = (station === 'aside' || station === 'closed') && !filtered
+    return [
+      {
+        key: station,
+        label: STATION_LABELS[station],
+        fold: folded ? 'closed' : 'open',
+        items: items.map((item) => rowOf(item, false)),
+      },
+    ]
+  })
+  const causes = cannotGroups(rows)
+  const cannot = causes.reduce((sum, group) => sum + group.count, 0)
+  // a filter that leaves one side empty gives its width away
+  const listShown = !filtered || groups.length > 0
+  const sideShown = !filtered || cannot > 0
+  const wide = size === 'expanded' && listShown && sideShown
+  const before = read.queuedSeries[0]?.queued
+  const counts = read.counts
+  return (
+    <Page>
+      <PageHead
+        title="Work"
+        tools={{
+          tabs,
+          search: views.search,
+          controls: views.controls,
+        }}
+      >
+        <Answer
+          loading={read.agents.state === 'loading' && !read.agents.note}
+          sentence={workSentence(read.items)}
+          facts={[read.agents.note, read.queue.note, why, ...read.missing]}
+          testId="work-answer"
+        />
+      </PageHead>
+      <div className="flex min-w-0 flex-col gap-4">
+        {views.tabs?.render()}
+        {views.chips}
+        {view === 'chain' ? (
+          <Chain items={rows} filtered={filtered} />
+        ) : (
+          <>
+            {filtered && groups.length === 0 && cannot === 0 ? (
+              <p className="text-sm text-muted-foreground">No change matches these filters.</p>
+            ) : null}
+            <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
+              <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
+                {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
+                {!filtered && !byStation.has('can_start') && counts !== null ? (
+                  <p className="text-sm text-muted-foreground">Nothing can start now.</p>
+                ) : null}
+                {!filtered && read.shipped !== null ? (
+                  <p className="flex flex-wrap items-baseline gap-2 text-sm">
+                    <span className="font-semibold">Shipped</span>
+                    <span className="tabular-nums">{read.shipped} in 24 hours</span>
+                    <Link to="/results" className="underline underline-offset-4 focus-ring">
+                      Results
+                    </Link>
+                  </p>
+                ) : null}
+              </Part>
+              <Part name="queued" read={read.queue} hidden={!sideShown}>
+                {read.unread ? (
+                  <p data-testid="queue-unread" className="text-sm text-muted-foreground">
+                    Nothing to show since the restart. The list returns when the factory looks again.
+                  </p>
+                ) : (
+                  <Section
+                    title={
+                      filtered || counts === null
+                        ? 'Cannot start yet'
+                        : `Queued ${counts.queued}, ${counts.cannotYet} cannot start yet`
+                    }
+                    {...(!filtered && before !== undefined ? { summary: `${Math.round(before)} a day ago` } : {})}
+                  >
+                    <div className="flex min-w-0 flex-col gap-4">
+                      {filtered ? null : <QueueSteps series={read.queuedSeries} />}
+                      {causes.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">Nothing is held back.</p>
+                      ) : (
+                        causes.map((group) => <Cause key={group.cause} group={group} open={open} />)
+                      )}
+                    </div>
+                  </Section>
+                )}
+              </Part>
+            </div>
+          </>
+        )}
+        {views.panel}
+      </div>
+    </Page>
+  )
+}

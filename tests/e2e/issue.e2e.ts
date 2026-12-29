@@ -154,7 +154,7 @@ test('the overview opens with the milestones, the next one marked', async ({ pag
   await expect(rows.last()).toContainText(/It ships\s*next/)
 })
 
-test('the project chip and Open Work are at least 24 px high, on a phone too', async ({ page }) => {
+test('the project chip and Open Chain are at least 24 px high, on a phone too', async ({ page }) => {
   const { working } = seeded()
   for (const viewport of [
     { width: 1800, height: 1200 },
@@ -162,9 +162,9 @@ test('the project chip and Open Work are at least 24 px high, on a phone too', a
   ]) {
     await page.setViewportSize(viewport)
     await open(page, working)
-    const links = page.getByRole('main').getByRole('link', { name: /^(pearl|Open Work)$/ })
-    // the header's chip, the one under About and Open Work
-    await expect(page.getByRole('link', { name: 'Open Work' })).toBeVisible()
+    const links = page.getByRole('main').getByRole('link', { name: /^(pearl|Open Chain)$/ })
+    // the header's chip, the one under About and Open Chain
+    await expect(page.getByRole('link', { name: 'Open Chain' })).toBeVisible()
     for (const link of await links.all()) {
       expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24)
     }

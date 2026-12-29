@@ -42,7 +42,7 @@ function keys(page: Page) {
 
 test('an old address keeps its search', async ({ page }) => {
   await page.goto('/flow?state=checking')
-  await expect(page).toHaveURL(/\/work\?.*state=proving/)
+  await expect(page).toHaveURL(/\/work\?station=proving/)
 })
 
 test('the rail lists the six places in the order of screens.ts', async ({ page }) => {
@@ -156,8 +156,8 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // Enter opens the focused Issue in the peek; Escape closes it; the full page, then Escape goes back
   const { project } = await world(apiUrl)
-  await page.goto('/work?state=running,waiting')
-  const rows = page.locator('main [data-activatable][tabindex]')
+  await page.goto('/work')
+  const rows = page.locator('main [data-slot="row-list-row"] a')
   await expect(rows.first()).toBeVisible()
   const rowLink = rows.first()
   for (

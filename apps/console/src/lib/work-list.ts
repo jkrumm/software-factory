@@ -1,0 +1,265 @@
+import {
+  type AtWork,
+  type AtWorkAgent,
+  AT_WORK_STATIONS,
+  dayWords,
+  type LeadSeat,
+  type Matter,
+  NOW_WORDS,
+  type QueueListEntry,
+  type QueueListModel,
+  WAIT_CAUSE_KINDS,
+  WAIT_CAUSE_WORDS,
+  type WaitCauseKind,
+} from '@software-factory/contract'
+import { ageShort } from './age.ts'
+import { numberOf } from './flow.ts'
+import { endsWords, nextWords } from './queue.ts'
+import { timeWords } from './sealed.ts'
+import { capital } from './standing.ts'
+
+/**
+ * Work as one list: the changes in the order of their stations, with what cannot start yet beside them. Pure, over
+ * `GET /v1/at-work`, `/v1/queue/list`, Yours and what closed in the last day; nothing here fetches or draws.
+ */
+
+export const STATIONS = [
+  'stuck',
+  'asks',
+  ...AT_WORK_STATIONS,
+  'proving',
+  'can_start',
+  'cannot',
+  'aside',
+  'closed',
+] as const
+export type Station = (typeof STATIONS)[number]
+
+export const STATION_LABELS: Record<Station, string> = {
+  stuck: capital(NOW_WORDS.stuck.word),
+  asks: capital(NOW_WORDS.asksYou.word),
+  building: capital(NOW_WORDS.building.word),
+  checking: capital(NOW_WORDS.checking.word),
+  reviewing: capital(NOW_WORDS.reviewing.word),
+  landing: capital(NOW_WORDS.landing.word),
+  going_live: capital(NOW_WORDS.goingLive.word),
+  unknown: 'Not known',
+  proving: capital(NOW_WORDS.proving.word),
+  can_start: capital(NOW_WORDS.canStart.word),
+  cannot: capital(NOW_WORDS.cannotYet.word),
+  aside: capital(NOW_WORDS.setAside.word),
+  closed: 'Closed in the last day',
+}
+
+export const CAUSES = ['can_start', ...WAIT_CAUSE_KINDS] as const
+export type Cause = (typeof CAUSES)[number]
+
+export const CAUSE_LABELS: Record<Cause, string> = {
+  can_start: STATION_LABELS.can_start,
+  ...(Object.fromEntries(WAIT_CAUSE_KINDS.map((kind) => [kind, capital(WAIT_CAUSE_WORDS[kind])])) as Record<
+    WaitCauseKind,
+    string
+  >),
+}
+
+export interface WorkItem {
+  id: string
+  /** null: a matter of Yours that is about no change */
+  number: number | null
+  title: string
+  product: string
+  seat: string
+  /** where it stands; a stuck one is listed first, apart, and still answers the filter of its station */
+  station: Station
+  stuck?: true
+  /** '' for what is not in line */
+  cause: Cause | ''
+  detail: string
+  value: string
+  /** minutes at its station against the usual ones; null where nothing says */
+  here: number | null
+  usual: number | null
+  /** the matter of Yours a press opens */
+  matter: string | null
+  /** of a change that cannot start: the thing it waits for, as the head of its run of rows */
+  after: { key: string; label: string } | null
+}
+
+/** A closed change of the last day, as `lib/work.ts` reads it off the flow. */
+export interface ClosedRow {
+  id: string
+  number: number
+  title: string
+  project: string
+  since: string
+  why: string
+}
+
+const OTHER = 'Other'
+const seatWords = (seat: LeadSeat | null): string => (seat ? `${capital(seat.tier)}, ${seat.effort}` : '')
+const minutes = (from: string, now: number): string => ageShort(Math.max(0, now - Date.parse(from)))
+
+const base = { number: null, seat: '', cause: '' as const, detail: '', value: '', here: null, usual: null }
+
+const agentItem = (agent: AtWorkAgent): WorkItem => ({
+  ...base,
+  id: agent.issue,
+  number: numberOf(agent.issue),
+  title: agent.short,
+  product: agent.product ?? OTHER,
+  seat: seatWords(agent.seat),
+  station: agent.station,
+  ...(agent.stuck ? { stuck: true as const } : {}),
+  detail: agent.say.words,
+  value: agent.hereMinutes === null ? '' : ageShort(agent.hereMinutes * 60_000),
+  here: agent.hereMinutes,
+  usual: agent.usualMinutes,
+  matter: null,
+  after: null,
+})
+
+const matterItem = (matter: Matter): WorkItem => ({
+  ...base,
+  id: `matter_${matter.id}`,
+  number: matter.about[0] === undefined ? null : numberOf(matter.about[0]),
+  title: matter.act,
+  product: matter.product ?? OTHER,
+  station: 'asks',
+  detail: matter.place,
+  value: matter.minutes === null ? '' : `takes ${matter.minutes} min`,
+  matter: matter.id,
+  after: null,
+})
+
+/** The head of the rows that wait for the same thing: the change, plan or product they name, else the day they start. */
+function afterOf(entry: QueueListEntry, now: number): WorkItem['after'] {
+  const { kind, on, until } = entry.waitCause
+  const [ref] = on
+  if (ref) return { key: `${kind}|${ref.id}`, label: kind === 'change' ? `After ${ref.short}` : ref.short }
+  if (until === null) return null
+  const day = dayWords(until, { now: new Date(now) })
+  return { key: `${kind}|${day}`, label: capital(day) }
+}
+
+function queueItem(entry: QueueListEntry, line: readonly QueueListEntry[], now: number): WorkItem {
+  const { canStart, waitCause } = entry
+  return {
+    ...base,
+    id: entry.issue,
+    number: numberOf(entry.issue),
+    title: entry.short,
+    product: entry.product,
+    station: canStart ? 'can_start' : 'cannot',
+    cause: canStart ? 'can_start' : waitCause.kind,
+    detail: entry.next ? capital(nextWords(entry, line)) : canStart ? '' : capital(endsWords(entry, now)),
+    value: canStart ? `since ${timeWords(entry.since, now)}` : minutes(entry.since, now),
+    matter: null,
+    after: canStart ? null : afterOf(entry, now),
+  }
+}
+
+/** Each read on its own: the one that was not read gives no rows, and the page says so beside the others. */
+export interface WorkReads {
+  work: AtWork | undefined
+  queue: QueueListModel | undefined
+  matters: readonly Matter[]
+  closed: readonly ClosedRow[]
+}
+
+/** Every row of Work, each in the order its station keeps: the longest first, the queue in the factory's own. */
+export function workItems({ work, queue, matters, closed }: WorkReads, clock: number): WorkItem[] {
+  // ages count up to now, and never from before the answer
+  const now = work ? Math.max(clock, Date.parse(work.at)) : clock
+  const entries = queue?.entries ?? []
+  const line = entries.filter((entry) => entry.canStart)
+  // what he put first stands first at once, before the factory's next look orders it
+  const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
+  const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
+  return [
+    ...agents.filter((agent) => agent.stuck).map(agentItem),
+    ...matters.map(matterItem),
+    ...agents.filter((agent) => !agent.stuck).map(agentItem),
+    ...(work?.proving ?? []).map((change): WorkItem => ({
+      ...base,
+      id: change.issue,
+      number: numberOf(change.issue),
+      title: change.short,
+      product: change.product ?? OTHER,
+      station: 'proving',
+      detail: 'Watched on the live product',
+      value: change.until === null ? '' : `until ${timeWords(change.until, now)}`,
+      matter: null,
+      after: null,
+    })),
+    ...inLine.map((entry) => queueItem(entry, line, now)),
+    ...entries.filter((entry) => !entry.canStart).map((entry) => queueItem(entry, line, now)),
+    ...(work?.aside ?? []).map((change): WorkItem => ({
+      ...base,
+      id: change.issue,
+      number: numberOf(change.issue),
+      title: change.short,
+      product: change.product ?? OTHER,
+      station: 'aside',
+      detail: capital(change.reason.replaceAll('_', ' ')),
+      value: minutes(change.since, now),
+      matter: null,
+      after: null,
+    })),
+    ...closed.map((row): WorkItem => ({
+      ...base,
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      product: row.project,
+      station: 'closed',
+      detail: row.why,
+      value: minutes(row.since, now),
+      matter: null,
+      after: null,
+    })),
+  ]
+}
+
+export interface CannotGroup {
+  cause: Cause
+  label: string
+  count: number
+  /** runs of rows that wait for the same thing; `label: null` for rows that name none */
+  runs: { key: string; label: string | null; items: WorkItem[] }[]
+}
+
+/** What cannot start yet by cause, the largest cause first, each cause by what its rows wait for. */
+export function cannotGroups(items: readonly WorkItem[]): CannotGroup[] {
+  const byCause = Map.groupBy(
+    items.filter((item) => item.station === 'cannot'),
+    (item) => item.cause as Cause,
+  )
+  return [...byCause]
+    .map(([cause, rows]) => ({
+      cause,
+      label: CAUSE_LABELS[cause],
+      count: rows.length,
+      runs: [...Map.groupBy(rows, (item) => item.after?.key ?? '')].map(([key, run]) => ({
+        key,
+        label: run[0]?.after?.label ?? null,
+        items: run,
+      })),
+    }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+const count = (n: number, one: string, many: string): string => `${n === 1 ? 'One' : n} ${n === 1 ? one : many}`
+
+/** The head of the page: what is stuck, else how it moves. */
+export function workSentence(items: readonly WorkItem[]): string {
+  const of = (station: Station) => items.filter((item) => item.station === station)
+  const stuck = items.filter((item) => item.stuck)
+  const [first] = stuck
+  if (first) return stuck.length === 1 ? `${first.title} is stuck, the rest moves` : `${stuck.length} changes are stuck`
+  const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
+  const ready = of('can_start').length
+  if (agents === 0)
+    return ready === 0 ? 'No agent is at work, nothing can start' : `${ready} can start, no agent is at work`
+  if (ready === 0 && of('cannot').length > 0) return `${count(agents, 'agent', 'agents')} at work, nothing can start`
+  return 'Everything moves'
+}

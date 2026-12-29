@@ -15,7 +15,8 @@ import { ChangeRow, Mark, MarkLegend, Marks } from '@/components/mark'
 import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
 import { STATION_NAMES } from '@/lib/at-work'
-import { libraryFilters, queueFilters, yoursControls } from '@/lib/filters'
+import { libraryFilters, yoursControls } from '@/lib/filters'
+import { workAt } from '@/lib/work-url'
 import { agoWords } from '@/lib/issue'
 import { changeId, openMarks, SQUARE_STATE } from '@/lib/mark'
 import {
@@ -253,7 +254,7 @@ export function AtWorkRows({
       count={agents.length}
       end={
         queued > 0 ? (
-          <Link to="/work/queued" {...queueFilters.field.product.link(product.name)} className={`${LINK} text-sm`}>
+          <Link {...workAt('can_start,cannot', product.name)} className={`${LINK} text-sm`}>
             The queue
           </Link>
         ) : undefined

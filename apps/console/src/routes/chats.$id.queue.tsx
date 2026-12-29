@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { QueueRoom } from '@/components/overview/queue'
-import { queueFilters } from '@/lib/filters'
+import { WorkList } from '@/components/work/list'
+import { workListControls } from '@/lib/work-list-table'
 
 export const Route = createFileRoute('/chats/$id/queue')({
-  validateSearch: queueFilters.validateSearch,
-  search: { middlewares: queueFilters.middlewares },
-  component: QueueRoom,
+  validateSearch: workListControls.validateSearch,
+  search: { middlewares: workListControls.middlewares },
+  component: WorkList,
 })

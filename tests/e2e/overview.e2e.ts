@@ -41,9 +41,9 @@ test('a busy day: what shipped, what is at work, the belt and the clock, all liv
   // the queued station says what can start and why the rest cannot, each a way into the list with its filter
   await expect(station(page, 'queued').getByRole('link', { name: '38 can start' })).toHaveAttribute(
     'href',
-    '/work/queued',
+    '/work?station=can_start',
   )
-  const causes = station(page, 'queued').locator('a[href*="reason="]')
+  const causes = station(page, 'queued').locator('a[href*="station=cannot"]')
   await expect(causes.first()).toBeVisible()
   const counts = await causes.allInnerTexts()
   expect(counts.reduce((sum, words) => sum + Number.parseInt(words, 10), 0)).toBe(174)
@@ -742,7 +742,7 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
   await expect(part(page, 'shipped-in')).toHaveText(/^in .*\d\d:\d\d to /)
   // the views of a place keep the stretch from one to the next
   const stretched = page.url()
-  await page.goto(`/work/queued${new URL(stretched).search}`)
+  await page.goto(`/work${new URL(stretched).search}`)
   await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: 'Flow' }).click()
   await expect(page).toHaveURL(/\/work\/flow\?/)
   await expect(page).toHaveURL(marked)

@@ -39,7 +39,7 @@ const linked = (chain: Chain) => new Set(chain.edges.flatMap((edge) => [edge.fro
 
 test('one node per linked API node, with its title, project, number and state as a word', async ({ page, apiUrl }) => {
   const chain = await chainOf(apiUrl)
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(graph(page)).toBeVisible()
   const drawn = chain.nodes.filter((n) => linked(chain).has(n.id))
   expect(drawn.length).toBeGreaterThanOrEqual(6)
@@ -62,7 +62,7 @@ test('one node per linked API node, with its title, project, number and state as
 
 test('one edge per API edge; a blocked edge reads differently from a satisfied one', async ({ page, apiUrl }) => {
   const chain = await chainOf(apiUrl)
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(edges(page)).toHaveCount(chain.edges.length)
   const blocked = chain.edges.filter((e) => !e.closed).length
   expect(blocked).toBeGreaterThanOrEqual(1)
@@ -79,7 +79,7 @@ test('one edge per API edge; a blocked edge reads differently from a satisfied o
 
 test('the layout runs left to right: a blocker sits left of what waits for it', async ({ page, apiUrl }) => {
   const chain = await chainOf(apiUrl)
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(edges(page)).toHaveCount(chain.edges.length)
   const titleOf = (id: string) => chain.nodes.find((n) => n.id === id)?.title ?? ''
   for (const edge of chain.edges) {
@@ -95,10 +95,10 @@ test('the project filter is in the URL and narrows the nodes to the project and 
   apiUrl,
 }) => {
   const chain = await chainOf(apiUrl)
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(nodes(page).first()).toBeVisible()
   const all = await nodes(page).count()
-  await page.goto('/work?as=chain&project=quartz')
+  await page.goto('/work/chain?product=quartz')
   const quartz = new Set(chain.nodes.flatMap((n) => (n.repo === 'quartz' ? [n.id] : [])))
   const keep = new Set(chain.edges.flatMap((e) => (quartz.has(e.from) || quartz.has(e.to) ? [e.from, e.to] : [])))
   expect(keep.size).toBeGreaterThanOrEqual(2)
@@ -107,7 +107,7 @@ test('the project filter is in the URL and narrows the nodes to the project and 
   await expect(node(page, 'Draft the export schema')).toHaveCount(1)
   await expect(node(page, 'Choose the export format')).toHaveCount(0)
 
-  await page.goto('/work?as=chain&project=pearl')
+  await page.goto('/work/chain?product=pearl')
   await expect(page.getByRole('main')).toContainText('pearl')
   await expect(node(page, 'Choose the export format')).toHaveCount(1)
   // the cross-project neighbour stays
@@ -116,7 +116,7 @@ test('the project filter is in the URL and narrows the nodes to the project and 
 })
 
 test('an Issue node opens its Issue in the peek, and its page from there', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await node(page, 'Choose the export format').getByRole('button').click()
   await expect(panel(page).getByRole('heading', { level: 1, name: 'Choose the export format' })).toBeVisible()
   await panel(page).getByRole('link', { name: 'Open full page' }).click()
@@ -125,13 +125,13 @@ test('an Issue node opens its Issue in the peek, and its page from there', async
 })
 
 test('a plan row has no Issue: its node opens its project', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await node(page, 'Draft the export schema').getByRole('button').click()
   await expect(page).toHaveURL(/\/products\/quartz$/)
 })
 
 test('no internal id is on the page (a card shows its number)', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(nodes(page).first()).toBeVisible()
   expect(await page.locator('body').innerText()).not.toMatch(NO_IDS)
   const labels = await page.locator('[aria-label]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
@@ -139,7 +139,7 @@ test('no internal id is on the page (a card shows its number)', async ({ page })
 })
 
 test('the graph fills the content width, with the schedule on the screen', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(nodes(page).first()).toBeVisible()
   const main = await page.locator('main').boundingBox()
   const region = await graph(page).boundingBox()
@@ -150,7 +150,7 @@ test('the graph fills the content width, with the schedule on the screen', async
 })
 
 test('the graph fits again when the window changes size', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   const first = nodes(page).first()
   await expect(first).toBeVisible()
   const before = await first.boundingBox()
@@ -176,7 +176,7 @@ test('the schedule lists the dated plan rows in date order; a far date is in Lat
     'Burn-in report, week 6',
     'Draft the export schema',
   ])
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   const items = schedule(page).getByTestId('schedule-item')
   await expect(items).toHaveCount(dated.length)
   const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
@@ -201,15 +201,15 @@ test('the schedule lists the dated plan rows in date order; a far date is in Lat
 })
 
 test('the schedule follows the project filter', async ({ page }) => {
-  await page.goto('/work?as=chain&project=pearl')
+  await page.goto('/work/chain?product=pearl')
   await expect(graph(page)).toBeVisible()
   await expect(schedule(page)).toHaveCount(0)
-  await page.goto('/work?as=chain&project=quartz')
+  await page.goto('/work/chain?product=quartz')
   await expect(schedule(page).getByTestId('schedule-item')).toHaveCount(4)
 })
 
 test('a node that waits on an open blocker is marked and names its blockers for a reader', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   const waiting = node(page, 'Add a retry to the export job')
   await expect(waiting).toContainText(/Waits on .*Choose the export format/)
   await expect(waiting.locator('[data-blocked]')).toHaveCount(1)
@@ -221,14 +221,14 @@ test('a node that waits on an open blocker is marked and names its blockers for 
 })
 
 test('a scheduled row without an edge is on the schedule only', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(node(page, 'Burn-in report, week 2')).toHaveCount(1)
   await expect(node(page, 'Burn-in report, week 6')).toHaveCount(0)
 })
 
 test('on a phone the page does not scroll sideways and the chain is a list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(page.locator('[data-slot="chain-list-node"]').first()).toBeVisible()
   await expect(page.locator('[data-slot="chain-graph"]')).toBeHidden()
   const overflow = await page.evaluate<number>(
@@ -240,12 +240,12 @@ test('on a phone the page does not scroll sideways and the chain is a list', asy
 })
 
 test('a project without a dependency says so', async ({ page }) => {
-  await page.goto('/work?as=chain&project=atlas')
+  await page.goto('/work/chain?product=atlas')
   await expect(page.getByText('No dependencies', { exact: true })).toBeVisible()
 })
 
 test('the schedule axis labels do not touch each other or Now', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   const axis = schedule(page).locator(
     'div[aria-hidden="true"] > div.font-mono, div[aria-hidden="true"] > div > div.font-mono',
   )
@@ -264,7 +264,7 @@ test('the schedule axis labels do not touch each other or Now', async ({ page })
   }
 })
 
-test('Needs you to Work: the graph chunk is fetched before the click, its data only by it', async ({ page }) => {
+test('Needs you to Work: the code is fetched before the click', async ({ page }) => {
   const RUNS = 7
   const times: number[] = []
   for (let run = 0; run < RUNS; run++) {
@@ -276,10 +276,9 @@ test('Needs you to Work: the graph chunk is fetched before the click, its data o
     page.on('request', onRead)
     await page.goto('/yours')
     await shellReady(page)
-    // the idle preload has run: the graph's code came without anybody asking for the screen
-    await page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/graph-')))
+    // the idle preload has run
     await networkQuiet(page)
-    expect(asked, 'no page reads Work before it is opened').toEqual([])
+    expect(asked, 'no page reads the chain before it is opened').toEqual([])
     page.off('request', onRead)
     const onRequest = (request: { url(): string }) => {
       if (request.url().endsWith('.js')) loaded.push(request.url())
@@ -291,7 +290,7 @@ test('Needs you to Work: the graph chunk is fetched before the click, its data o
       link.click()
       for (;;) {
         await new Promise((resolve) => requestAnimationFrame(resolve))
-        const card = document.querySelector('main [data-activatable]')
+        const card = document.querySelector('main [data-slot="row-list-row"]')
         if (card && card.getBoundingClientRect().width > 0) return performance.now() - t0
         if (performance.now() - t0 > 5000) return -1
       }

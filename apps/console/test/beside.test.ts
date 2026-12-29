@@ -14,7 +14,7 @@ describe('a room beside a chat', () => {
   })
 
   test('maps a page of a room to its place beside a chat and back, a machine place included', () => {
-    for (const alone of ['/', '/work/queued', '/limits', '/limits/machines', '/limits/machines/macbook']) {
+    for (const alone of ['/', '/work', '/limits', '/limits/machines', '/limits/machines/macbook']) {
       const page = pageAt(alone)
       expect(page).not.toBeNull()
       if (!page) continue
@@ -24,7 +24,7 @@ describe('a room beside a chat', () => {
       const place = (back as { params?: { place: string } }).params?.place
       expect(back.to.replace('$place', place ?? '')).toBe(alone)
     }
-    expect([pageAt('/chats/7'), pageAt('/work/queued/x'), pageAt('/work'), pageAt('/issues/3')]).toEqual([
+    expect([pageAt('/chats/7'), pageAt('/work/queued'), pageAt('/work/x'), pageAt('/issues/3')]).toEqual([
       null,
       null,
       null,

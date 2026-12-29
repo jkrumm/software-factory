@@ -8,7 +8,15 @@ import {
   type TeamModel,
   type WayWindow,
 } from '@software-factory/contract'
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  type QueryClient,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { useLibrary } from './library.ts'
 import { liveQuery, shotState } from 'basalt-ui/data'
@@ -52,6 +60,9 @@ import {
 import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
 import { actsOf, atWorkList, beltReading, stuckReading } from '@/lib/at-work'
+import { workRows, WHY_WORDS } from '@/lib/work'
+import { type ClosedRow, workItems } from '@/lib/work-list'
+import { useFlow } from './work.ts'
 import { useAwaySince } from '@/lib/away'
 import type { Hours } from '@/lib/hours'
 import type { Undo } from '@/lib/changes'
@@ -72,7 +83,8 @@ import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
 import { POLL_MS } from '@/lib/policy'
-import { fed, fedMinutely, streamFed } from './client.ts'
+import { fed, fedMinutely, queryClient, streamFed } from './client.ts'
+import { productsLiveQuery } from './products.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
 import { useRunway } from './runway.ts'
@@ -695,6 +707,89 @@ export function useQueueReading() {
   }
 }
 
+/** The repos of some products; a product's own name stands for a repo where the products were not read. */
+export function useReposOf(products: readonly string[]): ReadonlySet<string> {
+  const live = useQuery(productsLiveQuery)
+  const held = (live.data?.products ?? []).filter((one) => products.includes(one.product))
+  return new Set([...products, ...held.flatMap((one) => one.repos.map((repo) => repo.repo))])
+}
+
+/** The product a repo belongs to; the repo's name where the products were not read, as a product mostly bears it. */
+export async function productOfRepo(repo: string): Promise<string> {
+  const live = await queryClient.query(productsLiveQuery).catch(() => null)
+  return live?.products.find((one) => one.repos.some((held) => held.repo === repo))?.product ?? repo
+}
+
+/** How a part of Work was read; `old` and `failed` are said beside what they cover. */
+export interface PartRead {
+  state: 'loading' | 'live' | 'old' | 'failed'
+  readAt: string | null
+  note: string | undefined
+}
+
+const partOf = (
+  data: unknown,
+  readAt: string | null,
+  old: boolean,
+  failed: boolean,
+  note: string | undefined,
+): PartRead =>
+  data === undefined
+    ? { state: failed ? 'failed' : 'loading', readAt: null, note }
+    : { state: old ? 'old' : 'live', readAt, note }
+
+/**
+ * Work's reads: the agents at work, the queue, what waits for him, what closed in the last day and the day's figures.
+ * The first two are the page's parts, each with its own age; a failed one gives no rows and says so.
+ */
+export function useWorkList() {
+  const now = useNow(CLOCK_MS)
+  const since = useAwaySince()
+  const agents = useMain(shotState(useQuery(atWorkQuery)))
+  const queue = useMain(shotState(useQuery(queueQuery)))
+  const yours = useYours()
+  const flow = useFlow()
+  const day = useQuery(nowQuery('24h', since))
+  const work = agents.query.data
+  const line = queue.query.data
+  const closed: ClosedRow[] = flow.data
+    ? workRows(flow.data, now, true)
+        .filter((row) => row.state === 'closed')
+        .map((row) => ({
+          id: row.id,
+          number: row.number,
+          title: row.title,
+          project: row.project,
+          since: row.since,
+          why: row.reason ? (WHY_WORDS[row.reason] ?? '') : '',
+        }))
+    : []
+  return {
+    items: workItems({ work, queue: line, matters: yours.data?.matters ?? [], closed }, now),
+    agents: partOf(
+      work,
+      work?.at ?? null,
+      work !== undefined && isOld(work.at, now),
+      agents.query.isError,
+      agents.note,
+    ),
+    queue: partOf(
+      line,
+      line?.look.readAt ?? null,
+      line !== undefined && (line.look.state === 'old' || isOld(line.at, now)),
+      queue.query.isError,
+      queue.note,
+    ),
+    /** admission has not looked since the server started: there is no line to show yet */
+    unread: line?.look.state === 'unread',
+    counts: line?.counts ?? null,
+    /** the reads beside the two parts that failed, in words */
+    missing: [yours.isError ? 'Yours was not read' : null, flow.isError ? 'What closed was not read' : null],
+    shipped: day.data?.counts.shipped24h ?? null,
+    queuedSeries: (day.data?.buckets ?? []).map((bucket) => ({ at: new Date(bucket.from), queued: bucket.queued })),
+  }
+}
+
 /** The line above the list: how long the filed work lasts. */
 export function useLastsReading() {
   const now = useNow(CLOCK_MS)
@@ -724,25 +819,29 @@ export function useWayReading(window: WayWindow) {
 
 const WHY = 'Build it next, from the Console'
 
+/** A change stands next (or no longer) in the line as read, ahead of the server's word. */
+export function markBuiltNext(client: QueryClient, issue: string, on: boolean) {
+  client.setQueryData(queueQuery.queryKey, (model) =>
+    model?.entries
+      ? {
+          ...model,
+          entries: model.entries.map((entry) =>
+            entry.issue === issue
+              ? { ...entry, next: on ? { at: new Date().toISOString(), auto: false, why: WHY } : null }
+              : entry,
+          ),
+        }
+      : model,
+  )
+}
+
 /**
  * "Build it next" and its Undo. The row says so at once; a refusal takes it back and says why. A second click while the
  * first is on its way does nothing, and the server keeps one entry however often it is asked.
  */
 export function useBuildNext(issue: string, title: string) {
   const client = useQueryClient()
-  const mark = (on: boolean) =>
-    client.setQueryData(queueQuery.queryKey, (model) =>
-      model?.entries
-        ? {
-            ...model,
-            entries: model.entries.map((entry) =>
-              entry.issue === issue
-                ? { ...entry, next: on ? { at: new Date().toISOString(), auto: false, why: WHY } : null }
-                : entry,
-            ),
-          }
-        : model,
-    )
+  const mark = (on: boolean) => markBuiltNext(client, issue, on)
   const mutationKey = ['queue-next', issue]
   const write = useMutation({
     mutationKey,

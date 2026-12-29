@@ -74,6 +74,14 @@ export interface Cause {
   kind: string
   words: string
   count: number
+  /** the wait causes of the queued rows it counts, comma-joined: Work's filter for them; empty where the queue is not read */
+  waits: string
+}
+
+/** Work filters by what a row waits for, the count by the first reason: the queue's rows say which is which. */
+function waitsOf(queue: QueueListModel | undefined, kind: string): string {
+  const rows = (queue?.entries ?? []).filter((entry) => !entry.canStart && entry.reasons[0]?.kind === kind)
+  return [...new Set(rows.flatMap((entry) => (entry.waitCause ? [entry.waitCause.kind] : [])))].join(',')
 }
 
 /** More queued marks than this are a number and a bar: the causes under it still say what they wait for. */
@@ -161,7 +169,9 @@ export function beltStations(
   const limited = limitStation(now.limit)
   const at = Map.groupBy(work.agents.toSorted(longestFirst), (agent) => agent.station)
   const { canStart, queued, shipped } = now.counts
-  const causes = now.cannotYetReasons.filter((cause) => cause.count > 0)
+  const causes = now.cannotYetReasons
+    .filter((cause) => cause.count > 0)
+    .map((cause) => ({ ...cause, waits: waitsOf(queue, cause.kind) }))
   const station = (
     id: BeltStation,
     n: number | null,

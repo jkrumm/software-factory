@@ -1,5 +1,4 @@
 import { linkOptions } from '@tanstack/react-router'
-import { STATE_LABELS } from '@software-factory/contract'
 
 /**
  * The rooms of the factory, in the order of the top edge (`DESIGN.md` "The Overview and its rooms"): the one place of their
@@ -22,9 +21,9 @@ export const ROOMS = [
   },
   {
     id: 'queue',
-    name: STATE_LABELS.queued,
-    sentence: 'What is in line, and why the rest cannot start yet',
-    to: '/work/queued',
+    name: 'Work',
+    sentence: 'Every open change by its station, what is queued and why it cannot start yet',
+    to: '/work',
   },
   {
     id: 'flow',
@@ -53,6 +52,9 @@ export const ROOMS = [
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]
+
+/** The room Work is beside a chat. */
+export const QUEUE_ROOM = ROOMS.find((room) => room.id === 'queue') as Extract<Room, { id: 'queue' }>
 
 /**
  * Where a square of the belt and a row of the list lead: the agent's own page, and for a change no lead has started the
