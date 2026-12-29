@@ -55,7 +55,7 @@ test('the Pulse: Activity over Building, left of what needs him', async ({ page 
 
 test('the rail lists the six places in the order of screens.ts', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('overview-counts')).toBeVisible()
+  await expect(page.getByTestId('overview-belt')).toBeVisible()
   const hrefs = await places(page).evaluateAll((els) => els.map((el) => el.getAttribute('href')))
   expect(hrefs).toEqual(RAIL.map((item) => item.to))
   for (const item of RAIL) {
@@ -73,7 +73,7 @@ test('no screen carries a question line under its title', async ({ page }) => {
 
 test("? opens the shortcut list, with the Console's keys in it", async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByTestId('overview-counts')).toBeVisible()
+  await expect(page.getByTestId('overview-belt')).toBeVisible()
   await page.keyboard.press('?')
   await expect(overlay(page)).toBeVisible()
   // each place has its g chord, beside basalt's own Mod+digit row for it
@@ -114,7 +114,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // Mod+K opens the palette, ? opens and closes the overlay, Escape closes the palette
   await page.goto('/')
-  await expect(page.getByTestId('overview-counts')).toBeVisible()
+  await expect(page.getByTestId('overview-belt')).toBeVisible()
   await press('Mod+K')
   await expect(palette(page)).toBeVisible()
   await press('Escape')
@@ -148,7 +148,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 
   // J and K step through the rows marked data-keynav, a table's and a flat list's
   await page.goto('/')
-  await expect(page.getByTestId('overview-counts')).toBeVisible()
+  await expect(page.getByTestId('overview-belt')).toBeVisible()
   // the count alone does not show the rows are final: a card still loading would add or re-key rows after J
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await expect.poll(() => keynav(page).count()).toBeGreaterThanOrEqual(2)
@@ -188,7 +188,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
 test.describe('the palette finds', () => {
   const open = async (page: Page, query: string) => {
     await page.goto('/')
-    await expect(page.getByTestId('overview-counts')).toBeVisible()
+    await expect(page.getByTestId('overview-belt')).toBeVisible()
     await page.keyboard.press('ControlOrMeta+K')
     await expect(palette(page)).toBeVisible()
     await palette(page).getByRole('combobox').fill(query)

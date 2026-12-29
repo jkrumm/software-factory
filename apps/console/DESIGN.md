@@ -422,15 +422,10 @@ number and names of the faults. The Overview opens first unless a link or a relo
 | Impact | Who can see the work, and what came of decisions |
 | Flow | How work comes in and moves through the factory, and which standing agent acts where |
 
-**At 1800**, left: the sentence (what holds it back and its cure; after an absence, what came out and whether it is well); the
-belt of stations, one mark per agent, watches counted apart; under it one line with a small meter each for the mini, the
-MacBook, the VPS and GitHub's jobs, load now against its limit, a click opening Machines (5); the clock (shipped, agents, what
-limited it, waiting, numbered changes; Day, 7 days, 30 days); products on the same clock, at most sixteen rows, the rest one
-row. Right: Queued, At work, Shipped; Look at (at most five, a small picture and what is new: first what he can see,
-then documents, upkeep and version bumps last); Yours; Settled without you,
-with Undo; Went wrong only while open; the writing box. **At 1280x800** the same two columns. **At 800x1280 and 390**, one
-column: sentence, three figures, the rooms as buttons, Yours, Look at, stations, meters, clock, products; at 390 Yours and
-Look at stand before the figures.
+**The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours
+beside Look at (from 1200 px; Yours first below); the one change long at its station and a small meter each for the mini, the MacBook, the
+VPS and GitHub's reads; the belt of stations with one mark a change; the week after an absence; the clock and products; Went
+wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours and the belt show without a scroll.
 
 **Rooms.** At 1800 and 1280x800 a room is one page under the top edge, "Ask about it" beside its figures; at 800x1280 and 390 one
 column. Bottleneck: hours by cause at the left, then the sentence, the hours strip, today against the cure, what was changed for

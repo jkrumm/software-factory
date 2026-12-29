@@ -25,21 +25,29 @@ test.use({ serviceWorkers: 'block' })
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`)
 const sentence = (page: Page) => page.getByTestId('overview-sentence')
 const hour = (page: Page) => page.getByTestId('overview-hour')
+const station = (page: Page, id: string) => page.locator(`[data-station="${id}"]`)
+const counted = (page: Page, id: string) => station(page, id).getByTestId('belt-count')
 
-test('a busy day: what shipped, what is at work, the three counts and the clock, all live', async ({ page }) => {
+test('a busy day: what shipped, what is at work, the belt and the clock, all live', async ({ page }) => {
   await serveNow(page)
   await page.goto('/')
   await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText(/^\d+ shipped, nothing is broken$/)
-  await expect(part(page, 'queued')).toHaveText('212')
-  await expect(part(page, 'split')).toHaveText(/38 can start\s*174 cannot yet/)
-  await expect(part(page, 'at work')).toHaveText('32')
-  await expect(part(page, 'proving')).toHaveText('and 11 proving')
-  await expect(part(page, 'usual')).toHaveText('usually 32')
+  await expect(station(page, 'queued')).toContainText('212')
+  // the queued station says what can start and why the rest cannot, each a way into the list with its filter
+  await expect(station(page, 'queued').getByRole('link', { name: '38 can start' })).toHaveAttribute(
+    'href',
+    '/work/queued',
+  )
+  const causes = station(page, 'queued').locator('a[href*="reason="]')
+  await expect(causes.first()).toBeVisible()
+  const counts = await causes.allInnerTexts()
+  expect(counts.reduce((sum, words) => sum + Number.parseInt(words, 10), 0)).toBe(174)
+  await expect(station(page, 'proving')).toContainText('11')
   await expect(page.getByTestId('overview-clock').getByRole('heading', { name: 'Clock' })).toBeVisible()
   await expect(hour(page)).toHaveText(/ so far: \d+ shipped, on average .* at work and .* queued$/)
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
-  // an empty slot is not drawn: what to look at, his list, what was settled without him and the writing box
-  await expect(page.locator('[data-slot-id]')).toHaveCount(4)
+  // an empty slot is not drawn: his list, what to look at and the writing box
+  await expect(page.locator('[data-slot-id]')).toHaveCount(3)
   // a place with no views has no tabs
   await expect(page.locator('[data-slot="page-bar-tabs"] nav')).toHaveCount(0)
 })
@@ -135,7 +143,7 @@ test('a quiet day says zero', async ({ page }) => {
   await serveNow(page, { quiet: true })
   await page.goto('/')
   await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Nothing holds it back. It has no work.')
-  for (const name of ['queued', 'at work', 'shipped']) await expect(part(page, name)).toHaveText('0')
+  for (const id of ['queued', 'shipped']) await expect(station(page, id)).toContainText('0')
 })
 
 test('a limit is the largest words with one line of proof; an unknown one says it is not known', async ({ page }) => {
@@ -156,22 +164,23 @@ test('a part that is old is grey with its time and takes no other part along', a
     return { ...now, buckets: then.buckets, parts: { ...now.parts, clock: { state: 'old', readAt: then.at } } }
   })
   await page.goto('/')
-  await expect(part(page, 'shipped')).toHaveAttribute('data-reading', 'old')
-  await expect(part(page, 'shipped')).toContainText(/read .*\d{1,2}:\d\d/)
+  // the belt counts from the clock's part too: it is grey as a whole
+  await expect(part(page, 'belt')).toHaveAttribute('data-reading', 'old')
+  await expect(part(page, 'belt')).toContainText(/read .*\d{1,2}:\d\d/)
   await expect(part(page, 'clock')).toHaveAttribute('data-reading', 'old')
   await expect(part(page, 'clock').getByText('not known').first()).toBeAttached()
-  await expect(part(page, 'queued')).toHaveAttribute('data-reading', 'live')
+  await expect(part(page, 'look')).toHaveAttribute('data-reading', 'live')
 })
 
 test('a cold link opens its window and its hour; the window is a filter of the address', async ({ page }) => {
   await serveNow(page)
   const day = new Date(suiteNow() - 3 * 86_400_000).toISOString().slice(0, 10)
   await page.goto(`/?window=7d&at=${day}T09:00Z`)
-  await expect(part(page, 'shipped-in')).toHaveText('in 7 days')
+  await expect(station(page, 'shipped')).toContainText('Shipped, 7 days')
   await expect(hour(page)).toHaveText(/ \d{1,2}:\d\d to \d{1,2}:\d\d: \d+ shipped, /)
   await page.getByRole('group', { name: 'Window' }).getByRole('button', { name: '30 days' }).click()
   await expect(page).toHaveURL(/window=30d/)
-  await expect(part(page, 'shipped-in')).toHaveText('in 30 days')
+  await expect(station(page, 'shipped')).toContainText('Shipped, 30 days')
   // an hour the window does not hold is said, never drawn as another
   await page.goto('/?at=2026-01-01T09:00Z')
   await expect(hour(page)).toHaveText('The linked hour is not in the last 24 hours')
@@ -214,30 +223,31 @@ test('the meters say the load against its limit, and since when a machine is awa
   await expect(line).toContainText('GitHub')
 })
 
-/** The last hour the clock's axis names; which of them stand there follows the time of day (none of 06:00 from 05:00 to 06:00). */
-const axisHour = (page: Page) =>
-  page
-    .getByTestId('overview-clock')
-    .getByText(/^(06|12|18):00$/)
-    .last()
-
-test('the clock is whole, axis and all: on the first screen of a small desk, and on a phone', async ({ page }) => {
+test('the head, what is his and the belt stand on the first screen of a small desk', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
   await serveNow(page, nowFixture({ limit: limitFixture() }))
-  const axis = axisHour(page)
-  for (const size of [
-    { width: 1280, height: 800 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(size)
-    await page.goto('/')
-    if (size.width === 390) await hour(page).scrollIntoViewIfNeeded()
-    await expect(hour(page)).toBeInViewport({ ratio: 1 })
-    // a glyph box may end a fraction of a pixel outside the card
-    await expect(axis).toBeInViewport({ ratio: 0.95 })
-  }
+  await serveLookAt(page)
+  await page.goto('/')
+  await networkQuiet(page)
+  for (const at of [
+    sentence(page),
+    page.locator('[data-slot-id="yours"]'),
+    page.getByTestId('overview-stuck'),
+    page.getByTestId('overview-belt'),
+  ])
+    await expect(at).toBeInViewport({ ratio: 1 })
+  // and not under the writing box that stays at the foot
+  const [belt, foot] = [
+    await page.getByTestId('overview-belt').boundingBox(),
+    await page.locator('[data-slot-id="ask"]').boundingBox(),
+  ]
+  expect((belt?.y ?? 0) + (belt?.height ?? 0)).toBeLessThanOrEqual(foot?.y ?? 0)
+  // the pictures are cut to 88 px
+  const picture = await look(page).locator('img').first().locator('..').boundingBox()
+  expect(picture?.height).toBe(88)
 })
 
-test('the phone reads the sentence, what is his, the counts and then the clock', async ({ page }) => {
+test('the phone reads the sentence, what is his, the belt and then the clock', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await serveNow(page)
   await page.goto('/')
@@ -246,13 +256,25 @@ test('the phone reads the sentence, what is his, the counts and then the clock',
   for (const at of [
     sentence(page),
     page.locator('[data-slot-id="yours"]'),
-    page.getByTestId('overview-counts'),
+    page.getByTestId('overview-belt'),
     page.getByTestId('overview-clock'),
   ])
     tops.push((await at.boundingBox())?.y ?? -1)
   expect(tops).toEqual(tops.toSorted((a, b) => a - b))
   expect(new Set(tops).size).toBe(4)
+  // the clock is whole, axis and all
+  await hour(page).scrollIntoViewIfNeeded()
+  await expect(hour(page)).toBeInViewport({ ratio: 1 })
+  // a glyph box may end a fraction of a pixel outside the card
+  await expect(axisHour(page)).toBeInViewport({ ratio: 0.95 })
 })
+
+/** The last hour the clock's axis names; which of them stand there follows the time of day (none of 06:00 from 05:00 to 06:00). */
+const axisHour = (page: Page) =>
+  page
+    .getByTestId('overview-clock')
+    .getByText(/^(06|12|18):00$/)
+    .last()
 
 test('Yours shows at most four matters, counts as the header does, and opens one over the Overview', async ({
   page,
@@ -265,9 +287,11 @@ test('Yours shows at most four matters, counts as the header does, and opens one
   if (matters.length === 0) throw new Error('nothing is his in the seeded world')
   await page.goto('/')
   const list = part(page, 'yours')
-  await expect(list).toContainText(`${head.sentence}.`)
+  await expect(page.getByRole('heading', { name: /^Yours/ })).toBeVisible()
+  await expect(page.locator('[data-slot="section-count"]')).toContainText([String(head.count)])
   await expect(list.getByRole('listitem')).toHaveCount(Math.min(matters.length, 4))
-  if (head.count > 4) await expect(list.getByRole('link').last()).toHaveText(`${head.count - 4} more`)
+  if (head.count > 4)
+    await expect(page.getByTestId('overview-his').getByRole('link', { name: `${head.count - 4} more` })).toBeVisible()
   await expect(badge(page)).toHaveText(String(head.count))
   await list.getByRole('listitem').first().getByRole('link').click()
   const drawer = page.getByRole('complementary', { name: 'Yours' })
@@ -275,7 +299,7 @@ test('Yours shows at most four matters, counts as the header does, and opens one
   await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.has('yours'))
   await drawer.getByRole('link', { name: 'Back to Yours' }).click()
   await expect(drawer.getByTestId('yours-sentence')).toHaveText(head.sentence)
-  await list.getByRole('link', { name: 'Do them now' }).click()
+  await page.getByTestId('overview-his').getByRole('link', { name: 'Do them now' }).click()
   await expect(drawer.getByTestId('matter')).toBeVisible()
 })
 
@@ -386,18 +410,18 @@ test('a change ships while the page is open: counts and clock show it within 5 s
   await expectLive(page)
   await networkQuiet(page)
   const before = await shippedNow(apiUrl)
-  await expect(part(page, 'shipped')).toHaveText(String(before))
+  await expect(counted(page, 'shipped')).toHaveText(String(before))
   await page.evaluate('window.__kept = true')
   const inHour = async () => Number(/: (\d+) shipped/.exec(await hour(page).innerText())?.[1])
   const hourBefore = await inHour()
 
   await ship()
-  await expect(part(page, 'shipped')).toHaveText(String(before + 1), { timeout: 5_000 })
+  await expect(counted(page, 'shipped')).toHaveText(String(before + 1), { timeout: 5_000 })
   expect(await inHour()).toBe(hourBefore + 1)
 
   // a second one right after it waits for the pace, and no longer
   await ship()
-  await expect(part(page, 'shipped')).toHaveText(String(before + 2), { timeout: 5_000 })
+  await expect(counted(page, 'shipped')).toHaveText(String(before + 2), { timeout: 5_000 })
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
@@ -408,9 +432,9 @@ test('with the stream cut the page polls and says when it was read', async ({ pa
   await expect(chip(page)).toHaveText(/Polling/)
   await expect(chip(page)).toHaveText(/^Polling \d{1,2}:\d\d$/)
   const before = await shippedNow(apiUrl)
-  await expect(part(page, 'shipped')).toHaveText(String(before))
+  await expect(counted(page, 'shipped')).toHaveText(String(before))
   await ship()
-  await expect(part(page, 'shipped')).toHaveText(String(before + 1), { timeout: 25_000 })
+  await expect(counted(page, 'shipped')).toHaveText(String(before + 1), { timeout: 25_000 })
 })
 
 const card = (page: Page) => page.getByTestId('factory-card')
@@ -441,16 +465,15 @@ test('the card in the rail shows the figures of the Overview, is the way there a
   await expect(part(page, 'card-shipped')).toHaveText('216')
   for (const [mine, theirs] of [
     ['card-shipped', 'shipped'],
-    ['card-at-work', 'at work'],
     ['card-queued', 'queued'],
   ] as const)
-    await expect(part(page, mine)).toHaveText(await part(page, theirs).innerText())
+    await expect(station(page, theirs)).toContainText(await part(page, mine).innerText())
   await expect(part(page, 'card-limit')).toHaveText(/Limited by\s*the merge line/)
   await expect(card(page)).toHaveAttribute('data-tone', 'calm')
   await expect(cardLink(page)).toHaveAttribute('aria-current', 'page')
   // the card is always the last day, and says so beside a page that counts another window
   await page.goto('/?window=7d')
-  await expect(part(page, 'shipped-in')).toHaveText('in 7 days')
+  await expect(station(page, 'shipped')).toContainText('Shipped, 7 days')
   await expect(part(page, 'card-shipped')).toHaveText('216')
   await expect(card(page)).toContainText('shipped, 24 h')
   await page.goto('/work')
@@ -582,7 +605,7 @@ test('a signed-out account without a matter is still his', async ({ page }) => {
   await expect(cards(page)).not.toContainText('Nothing for you to do')
 })
 
-test('one that is over is grey with when it came back, and after an hour only in "Went wrong"', async ({ page }) => {
+test('one that is over takes no card on the Overview: it is a line of "Went wrong"', async ({ page }) => {
   const now = suiteNow()
   const at = (ms: number) => new Date(now - ms).toISOString()
   await serveNow(page)
@@ -591,10 +614,8 @@ test('one that is over is grey with when it came back, and after an hour only in
     faultFixture({ name: 'mail', endedAt: at(3 * 3_600_000), since: at(4 * 3_600_000) }),
   ])
   await page.goto('/')
-  await expect(cards(page)).toHaveCount(1)
-  await expect(cards(page)).toHaveAttribute('data-ended', 'true')
-  await expect(cards(page)).toContainText(/up again since .*\d{1,2}:\d\d/)
   await expect(broken(page).getByRole('listitem')).toHaveCount(2)
+  await expect(cards(page)).toHaveCount(0)
 })
 
 test('a fault read long ago is grey with its time', async ({ page }) => {

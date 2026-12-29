@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture, limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
-import { actsOf, atWorkList, beltReading, beltStations, limitStation, SQUARES_MOST } from '../src/lib/at-work.ts'
+import {
+  actsOf,
+  atWorkList,
+  beltReading,
+  beltStations,
+  limitStation,
+  queuedSquares,
+  SQUARES_MOST,
+  stuckOf,
+} from '../src/lib/at-work.ts'
 import { agentsOld } from '../src/lib/now.ts'
 import { agentHref } from '../src/lib/rooms.ts'
 import { open } from '../src/lib/sealed.ts'
@@ -86,6 +95,56 @@ describe('the belt', () => {
     expect(beltReading(query(now), query(late), new Set(), NOW).state).toBe('old')
     expect(beltReading(query(now), query(undefined), new Set(), NOW).state).toBe('loading')
     expect(open(beltReading(query(now), query(late), new Set(), NOW))).not.toBeNull()
+  })
+})
+
+describe('the queue on the belt', () => {
+  const entry = (number: number, place: number, canStart: boolean, reason: string) => ({
+    issue: `issue_${number}`,
+    place,
+    canStart,
+    reasons: canStart ? [] : [{ kind: reason }],
+    title: `Change ${number}`,
+    product: 'Argo',
+    since: new Date(NOW - HOUR).toISOString(),
+  })
+
+  test('a mark a change: what can start, then the rest in the order of their causes', () => {
+    const queue = { entries: [entry(1, 1, false, 'date'), entry(2, 2, false, 'change'), entry(3, 3, true, '')] }
+    const causes = [
+      { kind: 'change', words: 'another change', count: 1 },
+      { kind: 'date', words: 'a date', count: 1 },
+    ]
+    const marks = queuedSquares(queue as never, causes, NOW)
+    expect(marks.map((mark) => [mark.number, mark.tone])).toEqual([
+      [3, 'ready'],
+      [2, 'blocked'],
+      [1, 'blocked'],
+    ])
+  })
+
+  test('an unread queue draws no mark and keeps the number and its causes', () => {
+    const [queued] = beltStations(now, work, new Set(), NOW)
+    expect([queued?.squares, queued?.count, queued?.causes.length]).toEqual([
+      [],
+      now.counts.queued,
+      now.cannotYetReasons.length,
+    ])
+  })
+})
+
+describe('the one stuck change', () => {
+  test('is the one longest at its station, with its usual time and how many more', () => {
+    const found = stuckOf(work)
+    expect(found?.more).toBe(work.agents.filter((agent) => agent.stuck).length - 1)
+    expect(found?.lead.here).toBe(
+      Math.max(...work.agents.filter((agent) => agent.stuck).map((agent) => agent.hereMinutes ?? 0)),
+    )
+    expect(found?.lead.words).toMatch(/ at [A-Z].*, usually /)
+  })
+
+  test('none is stuck: nothing', () => {
+    expect(stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false })) })).toBeNull()
   })
 })
 

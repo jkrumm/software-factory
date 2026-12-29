@@ -48,13 +48,11 @@ one line, and its Undo takes back every one still waiting. The list of defaults 
 
 ## On the Overview
 
-Under it in the right column, "Settled without you": four lines and "n more", or one line when nothing was settled.
-
-The block of Yours:
-
-The block in the right column (`components/yours/block.tsx`): the sentence, at most four rows (one that ends within a day
-first, with its time in amber), "n more" and "Do them now". A row opens the drawer; "Do them now" opens the first row's
-matter until the sitting exists (`dk-yours-sitting`). The rail's badge, the block and the page count the one read.
+The block of Yours (`components/yours/block.tsx`), first on the page and beside Look at on a desk. Its head says the count,
+"n settled without you" (a link to `/yours#settled`, where the lines and their ways back are; absent at none), "n more" and
+"Do them now". Under it at most four rows, one that ends within a day first with its time in amber; none is one sentence. A
+name takes two lines before it is cut. A row opens the drawer; "Do them now" opens the first row's matter until the sitting
+exists (`dk-yours-sitting`). The rail's badge, the block and the page count the one read.
 
 ## Shot rounds
 

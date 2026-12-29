@@ -227,11 +227,11 @@ export type NowWeek = z.infer<typeof NowWeek>
 
 /**
  * The one verdict, built in code (`read/now-head.ts`): `stretch` when one is asked, else the first that fits: `broken`,
- * `stuck`, `away` after an absence of two hours or more, the limit of the minute, `idle` with nothing to do, `unknown`
+ * `away` after an absence of two hours or more, the limit of the minute, `idle` with nothing to do, `unknown`
  * without a reading.
  */
 export const NowHead = z.strictObject({
-  kind: z.enum(['broken', 'stuck', 'away', 'limit', 'idle', 'unknown', 'stretch']),
+  kind: z.enum(['broken', 'away', 'limit', 'idle', 'unknown', 'stretch']),
   title: z.string(),
   /** one plain sentence under it; null: the title says it all */
   line: z.string().nullable(),

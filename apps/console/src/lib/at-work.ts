@@ -6,6 +6,8 @@ import {
   type LimitKind,
   type NowLimit,
   type NowModel,
+  type QueueListEntry,
+  type QueueListModel,
   type YoursModel,
   NOW_WORDS,
   STATE_LABELS,
@@ -14,7 +16,7 @@ import { ageShort } from './age.ts'
 import { format } from './format.ts'
 import { numberOf } from './flow.ts'
 import { agentsOld } from './now.ts'
-import { FAILED, LOADING, type Reading, seal, timeWords } from './sealed.ts'
+import { FAILED, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
 import { REASON_WORDS } from './work.ts'
 
 // The belt of stations and the list of agents at work, as pure functions over `GET /v1/at-work` (and the now read for what
@@ -69,6 +71,16 @@ const span = (minutes: number): string => ageShort(minutes * 60_000)
 /** A usual time, a tenth of a minute as the read rounds it. */
 const usualWords = (minutes: number): string => (minutes < 1 ? '<1 min' : span(minutes))
 
+/** One cause a queued change cannot start yet, by its first reason: the filter of the Queued list. */
+export interface Cause {
+  kind: string
+  words: string
+  count: number
+}
+
+/** More queued marks than this are a number and a bar: the causes under it still say what they wait for. */
+export const QUEUED_MARKS_MOST = 120
+
 export interface Square {
   issue: string
   number: number
@@ -77,7 +89,8 @@ export interface Square {
   words: string
   /** `act`: stuck where an act of his helps; `stuck`: longer than usual and nothing for him to do */
   /** `live`: the Flow room's, a change that arrived; no agent is on it */
-  tone: 'plain' | 'stuck' | 'act' | 'live'
+  /** `ready` and `blocked`: a queued change that can or cannot start yet */
+  tone: 'plain' | 'stuck' | 'act' | 'live' | 'ready' | 'blocked'
 }
 
 export interface Station {
@@ -91,6 +104,10 @@ export interface Station {
   /** Queued's two halves in words, and how many of them can start */
   split: string | null
   canStart: number | null
+  /** Queued: why the rest cannot start, the largest first; empty elsewhere */
+  causes: Cause[]
+  /** Shipped: the window its number counts */
+  window: NowModel['window']
 }
 
 export function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): Square {
@@ -112,12 +129,42 @@ export const longestFirst = (a: AtWorkAgent, b: AtWorkAgent): number =>
 /** Ages count up to now, and never from before the answer: the page's clock ticks every few seconds and can lag it. */
 const readingTime = (work: AtWork, clock: number): number => Math.max(clock, Date.parse(work.at))
 
+/** The queued changes as marks: what can start, then group by group in the order of the causes. */
+export function queuedSquares(queue: QueueListModel | undefined, causes: readonly Cause[], now: number): Square[] {
+  const rank = new Map(causes.map((cause, i) => [cause.kind, i]))
+  const at = (entry: QueueListEntry): number =>
+    entry.canStart ? -1 : (rank.get(entry.reasons[0]?.kind ?? '') ?? causes.length)
+  return (queue?.entries ?? [])
+    .toSorted((a, b) => at(a) - at(b) || a.place - b.place)
+    .map((entry) => ({
+      issue: entry.issue,
+      number: numberOf(entry.issue),
+      agent: null,
+      words: [entry.title, entry.product, `queued since ${timeWords(entry.since, now)}`].join(' · '),
+      tone: entry.canStart ? 'ready' : 'blocked',
+    }))
+}
+
+const SHIPPED_IN = {
+  '24h': STATION_NAMES.shipped,
+  '7d': 'Shipped, 7\u00a0days',
+  '14d': 'Shipped, 14\u00a0days',
+  '30d': 'Shipped, 30\u00a0days',
+} as const satisfies Record<NowModel['window'], string>
+
 /** The stations of the belt from one reading of each answer; `Not known` only while somebody stands there. */
-export function beltStations(now: NowModel, work: AtWork, acts: ReadonlySet<string>, clock: number): Station[] {
+export function beltStations(
+  now: NowModel,
+  work: AtWork,
+  acts: ReadonlySet<string>,
+  clock: number,
+  queue?: QueueListModel,
+): Station[] {
   const upTo = readingTime(work, clock)
   const limited = limitStation(now.limit)
   const at = Map.groupBy(work.agents.toSorted(longestFirst), (agent) => agent.station)
-  const { canStart, queued, shipped24h } = now.counts
+  const { canStart, queued, shipped } = now.counts
+  const causes = now.cannotYetReasons.filter((cause) => cause.count > 0)
   const station = (
     id: BeltStation,
     n: number | null,
@@ -125,20 +172,22 @@ export function beltStations(now: NowModel, work: AtWork, acts: ReadonlySet<stri
     split: string | null = null,
   ): Station => ({
     id,
-    name: STATION_NAMES[id],
+    name: id === 'shipped' ? SHIPPED_IN[now.window] : STATION_NAMES[id],
     count: n,
     squares,
     limit: id === limited,
     split,
     canStart: id === 'queued' ? canStart : null,
+    causes: id === 'queued' ? causes : [],
+    window: now.window,
   })
   return BELT_STATIONS.flatMap((id): Station[] => {
     if (id === 'queued') {
       // the rest of the station's number cannot start yet: said once, by the number
       const split = canStart === null ? null : `${count(canStart)} ${NOW_WORDS.canStart.word}`
-      return [station(id, queued, [], split)]
+      return [station(id, queued, queuedSquares(queue, causes, upTo), split)]
     }
-    if (id === 'shipped') return [station(id, shipped24h)]
+    if (id === 'shipped') return [station(id, shipped)]
     if (id === 'proving') return [station(id, work.proving.length)]
     const agents = at.get(id) ?? []
     if (id === 'unknown' && agents.length === 0) return []
@@ -164,15 +213,61 @@ export function beltReading(
   work: Query<AtWork>,
   acts: ReadonlySet<string>,
   clock: number,
+  queue?: QueueListModel,
 ): Reading<Station[]> {
   if (!now.data || !work.data) return now.isError || work.isError ? FAILED : LOADING
   const parts = [now.data.parts.work, now.data.parts.queue, now.data.parts.clock]
   const read = [work.data.at, ...parts.flatMap((part) => part.readAt ?? [])]
   const [oldest] = read.toSorted((a, b) => Date.parse(a) - Date.parse(b))
-  return seal(beltStations(now.data, work.data, acts, clock), {
+  return seal(beltStations(now.data, work.data, acts, clock, queue), {
     at: oldest ?? null,
     old: agentsOld(now.data, work.data, clock),
   })
+}
+
+// -- the one stuck thing --------------------------------------------------------------------------------------------------
+
+export interface Stuck {
+  issue: string
+  number: number
+  short: string
+  /** "Long at Checking: 41 min, usually 6 min" */
+  words: string
+  /** the agent's own line of what it does */
+  say: string
+  here: number
+  usual: number
+}
+
+/** The change that stays longest over its station's usual time, and how many more are stuck; null: none. */
+export function stuckOf(work: AtWork): { lead: Stuck; more: number } | null {
+  const stuck = work.agents
+    .flatMap((agent) =>
+      agent.stuck && agent.hereMinutes !== null && agent.usualMinutes !== null
+        ? [{ agent, here: agent.hereMinutes, usual: agent.usualMinutes }]
+        : [],
+    )
+    .toSorted((a, b) => b.here - a.here)
+  const [worst] = stuck
+  if (!worst) return null
+  const { agent, here, usual } = worst
+  return {
+    lead: {
+      issue: agent.issue,
+      number: numberOf(agent.issue),
+      short: agent.short,
+      words: `Long at ${STATION_NAMES[agent.station]}: ${span(here)}, usually ${usualWords(usual)}`,
+      say: agent.say.words,
+      here,
+      usual,
+    },
+    more: stuck.length - 1,
+  }
+}
+
+export function stuckReading(work: Query<AtWork>, clock: number): Reading<{ stuck: ReturnType<typeof stuckOf> }> {
+  if (!work.data) return work.isError ? FAILED : LOADING
+  return seal({ stuck: stuckOf(work.data) }, { at: work.data.at, old: isOld(work.data.at, clock) })
 }
 
 // -- the list ------------------------------------------------------------------------------------------------------------

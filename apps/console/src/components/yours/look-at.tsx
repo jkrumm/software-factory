@@ -10,7 +10,8 @@ import {
 import { Link } from '@tanstack/react-router'
 import { notify, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList } from 'basalt-ui/page'
+import { Section } from 'basalt-ui/page'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { Lightbox } from 'basalt-ui/ui/lightbox'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
@@ -35,14 +36,39 @@ const KIND_ICON: Record<LookAtEntry['kind'], Icon> = {
 const LINK =
   'inline-flex min-h-6 items-center self-start rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11'
 
-/** The small picture at its own proportions, else the icon of its kind; a picture that is gone shows the row without one. */
+/** How large a cut picture is drawn against its own pixels: never smaller than this. */
+const CUT_SCALE = 0.6
+
+/**
+ * The part of a picture that fits the box, drawn at `CUT_SCALE` of its own size and filled to the box's width, never
+ * shrunk to show the whole frame.
+ */
+function Cut({ src, onError }: { src: string; onError: () => void }) {
+  const [width, setWidth] = useState<number | null>(null)
+  return (
+    <span className="block h-22 w-full overflow-hidden rounded-md border border-border bg-muted">
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        onError={onError}
+        onLoad={(event) => setWidth(event.currentTarget.naturalWidth * CUT_SCALE)}
+        {...(width === null ? {} : { style: { width } })}
+        className="min-w-full max-w-none"
+      />
+    </span>
+  )
+}
+
+/** The picture of an entry, else the icon of its kind; a picture that is gone shows the icon. */
 function Thumb({ entry, large }: { entry: LookAtEntry; large?: boolean }) {
   const [failed, setFailed] = useState(false)
   const KindIcon = KIND_ICON[entry.kind]
   // a picture and an icon stand in the same box; on a narrow page a card's is low
   const box = large
     ? 'h-32 min-h-0 w-full overflow-hidden rounded-md bg-muted @regular:aspect-video @regular:h-auto'
-    : 'h-12 w-19 shrink-0'
+    : 'h-22 w-full'
+  if (entry.picture && !failed && !large) return <Cut src={entry.picture} onError={() => setFailed(true)} />
   if (entry.picture && !failed)
     return (
       <span className={cn('flex items-center justify-center', box)}>
@@ -260,50 +286,46 @@ function Rows({ model }: { model: LookAtModel }) {
   const now = useNow(60_000)
   const { shown, keep } = useKept(model, LOOK_AT_FIVE)
   const { link, surfaces } = useOpening(model.at)
-  if (shown.entries.length === 0)
-    return (
-      <p className="text-muted-foreground">
-        Nothing new to look at.{' '}
-        <Link to="/results/look" className={LINK}>
-          All results
-        </Link>
-      </p>
-    )
   return (
-    <>
-      <DividedList label="Look at" padding="compact">
-        {shown.entries.map((entry) => (
-          <DividedItem key={entry.id} className="relative flex min-w-0 items-center gap-3">
-            <Thumb entry={entry} />
-            <span className="flex min-w-0 grow flex-col">
-              {link(
-                entry,
-                () => keep(entry),
-                // with no second line, the title is the whole sentence
-                <span className={cn('font-medium', entry.line === '' ? 'line-clamp-3' : 'line-clamp-1')}>
-                  {entry.title}
-                </span>,
-                cn(ROW_LINK, 'hover:underline after:-inset-x-2'),
-              )}
-              {entry.line === '' ? null : <span className="line-clamp-3">{entry.line}</span>}
-              <Meta entry={entry} now={now} />
-            </span>
-          </DividedItem>
-        ))}
-      </DividedList>
-      <Link to="/results/look" className={LINK}>
-        {shown.more > 0 ? `${shown.more} more` : 'All results'}
-      </Link>
+    <Section
+      title="Look at"
+      end={
+        <Link to="/results/look" className={LINK}>
+          {shown.more > 0 ? `${shown.more} more` : 'All results'}
+        </Link>
+      }
+    >
+      {shown.entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing new to look at.</p>
+      ) : (
+        <ScrollArea orientation="horizontal">
+          <ul aria-label="Look at" className="flex gap-3 text-sm">
+            {shown.entries.map((entry) => (
+              <li key={entry.id} className="relative flex w-44 min-w-0 shrink-0 grow flex-col gap-1">
+                <Thumb entry={entry} />
+                {link(
+                  entry,
+                  () => keep(entry),
+                  <span className="line-clamp-2 font-medium">{entry.title}</span>,
+                  cn(ROW_LINK, 'hover:underline'),
+                )}
+                {entry.line === '' ? null : <span className="line-clamp-2">{entry.line}</span>}
+                <Meta entry={entry} now={now} />
+              </li>
+            ))}
+          </ul>
+        </ScrollArea>
+      )}
       {surfaces}
-    </>
+    </Section>
   )
 }
 
-/** The first slot of the Overview's right column: at most five things to look at. */
+/** At most five things to look at, as cut pictures side by side. */
 export function LookAtBlock({ reading }: { reading: Reading<LookAtModel> }) {
   return (
-    <div data-shot="look-at" className="min-w-0">
-      <Part name="look" reading={reading} height={220} className="flex flex-col gap-3 text-sm">
+    <div data-shot="look-at" data-slot-id="look" className="min-w-0">
+      <Part name="look" reading={reading} height={176}>
         {(model) => <Rows model={model} />}
       </Part>
     </div>

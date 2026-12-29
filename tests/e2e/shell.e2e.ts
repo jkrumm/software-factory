@@ -17,7 +17,7 @@ test('the root is the Overview, the badge is the API count and no id leaks onto 
   expect(count).toBeGreaterThan(1)
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByTestId('overview-counts')).toBeVisible()
+  await expect(page.getByTestId('overview-belt')).toBeVisible()
   await expect(badge(page)).toHaveText(String(count))
   // no internal id reaches the screen
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)

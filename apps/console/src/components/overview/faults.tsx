@@ -155,12 +155,21 @@ function Cards({ cards }: { cards: readonly FaultCard[] }) {
 }
 
 /** The cards above the limit: no fault, no place taken; a list that could not be read says so. */
-export function FaultCards({ reading, className }: { reading: Reading<FaultCard[]>; className?: string }) {
+export function FaultCards({
+  reading,
+  className,
+  openOnly,
+}: {
+  reading: Reading<FaultCard[]>
+  className?: string
+  /** the Overview: a card only while its fault lasts, the ended one is a line of "Went wrong" */
+  openOnly?: boolean
+}) {
   // most days there is no card: nothing is held open while the first read is out
   if (reading.state === 'loading') return null
   return (
     <Part name="faults" reading={reading} height={0} className={cn('empty:hidden', className)}>
-      {(cards) => <Cards cards={cards} />}
+      {(cards) => <Cards cards={openOnly ? cards.filter((card) => !card.ended) : cards} />}
     </Part>
   )
 }
