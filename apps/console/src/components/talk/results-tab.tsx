@@ -7,9 +7,9 @@ import { Heading } from 'basalt-ui/page'
 import { buttonVariants, Pressable } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
 import { DocumentRows } from '@/components/talk/docs-tab'
-import { format } from '@/lib/format'
 import { agoWords } from '@/lib/issue'
 import { issueNumber } from '@/lib/result'
+import { timeWords } from '@/lib/sealed'
 import { webAddress } from '@/lib/shipped'
 import { shipPictureQuery } from '@/queries/threads'
 
@@ -17,8 +17,8 @@ type ChatDocument = ArtifactList['artifacts'][number]
 
 const SMALL = 2
 
-const liveSince = (line: ShippedLine): string | null =>
-  line.tried === 'live' ? `Live since ${format.time(new Date(line.at), { hour: '2-digit', minute: '2-digit' })}.` : null
+const liveSince = (line: ShippedLine, now: number): string | null =>
+  line.tried === 'live' ? `Live since ${timeWords(line.at, now)}.` : null
 
 /** The picture of one ship as wide as its room; a press opens the result. */
 function Thumb({ line, onOpen }: { line: ShippedLine; onOpen: () => void }) {
@@ -36,10 +36,10 @@ function Thumb({ line, onOpen }: { line: ShippedLine; onOpen: () => void }) {
   )
 }
 
-function Words({ line }: { line: ShippedLine }) {
+function Words({ line, now }: { line: ShippedLine; now: number }) {
   return (
     <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
-      {[line.line, liveSince(line)].filter(Boolean).join(' ')}
+      {[line.line, liveSince(line, now)].filter(Boolean).join(' ')}
     </p>
   )
 }
@@ -85,7 +85,7 @@ export function ResultsTab({
               </a>
             ) : null}
           </div>
-          <Words line={big} />
+          <Words line={big} now={now} />
         </div>
       ) : null}
       {small.length > 0 ? (
@@ -94,7 +94,7 @@ export function ResultsTab({
             <div key={line.issue} className="flex min-w-0 flex-col gap-1">
               <Thumb line={line} onOpen={() => onPick(issueNumber(line))} />
               <p className="line-clamp-2 min-w-0 text-sm font-medium">{line.title}</p>
-              {line.tried === 'live' ? <p className="text-sm text-muted-foreground">{liveSince(line)}</p> : null}
+              {line.tried === 'live' ? <p className="text-sm text-muted-foreground">{liveSince(line, now)}</p> : null}
             </div>
           ))}
         </div>

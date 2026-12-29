@@ -1,6 +1,6 @@
 import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
-import { notify, useControl, useNow } from 'basalt-ui'
+import { cn, notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
 import { batchWrites, navTarget } from 'basalt-ui/router'
 import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
@@ -803,16 +803,9 @@ function Chat({ thread }: { thread: number }) {
     </div>
   )
   const wideBody = () => {
-    if (alone)
-      return (
-        <div className="flex h-full min-h-0 flex-col">
-          {data.standing ? <div className="flex justify-end px-3 py-1">{addRoom}</div> : null}
-          {talk()}
-        </div>
-      )
-    if (folded) return sidePane()
+    if (folded && !alone) return sidePane()
     // a room and an open document want more width than the side: the talk keeps a size of its own and they get the rest
-    if (room || (side === 'result' && openDoc !== ''))
+    if (!alone && (room || (side === 'result' && openDoc !== '')))
       return (
         <SplitPage
           selected={false}
@@ -827,10 +820,13 @@ function Chat({ thread }: { thread: number }) {
         />
       )
     return (
-      // the side is 480 wide on every page, at the same place
-      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_--spacing(120)]">
-        <div className="flex min-h-0 min-w-0 flex-col">{talk()}</div>
-        <div className="flex min-h-0 min-w-0 flex-col border-l">{sidePane()}</div>
+      // one tree with and without the side, so the box keeps its focus when a side arrives; the side is 480 wide
+      <div className={cn('grid h-full min-h-0', !alone && 'grid-cols-[minmax(0,1fr)_--spacing(120)]')}>
+        <div className="flex min-h-0 min-w-0 flex-col">
+          {alone && data.standing ? <div className="flex justify-end px-3 py-1">{addRoom}</div> : null}
+          {talk()}
+        </div>
+        {alone ? null : <div className="flex min-h-0 min-w-0 flex-col border-l">{sidePane()}</div>}
       </div>
     )
   }

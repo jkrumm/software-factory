@@ -91,6 +91,22 @@ test.describe('the plan beside the talk', () => {
     await expect(title(page, MAIL_PLAN.outcome)).toBeVisible()
   })
 
+  test('the box keeps its focus and words when the chat orders its first change and a side arrives', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const thread = await chatOf('Ordered while he types')
+    await page.goto(`/chats/${thread}`)
+    await box(page).fill('Half a sentence')
+    await withSql(async (sql) => {
+      await sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_8871', 'argo', 'working', 1, 'First')`
+      await sql`INSERT INTO factory.thread_acts (thread, act, target, at) VALUES (${thread}, 'issue.new', 'issue_8871', now())`
+    })
+    await expect(page.getByTestId('work-tab')).toBeVisible({ timeout: 30_000 })
+    await expect(box(page)).toBeFocused()
+    await expect(box(page)).toHaveValue('Half a sentence')
+  })
+
   test('a chat that ordered nothing is the talk alone, with no tab at either width', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto(`/chats/${await chatOf('No plan here')}`)
