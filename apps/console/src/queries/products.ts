@@ -43,13 +43,6 @@ export function useProductsLive(enabled = true) {
   return useQuery({ ...productsLiveQuery, enabled })
 }
 
-/** The repos of some products; a product's own name stands for a repo where the products were not read. */
-export function useReposOf(products: readonly string[]): ReadonlySet<string> {
-  const live = useQuery(productsLiveQuery)
-  const held = (live.data?.products ?? []).filter((one) => products.includes(one.product))
-  return new Set([...products, ...held.flatMap((one) => one.repos.map((repo) => repo.repo))])
-}
-
 /** The product a repo's rows carry, as the server names it: a repo of none is `OTHER_WORK`; unread, the repo's own name. */
 const rowProduct = (live: ProductsLiveModel | null | undefined, repo: string): string =>
   live ? (productOfRepo(live, repo) ?? OTHER_WORK) : repo

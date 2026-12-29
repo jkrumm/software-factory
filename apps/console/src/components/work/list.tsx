@@ -36,7 +36,7 @@ import { workListColumns, workListControls } from '@/lib/work-list-table'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { workRows } from '@/lib/work'
 import { type PartRead, useWhy, useWorkList } from '@/queries/now'
-import { useProductOf, useReposOf } from '@/queries/products'
+import { useProductOf } from '@/queries/products'
 import { useChain, useFlow } from '@/queries/work'
 
 /** A link in running text, 44 px for a thumb. */
@@ -209,12 +209,15 @@ function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: bool
   const now = useNow(30_000)
   const states = new Map((flow.data ? workRows(flow.data, now, true) : []).map((row) => [row.id, row.state]))
   const products = state.request.filters.find((one) => one.id === 'product')?.values ?? []
-  const repos = useReposOf(products)
+  const productOf = useProductOf()
+  // a repo passes by its product's name, "Other work" where it is in none, or its own, as an old address names it
+  const ofProducts = (repo: string) => products.includes(repo) || products.includes(productOf(repo))
   const rowsToo = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
   const ids = new Set(items.map((item) => (item.number === null ? item.id : `issue_${item.number}`)))
   const filters: ChainFilters = filtered
     ? {
-        own: (node) => (node.kind === 'row' ? rowsToo && node.repo !== null && repos.has(node.repo) : ids.has(node.id)),
+        own: (node) =>
+          node.kind === 'row' ? rowsToo && node.repo !== null && ofProducts(node.repo) : ids.has(node.id),
       }
     : {}
   return (
