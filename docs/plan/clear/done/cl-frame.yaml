@@ -1,7 +1,9 @@
 title: "Places get new addresses, their views are tabs, old links lead on"
 repo: "software-factory"
-seat: {"role":"strong","why":"Moves every address of the Console in one ship; rail, links and every later page are built on it"}
-after: ["cl-base"]
+seat: { "role": "strong", "why": "Moves every address of the Console in one ship; rail, links and every later page are built on it" }
+after: [ "cl-base" ]
+issue: 12827
+outcome: done
 facts:
   why: |-
     Eight tabs stand over the Overview, old pages under "Before", and addresses follow no places. The owner asked for "clear Layout and seperation and clear flows and amazing navigation".
