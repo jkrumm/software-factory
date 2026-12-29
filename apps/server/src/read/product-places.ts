@@ -27,8 +27,8 @@ function hoursHeld(looks: readonly number[], held: ReadonlySet<number>, now: num
   return Math.round(ms / 360_000) / 10
 }
 
-const total = <K extends 'places' | 'inUse' | 'lent' | 'stopped'>(repos: readonly RepoPlaces[], key: K): number =>
-  repos.reduce((sum, repo) => sum + repo[key], 0)
+type Figure = 'places' | 'inUse' | 'lent' | 'stopped'
+const total = (repos: readonly RepoPlaces[], key: Figure): number => repos.reduce((sum, repo) => sum + repo[key], 0)
 
 /**
  * The places of every product (`GET /v1/places/repos`). In use are the agents at work, the Issues in `working` as the now
