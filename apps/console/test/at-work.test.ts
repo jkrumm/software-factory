@@ -144,7 +144,9 @@ describe('the one stuck change', () => {
   })
 
   test('none is stuck: nothing', () => {
-    expect(stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false, long: false })) }, NOW)).toBeNull()
+    expect(
+      stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false, long: false })) }, NOW),
+    ).toBeNull()
   })
 })
 

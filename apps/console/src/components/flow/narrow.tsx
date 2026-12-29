@@ -8,7 +8,7 @@ import { Longest, Ticks, UsualLine } from '@/components/flow/river'
 import { SourceRows } from '@/components/flow/sources'
 import type { Roving } from '@/components/mark'
 import { stationLink } from '@/components/overview/belt'
-import { agentsAtWork, type FlowPicture, minutesWords, type Station, swarm } from '@/lib/flow-picture'
+import { agentsAtWork, type FlowPicture, type Station, swarm } from '@/lib/flow-picture'
 import { format } from '@/lib/format'
 import { listOf } from '@/lib/shipped'
 
@@ -40,9 +40,7 @@ function Track({
             {station.dots.length}
           </span>
         </span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {station.figure ?? ''}
-        </span>
+        <span className="text-xs text-muted-foreground tabular-nums">{station.figure ?? ''}</span>
       </p>
       {station.dots.length === 0 ? null : (
         <>

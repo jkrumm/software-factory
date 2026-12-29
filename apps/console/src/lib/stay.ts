@@ -30,9 +30,10 @@ export function stayOf(agent: Stayed, station: string, now: number): Stay | null
   if (here === null) return null
   const figure = figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
   const joined = (words: string): Stay => ({ words, figure, line: figure === null ? words : `${words}, ${figure}` })
-  if (agent.station !== 'building' || agent.stayMinutes == null)
-    return joined(`Long at ${station}: ${span(here)}`)
+  if (agent.station !== 'building' || agent.stayMinutes == null) return joined(`Long at ${station}: ${span(here)}`)
   const silent =
-    agent.stuck && agent.heardAt ? `, nothing from its agent for ${span((now - Date.parse(agent.heardAt)) / 60_000)}` : ''
+    agent.stuck && agent.heardAt
+      ? `, nothing from its agent for ${span((now - Date.parse(agent.heardAt)) / 60_000)}`
+      : ''
   return joined(`No check for ${span(here)}${silent}`)
 }

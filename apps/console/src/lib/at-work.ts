@@ -271,7 +271,10 @@ export function stuckOf(work: AtWork, now: number): { lead: Stuck; more: number 
 
 export function stuckReading(work: Query<AtWork>, clock: number): Reading<{ stuck: ReturnType<typeof stuckOf> }> {
   if (!work.data) return work.isError ? FAILED : LOADING
-  return seal({ stuck: stuckOf(work.data, readingTime(work.data, clock)) }, { at: work.data.at, old: isOld(work.data.at, clock) })
+  return seal(
+    { stuck: stuckOf(work.data, readingTime(work.data, clock)) },
+    { at: work.data.at, old: isOld(work.data.at, clock) },
+  )
 }
 
 // -- the list ------------------------------------------------------------------------------------------------------------
