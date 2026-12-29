@@ -16,6 +16,7 @@ import {
   type QueueStatesView,
   QUEUE_REASONS,
   reasonOf,
+  holdKindOf,
 } from '@software-factory/contract'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, readShippedHourly, switchesOf } from './flow.ts'
 import { projectOf } from '../kernel/project-of.ts'
@@ -113,12 +114,10 @@ const hoursWords = (ms: number): string => `${Math.floor(ms / HOUR_MS)} h`
 const stateInput = (issue: PulseIssue) => ({
   state: issue.state,
   waitReason: issue.waitReason,
-  queueKind: issue.queue?.kind ?? null,
+  queueKind: holdKindOf(issue.queue),
 })
 
-const wordOf = (issue: PulseIssue): string =>
-  reasonOf({ state: issue.state, waitReason: issue.waitReason, queueKind: issue.queue?.kind ?? null })?.word ??
-  'unknown'
+const wordOf = (issue: PulseIssue): string => reasonOf(stateInput(issue))?.word ?? 'unknown'
 
 /** The drain that holds an Issue: its project's own, else the whole queue's. */
 function drainOf(issue: Pick<PulseIssue, 'repo'>, facts: Pick<PulseFacts, 'projectOf' | 'switches'>) {
@@ -133,7 +132,7 @@ export function holdOf(
   facts: Pick<PulseFacts, 'projectOf' | 'switches' | 'blockers' | 'hidden' | 'nameOf'>,
 ): PulseHold {
   // asked only of a held Issue (`pulseStateOf`), which has a queue reason
-  const kind = issue.queue?.kind as HoldKind
+  const kind = holdKindOf(issue.queue) as HoldKind
   const base: PulseHold = {
     issue: issue.id,
     kind,
@@ -287,10 +286,12 @@ function limitOf(
 ): { limit: PulseModel['limit']; limiting: Set<string> } {
   const counts = new Map<string, { count: number; message: string | null }>()
   for (const issue of ready) {
-    const kind = issue.queue?.kind
+    const kind = holdKindOf(issue.queue)
     if (!kind) continue
     const seen = counts.get(kind)
-    counts.set(kind, { count: (seen?.count ?? 0) + 1, message: seen?.message ?? issue.queue?.message ?? null })
+    // the queue's words belong to its first reason, so they stand only for that one
+    const said = kind === issue.queue?.kind ? issue.queue.message : null
+    counts.set(kind, { count: (seen?.count ?? 0) + 1, message: seen?.message ?? said })
   }
   const order = (reason: string): number => (QUEUE_REASONS as readonly string[]).indexOf(reason)
   const ranked = [...counts].sort((a, b) => b[1].count - a[1].count || order(a[0]) - order(b[0]))
@@ -392,7 +393,7 @@ function pausesOf(facts: PulseFacts): PulseModel['paused'] {
 
 /** The Pulse from its facts: pure, so a fixture answers it. */
 export function pulseOf(facts: PulseFacts): PulseReading {
-  const by: Record<PulseState, PulseIssue[]> = { running: [], waiting: [], ready: [], held: [] }
+  const by: Record<PulseState, PulseIssue[]> = { running: [], proving: [], waiting: [], ready: [], held: [] }
   for (const issue of facts.issues) by[pulseStateOf(stateInput(issue))].push(issue)
   const states = Object.fromEntries(
     (Object.keys(by) as PulseState[]).map((state) => {
@@ -406,7 +407,7 @@ export function pulseOf(facts: PulseFacts): PulseReading {
         {
           count: by[state].length,
           issues: by[state].map((issue) => issue.id),
-          reasons: state === 'running' ? {} : reasons,
+          reasons: state === 'running' || state === 'proving' ? {} : reasons,
         },
       ]
     }),
@@ -423,7 +424,7 @@ export function pulseOf(facts: PulseFacts): PulseReading {
   const held = by.held.map((issue, i) => ({
     issue: issue.id,
     state: 'held' as const,
-    reason: issue.queue?.kind ?? 'unknown',
+    reason: holdKindOf(issue.queue) ?? 'unknown',
     word: wordOf(issue),
     since: holds[i]?.since ?? iso(issue.since),
   }))

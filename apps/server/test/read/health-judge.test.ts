@@ -157,6 +157,9 @@ describe('the dead-man: ready work waits and nothing starts or ships', () => {
     expect(readyCount(['a', 'b', 'c', 'd', 'e', 'f'], queue)).toBe(0)
     // a limit that waits on capacity and an Issue with no reason are ready
     expect(readyCount(['g', 'h'], queue)).toBe(2)
+    // named by the primary hold: a free agent is not all that is missing when a chain holds it too
+    const held = new Map([['i', { kind: 'aim' as const, message: '', opensAt: null, kinds: ['aim', 'chain'] }]])
+    expect(readyCount(['i'], held)).toBe(0)
   })
 
   test('the failure makes /health unhealthy; a starved host with a start in the last 3 h stays ok', () => {

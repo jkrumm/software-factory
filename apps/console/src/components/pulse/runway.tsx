@@ -116,7 +116,7 @@ export function Runway() {
   // a project with planned rows and nothing filed is no row: its plan files them; planned counts only beside work filed
   const rows = split ? split.queued.map((p) => rowOf(p, plannedOf.get(p.project) ?? 0)) : undefined
   const trackHours = split ? trackDays(split.queued) * 24 : 24
-  const day = trend.data?.buckets.map((b) => ({ value: b.withLead.avg, label: timeLabel(b.at) })) ?? []
+  const day = trend.data?.buckets.map((b) => ({ value: b.running.avg, label: timeLabel(b.at) })) ?? []
   const dayMean = day.length === 0 ? 0 : day.reduce((sum, p) => sum + p.value, 0) / day.length
   const atWork = pulse?.states.running.count ?? null
   const atWorkChange = atWork === null || dayMean === 0 ? null : atWork - dayMean

@@ -860,7 +860,9 @@ export function stepLine(node: PlanGraphNode, graph: PlanGraphModel, now: number
     if (node.outcome !== null && !SHIPPED.has(node.outcome)) return 'dropped'
     return node.closedAt === null ? 'shipped' : `shipped, ${builtAt(node.closedAt, now)}`
   }
-  if (node.issue !== null && pulseStateOf({ state: node.state, queueKind: null }) === 'running') return 'at work'
+  const stands = node.issue === null ? null : pulseStateOf({ state: node.state, queueKind: null })
+  if (stands === 'running') return 'at work'
+  if (stands === 'proving') return 'proving'
   const gate = node.root?.gate
   if (gate?.kind === 'owner' || node.root?.class === 'owner' || node.gates.includes('owner')) return 'you'
   const [first] = blockers(graph, node.id)

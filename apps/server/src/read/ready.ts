@@ -4,6 +4,7 @@ import {
   type ChainModel,
   type ChainNode,
   PLAN_SHIPPED_OUTCOMES,
+  hasAgent,
   pulseStateOf,
   READY_CLASSES,
   type ReadyClass,
@@ -11,6 +12,7 @@ import {
   type ReadyRoot,
   reasonOf,
   rootClassOf,
+  holdKindOf,
 } from '@software-factory/contract'
 import { PLAN_EVENT_KINDS, STATUS_AFTER } from '../kernel/plan-status.ts'
 import { readChain } from './chain.ts'
@@ -107,13 +109,13 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
   const nodes = new Map(facts.chain.nodes.map((node) => [node.id, node]))
   const queueKind = (id: string): string | null => {
     const node = nodes.get(id)
-    return node?.state === 'queued' || node?.state === 'settling' ? (facts.queue?.get(id)?.kind ?? null) : null
+    return node?.state === 'queued' || node?.state === 'settling' ? holdKindOf(facts.queue?.get(id)) : null
   }
   const stateOf = (node: ChainNode) => pulseStateOf({ state: node.state, queueKind: queueKind(node.id) })
   const isOpenIssue = (node: ChainNode): boolean => node.kind === 'issue' && node.state !== 'closed'
   const running = (id: string): boolean => {
     const node = nodes.get(id)
-    return node !== undefined && isOpenIssue(node) && stateOf(node) === 'running'
+    return node !== undefined && isOpenIssue(node) && hasAgent(stateOf(node))
   }
 
   // a running Issue waits for nothing, whatever edge it still carries
@@ -199,7 +201,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
 
   const issueRoot = (node: ChainNode): Found => {
     const state = stateOf(node)
-    if (state === 'running') return found(node, 'work', 'running')
+    if (hasAgent(state)) return found(node, 'work', 'running')
     if (state === 'ready') return found(node, 'work', 'ready')
     const queued = queueKind(node.id)
     const reason = reasonOf({ state: node.state, waitReason: node.waitReason, queueKind: queued })?.kind ?? null
@@ -318,7 +320,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     }
     if (!isOpenIssue(node)) continue
     const state = stateOf(node)
-    if (state === 'running') runningCount++
+    if (hasAgent(state)) runningCount++
     else if (state === 'ready') ready.push(node)
     else {
       const root = rootOf(node)

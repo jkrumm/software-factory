@@ -111,11 +111,11 @@ export type WorkTrendKey = (typeof WORK_TREND_KEYS)[number]
 export const IN_WORK_TREND_STATES = ['working', 'waiting'] as const
 /** The stored states of the Pulse's Waiting: a lead has the Issue and it waits. */
 export const WAITING_TREND_STATES = ['waiting'] as const
-/** The stored states of the Pulse's Running: a lead has the Issue and works on it, the watch of its ship included. */
+/** The stored states of a lead that has the Issue and works on it, the watch of its ship included: the Pulse's At work and Proving. */
 export const WITH_LEAD_TREND_STATES = ['working', 'watching'] as const
 /**
  * Every series the trend carries: Running, Not started and Checking, In work, which spans Running and the waits, Waiting,
- * the waits alone, and `withLead`, the Pulse's Running (Running and Checking).
+ * the waits alone, and `withLead`, Running and Checking together.
  */
 export const TREND_SERIES_KEYS = [...WORK_TREND_KEYS, 'inWork', 'waiting', 'withLead'] as const
 export type TrendSeriesKey = (typeof TREND_SERIES_KEYS)[number]

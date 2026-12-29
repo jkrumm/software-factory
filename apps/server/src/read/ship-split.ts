@@ -126,6 +126,7 @@ function countWent(
 
 const total = (row: ShipWent): number => row.counts.reduce((sum, n) => sum + n, 0)
 
+const ProjectRoot = z.object({ name: z.string(), repo: z.string() })
 const ShippedRow = z.object({ id: z.string(), repo: z.string(), at: z.date() })
 interface Shipped {
   id: IssueId
@@ -158,6 +159,20 @@ export async function shippedSince(sql: SQL, from: Date): Promise<Shipped[]> {
     keptShipped.set(sql, kept)
   }
   return kept.issues.filter((issue) => issue.at >= from)
+}
+
+/**
+ * The one count of "shipped" (`/v1/now`, the flow map, the Pulse): `shippedSince` of the projects the factory knows, a work
+ * repo's included. Every read that gives the figure calls it, so no two pages say two numbers.
+ */
+export async function countedShipped(sql: SQL, from: Date): Promise<Shipped[]> {
+  // the names and roots alone: `loadProjects` would close an import cycle through `flow.ts`
+  const [closed, rows] = await Promise.all([
+    shippedSince(sql, from),
+    sql`SELECT name, repo FROM factory.planning_projects` as Promise<unknown[]>,
+  ])
+  const projects = rows.map((raw) => ProjectRoot.parse(raw))
+  return closed.filter((issue) => projectOf(projects, issue.repo) !== undefined)
 }
 
 /**

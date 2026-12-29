@@ -51,7 +51,7 @@ test('the Pulse: Activity over Building, left of what needs him', async ({ page 
   expect((await box('pulse-building')).x).toBeLessThan((await box('pulse-waits')).x)
   // the old address keeps its search
   await page.goto('/flow?state=checking')
-  await expect(page).toHaveURL(/\/work\?.*reason=watching/)
+  await expect(page).toHaveURL(/\/work\?.*state=proving/)
 })
 
 test('the rail lists the six places in the order of screens.ts', async ({ page }) => {

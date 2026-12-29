@@ -102,7 +102,7 @@ export interface StandingPanel {
 export interface Jam {
   station: AtWorkStation
   count: string
-  /** "changes stand at landing, the oldest for 31 minutes, usually 8 minutes" */
+  /** "changes at landing are over their usual 8 minutes, the longest 31 minutes" */
   words: string
 }
 
@@ -136,23 +136,22 @@ function minutesWords(minutes: number): string {
 function jamOf(map: FlowMapModel, work: AtWork, now: number): Jam | null {
   const station = AT_WORK_STATIONS.find((id) => id === map.jam)
   if (!station) return null
-  const stand = work.agents.filter((agent) => agent.station === station)
-  const usual = map.stations.find((one) => one.station === station)?.usualMinutes ?? null
-  const since = stand.toSorted(longestFirst)[0]?.since ?? null
+  const found = map.stations.find((one) => one.station === station)
+  const usual = found?.usualMinutes ?? null
+  const upTo = Math.max(now, Date.parse(work.at))
+  const since = work.agents.filter((agent) => agent.station === station).toSorted(longestFirst)[0]?.since ?? null
   // the two answers are read apart: a jam that is over by the newer one is none
-  if (since === null || usual === null) return null
-  const longest = Math.max(now, Date.parse(work.at)) - Date.parse(since)
-  const minutes = longest / 60_000
+  if (since === null || usual === null || !found?.over) return null
+  const minutes = (upTo - Date.parse(since)) / 60_000
   if (minutes <= usual) return null
-  const one = stand.length === 1
   const at = STATION_NAMES[station].toLowerCase()
-  const usually = minutesWords(usual)
   return {
     station,
-    count: n(stand.length),
-    words: one
-      ? `change stands at ${at}, for ${minutesWords(minutes)}, usually ${usually}`
-      : `changes stand at ${at}, the oldest for ${minutesWords(minutes)}, usually ${usually}`,
+    count: n(found.over),
+    words:
+      found.over === 1
+        ? `change at ${at} is over its usual ${minutesWords(usual)}, at ${minutesWords(minutes)}`
+        : `changes at ${at} are over their usual ${minutesWords(usual)}, the longest ${minutesWords(minutes)}`,
   }
 }
 

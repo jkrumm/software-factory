@@ -17,9 +17,11 @@ import {
   type PlanRoadmapModel,
   type PlanRoadmapPhase,
   type PlanRoadmapState,
+  hasAgent,
   pulseStateOf,
   type PlanHolder,
   type PlanNow,
+  holdKindOf,
 } from '@software-factory/contract'
 import { Gate } from '@software-factory/contract/plan-folder'
 import { DEFAULT_LEADS } from '@software-factory/contract/project'
@@ -118,7 +120,7 @@ type Standing = 'done' | 'inWork' | 'ready' | 'waiting' | 'held' | 'stopped'
 function standingOf(node: PlanGraphNode): Standing {
   if (node.closed) return node.outcome === null || SHIPPED.has(node.outcome) ? 'done' : 'stopped'
   if (node.root?.class === 'held' || node.root?.class === 'stranded') return 'held'
-  if (node.issue !== null && pulseStateOf({ state: node.state, queueKind: null }) === 'running') return 'inWork'
+  if (node.issue !== null && hasAgent(pulseStateOf({ state: node.state, queueKind: null }))) return 'inWork'
   if (node.root === null) return node.state === 'waiting' ? 'waiting' : 'ready'
   return 'waiting'
 }
@@ -148,8 +150,8 @@ const hostHolds = (node: PlanGraphNode, queue: QueueReasons | null | undefined):
   if (node.state !== 'queued') return node.state === 'row'
   // unread queue reasons say nothing about what holds it: never "can start"
   if (!queue) return false
-  const kind = queue.get(node.id)?.kind
-  return kind === undefined || reasonOf({ state: 'queued', queueKind: kind })?.word === HOST_WAIT_WORD
+  const kind = holdKindOf(queue.get(node.id))
+  return kind === null || reasonOf({ state: 'queued', queueKind: kind })?.word === HOST_WAIT_WORD
 }
 
 function stepKindOf(node: PlanGraphNode, standing: Standing, queue: QueueReasons | null | undefined): PlanStepKind {

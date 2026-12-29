@@ -344,7 +344,7 @@ export const LANGUAGE = {
   'window (plan)':
     "The month or span a later plan's later: block names (window, YYYY-MM or YYYY-MM..YYYY-MM): a target the owner sets for when to take the plan up. It is a line to act on, never a gate: no Issue waits on it",
   'window point': "A point of the five-hour Max window that an Issue's sessions used, per Issue",
-  work: "The Console's one place for every Issue (/work): four counts, then the tabs Moving, Held, Done and the chain",
+  work: "The Console's one place for every Issue (/work): five counts, then the tabs Moving, Held, Done and the chain",
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
   working: 'State: a lead is running now; shown as In work, Running',

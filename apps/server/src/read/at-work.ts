@@ -1,15 +1,14 @@
 import {
+  AT_WORK_STATIONS,
   type AtWork,
   type AtWorkAgent,
   type AtWorkSay,
   type AtWorkStation,
-  SPAN_KINDS,
-  type SpanKind,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
-import { splitOf } from '../kernel/split.ts'
+import { STATION_OF, visitsOf } from '../kernel/visits.ts'
 import { reportLine } from '../kernel/telemetry.ts'
 import { leadKeyOf } from './sessions.ts'
 import { boundedRead } from './bounded.ts'
@@ -21,6 +20,8 @@ import {
   type Placed,
   placing,
   ranInWorktree,
+  readWaitRows,
+  visitBreaks,
   type Rows,
   StepRow,
   stationOf,
@@ -84,8 +85,8 @@ const PlanRow = z.object({ id: z.string(), plan: z.string().nullable() })
 const WatchRow = z.object({ issue_id: z.string(), started_at: date, window_ms: z.coerce.number() })
 const SaidRow = z.object({ session: z.string(), text: z.string(), at: date })
 const CursorRow = z.object({ session: z.string(), state: z.unknown() })
-const WayRow = z.object({ seconds: z.partialRecord(z.enum(SPAN_KINDS), z.coerce.number()) })
-/** One station's usual/** One station's usual, in seconds: how many finished changes visited it, and the median and nine-in-ten of their time there. */
+const WayRow = z.object({ visits: z.partialRecord(z.enum(AT_WORK_STATIONS), z.array(z.coerce.number())) })
+/** One station's usual, in seconds: how many finished visits it had, and the median and nine-in-ten of one visit's time there. */
 interface Sample {
   station: AtWorkStation
   n: number
@@ -95,26 +96,14 @@ interface Sample {
 type Attempt = z.infer<typeof AttemptRow>
 type OpenRow = Awaited<ReturnType<typeof readOpenIssueRows>>[number]
 
-/** The span kinds each station counts. A change's time there is the seconds of these kinds in its exclusive split (`splitOf`). */
-const STATION_KINDS: Partial<Record<AtWorkStation, readonly SpanKind[]>> = {
-  building: ['agent'],
-  checking: ['check', 'slot_wait'],
-  reviewing: ['review'],
-  landing: ['ci', 'merge_line', 'merge_window'],
-}
-
-/** The seconds a split gives a station: its kinds, each already exclusive. */
-const secondsAt = (station: AtWorkStation, split: Partial<Record<SpanKind, number>>): number =>
-  (STATION_KINDS[station] ?? []).reduce((sum, kind) => sum + (split[kind] ?? 0), 0)
-
-/** What each station usually takes, in seconds: each finished change of seven days, all its visits to the station together. */
+/** What a visit to each station usually takes, in seconds, from the finished changes of seven days. */
 async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Sample>> {
-  const rows: unknown[] = await tx`SELECT seconds FROM factory.way_time WHERE closed_at >= ${from}`
-  const splits = rows.map((row) => WayRow.parse(row).seconds)
+  const rows: unknown[] =
+    await tx`SELECT visits FROM factory.way_time WHERE closed_at >= ${from} AND visits IS NOT NULL`
+  const all = rows.map((row) => WayRow.parse(row).visits)
   const samples = new Map<AtWorkStation, Sample>()
-  for (const station of Object.keys(STATION_KINDS) as AtWorkStation[]) {
-    // a change that never visited a station says nothing of its usual there
-    const taken = splits.map((split) => secondsAt(station, split)).filter((seconds) => seconds > 0)
+  for (const station of AT_WORK_STATIONS) {
+    const taken = all.flatMap((visits) => visits[station] ?? []).filter((seconds) => seconds > 0)
     if (taken.length === 0) continue
     samples.set(station, {
       station,
@@ -137,6 +126,8 @@ async function readRows(tx: SQL) {
       slots: [],
       plans: [],
       watches: [],
+      events: [],
+      queued: [],
       steps: [],
       windows: [],
       ci: [],
@@ -178,6 +169,8 @@ async function readRows(tx: SQL) {
       : await tx`SELECT session, state FROM factory.session_story_cursors WHERE session IN ${tx(sessions)}`
   const slots: unknown[] = await tx`
     SELECT name, requested_at, granted_at, slot, leased_until, seen_at, host, cwd FROM factory.capacity_slots`
+  // the recorded waits of the working changes (`visitBreaks`): one ends the visit it falls in
+  const waits = await readWaitRows(tx, working)
   const plans: unknown[] = await tx`SELECT id, plan FROM factory.issues WHERE id IN ${tx(ids)}`
   const watches: unknown[] = await tx`
     SELECT DISTINCT ON (issue_id) issue_id, started_at, window_ms FROM factory.quality_watches
@@ -209,6 +202,7 @@ async function readRows(tx: SQL) {
     slots: slots.map((row) => SlotRow.parse(row)),
     plans: plans.map((row) => PlanRow.parse(row)),
     watches: watches.map((row) => WatchRow.parse(row)),
+    ...waits,
     steps: steps.map((row) => StepRow.parse(row)),
     windows: windows.map((row) => WindowRow.parse(row)),
     ci: ci.map((row) => CiRow.parse(row)),
@@ -238,16 +232,6 @@ async function standingsWithin(
   } finally {
     clearTimeout(timer)
   }
-}
-
-const STATION_OF: Partial<Record<SpanKind, AtWorkStation>> = {
-  owner: 'building',
-  agent: 'building',
-  check: 'checking',
-  slot_wait: 'checking',
-  review: 'reviewing',
-  merge_line: 'landing',
-  merge_window: 'landing',
 }
 
 interface Found {
@@ -378,15 +362,26 @@ function sayOf(options: {
   }
 }
 
-/** Minutes at a station in all the visits of a change: the exclusive split of its spans, counted as a finished change's is. A station with no usual says the time since it came. */
-function hereOf(found: Found, now: Date): number | null {
-  if (STATION_KINDS[found.station] === undefined)
-    return found.since === null ? null : Math.max(0, (now.getTime() - Date.parse(found.since)) / 60_000)
-  const split = splitOf(
-    found.spans.map(({ kind, from, to }) => ({ kind, from, to })),
+interface Here {
+  since: string | null
+  minutes: number | null
+  worked: number | null
+  waited: number | null
+}
+
+/** How long a change has been at its station since it last arrived there, with the time it worked and waited apart. */
+function hereOf(found: Found, waits: ReturnType<typeof visitBreaks>, now: Date): Here {
+  const last = visitsOf(
+    [...found.spans, ...waits].map(({ kind, from, to }) => ({ kind, from, to })),
     now,
-  )
-  return secondsAt(found.station, split) / 60
+  ).at(-1)
+  if (last?.station !== found.station) {
+    const minutes = found.since === null ? null : Math.max(0, (now.getTime() - Date.parse(found.since)) / 60_000)
+    return { since: found.since, minutes, worked: null, waited: null }
+  }
+  const minutes = Math.max(0, (now.getTime() - last.from) / 60_000)
+  const worked = Math.min(minutes, last.worked / 60)
+  return { since: new Date(last.from).toISOString(), minutes, worked, waited: minutes - worked }
 }
 
 /** The session key of the last attempt's lead, the address of its own page. */
@@ -468,7 +463,11 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     )
     const sample = samples.get(found.station)
     const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
-    const here = hereOf(found, now)
+    const own = {
+      events: rows.events.filter((event) => event.issue_id === row.id),
+      queued: rows.queued.filter((q) => q.issue_id === row.id),
+    }
+    const here = hereOf(found, visitBreaks(own), now)
     const at = change(row)
     const attempt = attemptsOf.get(row.id)?.at(-1)
     const agent = agentOf(row.id, attempt)
@@ -476,11 +475,13 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     return {
       ...at,
       station: found.station,
-      since: found.since,
-      hereMinutes: here,
+      since: here.since,
+      hereMinutes: here.minutes,
+      workedMinutes: here.worked,
+      waitedMinutes: here.waited,
       usualMinutes: usual ? Math.round(usual.p50 / 6) / 10 : null,
-      // longer here than nine of ten finished changes took there, and over the floor
-      stuck: usual !== null && here !== null && here * 60 > Math.max(usual.p90, STUCK_FLOOR_S),
+      // longer here than nine of ten visits there took, and over the floor
+      stuck: usual !== null && here.minutes !== null && here.minutes * 60 > Math.max(usual.p90, STUCK_FLOOR_S),
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
       say: sayOf({

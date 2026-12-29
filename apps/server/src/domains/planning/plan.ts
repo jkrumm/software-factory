@@ -1,6 +1,7 @@
 import {
   PLAN_LIMITS,
   PLAN_SHIPPED_OUTCOMES,
+  hasAgent,
   pulseStateOf,
   type RowStands,
   whenWords,
@@ -43,7 +44,7 @@ export interface HeldBy {
  * plan is later or paused (`later`), else it waits.
  */
 export function rowStandsOf(issueState: string, plan: PlanStatus): RowStands {
-  if (pulseStateOf({ state: issueState, queueKind: null }) === 'running') return 'work'
+  if (hasAgent(pulseStateOf({ state: issueState, queueKind: null }))) return 'work'
   return plan === 'later' || plan === 'paused' ? 'later' : 'waits'
 }
 

@@ -411,6 +411,8 @@ export const FlowIssue = z
     waitReason: z.string().nullable(),
     /** why a queued Issue stays queued; null: nothing keeps it out, or it is not queued */
     queue: QueueReason.nullable(),
+    /** the first reason that holds it, as every count of waiting Issues names it; absent: none, or the same as `queue`'s */
+    hold: z.string().optional(),
     /** the seat of its lead (`LeadSeat`); null when none is known */
     seat: LeadSeat.nullable(),
     /** an incident whose alerts are all up again: it stops no line; absent otherwise */
@@ -507,9 +509,11 @@ export const FlowMapModel = z
         count: count.nullable(),
         longestMinutes: z.number().min(0).nullable(),
         usualMinutes: z.number().min(0).nullable(),
+        /** how many there are over their usual time */
+        over: count.optional(),
       }),
     ),
-    /** the station whose oldest is furthest past its usual time */
+    /** the station with the most changes over their usual time, when three or more are; else null */
     jam: z.enum(FLOW_MAP_STATIONS).nullable(),
     /** the last 50 steps from one station to the next, oldest first; a work repo's are not among them */
     moves: z.array(
@@ -671,7 +675,7 @@ export const FlowTrendSeries = z
         inWork: FlowTrendPoint,
         /** a lead has it and it waits (In work without Running): the Pulse's Waiting */
         waiting: FlowTrendPoint,
-        /** a lead works on it, the watch included: the Pulse's Running */
+        /** a lead has it in a turn or in the watch of its ship */
         withLead: FlowTrendPoint,
         /** Not started without the Issues of a project drained now: the filed work a lead may take, the Pulse's Not started over time */
         startable: FlowTrendPoint,
@@ -3277,8 +3281,8 @@ export type RetroModel = z.infer<typeof RetroModel>
 
 // -- pulse ---------------------------------------------------------------------------------------------------------------
 
-/** The four states an open Issue stands in on the Pulse; each Issue is in exactly one. */
-export const PULSE_STATES = ['running', 'waiting', 'ready', 'held'] as const
+/** The five states an open Issue stands in on the Pulse; each Issue is in exactly one. */
+export const PULSE_STATES = ['running', 'proving', 'waiting', 'ready', 'held'] as const
 export type PulseState = (typeof PULSE_STATES)[number]
 
 /** Why an Issue is held on purpose: the queue or its project drains, a filed date, a gate outside the chain, another Issue, or its plan is paused or later. */
@@ -3287,13 +3291,20 @@ export type HoldKind = (typeof HOLD_KINDS)[number]
 
 const HELD_KINDS: ReadonlySet<string> = new Set<HoldKind>(HOLD_KINDS)
 
-/** The one state an open Issue is in: a lead has it (the watch included), it waits, only capacity keeps it, or it is held on purpose. */
+/**
+ * The one state an open Issue is in: an agent works on it, it is shipped and watched, it waits, only capacity keeps it, or
+ * it is held on purpose. `queueKind` is its primary hold (`queueHoldsOf`), else its queue reason.
+ */
 export const pulseStateOf = (issue: { state: string; queueKind: string | null }): PulseState => {
-  // the one list the trend's `withLead` series counts too
+  if (issue.state === 'watching') return 'proving'
+  // the trend's `withLead` series counts these two states together
   if ((WITH_LEAD_TREND_STATES as readonly string[]).includes(issue.state)) return 'running'
   if (issue.state === 'waiting') return 'waiting'
   return issue.queueKind !== null && HELD_KINDS.has(issue.queueKind) ? 'held' : 'ready'
 }
+
+/** An agent has it: it works, or the change is shipped and watched. */
+export const hasAgent = (state: PulseState): boolean => state === 'running' || state === 'proving'
 
 /** The stored reason an open Issue stands under in its Pulse state: what `?reason=` names on the Console's Work screen. */
 export const pulseReasonOf = (issue: {
@@ -3302,7 +3313,7 @@ export const pulseReasonOf = (issue: {
   queueKind: string | null
 }): string => {
   const state = pulseStateOf(issue)
-  if (state === 'running') return issue.state
+  if (hasAgent(state)) return issue.state
   if (state === 'waiting') return issue.waitReason ?? 'unknown'
   return issue.queueKind ?? (issue.state === 'settling' ? 'settling' : 'none')
 }
@@ -3349,7 +3360,7 @@ export const PulseStateCount = z
   .strictObject({
     count: z.number().int().min(0),
     issues: z.array(IssueRef),
-    /** per stored reason (a wait kind, a queue reason, `settling`, `none`); empty for running */
+    /** per stored reason (a wait kind, a queue reason, `settling`, `none`); empty for running and proving */
     reasons: z.record(z.string(), z.number().int().min(0)),
   })
   .meta({ id: 'PulseStateCount' })
@@ -3417,6 +3428,7 @@ export const PulseModel = z
     paused: z.array(PulsePause),
     states: z.strictObject({
       running: PulseStateCount,
+      proving: PulseStateCount,
       waiting: PulseStateCount,
       ready: PulseStateCount,
       held: PulseStateCount,

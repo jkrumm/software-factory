@@ -13,9 +13,11 @@ import {
   type FlowIssue,
   type FlowModel,
   type QueueReason as QueueReasonSchema,
+  holdKindOf,
 } from '@software-factory/contract'
 import { RECOVERED_SQL } from './planning.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
+import { countedShipped } from './ship-split.ts'
 import { changeTitle } from './plain.ts'
 import { shortOf } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
@@ -33,7 +35,7 @@ export type QueueReasons = ReadonlyMap<
 export const queueKindOf =
   (queue: QueueReasons | undefined) =>
   (id: string): string | null =>
-    queue?.get(id)?.kind ?? null
+    holdKindOf(queue?.get(id))
 
 const Open = z.object({
   id: z.string(),
@@ -60,7 +62,6 @@ const Closed = z.object({
 })
 
 const TrendState = z.object({ n: z.number().int(), state: z.enum(OPEN_ISSUE_STATES), count: z.number().int() })
-const TrendShipped = z.object({ bucket: z.number().int(), count: z.number().int() })
 
 const DAY_MS = 24 * 3_600_000
 
@@ -135,23 +136,15 @@ export async function readOpenIssueRows(sql: SQL): Promise<OpenRow[]> {
   return rows.map((raw) => Open.parse(raw))
 }
 
-/** Issues closed done or healed in 168 hourly windows that end at `now` (index 0 the oldest, 167 the last hour). The Flow trend and the Pulse read it. */
+const HOUR_MS = 3_600_000
+
+/** The counted ships (`countedShipped`) of 168 hourly windows that end at `now` (index 0 the oldest, 167 the last hour). The flow read and the Pulse read it. */
 export async function readShippedHourly(sql: SQL, now: Date): Promise<number[]> {
-  const rows: unknown[] = await sql`
-    SELECT (167 - floor(extract(epoch FROM ${now}::timestamptz - c.at) / 3600))::int AS bucket, count(*)::int AS count
-    FROM factory.issues i
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
-      ORDER BY x.version DESC LIMIT 1
-    ) c ON true
-    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
-      AND c.at > ${now}::timestamptz - interval '168 hours' AND c.at <= ${now}
-    GROUP BY bucket`
   const hourly = Array<number>(168).fill(0)
-  for (const raw of rows) {
-    const row = TrendShipped.parse(raw)
-    if (row.bucket >= 0 && row.bucket < 168) hourly[row.bucket] = row.count
+  const closed = await countedShipped(sql, new Date(now.getTime() - 168 * HOUR_MS))
+  for (const { at } of closed) {
+    const bucket = 167 - Math.floor((now.getTime() - at.getTime()) / HOUR_MS)
+    if (bucket >= 0 && bucket < 168) hourly[bucket] = (hourly[bucket] ?? 0) + 1
   }
   return hourly
 }
@@ -206,30 +199,19 @@ export async function readFlow(
     ) s
     WHERE s.to_state = ANY(${sql.array([...OPEN_ISSUE_STATES], 'TEXT')})
     GROUP BY g.n, s.to_state`
-  // daily windows (before, before + 1 d], ...: 0-6 the week before the samples, 7-13 the week they cover
-  const trendShipped: unknown[] = await sql`
-    SELECT (ceil(extract(epoch FROM c.at - ${before}::timestamptz) / 86400) - 1)::int AS bucket, count(*)::int AS count
-    FROM factory.issues i
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
-      ORDER BY x.version DESC LIMIT 1
-    ) c ON true
-    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed') AND c.at > ${before} AND c.at <= ${now}
-    GROUP BY bucket`
-  // the same count in windows that end at `now`: 168 hourly ones (bucket 0 the oldest) and 30 daily ones
+  // the counted ships, in windows that end at `now`: 168 hourly ones (bucket 0 the oldest) and 30 daily ones; `weeks`
+  // are the daily ones (before, before + 1 d]: 0-6 the week before the samples, 7-13 the week they cover
   const trendHourly = await readShippedHourly(sql, now)
-  const trendDaily30: unknown[] = await sql`
-    SELECT (29 - floor(extract(epoch FROM ${now}::timestamptz - c.at) / 86400))::int AS bucket, count(*)::int AS count
-    FROM factory.issues i
-    JOIN LATERAL (
-      SELECT x.at FROM factory.issue_events x
-      WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed'
-      ORDER BY x.version DESC LIMIT 1
-    ) c ON true
-    WHERE i.state = 'closed' AND i.outcome IN ('done', 'healed')
-      AND c.at > ${now}::timestamptz - interval '30 days' AND c.at <= ${now}
-    GROUP BY bucket`
+  const closedInReach = await countedShipped(sql, new Date(Math.min(before.getTime(), now.getTime() - 30 * DAY_MS)))
+  const weeks = Array<number>(14).fill(0)
+  const daily30 = Array<number>(30).fill(0)
+  for (const { at } of closedInReach) {
+    if (at > now) continue
+    const week = Math.ceil((at.getTime() - before.getTime()) / DAY_MS) - 1
+    if (week >= 0 && week < 14) weeks[week] = (weeks[week] ?? 0) + 1
+    const day = 29 - Math.floor((now.getTime() - at.getTime()) / DAY_MS)
+    if (day >= 0 && day < 30) daily30[day] = (daily30[day] ?? 0) + 1
+  }
   const scopes: unknown[] = await sql`
     SELECT project, state, prio, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states`
 
@@ -249,7 +231,9 @@ export async function readFlow(
   const work = emptyWorkCounts()
   for (const row of open) {
     // the three counts of the whole factory, whatever the answer is limited to
-    const placed = { state: row.state, waitReason: row.wait_reason, queueKind: options.queue?.get(row.id)?.kind }
+    const reading = options.queue?.get(row.id)
+    const hold = holdKindOf(reading)
+    const placed = { state: row.state, waitReason: row.wait_reason, queueKind: hold ?? undefined }
     addIssue(work, placed)
     if (!wanted(row.repo)) continue
     const issue: FlowIssue = {
@@ -261,7 +245,8 @@ export async function readFlow(
       kind: kindOf(row.kind),
       since: row.since.toISOString(),
       waitReason: row.wait_reason,
-      queue: row.state === 'queued' && !hidden(row.repo) ? (options.queue?.get(row.id) ?? null) : null,
+      queue: row.state === 'queued' && !hidden(row.repo) ? (reading ?? null) : null,
+      ...(row.state === 'queued' && !hidden(row.repo) && hold !== null && hold !== reading?.kind ? { hold } : {}),
       seat: seats.get(row.id) ?? null,
       ...(row.recovered && kindOf(row.kind) === 'incident' ? { recovered: true as const } : {}),
     }
@@ -293,16 +278,10 @@ export async function readFlow(
     const row = TrendState.parse(raw)
     trend.states[row.state][row.n] = row.count
   }
-  for (const raw of trendShipped) {
-    const row = TrendShipped.parse(raw)
-    if (row.bucket < 7) trend.shippedBefore += row.count
-    else trend.shipped[row.bucket - 7] = row.count
-  }
+  trend.shippedBefore = weeks.slice(0, 7).reduce((sum, count) => sum + count, 0)
+  trend.shipped = weeks.slice(7)
   trend.shippedHourly = trendHourly
-  for (const raw of trendDaily30) {
-    const row = TrendShipped.parse(raw)
-    if (row.bucket >= 0 && row.bucket < 30) trend.shippedDaily30[row.bucket] = row.count
-  }
+  trend.shippedDaily30 = daily30
 
   const states = liveQueueRows(
     scopes.map((raw) => QueueRow.parse(raw)),

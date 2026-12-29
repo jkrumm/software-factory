@@ -8,6 +8,7 @@ import {
   type StaleWaitKind,
   type StaleWaitParked,
   type StaleWaitsModel,
+  holdKindOf,
 } from '@software-factory/contract'
 import { LOOP_ACTORS } from '../kernel/events.ts'
 import { projectOf } from '../kernel/project-of.ts'
@@ -130,7 +131,7 @@ function parkedBy(
       const edged = new Set(waits?.edges.map((edge) => edge.after))
       behind.push(...(facts.waits.get(id)?.after ?? []).filter((after) => issues.has(after) && !edged.has(after)))
     } else if (issue.state === 'queued' || issue.state === 'settling') {
-      const kind = issue.queue?.kind
+      const kind = holdKindOf(issue.queue)
       // the queue names a drain only when nothing of the Issue's own holds it: a gate or a chain follows its roots
       if (kind === 'plan_paused' || kind === 'plan_later' || kind === 'drain') return true
       if (kind === 'date') ends.push(ahead(issue.queue?.opensAt))
@@ -187,7 +188,7 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
     const leadless = leadlessSince(issue)
     if (leadless) return leadless
     if (issue.state === 'waiting') return facts.waits.get(issue.id)?.began ?? issue.since
-    if (pulseStateOf({ state: issue.state, queueKind: issue.queue?.kind ?? null }) !== 'held') return null
+    if (pulseStateOf({ state: issue.state, queueKind: holdKindOf(issue.queue) }) !== 'held') return null
     // held since the later of the Issue's own move into the queue and the switch that holds it
     return new Date(Math.max(issue.since.getTime(), Date.parse(holdOf(issue, facts).since)))
   }
@@ -204,7 +205,7 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
   for (const issue of facts.issues) {
     const waiting = issue.state === 'waiting'
     const since = waitingSince(issue)
-    if (since === null || (!waiting && issue.queue?.kind === 'plan_later')) continue
+    if (since === null || (!waiting && holdKindOf(issue.queue) === 'plan_later')) continue
     let kind: StaleWaitKind
     let setter: string
     let root: string | null
@@ -232,8 +233,9 @@ export function staleWaitsOf(facts: StaleWaitFacts): StaleWaitsModel {
       kind = issue.queue && 'gate' in issue.queue && issue.queue.gate === 'owner' ? 'gate' : kindOfHold(hold.kind)
       setter = setterOf(hold.setBy)
       // a drain is always parked, so its root is never shown
-      root =
-        hold.kind === 'date' ? hold.until : hold.kind === 'chain' ? hold.after : (issue.queue?.message ?? hold.kind)
+      // the queue's words belong to its first reason, so they stand only for that one
+      const said = holdKindOf(issue.queue) === issue.queue?.kind ? issue.queue?.message : undefined
+      root = hold.kind === 'date' ? hold.until : hold.kind === 'chain' ? hold.after : (said ?? hold.kind)
     }
     if (!quiet(since) || !unacted(issue.id)) continue
     const act = facts.lastActs.get(issue.id) ?? null

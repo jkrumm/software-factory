@@ -11,7 +11,7 @@ import type {
   ReadSessionCard,
   ReadTimelineLine,
 } from '@software-factory/contract'
-import { DEFAULT_PROGRAM, Filer, standingOf, waitCauseWords } from '@software-factory/contract'
+import { DEFAULT_PROGRAM, Filer, standingOf, waitCauseWords, holdKindOf } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type { SQL } from 'bun'
 import type { IssueId } from '../kernel/ids.ts'
@@ -275,7 +275,7 @@ function cardOf(input: {
     summary,
     about: aboutOf(filedTitle, extras.goals.get(row.id) ?? null),
     state: row.state,
-    stands: standingOf({ state: row.state, waitReason: row.wait_reason, queueKind: queued?.kind ?? null }),
+    stands: standingOf({ state: row.state, waitReason: row.wait_reason, queueKind: holdKindOf(queued) }),
     reason: row.wait_reason,
     outcome: row.outcome,
     repo: row.repo,
@@ -299,7 +299,8 @@ function cardOf(input: {
     leadSeat: input.leadSeat,
     lane: text(row.filed?.lane),
     filedBy: text(row.filed_by),
-    ...(queued?.cause ? { waitCause: queued.cause } : {}),
+    // the cause belongs to the first reason, so it is given only when that is the hold the Issue is named by
+    ...(queued?.cause && holdKindOf(queued) === queued.kind ? { waitCause: queued.cause } : {}),
   }
 }
 

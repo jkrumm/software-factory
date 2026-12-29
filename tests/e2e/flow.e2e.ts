@@ -84,7 +84,7 @@ test.describe('by touch', () => {
 test('a jam is named in the head and outlined where it stands', async ({ page }) => {
   await serveFlow(page, { jam: true })
   await page.goto('/flow')
-  await expect(head(page)).toHaveText('9 changes stand at landing, the oldest for 31 minutes, usually 8 minutes')
+  await expect(head(page)).toHaveText('9 changes at landing are over their usual 8 minutes, the longest 31 minutes')
   await expect(page.locator('[data-jam]')).toHaveCount(1)
   await expect(station(page, 'landing')).toContainText('It jams here')
 })

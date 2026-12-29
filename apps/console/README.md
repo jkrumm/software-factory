@@ -91,8 +91,8 @@ filter; `?item=` stays the deep link, and the deep-linked item shows even when t
 
 ## Work
 
-`/work` (`routes/work.tsx`) is the one place that lists Issues: four counts, then a tab per list (**Moving**: running, waiting
-and ready; **Held**; **Done**: what closed in the last day) and the **chain**, picked by `as=`. A list is one line per Issue
+`/work` (`routes/work.tsx`) is the one place that lists Issues: five counts, then a tab per list (**Moving**: at work, proving,
+waiting and ready; **Held**; **Done**: what closed in the last day) and the **chain**, picked by `as=`. A list is one line per Issue
 from `GET /v1/flow` (basalt-ui's `DataTable`). The address holds the filters by column name
 (`?state=ready&reason=tests&project=argo`, `src/lib/work-url.ts`); saved views and the table's own layout stay on the
 device, and the first visit is a default view that hides the origin, seat and age-bar columns (`src/lib/work-table.tsx`).

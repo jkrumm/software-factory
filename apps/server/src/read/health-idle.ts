@@ -1,5 +1,5 @@
 import type { SQL } from 'bun'
-import { pulseStateOf } from '@software-factory/contract'
+import { holdKindOf, pulseStateOf } from '@software-factory/contract'
 import { IDLE_DEAD_MS, type IdleFacts } from './health.ts'
 import type { QueueReasons } from './flow.ts'
 
@@ -12,7 +12,7 @@ const ENDS_BY_ITSELF: ReadonlySet<string> = new Set(['window', 'doctor', 'boot']
  */
 export function readyCount(queued: readonly string[], queue: QueueReasons): number {
   return queued.filter((id) => {
-    const kind = queue.get(id)?.kind ?? null
+    const kind = holdKindOf(queue.get(id))
     return (
       pulseStateOf({ state: 'queued', queueKind: kind }) === 'ready' && !(kind !== null && ENDS_BY_ITSELF.has(kind))
     )

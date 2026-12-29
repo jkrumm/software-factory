@@ -6,7 +6,7 @@ import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 
 /**
- * Work against the seeded server: four counts, then a tab per list (Moving, Held, Done) and the chain, one line per Issue.
+ * Work against the seeded server: five counts, then a tab per list (Moving, Held, Done) and the chain, one line per Issue.
  * `GET /v1/flow` is the truth; state and reason are the Pulse's rule over it.
  */
 const STATES = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
@@ -37,11 +37,11 @@ const OUT = join(import.meta.dir, 'out', 'screenshots')
 const rows = (page: Page) => page.locator('main [data-activatable][tabindex]')
 const summary = (page: Page) => page.getByTestId('work-summary')
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
-const MOVING = ['running', 'waiting', 'ready']
+const MOVING = ['running', 'proving', 'waiting', 'ready']
 const peek = (page: Page) => page.locator('[data-peek-panel]')
 const chainNodes = (page: Page) => page.locator('[data-slot="chain-view"] [data-slot="chain-node"]')
 
-test('Moving lists the running, waiting and ready Issues, and the four counts cover every open one', async ({
+test('Moving lists the at work, proving, waiting and ready Issues, and the five counts cover every open one', async ({
   page,
   apiUrl,
 }) => {
@@ -53,7 +53,8 @@ test('Moving lists the running, waiting and ready Issues, and the four counts co
   await expect(tab(page, 'Held')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
   for (const [state, word] of [
-    ['running', 'Running'],
+    ['running', 'At work'],
+    ['proving', 'Proving'],
     ['waiting', 'Waiting'],
     ['ready', 'Ready'],
     ['held', 'Held'],
@@ -87,7 +88,7 @@ test('the address filters the list by state and reason, as the Pulse links it', 
   )
 
   await summary(page)
-    .getByRole('link', { name: /Running/ })
+    .getByRole('link', { name: /At work/ })
     .click()
   await expect(page).toHaveURL(/state=running/)
   await expect(rows(page)).toHaveCount(
@@ -272,7 +273,7 @@ test('/chain and the old Overview list links land on Work with their filters', a
 
   await page.goto('/flow?state=checking')
   await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('reason')).toBe('watching')
+  expect(new URL(page.url()).searchParams.get('state')).toBe('proving')
 })
 
 test('the retired board, list and state addresses lead to the tab that holds them', async ({ page, apiUrl }) => {

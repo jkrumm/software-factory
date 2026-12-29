@@ -1,5 +1,6 @@
 import {
   drainLapsed,
+  holdKindOf,
   READ_API_VERSION,
   type ReadAccountQuota,
   type ReadHealthLine,
@@ -89,7 +90,7 @@ export function createReader(deps: ReadDeps): ReadApi {
       open.map((row) => ({
         state: row.state,
         waitReason: row.wait_reason,
-        queueKind: reasons?.get(row.id)?.kind ?? null,
+        queueKind: holdKindOf(reasons?.get(row.id)),
       })),
     )
     const [{ asks, humanQueue }, yours, health, issues, states] = await Promise.all([

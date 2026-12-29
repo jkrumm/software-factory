@@ -212,7 +212,10 @@ const DASH = '–'
 function rowOf(agent: AtWorkAgent, now: number): AtWorkRow {
   const here = agent.hereMinutes
   const all = minutesSince(agent.startedAt, now)
-  const hereWords = here === null ? DASH : span(here)
+  const { workedMinutes: worked, waitedMinutes: waited } = agent
+  const apart =
+    worked != null && waited != null && waited >= 1 ? ` (${span(worked)} worked, ${span(waited)} waited)` : ''
+  const hereWords = here === null ? DASH : `${span(here)}${apart}`
   return {
     id: agent.issue,
     number: numberOf(agent.issue),
