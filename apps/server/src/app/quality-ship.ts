@@ -607,6 +607,7 @@ async function judge(
         ...(input.base ? { base: input.base } : {}),
         version: {
           landedAt: deployedAt,
+          commits: verdict.commits.commits,
           ...(project.value.deployPaths ? { deployPaths: project.value.deployPaths } : {}),
         },
       },

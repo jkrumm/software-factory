@@ -168,7 +168,8 @@ factory never edits another repo's file. The server also serves the schema it pa
   ```
 
 - **`deploy.mode`** and **`hold`**: `make` when the lead's `make deploy` releases it and `make version` reads the live
-  sha; `auto` when the push itself deploys (CI, Vercel, RollHook), so the Watch never asks for `make version`; `none`
+  sha (it is run with `FACTORY_COMMITS`, the shas the gate asks about, so a repo that deploys in parts can answer
+  with the newest of them when what they change is live); `auto` when the push itself deploys (CI, Vercel, RollHook), so the Watch never asks for `make version`; `none`
   when nothing the factory can run deploys it. `hold` is how long the Watch waits after the ship before it verifies (one green run then ends it):
   `0m` for a synchronous `make deploy`, the length of the pipeline (`10m`) for an asynchronous one.
 - **`ship`**: `- { via: pr }` for a repo whose changes land through a pull request; the Watch then expects CI on the

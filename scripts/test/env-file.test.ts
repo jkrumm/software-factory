@@ -21,6 +21,7 @@ const NEVER: Record<string, string> = {
   FACTORY_OTEL_ENDPOINT:
     "a literal of .env.server.tpl (the host agent's loopback URL): the launcher copies it, the settings file does not carry it",
   FACTORY_VERSION: "the plist's: the deployed sha",
+  FACTORY_COMMITS: 'the server sets it on `make version`: the shas a ship asks about',
   FACTORY_LAUNCH_ENTRY:
     "deploy.sh's, for one launch of the migration dry check: a settings file must never redirect the server's start",
   FACTORY_TEST_MODE: 'scenarios only; the server refuses the test settings outside a test',

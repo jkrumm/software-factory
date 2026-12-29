@@ -1826,7 +1826,12 @@ describe('the watch', () => {
       expect(refused.detail).toContain('wait for the deploy run of the landed commit')
       expect(inside).toEqual([])
       expect(proofInputs).toEqual([
-        { repo: '/repo/example', makeVerify: false, probes: [], version: { landedAt: 'e'.repeat(40) } },
+        {
+          repo: '/repo/example',
+          makeVerify: false,
+          probes: [],
+          version: { landedAt: 'e'.repeat(40), commits: ['a'.repeat(40)] },
+        },
       ])
       expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
       proofAnswer = () => ok([{ name: 'deployed version', ok: true, detail: 'deployed holds' }])
@@ -2167,7 +2172,7 @@ describe('the watch', () => {
     const issueId = await watching()
     clock.advance(30 * 60_000)
     value(await checkWatches(watchDeps({ proof: spy })))
-    expect(seen).toEqual([{ landedAt: 'e'.repeat(40) }])
+    expect(seen).toEqual([{ landedAt: 'e'.repeat(40), commits: ['a'.repeat(40)] }])
     expect((await stateOf(issueId)).state).toBe('closed')
   })
 
@@ -2186,7 +2191,7 @@ describe('the watch', () => {
     seen.length = 0
     clock.advance(30 * 60_000)
     value(await checkWatches(watchDeps({ proof: spy })))
-    expect(seen).toEqual([{ landedAt: 'f'.repeat(40) }])
+    expect(seen).toEqual([{ landedAt: 'f'.repeat(40), commits: ['a'.repeat(40)] }])
   })
 
   test('the ci check is asked for the commit that merged the change, not the tip the ship found', async () => {

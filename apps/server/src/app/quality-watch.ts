@@ -439,7 +439,7 @@ const record = (checks: readonly Check[]) =>
 
 /** What the deployed version must hold: the merge of the ship's commits, else the `origin/<default>` it found. Closed on every gap. */
 function versionOf(
-  ship: { commits: { landedAt: string | null; mergedSha?: string | null } | null } | null,
+  ship: { commits: { landedAt: string | null; mergedSha?: string | null; commits?: readonly string[] } | null } | null,
   deployPaths: string[] | undefined,
 ): NonNullable<ProofInput['version']> {
   if (!ship?.commits)
@@ -447,5 +447,9 @@ function versionOf(
   const landedAt = ship.commits.mergedSha ?? ship.commits.landedAt
   if (!landedAt)
     return { problem: 'the ship recorded no landed commit on origin to check the deployed version against' }
-  return { landedAt, ...(deployPaths ? { deployPaths } : {}) }
+  return {
+    landedAt,
+    ...(ship.commits.commits ? { commits: ship.commits.commits } : {}),
+    ...(deployPaths ? { deployPaths } : {}),
+  }
 }
