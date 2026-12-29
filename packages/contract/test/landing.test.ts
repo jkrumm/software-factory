@@ -13,6 +13,8 @@ import {
   readChecks,
   redRun,
   redRunOnBase,
+  baseRunFilter,
+  redRunWords,
   neverRan,
   type BranchRun,
   workflowNameOf,
@@ -197,4 +199,13 @@ test('a squash is named by the typed subject that releases the most', () => {
   expect(releaseSubject(['docs: e', 'perf: f'])).toBe('perf: f')
   expect(releaseSubject(['Dependabot pull requests are open', 'chore: a'])).toBe('chore: a')
   expect(releaseSubject(['Dependabot pull requests are open'])).toBeUndefined()
+})
+
+test('a branch is judged by its CI workflow alone, where that file is on it, and the words name what was read', () => {
+  expect(baseRunFilter(['ci.yml', 'security.yml'], 'ci.yml')).toEqual(['--workflow', 'ci.yml'])
+  expect(baseRunFilter(['deploy.yml', 'security.yml'], 'ci.yml')).toEqual([])
+  const red = { conclusion: 'failure', workflowName: 'Security' }
+  expect(redRunWords(red, ['ci.yml'], 'ci.yml')).toBe('last finished run of ci.yml is failure')
+  expect(redRunWords(red, ['security.yml'], 'ci.yml')).toBe('last finished run of Security is failure')
+  expect(redRunWords({ conclusion: 'failure' }, [], 'ci.yml')).toBe('last finished run is failure')
 })

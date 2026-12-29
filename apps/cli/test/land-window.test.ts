@@ -171,7 +171,7 @@ exec "$LAND_REAL_GIT" "$@"
     await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
     const refused = await land().done
     expect(refused.code).toBe(1)
-    expect(refused.err).toContain("land: guard: refused: master's last finished CI run is failure")
+    expect(refused.err).toContain("land: guard: refused: master's last finished run is failure")
     const allowed = await land(['--allow-red']).done
     expect(allowed.code).toBe(0)
   })
@@ -655,7 +655,7 @@ exec "$LAND_REAL_GIT" "$@"
     try {
       const result = await land([], { FACTORY_URL: seen.url }).done
       expect(result.code).toBe(1)
-      expect(result.err).toContain("land: guard: refused: master's last finished CI run is failure")
+      expect(result.err).toContain("land: guard: refused: master's last finished run is failure")
     } finally {
       await seen.stop()
     }

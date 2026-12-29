@@ -258,6 +258,40 @@ export function workflowNameOf(file: string, text: string): string {
 }
 
 /**
+ * The workflow files of `ref` (their file names) and the names GitHub gives them (`workflowNameOf`), as `git` reads them
+ * (`git <args>`, null when it fails). `unreadable` is the file that could not be read, empty for the list itself.
+ */
+export async function workflowsAt(
+  ref: string,
+  git: (args: string[]) => Promise<string | null>,
+): Promise<{ files: string[]; names: Set<string> } | { unreadable: string }> {
+  const listed = await git(['ls-tree', '--name-only', ref, '.github/workflows/'])
+  if (listed === null) return { unreadable: '' }
+  const files: string[] = []
+  const names = new Set<string>()
+  for (const path of listed.split('\n').filter(Boolean)) {
+    const text = await git(['show', `${ref}:${path}`])
+    if (text === null) return { unreadable: path }
+    files.push(path.slice(path.lastIndexOf('/') + 1))
+    names.add(workflowNameOf(path, text))
+  }
+  return { files, names }
+}
+
+/**
+ * The `gh run list` filter for the runs that say whether a branch is red: the CI workflow's alone where its file is among
+ * that branch's workflow `files` (a red scheduled scan is no red CI), else every workflow's, as nothing names a CI there.
+ */
+export const baseRunFilter = (files: readonly string[], ciWorkflow: string): string[] =>
+  files.includes(ciWorkflow) ? ['--workflow', ciWorkflow] : []
+
+/** A refusal's words for the red run, naming the workflow that was read: "last finished run of ci.yml is failure". */
+export function redRunWords(red: NamedRun, files: readonly string[], ciWorkflow: string): string {
+  const read = files.includes(ciWorkflow) ? ciWorkflow : red.workflowName
+  return `last finished run${read ? ` of ${read}` : ''} is ${red.conclusion}`
+}
+
+/**
  * The red run among the runs of workflows whose file is on the default branch (`liveNames`, named by `workflowNameOf`): a
  * deleted workflow's old red run judges nothing; a run without a workflow name still counts. A red run that `neverRan` (its
  * jobs read by `jobsOf` under the id its url names) judges nothing either and is told to `passed`.

@@ -225,7 +225,7 @@ function bumpSection({ pkg, version }: { pkg: string; version: string }): string
 function mergeGuardSection(has: boolean): string {
   return `## Merge guard in this repo
 
-${has ? 'This repo has a `make merge-guard` target: `factory land` runs it before the merge.' : "This repo has no `make merge-guard` target (its Makefile was read): do not look for one. `factory land` holds the same rule itself: the head contains the default branch, its CI finished green, and the default branch's last finished run is not red."}`
+${has ? 'This repo has a `make merge-guard` target: `factory land` runs it before the merge.' : "This repo has no `make merge-guard` target (its Makefile was read): do not look for one. `factory land` holds the same rule itself: the head contains the default branch, its CI finished green, and the default branch's last finished run of the CI workflow (of any workflow where the branch holds no CI file) is not red."}`
 }
 
 /** Who merges in this project (what `factory land` does about it) and the paths of its own rules. */
