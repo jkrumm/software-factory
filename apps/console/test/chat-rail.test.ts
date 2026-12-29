@@ -1,6 +1,6 @@
 import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { chatTime, dotOf, railGroups } from '../src/lib/chat-rail.ts'
+import { chatTime, dotOf, goOnWith, railGroups } from '../src/lib/chat-rail.ts'
 import { chatOfPath, irisRecordUrl, isIPhone } from '../src/lib/iris.ts'
 
 const chat = (thread: number, product: string | null, over: Partial<ThreadListItemView> = {}): ThreadListItemView => ({
@@ -91,5 +91,21 @@ describe('the handover to Iris', () => {
       chatOfPath('/chats/12/machines/macbook'),
       chatOfPath('/chats/talk/flow', 7),
     ]).toEqual([12, 12, 7])
+  })
+})
+
+describe('the chats to go on with', () => {
+  const at = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z`
+
+  test('takes three: those that ask, are stuck or work first, the newest of a kind first', () => {
+    const threads = [
+      chat(1, 'argo', { state: 'quiet', since: at(9) }),
+      chat(2, 'argo', { state: 'works', since: at(2) }),
+      chat(3, 'argo', { state: 'asks', since: at(1) }),
+      chat(4, 'argo', { state: 'works', since: at(3) }),
+      chat(5, 'argo', { state: 'ended', since: at(9) }),
+      chat(6, null, { state: 'asks', standing: true, since: at(9) }),
+    ]
+    expect(goOnWith(threads).map((one) => one.thread)).toEqual([3, 4, 2])
   })
 })

@@ -61,3 +61,20 @@ export function chatTime(chat: Pick<ThreadListItemView, 'state' | 'since'>, now:
   if (days <= 0) return format.time(at, { hour: '2-digit', minute: '2-digit' })
   return days === 1 ? 'Yesterday' : format.date(at.getTime(), 'day')
 }
+
+/** The states in the order a chat is offered to go on with. */
+const GO_ON_ORDER = ['asks', 'stuck', 'works', 'back', 'waits', 'quiet'] as const
+
+/** At most three open chats: what asks him first, and inside a state the one that changed last. */
+export function goOnWith<T extends Pick<ThreadsView['threads'][number], 'state' | 'since' | 'standing'>>(
+  threads: readonly T[],
+): T[] {
+  return threads
+    .flatMap((chat) => {
+      const rank = (GO_ON_ORDER as readonly string[]).indexOf(chat.state)
+      return chat.standing || rank < 0 ? [] : [{ chat, rank }]
+    })
+    .toSorted((a, b) => a.rank - b.rank || b.chat.since.localeCompare(a.chat.since))
+    .slice(0, 3)
+    .map(({ chat }) => chat)
+}

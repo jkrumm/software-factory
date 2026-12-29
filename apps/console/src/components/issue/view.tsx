@@ -1,3 +1,4 @@
+import { PageBox } from '@/components/talk/page-box'
 import { Activity } from '@/components/issue/activity'
 import { ChainAround, Properties } from '@/components/issue/aside'
 import { Checkpoints } from '@/components/issue/checkpoints'
@@ -143,6 +144,14 @@ export function IssueView({
               <ChainAround issue={data} />
             </aside>
           </div>
+          {/* an agent at work on it has its own box, on its page */}
+          {peek || data.state === 'working' ? null : (
+            <PageBox
+              hint={closed ? 'Ask about this change, or say what should follow' : 'Change the order, or ask about it'}
+              about={data.title}
+              of={data.repoName}
+            />
+          )}
         </div>
       </div>
     </Tabs>

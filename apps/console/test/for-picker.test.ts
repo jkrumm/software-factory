@@ -59,7 +59,8 @@ describe('the "For" list', () => {
 
   test('the button says one name, two and more, or several', () => {
     expect(forWords(['alpha'], on)).toBe('ALPHA')
-    expect(forWords(['alpha', 'basalt', 'c'], on)).toBe('ALPHA and 2 more')
+    expect(forWords(['alpha', 'x'], on)).toBe('ALPHA, x')
+    expect(forWords(['alpha', 'x', 'y', 'z'], on)).toBe('ALPHA, x and 2 more')
     expect(forWords([], on)).toBe('Several products')
   })
 

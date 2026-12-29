@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   atWorkAnswer,
   changesAnswer,
-  chatsAnswer,
   deskAnswer,
   libraryAnswer,
   lookAnswer,
@@ -21,7 +20,6 @@ describe('the first sentence of a page', () => {
       sentence: '12 things need you',
       facts: ['3 in intake'],
     })
-    expect(chatsAnswer({ threads: [{ state: 'works' }, { state: 'ended' }] })).toBe('1 chat open')
     expect(deskAnswer(1)).toBe('1 errand needs your hands')
     expect(atWorkAnswer(2)).toBe('2 agents at work')
     expect(changesAnswer(1)).toBe('1 change to the machine in the last year')
@@ -37,7 +35,6 @@ describe('the first sentence of a page', () => {
       lookAnswer({ entries: [], minutes: 0 }).sentence,
       libraryAnswer({ current: [], asks: [] }).sentence,
       readingAnswer(0),
-      chatsAnswer({ threads: [] }),
     ]
     for (const sentence of none) expect(sentence).toMatch(/^(No|Nothing)\b[^0]*$/)
   })

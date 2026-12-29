@@ -7,8 +7,18 @@
 ## Surface
 
 One column of the reading width: title in the page bar with the way back to the list, the products under it, the talk
-(`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` is the box that begins a chat
-(For, one or several products) over the chats by product, where no open rail stands beside it (`docs/design/chat-rail.md`).
+(`Conversation`), the line that says what the agent is at, the box (`Composer`). `/chats` asks "What should happen?", then the box that
+begins a chat, then "Go on with": up to three chats, those that ask, are stuck or work first. Where no open rail stands
+beside it, the chats by product stand there instead (`docs/design/chat-rail.md`).
+
+**The box** is one part everywhere. At rest it is one line: "+", "For", the model with its effort, Send; it grows while he
+writes. A new chat's box on `/chats` stands open. In a chat "For" names its product and another pick moves the chat (the
+standing chat has none). While the agent works it says "Add to what it does now". The model menu has one line a tier, the
+effort, the factory's choice marked, and at its foot when a fresh agent goes on with the notes.
+
+The same box stands at the foot of the Overview, a product, a plan, the page of a change no agent works on, Documents and
+a document, each with its own hint. It begins a chat, and the thing shown goes with the message as `about`, with no chip,
+so the box stays one line. A room beside a chat has none.
 
 From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan,
 Agents, Result and Documents once the chat has one, Notes: `docs/design/chat-notes-agents.md`); below 1200 Talk is a tab

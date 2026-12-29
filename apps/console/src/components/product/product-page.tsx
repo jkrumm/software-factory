@@ -4,6 +4,7 @@ import { ChatCircleIcon, CopyIcon } from '@phosphor-icons/react'
 import { notify, useNow } from 'basalt-ui'
 import { useSizeClass, usePhone } from 'basalt-ui/page'
 import { FaultCards } from '@/components/overview/faults'
+import { PageBox } from '@/components/talk/page-box'
 import { CameOut, ItsWay, Moves, ProductChats, ProductClock, ProductDocuments, UsersHave, unread } from './sections'
 import { Answer, headActs, Page, PageHead } from '@/components/page'
 import { useSayInChat } from '@/components/talk/say-in-chat'
@@ -156,6 +157,7 @@ export function ProductPage({ product, live }: { product: string; live: Products
       <div className="pt-8">
         <Repos repos={repos} />
       </div>
+      <PageBox hint="Say what should happen next" about={product} of={product} />
     </Page>
   )
 }

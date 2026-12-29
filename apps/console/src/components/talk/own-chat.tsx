@@ -55,7 +55,6 @@ function Picker({ thread, n, onDone }: { thread: number; n: number; onDone: () =
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <span className="text-sm text-muted-foreground">For</span>
         <ForPicker
           on={on}
           used={usedLast(threads.data?.used ?? [], on)}

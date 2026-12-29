@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { ApiError } from '@/lib/api'
 import { ProjectChrome } from '@/components/project/chrome'
 import { ProjectFaults } from '@/components/project/faults'
+import { PageBox } from '@/components/talk/page-box'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { prefetchProject, useProjectPage } from '@/queries/projects'
@@ -62,6 +63,9 @@ function ProjectLayout() {
       <ProjectChrome page={page.data} />
       <ProjectFaults project={page.data.name} />
       <Outlet />
+      {pathname.endsWith('/plan') ? (
+        <PageBox hint="Change the plan, or ask about a step" about={`Plan of ${page.data.name}`} of={page.data.name} />
+      ) : null}
     </Page>
   )
 }
