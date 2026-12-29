@@ -396,8 +396,7 @@ known. Grey is normal, blue is yours or new for you, amber: an act helps here, r
 and the dot of an agent at work. The limit's colours live in the band and name themselves in words. An estimate says "about".
 
 **A choice among more than five things** (3) is a searchable list in groups with icon and state, never the browser's own
-select; on a phone and an upright tablet it is a sheet from below. "For" in New chat is one, and takes a new product's name; it
-is a popup at every width until basalt-ui's sheet scrolls (issue_12379).
+select; on a phone and an upright tablet it is a sheet from below. "For" in New chat is one, and takes a new product's name.
 
 ## The chat
 

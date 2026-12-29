@@ -8,8 +8,8 @@
 
 A button beside "For" on the New chat box, basalt-ui's Combobox. It opens a list with a search field on top: "Used
 last" (at most four), then his sidebar groups in their order, and under the scrolling list one button, "Choose several".
-A row is icon, name, one word of state (3 at work, 12 not started, quiet) and the check. It is a popover at every width,
-with rows of 44 px by touch: Combobox's sheet for a phone does not scroll (issue_12379). A chat's "Move" opens the same
+A row is icon, name, one word of state (3 at work, 12 not started, quiet) and the check. On a phone and an upright
+tablet it is a sheet from below, elsewhere a popover; rows are 44 px by touch. A chat's "Move" opens the same
 list in its dialog. The drawing is scene 4 of the second prototype.
 
 One part for every place that asks for a product: the filters of the Overview, Documents and Delivery take it when they

@@ -80,6 +80,8 @@ function end(code, stderr = '') {
   process.exit(status)
 }
 
+const inProject = (path) => relative(real(project), path).split(sep).join('/')
+
 /** A guard that cannot run allows the edit and says so: a broken release never stops every edit. */
 function allow(at, why) {
   const where = at.install === project ? '' : ` in ${inProject(at.install)}`
@@ -99,8 +101,6 @@ function real(path) {
     return dirname(path) === path ? path : join(real(dirname(path)), basename(path))
   }
 }
-
-const inProject = (path) => relative(real(project), path).split(sep).join('/')
 
 /** The nearest directory above `file`, inside this shim's install, with a manifest of its own; else that install. */
 function owner(file) {
