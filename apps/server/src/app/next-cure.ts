@@ -23,7 +23,7 @@ import { type CureIssueRow, type CureRows, readCureFacts, readCureIssues } from 
 import type { CureLines } from '../read/packet-throughput-manager.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { putNext } from './queue-next.ts'
-import { shortOf } from '../read/short-name.ts'
+import { namedChange } from '../read/short-name.ts'
 
 /** A shipped cure is named this long while its limit still holds. */
 const LIVE_MS = 7 * 86_400_000
@@ -141,8 +141,9 @@ export async function limitCure(
   const { cure, others } = shownCure([...rows.values()].map((row) => cureIssue(row, facts.undone)))
   const words = (issue: IssueId): { title: string; short: string } => {
     const row = rows.get(issue)
-    const title = row?.title ?? `Issue ${issueNumber(issue)}`
-    return { title, short: shortOf(row?.name, title, row?.repo) }
+    if (row?.title) return namedChange(row.name, row.title, row.repo)
+    const number = `Issue ${issueNumber(issue)}`
+    return { title: number, short: number }
   }
   return {
     cure: cure ? { ...cure, ...words(cure.issue), since: cure.since?.toISOString() ?? null } : 'none',

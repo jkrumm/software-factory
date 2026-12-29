@@ -25,7 +25,7 @@ export interface Edge {
   /** when a `days` hold on a closed blocker ends; known only once the blocker has closed */
   releaseAt?: Date | null | undefined
   /** the closed blocker of a `days` hold, so the queue's reason can name it; with `releaseAt` only */
-  blocker?: { title: string | null; repo: string | null; live: boolean } | undefined
+  blocker?: { title: string | null; short: string | null; repo: string | null; live: boolean } | undefined
   satisfiedAt?: Date | null | undefined
 }
 

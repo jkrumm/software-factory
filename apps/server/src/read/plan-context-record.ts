@@ -25,7 +25,7 @@ import { costOfIssueAttempts, factsOf, type Fact } from './kpis-seats.ts'
 import type { Project } from './project-page.ts'
 import { per, windowOf } from './stats.ts'
 import { readRedSteps } from './test-failures.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const TIMEOUT_MS = 5_000
 /** The packet answers in under two seconds: slower usage records leave the cost null (the default is 20 s). */
@@ -129,8 +129,7 @@ async function readHandovers(sql: SQL, now: Date, project: Project): Promise<Pla
     total: rows[0]?.total ?? 0,
     items: rows.map((row) => ({
       issue: row.issue_id,
-      title: row.title ?? '',
-      short: shortOf(row.name, row.title ?? '', project.name),
+      ...namedChange(row.name, row.title ?? '', project.name),
       seat: row.seat,
       at: row.at.toISOString(),
       reason: row.reason ?? '',

@@ -7,8 +7,7 @@ import * as z from 'zod'
 import { FIX_PAIRS_MAX } from '@software-factory/contract'
 import type { AlertFix, FaultVerdict, FixFollowFigures, FixFollowModel, FixPair } from '@software-factory/contract'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const HOUR_MS = 3_600_000
 export const FOLLOW_MS = 72 * HOUR_MS
@@ -254,7 +253,7 @@ export async function readAlertFixes(sql: SQL, w: { from: Date; now: Date }): Pr
 }
 
 const Fixer = z.object({ sha: z.string(), repo: z.string(), issue_id: z.string() })
-const Titled = z.object({ id: z.string(), title: z.string().nullable(), name: z.string().nullable() })
+const Titled = z.object({ id: z.string(), title: z.string().nullable(), name: z.string().nullable(), repo: z.string() })
 
 /** The changes followed within 72 hours, newest ship first, each with the Issue of the fix that came first. */
 export async function readPairs(
@@ -282,20 +281,19 @@ export async function readPairs(
     ORDER BY c.repo, c.sha, q.at, q.id`
   const fixOf = new Map(fixers.map((raw) => Fixer.parse(raw)).map((row) => [`${row.repo} ${row.sha}`, row.issue_id]))
   const ids = [...new Set([...followed.map(({ ship }) => ship.issue_id), ...fixOf.values()])]
-  const titled: unknown[] = await sql`SELECT id, title, name FROM factory.issues WHERE id IN ${sql(ids)}`
+  const titled: unknown[] = await sql`SELECT id, title, name, repo FROM factory.issues WHERE id IN ${sql(ids)}`
   const named = titled.map((raw) => Titled.parse(raw))
-  const titleOf = new Map(named.map((row) => [row.id, changeTitle(row.title ?? row.id)]))
-  const shortFor = new Map(named.map((row) => [row.id, shortOf(row.name, row.title ?? row.id)]))
+  const namedFor = new Map(named.map((row) => [row.id, namedChange(row.name, row.title ?? row.id, row.repo)]))
   return followed.map(({ ship, landed }) => {
     const fix = fixOf.get(`${ship.fix_repo} ${ship.fix_sha}`) ?? null
     return {
       issue: ship.issue_id,
-      title: titleOf.get(ship.issue_id) ?? ship.issue_id,
-      short: shortFor.get(ship.issue_id) ?? ship.issue_id,
+      title: namedFor.get(ship.issue_id)?.title ?? ship.issue_id,
+      short: namedFor.get(ship.issue_id)?.short ?? ship.issue_id,
       product: productOf(ship.repo),
       fix,
-      fixTitle: fix === null ? null : (titleOf.get(fix) ?? fix),
-      fixShort: fix === null ? null : (shortFor.get(fix) ?? fix),
+      fixTitle: fix === null ? null : (namedFor.get(fix)?.title ?? fix),
+      fixShort: fix === null ? null : (namedFor.get(fix)?.short ?? fix),
       landedAt: landed.toISOString(),
     }
   })

@@ -651,7 +651,7 @@ interface LendLook {
 }
 
 /**
- * A chain reason as a client may get it: without the blocker's repo, and without its title where the blocker is in another,
+ * A chain reason as a client may get it: without the blocker's repo, and without its title and short name where the blocker is in another,
  * work repository. Its words are for that repo's readers alone, and the waiting Issue's own row cannot say so.
  */
 export function sent(reason: ChainReason, repo: string, projects: readonly StoredProject[]): ChainReason {
@@ -659,7 +659,7 @@ export function sent(reason: ChainReason, repo: string, projects: readonly Store
   const { blockerRepo, cause, ...rest } = reason
   if (cause?.kind !== 'hold') return rest
   const held = blockerRepo !== undefined && blockerRepo !== repo && isWorkRepo(blockerRepo, openProjectsOf(projects))
-  return { ...rest, cause: held ? { ...cause, title: null } : cause }
+  return { ...rest, cause: held ? { ...cause, title: null, short: null } : cause }
 }
 
 /**

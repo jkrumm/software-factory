@@ -1,8 +1,7 @@
 import { ProductsLiveModel, type RepoLive } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 import { REDACTED_TITLE } from './work.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -61,10 +60,9 @@ export async function readProductsLive(sql: SQL, productsFile: unknown): Promise
             ? null
             : {
                 issue: row.issue_id,
-                title: products.isWork(row.issue_repo ?? '') ? REDACTED_TITLE : changeTitle(row.title ?? ''),
-                short: products.isWork(row.issue_repo ?? '')
-                  ? REDACTED_TITLE
-                  : shortOf(row.name, row.title ?? '', row.issue_repo ?? undefined),
+                ...(products.isWork(row.issue_repo ?? '')
+                  ? { title: REDACTED_TITLE, short: REDACTED_TITLE }
+                  : namedChange(row.name, row.title ?? '', row.issue_repo)),
               },
         since: row.since?.toISOString() ?? null,
         behind: row.behind,

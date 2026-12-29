@@ -27,8 +27,8 @@ import { orderedByOfIssue } from './ordered-by.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
-import { aboutOf, changeTitle, firstSentence, plainText, whyOf } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { aboutOf, firstSentence, plainText, whyOf } from './plain.ts'
+import { namedChange } from './short-name.ts'
 import {
   deriveLeads,
   emptyInsights,
@@ -270,8 +270,7 @@ function cardOf(input: {
     id: issueNumberOf(row.id),
     ref: row.id,
     filedTitle,
-    title: changeTitle(filedTitle),
-    short: shortOf(row.name, filedTitle, row.repo),
+    ...namedChange(row.name, filedTitle, row.repo),
     summary,
     about: aboutOf(filedTitle, extras.goals.get(row.id) ?? null),
     state: row.state,

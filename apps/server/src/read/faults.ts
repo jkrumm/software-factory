@@ -19,9 +19,9 @@ import { loopHung } from './health.ts'
 import { readProductRows } from './now.ts'
 import { readOutages } from './outages.ts'
 import { loadProjects } from './project-page.ts'
-import { changeTitle, cut, plainText } from './plain.ts'
+import { cut, plainText } from './plain.ts'
 import { issueNumberOf } from './sessions.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * What is broken (`GET /v1/faults`): one entry per event, joined from what the factory already stores. Incidents that wait
@@ -487,8 +487,7 @@ async function detailsOf(sql: SQL, fault: Found): Promise<Found> {
       found.change = {
         at: row.at.toISOString(),
         issue: issueNumberOf(row.issue_id),
-        title: row.title === null ? null : changeTitle(row.title),
-        short: row.title === null ? null : shortOf(row.name, row.title, fault.repo),
+        ...(row.title === null ? { title: null, short: null } : namedChange(row.name, row.title, fault.repo)),
       }
     }
   }

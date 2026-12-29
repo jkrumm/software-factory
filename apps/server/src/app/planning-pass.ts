@@ -38,7 +38,7 @@ import { reconcileGates, writeRowWaits } from './planning-rows.ts'
 import { namedIssues, type PlanView, planViews, rowIssues } from './planning-row-states.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
-import { repoNameOf } from '../kernel/repo-name.ts'
+import { namedChange } from '../read/short-name.ts'
 
 export interface Filed {
   project: string
@@ -428,10 +428,9 @@ export async function chainEdges(stores: PlanningStores): Promise<Edge[]> {
       ...e,
       releaseAt: releaseAtOf(e, closure),
       blocker: {
-        // the sentence names it by its short name: a title cut there would end in dots
-        title: closure.title
-          ? (closure.name ?? nameFrom(closure.title, repoNameOf(closure.repo ?? ''))) || closure.title
-          : null,
+        ...(closure.title
+          ? namedChange(closure.name, closure.title, closure.repo ?? null)
+          : { title: null, short: null }),
         repo: closure.repo ?? null,
         live: PLAN_SHIPPED_OUTCOMES.includes(closure.outcome),
       },

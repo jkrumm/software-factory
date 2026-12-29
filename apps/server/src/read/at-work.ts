@@ -34,7 +34,7 @@ import { type OpenStep, sayLine, stationWords } from './say.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { percentile } from './stats.ts'
 import { REDACTED_TITLE } from './work.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * Every change with an agent at work and the station it stands at (`GET /v1/at-work`): the station rule of
@@ -440,8 +440,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const other = !product
     return {
       issue: row.id,
-      title: other ? REDACTED_TITLE : row.title,
-      short: other ? REDACTED_TITLE : shortOf(row.name, row.title, row.repo),
+      ...(other ? { title: REDACTED_TITLE, short: REDACTED_TITLE } : namedChange(row.name, row.title, row.repo)),
       product: other ? null : product,
       plan: other ? null : (plans.get(row.id) ?? null),
       startedAt: attemptsOf.get(row.id)?.at(-1)?.started_at?.toISOString() ?? null,

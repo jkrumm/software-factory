@@ -6,7 +6,7 @@ import { drainLapsed, isPaused, queueSwitchWords, type SetByYou, whenWords } fro
 import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /** A setting with the scope the redaction needs; the scope never leaves the server. */
 export type ScopedSetting = Omit<SetByYou, 'redacted'> & { work: boolean }
@@ -152,8 +152,7 @@ export async function readSetByYou(
         repo: row.repo,
         issue: row.id,
         state: null,
-        title: plain(row.title ?? 'A paused Issue', 512),
-        short: shortOf(row.name, row.title ?? 'A paused Issue', row.repo),
+        ...namedChange(row.name, row.title ?? 'A paused Issue', row.repo),
         // why he paused it, whole: the row on Yours is where it is read
         summary: plain(row.detail ?? '', 4000),
         since: row.began.toISOString(),

@@ -9,7 +9,7 @@ import { boundedRead } from './bounded.ts'
 import { filerRow } from './filer-row.ts'
 import { loadProjects } from './project-page.ts'
 import { projectOf } from '../kernel/project-of.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const DAY_MS = 24 * 3_600_000
 const TIMEOUT_MS = 5_000
@@ -65,8 +65,7 @@ export async function readDecided(
   const all: Entry[] = rows.flatMap((row) => {
     const base = {
       issue: row.issue_id,
-      title: row.title ?? '',
-      short: shortOf(row.name, row.title ?? '', project.name),
+      ...namedChange(row.name, row.title ?? '', project.name),
       shippedAt: row.shipped_at.toISOString(),
       planRow: row.plan_row ?? filerRow(row.filer_plan, projects, project.name, input.redact ?? false),
     }

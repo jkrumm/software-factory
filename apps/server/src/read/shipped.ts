@@ -17,8 +17,7 @@ import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
 import { readProductRows } from './now.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { seenOf, shippedSince } from './ship-split.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange, shortOf } from './short-name.ts'
 import { plain } from './words.ts'
 
 /**
@@ -112,6 +111,7 @@ const Named = z.object({
   id: z.string(),
   title: z.string().nullable(),
   name: z.string().nullable(),
+  repo: z.string().nullable(),
   plan: z.string().nullable(),
 })
 type Named = z.infer<typeof Named>
@@ -173,7 +173,7 @@ async function chatIssues(sql: SQL, thread: number): Promise<Set<string>> {
 /** The title and plan of each Issue, the plan by the one rule of an Issue's plan, as `<project>/<plan>`. */
 async function namesOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, Named>> {
   if (ids.length === 0) return new Map()
-  const rows: unknown[] = await sql`SELECT i.id, i.title, i.name, issue_plan.plan FROM ${issuePlanRows(sql)}
+  const rows: unknown[] = await sql`SELECT i.id, i.title, i.name, i.repo, issue_plan.plan FROM ${issuePlanRows(sql)}
     JOIN factory.issues i ON i.id = issue_plan.issue_id
     WHERE issue_plan.issue_id IN ${sql(ids)}`
   return new Map(rows.map((raw) => Named.parse(raw)).map((row) => [row.id, row]))
@@ -209,7 +209,9 @@ async function linesOf(
         look: showOf.get(one.id)?.look ?? null,
         at: new Date(one.at).toISOString(),
       }))
-      const title = change.fold?.title ?? changeTitle(name?.title ?? change.id)
+      const { title, short } = change.fold
+        ? { title: change.fold.title, short: shortOf(null, change.fold.title) }
+        : namedChange(name?.name, name?.title ?? change.id, name?.repo ?? null)
       const result = (change.fold?.of ?? [change])
         .map((one) => why?.get(one.id) ?? showOf.get(one.id)?.result)
         .find(Boolean)
@@ -217,7 +219,7 @@ async function linesOf(
       return {
         issue: change.id,
         title,
-        short: shortOf(change.fold ? null : name?.name, title),
+        short,
         line: lineBeside(result && plain(result, RESULT_MAX), title),
         ...(members ? { members } : {}),
         product: several ? '' : change.product,

@@ -18,8 +18,7 @@ import {
 import { RECOVERED_SQL } from './planning.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { countedShipped } from './ship-split.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
 
 /** Why each queued Issue stays queued, by Issue id; the capacity use case knows (it reads the host), so the caller passes it. */
@@ -165,9 +164,8 @@ export async function readFlow(
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
-  const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : changeTitle(title))
-  const shortFor = (row: { repo: string; title: string; name: string | null }): string =>
-    hidden(row.repo) ? REDACTED_TITLE : shortOf(row.name, row.title, row.repo)
+  const namedFor = (row: { repo: string; title: string; name: string | null }) =>
+    hidden(row.repo) ? { title: REDACTED_TITLE, short: REDACTED_TITLE } : namedChange(row.name, row.title, row.repo)
   // matched on the name the answer shows, so the read token cannot ask for a work repo by its own name
   const wanted = (repo: string): boolean => options.repo === undefined || repoOf(repo) === options.repo
   const open = await readOpenIssueRows(sql)
@@ -239,8 +237,7 @@ export async function readFlow(
     const issue: FlowIssue = {
       id: row.id,
       repo: repoOf(row.repo),
-      title: titleOf(row.repo, row.title),
-      short: shortFor(row),
+      ...namedFor(row),
       origin: row.origin,
       kind: kindOf(row.kind),
       since: row.since.toISOString(),
@@ -293,8 +290,7 @@ export async function readFlow(
     closedRecently: closed.map((row) => ({
       id: row.id,
       repo: repoOf(row.repo),
-      title: titleOf(row.repo, row.title),
-      short: shortFor(row),
+      ...namedFor(row),
       origin: row.origin,
       kind: kindOf(row.kind),
       outcome: row.outcome,

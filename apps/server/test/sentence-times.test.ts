@@ -132,6 +132,7 @@ const hold: WaitCause = {
   kind: 'hold',
   issue: 'issue_12406',
   title: "A test run's results cost a fifth",
+  short: "A test run's results cost a fifth",
   days: 2,
   live: true,
   endsAt: '2026-12-29T23:51:00Z',
@@ -145,5 +146,5 @@ test('a hold says when it starts, after what, in the reader own zone', () => {
 })
 
 test('a hold with its title withheld names the blocker by number', () => {
-  expect(waitCauseWords({ ...hold, title: null }, BERLIN)).toContain('after Issue 12406 is live')
+  expect(waitCauseWords({ ...hold, title: null, short: null }, BERLIN)).toContain('after Issue 12406 is live')
 })

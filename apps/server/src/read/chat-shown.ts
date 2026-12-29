@@ -4,7 +4,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { cut, firstSentence } from './plain.ts'
 import { type KeptPicture, shipShown } from './ship-shown.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * The cards of a chat's messages (`card`), read as they are when the chat is: the title, a document's first line and
@@ -25,6 +25,7 @@ const ShippedRow = z.object({
   id: z.string(),
   title: z.string().nullable(),
   name: z.string().nullable(),
+  repo: z.string(),
   payload: z.unknown(),
 })
 
@@ -64,7 +65,7 @@ async function shipped(sql: SQL, ids: readonly string[], keptPicture: KeptPictur
   if (ids.length === 0) return []
   // the newest ship that carries a picture answers, else the newest one
   const rows: unknown[] = await sql`
-    SELECT DISTINCT ON (e.issue_id) e.issue_id AS id, i.title, i.name, e.payload
+    SELECT DISTINCT ON (e.issue_id) e.issue_id AS id, i.title, i.name, i.repo, e.payload
     FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.issue_id IN ${sql(ids)} AND e.kind = 'shipped' AND e.result = 'applied'
     ORDER BY e.issue_id, (coalesce(e.payload->>'picture', '') <> '') DESC, e.version DESC`
@@ -74,8 +75,7 @@ async function shipped(sql: SQL, ids: readonly string[], keptPicture: KeptPictur
       const shown = await shipShown(row.payload, keptPicture)
       return {
         ...gone(row.id),
-        title: row.title ?? row.id,
-        short: shortOf(row.name, row.title ?? row.id),
+        ...namedChange(row.name, row.title ?? row.id, row.repo),
         tried: shown.tried,
         picture: shown.picture,
       }

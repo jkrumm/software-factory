@@ -13,8 +13,7 @@ import { isReadRow, listed, servedFolderRows, type FolderRow } from '@software-f
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 import { plain } from './words.ts'
 import { productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -174,8 +173,7 @@ export async function readDecisionResults(
             : 'due'
     return {
       row: row.key,
-      title: changeTitle(row.head.title ?? row.key),
-      short: shortOf(own?.name ?? row.head.name, row.head.title ?? row.key),
+      ...namedChange(own?.name ?? row.head.name, row.head.title ?? row.key, own?.repo ?? row.project),
       issue: row.issue,
       state,
       due: due === null ? null : day(due),

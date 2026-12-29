@@ -17,7 +17,7 @@ import { loadProjects } from './project-page.ts'
 import { shipShown, type KeptPicture } from './ship-shown.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
 import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 import { plain } from './words.ts'
 
 /**
@@ -251,8 +251,7 @@ export async function readLeft(
   return {
     pictures: [...pictured].slice(0, LEFT_PICTURES).map(([issue, at]) => ({
       issue,
-      title: changeTitle(issues.get(issue)?.title ?? issue),
-      short: shortOf(issues.get(issue)?.name, issues.get(issue)?.title ?? issue, issues.get(issue)?.repo),
+      ...namedChange(issues.get(issue)?.name, issues.get(issue)?.title ?? issue, issues.get(issue)?.repo ?? null),
       at: at.toISOString(),
     })),
     pages: [...pages.values()],

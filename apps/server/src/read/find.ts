@@ -9,9 +9,8 @@ import { findWords, passageOf } from '../kernel/find-words.ts'
 import { boundedRead } from './bounded.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
-import { changeTitle } from './plain.ts'
 import { leadKeyOf } from './sessions.ts'
-import { shortOf, storedPlanName } from './short-name.ts'
+import { namedChange, storedPlanName } from './short-name.ts'
 
 const TIMEOUT_MS = 2_000
 
@@ -139,8 +138,7 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
       .map((row): FindHit => ({
         kind: 'change',
         ref: numberOf(row.id),
-        title: changeTitle(row.title),
-        short: shortOf(row.name, row.title, row.repo),
+        ...namedChange(row.name, row.title, row.repo),
         state: changeState(row.state, row.outcome),
         at: row.at?.toISOString() ?? null,
         product: productOf(row.repo),
@@ -248,14 +246,18 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
       WHERE state = 'working' AND attempt IS NOT NULL ORDER BY updated_at DESC NULLS LAST`
     const agents = agentRows
       .map((raw) => AgentRow.parse(raw))
-      .map((row) => ({ row, agent: leadKeyOf(row.id, row.attempt), title: changeTitle(row.title ?? '') }))
+      .map((row) => ({
+        row,
+        agent: leadKeyOf(row.id, row.attempt),
+        ...namedChange(row.name, row.title ?? '', row.repo),
+      }))
       .filter(({ agent, title }) => holdsWords(`${title} ${agent}`, words))
       .slice(0, FIND_PER_KIND)
-      .map(({ row, agent, title }): FindHit => ({
+      .map(({ row, agent, title, short }): FindHit => ({
         kind: 'agent',
         ref: agent,
         title,
-        short: shortOf(row.name, row.title ?? '', row.repo),
+        short,
         state: changeState(row.state, null),
         at: row.at?.toISOString() ?? null,
         product: productOf(row.repo),

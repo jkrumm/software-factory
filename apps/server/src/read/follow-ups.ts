@@ -10,7 +10,7 @@ import { boundedRead } from './bounded.ts'
 import { filerRow } from './filer-row.ts'
 import { loadProjects } from './project-page.ts'
 import { projectOf } from '../kernel/project-of.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -93,13 +93,11 @@ export async function readFollowUps(
       kind: row.kind,
       act: row.act,
       at: row.at.toISOString(),
-      title: row.title ?? '',
-      short: shortOf(row.name, row.title ?? '', project.name),
+      ...namedChange(row.name, row.title ?? '', project.name),
     },
     followed: {
       issue: row.followed_id,
-      title: row.followed_title ?? '',
-      short: shortOf(row.followed_name, row.followed_title ?? '', project.name),
+      ...namedChange(row.followed_name, row.followed_title ?? '', project.name),
       shippedAt: row.shipped_at.toISOString(),
     },
     hoursSinceShip: Math.round(((row.at.getTime() - row.shipped_at.getTime()) / HOUR_MS) * 10) / 10,

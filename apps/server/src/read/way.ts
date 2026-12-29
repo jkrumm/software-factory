@@ -26,8 +26,7 @@ import { readProductRows } from './now.ts'
 import { loadProjects } from './project-page.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { percentile } from './stats.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * The Delivery read (`GET /v1/way`): the ships of the window from `factory.way_time` with the time they were filed and
@@ -155,8 +154,7 @@ function rowOf(product: string | null, ships: readonly Ship[], gate: 'before' | 
             const toLive = toLiveOf(ship)
             return {
               issue: ship.issue_id,
-              title: changeTitle(ship.title ?? ship.issue_id),
-              short: shortOf(ship.name, ship.title ?? ship.issue_id),
+              ...namedChange(ship.name, ship.title ?? ship.issue_id, ship.project),
               toLive: toLive === null ? null : round(toLive),
               parts: own,
             }
