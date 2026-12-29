@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures.ts'
+import { pageLog } from './page-log.ts'
 import { badge, chip, expectLive, nav } from './shell-support.ts'
 import { askHands, yoursCount } from './seed.ts'
 
@@ -143,6 +144,19 @@ test('offline after one load: the shell comes from the service worker and the he
   await page.reload()
   await expect(nav(page)).toBeVisible()
   await expect(chip(page)).toHaveText(/Offline/)
+})
+
+test.describe('a page whose app never starts', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('leaves its failed requests and console in the page log', async ({ page }) => {
+    await page.route('**/*.js', (route) => route.abort())
+    await page.goto('/')
+    const log = await pageLog(page)
+    expect(log).toMatch(/net::ERR_FAILED GET \S+\.js/)
+    expect(log).toMatch(/## console \([1-9]/)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  })
 })
 
 test('the listener serves without any header and refuses a write', async ({ playwright, consoleUrl }) => {
