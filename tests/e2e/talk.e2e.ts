@@ -633,7 +633,8 @@ test('older messages load on scrolling up and the line he reads stays', async ({
   const before = (await first.boundingBox())?.y
   release()
   await expect(scroller.getByText('Line number 450', { exact: true })).toBeAttached()
-  await expect.poll(async () => (await first.boundingBox())?.y).toBeCloseTo(before ?? 0, 0)
+  // to a pixel: a height held for the line above may round half a pixel another way, and a jump is a whole line
+  await expect.poll(async () => Math.abs(((await first.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThanOrEqual(1)
 })
 
 test('with no product on, the list and a chat say that chats are off', async ({ page }) => {
