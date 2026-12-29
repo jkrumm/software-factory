@@ -623,7 +623,7 @@ export function libraryPlain(data: unknown): string {
     ...model.current.flatMap((group) => {
       const part = group.plan ?? `no-plan:${group.product ?? '-'}`
       return [
-        ...(group.plan ? [`${part}\t${group.state ?? '-'}\t${group.built}/${group.total} built\t${group.name}`] : []),
+        ...(group.plan ? [`${part}\t${group.state ?? '-'}\t${group.built}/${group.total} shipped\t${group.name}`] : []),
         ...group.documents.map((d) => line(part, d)),
         ...group.measurements.map((m) => `${part}\t${m.id}\tmeasured\t${m.title}`),
       ]
@@ -649,7 +649,7 @@ export function leftPlain(data: unknown): string {
   return [
     ...model.plans.map((p) => {
       const figures = `${p.figures.met} met, ${p.figures.missed} missed, ${p.figures.unclear} unclear`
-      return `plan\t${p.plan}\t${p.state}\t${p.built}/${p.total} built\t${figures}\t${p.name}`
+      return `plan\t${p.plan}\t${p.state}\t${p.built}/${p.total} shipped\t${figures}\t${p.name}`
     }),
     ...model.pictures.map((p) => `picture\t${p.issue}\t${p.at}\t${p.title}`),
     ...model.pages.map((p) => `page\t${p.issue}\t${p.tried ?? '-'}\t${p.url}`),

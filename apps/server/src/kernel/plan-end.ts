@@ -102,8 +102,10 @@ export function planEndOf(facts: PlanEndFacts): PlanEndAnswer {
       ? now + (PACE_TAIL * facts.paced.size * Math.max(0, shipped.until - shipped.since)) / shipped.steps
       : null
 
-  if (pace !== null && pace > chain.at) return { end: known(now, Math.max(pace, places), 'pace'), decides: new Set() }
-  return { end: known(now, Math.max(chain.at, places), chain.dated ? 'date' : 'chain'), decides: chain.steps }
+  // what the agents at once or the pace take longer for hangs on every step left, not on a chain
+  const rate = Math.max(places, pace ?? 0)
+  if (rate > chain.at) return { end: known(now, rate, 'pace'), decides: new Set() }
+  return { end: known(now, chain.at, chain.dated ? 'date' : 'chain'), decides: chain.steps }
 }
 
 const the = (count: number): string => (count === 1 ? 'one' : String(count))

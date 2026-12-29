@@ -34,6 +34,13 @@ describe('planEndOf', () => {
     expect(decides.size).toBe(0)
   })
 
+  test('more work than the agents at once can take beside the chain marks no step', () => {
+    const open = [step('a'), step('b'), step('c'), step('d')]
+    const { end, decides } = planEndOf(facts({ open, paced: new Set(['a', 'b', 'c', 'd']), atOnce: 1 }))
+    expect(end).toMatchObject({ hoursLeft: 4, by: 'pace' })
+    expect(decides.size).toBe(0)
+  })
+
   test('a plan that waits for a date never ends before it', () => {
     const open = [step('a'), step('read', { notBefore: at(336) })]
     const shipped = { steps: 9, since: at(-9), until: at(0) }
