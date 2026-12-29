@@ -77,8 +77,7 @@ import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib
 import { plansByProduct } from '@/lib/now-products'
 import { shippedSearch } from '@/lib/shipped'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { reasonOptions } from '@/lib/queue'
-import { FAILED, isOld, join, joinSpare, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
+import { isOld, join, joinSpare, readingOf, timeWords } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
@@ -673,30 +672,6 @@ export function useYoursReading() {
 export function useSettledReading() {
   const now = useNow(CLOCK_MS)
   return readingOf(shotState(useSettled()), now, (model) => ({ at: model.asOf, value: model }))
-}
-
-/** The list as admission's newest look left it; old where that look is, not read where there was none. */
-export function useQueueReading() {
-  const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(shotState(useQuery(queueQuery)))
-  const data = query.data
-  const reading =
-    data === undefined
-      ? query.isError
-        ? FAILED
-        : LOADING
-      : seal(data.look.state === 'unread' ? null : data, {
-          at: data.look.readAt,
-          old: data.look.state === 'old' || isOld(data.at, now),
-        })
-  return {
-    reading,
-    unread: data?.look.state === 'unread',
-    note,
-    /** what the filters offer, whatever the age of the reading */
-    products: data?.products ?? [],
-    reasons: data ? reasonOptions(data) : [],
-  }
 }
 
 /** How a part of Work was read; `old` and `failed` are said beside what they cover. */
