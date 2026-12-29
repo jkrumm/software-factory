@@ -326,7 +326,7 @@ export const shotAnswers: ShotAnswer[] = [
       // the seeded world has no working times, so the seeded plans are given days left
       const own = PlanRoadmapModel.parse(await read.json())
         .entries.filter((entry) => entry.plan.startsWith('argo/'))
-        .map((entry) => ({ ...entry, end: endsIn(now, 2) }))
+        .map((entry) => ({ ...entry, end: endsIn(Date.now(), 2) }))
       const fixture = roadmapOf(Date.now())
       return Response.json({ ...fixture, entries: [...fixture.entries, ...own] })
     },
