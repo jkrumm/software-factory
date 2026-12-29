@@ -42,30 +42,33 @@ interface Read {
   status: number
 }
 
+/** One answer, read to its end. Undefined for any failure on the way (a restart cuts a body): it never ends the run. */
+const ask = async (path: string, headers: Record<string, string> = {}) => {
+  try {
+    const answer = await fetch(`${base}${path}`, { headers })
+    return { status: answer.status, body: await answer.text() }
+  } catch {
+    return undefined
+  }
+}
+
 const read = async (spec: string): Promise<Read> => {
   const [path = '', poll] = spec.split('|')
   const began = performance.now()
-  const headers: Record<string, string> = poll ? { 'x-factory-poll': '1' } : {}
-  // a server that is away (a restart) is a failed read with status 0, never the end of the run
-  const status = await fetch(`${base}/v1/${path}`, { headers }).then(
-    async (answer) => {
-      await answer.arrayBuffer()
-      return answer.status
-    },
-    () => 0,
-  )
-  return { path, ms: Math.round(performance.now() - began), status }
+  const answer = await ask(`/v1/${path}`, poll ? { 'x-factory-poll': '1' } : {})
+  return { path, ms: Math.round(performance.now() - began), status: answer?.status ?? 0 }
 }
 
 /** `/health`'s route p95: undefined when it cannot be read, null while it has no samples. */
-const routeP95 = (): Promise<number | null | undefined> =>
-  fetch(`${base}/health`)
-    .then(
-      async (answer) => ((await answer.json()) as { heartbeat: { routeP95Ms?: number | null } }).heartbeat.routeP95Ms,
-      () => undefined,
-    )
-    // a body that is not JSON is as unread as no answer
-    .catch(() => undefined)
+const routeP95 = async (): Promise<number | null | undefined> => {
+  const answer = await ask('/health')
+  if (!answer) return undefined
+  try {
+    return (JSON.parse(answer.body) as { heartbeat: { routeP95Ms?: number | null } }).heartbeat.routeP95Ms
+  } catch {
+    return undefined
+  }
+}
 
 const names = Object.keys(PAGES)
 const gap = (minutes * 60_000) / loads
