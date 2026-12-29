@@ -92,7 +92,12 @@ export async function readProductPlaces(sql: SQL, now: Date, productsFile: strin
   }
 
   const withWork = new Set(
-    [...issues, ...claims].map((row) => row.project).concat(facts.overrides.map((row) => row.project), [...held.keys()]),
+    [...issues, ...claims]
+      .map((row) => row.project)
+      .concat(
+        facts.overrides.map((row) => row.project),
+        [...held.keys()],
+      ),
   )
   const byProduct = Map.groupBy(
     [...named.values()].filter((project) => withWork.has(project.name)),
