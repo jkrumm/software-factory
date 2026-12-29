@@ -301,7 +301,7 @@ function shipCandidate(
     product,
     plan: row.plan,
     // of no plan, the sentence is the only name the thing has: a product's name says nothing to try, a sweep's less
-    ...(!housekeeping && plan?.name ? namedChange(null, plan.name) : namedChange(row.name, row.title, row.repo)),
+    ...(!housekeeping && plan?.name ? namedChange(null, plan.name, null) : namedChange(row.name, row.title, row.repo)),
     // the ship's sentence of what there is now; none where it said none
     line: answers ? marksLine(row.marks, row.applied) : plain(row.result ?? '', 160),
     at: row.at,

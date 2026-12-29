@@ -251,7 +251,7 @@ export async function readLeft(
   return {
     pictures: [...pictured].slice(0, LEFT_PICTURES).map(([issue, at]) => ({
       issue,
-      ...namedChange(issues.get(issue)?.name, issues.get(issue)?.title ?? issue, issues.get(issue)?.repo),
+      ...namedChange(issues.get(issue)?.name, issues.get(issue)?.title ?? issue, issues.get(issue)?.repo ?? null),
       at: at.toISOString(),
     })),
     pages: [...pages.values()],

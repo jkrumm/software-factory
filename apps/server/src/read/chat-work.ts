@@ -303,7 +303,7 @@ export async function readWorkViews(
           issue: issue?.id ?? null,
           key: entry.key,
           plan: entry.plan,
-          ...namedChange(issue ? issue.name : entry.name, entry.title, issue?.repo),
+          ...namedChange(issue ? issue.name : entry.name, entry.title, issue?.repo ?? null),
         },
         group: entry.group,
         station,

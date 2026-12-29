@@ -428,7 +428,9 @@ export async function chainEdges(stores: PlanningStores): Promise<Edge[]> {
       ...e,
       releaseAt: releaseAtOf(e, closure),
       blocker: {
-        ...(closure.title ? namedChange(closure.name, closure.title, closure.repo) : { title: null, short: null }),
+        ...(closure.title
+          ? namedChange(closure.name, closure.title, closure.repo ?? null)
+          : { title: null, short: null }),
         repo: closure.repo ?? null,
         live: PLAN_SHIPPED_OUTCOMES.includes(closure.outcome),
       },

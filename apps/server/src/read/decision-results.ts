@@ -173,7 +173,7 @@ export async function readDecisionResults(
             : 'due'
     return {
       row: row.key,
-      ...namedChange(own?.name ?? row.head.name, row.head.title ?? row.key),
+      ...namedChange(own?.name ?? row.head.name, row.head.title ?? row.key, own?.repo ?? row.project),
       issue: row.issue,
       state,
       due: due === null ? null : day(due),

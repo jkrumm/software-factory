@@ -154,7 +154,7 @@ function rowOf(product: string | null, ships: readonly Ship[], gate: 'before' | 
             const toLive = toLiveOf(ship)
             return {
               issue: ship.issue_id,
-              ...namedChange(ship.name, ship.title ?? ship.issue_id),
+              ...namedChange(ship.name, ship.title ?? ship.issue_id, ship.project),
               toLive: toLive === null ? null : round(toLive),
               parts: own,
             }

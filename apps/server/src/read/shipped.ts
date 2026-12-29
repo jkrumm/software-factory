@@ -111,6 +111,7 @@ const Named = z.object({
   id: z.string(),
   title: z.string().nullable(),
   name: z.string().nullable(),
+  repo: z.string().nullable(),
   plan: z.string().nullable(),
 })
 type Named = z.infer<typeof Named>
@@ -172,7 +173,7 @@ async function chatIssues(sql: SQL, thread: number): Promise<Set<string>> {
 /** The title and plan of each Issue, the plan by the one rule of an Issue's plan, as `<project>/<plan>`. */
 async function namesOf(sql: SQL, ids: readonly IssueId[]): Promise<Map<string, Named>> {
   if (ids.length === 0) return new Map()
-  const rows: unknown[] = await sql`SELECT i.id, i.title, i.name, issue_plan.plan FROM ${issuePlanRows(sql)}
+  const rows: unknown[] = await sql`SELECT i.id, i.title, i.name, i.repo, issue_plan.plan FROM ${issuePlanRows(sql)}
     JOIN factory.issues i ON i.id = issue_plan.issue_id
     WHERE issue_plan.issue_id IN ${sql(ids)}`
   return new Map(rows.map((raw) => Named.parse(raw)).map((row) => [row.id, row]))
@@ -210,7 +211,7 @@ async function linesOf(
       }))
       const { title, short } = change.fold
         ? { title: change.fold.title, short: shortOf(null, change.fold.title) }
-        : namedChange(name?.name, name?.title ?? change.id)
+        : namedChange(name?.name, name?.title ?? change.id, name?.repo ?? null)
       const result = (change.fold?.of ?? [change])
         .map((one) => why?.get(one.id) ?? showOf.get(one.id)?.result)
         .find(Boolean)

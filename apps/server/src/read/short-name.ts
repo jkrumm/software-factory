@@ -40,8 +40,11 @@ export interface ChangeNames {
   short: string
 }
 
-/** A change's `title` and `short` from one row: a read that gives both takes them from here, so both have one source. */
-export const namedChange = (name: string | null | undefined, title: string, repo?: string | null): ChangeNames => ({
+/**
+ * A change's `title` and `short` from one row: a read that gives both takes them from here, so both have one source.
+ * `repo` is required: without it the name keeps a repo prefix that another read of the same change drops.
+ */
+export const namedChange = (name: string | null | undefined, title: string, repo: string | null): ChangeNames => ({
   title: changeTitle(title),
   short: shortOf(name, title, repo),
 })

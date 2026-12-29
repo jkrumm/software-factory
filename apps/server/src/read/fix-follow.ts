@@ -253,7 +253,7 @@ export async function readAlertFixes(sql: SQL, w: { from: Date; now: Date }): Pr
 }
 
 const Fixer = z.object({ sha: z.string(), repo: z.string(), issue_id: z.string() })
-const Titled = z.object({ id: z.string(), title: z.string().nullable(), name: z.string().nullable() })
+const Titled = z.object({ id: z.string(), title: z.string().nullable(), name: z.string().nullable(), repo: z.string() })
 
 /** The changes followed within 72 hours, newest ship first, each with the Issue of the fix that came first. */
 export async function readPairs(
@@ -281,9 +281,9 @@ export async function readPairs(
     ORDER BY c.repo, c.sha, q.at, q.id`
   const fixOf = new Map(fixers.map((raw) => Fixer.parse(raw)).map((row) => [`${row.repo} ${row.sha}`, row.issue_id]))
   const ids = [...new Set([...followed.map(({ ship }) => ship.issue_id), ...fixOf.values()])]
-  const titled: unknown[] = await sql`SELECT id, title, name FROM factory.issues WHERE id IN ${sql(ids)}`
+  const titled: unknown[] = await sql`SELECT id, title, name, repo FROM factory.issues WHERE id IN ${sql(ids)}`
   const named = titled.map((raw) => Titled.parse(raw))
-  const namedFor = new Map(named.map((row) => [row.id, namedChange(row.name, row.title ?? row.id)]))
+  const namedFor = new Map(named.map((row) => [row.id, namedChange(row.name, row.title ?? row.id, row.repo)]))
   return followed.map(({ ship, landed }) => {
     const fix = fixOf.get(`${ship.fix_repo} ${ship.fix_sha}`) ?? null
     return {

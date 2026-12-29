@@ -55,6 +55,7 @@ const Repair = z.object({
   issue_id: z.string(),
   title: z.string().nullable(),
   name: z.string().nullable(),
+  repo: z.string(),
   filed: z.string(),
 })
 
@@ -72,7 +73,7 @@ function withRepairs(
       const named = repairs.find((repair) => repair.filed.includes(`- ${step.name}: `))
       if (!named) return { ...step, repair: null }
       const title = named.title ?? named.issue_id
-      return { ...step, repair: { issue: named.issue_id, ...namedChange(named.name, title) } }
+      return { ...step, repair: { issue: named.issue_id, ...namedChange(named.name, title, named.repo) } }
     }),
   }))
 }
@@ -282,7 +283,7 @@ export function machineUseReader() {
       })
 
       const repairs: unknown[] = await tx`
-        SELECT lf.issue_id, f.payload->>'title' AS title, i.name, s.text AS filed
+        SELECT lf.issue_id, f.payload->>'title' AS title, i.name, i.repo, s.text AS filed
         FROM factory.loop_findings lf
         JOIN factory.intake_signals s ON s.id = lf.signal_id
         JOIN factory.issues i ON i.id = lf.issue_id AND i.state <> 'closed'

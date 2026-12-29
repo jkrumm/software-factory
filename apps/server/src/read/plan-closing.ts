@@ -148,7 +148,7 @@ export async function readPlanClosing(
         const parsed = Head.safeParse(head)
         const title = (parsed.success ? parsed.data.title : undefined) ?? key
         return {
-          ...namedChange(parsed.success ? parsed.data.name : undefined, title),
+          ...namedChange(parsed.success ? parsed.data.name : undefined, title, plan.slice(0, plan.indexOf('/'))),
           measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
           issue,
         }
