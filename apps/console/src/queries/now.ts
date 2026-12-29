@@ -59,7 +59,7 @@ import {
 } from '@/lib/impact'
 import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
-import { actsOf, atWorkList, beltReading, stuckReading } from '@/lib/at-work'
+import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
 import { workRows, WHY_WORDS } from '@/lib/work'
 import { type ClosedRow, workItems } from '@/lib/work-list'
 import { useFlow } from './work.ts'
@@ -77,17 +77,15 @@ import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib
 import { plansByProduct } from '@/lib/now-products'
 import { shippedSearch } from '@/lib/shipped'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { lastsWords, reasonOptions } from '@/lib/queue'
+import { reasonOptions } from '@/lib/queue'
 import { FAILED, isOld, join, joinSpare, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
 import { POLL_MS } from '@/lib/policy'
-import { fed, fedMinutely, queryClient, streamFed } from './client.ts'
-import { productsLiveQuery } from './products.ts'
+import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
-import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useTeam } from './team.ts'
 import { useYours } from './yours.ts'
@@ -363,12 +361,6 @@ export function useWeekReading(window: NowWindow) {
       value: model.undertakings ? weekView(model.undertakings) : null,
     })),
   }
-}
-
-export function useAtWorkReading() {
-  const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(shotState(useQuery(atWorkQuery)))
-  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
 }
 
 /**
@@ -707,19 +699,6 @@ export function useQueueReading() {
   }
 }
 
-/** The repos of some products; a product's own name stands for a repo where the products were not read. */
-export function useReposOf(products: readonly string[]): ReadonlySet<string> {
-  const live = useQuery(productsLiveQuery)
-  const held = (live.data?.products ?? []).filter((one) => products.includes(one.product))
-  return new Set([...products, ...held.flatMap((one) => one.repos.map((repo) => repo.repo))])
-}
-
-/** The product a repo belongs to; the repo's name where the products were not read, as a product mostly bears it. */
-export async function productOfRepo(repo: string): Promise<string> {
-  const live = await queryClient.query(productsLiveQuery).catch(() => null)
-  return live?.products.find((one) => one.repos.some((held) => held.repo === repo))?.product ?? repo
-}
-
 /** How a part of Work was read; `old` and `failed` are said beside what they cover. */
 export interface PartRead {
   state: 'loading' | 'live' | 'old' | 'failed'
@@ -788,12 +767,6 @@ export function useWorkList() {
     shipped: day.data?.counts.shipped24h ?? null,
     queuedSeries: (day.data?.buckets ?? []).map((bucket) => ({ at: new Date(bucket.from), queued: bucket.queued })),
   }
-}
-
-/** The line above the list: how long the filed work lasts. */
-export function useLastsReading() {
-  const now = useNow(CLOCK_MS)
-  return readingOf(shotState(useRunway()), now, (model) => ({ at: model.at, value: lastsWords(model) }))
 }
 
 /** The server keeps an answer for two minutes, so this figure turns old later than a polled one. */

@@ -1,5 +1,5 @@
 import { redirect } from '@tanstack/react-router'
-import { productOfRepo } from '@/queries/now'
+import { productOfRepo } from '@/queries/products'
 import { CAUSES } from './work-list.ts'
 import { oldWorkSearch } from './work-url.ts'
 

@@ -75,7 +75,14 @@ export function queueFixture({
     const spec = ENDS[kind]
     const opensAt = kind === 'date' ? iso(now + 9 * DAY) : null
     return {
-      waitCause: { ...CAUSES[kind], on: [], until: opensAt },
+      waitCause: {
+        ...CAUSES[kind],
+        on:
+          kind === 'chain'
+            ? [{ kind: 'change', id: 'issue_1001', title: TITLES[1], short: TITLES[1], product: PRODUCTS[1] }]
+            : [],
+        until: opensAt,
+      },
       canStart: false,
       reasons: [{ kind, words: spec.words, message: '', opensAt }],
       ends: { by: spec.by, words: spec.ends },

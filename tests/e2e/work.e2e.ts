@@ -98,7 +98,8 @@ for (const [where, part, canStart] of [
     const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
     const real = issues.find((issue) => issue.state === 'queued')
     const model = queueFixture()
-    const entry = model.entries?.find((one) => one.canStart === canStart)
+    // the last of what cannot start yet: the first cause is long enough to stand folded
+    const entry = model.entries?.[canStart ? 'find' : 'findLast']((one) => one.canStart === canStart)
     if (!real || !entry) throw new Error('the seed or the fixture has no queued change')
     entry.issue = `issue_${real.id}`
     await open(page, '/work', model)

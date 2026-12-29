@@ -19,6 +19,7 @@ import { SIGNS } from '@/components/work/marks'
 import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
 import { useScreenReading } from '@/lib/screen-reading'
+import { AT_WORK_STATIONS } from '@software-factory/contract'
 import { openPeek } from '@/lib/peek'
 import { SERIES } from '@/components/kit/series'
 import {
@@ -33,7 +34,8 @@ import {
 import { workListColumns, workListControls } from '@/lib/work-list-table'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { workRows } from '@/lib/work'
-import { type PartRead, useReposOf, useWhy, useWorkList } from '@/queries/now'
+import { type PartRead, useWhy, useWorkList } from '@/queries/now'
+import { useReposOf } from '@/queries/products'
 import { useChain, useFlow } from '@/queries/work'
 
 /** A run of rows longer than this starts folded, so the causes stay on one screen. */
@@ -183,6 +185,7 @@ function QueueSteps({ series }: { series: { at: Date; queued: number }[] }) {
         },
       ]}
       naming="legend"
+      y={{ domain: { floor: 0 } }}
       height={120}
     />
   )
@@ -217,6 +220,13 @@ function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: bool
       failed={screen === 'failed' ? { message: note ?? '', retry: () => void chain.refetch() } : undefined}
     />
   )
+}
+
+/** Who is at it and what can start: the line under the head's sentence; null until both are read. */
+function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>): string | null {
+  if (counts === null) return null
+  const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
+  return `${agents} at work, ${counts.canStart} can start`
 }
 
 /**
@@ -284,7 +294,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         <Answer
           loading={read.agents.state === 'loading' && !read.agents.note}
           sentence={workSentence(read.items)}
-          facts={[read.agents.note, read.queue.note, why, ...read.missing]}
+          facts={[read.agents.note, read.queue.note, atWorkWords(read), why, ...read.missing]}
           testId="work-answer"
         />
       </PageHead>

@@ -1,3 +1,4 @@
+import { queryClient } from './client.ts'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchProduct, fetchProductHeads, fetchProductsLive } from '@/lib/api'
@@ -39,4 +40,17 @@ export const productsLiveQuery = liveQuery(
 
 export function useProductsLive(enabled = true) {
   return useQuery({ ...productsLiveQuery, enabled })
+}
+
+/** The repos of some products; a product's own name stands for a repo where the products were not read. */
+export function useReposOf(products: readonly string[]): ReadonlySet<string> {
+  const live = useQuery(productsLiveQuery)
+  const held = (live.data?.products ?? []).filter((one) => products.includes(one.product))
+  return new Set([...products, ...held.flatMap((one) => one.repos.map((repo) => repo.repo))])
+}
+
+/** The product a repo belongs to; the repo's name where the products were not read, as a product mostly bears it. */
+export async function productOfRepo(repo: string): Promise<string> {
+  const live = await queryClient.query(productsLiveQuery).catch(() => null)
+  return live?.products.find((one) => one.repos.some((held) => held.repo === repo))?.product ?? repo
 }

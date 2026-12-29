@@ -135,7 +135,11 @@ export const longestFirst = (a: AtWorkAgent, b: AtWorkAgent): number =>
 const readingTime = (work: AtWork, clock: number): number => Math.max(clock, Date.parse(work.at))
 
 /** The queued changes as marks: what can start, then group by group in the order of the causes. */
-export function queuedSquares(queue: QueueListModel | undefined, causes: readonly Cause[], now: number): Square[] {
+export function queuedSquares(
+  queue: QueueListModel | undefined,
+  causes: readonly Pick<Cause, 'kind'>[],
+  now: number,
+): Square[] {
   const rank = new Map(causes.map((cause, i) => [cause.kind, i]))
   const at = (entry: QueueListEntry): number =>
     entry.canStart ? -1 : (rank.get(entry.reasons[0]?.kind ?? '') ?? causes.length)
