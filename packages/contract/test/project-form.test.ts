@@ -26,6 +26,8 @@ test('a key is edited as its schema says, in the words of the form', () => {
   expect(at('doctor')).toMatchObject({ kind: 'text' })
   expect(at('lanes')).toMatchObject({ kind: 'list' })
   expect(at('checks')).toMatchObject({ kind: 'text' })
+  // a union of objects names the keys of both
+  expect(at('deploy.public.tag')).toMatchObject({ kind: 'text', label: 'Public release tags' })
 })
 
 test('a label is at most four words', () => {

@@ -355,7 +355,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
 Type `duration` is `30s`, `30m`, `2h` or `1d`; `size` is `512MiB` or `18GiB`; `share` is `10%`. A path with `[]` is a
 list's entry, `<name>` a map's key.
 
-The Console's setup form takes how a key is edited from the setup read: the kind and the choices from the schema, the
+The setup read says how each key is edited, for a Console form to take: the kind and the choices from the schema, the
 label, group, unit and choice names from `packages/contract/src/project-form.ts`. Give a new key its words there; one
 without shows its own name, and `make check` names it in a notice.
 

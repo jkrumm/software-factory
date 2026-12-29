@@ -67,6 +67,8 @@ const LABELS: Record<string, string> = {
   'deploy.hold': 'Watch time',
   'deploy.paths': 'Deploying paths',
   'deploy.public': 'Public version from',
+  'deploy.public.branch': 'Public branch',
+  'deploy.public.tag': 'Public release tags',
   'deploy.probes': 'Web checks',
   ship: 'Changes land by',
   merge: 'Who merges',
@@ -171,9 +173,12 @@ function valueNode(node: SettingNode): SettingNode {
   return only && branches?.length === 1 ? only : node
 }
 
-/** The keys an object node names; `null` for a leaf, and for a union of objects, which is written as one value. */
+/** The keys an object node names, those of every branch of a union of objects (`deploy.public`); `null` for a leaf. */
 export function childKeys(node: SettingNode): Record<string, SettingNode> | null {
-  return valueNode(node).properties ?? null
+  const value = valueNode(node)
+  if (value.properties) return value.properties
+  const named = (value.anyOf ?? []).flatMap((branch) => (branch.properties ? [branch.properties] : []))
+  return named.length > 0 ? Object.assign({}, ...named) : null
 }
 
 /** Whether the node also takes entries under names of its own (`steps`, `lanes`): a list, whatever keys it names. */
