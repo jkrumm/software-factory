@@ -296,6 +296,8 @@ describe('factory slot run with two step hosts', () => {
     expect(run.exitCode).toBe(0)
     expect(runs()).toHaveLength(2)
     expect(run.stderr.split('factory: "layout-fast" runs on mini')).toHaveLength(2)
+    // said last, after the red run's own output: the exit 0 is not a red that got lost
+    expect(run.stderr.trimEnd().split('\n').at(-1)).toMatch(/was red on alpha.* and green on mini: .*\(exit 0\)/)
     expect(asked.at(-1)?.remote).toBeUndefined()
     // the second host's green proves nothing until the mini has judged: it answers no later call
     expect(costs[1]).toMatchObject({ host: 'beta', exitCode: 0 })

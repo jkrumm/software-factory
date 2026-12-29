@@ -444,13 +444,24 @@ interface RedOnHost {
   elsewhere: boolean
 }
 
+/** What a red off the mini failed on, in brackets: its first tests, else its first error line. */
+function failedOn(red: RedOnHost): string {
+  const { tests, firstError } = red.confirm
+  const failed = tests.slice(0, 3).map((t) => t.name)
+  if (failed.length === 0) return firstError === undefined ? '' : ` (${firstError})`
+  const more = tests.length > failed.length ? ` and ${tests.length - failed.length} more` : ''
+  return ` (${failed.join(', ')}${more})`
+}
+
+/** The last line of a run that was green after a red off the mini: which red does not count, and why the exit is 0. */
+function overruledLine(input: { name: string; host: StepHost; red: RedOnHost; ranOn: string }): string {
+  return `factory: "${input.name}" was red on ${hostLabel(input.host)}${failedOn(input.red)} and green on ${input.ranOn}: the green run is the answer (exit 0), the red above does not fail the step\n`
+}
+
 /** The last line of a call whose run on a step host was left unjudged: no slot on the mini came in time. */
 function unconfirmedLine(input: { name: string; host: StepHost; red: RedOnHost; exitCode: number }): string {
-  const { wrote, tests, firstError } = input.red.confirm
-  const failed = tests.slice(0, 3).map((t) => t.name)
-  const more = tests.length > failed.length ? ` and ${tests.length - failed.length} more` : ''
-  const what = failed.length > 0 ? ` (${failed.join(', ')}${more})` : firstError === undefined ? '' : ` (${firstError})`
-  const result = wrote === undefined ? `was red${what}` : 'wrote files'
+  const { wrote } = input.red.confirm
+  const result = wrote === undefined ? `was red${failedOn(input.red)}` : 'wrote files'
   return `factory: "${input.name}" ${result} on ${hostLabel(input.host)}, and the mini did not run it to confirm (exit ${input.exitCode})\n`
 }
 
@@ -1484,6 +1495,10 @@ async function slotRun(
           ? `factory: slot timeout, not a test failure: "${name}" is not a quick run (stopped after ${describeLimit(limitMs)}, exit 124); run it without --quick\n`
           : `factory: slot timeout, not a test failure: "${name}" was stopped after ${describeLimit(limitMs)} and exits 124; a repo whose gate runs longer sets slots.run in project.yaml (at most 6h)\n`,
       )
+    }
+    // a red off the mini that this run overrules: its own output ends in `make: *** Error`, so the exit 0 is said last
+    if (exitCode === 0 && confirming !== null && confirming.red.confirm.wrote === undefined) {
+      io.err(overruledLine({ name, ...confirming, ranOn }))
     }
     if (overMib !== undefined) {
       io.err(
