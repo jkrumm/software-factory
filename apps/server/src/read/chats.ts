@@ -19,7 +19,6 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
-import { hostTimeZone } from '../domains/capacity/away.ts'
 import { readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
@@ -190,8 +189,8 @@ function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
   return { state: 'quiet', since: quietSince }
 }
 
-/** A time as the line says it, in the host's zone: today `14:05`, else `29 Dec`. */
-function whenWords(at: Date, now: Date, zone: string): string {
+/** A time as the line says it, in `zone` (left out: the host's): today `14:05`, else `29 Dec`. */
+function whenWords(at: Date, now: Date, zone: string | undefined): string {
   const day = (of: Date) => of.toLocaleDateString('en-GB', { timeZone: zone, day: 'numeric', month: 'short' })
   return day(at) === day(now)
     ? at.toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
@@ -199,7 +198,7 @@ function whenWords(at: Date, now: Date, zone: string): string {
 }
 
 /** `7 wait in the queue`, `30 wait, 2 until 14:05`. */
-function waitWords(waits: number, wait: WorkWait | null, now: Date, zone: string): string {
+function waitWords(waits: number, wait: WorkWait | null, now: Date, zone: string | undefined): string {
   const head = `${waits} ${waits === 1 ? 'waits' : 'wait'}`
   if (!wait) return head
   const words =
@@ -217,7 +216,7 @@ function sentenceOf(
   facts: ChatFacts,
   { state, since }: { state: ChatState; since: Date },
   now: Date,
-  zone: string,
+  zone: string | undefined,
 ): string {
   // an ended chat says what came out; a joined one has no lines and says where it went on
   const ended = state === 'ended' ? (/^Out: (.*)$/m.exec(facts.endWords ?? '')?.[1] ?? facts.endWhy) : null
@@ -250,7 +249,7 @@ function sentenceOf(
 export function standingOf(
   facts: ChatFacts,
   now: Date,
-  zone: string = hostTimeZone(),
+  zone?: string,
 ): { state: ChatState; sentence: string; since: string } {
   const stands = stateOfChat(facts)
   return { state: stands.state, sentence: sentenceOf(facts, stands, now, zone), since: stands.since.toISOString() }
