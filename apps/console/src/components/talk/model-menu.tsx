@@ -20,10 +20,12 @@ function Choice({ value, name, line, factory }: { value: string; name: string; l
   return (
     <MenuRadioItem value={value}>
       <span className="flex min-w-0 flex-1 flex-col text-start">
-        <span>{name}</span>
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {name}
+          {factory ? <span className="text-xs text-muted-foreground">the factory's choice</span> : null}
+        </span>
         {line === undefined ? null : <span className="text-xs text-muted-foreground">{line}</span>}
       </span>
-      {factory ? <span className="text-xs text-muted-foreground">the factory's choice</span> : null}
     </MenuRadioItem>
   )
 }
