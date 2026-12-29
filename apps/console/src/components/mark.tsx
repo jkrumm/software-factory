@@ -141,15 +141,16 @@ export function PlanLine({
   act?: ReactNode
 }) {
   return (
-    <div className="flex h-10 min-w-0 items-center gap-3" data-testid="talk-plan-line" data-shot="plan-line">
+    <div className="flex min-h-10 min-w-0 items-center gap-3 py-1" data-testid="talk-plan-line" data-shot="plan-line">
       <Link
         to="/projects/$name/plan"
         params={{ name: projectOfPlan(plan) }}
-        className="min-w-0 flex-1 truncate text-sm font-medium underline-offset-2 hover:underline"
+        className="max-w-1/3 min-w-0 shrink-0 truncate text-sm font-medium underline-offset-2 hover:underline"
       >
         {name}
       </Link>
-      <div className="h-3 w-1/3 shrink-0 overflow-hidden">
+      {/* a plan with more steps than one row holds wraps and the line grows: no change loses its mark */}
+      <div className="min-w-0 flex-1">
         <Marks name={name} marks={planMarks(plan, figures)} />
       </div>
       <p className="shrink-0 text-sm tabular-nums">

@@ -8,7 +8,7 @@
 
 One column of the reading width: title in the page bar with the way back to the list; the head (where the chat stands as a
 sentence, one line of facts under it with its products, the menu at its right end), the talk (`Conversation`), one line
-over the box that says what the agent is at or what it waits for, the box (`Composer`). "Stop answering" stands at that
+over the box that says what the agent is at or what it waits for, the box (`Composer`; what it waits for is the box's own waiting line, only where the line over it says nothing). "Stop answering" stands at that
 line, "Stop looking" at a rhythm's. `/chats` asks "What should happen?", then the box that
 begins a chat, then "Go on with": up to three chats, those that ask, are stuck or work first. Where no open rail stands
 beside it, the chats by product stand there instead (`docs/design/chat-rail.md`).
@@ -51,7 +51,7 @@ link to a document opens it here, and comments on one document are one line. The
 
 - Question: what did this turn set going, is it running, and how do I stop it? Only what waits for him is a raised card.
 - A turn reads: his words, the answer, one line of work ("Worked for 4 min"), then what it set going.
-- A landed plan is one line of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on") while the side shows the plan; a click opens the plan.
+- A landed plan is one line of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on"; more steps than one row holds wrap, and the line grows) while the side shows the plan; a click opens the plan.
   Without a side (phone, folded talk tab, a room beside) it is a card: name, "Stop the plan" or "Go on", outcome, bar,
   key of the open steps, when it landed, its steps and dollars. A later landing of the same plan is one line under it.
 - A plan held before a step began waits for his start and is a card everywhere: its end if started now, hours and agents

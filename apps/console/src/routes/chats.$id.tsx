@@ -1,6 +1,5 @@
 import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
-import { ClockIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
@@ -42,6 +41,7 @@ import {
   CHATS_OFF,
   draftStore,
   openMessage,
+  agentWords,
   openPlan,
   placeStore,
   plansInOrder,
@@ -172,7 +172,6 @@ function Chat({ thread }: { thread: number }) {
     (choice) => void (data && pickModel(choice, choiceBefore(data.seat))),
   )
   const now = useNow(1_000)
-  const waitsFor = data ? waitingWords(data, now) : null
   const work = turnsWork(data?.messages ?? [], story.data?.entries ?? [], story.data?.helpers ?? [], now)
   const [stopping, setStopping] = useState(false)
   const [ending, setEnding] = useState(false)
@@ -447,6 +446,12 @@ function Chat({ thread }: { thread: number }) {
   const open = waiting
     ? { storedAt: new Date(waiting.at).toISOString(), takenAt: null, heldWhy: null, state: 'received' as const }
     : openMessage(data.messages)
+  // one waiting line in a chat: the box's, and only where the talk line has no words of its own. It names the agents
+  // the chat waits for, else the chat's own sentence where the head does not say it already
+  const quiet =
+    !unreachable && agentWords({ agent: data.agent, open, heardAt: story.data?.heardAt ?? null, now }) === null
+  const said = data.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null
+  const heldBy = quiet && data.endedAt === null ? (waitingWords(data, now) ?? said ?? undefined) : undefined
   /** A press on the chat: the read follows at once, and a refusal is said under the talk. */
   const act = (press: Promise<unknown>, failed: string): Promise<unknown> => {
     setNotRetried(null)
@@ -518,14 +523,6 @@ function Chat({ thread }: { thread: number }) {
             open={open}
             heardAt={story.data?.heardAt ?? null}
             unreachable={unreachable}
-            idle={
-              data.endedAt === null && waitsFor !== null ? (
-                <span className="flex items-center gap-2">
-                  <ClockIcon className="shrink-0" />
-                  {waitsFor}
-                </span>
-              ) : null
-            }
             stopping={stopping}
             onStop={() => {
               setStopping(true)
@@ -578,7 +575,7 @@ function Chat({ thread }: { thread: number }) {
                       />
                     ),
                   })}
-              heldBy={data.state === 'waits' ? (data.sentence ?? undefined) : undefined}
+              heldBy={heldBy}
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
                 put({
