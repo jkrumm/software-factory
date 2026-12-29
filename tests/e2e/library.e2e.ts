@@ -108,7 +108,7 @@ test('the old list keeps its address and stands beside the Library as a view', a
   await page.goto('/artifacts?kind=report')
   await expect(page).toHaveURL(/\/documents\/reading\?kind=report/)
   await page.goto('/documents')
-  await page.getByTestId('view-tabs').getByRole('link', { name: 'Reading' }).click()
+  await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: 'Reading' }).click()
   await expect(page).toHaveURL(/\/documents\/reading/)
   await expect(page.locator('[data-reading-list]').getByRole('table')).toBeVisible()
 })

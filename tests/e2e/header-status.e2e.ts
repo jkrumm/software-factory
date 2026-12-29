@@ -11,13 +11,13 @@ import { chip, nav } from './shell-support.ts'
 
 /** The one head of every page, and the status at the top right that says how live the screen is. */
 const HEAD_TOP = 72
-const TOOL_ROW_TOP = 136
+const TOOL_ROW_TOP = 132
 const FIRST_SECTION_TOP = 193
 
 /** The room's answer, its tool row and its first section stand where every other page has them. */
 async function expectOneHead(page: Page, { name, to }: Room): Promise<void> {
   await expect(page).toHaveURL((url) => url.pathname === to)
-  const views = page.getByTestId('view-tabs')
+  const views = page.locator('[data-slot="page-bar-tabs"] nav')
   if (placeAt(to) === null) await expect(views).toHaveCount(0)
   else await expect(views.locator('[aria-current="page"]')).toHaveText(name)
   const head = page.getByTestId('page-head')
@@ -42,7 +42,8 @@ async function walkRooms(page: Page): Promise<void> {
     await nav(page)
       .getByRole('link', { name: place?.name ?? 'Factory', exact: true })
       .click()
-    if (place) await page.getByTestId('view-tabs').getByRole('link', { name: room.name, exact: true }).click()
+    if (place)
+      await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: room.name, exact: true }).click()
     await expectOneHead(page, room)
   }
 }
