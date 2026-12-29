@@ -11,6 +11,7 @@ import { Input } from 'basalt-ui/ui/input'
 import { useId, useState } from 'react'
 import { useKeyboardInset } from '@/lib/keyboard-inset'
 import { keepDraft, replyDrafts } from '@/lib/outbox'
+import { MatterAsked } from '@/components/questions/card'
 import { laterDay, laterTimes, stepParts } from '@/lib/yours'
 import { useAnswer } from './answer.ts'
 
@@ -99,18 +100,16 @@ export function Reply({
     recommended: answer === gate?.gate?.default,
   }))
 
-  const decisionChoices = (matter.question?.answers ?? []).map(({ answer, means }, index) => ({
-    answer,
-    does: plainText(means) ?? '',
-    recommended: index === matter.question?.proposed,
-  }))
-
-  const writes = errands.length > 0 || Boolean(decision) || Boolean(gate)
+  // a question of an agent is its card: its answers, his own words and Not now stand in it
+  const question = decision ? matter.question : undefined
+  const writes = !question && (errands.length > 0 || Boolean(decision) || Boolean(gate))
   const busy = act.pending
 
   const choices = (
     <>
-      {decisionChoices.length === 0 ? null : <Choices choices={decisionChoices} disabled={busy} onChoose={choose} />}
+      {question ? (
+        <MatterAsked question={question} onAnswer={(said) => choose(said, '')} onLater={() => setLater(!later)} />
+      ) : null}
       {decision && matter.covers !== undefined ? (
         <div className="grid gap-1" data-testid="from-now-on">
           <ControlHome home="command">
@@ -208,9 +207,11 @@ export function Reply({
             </Button>
           </>
         )}
-        <Button variant="ghost" disabled={busy} aria-expanded={later} onClick={() => setLater(!later)}>
-          Not now
-        </Button>
+        {question ? null : (
+          <Button variant="ghost" disabled={busy} aria-expanded={later} onClick={() => setLater(!later)}>
+            Not now
+          </Button>
+        )}
         {act.pending && errands.length > 0 && !approval ? (
           <output className="text-sm text-muted-foreground">Looking</output>
         ) : null}
@@ -270,7 +271,7 @@ export function Reply({
   )
 }
 
-/** The answers a Decision or a gate offers, the recommended first, each with what it leads to; keys 1 to 4. */
+/** The answers a gate offers, the recommended first, each with what it leads to; keys 1 to 4. */
 function Choices({
   choices,
   disabled,

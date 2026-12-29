@@ -1,11 +1,8 @@
 import type { MarkView, ThreadView } from '@software-factory/contract'
-import { createFileRoute, linkOptions, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
-import { QuestionIcon } from '@phosphor-icons/react'
+import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
-import { Pressable } from 'basalt-ui/ui/button'
-import { Status } from 'basalt-ui/ui/status'
 import { batchWrites, navTarget } from 'basalt-ui/router'
 import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
 import { Skeleton } from '@/components/kit/skeleton'
@@ -17,7 +14,7 @@ import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { ChatMoreButton } from '@/components/talk/chat-menu'
-import { AgentQuestion } from '@/components/talk/agent-question'
+import { AgentAsked, ChatAsked, QuestionDock, type Step } from '@/components/questions/card'
 import { Talk } from '@/components/talk/conversation'
 import { ModelMenu } from '@/components/talk/model-menu'
 import { useOutbox } from '@/components/talk/outbox'
@@ -45,7 +42,6 @@ import {
   openMessage,
   openPlan,
   placeStore,
-  plainLine,
   plansInOrder,
   refusalOf,
   talkItems,
@@ -60,7 +56,6 @@ import { pointsText } from '@/lib/points'
 import { issueNumber, marksOfResult, resultView } from '@/lib/result'
 import { isPlainClick, peekTarget } from '@/lib/peek'
 import { turnsWork } from '@/lib/work-lines'
-import { yoursOpen } from '@/lib/yours'
 import { useStory } from '@/queries/story'
 import { holdFrom, threadKey, useOlder, useResults, useThread, useThreadDocuments, useThreads } from '@/queries/threads'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -194,11 +189,6 @@ function Chat({ thread }: { thread: number }) {
       ),
     [data, pending, refused],
   )
-  const question = [...asked.values()].findLast((one) => one.open)?.n ?? null
-  // the keys are the newest question's alone: once it is answered they do not move on to an older one
-  const last = [...asked.values()].at(-1)
-  const options = data?.messages.find((m) => m.n === last?.n)?.options
-  const [inSight, setInSight] = useState<number | null>(null)
   const [linked, setLinked] = useState<string>()
   const wide = useSizeClass() === 'expanded'
   const [tab, setTab] = useControl(talkControls.field.tab)
@@ -309,18 +299,34 @@ function Chat({ thread }: { thread: number }) {
     // a second tap sends nothing
     if (asked.get(to)?.open) put({ text: answer, answers: to })
   }
-  const press = (index: number, event: KeyboardEvent) => {
-    const answer = options?.[index]?.answer
-    // a held key answers nothing
-    if (!event.repeat && last && answer !== undefined) pick(last.n, answer)
-  }
-  // none fires inside a text field; under the Yours drawer the numbers are its own
-  const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
-  const keys = { enabled: !drawn && !view.covers && (wide ? !folded : talkShown) }
-  useHotkey('1', (event) => press(0, event), keys)
-  useHotkey('2', (event) => press(1, event), keys)
-  useHotkey('3', (event) => press(2, event), keys)
-  useHotkey('4', (event) => press(3, event), keys)
+  // a card that is covered or folded away takes no keys, so it is not drawn
+  const cardsShown = !view.covers && (wide ? !folded : talkShown)
+  const openOwn = (data?.messages ?? []).filter((message) => asked.get(message.n)?.open)
+  const cards = [
+    ...openOwn.map((message) => ({
+      key: `chat-${message.n}`,
+      render: (step: Step) => (
+        <ChatAsked
+          name={data?.title ?? ''}
+          n={message.n}
+          text={message.text}
+          options={message.options ?? []}
+          step={step}
+          onPick={(said, own) => (own ? put({ text: said }) : pick(message.n, said))}
+        />
+      ),
+    })),
+    ...(data?.questions ?? []).map((one) => ({
+      key: one.id,
+      render: (step: Step) => (
+        <AgentAsked
+          question={one}
+          step={step}
+          onDone={() => void client.invalidateQueries({ queryKey: threadKey(thread) })}
+        />
+      ),
+    })),
+  ]
   const goTo = (n: number, among = items) => {
     const item = among.find(
       (one) =>
@@ -480,12 +486,7 @@ function Chat({ thread }: { thread: number }) {
             refused={refused}
             onDrop={drop}
             linked={linked}
-            asking={{
-              asked,
-              newest: question,
-              onPick: pick,
-              onInSight: (n, seen) => setInSight((now) => (seen ? n : now === n ? null : now)),
-            }}
+            asked={asked}
             place={at}
             more={data.more}
             onPlace={(where) => {
@@ -510,21 +511,6 @@ function Chat({ thread }: { thread: number }) {
               void act(stopThread(thread), 'Not stopped').finally(() => setStopping(false))
             }}
           />
-          {question !== null && inSight !== question ? (
-            <Pressable
-              size="row"
-              className="w-full rounded-ctrl"
-              onClick={() => goTo(question)}
-              data-testid="talk-asked"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <QuestionIcon />
-                <Status tone="warn" truncate className="min-w-0">
-                  {plainLine(data.messages.find((m) => m.n === question)?.text ?? '')}
-                </Status>
-              </span>
-            </Pressable>
-          ) : null}
           {data.rhythm ? (
             <RhythmLine
               rhythm={data.rhythm}
@@ -535,7 +521,7 @@ function Chat({ thread }: { thread: number }) {
               }}
             />
           ) : null}
-          <AgentQuestion thread={thread} questions={data.questions} />
+          {cardsShown ? <QuestionDock cards={cards} /> : null}
           <div ref={boxRef}>
             <WritingBox
               box={thread}

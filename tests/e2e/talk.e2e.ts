@@ -111,8 +111,9 @@ async function asking(title: string): Promise<{ thread: number; question: number
   })
 }
 
-const card = (page: Page) => page.getByTestId('talk-ask')
-const choice = (page: Page, name: string) => card(page).getByRole('button', { name })
+const card = (page: Page) => page.getByTestId('question-card')
+const choice = (page: Page, name: string) => card(page).getByRole('radio', { name })
+const answerButton = (page: Page) => card(page).getByRole('button', { name: 'Answer' })
 /** What he said in the chat, with the question each answers. */
 const his = (thread: number) =>
   withSql(async (sql) => {
@@ -122,43 +123,44 @@ const his = (thread: number) =>
     return [...rows] as { text: string; answers: number | null }[]
   })
 
-test('a tap answers the question once, and two taps are one message', async ({ page }) => {
+test('a picked answer is sent once, and the card leaves a thin line in the talk', async ({ page }) => {
   const { thread, question } = await asking('Tap')
   await page.goto(`/chats/${thread}`)
-  await choice(page, 'Next week').dblclick()
-  await expect(card(page)).toHaveAttribute('data-open', 'false')
-  await expect(choice(page, 'Next week')).toHaveAttribute('aria-pressed', 'true')
-  await expect(choice(page, 'Sunday')).toBeDisabled()
+  await choice(page, 'Next week').click()
+  await answerButton(page).dblclick()
+  await expect(card(page)).toHaveCount(0)
+  await expect(page.getByTestId('question-answered')).toContainText('Next week')
   await expect(said(page, 'Next week')).toContainText('Received')
   expect(await his(thread)).toEqual([{ text: 'Next week', answers: question }])
 })
 
-test('the number key answers the question when no field is focused', async ({ page }) => {
+test('a number picks and Enter sends when no field is focused', async ({ page }) => {
   const { thread, question } = await asking('Key')
   await page.goto(`/chats/${thread}`)
   await box(page).fill('')
   await box(page).press('3')
-  await expect(card(page)).toHaveAttribute('data-open', 'true')
+  await expect(choice(page, 'Not now')).not.toBeChecked()
   await box(page).fill('')
   await box(page).blur()
   await page.keyboard.press('3')
-  await expect(choice(page, 'Not now')).toHaveAttribute('aria-pressed', 'true')
+  await expect(choice(page, 'Not now')).toBeChecked()
+  await page.keyboard.press('Enter')
   await expect.poll(() => his(thread)).toEqual([{ text: 'Not now', answers: question }])
 })
 
-test('under the Yours drawer the number keys answer nothing in the chat', async ({ page }) => {
+test('under the Yours drawer the number keys send nothing in the chat', async ({ page }) => {
   const { thread } = await asking('Drawer')
   await page.goto(`/chats/${thread}?yours=all`)
   await expect(page.locator('[data-yours-drawer]')).toBeVisible()
-  await expect(card(page)).toBeVisible()
-  await page.locator('body').press('1')
+  await page.keyboard.press('1')
+  await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
   await expect(page).not.toHaveURL(/yours=/)
-  await expect(card(page)).toHaveAttribute('data-open', 'true')
+  await expect(card(page)).toBeVisible()
   expect(await his(thread)).toEqual([])
 })
 
-test('a second press of a number answers no older question, and the question is Markdown', async ({ page }) => {
+test('several questions are stepped through, one card at a time', async ({ page }) => {
   const { thread } = await asking('Twice')
   const newer = await withSql((sql) =>
     addMessage(sql, thread, {
@@ -171,12 +173,13 @@ test('a second press of a number answers no older question, and the question is 
     }),
   )
   await page.goto(`/chats/${thread}`)
-  await expect(card(page).last().locator('strong')).toHaveText('this')
-  await box(page).blur()
-  await page.keyboard.press('1')
-  await expect(card(page).last()).toHaveAttribute('data-open', 'false')
-  await page.keyboard.press('1')
-  await expect(card(page).first()).toHaveAttribute('data-open', 'true')
+  await expect(card(page)).toHaveCount(1)
+  await expect(card(page)).toContainText('1 of 2')
+  await card(page).getByRole('button', { name: 'Next question' }).click()
+  await expect(card(page)).toContainText('Also this one?')
+  await choice(page, 'Sunday').click()
+  await answerButton(page).click()
+  await expect(card(page)).toContainText('Shall I switch?')
   await expect.poll(() => his(thread)).toEqual([{ text: 'Sunday', answers: newer }])
 })
 
@@ -184,13 +187,21 @@ test('a written answer closes the question', async ({ page }) => {
   const { thread } = await asking('Written')
   await page.goto(`/chats/${thread}`)
   await write(page, 'Wait until the tour is over.')
-  await expect(card(page)).toHaveAttribute('data-open', 'false')
-  await expect(choice(page, 'Sunday')).toBeDisabled()
+  await expect(card(page)).toHaveCount(0)
   await expect(said(page, 'Wait until the tour is over.')).toContainText('Received')
   expect(await his(thread)).toEqual([{ text: 'Wait until the tour is over.', answers: null }])
 })
 
-test('an open question scrolled away stands over the box, and a tap goes to it', async ({ page }) => {
+test('words of his own in the card are a message that closes the question', async ({ page }) => {
+  const { thread } = await asking('Own')
+  await page.goto(`/chats/${thread}`)
+  await card(page).getByRole('textbox').fill('Only on Friday.')
+  await answerButton(page).click()
+  await expect(card(page)).toHaveCount(0)
+  await expect.poll(() => his(thread)).toEqual([{ text: 'Only on Friday.', answers: null }])
+})
+
+test('an open question stays over the box however far the talk scrolled', async ({ page }) => {
   const { thread } = await asking('Away')
   await withSql(
     async (sql) => sql`
@@ -200,9 +211,7 @@ test('an open question scrolled away stands over the box, and a tap goes to it',
   )
   await page.goto(`/chats/${thread}`)
   await expect(page.getByText('Line number 40', { exact: true })).toBeInViewport()
-  await page.getByTestId('talk-asked').click()
   await expect(card(page)).toBeInViewport()
-  await expect(page.getByTestId('talk-asked')).toHaveCount(0)
 })
 
 test.describe('on a phone', () => {
@@ -212,11 +221,13 @@ test.describe('on a phone', () => {
     const { thread } = await asking('Phone')
     await page.goto(`/chats/${thread}`)
     for (const { answer } of ANSWERS) {
-      await expect(choice(page, answer)).toBeVisible()
-      expect((await choice(page, answer).boundingBox())?.height).toBeGreaterThanOrEqual(44)
+      const row = card(page).locator('label').filter({ hasText: answer })
+      await expect(row).toBeVisible()
+      expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44)
     }
     await choice(page, 'Sunday').tap()
-    await expect(card(page)).toHaveAttribute('data-open', 'false')
+    await answerButton(page).tap()
+    await expect(card(page)).toHaveCount(0)
   })
 })
 

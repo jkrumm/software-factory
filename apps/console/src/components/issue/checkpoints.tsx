@@ -28,7 +28,7 @@ function Labelled({ label, children }: { label: string; children: string }) {
   )
 }
 
-function AskBlock({ ask, now }: { ask: Ask; now: number }) {
+function AskBlock({ ask, now, asked }: { ask: Ask; now: number; asked: boolean }) {
   const f = useFormat()
   return (
     <DividedItem className="flex flex-col gap-3">
@@ -71,7 +71,7 @@ function AskBlock({ ask, now }: { ask: Ask; now: number }) {
         <Labelled label="Recommendation">{ask.recommendation}</Labelled>
       ) : null}
       {ask.checked ? <Labelled label="Checked">{ask.checked}</Labelled> : null}
-      {ask.status === 'open' ? (
+      {ask.status === 'open' && !asked ? (
         <Link to="/needs-you" {...needsFilters.field.item.link(ask.id)} className={LINK_CLASS}>
           Answer it on Needs you
         </Link>
@@ -89,7 +89,12 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
         ) : (
           <DividedList>
             {issue.asks.map((ask) => (
-              <AskBlock key={ask.id} ask={ask} now={now} />
+              <AskBlock
+                key={ask.id}
+                ask={ask}
+                now={now}
+                asked={issue.atOwner.questions.some((one) => one.id === ask.id)}
+              />
             ))}
           </DividedList>
         )}

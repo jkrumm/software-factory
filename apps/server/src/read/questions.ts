@@ -70,8 +70,14 @@ async function read(sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promi
   })
 }
 
-const openOf = async (sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promise<Question[]> =>
-  (await read(sql, sql`${narrow} AND ${decisionAtOwner(sql)}`)).map((one) => one.question)
+/** One he put off ("Not now") rests until then, here as on Yours. */
+const openOf = async (sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promise<Question[]> => {
+  const notRested = sql`NOT EXISTS (
+    SELECT 1 FROM factory.matters_later l
+    WHERE l.matter_id = d.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now())
+  )`
+  return (await read(sql, sql`${narrow} AND ${decisionAtOwner(sql)} AND ${notRested}`)).map((one) => one.question)
+}
 
 /** The open questions of these Issues, the oldest first. */
 export const questionsOfIssues = async (sql: SQL, issues: readonly string[]): Promise<Question[]> =>

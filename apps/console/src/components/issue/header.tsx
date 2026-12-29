@@ -8,6 +8,7 @@ import { Answer } from '@/components/page'
 import { InfoHint } from '@/components/kit/info-hint'
 import { KindBadge } from '@/components/kit/kind-badge'
 import { Lozenge } from '@/components/kit/lozenge'
+import { AgentAsked, QuestionDock } from '@/components/questions/card'
 import {
   descriptions,
   kindOf,
@@ -108,11 +109,24 @@ export function IssueAnswer({ issue, now }: { issue: ReadIssueDetail; now: numbe
 export function IssueLead({ issue }: { issue: ReadIssueDetail }) {
   const waiting = waitingOnYou(issue)
   const summary = descriptions(issue).header
-  if (!summary && !waiting) return null
+  const { questions } = issue.atOwner
+  // a question is answered here, on its card; the strip only speaks of what has none
+  const strip = waiting && !questions.some((one) => one.id === waiting.id) ? waiting : null
+  if (!summary && !strip && questions.length === 0) return null
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {summary ? <p className="max-w-xl text-sm text-muted-foreground">{summary}</p> : null}
-      {waiting ? <WaitingStrip waiting={waiting} /> : null}
+      {strip ? <WaitingStrip waiting={strip} /> : null}
+      {questions.length === 0 ? null : (
+        <div className="max-w-xl">
+          <QuestionDock
+            cards={questions.map((one) => ({
+              key: one.id,
+              render: (step) => <AgentAsked question={one} step={step} />,
+            }))}
+          />
+        </div>
+      )}
     </div>
   )
 }

@@ -260,6 +260,13 @@ const wordsOf = async (apiUrl: string) =>
     await api<{ permissions: { id: string; withdrawnAt: string | null }[] }>(apiUrl, '/v1/permissions')
   ).permissions.filter((word) => word.withdrawnAt === null)
 
+/** Picks an answer on a question's card and sends it. */
+async function pick(page: Page, answer: string) {
+  const card = matterOf(page).getByTestId('question-card')
+  await card.getByRole('radio', { name: answer }).click()
+  await card.getByRole('button', { name: 'Answer' }).click()
+}
+
 /**
  * A direction Decision of a lead the seed gave none: a lead holds one open Decision and a second ask amends it, so an ask on
  * a seeded Decision's lead would take away the one `needs-you` answers. Its address is its id.
@@ -290,13 +297,13 @@ test('an answer with the tick is kept to until he takes it back; without the tic
   const tick = matterOf(page).getByRole('checkbox', { name: 'And from now on' })
   await expect(tick).not.toBeChecked()
   await expect(matterOf(page).getByTestId('from-now-on')).toContainText('Questions about direction in')
-  await press(page, 'keep')
+  await pick(page, 'keep')
   await expect(page.getByText('Stored: keep', { exact: true })).toBeVisible()
   expect(await wordsOf(apiUrl)).toHaveLength(before)
 
   await open(page, await askDirection(apiUrl, 'Keep the old import?'))
   await tick.click()
-  await press(page, 'keep')
+  await pick(page, 'keep')
   await expect(page.getByText('Stored: keep. It holds from now on').first()).toBeVisible()
   try {
     await page.goto('/yours')
@@ -358,15 +365,17 @@ test('a check that disagrees keeps the matter and says so, one that agrees ends 
   expect((await errandOf(apiUrl, id)).doneAt).not.toBeNull()
 })
 
-test('a Decision is answered by a key, the recommended first', async ({ page, apiUrl }) => {
+test('a Decision is answered on its card, by a number and Enter', async ({ page, apiUrl }) => {
   const decision = await askDirection(apiUrl, 'Should argo keep the cache in memory or in redis?', ['memory', 'redis'])
   await open(page, decision)
-  const options = matterOf(page).getByTestId('matter-choices').getByRole('button')
-  await expect(options.first()).toHaveText('memory')
-  await page.keyboard.press('1')
-  await expect(page.getByText('Stored: memory')).toBeVisible()
+  const card = matterOf(page).getByTestId('question-card')
+  await expect(card.getByRole('radio', { name: 'memory' })).toBeChecked()
+  await card.getByRole('radio', { name: 'memory' }).focus()
+  await page.keyboard.press('2')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Stored: redis')).toBeVisible()
   const settled = await api<{ answer: string }>(apiUrl, `/v1/decisions/${decision}`)
-  expect(settled.answer).toBe('memory')
+  expect(settled.answer).toBe('redis')
 })
 
 test('a gate is answered from the page', async ({ page, apiUrl }) => {
