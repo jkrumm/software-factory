@@ -31,7 +31,7 @@ export function ProductPage({ product }: { product: ProductModel }) {
           testId="product-sentence"
           sentence={product.sentence}
           facts={[...headFacts(product.counts), ...stopped]}
-          aside={<ThingMore thing={{ kind: 'product', slug: product.key }} label="Product actions" />}
+          more={<ThingMore thing={{ kind: 'product', slug: product.key }} label="Product actions" />}
         />
       </PageHead>
       <FaultCards reading={faults} className="pb-6" />

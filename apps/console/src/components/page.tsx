@@ -13,6 +13,20 @@ type AnswerFacts = NonNullable<ComponentProps<typeof PageSummary>['facts']>
 export const headActs = ([first, second, third]: readonly HeadAction[]): HeadActions | undefined =>
   first && [first, second, third]
 
+/** The act glued to the last word. On a touch screen its line is as tall as the 44 px box, or the facts under it take them. */
+function withMore(sentence: ReactNode, more: ReactNode): ReactNode {
+  const words = typeof sentence === 'string' ? sentence : null
+  const cut = words === null ? 0 : words.lastIndexOf(' ') + 1
+  return (
+    <>
+      {words === null ? sentence : words.slice(0, cut)}
+      <span className="whitespace-nowrap">
+        {words?.slice(cut)} <span className="inline-flex h-lh items-center align-top pointer-coarse:h-11">{more}</span>
+      </span>
+    </>
+  )
+}
+
 /**
  * What a page, a panel or a document says first: the answer as one sentence, one line of facts under it and its acts at the
  * right end. The words are made by code from the read of the page (`lib/answers.ts` for the pages with no words of their own).
@@ -22,6 +36,7 @@ export function Answer({
   sentence,
   facts = [],
   aside,
+  more,
   actions,
   loading,
   old,
@@ -31,6 +46,8 @@ export function Answer({
   facts?: AnswerFacts
   /** right behind the sentence: the sign that asks about it */
   aside?: ReactNode
+  /** the "..." of the thing: it stands behind the last word, so a long sentence never leaves it on a line of its own */
+  more?: ReactNode
   actions?: HeadActions | undefined
   loading?: boolean
   /** an old reading: its words are grey */
@@ -43,7 +60,7 @@ export function Answer({
       size="page"
       sentence={
         <span data-testid={testId} className={cn('wrap-anywhere', old && 'text-muted-foreground')}>
-          {sentence}
+          {more === undefined ? sentence : withMore(sentence, more)}
         </span>
       }
       facts={facts}

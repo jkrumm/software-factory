@@ -20,15 +20,29 @@ export function Mark({
   )
 }
 
-/** The keys that walk the marks, and how far each goes. */
-const STEPS: Partial<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+/** The mark a key goes to from `at`; none where the key is not one of the walk, or no row lies that way. */
+function markAt(key: string, all: readonly HTMLElement[], at: number): HTMLElement | undefined {
+  if (key === 'ArrowRight') return all[at + 1] ?? all[at]
+  if (key === 'ArrowLeft') return all[at - 1] ?? all[at]
+  if (key === 'Home') return all[0]
+  if (key === 'End') return all.at(-1)
+  const down = key === 'ArrowDown'
+  const from = all[at]
+  if (!from || (!down && key !== 'ArrowUp')) return undefined
+  // marks that wrap: the nearest row that way, and in it the mark closest across
+  const beyond = all.filter((one) => (down ? one.offsetTop > from.offsetTop : one.offsetTop < from.offsetTop))
+  const rows = beyond.map((one) => one.offsetTop)
+  const row = down ? Math.min(...rows) : Math.max(...rows)
+  const across = (one: HTMLElement) => Math.abs(one.offsetLeft - from.offsetLeft)
+  return beyond.filter((one) => one.offsetTop === row).toSorted((a, z) => across(a) - across(z))[0]
+}
 
 export interface Roving {
   focused: string | null
   onFocus: (square: string) => void
 }
 
-/** One tab stop for all marks of a group; the arrows walk the ones that carry `data-square`. */
+/** One tab stop for all marks of a group; the arrows, Home and End walk the ones that carry `data-square`. */
 export function useMarkKeys(shown: readonly string[]) {
   const [focused, setFocused] = useState<string | null>(null)
   const roving: Roving = {
@@ -36,12 +50,12 @@ export function useMarkKeys(shown: readonly string[]) {
     onFocus: setFocused,
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = STEPS[event.key]
     const all = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-square]'))
     const at = all.indexOf(event.target as HTMLElement)
-    if (step === undefined || at < 0) return
+    const next = at < 0 ? undefined : markAt(event.key, all, at)
+    if (!next) return
     event.preventDefault()
-    all[Math.min(all.length - 1, Math.max(0, at + step))]?.focus()
+    next.focus()
   }
   return { roving, onKeyDown }
 }
