@@ -27,11 +27,10 @@ data, so its field is a string drawn by `lib/pick-control.tsx`. The old window n
 commands in `src/lib/commands.ts`): words bring the places and commands first, then what `GET /v1/find` answers (chats,
 changes, products, plans, documents and agents at work, at most eight a kind), collections and "All documents with these
 words" in `/documents?q=`. His comments are found as document hits, which open at the commented words. A change by its number
-opens even when nothing is found. With a change, chat or product in view (a peek wins over the page under it) an empty query
-lists that thing's acts (`src/lib/acts.ts`) and the commands. Elsewhere it lists Open again first (the documents he had
-open), then Recent (the last 8 Issues, artifacts, collections and projects opened, `src/lib/recent.ts`,
-`persisted('console-recent')`, kept as `basalt:console-recent`), then This page (copy the link, pin a collection), then the
-recently active open changes and the commands. A closed palette reads nothing.
+opens even when nothing is found. On an empty query the acts of a change, chat or product in view (`src/lib/acts.ts`; a
+peek wins over the page under it) stand first; then Open again (the last 8 things this device opened, `src/lib/recent.ts`,
+`persisted('console-recent')`, kept as `basalt:console-recent`), Go to (every place with its keys and one figure) and Do
+(`src/lib/find-rows.ts` for the first two, `components/palette.tsx` for Do). A closed palette reads nothing.
 
 **Keys** (`?` shows basalt-ui's shortcut list: the chords of `src/lib/commands.ts` and the shell's own):
 `g` then `o y l t c p f s m i` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of

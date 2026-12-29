@@ -2,6 +2,9 @@ import { keepPreviousData, queryOptions, useQueries, useQuery } from '@tanstack/
 import { fetchFind } from '@/lib/api'
 import { useRested } from './library.ts'
 
+/** The pause in typing before Find asks: the server answers in about 100 ms and the first letters must show at once. */
+const FIND_PATIENCE_MS = 40
+
 /** The shortest words Find is asked for; a change's number is asked from its first digit. */
 const FIND_MIN = 2
 
@@ -12,15 +15,14 @@ export const askable = (words: string): boolean => words.length >= FIND_MIN || /
 
 /** What the server finds for the typed words; the last answer stays while the next one runs. */
 export function useFind(words: string) {
-  const q = useRested(words)
+  const q = useRested(words, FIND_PATIENCE_MS)
   return useQuery({ ...findQuery(q), enabled: askable(q), placeholderData: keepPreviousData })
 }
 
-/** The one thing each ref names (a change's number, an artifact id): the title of something he visited. */
+/** What the server finds for each ref (a change's number, an artifact id): the title of something he visited. */
 export function useFindRefs(refs: readonly string[]) {
   return useQueries({
     queries: refs.map((ref) => ({ ...findQuery(ref), staleTime: 60_000 })),
-    combine: (reads) =>
-      reads.flatMap((read, i) => read.data?.results.filter((hit) => hit.ref === refs[i]).slice(0, 1) ?? []),
+    combine: (reads) => reads.flatMap((read, i) => read.data?.results.filter((hit) => hit.ref === refs[i]) ?? []),
   })
 }

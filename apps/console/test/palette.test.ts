@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { FindHit } from '@software-factory/contract'
+import { againRows, goRows, type VisitNames } from '../src/lib/find-rows.ts'
 import { queryWords } from '../src/lib/highlight.ts'
 import {
-  type IssueEntry,
   contextActions,
   fromWord,
   type PaletteSource,
@@ -15,18 +16,7 @@ import {
   wordIn,
 } from '../src/lib/palette.ts'
 
-const issue = (number: number, title: string, over: Partial<IssueEntry> = {}): IssueEntry => ({
-  number,
-  title,
-  repo: 'argo',
-  kind: 'feature',
-  state: 'working',
-  updatedAt: `2026-11-0${(number % 9) + 1}T10:00:00.000Z`,
-  ...over,
-})
-const source = (issues: IssueEntry[]): PaletteSource => ({
-  issues,
-  documents: [{ id: 'art_1', title: 'Export button spec' }],
+const source = (): PaletteSource => ({
   collections: [
     { id: 'col_1', title: 'Export rollout', repo: 'argo' },
     { id: 'col_2', title: 'Plan of the export', repo: 'argo' },
@@ -54,34 +44,24 @@ test('the places come first: a word of a room or a screen names it', () => {
   expect(placesFor('queue')[0]).toEqual({ to: '/work/queued', name: 'Queued' })
   expect(placesFor('figures')[0]).toEqual({ to: '/factory', name: 'Figures' })
   expect(placesFor('ottleneck')).toEqual([])
-  expect(searchPalette('flow', source([])).places[0]?.name).toBe('Flow')
-  expect(searchPalette('', source([])).places).toEqual([])
-})
-
-test('an empty query shows the five most recently active open Issues, no collections', () => {
-  const issues = [
-    ...Array.from({ length: 7 }, (_, i) => issue(i + 1, `Open ${i}`, { updatedAt: `2026-11-0${i + 1}T00:00:00.000Z` })),
-    issue(99, 'Closed latest', { state: 'closed', updatedAt: '2026-11-09T00:00:00.000Z' }),
-  ]
-  const found = searchPalette('  ', source(issues))
-  expect(found.issues.map((i) => i.number)).toEqual([7, 6, 5, 4, 3])
-  expect(found.collections).toEqual([])
+  expect(searchPalette('flow', source()).places[0]?.name).toBe('Flow')
+  expect(searchPalette('', source()).places).toEqual([])
 })
 
 test('collections rank by textScore and are found by their whole id', () => {
-  expect(searchPalette('export', source([])).collections.map((c) => c.id)).toEqual(['col_1', 'col_2'])
-  expect(searchPalette('col_1', source([])).collections.map((c) => c.id)).toEqual(['col_1'])
-  expect(searchPalette('#COL_2', source([])).collections.map((c) => c.id)).toEqual(['col_2'])
-  expect(searchPalette('col', source([])).collections).toEqual([])
-  expect(searchPalette('zzz', source([])).collections).toEqual([])
+  expect(searchPalette('export', source()).collections.map((c) => c.id)).toEqual(['col_1', 'col_2'])
+  expect(searchPalette('col_1', source()).collections.map((c) => c.id)).toEqual(['col_1'])
+  expect(searchPalette('#COL_2', source()).collections.map((c) => c.id)).toEqual(['col_2'])
+  expect(searchPalette('col', source()).collections).toEqual([])
+  expect(searchPalette('zzz', source()).collections).toEqual([])
 })
 
 test('a typed number comes back as openNumber; a word and an empty query do not', () => {
-  expect(searchPalette('#999', source([])).openNumber).toBe(999)
-  expect(searchPalette('12', source([])).openNumber).toBe(12)
-  expect(searchPalette('export', source([])).openNumber).toBeNull()
-  expect(searchPalette('0', source([])).openNumber).toBeNull()
-  expect(searchPalette('', source([])).openNumber).toBeNull()
+  expect(searchPalette('#999', source()).openNumber).toBe(999)
+  expect(searchPalette('12', source()).openNumber).toBe(12)
+  expect(searchPalette('export', source()).openNumber).toBeNull()
+  expect(searchPalette('0', source()).openNumber).toBeNull()
+  expect(searchPalette('', source()).openNumber).toBeNull()
 })
 
 describe('the thing in view', () => {
@@ -138,37 +118,79 @@ describe('the thing in view', () => {
 
   test('they are listed on an empty query and ranked by textScore on a query', () => {
     const context = contextActions({ type: 'project', name: 'argo' }, facts)
-    const withContext = { ...source([]), context }
+    const withContext = { ...source(), context }
     expect(searchPalette('', withContext).context).toHaveLength(3)
     expect(ids(searchPalette('chain', withContext).context)).toEqual(['context-chain'])
     expect(searchPalette('zzz', withContext).context).toEqual([])
-    expect(searchPalette('chain', source([])).context).toEqual([])
+    expect(searchPalette('chain', source()).context).toEqual([])
   })
 })
 
-describe('recent items come first', () => {
+describe('what stands at rest', () => {
+  const hit = (kind: 'change' | 'document', ref: string, title: string) =>
+    ({ kind, ref, title, product: 'argo', state: 'building' }) as FindHit
+  const names: VisitNames = {
+    changes: new Map([['3', hit('change', '3', 'Third')]]),
+    documents: new Map([['art_1', hit('document', 'art_1', 'Export button spec')]]),
+    chats: new Map([['12', { title: 'Mail in daily use', product: 'argo', asks: true }]]),
+    collections: new Map(),
+    products: new Map([['argo', 'Argo']]),
+  }
   const recent = [
-    { type: 'issue', id: '3', at: 3 },
-    { type: 'artifact', id: 'art_1', at: 2 },
+    { type: 'issue', id: '3', at: 5 },
+    { type: 'chat', id: '12', at: 4 },
+    { type: 'artifact', id: 'art_1', at: 3 },
+    { type: 'product', id: 'argo', at: 2 },
     { type: 'collection', id: 'gone', at: 1 },
     { type: 'issue', id: '404', at: 0 },
   ] as const
 
-  test('they resolve to titles, and one the lists lack keeps its reference', () => {
-    const found = searchPalette('', source([issue(3, 'Third')]), recent)
-    expect(found.recent.map((r) => r.title)).toEqual(['Third', 'Export button spec', 'Collection gone', 'Issue #404'])
-    expect(found.recent.map((r) => r.reference)).toEqual(['#3', 'art_1', 'gone', '#404'])
+  test('what he opened last is named by what it is, and one no list names keeps its reference', () => {
+    const rows = againRows(recent, names, null)
+    expect(rows.map((row) => [row.title, row.note, row.state])).toEqual([
+      ['Third', 'Change, Argo', 'building'],
+      ['Mail in daily use', 'Chat, Argo', 'asks you'],
+      ['Export button spec', 'Document, Argo', null],
+      ['Argo', 'Product', null],
+      ['Collection gone', 'Collection', null],
+      ['Change #404', 'Change', null],
+    ])
   })
 
-  test('the Recently active list leaves out Issues already in Recent', () => {
-    const issues = [1, 2, 3, 4].map((n) => issue(n, `Open ${n}`, { updatedAt: `2026-11-0${n}T00:00:00.000Z` }))
-    const found = searchPalette('', source(issues), recent)
-    expect(found.issues.map((i) => i.number)).toEqual([4, 2, 1])
+  test('the thing in view is not one to open again', () => {
+    expect(againRows(recent, names, { type: 'issue', id: '3' })[0]?.title).toBe('Mail in daily use')
+    expect(againRows(recent, names, { type: 'chat', id: '12' })).toHaveLength(5)
   })
 
-  test('a query lists no recent group, and without recents the list is empty', () => {
-    expect(searchPalette('open', source([issue(1, 'Open')]), recent).recent).toEqual([])
-    expect(searchPalette('', source([])).recent).toEqual([])
+  test('every place has its keys, and a figure once it is read', () => {
+    const none = { atWork: null, queued: null, shipped: null, yours: null, chats: null, limit: null, asks: null }
+    expect(goRows(none).map((row) => [row.name, row.keys, row.figure])).toEqual([
+      ['Overview', 'G O', null],
+      ['Yours', 'G Y', null],
+      ['Work', 'G C', null],
+      ['Results', 'G R', null],
+      ['Limits', 'G H', null],
+      ['Documents', 'G L', null],
+      ['All chats', 'G T', null],
+    ])
+    const read = goRows({
+      atWork: 8,
+      queued: 40,
+      shipped: 420,
+      yours: { count: 4, minutes: 27 },
+      chats: 6,
+      limit: 'the merge line',
+      asks: 3,
+    })
+    expect(read.map((row) => row.figure)).toEqual([
+      '8 at work',
+      '4 to do, 27 min',
+      '40 queued',
+      '420 shipped in 24 h',
+      'the merge line',
+      '3 for you',
+      '6 open',
+    ])
   })
 })
 
@@ -192,12 +214,17 @@ describe('words in a text', () => {
 describe('a closed palette reads nothing', () => {
   const read = (path: string) => readFileSync(join(import.meta.dir, `../src/${path}`), 'utf8')
 
-  test('no page fetches the lists in advance; the open palette asks for what it shows', () => {
+  test('no page fetches the lists in advance, and a closed Find reads nothing', () => {
     expect(read('components/shell.tsx')).not.toContain('requestIdleCallback')
     expect(read('main.tsx')).not.toContain('preloadRoute')
     const palette = read('components/palette.tsx')
-    expect(palette).toContain('useOpenIssueCards(open)')
+    expect(palette).not.toContain('useOpenIssueCards')
     expect(palette).toContain('enabled: open')
+    expect(palette).toContain('useGoFigures(open)')
+    // the figures' three reads, the library's too, stay closed with it
+    const figures = read('queries/now.ts').split('export function useGoFigures')[1]?.split('\n}\n')[0] ?? ''
+    expect(figures.match(/enabled/g)).toHaveLength(4)
+    expect(figures).toContain("useLibrary('', enabled)")
     expect(palette).not.toContain('useFlow')
   })
 })

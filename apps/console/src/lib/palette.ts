@@ -1,23 +1,10 @@
-import type { LibraryModel } from '@software-factory/contract'
 import { queryWords } from './highlight.ts'
 import { peekOf } from './peek.ts'
-import type { RecentEntry } from './recent.ts'
 import { SCREENS } from './screens.ts'
 import { PLACES as VIEWED } from './views.ts'
 
-/** Issues shown for an empty query: the most recently active open ones. */
-const RECENT_ISSUES = 5
 const MAX_COLLECTIONS = 5
 
-export interface IssueEntry {
-  number: number
-  title: string
-  repo: string
-  kind: string | null
-  state: string
-  /** ISO time of the last activity */
-  updatedAt: string
-}
 export interface CollectionEntry {
   id: string
   title: string
@@ -31,31 +18,17 @@ export interface CommandEntry {
 }
 
 export interface PaletteSource {
-  /** the open Issues, read while the palette is open: what an empty query lists */
-  issues: IssueEntry[]
-  /** the titles of the documents at hand, for the recent visits */
-  documents: { id: string; title: string }[]
   collections: CollectionEntry[]
   /** actions on the thing in view (`contextActions`), shown as "This page" */
   context?: ContextAction[]
 }
 
 export interface PaletteResult {
-  /** the recently active Issues of an empty query; empty for words, which the server answers */
-  issues: IssueEntry[]
   places: Place[]
   collections: CollectionEntry[]
   context: ContextAction[]
   /** a number was typed: "Open Issue #n" unless what the server found holds that change */
   openNumber: number | null
-  /** the last visited things, newest first, resolved to titles; empty for a query */
-  recent: RecentRow[]
-}
-
-/** A visited thing as the palette shows it: its title when the loaded lists know it, else its reference. */
-export interface RecentRow extends RecentEntry {
-  title: string
-  reference: string
 }
 
 const NUMBER_QUERY = /^#?(\d+)$/
@@ -125,26 +98,6 @@ export function placesFor(query: string): Place[] {
   return rank(PLACES, (place) => (score(place) >= 200 ? score(place) : 0)).map(({ to, name }) => ({ to, name }))
 }
 
-const byRecent = (a: IssueEntry, b: IssueEntry): number => b.updatedAt.localeCompare(a.updatedAt)
-
-function resolveRecent(recent: readonly RecentEntry[], source: PaletteSource): RecentRow[] {
-  return recent.map((entry): RecentRow => {
-    if (entry.type === 'issue') {
-      const found = source.issues.find((issue) => String(issue.number) === entry.id)
-      return { ...entry, title: found?.title ?? `Issue #${entry.id}`, reference: `#${entry.id}` }
-    }
-    if (entry.type === 'artifact') {
-      const found = source.documents.find((document) => document.id === entry.id)
-      return { ...entry, title: found?.title ?? `Document ${entry.id}`, reference: entry.id }
-    }
-    if (entry.type === 'collection') {
-      const found = source.collections.find((collection) => collection.id === entry.id)
-      return { ...entry, title: found?.title ?? `Collection ${entry.id}`, reference: entry.id }
-    }
-    return { ...entry, title: entry.id, reference: '' }
-  })
-}
-
 /** The Issue number a query names when it is only a number, else null. */
 function numberOf(query: string): number | null {
   const digits = NUMBER_QUERY.exec(query.trim())?.[1]
@@ -154,39 +107,19 @@ function numberOf(query: string): number | null {
 }
 
 /**
- * What the palette lists from what it holds. An empty query shows the recent visits first, the actions on the page in view
- * and the five most recently active open Issues that are not already recent. Words name places, actions and collections
- * here; everything else is the server's (`GET /v1/find`). A bare number comes back as `openNumber`.
+ * What the palette lists from what it holds for the typed words: places, actions and collections. Everything else is the
+ * server's (`GET /v1/find`); what stands there at rest is `lib/find-rows.ts`. A bare number comes back as `openNumber`.
  */
-export function searchPalette(
-  query: string,
-  source: PaletteSource,
-  recent: readonly RecentEntry[] = [],
-): PaletteResult {
+export function searchPalette(query: string, source: PaletteSource): PaletteResult {
   const context = source.context ?? []
-  if (queryWords(query).length === 0) {
-    const seen = new Set(recent.filter((entry) => entry.type === 'issue').map((entry) => entry.id))
-    const open = source.issues
-      .filter((issue) => issue.state !== 'closed' && !seen.has(String(issue.number)))
-      .sort(byRecent)
-    return {
-      issues: open.slice(0, RECENT_ISSUES),
-      places: [],
-      collections: [],
-      context,
-      openNumber: null,
-      recent: resolveRecent(recent, source),
-    }
-  }
+  if (queryWords(query).length === 0) return { places: [], collections: [], context, openNumber: null }
   return {
-    issues: [],
     places: placesFor(query),
     collections: rank(source.collections, (collection) =>
       collectionScore(collection.id, collection.title, query),
     ).slice(0, MAX_COLLECTIONS),
     context: rank(context, (command) => textScore(command.title, query, command.keywords)),
     openNumber: numberOf(query),
-    recent: [],
   }
 }
 
@@ -238,38 +171,6 @@ export function fromWord(text: string, query: string): string {
 /** A row's title: cut to the word only when the line under it does not show the word either. */
 export function titleFor(title: string, detail: string, query: string): string {
   return wordStart(detail, query) === -1 ? fromWord(title, query) : title
-}
-
-/** How many documents he had open the empty palette offers. */
-const MAX_OPEN_AGAIN = 4
-
-/** A document he had open, as "Open again" lists it. */
-export interface OpenedDocument {
-  id: string
-  title: string
-  sentence: string
-  /** its plan's name, else its product; empty when it has neither */
-  where: string
-}
-
-/** The documents he had open last, the newest first, without the one he is looking at: Enter brings back the one before. */
-export function openAgain(
-  library: Pick<LibraryModel, 'again' | 'current'> | undefined,
-  view: PaletteView | null,
-): OpenedDocument[] {
-  if (!library) return []
-  const planOf = new Map(
-    library.current.flatMap((group) => group.documents.map((document) => [document.id, group.name] as const)),
-  )
-  return library.again
-    .filter((document) => !(view?.type === 'artifact' && view.id === document.id))
-    .slice(0, MAX_OPEN_AGAIN)
-    .map((document) => ({
-      id: document.id,
-      title: document.title,
-      sentence: document.sentence,
-      where: planOf.get(document.id) ?? document.product ?? '',
-    }))
 }
 
 /** The thing a page or its peek shows. */

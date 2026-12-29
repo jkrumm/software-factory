@@ -28,12 +28,12 @@ export const SEARCH_MIN = 3
 const PATIENCE_MS = 150
 
 /** The words once typing has rested, trimmed. */
-export function useRested(words: string): string {
+export function useRested(words: string, patienceMs = PATIENCE_MS): string {
   const [rested, setRested] = useState(words)
   useEffect(() => {
-    const timer = setTimeout(() => setRested(words), PATIENCE_MS)
+    const timer = setTimeout(() => setRested(words), patienceMs)
     return () => clearTimeout(timer)
-  }, [words])
+  }, [words, patienceMs])
   return rested.trim()
 }
 
