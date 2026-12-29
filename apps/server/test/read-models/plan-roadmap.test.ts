@@ -427,6 +427,16 @@ describe('planRoadmapOf: state words', () => {
     expect(entry?.end).toMatchObject({ hoursLeft: 338, by: 'date' })
   })
 
+  test("a lead's timer is a date the plan waits for: it never ends before it", () => {
+    const f = facts('p', {
+      nodes: [closedIssue(1, 'a-b-done'), issue(2, 'a-b-later', { state: 'waiting' })],
+      timers: new Map([['issue_2', at('2026-12-20T00:00:00Z')]]),
+    })
+    const end = only(f).entries[0]?.end
+    expect(end?.by).toBe('date')
+    expect(Date.parse(end?.endsAt ?? '')).toBeGreaterThan(Date.parse('2026-12-20T00:00:00Z'))
+  })
+
   test('pending: what a plan waits on while nothing of it is built', () => {
     // every row in work is in its Watch: it waits on the check
     const watching = only(facts('p', { nodes: [issue(1, 'a-b-c', { state: 'watching' }), closedIssue(2, 'a-b-d')] }))
