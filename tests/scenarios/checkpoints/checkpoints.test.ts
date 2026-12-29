@@ -213,7 +213,7 @@ test('a Decision no one settles reaches the owner: paged once, with a deep link,
   expect(decisionPages()).toHaveLength(1)
   expect(decisionPages()[0]).toMatchObject({
     title: 'Decision',
-    click: `https://console.example.test/checkpoints/${id}`,
+    click: `https://console.example.test/yours?item=${id}`,
     authorization: 'Bearer scenario-token',
   })
   expect(decisionPages()[0]?.body).toBe(
