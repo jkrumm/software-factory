@@ -292,8 +292,14 @@ describe('cancel', () => {
     const it = await box({})
     const { client } = await it.connect()
     const out = collector()
-    await client.run(run('one', "setsid sh -c 'echo $$; exec sleep 300' & sleep 0.3"), out.onOutput)
-    expect(alive(Number(out.text()))).toBe(false)
+    // the command ends only once the new session has said its pid; nothing execs after that, so the mark stays readable
+    const script =
+      "setsid sh -c 'echo $$; : > up; while :; do sleep 0.05; done' & while [ ! -e up ]; do sleep 0.02; done"
+    await client.run(run('one', script), out.onOutput)
+    const pid = Number(out.text())
+    expect(pid).toBeGreaterThan(0)
+    // a killed process is unmarked before it is gone: signal 0 finds it until it has exited and been reaped
+    await until(() => !alive(pid))
   })
 })
 
