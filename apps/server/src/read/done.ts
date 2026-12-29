@@ -8,8 +8,7 @@ import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { productsOf } from './products.ts'
 import { shipClassOf } from './ship-split.ts'
-import { changeTitle } from './plain.ts'
-import { issueNames, shortOf } from './short-name.ts'
+import { namedChange, namedChanges } from './short-name.ts'
 import { REDACTED_TITLE } from './work.ts'
 
 /**
@@ -45,7 +44,7 @@ export async function readDone(
     done.map((issue) => issue.id),
   )
 
-  const names = await issueNames(
+  const names = await namedChanges(
     sql,
     done.map((issue) => issue.id),
   )
@@ -63,8 +62,9 @@ export async function readDone(
       product: products.productOf(project.name),
       project: project.name,
       row: shippedClass.row,
-      title: options.redact && project.work ? REDACTED_TITLE : changeTitle(issue.title),
-      short: options.redact && project.work ? REDACTED_TITLE : shortOf(names.get(issue.id), issue.title, issue.repo),
+      ...(options.redact && project.work
+        ? { title: REDACTED_TITLE, short: REDACTED_TITLE }
+        : (names.get(issue.id) ?? namedChange(null, issue.title, issue.repo))),
       issue: issue.id,
       at: issue.at.toISOString(),
     })

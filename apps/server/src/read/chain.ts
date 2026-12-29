@@ -14,8 +14,7 @@ import { readFolderRows } from './plan-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
 
 const IssueRow = z.object({
@@ -161,9 +160,8 @@ export async function readChain(
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
-  const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : changeTitle(title))
-  const shortFor = (repo: string, name: string | null | undefined, title: string): string =>
-    hidden(repo) ? REDACTED_TITLE : shortOf(name, title, repo)
+  const namedFor = (repo: string, name: string | null | undefined, title: string) =>
+    hidden(repo) ? { title: REDACTED_TITLE, short: REDACTED_TITLE } : namedChange(name, title, repo)
   const parse = <T extends z.ZodType>(schema: T, rows: unknown[]): z.output<T>[] => rows.map((raw) => schema.parse(raw))
   const openRows: unknown[] = await sql`
     SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, i.name, f.payload->>'notBefore' AS not_before,
@@ -367,8 +365,7 @@ export async function readChain(
         kind: 'issue',
         ...(gates.length > 0 ? { gates } : {}),
         repo: repoOf(row.repo),
-        title: titleOf(row.repo, row.title),
-        short: shortFor(row.repo, row.name, row.title),
+        ...namedFor(row.repo, row.name, row.title),
         state: row.state,
         stands: standingOf(standing),
         planned: null,
@@ -407,8 +404,7 @@ export async function readChain(
       ...(blocked.has(ref) ? { rowBlock: blocked.get(ref) } : {}),
       ...(rowGates.has(ref) ? { gates: rowGates.get(ref) } : {}),
       repo: repoOf(row.repo ?? project),
-      title: titleOf(row.repo ?? project, row.title ?? row.key),
-      short: shortFor(row.repo ?? project, row.name, row.title ?? row.key),
+      ...namedFor(row.repo ?? project, row.name, row.title ?? row.key),
       state: waiting ? 'waiting' : 'filable',
       stands: null,
       planned: !waiting ? 'due' : taken || held || mine.some((edge) => !edge.closed) ? 'issue' : 'date',

@@ -29,7 +29,7 @@ import { loadProjects } from './project-page.ts'
 import type { SeatTable } from './seats.ts'
 import { countedShipped } from './ship-split.ts'
 import { plain } from './words.ts'
-import { issueNames, shortOf } from './short-name.ts'
+import { namedChange, namedChanges, shortOf } from './short-name.ts'
 
 /**
  * How work comes in, where it stands and who acts on it (`GET /v1/flow-map`), all from the record by code. A work repo
@@ -613,7 +613,7 @@ export async function readFlowList(
       return (await readCame(tx, from)).filter((item) => source === null || item.source === source)
     }),
   ])
-  const given = await issueNames(
+  const given = await namedChanges(
     sql,
     listed.flatMap(({ named }) => named.issue_id ?? []),
   )
@@ -622,8 +622,9 @@ export async function readFlowList(
     // a landing outside an Issue names nothing
     if (product === null && (named.repo !== null || named.issue_id !== null || of !== 'red_landings')) return []
     const title = named.title ?? 'No title'
-    const short = shortOf(named.issue_id === null ? null : given.get(named.issue_id), title, named.repo)
-    return [{ at: named.at.toISOString(), title, short, issue: named.issue_id, product, fate }]
+    const names =
+      (named.issue_id === null ? undefined : given.get(named.issue_id)) ?? namedChange(null, title, named.repo)
+    return [{ at: named.at.toISOString(), ...names, issue: named.issue_id, product, fate }]
   })
   return {
     ...head,

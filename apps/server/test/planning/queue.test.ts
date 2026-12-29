@@ -114,7 +114,7 @@ describe('what the close of a blocker does to an edge, by kind', () => {
     const timed = kinded(3, 1, 'after', {
       days: 7,
       releaseAt: new Date('2026-12-13T12:00:00Z'),
-      blocker: { title: 'A cheaper test run', repo: 'a', live: true },
+      blocker: { title: 'A cheaper test run', short: 'A cheaper test run', repo: 'a', live: true },
     })
     const [row] = orderQueue({ open: [issue(3)], edges: [timed], prio: new Map() })
     // the sentence names the blocker by number; its title is a field, which a read can withhold

@@ -8,8 +8,7 @@ import {
   type SinceModel,
 } from '@software-factory/contract'
 import { FIRST_WINDOW_MS } from '../kernel/visit.ts'
-import { changeTitle } from './plain.ts'
-import { issueNames, shortOf } from './short-name.ts'
+import { type ChangeNames, namedChange, namedChanges } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_TITLE } from './work.ts'
 
 /** Items a category lists; its count is not capped. */
@@ -57,19 +56,20 @@ async function eventRows(sql: SQL, since: Date, kind: string, outcome: string | 
 export async function readSince(sql: SQL, options: { now: Date; since: Date; redact?: boolean }): Promise<SinceModel> {
   const { now, since } = options
   const open = options.redact ? await loadOpenProjects(sql) : []
-  const item = (row: Row, title: string, names: ReadonlyMap<string, string>): SinceItem => {
+  const item = (row: Row, title: string, names: ReadonlyMap<string, ChangeNames>): SinceItem => {
     // a request no Issue raised names no repo, so it may be about a work repo (the needs' rule)
     const hidden = options.redact === true && (row.repo === null || isWorkRepo(row.repo, open))
     return {
       issue: row.issue_id,
-      title: hidden ? REDACTED_TITLE : changeTitle(title),
-      short: hidden ? REDACTED_TITLE : shortOf(row.issue_id === null ? null : names.get(row.issue_id), title, row.repo),
+      ...(hidden
+        ? { title: REDACTED_TITLE, short: REDACTED_TITLE }
+        : ((row.issue_id === null ? undefined : names.get(row.issue_id)) ?? namedChange(null, title, row.repo))),
       repo: row.repo,
       at: row.at.toISOString(),
     }
   }
   const category = async (rows: Row[]): Promise<SinceCategory> => {
-    const names = await issueNames(
+    const names = await namedChanges(
       sql,
       rows.flatMap((row) => row.issue_id ?? []),
     )

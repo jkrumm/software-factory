@@ -15,6 +15,7 @@ const reason = (blockerRepo: string): ChainReason => ({
     kind: 'hold',
     issue: 'issue_1',
     title: 'Words of the blocker',
+    short: 'Words of the blocker',
     days: 2,
     live: true,
     endsAt: '2026-12-29T23:51:00Z',
@@ -23,7 +24,7 @@ const reason = (blockerRepo: string): ChainReason => ({
 
 test('the title of a blocker in another, work repository is withheld, and no repo is sent', () => {
   const out = sent(reason('/src/employer'), '/src/app', open)
-  expect(out).toMatchObject({ cause: { title: null } })
+  expect(out).toMatchObject({ cause: { title: null, short: null } })
   expect(JSON.stringify(out)).not.toContain('employer')
 })
 

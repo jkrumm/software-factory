@@ -26,8 +26,7 @@ import { waitsOnOwner } from './waits-on-owner.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 import type { IssueId } from '../kernel/ids.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const TITLE_MAX = 200
 
@@ -304,8 +303,7 @@ export async function readWorkViews(
           issue: issue?.id ?? null,
           key: entry.key,
           plan: entry.plan,
-          short: shortOf(issue ? issue.name : entry.name, entry.title, issue?.repo),
-          title: changeTitle(entry.title),
+          ...namedChange(issue ? issue.name : entry.name, entry.title, issue?.repo),
         },
         group: entry.group,
         station,

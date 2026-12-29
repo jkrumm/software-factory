@@ -369,6 +369,7 @@ function reasonOf(
       kind: 'hold',
       issue: latest.after,
       title: latest.blocker?.title ?? null,
+      short: latest.blocker?.short ?? null,
       live: latest.blocker?.live ?? false,
       days: latest.days as number,
       endsAt: (latest.releaseAt as Date).toISOString(),
@@ -381,7 +382,7 @@ function reasonOf(
       hold &&
       (others
         ? `its hold after Issue ${issueNumber(latest.after)} ends ${whenWords(hold.endsAt, { now })}`
-        : waitCauseWords({ ...hold, title: null }, { now }))
+        : waitCauseWords({ ...hold, title: null, short: null }, { now }))
     const parts = [
       ...(plain.length > 0
         ? [

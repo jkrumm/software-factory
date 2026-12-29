@@ -7,8 +7,7 @@ import * as z from 'zod'
 import { FIX_PAIRS_MAX } from '@software-factory/contract'
 import type { AlertFix, FaultVerdict, FixFollowFigures, FixFollowModel, FixPair } from '@software-factory/contract'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 const HOUR_MS = 3_600_000
 export const FOLLOW_MS = 72 * HOUR_MS
@@ -284,18 +283,17 @@ export async function readPairs(
   const ids = [...new Set([...followed.map(({ ship }) => ship.issue_id), ...fixOf.values()])]
   const titled: unknown[] = await sql`SELECT id, title, name FROM factory.issues WHERE id IN ${sql(ids)}`
   const named = titled.map((raw) => Titled.parse(raw))
-  const titleOf = new Map(named.map((row) => [row.id, changeTitle(row.title ?? row.id)]))
-  const shortFor = new Map(named.map((row) => [row.id, shortOf(row.name, row.title ?? row.id)]))
+  const namedFor = new Map(named.map((row) => [row.id, namedChange(row.name, row.title ?? row.id)]))
   return followed.map(({ ship, landed }) => {
     const fix = fixOf.get(`${ship.fix_repo} ${ship.fix_sha}`) ?? null
     return {
       issue: ship.issue_id,
-      title: titleOf.get(ship.issue_id) ?? ship.issue_id,
-      short: shortFor.get(ship.issue_id) ?? ship.issue_id,
+      title: namedFor.get(ship.issue_id)?.title ?? ship.issue_id,
+      short: namedFor.get(ship.issue_id)?.short ?? ship.issue_id,
       product: productOf(ship.repo),
       fix,
-      fixTitle: fix === null ? null : (titleOf.get(fix) ?? fix),
-      fixShort: fix === null ? null : (shortFor.get(fix) ?? fix),
+      fixTitle: fix === null ? null : (namedFor.get(fix)?.title ?? fix),
+      fixShort: fix === null ? null : (namedFor.get(fix)?.short ?? fix),
       landedAt: landed.toISOString(),
     }
   })

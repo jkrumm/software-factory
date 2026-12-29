@@ -14,8 +14,7 @@ import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { issuePlanOf, planRowsFiled, type RowSources } from './plan-rows.ts'
 import { shipShown, type KeptPicture } from './ship-shown.ts'
 import { plain } from './words.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * The closing card of a finished plan, all from the record: the figures its measurement rows stored, the rows that were
@@ -149,8 +148,7 @@ export async function readPlanClosing(
         const parsed = Head.safeParse(head)
         const title = (parsed.success ? parsed.data.title : undefined) ?? key
         return {
-          title: changeTitle(title),
-          short: shortOf(parsed.success ? parsed.data.name : undefined, title),
+          ...namedChange(parsed.success ? parsed.data.name : undefined, title),
           measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
           issue,
         }
@@ -199,10 +197,7 @@ export async function readPlanClosing(
     if (pictures.length >= PLAN_CARD_PICTURES) continue
     const { picture, ...shown } = await shipShown(json(row.shipped), input.keptPicture)
     if (picture)
-      picturesOf.set(plan, [
-        ...pictures,
-        { issue: row.id, title: changeTitle(row.title), short: shortOf(row.name, row.title, row.repo), ...shown },
-      ])
+      picturesOf.set(plan, [...pictures, { issue: row.id, ...namedChange(row.name, row.title, row.repo), ...shown }])
   }
   return new Map(
     [...rowsOf].map(([plan, rows]) => [
@@ -217,8 +212,7 @@ export async function readPlanClosing(
             const figures = Measured.safeParse(json(issue.measured))
             return {
               id: issue.id,
-              title: changeTitle(issue.title),
-              short: shortOf(issue.name, issue.title, issue.repo),
+              ...namedChange(issue.name, issue.title, issue.repo),
               named: issue.name !== null,
               open: issue.open,
               outcome: issue.outcome,

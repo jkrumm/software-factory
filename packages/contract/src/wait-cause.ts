@@ -10,8 +10,10 @@ export const WaitCause = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('hold'),
     issue: z.string(),
-    /** the blocker's short title; null where it is unread or its repo's words are withheld */
+    /** the blocker's title; null where it is unread or its repo's words are withheld */
     title: z.string().nullable(),
+    /** its short name, what the sentence calls it; null with the title */
+    short: z.string().nullable().default(null),
     days: z.number().int(),
     /** the blocker closed shipped, so its change is live */
     live: z.boolean(),
@@ -39,15 +41,6 @@ export const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCas
 
 const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 
-const TITLE_MAX = 60
-
-/** The title cut at a word so the sentence stays one line. */
-const short = (title: string): string => {
-  if (title.length <= TITLE_MAX) return title
-  const cut = title.slice(0, TITLE_MAX)
-  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : TITLE_MAX)}…`
-}
-
 const gateWords = (gate: Extract<WaitCause, { kind: 'gates' }>['gates'][number], options: WhenOptions): string => {
   if (gate.ends === 'answer' || gate.at === null) return `${gate.name} (no default)`
   const when = whenWords(gate.at, options)
@@ -59,7 +52,7 @@ export function waitCauseWords(cause: WaitCause, options: WhenOptions = {}): str
   switch (cause.kind) {
     case 'hold': {
       const days = `${NUMBERS[cause.days - 1] ?? cause.days} ${cause.days === 1 ? 'day' : 'days'}`
-      const what = cause.title === null ? `Issue ${cause.issue.replace(/^issue_/, '')}` : short(cause.title)
+      const what = cause.short ?? `Issue ${cause.issue.replace(/^issue_/, '')}`
       return `Starts ${whenWords(cause.endsAt, options)}, ${days} after ${what} ${cause.live ? 'is live' : 'closed'}`
     }
     case 'date':

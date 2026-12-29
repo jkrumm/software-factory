@@ -15,8 +15,7 @@ import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
 import { readTierMinutes } from './tier-minutes.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
-import { changeTitle } from './plain.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * One plan folder as the live chain holds it: its rows and the Issues filed into it, the edges with their kind and whether
@@ -276,8 +275,7 @@ export async function readPlanGraph(
         id: node,
         key: row?.key ?? null,
         repo,
-        title: changeTitle(issue?.title ?? row?.head.title ?? row?.key ?? node),
-        short: shortOf(issue?.name ?? row?.head.name, issue?.title ?? row?.head.title ?? row?.key ?? node, repo),
+        ...namedChange(issue?.name ?? row?.head.name, issue?.title ?? row?.head.title ?? row?.key ?? node, repo),
         issue: node.startsWith('issue_') ? Number(node.slice('issue_'.length)) : null,
         state: issue?.state ?? 'row',
         closed,
