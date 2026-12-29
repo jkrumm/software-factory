@@ -100,6 +100,19 @@ export const PlanRoadmapChunk = z.strictObject({
 })
 export type PlanRoadmapChunk = z.infer<typeof PlanRoadmapChunk>
 
+/** What a step of a plan is, in the order a plan's bar draws them. */
+export const PLAN_STEP_KINDS = ['shipped', 'stuck', 'at_work', 'can_start', 'cannot_yet'] as const
+export type PlanStepKind = (typeof PLAN_STEP_KINDS)[number]
+
+/** One build step of a plan. `can_start`: only a free agent of the host is missing; every other wait is `cannot_yet`. */
+export const PlanStep = z.strictObject({
+  /** the row's key; null for a row with none */
+  key: z.string().nullable(),
+  issue: z.number().int().nullable(),
+  kind: z.enum(PLAN_STEP_KINDS),
+})
+export type PlanStep = z.infer<typeof PlanStep>
+
 export const PlanRoadmapEntry = z.strictObject({
   /** `<project>/<plan>`; `<project>/plan.yaml` is a project's legacy plan file */
   plan: z.string(),
@@ -119,6 +132,12 @@ export const PlanRoadmapEntry = z.strictObject({
   /** the build rows done, of `buildTotal`: every counted row but the read rows (a legacy plan: all) */
   built: z.number().int().min(0),
   buildTotal: z.number().int().min(0),
+  /** the build rows, `buildTotal` of them, `built` of them shipped, in the order of `PLAN_STEP_KINDS` */
+  steps: z.array(PlanStep),
+  /** how many agents the plan runs at once: the most open build steps no wait puts one after another, at most the places of their repos */
+  atOnce: z.number().int().min(0),
+  /** the plan.md `not_looked_at`; absent where it says none */
+  notLookedAt: z.string().optional(),
   /** while proving, the latest date of `measures`; else null */
   proofDate: z.string().nullable().describe('an ISO timestamp'),
   /** the open read rows */

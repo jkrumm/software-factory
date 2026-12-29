@@ -31,7 +31,8 @@ const TITLE_MAX = 200
 const SHORT_MAX = 60
 
 const nullDate = z.coerce.date().nullable()
-const FiledRow = z.object({ thread: z.number().int(), issue_id: z.string() })
+const FiledRow = z.object({ thread: z.number().int(), issue_id: z.string(), at: z.date() })
+const Times = z.object({ issue_id: z.string(), filed_at: nullDate, begun_at: nullDate, live_at: nullDate })
 const RowFile = z.object({
   thread: z.number().int(),
   project: z.string(),
@@ -71,7 +72,11 @@ export interface WorkEntry {
   group: WorkGroup
   /** the first open question, errand or owner gate of its change */
   question: string | null
+  /** when the chat filed it, or the one it was filed again from; null: the chat did not file it */
+  filedAt: Date | null
 }
+
+const earliest = (a: Date | null, b: Date | null): Date | null => (a === null || (b !== null && b < a) ? b : a)
 
 /** A thing or an effect in at most `SHORT_MAX` characters: the title's first clause when it is long, else its words. */
 function shortWork(title: string): string {
@@ -112,9 +117,10 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
   )`
   const [filedRows, fileRows, planRows, open] = (await Promise.all([
     sql`WITH RECURSIVE ${joinedRoots(sql, threads)}
-      SELECT DISTINCT j.root AS thread, a.target AS issue_id FROM factory.thread_acts a
+      SELECT j.root AS thread, a.target AS issue_id, min(a.at) AS at FROM factory.thread_acts a
       JOIN joined j ON a.thread = j.thread
-      WHERE a.act IN ${sql([...FILING_ACTS])} AND starts_with(a.target, 'issue_')`,
+      WHERE a.act IN ${sql([...FILING_ACTS])} AND starts_with(a.target, 'issue_')
+      GROUP BY j.root, a.target`,
     sql`WITH ${held}
       SELECT h.thread, r.project, r.plan, r.key, r.open, r.head->>'title' AS title,
         COALESCE('issue_' || (r.head->>'issue'), f.issue_id) AS issue_id
@@ -167,7 +173,12 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
 
   for (const thread of threads) {
     const entries = new Map<string, WorkEntry>()
-    const addOne = (issue: IssueRow | undefined, plan: string | null, key: string | null): void => {
+    const addOne = (
+      issue: IssueRow | undefined,
+      plan: string | null,
+      key: string | null,
+      filedAt: Date | null,
+    ): void => {
       if (!issue || isWorkRepo(issue.repo, open)) return
       const before = entries.get(issue.id)
       const question = questions.get(issue.id) ?? null
@@ -178,12 +189,14 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
         title: issue.title ?? issue.id,
         group: groupOf(issue, question),
         question: issue.state === 'closed' ? null : question,
+        // two filings may end in one Issue: the first is when it was ordered
+        filedAt: earliest(filedAt, before?.filedAt ?? null),
       })
     }
-    const add = (id: string, plan: string | null, key: string | null): void => {
-      for (const end of endsOf(id)) addOne(issues.get(end), plan, key)
+    const add = (id: string, plan: string | null, key: string | null, filedAt: Date | null = null): void => {
+      for (const end of endsOf(id)) addOne(issues.get(end), plan, key, filedAt)
     }
-    for (const row of filed) if (row.thread === thread) add(row.issue_id, null, null)
+    for (const row of filed) if (row.thread === thread) add(row.issue_id, null, null, row.at)
     for (const row of ofPlan) if (row.thread === thread) add(row.issue_id, row.plan, null)
     const unfiled: WorkEntry[] = []
     for (const row of files) {
@@ -198,6 +211,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
           title: row.title ?? row.key,
           group: row.open ? 'waits' : 'done',
           question: null,
+          filedAt: null,
         })
     }
     out.set(thread, [...entries.values(), ...unfiled])
@@ -240,6 +254,18 @@ const stationOfState = (state: string): ThreadWorkView['station'] => {
   return state === 'working' ? 'unknown' : 'queued'
 }
 
+/** When each was filed, when its first lead began and when its first ship tried live was accepted. */
+async function timesOf(sql: SQL, ids: readonly string[]): Promise<Map<string, z.infer<typeof Times>>> {
+  if (ids.length === 0) return new Map()
+  const rows: unknown[] = await sql`
+    SELECT issue_id, min(at) AS filed_at,
+      min(at) FILTER (WHERE to_state = 'working') AS begun_at,
+      min(at) FILTER (WHERE kind = 'shipped' AND payload->>'tried' = 'live') AS live_at
+    FROM factory.issue_events WHERE result = 'applied' AND issue_id IN ${sql([...ids])}
+    GROUP BY issue_id`
+  return new Map(rows.map((raw) => Times.parse(raw)).map((row) => [row.issue_id, row]))
+}
+
 /** The entries of one chat as its page says them, in order. */
 export async function readWorkViews(
   sql: SQL,
@@ -250,11 +276,12 @@ export async function readWorkViews(
   const ids = listed.flatMap((entry) => entry.issue?.id ?? [])
   const working = listed.some((entry) => entry.issue?.state === 'working')
   const queued = listed.some((entry) => entry.issue?.state === 'queued')
-  const [atWork, queue, seats, shown] = await Promise.all([
+  const [atWork, queue, seats, shown, times] = await Promise.all([
     working ? sources.atWork() : null,
     queued ? sources.queue() : null,
     readLeadSeats(sql, ids, sources.seatTable),
     shownOf(sql, ids as IssueId[]),
+    timesOf(sql, ids),
   ])
   const reasons = queue && 'get' in queue ? queue : null
   const agents = new Map(atWork?.agents.map((agent) => [agent.issue, agent]))
@@ -264,6 +291,7 @@ export async function readWorkViews(
       const ship = issue ? shown.get(issue.id) : undefined
       const agent = issue?.state === 'working' ? agents.get(issue.id) : undefined
       const seat = issue ? seats.get(issue.id) : undefined
+      const when = issue ? times.get(issue.id) : undefined
       const closed = issue ? issue.state === 'closed' : entry.group === 'done'
       const shippedIt = closed && (issue === null || issue.outcome === 'done' || issue.outcome === 'healed')
       const station = closed
@@ -284,6 +312,9 @@ export async function readWorkViews(
         group: entry.group,
         station,
         since: agent?.since ?? since?.toISOString() ?? null,
+        orderedAt: (entry.filedAt ?? when?.filed_at)?.toISOString() ?? null,
+        begunAt: when?.begun_at?.toISOString() ?? null,
+        liveAt: when?.live_at?.toISOString() ?? null,
         say: agent?.say ?? null,
         usualMinutes: agent?.usualMinutes ?? null,
         cause:

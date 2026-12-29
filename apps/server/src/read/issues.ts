@@ -22,6 +22,7 @@ import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-hist
 import { shipShown } from './ship-shown.ts'
 import { shownOf } from './shipped.ts'
 import { loadAtOwner } from './at-owner.ts'
+import { orderedByOfIssue } from './ordered-by.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
@@ -565,6 +566,7 @@ export async function issueDetail(
     loadShipping(sql, row.id),
   ])
   const ownerGates = await loadOwnerGates(sql, row.id)
+  const orderedBy = await orderedByOfIssue(sql, { id: row.id, plan: row.plan })
   const { facts } = currentSheet(events).sheet
   const started = events.findLast((event) => event.kind === 'lead_started')
   const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
@@ -576,6 +578,7 @@ export async function issueDetail(
     ...(facts.length > 0 ? { facts } : {}),
     filer: filer.success ? filer.data : null,
     plan: row.plan,
+    orderedBy,
     ranOn: ranOn && {
       tier: ranOn.tier,
       effort: ranOn.effort,

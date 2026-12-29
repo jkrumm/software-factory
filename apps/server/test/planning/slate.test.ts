@@ -47,6 +47,7 @@ beforeEach(async () => {
       appetite: null,
       decided: null,
       chunks: null,
+      notLookedAt: null,
       later: null,
       documents: null,
       blob: 'blob',

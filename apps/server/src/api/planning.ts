@@ -60,6 +60,7 @@ import type { ProjectState } from '../app/planning-views.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
 import { threadActor, type CollabActor, type OwnerActor, type ThreadActor } from '../kernel/events.ts'
 import type { PortError, Result } from '../kernel/result.ts'
+import { orderedByOfPlans } from '../read/ordered-by.ts'
 import { callerOf, collabActorOf, ownerActorOf, threadOf } from './auth.ts'
 import { threadCallOf } from './thread-gate.ts'
 import { callerFilerOf } from './filer.ts'
@@ -406,7 +407,19 @@ export const planningRoutes = (
         return { status: 404, body: failure(`no project ${name}`, 'not_found') }
       }
       const model = planModel(found, redact ? scopeOf(projects.value) : null)
-      if (rest.length === 0) return { status: 200, body: model }
+      /** the chat that landed each of these plans; his words, so the read token gets none */
+      const orderedBy = async (plans: readonly string[]): Promise<ProjectPlanModel['orderedBy']> => {
+        if (!reads || redact) return {}
+        const found = await orderedByOfPlans(
+          stoppingSql(reads.sql, signal),
+          plans.map((plan) => `${name}/${plan}`),
+        )
+        return Object.fromEntries([...found].map(([ref, by]) => [ref.slice(name.length + 1), by]))
+      }
+      if (rest.length === 0) {
+        const plans = [...new Set(model.rows.flatMap((row) => row.plan ?? []))]
+        return { status: 200, body: { ...model, orderedBy: await orderedBy(plans) } }
+      }
       const plan = rest.join('/')
       const rows = model.rows.filter((row) => row.plan === plan)
       if (rows.length === 0) {
@@ -432,6 +445,7 @@ export const planningRoutes = (
           rows,
           chunks: chunks ? { [plan]: chunks } : {},
           pruned: 0,
+          orderedBy: await orderedBy([plan]),
           documents: documents?.get(id) ?? [],
         },
       }

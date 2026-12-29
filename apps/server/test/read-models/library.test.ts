@@ -300,6 +300,7 @@ describe('the library', () => {
         appetite: null,
         decided: null,
         chunks: null,
+        notLookedAt: null,
         later: later ? { after: [...later.after] } : null,
         documents: [],
         blob: 'blob',

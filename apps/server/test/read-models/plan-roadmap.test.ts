@@ -510,7 +510,7 @@ describe('groupOf', () => {
       plans.map((plan, index) => [
         plan.plan,
         {
-          counts: { built: 1, total: 1, at: NOW, open: false },
+          counts: { built: 1, total: 1, steps: [], at: NOW, open: false },
           closed: false,
           card: card(index === 40 ? 'missed' : 'met'),
         },
@@ -522,6 +522,61 @@ describe('groupOf', () => {
     )
     expect(group).toMatchObject({ over: 79, built: 79, total: 79, now: { state: 'over' } })
     expect(group.card).toMatchObject({ verdict: 'missed', rest: 78, plans: [{ plan: 'app/s40' }] })
+  })
+})
+
+describe('the steps of a plan', () => {
+  const rows = withEdges(
+    facts('steps', {
+      notLookedAt: 'The import path.',
+      nodes: [
+        closedIssue(1, 's-a-shipped'),
+        issue(2, 's-b-led', { state: 'working' }),
+        node('s-c-ready', { root: root('work', 'to be filed', { ref: 'row:app:s-c-ready' }) }),
+        node('s-d-behind', { root: root('work', 'running', { ref: 'issue_2' }) }),
+        issue(5, 's-e-stuck', { state: 'waiting', root: root('held', 'blocked', { ref: 'issue_5' }) }),
+        issue(6, 's-f-drained', { root: root('work', 'running', { ref: 'issue_6' }) }),
+        issue(7, 's-g-load', { root: root('work', 'running', { ref: 'issue_7' }) }),
+      ],
+      queue: new Map([
+        ['issue_6', { kind: 'claim' as const, message: 'the repo is full', opensAt: null }],
+        ['issue_7', { kind: 'load' as const, message: 'the host is full', opensAt: null }],
+      ]),
+    }),
+    [needs('issue_2', 'row:app:s-d-behind')],
+  )
+  const entry = (f: PlanRoadmapFacts) => planRoadmapOf({ now: NOW, plans: [f], recent: [] }).entries[0]
+
+  test('one a step by kind, in the order a bar draws them, the shipped ones as many as built', () => {
+    const found = entry(rows)
+    expect(found?.steps.map((step) => [step.key, step.kind])).toEqual([
+      ['s-a-shipped', 'shipped'],
+      ['s-e-stuck', 'stuck'],
+      ['s-b-led', 'at_work'],
+      ['s-c-ready', 'can_start'],
+      ['s-g-load', 'can_start'],
+      ['s-d-behind', 'cannot_yet'],
+      ['s-f-drained', 'cannot_yet'],
+    ])
+    expect(found?.steps).toHaveLength(found?.buildTotal ?? -1)
+    expect(found?.steps.filter((step) => step.kind === 'shipped')).toHaveLength(found?.built ?? -1)
+    expect(found?.notLookedAt).toBe('The import path.')
+  })
+
+  test('agents at once: the widest depth of the open steps, at most the places of the repo', () => {
+    // five stand at the start, one behind the step in work
+    expect(entry(rows)?.atOnce).toBe(5)
+    expect(entry({ ...rows, places: new Map([['app', 2]]) })?.atOnce).toBe(2)
+  })
+
+  test('with the queue unread no queued step reads can start', () => {
+    const kinds = entry({ ...rows, queue: null })?.steps.filter((step) => step.kind === 'can_start')
+    expect(kinds?.map((step) => step.key)).toEqual(['s-c-ready'])
+  })
+
+  test('a plan that says nothing was not looked at leaves the field out', () => {
+    const { notLookedAt: _none, ...said } = rows
+    expect(entry(said)).not.toHaveProperty('notLookedAt')
   })
 })
 

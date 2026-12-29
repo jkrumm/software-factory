@@ -371,6 +371,10 @@ export function issueShowPlain(data: unknown): string {
     ].join('\t'),
   ]
   if (issue.plan) lines.push(`plan:\t${issue.plan}`)
+  if (issue.orderedBy) {
+    const { thread, title, message } = issue.orderedBy
+    lines.push(`ordered:\tchat ${thread} ${cut(title)}${message ? `: "${cut(message.text, 500)}"` : ''}`)
+  }
   const waits = waitsOf(issue)
   if (waits) lines.push(`waits:\t${waits}`)
   for (const ask of issue.asks) if (ask.status === 'open') lines.push(`ask:\t${ask.id}\t${cut(ask.question)}`)

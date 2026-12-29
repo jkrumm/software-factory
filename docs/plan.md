@@ -107,7 +107,7 @@ unknown fields are refused, and a file is at most 64 KiB.
 
 `plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `name` (one to three
 words, at most 40 characters), `about` (the projects the plan builds, 1 to 10), `outcome` (at most 200 characters),
-`concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`), `chunks` and
+`not_looked_at` (what the plan did not look at, at most 500 characters; shown with its steps), `concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`), `chunks` and
 `later` ("A later plan"). A plan with an open row file writes all of `name`, `about` and `outcome`, or none. The body is
 free text.
 

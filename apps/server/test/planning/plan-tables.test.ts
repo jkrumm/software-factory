@@ -34,6 +34,7 @@ const plan: PlanRecord = {
   appetite: { weeks: 2 },
   decided: ['rank lives in events'],
   chunks: { Launch: ['v1', 'cutover'] },
+  notLookedAt: 'The import path.',
   later: { when: 'the home server is unboxed' },
   documents: ['artifact_1'],
   blob: 'blob-1',

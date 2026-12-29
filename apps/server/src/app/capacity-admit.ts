@@ -55,7 +55,7 @@ import {
   placesChangeKey,
   type PlacesOverride,
 } from '../domains/capacity/places-override.ts'
-import { placesOf } from '../kernel/places.ts'
+import { placesInForce } from '../kernel/places.ts'
 import { planWaits, SAMPLE_EVERY_MS, SAMPLES_KEEP_MS, sampleRows, type SeenWait } from '../domains/capacity/waits.ts'
 import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts'
 import type { CapacityFacts } from '../domains/improve/ports.ts'
@@ -421,8 +421,8 @@ interface Room {
 /** What admission takes in the project: its override, else `leads:`, or its places count where that is lower. */
 function roomOf(snap: Snapshot, project: StoredProject): Room {
   const override = overrideOf(snap, project)
+  const count = placesInForce(project.project, snap.places.get(project.name), override?.places)
   if (override) return { leads: override.places, counted: false, override: overrideWords(override, snap.now) }
-  const count = placesOf(project.project, snap.places.get(project.name))
   const counted = count !== null && count < project.project.leads
   return { leads: counted ? count : project.project.leads, counted }
 }

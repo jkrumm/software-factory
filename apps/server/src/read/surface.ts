@@ -52,11 +52,12 @@ export function redactSessionCard(card: ReadSessionCard): ReadSessionCard {
 export function redactIssueDetail({ facts: _facts, ...detail }: ReadIssueDetail): ReadIssueDetail {
   const sessions = detail.sessions.map(redactSessionCard)
   // A filer's folder and a plan's project may be a work repo's name, whatever repo the Issue is in: the read token never gets either.
-  if (!detail.visible) return { ...detail, filer: null, plan: null, sessions }
+  if (!detail.visible) return { ...detail, filer: null, plan: null, orderedBy: null, sessions }
   return {
     ...redactIssueCard(detail),
     filer: null,
     plan: null,
+    orderedBy: null,
     timeline: detail.timeline.map((line) => ({ ...line, text: line.kind })),
     evidence: detail.evidence.map((e) => ({ ...e, link: null, note: null })),
     asks: detail.asks.map((a) => ({

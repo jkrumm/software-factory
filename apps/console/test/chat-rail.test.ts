@@ -16,6 +16,7 @@ const chat = (thread: number, product: string | null, over: Partial<ThreadListIt
   since: '2026-12-01T10:00:00.000Z',
   built: 0,
   total: 0,
+  plans: [],
   workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
   new: false,
   pinned: false,

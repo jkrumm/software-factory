@@ -2,6 +2,8 @@ import {
   type PlanGroupCard,
   type PlanClosingCard,
   PLAN_SHIPPED_OUTCOMES,
+  PLAN_STEP_KINDS,
+  type PlanStep,
   type PlanRoadmapEntry,
   type PlanRoadmapInitiative,
 } from '@software-factory/contract'
@@ -21,10 +23,20 @@ import { planRowsFiled, type RowSources } from './plan-rows.ts'
 
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 
+/** Steps as a plan's bar draws them: by kind, then by key. */
+export const inStepOrder = (steps: readonly PlanStep[]): PlanStep[] =>
+  steps.toSorted(
+    (a, b) =>
+      PLAN_STEP_KINDS.indexOf(a.kind) - PLAN_STEP_KINDS.indexOf(b.kind) ||
+      (a.key ?? '').localeCompare(b.key ?? '', 'en'),
+  )
+
 /** The build rows of one plan and its last close; `open`: a row or Issue of it is not closed. */
 export interface PlanCounts {
   built: number
   total: number
+  /** `total` steps; one not closed reads as `cannot_yet`, as no chain is read here */
+  steps: PlanStep[]
   at: Date | null
   open: boolean
 }
@@ -50,8 +62,9 @@ export async function readGroupCounts(
     projects: readonly { name: string; repo: string; work: boolean }[]
   },
 ): Promise<Map<string, PlanCounts>> {
-  const rows = planRowsFiled(input.shared, input.plans).map(({ plan, open, issue, head }) => ({
+  const rows = planRowsFiled(input.shared, input.plans).map(({ plan, key, open, issue, head }) => ({
     plan,
+    key: key as string | null,
     open,
     issue,
     measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
@@ -59,7 +72,7 @@ export async function readGroupCounts(
   const wanted = new Set(input.plans)
   const withRows = new Set(rows.map((row) => row.plan))
   const loose = input.issues.filter((issue) => wanted.has(issue.plan) && !withRows.has(issue.plan))
-  const all = [...rows, ...loose.map(({ id, plan }) => ({ plan, open: true, issue: id, measures: false }))]
+  const all = [...rows, ...loose.map(({ id, plan }) => ({ plan, key: null, open: true, issue: id, measures: false }))]
   const ids = [...new Set(all.flatMap((row) => row.issue ?? []))]
   const found: unknown[] =
     ids.length === 0
@@ -75,7 +88,9 @@ export async function readGroupCounts(
     [...issues.values()].flatMap((issue) => (projectOf(input.projects, issue.repo)?.work ? [issue.id] : [])),
   )
   // a plan all of whose rows are hidden still holds rows: it is over with none counted, not a plan nobody wrote
-  const out = new Map(all.map((row): [string, PlanCounts] => [row.plan, { built: 0, total: 0, at: null, open: false }]))
+  const out = new Map(
+    all.map((row): [string, PlanCounts] => [row.plan, { built: 0, total: 0, steps: [], at: null, open: false }]),
+  )
   for (const row of all) {
     const counts = out.get(row.plan)
     if (!counts || (row.issue !== null && hidden.has(row.issue))) continue
@@ -88,7 +103,13 @@ export async function readGroupCounts(
     if (row.measures || stopped) continue
     counts.total++
     if (!open) counts.built++
+    counts.steps.push({
+      key: row.key,
+      issue: row.issue === null ? null : Number(row.issue.replace('issue_', '')),
+      kind: open ? 'cannot_yet' : 'shipped',
+    })
   }
+  for (const counts of out.values()) counts.steps = inStepOrder(counts.steps)
   return out
 }
 

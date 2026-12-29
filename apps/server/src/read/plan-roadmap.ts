@@ -2,7 +2,10 @@ import {
   notBeforeMs,
   PLAN_CARD_DOCUMENTS,
   PLAN_ROADMAP_DAYS,
+  HOST_WAIT_WORD,
   PLAN_SHIPPED_OUTCOMES,
+  type PlanStepKind,
+  reasonOf,
   type PlanGateKind,
   type PlanGraphModel,
   type PlanGraphNode,
@@ -18,10 +21,13 @@ import {
   type PlanHolder,
 } from '@software-factory/contract'
 import { Gate } from '@software-factory/contract/plan-folder'
+import { DEFAULT_LEADS } from '@software-factory/contract/project'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { planOver, planStateOf, type PlanStateRow } from '../kernel/plan-state.ts'
 import type { PlanStatus } from '../kernel/plan-status.ts'
+import type { QueueReasons } from './flow.ts'
+import { placesInForce } from '../kernel/places.ts'
 import { type HorizonOptions, pathDaysOf, type PathNode, readPlans, readSlate, type SlateOf } from './horizon.ts'
 import {
   type InitiativeFacts,
@@ -33,7 +39,7 @@ import {
 } from './later-plans.ts'
 import { readPlanClosing } from './plan-closing.ts'
 import type { KeptPicture } from './ship-shown.ts'
-import { type GroupMember, groupOf, readGroupCounts } from './plan-group.ts'
+import { type GroupMember, groupOf, inStepOrder, readGroupCounts } from './plan-group.ts'
 import { readPlanDocuments } from './plan-documents.ts'
 import { type PlanGraphShared, readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRows } from './plan-rows.ts'
@@ -79,6 +85,12 @@ export interface PlanRoadmapFacts {
   about: readonly string[]
   unknownAbout: readonly string[]
   outcome: string | null
+  /** the plan.md `not_looked_at` */
+  notLookedAt?: string | null
+  /** why each queued Issue stays queued; absent: none was read */
+  queue?: QueueReasons | null | undefined
+  /** the lead places of each project that states a number */
+  places?: ReadonlyMap<string, number>
   /** every project it builds, or the whole queue, is drained */
   drained: boolean
   /** the read rows by key: the figure the row names, null when only its template says it reads */
@@ -125,12 +137,63 @@ function closesOf(now: Date, closed: readonly Date[]): PlanRoadmapEntry['closed'
   return days.map((day) => ({ day, rows: closed.filter((at) => dayOf(at) === day).length }))
 }
 
+/** A queued Issue the host alone holds: nothing but a free agent is missing. */
+const hostHolds = (node: PlanGraphNode, queue: QueueReasons | null | undefined): boolean => {
+  if (node.state !== 'queued') return node.state === 'row'
+  // unread queue reasons say nothing about what holds it: never "can start"
+  if (!queue) return false
+  const kind = queue.get(node.id)?.kind
+  return kind === undefined || reasonOf({ state: 'queued', queueKind: kind })?.word === HOST_WAIT_WORD
+}
+
+function stepKindOf(node: PlanGraphNode, standing: Standing, queue: QueueReasons | null | undefined): PlanStepKind {
+  if (standing === 'done') return 'shipped'
+  if (standing === 'inWork') return 'at_work'
+  // what waits behind a held row is not stuck itself
+  if (standing === 'held' && node.root?.class === 'held' && node.root.ref === node.id) return 'stuck'
+  const free = node.root === null ? node.state !== 'waiting' : node.root.class === 'work' && node.root.ref === node.id
+  return free && hostHolds(node, queue) ? 'can_start' : 'cannot_yet'
+}
+
+/**
+ * The most open steps that stand at one depth of the open waits between them, at most the lead places of the projects
+ * they build in. A step in work stands at the start.
+ */
+function atOnceOf(facts: PlanRoadmapFacts, build: readonly { node: PlanGraphNode; standing: Standing }[]): number {
+  const open = new Map(build.filter((one) => one.standing !== 'done').map((one) => [one.node.id, one]))
+  const ups = new Map<string, string[]>()
+  for (const edge of facts.graph.edges) {
+    if (edge.satisfied || (edge.kind !== 'after' && edge.kind !== 'needs')) continue
+    if (open.has(edge.from) && open.has(edge.to)) ups.set(edge.to, [...(ups.get(edge.to) ?? []), edge.from])
+  }
+  const depths = new Map<string, number>()
+  const depthOf = (id: string): number => {
+    const known = depths.get(id)
+    if (known !== undefined) return known
+    depths.set(id, 0)
+    const depth =
+      open.get(id)?.standing === 'inWork' ? 0 : Math.max(0, ...(ups.get(id) ?? []).map((up) => depthOf(up) + 1))
+    depths.set(id, depth)
+    return depth
+  }
+  const layers = Map.groupBy(open.values(), (one) => depthOf(one.node.id))
+  return Math.max(
+    0,
+    ...[...layers.values()].map((layer) =>
+      [...Map.groupBy(layer, (one) => one.node.repo)].reduce(
+        (sum, [repo, same]) => sum + Math.min(same.length, facts.places?.get(repo) ?? same.length),
+        0,
+      ),
+    ),
+  )
+}
+
 /** A plan's build and read rows: its phase and what is left to read. */
 function progressOf(
   facts: PlanRoadmapFacts,
   counted: readonly { node: PlanGraphNode; standing: Standing }[],
   marks: readonly PlanRoadmapMark[],
-): Pick<PlanRoadmapEntry, 'phase' | 'built' | 'buildTotal' | 'proofDate' | 'measures'> {
+): Pick<PlanRoadmapEntry, 'phase' | 'built' | 'buildTotal' | 'steps' | 'atOnce' | 'proofDate' | 'measures'> {
   const reads = (node: PlanGraphNode): boolean => node.key !== null && facts.measures.has(node.key)
   const build = counted.filter(({ node }) => !reads(node))
   const built = build.filter((one) => one.standing === 'done').length
@@ -148,7 +211,14 @@ function progressOf(
   else if (built === build.length) phase = 'proving'
   const dates = measures.flatMap((measure) => (measure.at ? [Date.parse(measure.at)] : []))
   const proofDate = phase === 'proving' && dates.length > 0 ? new Date(Math.max(...dates)).toISOString() : null
-  return { phase, built, buildTotal: build.length, proofDate, measures }
+  const steps = inStepOrder(
+    build.map(({ node, standing }) => ({
+      key: node.key,
+      issue: node.issue,
+      kind: stepKindOf(node, standing, facts.queue),
+    })),
+  )
+  return { phase, built, buildTotal: build.length, steps, atOnce: atOnceOf(facts, build), proofDate, measures }
 }
 
 /** What the root of a wait says about who ends it. */
@@ -388,6 +458,7 @@ function entryOf(
     unknownAbout: [...facts.unknownAbout],
     outcome: facts.outcome,
     ...progressOf(facts, counted, marks),
+    ...(facts.notLookedAt ? { notLookedAt: facts.notLookedAt } : {}),
     state,
     rows: {
       done: classes.done,
@@ -402,6 +473,38 @@ function entryOf(
     pending,
     marks,
   }
+}
+
+const PlacesRow = z.object({ project: z.string(), places: z.coerce.number() })
+
+/**
+ * The leads admission takes in each project at once: `placesInForce`, else `leads:`.
+ */
+export async function readLeadPlaces(
+  sql: SQL,
+  projects: Awaited<ReturnType<typeof loadProjects>>,
+  now: Date,
+): Promise<Map<string, number>> {
+  const [counted, ruled] = (await Promise.all([
+    sql`SELECT project, places FROM factory.repo_places`,
+    sql`SELECT project, places FROM factory.queue_places WHERE until > ${now}`,
+  ])) as [unknown[], unknown[]]
+  const byProject = (rows: unknown[]) =>
+    new Map(rows.map((raw) => PlacesRow.parse(raw)).map((row) => [row.project, row.places]))
+  const counts = byProject(counted)
+  const overrides = byProject(ruled)
+  return new Map(
+    projects.map(({ name, stored }) => {
+      const leads = stored.leads || DEFAULT_LEADS
+      const count = counts.get(name)
+      const places = placesInForce(
+        { ship: stored.ship, leads },
+        count === undefined ? undefined : { count },
+        overrides.get(name),
+      )
+      return [name, places ?? leads]
+    }),
+  )
 }
 
 /** The rows not filed yet of the active plans, by the project each builds; a paused or drained plan adds none. */
@@ -474,6 +577,7 @@ const PlanRow = z.object({
   name: z.string().nullable(),
   about: z.array(z.string()).nullable().catch(null),
   outcome: z.string().nullable(),
+  not_looked_at: z.string().nullable().catch(null),
 })
 /** What a stored row file says about reading a build: the two fields `isReadRow` judges. */
 const MeasureHead = z.object({ measures: z.string().optional(), template: z.string().optional() })
@@ -649,7 +753,7 @@ export async function readPlanRoadmap(
   ].filter((id) => id.startsWith('issue_'))
   const agentPaused = await readAgentPausedPlans(sql)
   const [planRows, drains, gateRows, closeRows] = await Promise.all([
-    sql`SELECT id, title, name, about, outcome FROM factory.plans` as Promise<unknown[]>,
+    sql`SELECT id, title, name, about, outcome, not_looked_at FROM factory.plans` as Promise<unknown[]>,
     readDrains(sql, now),
     issueIds.length === 0
       ? []
@@ -666,6 +770,7 @@ export async function readPlanRoadmap(
   ])
   const projects = allProjects
   const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
+  const places = await readLeadPlaces(sql, projects, now)
   const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const stored = new Map<string, GateFact[]>()
@@ -767,6 +872,9 @@ export async function readPlanRoadmap(
         about,
         unknownAbout: named.filter((one) => !workOf.has(one)),
         outcome: synced?.outcome ?? null,
+        notLookedAt: synced?.not_looked_at ?? null,
+        queue: options.queue,
+        places,
         drained: drains.has(WHOLE_QUEUE) || built.every((one) => drains.has(one)),
         measures: measuresOf(rows),
         status: plan.status,

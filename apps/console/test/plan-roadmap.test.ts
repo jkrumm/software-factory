@@ -32,6 +32,8 @@ const entry = (over: Partial<PlanRoadmapEntry> = {}): PlanRoadmapEntry => ({
   documentCount: 0,
   built: 2,
   buildTotal: 4,
+  steps: [],
+  atOnce: 0,
   proofDate: null,
   measures: [],
   state: 'building',
