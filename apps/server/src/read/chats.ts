@@ -29,7 +29,8 @@ import { readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
 import type { QueueReasons } from './flow.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
-import { readPlanGraphShared } from './plan-graph.ts'
+import { requestPart } from '../kernel/telemetry.ts'
+import { readChainRead, readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRoadmap } from './plan-roadmap.ts'
 import { readPlanRows } from './plan-rows.ts'
 import { cut, openingOf } from './plain.ts'
@@ -57,7 +58,7 @@ export interface ChatPlan {
   now: Pick<PlanNow, 'state' | 'sentence' | 'since' | 'holder' | 'until'> | null
 }
 
-type PlanFigures = Omit<ChatPlan, 'since' | 'ref'>
+export type PlanFigures = Omit<ChatPlan, 'since' | 'ref'>
 
 interface Said {
   text: string
@@ -440,6 +441,13 @@ const PlanHeld = z.object({ thread: z.number().int(), project: z.string(), plan:
 const said = (text: string | null, at: Date | null): Said | null => (text === null || at === null ? null : { text, at })
 const refOf = (row: z.infer<typeof PlanHeld>): string => `${row.project}/${row.plan}`
 
+/** The plans a chat holds now, as `<project>/<plan>`. */
+export async function readHeldPlans(sql: SQL, thread: number): Promise<string[]> {
+  const rows: unknown[] = await sql`
+    SELECT thread, project, plan, since FROM factory.thread_plans WHERE until IS NULL AND thread = ${thread}`
+  return rows.map((raw) => refOf(PlanHeld.parse(raw)))
+}
+
 /** The plans given as the list reads them; one of a work project is in none. */
 export async function readChatPlanStates(
   sql: SQL,
@@ -476,7 +484,8 @@ export async function readChatPlans(
 }
 
 async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOptions & { slate: SlateOf }) {
-  const roadmap = await readPlanRoadmap(sql, { ...options, only: new Set(refs) })
+  const chain = await requestPart('roadmap.chain', () => readChainRead(sql, options))
+  const roadmap = await readPlanRoadmap(sql, { ...options, only: new Set(refs), entriesOnly: true, chainRead: chain })
   const found = new Map<string, PlanFigures>(
     roadmap.entries.map((entry) => [
       entry.plan,
@@ -497,8 +506,8 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
   const over = refs.filter((ref) => !found.has(ref))
   if (over.length === 0) return { roadmap, found, named: new Map<string, z.infer<typeof PlanNameRow>>() }
   const [plans, shared, projects, stored] = await Promise.all([
-    readPlans(sql, options),
-    readPlanGraphShared(sql, { ...options, groups: { order: [], of: () => 'Other' }, redact: true }),
+    readPlans(sql, { ...options, chain: chain.chain }),
+    readPlanGraphShared(sql, { ...options, groups: { order: [], of: () => 'Other' }, redact: true }, chain),
     loadProjects(sql),
     sql`SELECT id, plan, name, title, outcome, not_looked_at FROM factory.plans WHERE id IN ${sql([...over])}` as Promise<
       unknown[]
