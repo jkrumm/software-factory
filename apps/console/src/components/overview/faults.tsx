@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { ClockIcon } from '@phosphor-icons/react'
+import { CheckCircleIcon, ClockIcon, WarningIcon } from '@phosphor-icons/react'
+import { RowList } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Card } from 'basalt-ui/ui/card'
 import { Swatch } from 'basalt-ui/ui/status'
@@ -170,17 +170,20 @@ export function WentWrong({ reading }: { reading: Reading<WrongLine[]> }) {
   return (
     <Part name="went wrong" reading={reading} height={64} className="text-sm">
       {(lines) => (
-        <DividedList label="Went wrong" padding="compact" data-shot="went-wrong">
-          {lines.map((line) => (
-            <DividedItem key={line.id} className="flex min-w-0 gap-2">
-              <Lamp lit={line.open} />
-              <span className="grid min-w-0">
-                <span className="wrap-anywhere">{line.what}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">{line.words}</span>
-              </span>
-            </DividedItem>
-          ))}
-        </DividedList>
+        <div data-shot="went-wrong">
+          <RowList
+            size={48}
+            label="Went wrong"
+            items={lines.map((line) => ({
+              key: line.id,
+              label: line.what,
+              detail: line.words,
+              sign: line.open
+                ? { icon: WarningIcon, label: 'Open', tone: 'bad' }
+                : { icon: CheckCircleIcon, label: 'Over' },
+            }))}
+          />
+        </div>
       )}
     </Part>
   )

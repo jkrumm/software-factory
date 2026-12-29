@@ -2,13 +2,12 @@ import { type BottleneckModel, type BottleneckUses, HIS_RULE_WORDS, limitNowWord
 import { ArrowCounterClockwiseIcon, ClockCountdownIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
-import { BarList } from 'basalt-ui/cards'
+import { BarList, RowList } from 'basalt-ui/cards'
 import { BandStrip } from 'basalt-ui/charts'
 import { DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Meter } from 'basalt-ui/ui/meter'
-import { Status } from 'basalt-ui/ui/status'
 import { SERIES } from '@/components/kit/series'
 import { BuildNext } from '@/components/overview/build-next'
 import { HeadPart, Part } from '@/components/overview/part'
@@ -377,22 +376,16 @@ function Tried({ model, old }: { model: BottleneckModel; old: boolean }) {
         {tried.length === 0 ? (
           <p className="text-sm text-muted-foreground">No change was made for it in 30 days.</p>
         ) : (
-          <DividedList padding="compact" label="Tried before">
-            {tried.map((change) => (
-              <DividedItem
-                key={`${change.at}-${change.what}`}
-                className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm"
-              >
-                <span className="min-w-0">
-                  <span className="text-muted-foreground tabular-nums">{timeWords(change.at, now)}</span> {change.what}
-                </span>
-                <span className="text-muted-foreground tabular-nums">
-                  {change.figure}: {change.before ?? '–'} → {change.after ?? '–'},{' '}
-                  <Status tone={change.verdict === 'worked' ? 'good' : 'neutral'}>{change.verdict}</Status>
-                </span>
-              </DividedItem>
-            ))}
-          </DividedList>
+          <RowList
+            size={48}
+            label="Tried before"
+            items={tried.map((change) => ({
+              key: `${change.at}-${change.what}`,
+              label: change.what,
+              detail: `${change.figure}: ${change.before ?? '–'} → ${change.after ?? '–'}, ${change.verdict}`,
+              value: timeWords(change.at, now),
+            }))}
+          />
         )}
       </Section>
     </div>

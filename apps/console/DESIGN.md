@@ -233,7 +233,8 @@ click, and keeps the working screen where it was.
   2026): never cut, Yours on the Overview is a row of 72 with `labelLines: 2`, the second line may be cut, and 12 px
   stand before the time (held at 390 and 1800 in `overview.e2e.ts`). Built so: Waiting and Proving, the stretch's lines, Yours on the
   Overview, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
-  Library's documents, a product's live changes, open plans and work. The other lists still draw their own rows.
+  Library's documents, a product's live changes, open plans and work, the clock's changes, What it left, an Issue's
+  documents, lost time, what was tried and Went wrong. The other lists still draw their own rows.
 - Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it. A row of Set by you
   links by its title alone, as its command is a button of its own.
 - Times are relative with the absolute time on hover (none on a time inside a signal's own words, as an EventList body is a

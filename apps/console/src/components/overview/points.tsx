@@ -13,7 +13,7 @@ import { overviewFilters } from '@/lib/filters'
 import { useWidth } from '@/lib/width'
 
 /** Green worked, red worse, grey no effect and taken back, an outline waiting for proof, a hatched one never measured. */
-export const VERDICT_TONE: Record<ChangeWord, string> = {
+const VERDICT_TONE: Record<ChangeWord, string> = {
   worked: 'verdict-worked',
   worse: 'verdict-worse',
   'no effect': 'verdict-quiet',
@@ -29,7 +29,7 @@ const describe = (change: ChangeView): string =>
   `${change.what}. ${VERDICT_WORDS[change.verdict]}, ${whenWords(change.at)}`
 
 /** A click opens the panel beside the page; the address of the change stays the link's, for a new tab and a phone. */
-function useOpenPanel() {
+export function useOpenPanel() {
   const [, setChange] = useControl(overviewFilters.field.change)
   const navigate = useNavigate()
   const phone = usePhone()
@@ -46,7 +46,7 @@ function useOpenPanel() {
   }
 }
 
-export function ChangeLink({
+function ChangeLink({
   change,
   className,
   label,
