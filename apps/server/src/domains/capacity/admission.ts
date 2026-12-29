@@ -257,7 +257,7 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
   const ahead = woken > 0 ? `${woken} woken lead(s) wait for a place ahead, ` : ''
   const landed = waiting > 0 ? `${waiting} queued landing(s) count until their claim, ` : ''
   return (
-    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes, 10 when pressure level 2 only took a test slot), ` +
+    `the lead aim: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes, 10 after a blip or a single swapout jump), ` +
     `${ahead}${landed}${aim.running} run`
   )
 }

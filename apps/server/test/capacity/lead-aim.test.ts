@@ -224,7 +224,7 @@ describe('the lead aim', () => {
   test('swap growing steps the count to one less than runs, once per episode, with the test line short', () => {
     const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
     const first = leadAimStep(clear(30), signals({ memory }))
-    expect(first.state).toEqual({ target: 17, since: null, episode: { began: 18, last: AT } })
+    expect(first.state).toEqual({ target: 17, since: null, episode: { began: 18, last: AT, until: at(30) } })
     expect(first.reason).toContain('swap growing')
     // on a further minute of it the count follows the leads that still run, with no one-less on top
     expect(after(30, [{ memory }, { memory, running: 12 }]).target).toBe(12)
@@ -257,7 +257,7 @@ describe('the lead aim', () => {
   })
 
   test('after an episode that began at 15 the count stays under 15 until memory has been quiet for the stretch', () => {
-    const memory = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
     let state = leadAimStep(clear(15), signals({ memory, running: 15 })).state
     const quietUntil = (from: number, to: number) => {
       for (let m = from; m < to; m++) {
@@ -275,7 +275,7 @@ describe('the lead aim', () => {
     const held = leadAimStep(state, signals({ at: at(49), running: 14 }))
     expect(held.reason).toContain('memory trouble began at 15 leads')
     const after = leadAimStep(state, signals({ at: at(50), running: 14 }))
-    expect(after.state).toEqual({ target: 15, since: at(50) })
+    expect(after.state).toEqual({ target: 15, since: at(50), episode: { began: 15, last: at(20), until: at(50) } })
   })
 
   test('a line step down inside the quiet stretch never raises the count back over the memory episode', () => {
@@ -304,7 +304,133 @@ describe('the lead aim', () => {
 
     let real = leadAimStep(clear(5), signals({ memory: swap, running: 5 })).state
     real = leadAimStep(real, signals({ at: at(3), memory: blip, running: 4 })).state
-    expect(real.episode).toEqual({ began: 5, last: AT })
+    expect(real.episode).toEqual({ began: 5, last: at(3), until: at(30) })
+  })
+
+  test('a single jump, swapouts over the ceiling with swap not growing, holds the count for 10 minutes, not 30 (NL102)', () => {
+    const jump = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    let state = leadAimStep(clear(5), signals({ memory: jump, running: 5 })).state
+    for (let m = 1; m < 10; m++) state = leadAimStep(state, signals({ at: at(m), running: state.target })).state
+    expect(state.target).toBe(4)
+    expect(leadAimStep(state, signals({ at: at(9), running: 4 })).reason).toContain('for 1 more quiet minutes')
+    expect(leadAimStep(state, signals({ at: at(10), running: 4 })).state.target).toBe(5)
+  })
+
+  test('a jump inside a stretch of real trouble is no single jump: it keeps the stretch at 30 minutes', () => {
+    const jump = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    const swap = { pressureLevel: 1, swapGrowing: true, swapouts: false }
+    let state = leadAimStep(clear(5), signals({ memory: swap, running: 5 })).state
+    state = leadAimStep(state, signals({ at: at(3), memory: jump, running: 4 })).state
+    expect(state.episode).toEqual({ began: 5, last: at(3), until: at(33) })
+    for (let m = 4; m < 12; m++) state = leadAimStep(state, signals({ at: at(m), running: 4 })).state
+    expect(leadAimStep(state, signals({ at: at(12), running: 4 })).reason).toContain('memory trouble began at 5 leads')
+  })
+
+  test('replays 29 December 07:05 to 07:52 UTC: the count may pass 21 only once the memory episode is over (NL102)', () => {
+    // one minute each, from factory.slot_shadow and factory.host_samples: [pressure level, swap growing, swapouts over the
+    // ceiling, a level 2 on which the slot aim cut slots, leads running, Issues queued]
+    const MINUTES: [number, boolean, boolean, boolean, number, number][] = [
+      [1, false, false, false, 20, 68],
+      [1, false, false, false, 21, 67],
+      [1, false, false, false, 20, 66],
+      [1, false, false, false, 21, 65],
+      [2, true, true, false, 21, 65],
+      [1, true, false, false, 21, 65],
+      [1, true, false, false, 21, 65],
+      [1, true, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 67],
+      [1, false, false, false, 20, 66],
+      [1, false, false, false, 20, 66],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 66],
+      [1, false, false, false, 21, 66],
+      [1, false, false, false, 21, 67],
+      [1, false, false, false, 21, 67],
+      [1, false, false, false, 21, 67],
+      [1, false, false, false, 21, 67],
+      [1, false, false, false, 21, 68],
+      [1, false, false, false, 21, 68],
+      [1, false, false, false, 21, 69],
+      [1, false, false, false, 21, 69],
+      [2, false, false, true, 21, 69],
+      [1, false, false, false, 21, 69],
+      [1, false, false, false, 21, 69],
+      [1, false, false, false, 20, 68],
+      [1, false, false, false, 20, 68],
+      [1, false, false, false, 21, 67],
+      [2, false, false, true, 21, 66],
+      [2, false, false, false, 21, 66],
+      [2, false, false, false, 21, 66],
+      [2, false, false, false, 21, 66],
+      [1, false, false, false, 20, 67],
+      [1, false, false, false, 20, 67],
+      [1, false, false, false, 20, 67],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 65],
+      [1, false, false, false, 21, 64],
+    ]
+    const T0 = Date.parse('2026-12-29T07:05:00Z')
+    let state: LeadAim = { target: 21, since: new Date(T0 - 2 * 60_000) }
+    const targets = MINUTES.map(([pressureLevel, swapGrowing, swapouts, slotsCut, running, queued], m) => {
+      state = leadAimStep(state, {
+        at: new Date(T0 + m * 60_000),
+        tests: SHORT_LINE,
+        loadTrip: { tripped: false },
+        loadCeiling: 36,
+        running,
+        waiting: queued,
+        memory: { pressureLevel, swapGrowing, swapouts, slotsCut },
+      }).state
+      return state.target
+    })
+    // The aim's own waiting count is not stored, so the queue stands in for it: before the first trouble (07:09) the replay
+    // steps to 22 and the first trouble steps it back to one under the leads running. From 07:09 the count stays under 21
+    // until the episode ends at 07:51, where it reaches 21 and not above it inside the replay.
+    const afterTrouble = targets.slice(4)
+    const reached = afterTrouble.findIndex((target) => target >= 21) + 4
+    expect(new Date(T0 + reached * 60_000).toISOString()).toBe('2026-12-29T07:51:00.000Z')
+    expect(Math.max(...afterTrouble)).toBe(21)
+  })
+
+  test('swapouts that go on past one minute are no single jump: the stretch keeps 30 minutes (NL102)', () => {
+    const jump = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    let state = leadAimStep(clear(5), signals({ memory: jump, running: 5 })).state
+    expect(state.episode).toEqual({ began: 5, last: AT, until: at(10) })
+    state = leadAimStep(state, signals({ at: at(1), memory: jump, running: 4 })).state
+    expect(state.episode).toEqual({ began: 5, last: at(1), until: at(31) })
+    for (let m = 2; m < 12; m++) state = leadAimStep(state, signals({ at: at(m), running: 4 })).state
+    expect(leadAimStep(state, signals({ at: at(12), running: 4 })).reason).toContain('memory trouble began at 5 leads')
+  })
+
+  test('swapouts 10 or 15 minutes after a jump keep 30 minutes; after 31 quiet minutes a jump is a new single jump', () => {
+    const jump = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    for (const gap of [10, 15]) {
+      let state = leadAimStep(clear(5), signals({ memory: jump, running: 5 })).state
+      state = leadAimStep(state, signals({ at: at(gap), memory: jump, running: 4 })).state
+      expect(state.episode).toEqual({ began: 5, last: at(gap), until: at(gap + 30) })
+    }
+    const first = leadAimStep(clear(5), signals({ memory: jump, running: 5 })).state
+    const later = leadAimStep(first, signals({ at: at(31), memory: jump, running: 4 })).state
+    expect(later.episode).toEqual({ began: 4, last: at(31), until: at(41) })
+  })
+
+  test('a swapouts minute after quiet minutes that ran past a jump hold keeps 30: the record of the last trouble outlives its hold', () => {
+    const jump = { pressureLevel: 1, swapGrowing: false, swapouts: true }
+    let state = leadAimStep(clear(5), signals({ memory: jump, running: 5 })).state
+    for (let m = 1; m < 15; m++) state = leadAimStep(state, signals({ at: at(m), running: 4 })).state
+    expect(state.episode).toEqual({ began: 5, last: AT, until: at(10) })
+    state = leadAimStep(state, signals({ at: at(15), memory: jump, running: 4 })).state
+    expect(state.episode).toEqual({ began: 5, last: at(15), until: at(45) })
   })
 
   test('no lead is added while the slot aim is below its earlier count and steps wait', () => {
@@ -323,7 +449,7 @@ describe('the lead aim', () => {
     const memory = { pressureLevel: 1, swapGrowing: true, swapouts: false }
     const slots = (target: number) => ({ aim: { target, quietSince: null, depressedFrom: 11 }, waiters: 0 })
     let state = leadAimStep(clear(18), signals({ memory, slots: slots(5) })).state
-    expect(state).toEqual({ target: 17, since: null, returnTo: 18, episode: { began: 18, last: AT } })
+    expect(state).toEqual({ target: 17, since: null, returnTo: 18, episode: { began: 18, last: AT, until: at(30) } })
     // nobody waits: it stays one short of the count before, however long the host is clear
     for (let m = 1; m <= 20; m++)
       state = leadAimStep(state, signals({ at: at(m), running: state.target, slots: slots(6) })).state
@@ -331,7 +457,7 @@ describe('the lead aim', () => {
     // the memory episode holds it under 18 for its quiet stretch, then it goes back
     expect(leadAimStep(state, signals({ at: at(21), running: 17, slots: slots(11) })).state.target).toBe(17)
     const back = leadAimStep(state, signals({ at: at(31), running: 17, slots: slots(11) }))
-    expect(back.state).toEqual({ target: 18, since: at(31) })
+    expect(back.state).toEqual({ target: 18, since: at(31), episode: { began: 18, last: AT, until: at(30) } })
   })
 
   test('a count lowered further comes back up to one short of the count before while nobody waits for a slot', () => {
