@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type { ProductModel } from '@software-factory/contract'
+import type { ProductModel, ProductsModel } from '@software-factory/contract'
 import { faultFixture } from './now-fixture.ts'
 import { libraryFixture, productFixture } from './a-product-fixture.ts'
 import { expect, test } from './fixtures.ts'
@@ -38,10 +38,17 @@ async function overlayChanged() {
   if (!answer.ok) throw new Error(`/v1/now answered ${answer.status}`)
 }
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ apiUrl }) => {
   await mkdir(overlay(), { recursive: true })
   await writeFile(join(overlay(), 'products.json'), JSON.stringify({ products: [{ name: TRIO, repos: TRIO_REPOS }] }))
   await overlayChanged()
+  // the product board is a stored reading: it follows a person's write alone, so one is made and the product awaited
+  await api(apiUrl, `/v1/products/${PROJECT}/unpin`, undefined, 'POST')
+  await expect
+    .poll(async () => (await api<ProductsModel>(apiUrl, '/v1/products')).products.map((one) => one.key), {
+      timeout: 60_000,
+    })
+    .toContain(TRIO_KEY)
 })
 test.afterAll(async () => {
   await rm(join(overlay(), 'products.json'), { force: true })
