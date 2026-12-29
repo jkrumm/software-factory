@@ -87,7 +87,9 @@ export function checkForUpdate(): void {
 
 /**
  * Chromium activates a new worker when the old one reports no work. A worker that called `skipWaiting` as its script loaded
- * and missed that report stays installed for good: asked again once installed, it takes over (Issue 7555).
+ * and missed that report stays installed: asked again once installed, it takes over (Issue 7555). Only the first such ask
+ * counts. If the old worker is started again by a read while it stops, the takeover waits for Chromium's 5 minute timer
+ * (Issue 12820).
  */
 function askWaitingWorker(): void {
   registration?.waiting?.postMessage({ type: 'SKIP_WAITING' })

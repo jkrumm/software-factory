@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test'
 import { patient } from '../scenarios/patience.ts'
 import { serveBuild } from './build-swap.ts'
 import { expect, test } from './fixtures.ts'
+import { networkQuiet } from './network.ts'
 import { chip, nav } from './shell-support.ts'
 
 /**
@@ -38,6 +39,27 @@ async function openUnderClock(page: Page, url: string): Promise<string> {
   return id
 }
 
+/**
+ * The page asks a waiting worker while it reads nothing (Issue 12820). Chromium stops the old worker on the ask, and the
+ * new one takes over when the old one reports no work. A read in that instant starts the old one again, the report is
+ * skipped, and only Chromium's 5 minute timer is left: a second `skipWaiting` of the same worker does nothing. So the
+ * page's clock stands still, and the ask is the page's own check on `online`, which reads nothing.
+ */
+async function askOnAQuietPage(page: Page): Promise<void> {
+  const now = await page.evaluate<number>('Date.now()')
+  await page.clock.pauseAt(now + 10_000)
+  // each check is past the half-minute throttle of the one before, and no timer of a read fires
+  const check = async (minute: number) => {
+    await page.clock.setSystemTime(now + minute * 60_000)
+    await page.evaluate(`window.dispatchEvent(new Event('online'))`)
+  }
+  await check(1)
+  await expect.poll(() => workerOf(page), { timeout: patient(60_000) }).toContain('waiting installed')
+  await networkQuiet(page)
+  await check(2)
+  await expect.poll(() => workerOf(page), { timeout: patient(30_000) }).toContain('waiting undefined')
+}
+
 const takeovers = [
   { name: 'a build swapped under an open page is the one on screen once its tab is hidden, with no reload by hand' },
   { name: 'a new worker left waiting is asked again and takes over', staysWaiting: true },
@@ -52,6 +74,7 @@ for (const { name, staysWaiting } of takeovers) {
       const before = await openUnderClock(page, site.url)
       const after = await site.swap(before, { staysWaiting })
       expect(after).not.toBe(before)
+      if (staysWaiting) await askOnAQuietPage(page)
       // a minute passes: the window asks for a new worker and takes it, and a reading tab stays on its bundle until it is hidden
       await expect
         .poll(
