@@ -1,5 +1,6 @@
 import type { LibraryDocument, LibraryModel, LibraryPlan } from '@software-factory/contract'
 import { format } from './format.ts'
+import { planCount } from './plan-roadmap.ts'
 
 /** What the Library page (`/library`) makes of `GET /v1/library`: the order, the folds and the words of a row. */
 
@@ -37,7 +38,7 @@ export function markOf(document: LibraryDocument, sent: number, planSteps: numbe
 
 /** "52 of 72 shipped", with the plan's state where it says more than the figure. */
 export function planStateWords(plan: Pick<LibraryPlan, 'state' | 'built' | 'total'>): string {
-  const figure = plan.total > 0 ? `${plan.built} of ${plan.total} shipped` : null
+  const figure = plan.total > 0 ? planCount(plan) : null
   const word = { later: 'later', proving: 'being measured', waiting: 'waiting', building: null, over: null }[
     plan.state ?? 'building'
   ]

@@ -29,16 +29,8 @@ const COLUMNS = [
     // a long plan name keeps one line with an ellipsis: wrapped, an unbroken word widens the table past its card
     wrap: false,
   }),
-  c.meter('built', {
-    header: 'Shipped',
-    priority: 1,
-    card: 'value',
-    width: 12,
-    max: (row) => row.total,
-    fraction: true,
-    tone: () => 'neutral',
-    sentence: (row) => `${row.name}: ${row.built} of ${row.total} build rows done`,
-  }),
+  // a cell holds no marks: the plan's bar stands in the panel a row opens
+  c.text('shipped', { header: 'Shipped', priority: 1 }),
   // the one hue is spent on the plans held by him: a gate or a question on Needs you stands in front of their rows
   c.status('stands', {
     header: 'Stands',

@@ -13,6 +13,10 @@ import {
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
+/** The one count of a plan's bar; null: the roadmap no longer carries the plan. */
+export const planCount = ({ built, total }: { built: number | null; total: number | null }): string | null =>
+  built === null || total === null ? null : `${built} of ${total} shipped`
+
 /** The project of a plan id (`<project>/<plan>`), where its Plan tab is. */
 export const projectOfPlan = (plan: string): string => plan.split('/')[0] ?? plan
 
@@ -120,6 +124,8 @@ export interface BuildingRow {
   outcome: string | null
   built: number
   total: number
+  /** the one count of its bar, as every page writes it */
+  shipped: string | null
   /** its rows a lead works on now */
   atWork: number
   /** `endWords`: "about 25 December", or what makes it unknown */
@@ -179,6 +185,7 @@ export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[
           outcome: entry.outcome,
           built: entry.built,
           total: entry.buildTotal,
+          shipped: planCount({ built: entry.built, total: entry.buildTotal }),
           atWork: entry.rows.inWork,
           ends: endWords(entry.end, now),
           stands: planState(entry) === 'waiting' ? 'waiting' : 'building',
@@ -197,6 +204,7 @@ export const buildingRows = (model: PlanRoadmapModel, now: number): BuildingRow[
         outcome: group.outcome,
         built: group.built,
         total: group.total,
+        shipped: planCount(group),
         atWork: entries.reduce((sum, entry) => sum + entry.rows.inWork, 0),
         ends: endsWords(
           entries.filter(isBuilding).map((entry) => entry.end),

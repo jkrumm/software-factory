@@ -232,7 +232,7 @@ describe('how far a plan is and when it ends', () => {
     expect(planFigures(roadmap, 'app/open')).toMatchObject({ built: 14, total: 18, end })
     expect(planFigures(roadmap, 'app/done')).toMatchObject({ built: 5, total: 5 })
     expect(planFigures(roadmap, 'app/later')).toMatchObject({ built: 0, total: 3 })
-    expect(planFigures(roadmap, 'app/old')).toEqual({ built: null, total: null, now: null, end: null })
+    expect(planFigures(roadmap, 'app/old')).toEqual({ built: null, total: null, steps: null, now: null, end: null })
   })
 })
 

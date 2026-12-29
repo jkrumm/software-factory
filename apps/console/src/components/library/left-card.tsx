@@ -8,7 +8,7 @@ import { Fold } from '@/components/kit/fold'
 import { LINK } from '@/components/project/parts'
 import { ShipPictures } from '@/components/ship-picture'
 import type { LeftOf } from '@/lib/left'
-import { PLAN_WORDS, projectOfPlan } from '@/lib/plan-roadmap'
+import { PLAN_WORDS, planCount, projectOfPlan } from '@/lib/plan-roadmap'
 import { useLeft } from '@/queries/left'
 
 const KINDS: Record<LeftDocument['kind'], string> = { concept: 'Concept', spec: 'Spec', report: 'Report' }
@@ -35,7 +35,7 @@ const ROW_LINK = `${LINK} inline-flex min-h-6 items-center underline pointer-coa
 
 const planLine = ({ state, built, total, figures }: LeftPlan): string =>
   [
-    `${PLAN_WORDS[state]}, ${built} of ${total} shipped`,
+    `${PLAN_WORDS[state]}, ${planCount({ built, total })}`,
     figures.met > 0 ? `${counted(figures.met, 'figure')} met` : null,
     figures.missed > 0 ? `${figures.missed} missed` : null,
     figures.unclear > 0 ? `${figures.unclear} unclear` : null,

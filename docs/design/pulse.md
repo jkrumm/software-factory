@@ -67,14 +67,14 @@ minutes.
 ## Building
 
 A `DataTable` of the plans a lead builds (state Building) and the ones waiting for him, in his order: the plan
-(name over product), Shipped as a meter of build rows done of all, Stands (Building, or Waiting for you in the warn hue), when
+(name over product), Shipped as the plan's count ("N of M shipped"), Stands (Building, or Waiting for you in the warn hue), when
 it ends as the read says it ("about 3 January", or what makes it unknown), and the rows in work now. The state is the `now` of the read
 (docs/language.md "Phase"). A plan with no `name:` shows its title when short, else the title's first clause, else its
 folder. The footer counts the rows in work and the plans he paused, which are on neither table.
 
 A group of plans (an initiative, docs/plan.md "An initiative") is one line in the table its state belongs to, here and on
-Done, and its plans stand nowhere else on the page: its name over the number of its plans, Shipped as its steps (build rows,
-finished plans included) done of all, and the state the server derives from its plans. A later group has no line, so its
+Done, and its plans stand nowhere else on the page: its name over the number of its plans, Shipped as the count of its steps (build rows,
+finished plans included), and the state the server derives from its plans. A later group has no line, so its
 plans stand as themselves. The footers still count plans.
 
 ## Done

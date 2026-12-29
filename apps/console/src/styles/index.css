@@ -343,16 +343,14 @@
   fill: var(--basalt-console-lamp);
 }
 
+/* the room a change mark's own target may take in a row of marks: the gap beside it, as basalt's Belt sets it */
+@utility mark-row {
+  --basalt-hit-gap: calc(var(--basalt-space) * 1);
+  gap: var(--basalt-hit-gap);
+}
+
 @utility mark-stuck {
   background-color: var(--basalt-console-amber);
-}
-
-@utility mark-stuck-frame {
-  border-color: var(--basalt-console-amber);
-}
-
-@utility mark-cannot {
-  border-color: var(--basalt-console-cannot);
 }
 
 @utility mark-press {

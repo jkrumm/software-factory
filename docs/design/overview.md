@@ -84,19 +84,19 @@ hatched, "not known". Each part grows old on its own, save the agents at work: t
 the belt count from two reads and turn grey together where either is old. Nothing here turns a missing figure into zero.
 
 **Color.** Grey is normal. No series has a color but the band's kinds, and no legend stands where the axis names the series. Amber is kept for a
-limit beside an act that helps: the belt outlines a stuck square where a matter of his is about that change or holds it back.
+limit beside an act that helps, and for a change that is stuck (the one mark of a change, `docs/design/clear.md`).
 
 ## The belt
 
 Between the sentence and the clock: **Queued** (can start, cannot yet), **Building**, **Checking**, **Reviewing**, **Landing**,
 **Going live**, **Shipped 24 h**, and **Proving** apart at the end. **Not known** is a last narrow station, absent while empty.
 
-- One solid square per agent. Stuck (longer than nine of ten) is a stronger grey, with an amber outline only where a matter of
-  his is about the change or holds it back. More than 24 in a station is the number and a bar; Queued is its number and the share that can start.
+- One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it takes longer than
+  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station is the number and a bar; Queued is its number and the share that can start.
 - The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
   the ramp at Queued.
-- Pointing at a square says title, product and since when. A square opens the agent's page (`agentHref`, `lib/rooms.ts`), a
-  station the list filtered to it. One tab stop, the arrows walk the squares. By touch the whole station is the target.
+- Pointing at a square says title, product, since when and its state, and lights every mark and row of that change on the
+  page. A square opens the change's panel, a station the list filtered to it. One tab stop, the arrows walk the squares. By touch the whole station is the target.
 - Head and belt count the agents from one answer (`GET /v1/at-work`); where one of the two answers is old both turn grey. The
   belt stacks as lines in a narrow column.
 

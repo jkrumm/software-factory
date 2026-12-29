@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useChatMenu } from '@/components/talk/chat-menu'
 import { chatTime, dotOf, type RailGroup, railGroups } from '@/lib/chat-rail'
 import { chatOfPath } from '@/lib/iris'
+import { planCount } from '@/lib/plan-roadmap'
 import { useDownProducts } from '@/queries/now'
 import { useThreads } from '@/queries/threads'
 
@@ -141,7 +142,7 @@ export function ChatRow({
               {chat.sentence}
             </span>
             <span className="sr-only">
-              {[dot === null ? null : DOT_WORDS[dot], chat.total > 0 ? `${chat.built} of ${chat.total} shipped` : null]
+              {[dot === null ? null : DOT_WORDS[dot], chat.total > 0 ? planCount(chat) : null]
                 .filter(Boolean)
                 .join(', ')}
             </span>

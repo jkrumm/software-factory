@@ -30,7 +30,7 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 | Series | Key | Why it earned a hue |
 | ------ | --- | ------------------- |
 | Bars | `console.bar` | Every bar that names no kind is grey: grey is normal |
-| Lamp and amber | `console.lamp`, `console.amber` | The green dot of something at work; the amber mark of what is stuck |
+| Lamp and amber | `console.lamp`, `console.amber` | The green dot of something at work; the amber of what is stuck |
 | Outlines and checks | `console.cannot`, `console.press` | The outline of "cannot yet"; the grey of checks and of going live in a way bar |
 | Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: the named kinds of a total in a hand-drawn mark; `s1` is also the first series of a time chart (Peak on the Overview trend, CPU busy and swap on Capacity). Every chart that uses slots 2 to 5 carries a legend with totals and a table, since their light pairs sit under 3:1 on the page |
 | Reference rule | `console.rule` | A chart's own reference line (now, a reset): ink, not a series |

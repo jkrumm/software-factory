@@ -7,6 +7,7 @@ import { Facts, Heading, QueryState } from 'basalt-ui/page'
 import { Meter } from 'basalt-ui/ui/meter'
 import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
+import { PlanBar } from '@/components/mark'
 import { LeftCard } from '@/components/library/left-card'
 import {
   endWords,
@@ -20,6 +21,7 @@ import {
   shippedPoints,
   standsWords,
 } from '@/lib/plan-roadmap'
+import { planFigures } from '@/lib/talk'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import {
   PLAN_VERDICT_WORDS,
@@ -45,27 +47,16 @@ function RowsLink({ plan }: { plan: string }) {
 }
 
 function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
+  const roadmap = usePlanRoadmap().data
   const shipped = entry.closed.reduce((sum, one) => sum + one.rows, 0)
-  const rows = entry.rows
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {entry.outcome ? <p className="text-sm">{entry.outcome}</p> : null}
-      <Meter
-        sentence={`${entry.name}: ${rows.done} rows done, ${rows.inWork} in work, ${rows.waiting} not started, ${rows.held} on hold`}
-        parts={[
-          { label: 'Done', value: rows.done, tone: 'good' },
-          { label: 'In work', value: rows.inWork, tone: 'info' },
-          { label: 'Not started', value: rows.waiting, tone: 'neutral' },
-          { label: 'On hold', value: rows.held, tone: 'warn' },
-        ]}
-        caption={`${rows.done} of ${rows.total} rows done`}
-        legend
-      />
+      <PlanBar plan={entry.plan} name={entry.name} figures={planFigures(roadmap, entry.plan)} end={null} />
       <Facts
         rows={[
           { label: 'Product', value: entry.product },
           { label: 'Stands', value: standsWords(entry) },
-          { label: 'Shipped', value: `${entry.built} of ${entry.buildTotal} build rows` },
           { label: 'Ends', value: endWords(entry.end, now) },
           { label: 'Next', value: entry.next },
           { label: 'Builds', value: entry.about.join(', ') || projectOfPlan(entry.plan) },
