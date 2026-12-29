@@ -113,6 +113,19 @@ test('the deployed version must hold where the work landed', async () => {
   ])
 })
 
+test('make version is told the shipped commits and the one the deploy is held to, each once', async () => {
+  const repo = await fresh('version:\n\t@printf %s "$$FACTORY_COMMITS" > seen; git rev-parse HEAD\n')
+  const landedAt = await repo.git('rev-parse', 'HEAD')
+  const own = 'a'.repeat(40)
+  checks(
+    await new MakeAndProbes().run(
+      { repo: repo.path, makeVerify: false, probes: [], version: { landedAt, commits: [own, landedAt] } },
+      signal(),
+    ),
+  )
+  expect(await Bun.file(`${repo.path}/seen`).text()).toBe(`${own} ${landedAt}`)
+})
+
 test('a repo with no make version target reds with the line that says the owner adds it', async () => {
   const repo = await fresh('verify:\n\t@true\n')
   const [only, second] = checks(await verify(repo, { landedAt: await repo.git('rev-parse', 'HEAD') }))

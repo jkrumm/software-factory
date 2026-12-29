@@ -99,8 +99,9 @@ export interface ProofInput {
   /**
    * Set where the deployed version must hold what was shipped (a change that deploys, under deploy mode `make`): the
    * `origin/<default>` the ship found, or why there is none, which is red. Unset: the change deploys nothing.
+   * `commits`, the ship's landed ones, and `landedAt` reach `make version` as `FACTORY_COMMITS`, for a repo that deploys in parts.
    */
-  version?: { landedAt: string; deployPaths?: string[] } | { problem: string }
+  version?: { landedAt: string; commits?: readonly string[]; deployPaths?: string[] } | { problem: string }
   /**
    * Set where the project ships by pull request: the default branch's CI for the merged commit must be green (or red only as it already was on its first parent, or red but cleared by a later commit that contains it, `Ci.clearedBy`). `mergedSha`
    * is the commit that merged the change, `landedAt` (the default branch's tip at the ship, which a later commit of

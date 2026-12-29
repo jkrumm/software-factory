@@ -188,7 +188,11 @@ export class MakeAndProbes implements Proof {
     try {
       // Always run it: a read of the Makefile cannot see a target an include built by variable names, and only make knows it has none.
       const done = await run(['sh', '-c', VERSION_SCRIPT, 'sh', tree], VERSION_TIMEOUT_MS, {
-        env: childEnv({ GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' }),
+        env: childEnv({
+          GIT_TERMINAL_PROMPT: '0',
+          LC_ALL: 'C',
+          FACTORY_COMMITS: [...new Set([...(version.commits ?? []), version.landedAt])].join(' '),
+        }),
         group: true,
         signal,
       })
