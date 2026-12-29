@@ -66,16 +66,20 @@ export function noteChangeAt(iso: string): void {
   if (at > changedAt) changedAt = at
 }
 
+/** What `GET /v1/stream` names a frame of the agents at work. */
+const AT_WORK = 'at-work'
+
 const lagOf = (data: unknown): number => {
   const lag = typeof data === 'object' && data !== null && 'lagMs' in data ? data.lagMs : 0
   return typeof lag === 'number' ? lag : 0
 }
 
 /**
- * The channel as the cache is bound to it: a beat never reaches the binding, and a late or silent stream reads as not
+ * The channel as the cache is bound to it: a beat never reaches the binding, nor do the agents at work (`atWork` takes
+ * them; undefined for a frame that did not parse), and a late or silent stream reads as not
  * live, so every stream-fed query moves to its polling cadence, and back with a gap read once the stream is on time.
  */
-export function watched<F>(channel: Channel<F>, clock: Scheduler): Channel<F> {
+export function watched<F>(channel: Channel<F>, clock: Scheduler, atWork?: (data: unknown) => void): Channel<F> {
   let lateness: Lateness | null = null
   let timer: unknown
   let heardAt = 0
@@ -130,6 +134,10 @@ export function watched<F>(channel: Channel<F>, clock: Scheduler): Channel<F> {
       const off = channel.subscribe((delivered) => {
         heard(delivered)
         if (delivered.kind === 'frame' && delivered.event === BEAT) return
+        if (delivered.kind === 'frame' && delivered.event === AT_WORK) {
+          atWork?.(delivered.ok ? (delivered.value as { data?: unknown }).data : undefined)
+          return
+        }
         on(delivered)
       })
       return () => {

@@ -12,6 +12,7 @@ import type {
 } from '@software-factory/contract'
 import type { ShotAnswer } from './shot-answers.ts'
 import { NowQuery } from '@software-factory/contract'
+import { holdStreamAtWork } from './stream-at-work.ts'
 
 // The factory now as `GET /v1/now` answers it on a day with work, on a quiet one and with a limit. The seeded world ships a
 // handful of Issues and has no stored look at the limit, so the shots and the states the seed cannot make read this.
@@ -470,6 +471,7 @@ export function atWorkFixture({
 
 /** Answers the reads of the agents at work. */
 export async function serveAtWork(page: Page, fixture: AtWorkFixture | (() => AtWork) = {}): Promise<void> {
+  await holdStreamAtWork(page)
   await page.route('**/v1/at-work', (route) =>
     route.fulfill({ json: typeof fixture === 'function' ? fixture() : atWorkFixture(fixture) }),
   )

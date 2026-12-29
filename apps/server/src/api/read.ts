@@ -13,7 +13,9 @@ import * as z from 'zod'
 import { type ReadApi } from '../read/reader.ts'
 import { issueRefOf } from '../read/sessions.ts'
 import { CursorGone, encodeFrame, streamResponse } from '../read/stream.ts'
-import { sharedRun } from '../kernel/fresh-for.ts'
+import { noteChange, sharedRun } from '../kernel/fresh-for.ts'
+import { atWorkFeed } from '../read/at-work-push.ts'
+import type { AtWorkReader } from './read-at-work.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
 import { callerOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
@@ -35,7 +37,12 @@ const surfaceOf = (request: Request) => ({ redact: callerOf(request) === 'read' 
  * The read API (`/v1`, `docs/architecture.md`) and the change stream. GET only; the policy lets the owner, an
  * agent and the read token through (`api/policy.ts`, `GET /v1/*`). Unbound (the OpenAPI document alone), the routes answer 503.
  */
-export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal, line: Turns = readLine()) => {
+export const readRoutes = (
+  read: ReadApi | undefined,
+  draining?: AbortSignal,
+  line: Turns = readLine(),
+  atWork?: AtWorkReader,
+) => {
   /**
    * `GET /v1/issues` builds every card of the list (the stored events, the quota, the queue reasons): 1,178 of the 4,672
    * slow answers of 2026-12-19, p95 5.8 s at a load of 41. Identical concurrent asks share one run; a Console poll
@@ -200,6 +207,9 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal, li
             const events = await read.stream({
               since: query.since ?? request.headers.get('last-event-id') ?? undefined,
               issue,
+              ...(query['at-work'] && atWork
+                ? { atWork: atWorkFeed({ read: () => atWork('at-work|poll'), heard: noteChange }) }
+                : {}),
               // the stream also ends at the server's stop: it would never answer by itself
               signal: draining ? AbortSignal.any([abort.signal, draining]) : abort.signal,
             })
@@ -210,7 +220,11 @@ export const readRoutes = (read: ReadApi | undefined, draining?: AbortSignal, li
           }
         },
         {
-          query: z.object({ since: z.string().optional(), issue: z.string().meta(ISSUE_ID_META).optional() }),
+          query: z.object({
+            since: z.string().optional(),
+            issue: z.string().meta(ISSUE_ID_META).optional(),
+            'at-work': z.literal('1').optional(),
+          }),
           detail: { hide: true },
         },
       )

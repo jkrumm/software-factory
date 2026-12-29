@@ -1,12 +1,14 @@
-import { ReadChange, StreamBeat } from '@software-factory/contract'
+import { AtWorkPush, ReadChange, StreamBeat } from '@software-factory/contract'
 import { focusManager, type QueryClient } from '@tanstack/react-query'
 import type { Channel, Scheduler } from 'basalt-ui'
 import { bindInvalidation, createChannel, type Freshness, type Transport } from 'basalt-ui/data'
 import { z } from 'zod'
 import { ApiError } from './api.ts'
+import { atWorkTaker } from './at-work-push.ts'
 import {
   affected,
   AGGREGATE_ROOTS,
+  altersFlowMap,
   altersNow,
   NOW_AFTER_MS,
   NOW_GAP_MS,
@@ -65,7 +67,7 @@ const BEAT_MS = 5_000
 
 /** A change frame's `data:` carries no cursor: the frame's `id:` line is the cursor. One that does not parse alters every pushed query. */
 const Change = z.object({ data: ReadChange.omit({ cursor: true }) })
-const Frame = z.union([Change, z.object({ data: StreamBeat })])
+const Frame = z.union([Change, z.object({ data: StreamBeat }), z.object({ data: AtWorkPush })])
 
 export interface LiveHooks {
   /** A connection was greeted: the server answers, and may be newer than this bundle. */
@@ -82,7 +84,7 @@ const PACED: readonly { root: string; gap: number; moved: typeof altersNow }[] =
     moved: (change: Parameters<typeof altersNow>[0]) => affected(change)([root]),
   })),
   { root: 'now', gap: NOW_GAP_MS, moved: altersNow },
-  { root: 'flow-map', gap: NOW_GAP_MS, moved: altersNow },
+  { root: 'flow-map', gap: NOW_GAP_MS, moved: altersFlowMap },
   { root: 'threads', gap: THREADS_GAP_MS, moved: threadsMoved },
   ...(['plan-roadmap', 'plan-graph', 'runway'] as const).map((root) => ({
     root,
@@ -142,7 +144,7 @@ export function createNowPacer(
 export function createLive(
   client: QueryClient,
   hooks: LiveHooks,
-  { url = '/v1/stream', ...seam }: { url?: string; transport?: Transport; scheduler?: Scheduler } = {},
+  { url = '/v1/stream?at-work=1', ...seam }: { url?: string; transport?: Transport; scheduler?: Scheduler } = {},
 ): { start: () => () => void } {
   const channel = createChannel({
     url,
@@ -157,7 +159,10 @@ export function createLive(
     pacer: createNowPacer(client, seam.scheduler, paced.root, paced.gap),
   }))
   // beats are kept from the binding, so what reaches it is a change or nothing it can parse
-  const changes = watched(channel, seam.scheduler ?? REAL_CLOCK) as Channel<z.infer<typeof Change>>
+  const take = atWorkTaker(client)
+  const changes = watched(channel, seam.scheduler ?? REAL_CLOCK, (data) => {
+    void take(data as AtWorkPush | undefined)
+  }) as Channel<z.infer<typeof Change>>
   const binding = bindInvalidation(client, changes, {
     roots: STREAM_ROOTS,
     aggregates: AGGREGATE_ROOTS,

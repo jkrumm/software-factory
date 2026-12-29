@@ -12,6 +12,7 @@ import {
 } from '@software-factory/contract'
 import { atWorkFixture, type Stations } from './now-fixture.ts'
 import type { ShotAnswer } from './shot-answers.ts'
+import { holdStreamAtWork } from './stream-at-work.ts'
 
 // The Flow room's two reads on a day with work, on a quiet one, with a jam and with 60 agents: the seeded world has a handful
 // of Issues, no look at the queue and no agent that moves on.
@@ -238,6 +239,7 @@ export function flowAnswer(path: string, fixture: FlowFixture = {}): object | nu
 
 /** Answers the Flow room's reads; `work` stands in for the agents at work, so a test can move one. */
 export async function serveFlow(page: Page, fixture: FlowFixture = {}, work?: () => AtWork): Promise<void> {
+  await holdStreamAtWork(page)
   await page.route(
     (url) => url.pathname.startsWith('/v1/flow-map') || url.pathname === '/v1/at-work',
     (route) => {

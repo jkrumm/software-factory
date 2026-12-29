@@ -15,7 +15,8 @@ export const PACE_MS: Readonly<Record<string, number>> = {
   settled: POLL_MS,
   'look-at': POLL_MS,
   faults: POLL_MS,
-  places: POLL_MS,
+  // an agent's every step moves it, and its loads are a minute old anyway
+  places: 30_000,
   pulse: POLL_MS,
   limit: 60_000,
   limits: 60_000,
@@ -155,7 +156,8 @@ const BY_ROOT: Record<string, RootRule> = {
   needs: listsAffected,
   yours: listsAffected,
   settled: listsAffected,
-  'at-work': either(listsAffected, agentMoved, machines, on('queue')),
+  // the stream carries it (`at-work-push.ts`): no change reads it again, a gap does
+  'at-work': debouncedRoot,
   'look-at': listsAffected,
   flow: listsAffected,
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
@@ -165,7 +167,7 @@ const BY_ROOT: Record<string, RootRule> = {
   left: listsAffected,
   'plan-roadmap': debouncedRoot,
   'plan-graph': debouncedRoot,
-  'plan-words': either(threadAffected, on('plan')),
+  'plan-words': either(chatViewAffected, on('plan')),
   runway: debouncedRoot,
   queue: either(listsAffected, on('queue')),
   'project-index': either(listsAffected, on('plan')),
@@ -201,10 +203,10 @@ const BY_ROOT: Record<string, RootRule> = {
   'talk-marks': threadAffected,
   errands: errandsAffected,
   marks: anyChange,
-  thread: threadAffected,
+  thread: chatViewAffected,
   // the whole list costs most of a second: paced (`threadsMoved`)
   threads: debouncedRoot,
-  'thread-notes': threadAffected,
+  'thread-notes': chatViewAffected,
   library: listsAffected,
   issue: issueAffected,
   decision: (change, key) => detailAffects(change, 'decision', String(key[1])),
@@ -224,6 +226,14 @@ const BY_ROOT: Record<string, RootRule> = {
 }
 
 /**
+ * A chat's page and what stands beside it: not an agent's turns and steps, which only move the stations of its cards,
+ * and those the stream carries.
+ */
+function chatViewAffected(change: Change): boolean {
+  return ['thread', 'issue', 'decision'].includes(change.kind) || !isKnownKind(change.kind)
+}
+
+/**
  * A chat moves by its own change kind; a state an act shows moves with its Issue, and the station of a card with its
  * agent's turns and steps.
  */
@@ -231,9 +241,15 @@ function threadAffected(change: Change): boolean {
   return ['thread', 'issue', 'session', 'agent', 'decision'].includes(change.kind) || !isKnownKind(change.kind)
 }
 
-/** Whether a change can alter what `/v1/now` counts or where a change stands. */
-export const altersNow = (change: Change): boolean =>
-  either(listsAffected, agentMoved, machines, on('queue'))(change, ['now'])
+/**
+ * Whether a change can alter what `/v1/now` counts. An agent's turns and steps count nothing: they move its station,
+ * which the stream carries.
+ */
+export const altersNow = (change: Change): boolean => either(listsAffected, machines, on('queue'))(change, ['now'])
+
+/** Whether a change can alter how work flows, where each change stands among it. */
+export const altersFlowMap = (change: Change): boolean =>
+  either(listsAffected, agentMoved, machines, on('queue'))(change, ['flow-map'])
 
 /** Whether a change can alter the list of chats. */
 export const threadsMoved = (change: Change): boolean => on('thread', 'issue')(change, ['threads'])

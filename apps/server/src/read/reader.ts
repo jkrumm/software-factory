@@ -20,6 +20,7 @@ import type { QueueReasons } from './flow.ts'
 import { type LineSources, readHealthLines } from './lines.ts'
 import { redactHealth, redactIssueCard, redactIssueDetail, redactOverview, redactSessionCard } from './surface.ts'
 import { deriveLeads, issueRefOf, loadAttempts, loadBriefs, type SessionDeps } from './sessions.ts'
+import type { AtWorkFeed } from './at-work-push.ts'
 import { follow, resolveCursor, type StreamEvent } from './stream.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
@@ -64,7 +65,12 @@ export interface ReadApi {
   health(input: Surface): Promise<ReadHealthLine[]>
   accounts(): Promise<ReadAccountQuota[]>
   /** opens the stream after validating its cursor, so a bad one is an error before any byte is sent */
-  stream(input: { since?: string; issue?: string; signal: AbortSignal }): Promise<AsyncGenerator<StreamEvent>>
+  stream(input: {
+    since?: string
+    issue?: string
+    signal: AbortSignal
+    atWork?: AtWorkFeed
+  }): Promise<AsyncGenerator<StreamEvent>>
 }
 
 export function createReader(deps: ReadDeps): ReadApi {
@@ -203,9 +209,9 @@ export function createReader(deps: ReadDeps): ReadApi {
 
     accounts: () => readAccounts(sql, clock.now()),
 
-    async stream({ since, issue, signal }) {
+    async stream({ since, issue, signal, atWork }) {
       const cursor = await resolveCursor(sql, since)
-      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal })
+      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, atWork })
     },
   }
 }
