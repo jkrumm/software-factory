@@ -59,10 +59,13 @@ const read = async (spec: string): Promise<Read> => {
 
 /** `/health`'s route p95: undefined when it cannot be read, null while it has no samples. */
 const routeP95 = (): Promise<number | null | undefined> =>
-  fetch(`${base}/health`).then(
-    async (answer) => ((await answer.json()) as { heartbeat: { routeP95Ms?: number | null } }).heartbeat.routeP95Ms,
-    () => undefined,
-  )
+  fetch(`${base}/health`)
+    .then(
+      async (answer) => ((await answer.json()) as { heartbeat: { routeP95Ms?: number | null } }).heartbeat.routeP95Ms,
+      () => undefined,
+    )
+    // a body that is not JSON is as unread as no answer
+    .catch(() => undefined)
 
 const names = Object.keys(PAGES)
 const gap = (minutes * 60_000) / loads
