@@ -48,6 +48,13 @@ function item(record: HistoryRecord): string | null {
       const all = [...(typeof body === 'string' ? [`the free text is now ${oneLine(body)}`] : []), ...keys]
       return `the facts were amended: ${oneLine(field(record, 'reason'))}. As data: ${all.join('; ')}`
     }
+    case 'deferred': {
+      // a lead's own defer is no news to it: only the factory's move of its wait is
+      const replaced = field(record, 'replaced') as { from?: IssueId; by?: IssueId } | undefined
+      return replaced?.from && replaced.by
+        ? `Issue ${issueNumber(replaced.from)}, which you waited for, is superseded by Issue ${issueNumber(replaced.by)}: your wait moved to it`
+        : null
+    }
     case 'answered':
       return `your Decision ${oneLine(field(record, 'decision'))} was answered: ${oneLine(field(record, 'answer'))}`
     case 'verdict_given': {

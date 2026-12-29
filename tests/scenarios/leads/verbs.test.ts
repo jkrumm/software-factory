@@ -185,7 +185,7 @@ test('a wait the owner ends by waking the lead leaves no edge and no gate behind
   expect(gates?.n).toBe(0)
 })
 
-test('a superseded blocker keeps the wait of its lead: it wakes on that close, with no edge to the successor', async () => {
+test('a superseded blocker hands the wait of its lead to the successor: it wakes once that closes', async () => {
   const blocker = await filed()
   const successor = await filed()
   const issue = await w.admitted()
@@ -194,9 +194,12 @@ test('a superseded blocker keeps the wait of its lead: it wakes on that close, w
   const cancelled = await w.cli(['issue', 'cancel', blocker, '--reason', 'a duplicate', '--by', successor])
   expect(cancelled.code).toBe(0)
   expect((await w.cli(['plan', 'pass'])).code).toBe(0)
-  expect(await stateOf(issue)).toEqual(['working', null])
+  expect(await stateOf(issue)).toEqual(['waiting', 'dependency'])
   const edges = await w.world.db.sql`SELECT after_issue FROM factory.planning_edges WHERE issue_id = ${issue}`
-  expect([...edges]).toEqual([{ after_issue: blocker }])
+  expect([...edges]).toEqual([{ after_issue: successor }])
+  expect((await w.cli(['issue', 'cancel', successor, '--reason', 'done elsewhere'])).code).toBe(0)
+  expect((await w.cli(['plan', 'pass'])).code).toBe(0)
+  expect(await stateOf(issue)).toEqual(['working', null])
 })
 
 test('a defer until a time waits and wakes as before, with no edge and no gate', async () => {

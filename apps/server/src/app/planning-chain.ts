@@ -18,6 +18,7 @@ import { err, ok, type Result, type PortError } from '../kernel/result.ts'
 import { cancelIn } from './issue-owner.ts'
 import { type EventInput, type IssueWriteError, type Recorded, recordIn, type WriteDeps } from './issues.ts'
 import type { PlanningDeps, PlanningError, PlanningStores } from './planning-deps.ts'
+import type { DependencyWait } from '../domains/planning/ports.ts'
 
 /** What `recordDeferral` writes through. */
 export type DeferStores = Pick<PlanningStores, 'work' | 'planning' | 'reads' | 'capacity'>
@@ -441,7 +442,93 @@ export interface SupersedeInput {
 }
 
 /**
- * Inside a transaction that holds the capacity lock: the open `after` and `needs` edges of open Issues on the closed
+ * The dependency waits a supersede of `issue` moves: those that name it, and those an earlier replacement of it already
+ * took (a split: they wait for every replacement).
+ */
+async function waitsOn(stores: PlanningStores, edges: readonly Edge[], issue: IssueId): Promise<DependencyWait[]> {
+  const earlier = edges.filter((e) => e.kind === 'supersedes' && e.after === issue).map((e) => e.issue)
+  const found: DependencyWait[] = []
+  for (const wait of await stores.reads.dependencyWaits()) {
+    if (wait.after.includes(issue)) found.push(wait)
+    else if (wait.after.some((id) => earlier.includes(id))) {
+      const history = (await stores.work.history(wait.issue)) ?? []
+      const took = history.some(
+        (e) => e.kind === 'deferred' && (e.payload as { replaced?: { from: string } }).replaced?.from === issue,
+      )
+      if (took) found.push(wait)
+    }
+  }
+  return found
+}
+
+/**
+ * Moves each dependency wait off `issue` to `by`, with its edge, so no lead is woken to defer again. A wait that cannot
+ * move (`by`'s own, or one that would close a cycle) keeps its edge, ends with that close and hears of `by`.
+ */
+async function moveWaits(
+  stores: PlanningStores,
+  deps: PlanningDeps,
+  waits: readonly DependencyWait[],
+  input: { issue: IssueId; by: IssueId; actor: SupersedeInput['actor']; reason: string },
+): Promise<Result<number, PlanningError>> {
+  const { issue, by, actor, reason } = input
+  const at = deps.clock.now()
+  const byClosed = (await stores.reads.statesOf([by])).get(by) === 'closed'
+  let moved = 0
+  for (const wait of waits) {
+    const dependent = wait.issue
+    const history = await stores.work.history(dependent)
+    if (!history) continue
+    if (dependent === by || (!byClosed && cycleThrough(await chainOf(stores), dependent, by))) {
+      const told = await noteEdges(
+        stores,
+        deps,
+        dependent,
+        actor,
+        `Issue ${issueNumber(issue)}, which this Issue waits for, is superseded by Issue ${issueNumber(by)}: ${reason}`,
+      )
+      if (!told.ok) return err(lift(told.error))
+      continue
+    }
+    // a wait's own edge stays its own (it goes with the wait), one somebody stated stays theirs
+    const stated = (await stores.planning.edgeEvents(dependent)).findLast(
+      (e) => e.target === issue && e.kind === 'after' && e.op === 'added',
+    )
+    await stores.planning.removeEdge({ issue: dependent, after: issue, kind: 'after', at, actor, reason })
+    const recorded = await recordIn(stores.work, deps, {
+      issueId: dependent,
+      key: key('deferred', 'superseded', dependent, issue, by),
+      event: {
+        kind: 'deferred',
+        payload: {
+          attempt: replay(dependent, history).attempt,
+          after: [...new Set([...wait.after.filter((id) => id !== issue), by])],
+          ...(wait.gates.length > 0 ? { gates: wait.gates } : {}),
+          reason,
+          replaced: { from: issue, by },
+        },
+        actor: 'factory',
+      },
+    })
+    if (!recorded.ok) return err(lift(recorded.error))
+    await stores.planning.addEdge({
+      issue: dependent,
+      after: by,
+      key: '',
+      at,
+      source: stated?.source ?? 'defer',
+      actor,
+      reason,
+      rearm: true,
+    })
+    moved++
+  }
+  return ok(moved)
+}
+
+/**
+ * Inside a transaction that holds the capacity lock: a lead's dependency wait on `issue` moves to `by` (`moveWaits`),
+ * the open `after` and `needs` edges of open Issues on the closed
  * `issue` (only those of `kinds`, when given) move to `by`, and `by supersedes issue` is written. The planning pass releases a moved edge as it releases any
  * other, so a `needs` edge goes once `by` shipped. An error must roll the transaction back.
  */
@@ -464,9 +551,11 @@ export async function supersedeIn(
     })
   }
   const open = new Set((await stores.reads.open()).map((row) => row.id))
-  // A lead's own wait names the Issue it deferred behind and ends with that close: its edge stays, and it hears of `by`.
-  const waiting = (await stores.reads.dependencyWaits()).filter((w) => w.after.includes(issue)).map((w) => w.issue)
-  const dependents = (await stores.planning.edges()).filter(
+  // A dependency wait and its edge move together (`moveWaits`), so the edge is none of the others'.
+  const edges = await stores.planning.edges()
+  const waits = await waitsOn(stores, edges, issue)
+  const waiting = waits.map((w) => w.issue)
+  const dependents = edges.filter(
     (edge) =>
       edge.after === issue &&
       !edge.satisfied &&
@@ -477,22 +566,14 @@ export async function supersedeIn(
   )
   const reason = input.reason ?? `Issue ${issueNumber(issue)} is superseded by Issue ${issueNumber(by)}`
   const at = deps.clock.now()
-  for (const dependent of waiting) {
-    const told = await noteEdges(
-      stores,
-      deps,
-      dependent,
-      actor,
-      `Issue ${issueNumber(issue)}, which this Issue waits for, is superseded by Issue ${issueNumber(by)}: ${reason}`,
-    )
-    if (!told.ok) return err(lift(told.error))
-  }
   // All removals first: the cycle check must not walk an edge that is about to leave.
   for (const edge of dependents) {
     await stores.planning.removeEdge({ issue: edge.issue, after: issue, kind: edge.kind ?? 'after', at, actor, reason })
   }
+  const movedWaits = await moveWaits(stores, deps, waits, { issue, by, actor, reason })
+  if (!movedWaits.ok) return movedWaits
   const chain = await chainOf(stores)
-  let moved = 0
+  let moved = movedWaits.value
   for (const edge of dependents) {
     // `by`'s own wait for what it replaces is dropped, never turned into a wait for itself.
     if (edge.issue === by) continue

@@ -89,6 +89,15 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     e('deferred', { attempt, after: ['issue_other' as IssueId] }, 'lead'),
     e('deferred', { attempt, after: ['issue_other' as IssueId], why: 'it waits for a claim' }, 'steward'),
     e('deferred', { attempt, until: later }, 'steward'),
+    e(
+      'deferred',
+      {
+        attempt,
+        after: ['issue_new' as IssueId],
+        replaced: { from: 'issue_other' as IssueId, by: 'issue_new' as IssueId },
+      },
+      'factory',
+    ),
     e('stalled', { attempt, cause: 'wall', detail: 'the window is spent' }, 'factory'),
     e('stalled', { attempt, cause: 'unreported', detail: 'stopped twice' }, 'factory'),
     e('stalled', { attempt, cause: 'blocked', detail: 'the API is down' }, 'lead'),

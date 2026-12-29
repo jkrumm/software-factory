@@ -7,6 +7,7 @@ import {
   holdKindOf,
 } from '@software-factory/contract'
 import { isThreadActor, ORDERED_PAUSE } from '../kernel/events.ts'
+import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { cut, plainText } from './plain.ts'
 import { plain } from './words.ts'
 
@@ -19,6 +20,14 @@ const field = (payload: unknown, name: string): string | null => {
   if (!isRecord(payload)) return null
   const value = payload[name]
   return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+/** The two Issues of a wait that moved off a superseded one, as numbers. */
+function movedWait(payload: unknown): { from: number; by: number } | null {
+  const replaced = isRecord(payload) ? payload.replaced : null
+  const from = field(replaced, 'from')
+  const by = field(replaced, 'by')
+  return from && by ? { from: issueNumber(from as IssueId), by: issueNumber(by as IssueId) } : null
 }
 
 /** `opus at high effort` from a payload's seat, or null when it carries none. */
@@ -106,6 +115,8 @@ export function describeEvent(kind: string, payload: unknown, actor?: string): s
     case 'deferred': {
       const review = field(payload, 'review')
       const why = field(payload, 'reason')
+      const moved = movedWait(payload)
+      if (moved) return after(`Now follows Issue ${moved.by}, not Issue ${moved.from}`, why)
       return review ? after(`Paused on the review of ${cut(plainText(review))}`, why) : after('Deferred', why)
     }
     case 'stalled':
