@@ -716,6 +716,21 @@ export const readModelRoutes = (
     ])
     return { now: now(), queue, productsFile, seatTable: deps?.seatTable }
   }
+  const readRoadmapModel = async (_key: string) => {
+    if (!deps) return null
+    const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
+    return PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options))
+  }
+  /** in the first paint of the Overview and of every chat, and a graph a plan to work out: a poll takes the kept one */
+  const roadmapPolled = stored({
+    name: 'plan-roadmap',
+    everyMs: READING_STORED_MS,
+    keys: ['all'],
+    parse: (value) => PlanRoadmapModel.parse(value),
+    freshAfterWrite: true,
+    behindAfterWrite: true,
+    read: readRoadmapModel,
+  })
   return new Elysia({ prefix: '/v1' })
     .get(
       '/yours',
@@ -1297,10 +1312,9 @@ export const readModelRoutes = (
     )
     .get(
       '/plan-roadmap',
-      async () => {
-        if (!deps) return unavailable
-        const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
-        return Response.json(PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options)))
+      async ({ request }) => {
+        const model = await (pollMode(request) === 'poll' ? roadmapPolled : readRoadmapModel)('all')
+        return model ? Response.json(model) : unavailable
       },
       {
         response: { 200: PlanRoadmapModel, ...errorResponses(503) },

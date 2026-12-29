@@ -352,7 +352,8 @@ export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', Runwa
 /** What one plan, Issue or chat left. */
 export const fetchLeft = (of: LeftOf, signal?: AbortSignal) =>
   getJson(`/v1/left?${new URLSearchParams(of)}`, LeftModel, signal)
-export const fetchPlanRoadmap = (signal?: AbortSignal) => getJson('/v1/plan-roadmap', PlanRoadmapModel, signal)
+export const fetchPlanRoadmap = (signal?: AbortSignal) =>
+  getJson('/v1/plan-roadmap', PlanRoadmapModel, signal, POLL_HEADERS)
 /** One plan's steps and what waits on what. */
 export const fetchPlanGraph = (plan: string, signal?: AbortSignal) =>
   getJson(`/v1/plan-graph?${new URLSearchParams({ plan })}`, PlanGraphModel, signal)
