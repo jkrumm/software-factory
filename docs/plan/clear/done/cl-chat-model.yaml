@@ -1,5 +1,7 @@
 title: "He chooses the model and effort a chat answers with, and sees which one it is"
 prio: 40
+issue: 12616
+outcome: done
 facts:
   why: |-
     He asked for a model selector (28 December 2026). Every chat runs on one fixed row of config/roles.json (thread: opus, medium), no read says so, and there is no write.

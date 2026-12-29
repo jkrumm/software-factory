@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
+import { Effort, Tier } from './roles.ts'
 import { isStorable } from './storable.ts'
 import { ISSUE_OUTCOMES } from './vocab.ts'
 
@@ -25,6 +26,75 @@ const ThreadFiles = z.array(ThreadFileSha).max(THREAD_FILES_MAX)
 export const ThreadFileBody = z.strictObject({ data: z.string().min(1) }).meta({ id: 'ThreadFileBody' })
 export const ThreadFileView = z.object({ sha: z.string() }).meta({ id: 'ThreadFileView' })
 export type ThreadFileView = z.infer<typeof ThreadFileView>
+
+/** The tiers a chat may be set to, the weakest first. Names, never model ids; a tier agw serves on no account is not one. */
+export const CHAT_TIERS = ['haiku', 'sonnet', 'opus'] as const
+export const CHAT_EFFORTS = ['low', 'medium', 'high'] as const
+export const ChatTier = z.enum(CHAT_TIERS)
+export type ChatTier = z.infer<typeof ChatTier>
+export const ChatEffort = z.enum(CHAT_EFFORTS)
+export type ChatEffort = z.infer<typeof ChatEffort>
+
+/** The choice for a chat: a tier with an effort, or `default` for the factory's own. */
+export const ThreadSeatBody = z
+  .strictObject({
+    tier: ChatTier.optional(),
+    effort: ChatEffort.optional(),
+    /** back to the factory's own choice; then no tier and no effort */
+    default: z.boolean().optional(),
+  })
+  .refine(
+    (body) =>
+      body.default === true
+        ? body.tier === undefined && body.effort === undefined
+        : body.tier !== undefined && body.effort !== undefined,
+    'give a tier and an effort, or default alone',
+  )
+  .meta({ id: 'ThreadSeatBody' })
+
+/** A tier and effort with the name a screen prints ("Opus, medium"). */
+export const ThreadSeatShown = z
+  .object({ tier: Tier, effort: Effort, name: z.string() })
+  .meta({ id: 'ThreadSeatShown' })
+export type ThreadSeatShown = z.infer<typeof ThreadSeatShown>
+
+export const ThreadSeatView = z
+  .object({
+    /** what the chat's agent runs on; null: it has none */
+    now: ThreadSeatShown.nullable(),
+    /** what answers his next message; `default`: the factory's own choice */
+    next: ThreadSeatShown.extend({ default: z.boolean() }),
+    /** how a running agent gets from `now` to `next`: it keeps the talk, or a fresh one goes on with the notes; null: nothing changes under a running agent */
+    switch: z.enum(['same_talk', 'fresh_agent']).nullable(),
+  })
+  .meta({ id: 'ThreadSeatView' })
+export type ThreadSeatView = z.infer<typeof ThreadSeatView>
+
+export const ThreadSeatSetView = z
+  .object({ thread: z.number().int(), seat: ThreadSeatView })
+  .meta({ id: 'ThreadSeatSetView' })
+export type ThreadSeatSetView = z.infer<typeof ThreadSeatSetView>
+
+export const ThreadTiersView = z
+  .object({
+    tiers: z.array(
+      z.object({
+        tier: ChatTier,
+        name: z.string(),
+        /** what it is good for, one line */
+        line: z.string(),
+        /** the factory's own choice stands on it */
+        default: z.boolean(),
+        /** why the accounts cannot serve it now; null: they can */
+        unavailable: z.string().nullable(),
+      }),
+    ),
+    efforts: z.array(ChatEffort),
+    /** the factory's own choice */
+    default: ThreadSeatShown,
+  })
+  .meta({ id: 'ThreadTiersView' })
+export type ThreadTiersView = z.infer<typeof ThreadTiersView>
 
 /** How many messages one read answers: the default and the most. */
 export const THREAD_PAGE = 50
@@ -216,6 +286,9 @@ export const ThreadNewBody = z
     files: ThreadFiles.optional(),
     /** what the first message is about, at most ${THREAD_ABOUT_MAX} chips */
     about: z.array(ThreadAbout).max(50).optional(),
+    /** the tier the chat answers with, together with `effort`; both left out: the factory's own choice */
+    tier: ChatTier.optional(),
+    effort: ChatEffort.optional(),
   })
   .meta({ id: 'ThreadNewBody' })
 
@@ -370,6 +443,8 @@ export const ThreadListItemView = z
     endWhy: z.string().nullable(),
     /** whether it stands in the rail */
     shown: z.boolean(),
+    /** which model answers, now and next */
+    seat: ThreadSeatView,
   })
   .meta({ id: 'ThreadListItemView' })
 export type ThreadListItemView = z.infer<typeof ThreadListItemView>
@@ -618,6 +693,8 @@ export const ThreadAgentView = z
     since: Iso,
     /** background work runs */
     background: z.boolean(),
+    /** what this session runs on */
+    seat: ThreadSeatShown,
   })
   .meta({ id: 'ThreadAgentView' })
 export type ThreadAgentView = z.infer<typeof ThreadAgentView>
@@ -669,6 +746,8 @@ export const ThreadView = z
     /** what the chat ordered or holds: asks him, at work, waits, then done newest first */
     work: z.array(ThreadWorkView),
     workCounts: ThreadWorkCounts,
+    /** which model answers, now and next */
+    seat: ThreadSeatView,
     more: z.boolean(),
     /** kept in the list; read here since the list drops an ended chat once read */
     pinned: z.boolean(),

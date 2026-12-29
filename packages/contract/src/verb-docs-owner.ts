@@ -539,6 +539,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread read 12 --n 40',
     index: ['owner'],
   },
+  'thread seat': {
+    task: 'steer',
+    line: 'set the tier and effort a chat answers with',
+    example: 'factory thread seat 12 haiku low',
+    index: ['owner', 'thread'],
+  },
+  'thread tiers': {
+    task: 'read',
+    line: 'the tiers and efforts a chat may be set to',
+    example: 'factory thread tiers',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'thread stop': {
     task: 'steer',
     line: 'Stop: end the turn of a chat’s agent; thread retry goes on',

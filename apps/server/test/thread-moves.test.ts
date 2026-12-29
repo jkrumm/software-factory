@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { CHAT_MODEL } from './support/chat-model.ts'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
@@ -24,6 +25,7 @@ let sent = 0
 
 const chatsOf = () =>
   threads({
+    model: CHAT_MODEL,
     uow: composeUow(db.sql),
     clock,
     listed: ['argo', 'software-factory'],

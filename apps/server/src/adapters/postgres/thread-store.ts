@@ -2,6 +2,8 @@ import { chainOf, joinedChats, standing } from './joined-chats.ts'
 import type { Order } from '../../domains/threads/orders.ts'
 import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
 import {
+  Effort,
+  Tier,
   RHYTHM_IDS,
   THREAD_AUTHORS,
   THREAD_KINDS,
@@ -24,6 +26,7 @@ import type {
   ThreadStore,
 } from '../../domains/threads/thread.ts'
 import { END_IDS } from '../../kernel/end-ids.ts'
+import type { ChatSeat } from '../../domains/threads/model.ts'
 import { ENDED_BY_AGENT, FOUND_IN } from '../../domains/threads/thread.ts'
 import { FILING_ACTS } from '../../kernel/filing-acts.ts'
 import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
@@ -162,11 +165,28 @@ const SessionRow = z.object({
   typings: z.number().int(),
   resumes: z.number().int(),
   resumed_at: z.date().nullable(),
+  tier: Tier.nullable(),
+  effort: Effort.nullable(),
+})
+
+const seatOfRow = (tier: Tier | null, effort: Effort | null): ChatSeat | null =>
+  tier === null || effort === null ? null : { tier, effort }
+
+const ChosenRow = z.object({ tier: Tier.nullable(), effort: Effort.nullable() })
+const SeatsRow = z.object({
+  thread: z.number().int(),
+  tier: Tier.nullable(),
+  effort: Effort.nullable(),
+  live: z.boolean(),
+  session_tier: Tier.nullable(),
+  session_effort: Effort.nullable(),
+  transcript: z.string().nullable(),
 })
 
 function sessionOf(raw: unknown): ThreadSession {
   const row = SessionRow.parse(raw)
   return {
+    seat: seatOfRow(row.tier, row.effort),
     id: row.id,
     address: row.address,
     account: row.account,
@@ -192,6 +212,7 @@ const LatestRow = z.object({
   end_why: z.string().nullable(),
   ended_at: z.date().nullable(),
   account: z.string().nullable(),
+  talk: z.string().nullable(),
 })
 
 const NumberRow = z.object({ n: z.coerce.number().int() })
@@ -239,6 +260,8 @@ const DueRow = z.object({
   products: z.array(z.string()),
   standing: z.boolean(),
   id: z.unknown(),
+  chosen_tier: Tier.nullable(),
+  chosen_effort: Effort.nullable(),
   open: z.array(
     z.object({
       n: z.number().int(),
@@ -251,9 +274,10 @@ const DueRow = z.object({
 })
 
 function dueOf(raw: unknown): DueThread {
-  const { id, ended_at, end_why, ...row } = DueRow.parse(raw)
+  const { id, ended_at, end_why, chosen_tier, chosen_effort, ...row } = DueRow.parse(raw)
   return {
     ...row,
+    chosen: seatOfRow(chosen_tier, chosen_effort),
     session: id === null ? null : sessionOf(raw),
     ...(ended_at ? { ended: { at: ended_at, byAgent: end_why === ENDED_BY_AGENT } } : {}),
   }
@@ -1043,7 +1067,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async due() {
       const rows: unknown[] = await tx`
-        SELECT t.thread, t.product, t.products, t.standing, t.ended_at, t.end_why, s.id, s.address, s.account, s.transcript, s.started_at, s.last_hook,
+        SELECT t.thread, t.product, t.products, t.standing, t.ended_at, t.end_why, t.tier AS chosen_tier, t.effort AS chosen_effort,
+          s.id, s.tier, s.effort, s.address, s.account, s.transcript, s.started_at, s.last_hook,
           s.last_hook_at, s.state_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
           s.resumed_at, COALESCE(o.open, '[]'::jsonb) AS open
         FROM factory.threads t
@@ -1067,21 +1092,59 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows[0] === undefined ? null : sessionOf(rows[0])
     },
 
-    async seat({ thread, key, account, at, tries }) {
+    async chosen(thread) {
+      const rows: unknown[] = await tx`SELECT tier, effort FROM factory.threads WHERE thread = ${thread}`
+      if (rows[0] === undefined) return null
+      const row = ChosenRow.parse(rows[0])
+      return seatOfRow(row.tier, row.effort)
+    },
+
+    async setChosen(thread, seat) {
+      await tx`
+        UPDATE factory.threads SET tier = ${seat?.tier ?? null}, effort = ${seat?.effort ?? null} WHERE thread = ${thread}`
+    },
+
+    async seats(threads) {
+      if (threads.length === 0) return []
       const rows: unknown[] = await tx`
-        INSERT INTO factory.thread_sessions (thread, key, account, started_at, tries)
-        VALUES (${thread}, ${key}, ${account}, ${at}, ${tries}) RETURNING id`
+        SELECT t.thread, t.tier, t.effort, s.id IS NOT NULL AS live, s.tier AS session_tier, s.effort AS session_effort,
+          s.transcript
+        FROM factory.threads t
+        LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
+        WHERE t.thread IN ${tx([...threads])}`
+      return rows.map((raw) => {
+        const row = SeatsRow.parse(raw)
+        return {
+          thread: row.thread,
+          chosen: seatOfRow(row.tier, row.effort),
+          session: row.live
+            ? { seat: seatOfRow(row.session_tier, row.session_effort), transcript: row.transcript }
+            : null,
+        }
+      })
+    },
+
+    async seat({ thread, key, account, at, tries, seat, continues }) {
+      const rows: unknown[] = await tx`
+        INSERT INTO factory.thread_sessions (thread, key, account, started_at, tries, tier, effort, continues)
+        VALUES (${thread}, ${key}, ${account}, ${at}, ${tries}, ${seat.tier}, ${seat.effort}, ${continues})
+        RETURNING id`
       return SessionRow.pick({ id: true }).parse(rows[0]).id
     },
 
-    async seatAgain(id, { account, at, tries }) {
+    async seatAgain(id, { account, at, tries, seat, continues }) {
       await tx`
-        UPDATE factory.thread_sessions SET account = ${account}, started_at = ${at}, tries = ${tries} WHERE id = ${id}`
+        UPDATE factory.thread_sessions SET account = ${account}, started_at = ${at}, tries = ${tries},
+          tier = ${seat.tier}, effort = ${seat.effort}, continues = ${continues}
+        WHERE id = ${id}`
     },
 
     async latest(thread) {
       const rows: unknown[] = await tx`
-        SELECT tries, started_at, end_why, ended_at, account FROM factory.thread_sessions
+        SELECT tries, started_at, end_why, ended_at, account,
+          (SELECT CASE WHEN p.end_why = 'seat' THEN p.transcript END FROM factory.thread_sessions p
+            WHERE p.thread = ${thread} AND p.address IS NOT NULL ORDER BY p.id DESC LIMIT 1) AS talk
+        FROM factory.thread_sessions
         WHERE thread = ${thread} ORDER BY id DESC LIMIT 1`
       if (rows[0] === undefined) return null
       const row = LatestRow.parse(rows[0])
@@ -1091,6 +1154,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         endWhy: row.end_why,
         endedAt: row.ended_at,
         account: row.account,
+        talk: row.talk,
       }
     },
 
@@ -1127,7 +1191,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async renewals(thread) {
       const rows: unknown[] = await tx`
         SELECT s.id, s.ended_at AS at, s.end_why AS why, s.account FROM factory.thread_sessions s
-        WHERE s.thread = ${thread} AND s.ended_at IS NOT NULL AND EXISTS (
+        WHERE s.thread = ${thread} AND s.ended_at IS NOT NULL
+          -- one resumed on another model keeps the talk: no change of agent
+          AND NOT (s.end_why = 'seat' AND COALESCE((SELECT c.continues FROM factory.thread_sessions c
+            WHERE c.thread = s.thread AND c.id > s.id AND c.address IS NOT NULL ORDER BY c.id LIMIT 1), false))
+          AND EXISTS (
           SELECT 1 FROM factory.thread_sessions n
           WHERE n.thread = s.thread AND n.id > s.id AND n.address IS NOT NULL)
         ORDER BY s.id`

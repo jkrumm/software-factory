@@ -22,6 +22,7 @@ const chat = (thread: number, product: string | null, over: Partial<ThreadListIt
   endWhy: null,
   shown: true,
   standing: false,
+  seat: { now: null, next: { tier: 'opus', effort: 'medium', name: 'Opus, medium', default: true }, switch: null },
   ...over,
 })
 

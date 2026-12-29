@@ -22,6 +22,7 @@ import { ok, type Result } from '../../src/kernel/result.ts'
 import { threadToken } from '../../src/kernel/thread-token.ts'
 import { PROXIED } from '../../../../tests/tailnet-proxy.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { CHAT_MODEL } from '../support/chat-model.ts'
 
 const REPO = 'poker'
 const ORIGIN = 'https://example.com'
@@ -84,6 +85,7 @@ beforeEach(async () => {
   filed = []
   const uow = composeUow(db.sql)
   chats = threads({
+    model: CHAT_MODEL,
     uow,
     clock,
     listed: ['planning-poker'],

@@ -2,12 +2,13 @@ import type { ThreadAgentState } from '@software-factory/contract'
 import type { ThreadSession } from './thread.ts'
 
 /**
- * When the agent of a chat is ended and why, from what the session's row and its terminal say. No agent is resumed: the
- * next one starts fresh, so ending one costs nothing but its context.
+ * When the agent of a chat is ended and why, from what the session's row and its terminal say. The next one starts fresh,
+ * so ending one costs nothing but its context. The one exception: a session ended for another tier or effort (`seat`) is
+ * resumed on it, so the talk goes on.
  */
 
 /** Why a session ended, as its row keeps it. */
-export type EndReason = 'quiet' | 'account' | 'crash' | 'hang' | 'asked' | 'fresh'
+export type EndReason = 'quiet' | 'account' | 'crash' | 'hang' | 'asked' | 'fresh' | 'seat'
 
 /** The reason in words, for the read of a chat. */
 export const endWords = (why: string): string =>
@@ -18,6 +19,7 @@ export const endWords = (why: string): string =>
     hang: 'It hung',
     asked: 'It was ended on request',
     fresh: 'A rhythm look starts from the notes',
+    seat: 'It took another model',
   })[why as EndReason] ?? 'It stopped'
 
 const QUIET_MS = 60 * 60_000
@@ -28,7 +30,7 @@ export const HUNG_MS = 20 * 60_000
 const ERROR_WAIT_MS = 60_000
 const MAX_ERROR_RESUMES = 3
 export const MAX_TYPINGS = 3
-const MAX_STARTS = 3
+export const MAX_STARTS = 3
 
 /** The line below the input box, where Claude Code counts the commands that run beside a turn. */
 const STATUS_LINE = /bypass permissions|esc to interrupt|to cycle/

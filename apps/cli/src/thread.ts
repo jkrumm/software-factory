@@ -7,7 +7,7 @@ import { type Io, type Operation, runOperation } from './operation.ts'
 import type { Format } from './output.ts'
 
 /**
- * `factory thread take|say|notes|name|end|pass`, what the agent behind a chat types: the chat's number is `FACTORY_THREAD`, the
+ * `factory thread take|say|notes|name|seat|end|pass`, what the agent behind a chat types: the chat's number is `FACTORY_THREAD`, the
  * text of a say and of the notes comes on stdin, and all print plain text that is never cut.
  */
 
@@ -16,6 +16,7 @@ const USAGE = {
   say: 'factory thread say [<thread>] --kind question|news [--to <n>] [--option "<answer> | <what it means>"]... [--format json|plain], the text on stdin',
   notes: 'factory thread notes [<thread>] [--write] [--format json|plain], with --write the whole page on stdin',
   name: 'factory thread name [<thread>] "<title>" [--format json|plain]',
+  seat: 'factory thread seat [<thread>] <tier> <effort> | --default [--format json|plain]; the tiers: factory thread tiers',
   end: 'factory thread end [<thread>] --out "<what came out>" --waits "<what waits>" --yours "<what is his>"',
   pass: 'factory thread pass <n> --to <chat> | --new [--format json|plain] (or pass <thread> --n <n>)',
   rhythm:
@@ -37,6 +38,7 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
         ? { kind: { type: 'string' }, to: { type: 'string' }, option: { type: 'string', multiple: true } }
         : {}),
       ...(verb === 'notes' ? { write: { type: 'boolean' } } : {}),
+      ...(verb === 'seat' ? { default: { type: 'boolean' } } : {}),
       ...(verb === 'end' ? { out: { type: 'string' }, waits: { type: 'string' }, yours: { type: 'string' } } : {}),
       ...(verb === 'pass' ? { n: { type: 'string' }, to: { type: 'string' }, new: { type: 'boolean' } } : {}),
       ...(verb === 'rhythm'
@@ -153,14 +155,21 @@ export async function threadVerb(
     yours?: string
     new?: boolean
     n?: string
+    default?: boolean
   }
   if (values.help) return io.out(`usage: ${shape}\n${exampleLine(`thread ${verb}`)}\n`)
   // the title is the last argument of `name`, the chat before it where it is given
   const title = verb === 'name' ? parsed.positionals.at(-1) : undefined
   // the agent's `pass <n>` names a message of its own chat; `pass <thread> --n <n>` is the form every verb has
   const short = verb === 'pass' && values.n === undefined
+  // the tier and effort are the last two arguments of `seat`, the chat before them where it is given
+  const choice = verb === 'seat' && !values.default ? parsed.positionals.slice(-2) : []
+  const [tier, effort] = choice
+  if (verb === 'seat' && !values.default && (tier === undefined || effort === undefined))
+    throw usage('thread seat: give a tier and an effort, or --default', shape)
   const words = short ? parsed.positionals.slice(1) : parsed.positionals
-  const [named, ...more] = verb === 'name' ? words.slice(0, -1) : words
+  const [named, ...more] =
+    verb === 'name' ? words.slice(0, -1) : verb === 'seat' ? words.slice(0, words.length - choice.length) : words
   const thread = named ?? io.env.FACTORY_THREAD
   if (verb === 'name' && title === undefined) throw usage('thread name: give the title', shape)
   if (more.length > 0) throw usage(`thread ${verb}: the text is read from stdin, not from the arguments`, shape)
@@ -207,6 +216,7 @@ export async function threadVerb(
           : {}),
         ...(id === 'thread.write-notes' ? { text: '-' } : {}),
         ...(title === undefined ? {} : { title }),
+        ...(verb === 'seat' ? (values.default ? { default: true } : { tier, effort }) : {}),
         ...(verb === 'end' ? { out: values.out, waits: values.waits, yours: values.yours } : {}),
         ...(message === undefined
           ? {}

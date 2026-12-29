@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { CHAT_MODEL } from './support/chat-model.ts'
 import { defaultProject } from '@software-factory/contract/project'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import type { TestCluster } from '@software-factory/tests/pg'
@@ -35,11 +36,13 @@ function fakeCore() {
   const core = {
     terminals: new Map<string, TerminalInfo>(),
     started: [] as StartTerminal[],
+    revived: [] as (StartTerminal & { session: string })[],
     typed: [] as { text: string; force: boolean }[],
     answers: [] as Result<'typed' | 'busy'>[],
     /** the text in the input box, by key */
     box: new Map<string, string>(),
     startError: null as PortError | null,
+    reviveError: null as PortError | null,
     /** what each terminal shows, by address; the same screen until a test changes it */
     screens: new Map<string, string>(),
     interrupted: [] as string[],
@@ -88,6 +91,13 @@ function fakeCore() {
       core.typed.push({ text: input.text, force: input.force })
       return core.answers.shift() ?? ok('typed' as const)
     },
+    revive: async (input: StartTerminal & { session: string }) => {
+      core.revived.push(input)
+      if (core.reviveError) return err(core.reviveError)
+      const made = core.run(input.key)
+      if (input.prompt) core.typed.push({ text: input.prompt, force: true })
+      return ok({ ...made, wasRunning: false })
+    },
     nameTab: async () => {},
     holdsDraft: async (key: string, { owner, ours }: { owner?: boolean; ours?: RegExp } = {}) => {
       const text = core.box.get(key) ?? ''
@@ -126,6 +136,7 @@ let contexts: number
 
 const chatsOf = (listed: string[]) =>
   threads({
+    model: CHAT_MODEL,
     uow: composeUow(db.sql),
     clock,
     listed,
@@ -503,6 +514,7 @@ describe('every product (`all`)', () => {
     let transactions = 0
     const uow = composeUow(db.sql)
     const chats = threads({
+      model: CHAT_MODEL,
       uow: {
         inTransaction: () => uow.inTransaction(),
         run: (work) => {
@@ -894,6 +906,99 @@ describe('an empty list and a draft', () => {
     pass(30 * MIN)
     expect(await beat()).toMatchObject([{ did: 'held' }])
     expect([core.closed, core.resumed]).toEqual([[], []])
+  })
+})
+
+describe('the model of a chat', () => {
+  const haiku = { tier: 'haiku', effort: 'low' } as const
+  const transcript = '/home/.claude/projects/-src-argo/0f0f0f0f-aaaa-bbbb-cccc-000000000001.jsonl'
+  const settled = async () => {
+    const { thread, n } = await begun()
+    await beat()
+    pass(1_000)
+    await hook(thread, 'turn_started', { transcriptPath: transcript })
+    await answers(thread)
+    return { thread, n }
+  }
+
+  test('a choice holds from his next message: the same talk is resumed on it, and no change of agent is shown', async () => {
+    const { thread } = await settled()
+    value(await chats().setSeat(thread, haiku))
+    pass(60_000)
+    await beat()
+    // nothing waits: the agent stays as it is
+    expect(core.revived).toEqual([])
+    const n = await send(thread)
+    expect(await beat()).toEqual([{ thread, did: 'typed', ns: [n], started: true }])
+    expect(core.revived).toHaveLength(1)
+    expect(core.revived[0]).toMatchObject({
+      session: '0f0f0f0f-aaaa-bbbb-cccc-000000000001',
+      tier: 'haiku',
+      effort: 'low',
+      prompt: `Message ${n} waits. Run: factory thread take`,
+    })
+    expect(core.closed).toContain(`thread-${thread}`)
+    const page = value(await chats().read(thread, {}))
+    expect(page.renewals).toEqual([])
+    expect(page.seat).toMatchObject({ chosen: haiku, session: { seat: haiku } })
+  })
+
+  test('a running turn is not ended for it, and the message waits for the successor', async () => {
+    const { thread } = await settled()
+    await send(thread)
+    await beat()
+    await turnStarts(thread)
+    value(await chats().setSeat(thread, haiku))
+    await send(thread)
+    const typed = core.typed.length
+    expect(await beat()).toEqual([{ thread, did: 'held', why: 'another model waits for the turn to end' }])
+    expect(core.typed.length).toBe(typed)
+    expect(core.revived).toEqual([])
+  })
+
+  test('the choice survives a fresh agent, and giving it back resumes on the factory choice', async () => {
+    const { thread } = await begun()
+    value(await chats().setSeat(thread, haiku))
+    await beat()
+    expect(core.started[0]).toMatchObject(haiku)
+    core.terminals.clear()
+    pass(60_000)
+    await send(thread)
+    await beat()
+    expect(core.started.at(-1)).toMatchObject(haiku)
+    value(await chats().setSeat(thread, null))
+    expect(value(await chats().read(thread, {})).seat.chosen).toBeNull()
+  })
+
+  test('a resume that fails is tried again with the talk, then a fresh agent takes over and the change is shown', async () => {
+    const { thread } = await settled()
+    value(await chats().setSeat(thread, haiku))
+    core.reviveError = portError('timeout', 'the core did not answer')
+    await send(thread)
+    for (const tried of [1, 2]) {
+      await beat()
+      expect(core.revived.map((one) => one.session)).toHaveLength(tried)
+      core.terminals.clear()
+      pass(60_000)
+    }
+    expect(new Set(core.revived.map((one) => one.session))).toEqual(new Set(['0f0f0f0f-aaaa-bbbb-cccc-000000000001']))
+    const started = core.started.length
+    await beat()
+    expect(core.started).toHaveLength(started + 1)
+    expect(value(await chats().read(thread, {})).renewals.map((one) => one.why)).toEqual(['seat'])
+  })
+
+  test('with no transcript to resume, a fresh agent takes the choice over', async () => {
+    const { thread } = await begun()
+    await beat()
+    await answers(thread)
+    value(await chats().setSeat(thread, haiku))
+    pass(60_000)
+    await send(thread)
+    await beat()
+    expect(core.revived).toEqual([])
+    expect(core.started.at(-1)).toMatchObject(haiku)
+    expect(value(await chats().read(thread, {})).renewals.map((one) => one.why)).toEqual(['seat'])
   })
 })
 

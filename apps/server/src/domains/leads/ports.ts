@@ -52,7 +52,8 @@ export interface StartTerminal {
 
 /**
  * What sets a team member's session apart from a lead's: its charter as the system prompt, the tools it is refused, and the
- * token, usage lane and role its terminal runs under. It is never resumed: a lost session starts fresh from the charter.
+ * token, usage lane and role its terminal runs under. A lost session starts fresh from the charter; a chat's agent is
+ * resumed only to change its tier or effort.
  */
 export interface MemberSession {
   /** the charter file (`team/<member>.md` of the factory's checkout), appended to the system prompt */
@@ -109,6 +110,7 @@ export interface LeadProgram {
     prompt: string
     session: string
     earlier: readonly (readonly string[])[]
+    member?: Pick<MemberSession, 'charter' | 'disallowedTools' | 'settings' | 'live'>
   }): string[]
   /** the variables of a session on `account`; `refused` is an account it cannot run on, which no retry fixes */
   environment(account: string): Promise<Result<Record<string, string>>>

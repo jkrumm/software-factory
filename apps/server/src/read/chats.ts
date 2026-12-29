@@ -169,7 +169,7 @@ const inPlace = (a: Thread, b: Thread): number =>
   b.thread - a.thread
 
 interface Listed {
-  item: Omit<ThreadListItemView, 'shown'>
+  item: Omit<ThreadListItemView, 'shown' | 'seat'>
   facts: ChatFacts
 }
 
@@ -210,7 +210,7 @@ export function chatsOf(input: {
   now: Date
   chats: readonly ChatFacts[]
   ended?: number | undefined
-}): Omit<ThreadsView, 'on' | 'used' | 'newProducts'> {
+}): Pick<ThreadsView, 'rest'> & { threads: Omit<ThreadListItemView, 'seat'>[] } {
   const { now, ended } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats

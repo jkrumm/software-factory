@@ -10,6 +10,8 @@ shaped as it is: `docs/architecture.md` "Perimeter".
 gateway's). The tailnet reaches it through the mini's dev door, `https://factory.<dev domain>` (the `factory.test` block of
 dotfiles' Caddyfile, NL26), not through `make deploy`. It starts whenever the Console is built.
 
+A chat's model (`PUT /v1/threads/:thread/seat`) is on the list: it stores one choice of his, `--default` takes it back, and it starts no agent by itself.
+
 On Yours a matter is answered where it stands: an Errand's done (with `look`, so the server runs its check first and a
 check that disagrees keeps it open), answer, turn back, approve, "not now" (`/v1/matters/:id/later`), a Decision's answer
 and an owner gate's (`/v1/gates/:id/answer`: his answer like a Decision's). The sitting at `/yours/sitting` also

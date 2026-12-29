@@ -3,6 +3,7 @@ import { THREAD_PROBES, type ThreadMessageView } from '@software-factory/contrac
 import type { Io } from '../src/operation.ts'
 import { type ProbeRow, threadDoctorVerb } from '../src/thread-doctor.ts'
 
+const SEAT = { now: null, next: { tier: 'opus', effort: 'medium', name: 'Opus, medium', default: true }, switch: null }
 const T0 = Date.parse('2026-12-26T10:00:00.000Z')
 
 interface Fault {
@@ -131,6 +132,7 @@ function factory(fault: Fault = {}) {
       workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
       rhythm: null,
       agent: null,
+      seat: SEAT,
       more: false,
     })
   }

@@ -39,6 +39,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
+ * - chat model: `PUT /v1/threads/:thread/seat` passes the owner, the orchestrator, the Console and the chat's agent; `probe-seat` is a lead's, on a probe chat alone.
  * - chat moves: `POST /v1/threads/:thread/end|split|join|undo|move|pass` pass the owner, the orchestrator, the Console and
  *   the chat's own agent (held to its chat in the handler). The Console also writes the page (`PUT .../notes`, as the
  *   owner's) and takes a rhythm away (`POST .../rhythm` with `off`; its handler refuses it a new one).
@@ -256,6 +257,7 @@ export const POLICY: readonly Rule[] = [
   // the owner's chats: the read token never sees the words, as with his marks
   rule('GET', '/v1/threads', SHARED),
   rule('GET', '/v1/threads/search', SHARED),
+  rule('GET', '/v1/threads/tiers', SHARED),
   rule('GET', '/v1/threads/:thread', SHARED),
   rule('GET', '/v1/threads/:thread/notes', SHARED),
   rule('GET', '/v1/threads/files/:sha', SHARED),
@@ -350,6 +352,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/probe', LEAD),
   rule('POST', '/v1/threads/:thread/probe-end', LEAD),
   rule('POST', '/v1/threads/:thread/probe-stop', LEAD),
+  rule('POST', '/v1/threads/:thread/probe-seat', LEAD),
+  rule('PUT', '/v1/threads/:thread/seat', byConsole(THREAD)),
   // his read mark and his pins: one row each, taken back with one call
   rule('POST', '/v1/threads/:thread/read', byConsole(PERSON)),
   rule('POST', '/v1/threads/:thread/pin', byConsole(PERSON)),

@@ -119,6 +119,7 @@ const THREAD_WRITES = [
   'POST /v1/threads/:thread/landed',
   'POST /v1/threads/:thread/rhythm',
   'PUT /v1/threads/:thread/notes',
+  'PUT /v1/threads/:thread/seat',
   'POST /v1/threads/:thread/name',
   'POST /signals',
   'POST /v1/sessions/:session/note',
@@ -529,6 +530,7 @@ describe('the Console listener caller', () => {
     'PUT /v1/queue/lend',
     'PUT /v1/queue/places/:project',
     'PUT /v1/threads/:thread/notes',
+    'PUT /v1/threads/:thread/seat',
   ]
 
   const send = (method: string, path: string, token: string) =>
