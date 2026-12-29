@@ -21,8 +21,11 @@ export function Dot({ dot, station, now, roving }: { dot: Placed; station: Stati
   )
 }
 
+/** Half the px of the widest minutes a mark carries, "88 min". */
+const LABEL_HALF = 22
+
 /** Over twice the usual a mark carries its minutes, where no other label or mark is in the way. */
-export function DotLabel({ dots, usual }: { dots: Placed[]; usual: number | null }) {
+export function DotLabel({ dots, usual, width }: { dots: Placed[]; usual: number | null; width: number }) {
   if (usual === null) return null
   const taken: { x: number; y: number }[] = []
   return dots
@@ -40,7 +43,8 @@ export function DotLabel({ dots, usual }: { dots: Placed[]; usual: number | null
           key={dot.issue}
           aria-hidden
           className="absolute top-(--y) left-(--x) -translate-x-1/2 -translate-y-1/2 text-xs font-semibold whitespace-nowrap tabular-nums"
-          style={vars({ '--x': `${dot.x}px`, '--y': `${y}px` })}
+          // inside its station: the next one's ground is painted over whatever leaves the column
+          style={vars({ '--x': `${Math.max(LABEL_HALF, Math.min(dot.x, width - LABEL_HALF))}px`, '--y': `${y}px` })}
         >
           {minutesWords(dot.minutes ?? 0)}
         </span>,

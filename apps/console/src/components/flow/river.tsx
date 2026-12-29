@@ -168,7 +168,7 @@ export function River({
                   {placed.map((dot) => (
                     <Dot key={dot.issue} dot={dot} station={station} now={now} roving={roving} />
                   ))}
-                  <DotLabel dots={placed} usual={station.usual} />
+                  <DotLabel dots={placed} usual={station.usual} width={column} />
                 </div>
                 <Ticks station={station} width={column} />
                 <div className="min-h-20 px-2 pt-8">
