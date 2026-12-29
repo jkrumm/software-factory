@@ -166,6 +166,7 @@ export function ChatFor({ chat, startOpen, onDone }: { chat: MenuChat; startOpen
       fresh={[]}
       now={now?.products}
       value={chat.product === null ? [] : [chat.product]}
+      {...(chat.newProduct === null ? {} : { none: chat.newProduct })}
       onValueChange={(chosen) => {
         move(chosen)
         onDone?.()

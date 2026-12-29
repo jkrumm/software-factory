@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { persisted, useControl } from 'basalt-ui'
+import { notify, persisted, useControl } from 'basalt-ui'
 import { Button } from 'basalt-ui/ui/button'
 import { useState, type Ref } from 'react'
 import * as z from 'zod'
@@ -80,7 +80,10 @@ export function NewChat({
     if (thing === undefined) return chips
     const words = chipLine(thing, 200)
     const chip = { label: words, value: words, read: 'page', args: [], at: new Date().toISOString(), address }
-    return withChip(chips, chip) ?? chips
+    const carried = withChip(chips, chip)
+    if (carried !== null) return carried
+    notify('warning', { message: 'Five things are attached already, so this page did not go with it.', key: 'about' })
+    return chips
   }
   /** What is shown stays with the draft, a guess too; with nothing written there is nothing to stay with. */
   const keepFor = (text: string, slugs: string[]) => chosenFor.set(text === '' || on.length === 0 ? null : slugs)
