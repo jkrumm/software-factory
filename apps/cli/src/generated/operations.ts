@@ -151,6 +151,7 @@ import {
   PrioAnswer,
   PrioBody,
   ProductModel,
+  ProductPlacesModel,
   ProductsLiveModel,
   ProductsModel,
   ProjectHygieneModel,
@@ -2164,7 +2165,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/chain',
     summary:
-      'the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo',
+      'the chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo',
     pathParams: [],
     queryParams: ['paths', 'issue', 'repo'],
     body: false,
@@ -3075,7 +3076,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/horizon',
     summary:
-      "the days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date. Work repos are never on it",
+      "days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date. Work repos are never on it",
     pathParams: [],
     queryParams: [],
     body: false,
@@ -4190,6 +4191,22 @@ export const OPERATIONS: readonly Operation[] = [
     responses: { 200: PlacesModel, 400: ErrorBody, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
   },
   {
+    operationId: 'read.product-places',
+    command: ['read', 'product-places'],
+    method: 'GET',
+    path: '/v1/places/repos',
+    summary:
+      'places per product: each repo has how many, how many agents work there, lent and kept places, who set the figure until when, and how long it held work back in 24 hours. Work repos are one row without names',
+    pathParams: [],
+    queryParams: [],
+    body: false,
+    queryFlags: [],
+    bodyFields: [],
+    args: [],
+    callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+    responses: { 200: ProductPlacesModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
+  },
+  {
     operationId: 'read.plan-graph',
     command: ['read', 'plan-graph'],
     method: 'GET',
@@ -4286,7 +4303,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/planning/ready',
     summary:
-      "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
+      "ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
     pathParams: [],
     queryParams: ['plan', 'repo', 'product', 'explain'],
     body: false,
@@ -4661,7 +4678,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/ready',
     summary:
-      "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
+      "ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it",
     pathParams: [],
     queryParams: ['plan', 'repo', 'product', 'explain'],
     body: false,

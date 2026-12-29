@@ -747,9 +747,15 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read machine-use --hours 168 --format plain',
     index: ['read', 'hermes'],
   },
+  'read product-places': {
+    task: 'read',
+    line: 'places per product',
+    example: 'factory read product-places --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'read places': {
     task: 'read',
-    line: 'where work runs, how full and who waits',
+    line: 'where work runs, how full',
     example: 'factory read places --window 7d --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
@@ -761,7 +767,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read at-work': {
     task: 'read',
-    line: 'each agent at work, its station and now',
+    line: 'each agent at work and its station',
     example: 'factory read at-work --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },
@@ -773,7 +779,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read settled': {
     task: 'read',
-    line: 'what was settled without him, with proof',
+    line: 'what was settled without him',
     example: 'factory read settled --days 7 --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },

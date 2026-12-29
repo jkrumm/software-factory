@@ -18,6 +18,7 @@ import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { nowReader, readProductRows } from '../read/now.ts'
 import { errorResponses } from './errors.ts'
+import { productPlacesRoutes } from './read-product-places.ts'
 import { wayRoutes } from './read-way.ts'
 import { readFaults } from '../read/faults.ts'
 import { faultSources, polled, pollMode, type ReadModelDeps } from './read-models.ts'
@@ -99,7 +100,7 @@ export const readNowRoutes = (
       },
     },
   )
-  const rooms = app.use(wayRoutes(deps)).get(
+  const rooms = app.use(wayRoutes(deps).use(productPlacesRoutes(deps))).get(
     '/bottleneck',
     async ({ query }) => {
       if (!deps) return unavailable

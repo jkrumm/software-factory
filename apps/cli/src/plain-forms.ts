@@ -19,6 +19,7 @@ import {
 } from '@software-factory/contract'
 import type {
   AtWork,
+  ProductPlacesModel,
   InsightsModel,
   LimitsView,
   ArtifactList,
@@ -1372,6 +1373,31 @@ export const atWorkPlain = (data: unknown): string => {
       ...aside.map((one) => `${one.issue}\taside\t${one.reason}\t${one.product ?? '-'}`),
     ].join('\n') || 'no agent at work'
   )
+}
+
+/** `read product-places`: the agents at work, then a line per repo under its product. */
+export const productPlacesPlain = (data: unknown): string => {
+  const { inUse, products } = data as ProductPlacesModel
+  return [
+    `at work\t${inUse}`,
+    'product\trepo\tin use/places\tlent\tstopped\tset by\tuntil\theld h of 24',
+    ...products.flatMap((product) =>
+      product.repos.length === 0
+        ? [`work repos\t-\t${product.inUse}/-\t${product.lent}\t${product.stopped}\t-\t-\t-`]
+        : product.repos.map((repo) =>
+            [
+              product.product,
+              repo.repo,
+              `${repo.inUse}/${repo.places}`,
+              repo.lent,
+              repo.stopped,
+              repo.by,
+              repo.until ?? '-',
+              repo.heldHours,
+            ].join('\t'),
+          ),
+    ),
+  ].join('\n')
 }
 
 /** `thread show <n>`: the chat as `key<TAB>value` lines, then a line for each thing it ordered or holds. */

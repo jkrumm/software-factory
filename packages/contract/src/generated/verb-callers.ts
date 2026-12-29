@@ -164,6 +164,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'permission list': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'permission withdraw': ['owner', 'orchestrator', 'console'],
   'read places': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+  'read product-places': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read plan-graph': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read plan-roadmap': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read plan-words': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
