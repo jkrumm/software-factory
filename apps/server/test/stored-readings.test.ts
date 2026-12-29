@@ -101,6 +101,23 @@ test('one that answers behind a write serves the kept answer of the key at once,
   expect(source.runs).toBe(2)
 })
 
+test('a kept answer made under another stamp is never served, not after a restart either', async () => {
+  const before = world()
+  let stamp = 'one plan'
+  const marked = { stamp: async () => stamp }
+  const read = before.readings.reading(before.spec(marked))
+  expect(await read('all')).toBe(1)
+  before.source.value = 2
+  expect(await read('all')).toBe(1)
+  stamp = 'two plans'
+  expect(await read('all')).toBe(2)
+
+  stamp = 'three plans'
+  const after = world(before.files)
+  after.source.value = 3
+  expect(await after.readings.reading(after.spec(marked))('all')).toBe(3)
+})
+
 test('a value the reading does not keep leaves the kept one, and a stored one of an older shape is read anew', async () => {
   const first = world()
   const read = first.readings.reading(first.spec({ keeps: (value) => value > 0 }))

@@ -122,7 +122,7 @@ import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.
 import { readChain } from '../read/chain.ts'
 import { readPlanGraph } from '../read/plan-graph.ts'
 import { readPlanWords } from '../read/plan-words.ts'
-import { readPlanRoadmap } from '../read/plan-roadmap.ts'
+import { planStamp, readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
 import * as shelf from '../app/library-shelf.ts'
@@ -729,6 +729,8 @@ export const readModelRoutes = (
     parse: (value) => PlanRoadmapModel.parse(value),
     freshAfterWrite: true,
     behindAfterWrite: true,
+    // a plan or a row just synced is on the roadmap at the next ask: a chat's Plan tab reads its steps from it
+    stamp: async () => (deps ? planStamp(deps.sql) : ''),
     read: readRoadmapModel,
   })
   return new Elysia({ prefix: '/v1' })

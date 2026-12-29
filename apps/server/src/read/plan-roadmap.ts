@@ -563,6 +563,19 @@ async function readFinished(
 }
 
 /**
+ * The mark of the plans and rows the roadmap lists, cheap to ask: it moves when one is added, changed or removed. A sync
+ * writes a row only when its file changed (`planning-store.ts`), so the mark stands still between real changes.
+ */
+export async function planStamp(sql: SQL): Promise<string> {
+  const found: unknown[] = await sql`
+    SELECT concat_ws(' ', (SELECT concat(count(*), '@', max(synced_at)) FROM factory.plans),
+      (SELECT concat(count(*), '@', max(synced_at)) FROM factory.plan_rows)) AS stamp`
+  return StampRow.parse(found[0]).stamp
+}
+
+const StampRow = z.object({ stamp: z.string() })
+
+/**
  * The roadmap over the database: the plans of the slate that are not later or closed and hold an open row or Issue, each read off the
  * live chain. Plans are named by `plan.md` `name`, else title; a legacy `plan.yaml` by its product. Read-only SQL.
  */
