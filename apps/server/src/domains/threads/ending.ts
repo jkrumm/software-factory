@@ -55,6 +55,8 @@ export interface EndingFacts {
   since: Date
   /** the newest answer the agent gave, but to an ask to close */
   answer: string | null
+  /** it was opened again after its newest message: an end taken back, which is not asked for again at once */
+  takenBack: boolean
 }
 
 const standing = (looks: ReadonlyMap<string, PlanLook>, plan: EndingPlan, now: Date): boolean => {
@@ -79,7 +81,7 @@ export function holdsOf(facts: EndingFacts, looks: ReadonlyMap<string, PlanLook>
 /** Whether the pass may close it by itself now: pinned never; without a plan only after two quiet days. */
 export function mayEnd(facts: EndingFacts, looks: ReadonlyMap<string, PlanLook>, now: Date): boolean {
   if (facts.pinned || holdsOf(facts, looks, now).length > 0) return false
-  return facts.plans.length > 0 || now.getTime() - facts.since.getTime() >= QUIET_DAYS * DAY_MS
+  return (facts.plans.length > 0 && !facts.takenBack) || now.getTime() - facts.since.getTime() >= QUIET_DAYS * DAY_MS
 }
 
 export interface Lines {

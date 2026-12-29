@@ -137,8 +137,20 @@ const clear: EndingFacts = {
   plans: [],
   since: T0,
   answer: null,
+  takenBack: false,
 }
 const later = new Date(T0.getTime() + 3 * DAY)
+
+describe('a chat taken back from its end', () => {
+  test('is not asked again for its finished plans until it has been quiet', () => {
+    const over = { ...clear, plans: [{ ref: 'argo/x', since: T0, seen: 'over' }] }
+    // past the day an unknown plan holds, short of the quiet days
+    const soon = new Date(T0.getTime() + 1.5 * DAY)
+    expect(mayEnd(over, new Map(), soon)).toBe(true)
+    expect(mayEnd({ ...over, takenBack: true }, new Map(), soon)).toBe(false)
+    expect(mayEnd({ ...over, takenBack: true }, new Map(), later)).toBe(true)
+  })
+})
 
 describe('what holds a chat', () => {
   test('nothing holds a quiet one', () => {

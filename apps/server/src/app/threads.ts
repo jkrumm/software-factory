@@ -16,6 +16,7 @@ import {
   type ThreadNoteAuthor,
   type ThreadsView,
   type ThreadTiersView,
+  type ThreadHome,
 } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
@@ -89,7 +90,7 @@ import { type ChatSeat, type SeatedSession, tiersView } from '../domains/threads
 import { keepPicture, keepPictureBytes, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
 import { seatRepos } from '../domains/threads/seat.ts'
 import { finish, keptBy } from './thread-ending.ts'
-import { joinChats, passMessage, splitChat, undoJoin } from './thread-moves.ts'
+import { joinChats, passMessage, splitChat, undoJoin, undoSplit } from './thread-moves.ts'
 import { addCard } from './thread-cards.ts'
 import {
   checkDecided,
@@ -396,8 +397,7 @@ const idRefusal = (id: string): string | null => {
 }
 
 /** Whether a probe began the chat: only such a chat takes a probe's messages and is ended by one. */
-const isProbe = async (store: ThreadStore, thread: number): Promise<boolean> =>
-  (await store.first(thread))?.id.startsWith(PROBE_IDS) === true
+const isProbe = (store: ThreadStore, thread: number): Promise<boolean> => store.probe(thread)
 
 /** A document as its chat is looked for. */
 export interface DocumentRef {
@@ -1765,11 +1765,25 @@ export function threads(deps: ThreadsDeps) {
             author: input.agent ? 'thread' : 'factory',
             ask,
           })
-          await store.dropRhythm(number)
+          await store.shelveRhythm(number)
           return ok({ thread: number, ended: true, lines })
         }),
       )
     },
+
+    /** takes an end back: the chat is open again, its rhythm with it, and no agent is started */
+    reopen: (number: number) =>
+      inThread<{ thread: number; reopened: boolean }>(number, async (store) => {
+        await store.lock(number)
+        if ((await store.thread(number))?.endedAt === null) return ok({ thread: number, reopened: false })
+        const { joinedInto } = await store.ending(number)
+        if (joinedInto !== null)
+          return err({ kind: 'move', detail: `chat ${number} went on in chat ${joinedInto}: thread undo puts it back` })
+        const at = clock.now()
+        await store.unshelveRhythm(number, at)
+        await store.reopen(number, at)
+        return ok({ thread: number, reopened: true })
+      }),
 
     /** a new chat that begins with message `n` and a copy of the notes */
     split: async (
@@ -1786,6 +1800,8 @@ export function threads(deps: ThreadsDeps) {
         await inThread<{ thread: number }>(number, async (store, chat, _stores, _rights, offOf, nameTaken) => {
           const refusal = idRefusal(input.id)
           if (refusal !== null) return err({ kind: 'text', detail: refusal })
+          // a probe's split is a probe: it stays off his list
+          const madeId = (await isProbe(store, number)) ? `${PROBE_IDS}split:${input.id}` : input.id
           // the products or the new name asked for, else the chat's own
           const own = input.product === undefined && input.newProduct === undefined
           const product = own ? chat.product : (input.product ?? null)
@@ -1793,7 +1809,7 @@ export function threads(deps: ThreadsDeps) {
           const off = offOf({ product, products })
           if (off) return err({ kind: 'no_product', product: off.product })
           let newProduct = own ? chat.newProduct : null
-          if (input.newProduct !== undefined && (await store.madeBy(input.id)) === null) {
+          if (input.newProduct !== undefined && (await store.madeBy(madeId)) === null) {
             const named = await newNameFor(store, { name: input.newProduct, products, nameTaken })
             if (!named.ok) return named
             newProduct = named.value
@@ -1802,7 +1818,7 @@ export function threads(deps: ThreadsDeps) {
           const notes = await notesOf(store, chat)
           return splitChat(store, chat, {
             n: input.n,
-            id: input.id,
+            id: madeId,
             product,
             products,
             newProduct,
@@ -1827,39 +1843,76 @@ export function threads(deps: ThreadsDeps) {
         ),
       ),
 
+    /** puts a joined chat back, or joins one split off back where it came from */
     undo: async (number: number) =>
       kicked(
-        await inThread<{ thread: number }>(number, async (store, _chat, _stores, _rights, offOf) => {
+        await inThread<{ thread: number; into?: number }>(number, async (store, chat, _stores, _rights, offOf) => {
           const { joinedInto } = await store.ending(number)
-          if (joinedInto === null) return err({ kind: 'move', detail: `chat ${number} was not joined` })
-          return both({ store, offOf }, number, joinedInto, () => undoJoin(store, number, clock.now()))
+          if (joinedInto !== null)
+            return both({ store, offOf }, number, joinedInto, () => undoJoin(store, number, clock.now()))
+          const begun = await store.begunFrom(number)
+          if (begun === null) return err({ kind: 'move', detail: `chat ${number} was not joined or split off` })
+          return both({ store, offOf }, number, begun.source, async (into) =>
+            undoSplit(store, (await store.thread(number)) ?? chat, { begun, into, at: clock.now() }),
+          )
         }),
       ),
 
-    move: (number: number, input: { product: string | null; made?: boolean | undefined }) =>
-      run<{ thread: number; product: string | null }>(async (store, offOf) => {
+    /** another home. With `products` or `newProduct` the chat is put back exactly as a move's `was` said it stood */
+    move: (
+      number: number,
+      input: {
+        product: string | null
+        made?: boolean | undefined
+        products?: readonly string[] | undefined
+        newProduct?: string | null | undefined
+      },
+    ) =>
+      run<{ thread: number; product: string | null; was: ThreadHome[] }>(async (store, offOf) => {
         const chat = await store.thread(number)
         if (chat === null || offOf(chat)) return err({ kind: 'no_thread', thread: number })
         if (chat.standing) return err({ kind: 'move', detail: standingRefusal('moved') })
         const { product } = input
-        if (offOf({ product, products: product === null ? [] : [product] })) return err({ kind: 'no_product', product })
+        const back = input.products !== undefined || (input.newProduct ?? null) !== null
+        const exact = back
+          ? {
+              products:
+                product !== null && input.products?.includes(product) === true
+                  ? [...input.products]
+                  : touched(product, input.products ?? []),
+              newProduct: input.newProduct ?? null,
+            }
+          : undefined
+        const off = offOf({ product, products: exact?.products ?? touched(product, []) })
+        if (off) return err({ kind: 'no_product', product: off.product })
+        if (exact !== undefined && exact.newProduct !== null) {
+          const refusal = product === null ? newProductRefusal(exact.newProduct) : 'a new name has no product yet'
+          if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        }
         // the product made for a new name: every chat begun with the name is that product's now. A move to any other
         // product puts this one chat right and leaves the rest. A repo may be spelt other than the name ("Küche",
         // `kueche`), so whoever made it says so (`made`)
         const name = chat.newProduct
         const made =
-          name !== null && product !== null && (input.made === true || newProductKey(product) === newProductKey(name))
+          exact === undefined &&
+          name !== null &&
+          product !== null &&
+          (input.made === true || newProductKey(product) === newProductKey(name))
         const moved = made
           ? (await store.threads({ probes: false }))
               .filter((one) => one.newProduct !== null && newProductKey(one.newProduct) === newProductKey(name))
               .map((one) => one.thread)
           : []
         // the lower number first, so two moves never wait on each other
+        const was: ThreadHome[] = []
         for (const one of [...new Set([number, ...moved])].toSorted((a, b) => a - b)) {
           await store.lock(one)
-          await store.moveHome(one, product)
+          const before = await store.thread(one)
+          if (before)
+            was.push({ thread: one, product: before.product, products: before.products, newProduct: before.newProduct })
+          await store.moveHome(one, product, exact)
         }
-        return ok({ thread: number, product })
+        return ok({ thread: number, product, was })
       }),
 
     /** hands a message of the chat to another one, or to a new chat of the same product */
@@ -2082,14 +2135,15 @@ export function threads(deps: ThreadsDeps) {
         : ok(done.value)
     },
 
-    /** gives the chat its title */
-    name: (number: number, title: string) =>
-      inThread<{ thread: number; title: string }>(number, async (store, chat) => {
+    /** gives the chat its title, null: the one of its first message again; `was` puts it back */
+    name: (number: number, title: string | null) =>
+      inThread<{ thread: number; title: string; was: string | null }>(number, async (store, chat) => {
         if (chat.standing) return err({ kind: 'move', detail: standingRefusal('renamed') })
-        const refusal = titleRefusal(title)
+        const refusal = title === null ? null : titleRefusal(title)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
-        await store.name(number, title.trim())
-        return ok({ thread: number, title: title.trim() })
+        await store.lock(number)
+        const was = await store.name(number, title?.trim() ?? null)
+        return ok({ thread: number, title: (await store.thread(number))?.title ?? '', was })
       }),
 
     /**

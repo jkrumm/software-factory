@@ -149,8 +149,8 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * file an Issue after the fact (a closed Issue's work to undo): what it asks for is one of the Decision's own options, which
  * a lead wrote and he chose between, so the listener still cannot file work of its own wording. A note sent beside the
  * change is carried as a fact, as a note beside an answer reaches a lead. The chat menu's writes (end, split, join, undo,
- * move, pass) move his own stored words between chats or close one: a message opens a closed chat again, a join has its
- * undo, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
+ * reopen, move, pass, name) move his own stored words between chats, name one or close one: an end, a join, a split, a
+ * move and a name are each taken back by one of them, and none of them brings new text to an agent. A new chat and a message do: they are his words to it, stored as
  * `owner`, and they start its session, from any tailnet device. A picture of a message is one write more: it
  * stores a file a message may name, starts nothing and is gone after a day when none does (`docs/operations.md` "The Console
  * listener"). Stop on a chat ends a turn and starts nothing. A chat's notes are his own page written by hand (stored as

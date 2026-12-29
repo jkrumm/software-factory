@@ -140,6 +140,29 @@ export async function joinChats(
   return ok({ thread: from.thread, into: into.thread })
 }
 
+/**
+ * A chat split off goes back where it came from, within the hour: its plans, rhythm and every message since. The messages
+ * keep their numbers, so they stand in their old order. It ends as one that went on there, so what it filed counts there.
+ */
+export async function undoSplit(
+  store: ThreadStore,
+  chat: Thread,
+  input: { begun: { copy: number; original: number }; into: Thread; at: Date },
+): Promise<Result<{ thread: number; into: number }, MoveError>> {
+  const { begun, into, at } = input
+  const { thread } = chat
+  if (chat.endedAt !== null) return refuse(`chat ${thread} has ended`)
+  if (at.getTime() - chat.madeAt.getTime() > UNDO_MS) return refuse('a split is taken back within the hour only')
+  if ((await store.ending(into.thread)).joinedInto !== null)
+    return refuse(`chat ${into.thread} was joined into another`)
+  await store.reopen(into.thread, at)
+  await store.movePlans(thread, into.thread, at)
+  await store.moveRhythm(thread, into.thread)
+  await store.takeBack({ thread, into: into.thread, ...begun, at })
+  await store.end(thread, { at, why: wentOnWords(into.title), words: null, joined: { into: into.thread, moved: null } })
+  return ok({ thread, into: into.thread })
+}
+
 /** Puts a joined chat back within the hour, while none of the messages that went with it has an answer. */
 export async function undoJoin(
   store: ThreadStore,

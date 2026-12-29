@@ -16,6 +16,7 @@ import {
   ThreadProbeBody,
   ThreadProbeEndedView,
   ThreadProbeView,
+  ThreadReopenedView,
   ThreadPutBody,
   ThreadPutView,
   type ThreadShownView,
@@ -928,6 +929,16 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       },
     )
     .post(
+      '/threads/:thread/reopen',
+      async ({ params, request }) =>
+        onChat({ request, thread: params.thread }, threads, ThreadReopenedView, (chats) => chats.reopen(params.thread)),
+      {
+        params: ByNumber,
+        response: { 200: ThreadReopenedView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.reopen', summary: 'take an end back; no agent is started' },
+      },
+    )
+    .post(
       '/threads/:thread/split',
       async ({ params, body, request }) =>
         onChat({ request, thread: params.thread }, threads, ThreadSplitView, (chats) =>
@@ -994,7 +1005,10 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       {
         params: ByNumber,
         response: { 200: ThreadUndoView, ...errorResponses(404, 409, 422, 503) },
-        detail: { operationId: 'thread.undo', summary: 'put a joined chat back, within the hour' },
+        detail: {
+          operationId: 'thread.undo',
+          summary: 'within the hour: put a joined chat back, or a split one back where it came from',
+        },
       },
     )
     .post(

@@ -4,7 +4,7 @@ import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { replyToComment } from '../src/app/document-messages.ts'
-import { threads } from '../src/app/threads.ts'
+import { askProbe, threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { PlanLook } from '../src/domains/threads/news.ts'
 import { ok, type Result } from '../src/kernel/result.ts'
@@ -235,5 +235,108 @@ describe('a move', () => {
     value(await chats().move(thread, { product: 'software-factory' }))
     expect(await chatRow(thread)).toMatchObject({ product: 'software-factory', products: ['software-factory', 'argo'] })
     expect(await rows(thread)).toHaveLength(2)
+  })
+})
+
+describe('an end taken back', () => {
+  test('opens the chat with its rhythm, its next look an interval away, and asks no agent anything', async () => {
+    const thread = await answered()
+    await db.sql`INSERT INTO factory.thread_rhythms (thread, every_min, until, what, made_at)
+      VALUES (${thread}, 60, '2027-01-02', 'look', ${now})`
+    value(await chats().end(thread, { agent: false }))
+    pass(3 * 24 * 60 * MIN)
+    expect(value(await chats().reopen(thread))).toEqual({ thread, reopened: true })
+    expect(value(await chats().reopen(thread))).toEqual({ thread, reopened: false })
+    expect(await chatRow(thread)).toMatchObject({ ended_at: null })
+    const [rhythm] =
+      await db.sql`SELECT what, every_min, last_slot FROM factory.thread_rhythms WHERE thread = ${thread}`
+    expect(rhythm).toMatchObject({ what: 'look', every_min: 60, last_slot: now })
+    expect((await rows(thread)).filter((r) => r.kind === 'message' && !r.answered)).toEqual([])
+    const facts = value(await composeUow(db.sql).run(async ({ threads: store }) => ok(await store.endingFacts(thread))))
+    expect(facts.facts.takenBack).toBe(true)
+  })
+
+  test('is no way back for a joined chat', async () => {
+    const [into, from] = [await answered(), await answered()]
+    value(await chats().join(from, { into }))
+    expect(await chats().reopen(from)).toMatchObject({ ok: false, error: { kind: 'move' } })
+  })
+})
+
+describe('a move and a name taken back', () => {
+  test('the move answers where the chat stood, a new product\u2019s name included, and puts it back', async () => {
+    const { thread } = await begun(null)
+    await db.sql`UPDATE factory.threads SET new_product = 'Kitchen', products = '{software-factory}' WHERE thread = ${thread}`
+    const moved = value(await chats().move(thread, { product: 'argo' }))
+    expect(moved.was).toEqual([{ thread, product: null, products: ['software-factory'], newProduct: 'Kitchen' }])
+    const [was] = moved.was
+    if (!was) throw new Error('no way back')
+    value(await chats().move(thread, was))
+    const back = (await page(thread)).thread
+    expect([back.product, back.products, back.newProduct]).toEqual([null, ['software-factory'], 'Kitchen'])
+  })
+
+  test('a name answers the one before, and none sent back removes it', async () => {
+    const thread = await answered()
+    expect(value(await chats().name(thread, 'Queue speed'))).toEqual({ thread, title: 'Queue speed', was: null })
+    expect(value(await chats().name(thread, 'Faster'))).toEqual({ thread, title: 'Faster', was: 'Queue speed' })
+    expect(value(await chats().name(thread, null))).toEqual({ thread, title: 'his words', was: 'Faster' })
+  })
+})
+
+describe('a split probe chat', () => {
+  test('is a probe chat too, which probe-end ends', async () => {
+    const { thread, n } = value(await askProbe(chats(), { id: 'p1', product: 'argo', case: 1, step: 0 }))
+    const made = value(await chats().split(thread, { n, id: 'split-1' }))
+    expect(value(await chats().list()).map((chat) => chat.thread)).toEqual([])
+    expect(value(await chats().end(made.thread, { agent: false, probe: true })).ended).toBe(true)
+  })
+})
+
+describe('a split taken back', () => {
+  test('joins the two again with every message in its old order, and it can be split off again', async () => {
+    const { thread, n: first } = await begun()
+    await answer(thread, first)
+    const n = await send(thread, 'another subject')
+    pass(MIN)
+    const made = value(await chats().split(thread, { n, id: 'split-1' }))
+    const copy = (await rows(made.thread))[0]?.n ?? 0
+    pass(MIN)
+    await answer(made.thread, copy)
+    const later = await send(thread, 'meanwhile')
+    const more = await send(made.thread, 'and more')
+    await hold(made.thread, 'one')
+    const before = (await rows(thread)).map((r) => r.text)
+    expect(before).not.toContain('and more')
+    pass(5 * MIN)
+    expect(value(await chats().undo(made.thread))).toEqual({ thread: made.thread, into: thread })
+    const back = (await page(thread)).messages
+    expect(back.filter((m) => m.kind === 'message').map((m) => [m.n, m.text])).toEqual([
+      [first, 'his words'],
+      [n, 'another subject'],
+      [later, 'meanwhile'],
+      [more, 'and more'],
+    ])
+    expect(back.map((m) => m.n)).toEqual(back.map((m) => m.n).toSorted((a, b) => a - b))
+    expect(back.find((m) => m.n === n)?.travel?.passed).toBeFalsy()
+    expect(back.find((m) => m.n === n)?.answeredAt).not.toBeNull()
+    expect((await rows(thread)).filter((r) => r.kind === 'answer')).toHaveLength(2)
+    expect(await plans(thread)).toEqual(['one'])
+    expect(await chatRow(made.thread)).toMatchObject({ joined_into: thread })
+    expect(await chats().undo(made.thread)).toMatchObject({ ok: false, error: { kind: 'move' } })
+    const again = value(await chats().split(thread, { n, id: 'split-2' }))
+    expect((await rows(again.thread)).map((r) => r.text)).toEqual(['another subject'])
+  })
+
+  test('leaves an open message open again, and is refused after the hour', async () => {
+    const { thread } = await begun()
+    const n = await send(thread, 'another subject')
+    pass(MIN)
+    const made = value(await chats().split(thread, { n, id: 'split-1' }))
+    value(await chats().undo(made.thread))
+    expect((await page(thread)).messages.find((m) => m.n === n)?.answeredAt).toBeNull()
+    const again = value(await chats().split(thread, { n, id: 'split-2' }))
+    pass(61 * MIN)
+    expect(await chats().undo(again.thread)).toMatchObject({ ok: false, error: { kind: 'move' } })
   })
 })

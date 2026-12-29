@@ -1053,7 +1053,26 @@ export const ThreadJoinedView = z
   .object({ thread: z.number().int(), into: z.number().int() })
   .meta({ id: 'ThreadJoinedView' })
 
-export const ThreadUndoView = z.object({ thread: z.number().int() }).meta({ id: 'ThreadUndoView' })
+/** `into`: for a split taken back, the chat its messages went back to */
+export const ThreadUndoView = z
+  .object({ thread: z.number().int(), into: z.number().int().optional() })
+  .meta({ id: 'ThreadUndoView' })
+
+/** `reopened` is false when the chat had not ended. */
+export const ThreadReopenedView = z
+  .object({ thread: z.number().int(), reopened: z.boolean() })
+  .meta({ id: 'ThreadReopenedView' })
+
+/** Where a chat stood before a move: what puts it back. */
+export const ThreadHome = z
+  .object({
+    thread: z.number().int(),
+    product: z.string().nullable(),
+    products: z.array(z.string()),
+    newProduct: z.string().nullable(),
+  })
+  .meta({ id: 'ThreadHome' })
+export type ThreadHome = z.infer<typeof ThreadHome>
 
 export const ThreadMoveBody = z
   .strictObject({
@@ -1061,10 +1080,15 @@ export const ThreadMoveBody = z
     product: Name.nullable(),
     /** the product was made for this chat's new name: every chat with that name moves with it */
     made: z.boolean().optional(),
+    /** to put a chat back: the products it touched, as `was` of the move named them */
+    products: z.array(Name).optional(),
+    /** to put a chat back: the new product's name it had, with `product` null */
+    newProduct: z.string().min(1).nullable().optional(),
   })
   .meta({ id: 'ThreadMoveBody' })
+/** `was`: each chat the move changed, as it stood before; a move with these fields puts it back. */
 export const ThreadMovedView = z
-  .object({ thread: z.number().int(), product: z.string().nullable() })
+  .object({ thread: z.number().int(), product: z.string().nullable(), was: z.array(ThreadHome) })
   .meta({ id: 'ThreadMovedView' })
 
 export const ThreadPassBody = z
@@ -1083,11 +1107,15 @@ export const ThreadPassedView = z
 export const ThreadNameBody = z
   .strictObject({
     /** at most ${THREAD_TITLE_CUT} characters */
-    title: z.string().min(1),
+    /** null: no name of its own, the first message's words again */
+    title: z.string().min(1).nullable(),
   })
   .meta({ id: 'ThreadNameBody' })
 
-export const ThreadNamedView = z.object({ thread: z.number().int(), title: z.string() }).meta({ id: 'ThreadNamedView' })
+/** `was`: the name set before (null: none), which sent back puts it back. */
+export const ThreadNamedView = z
+  .object({ thread: z.number().int(), title: z.string(), was: z.string().nullable() })
+  .meta({ id: 'ThreadNamedView' })
 export type ThreadNamedView = z.infer<typeof ThreadNamedView>
 
 /** The start of the ids of a rhythm's messages: the server's own. */
