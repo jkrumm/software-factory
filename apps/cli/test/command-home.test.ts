@@ -36,13 +36,12 @@ describe('a command line that stays on the mini', () => {
     expect(keptByWords(wrapped(line))).toBeNull()
   })
 
-  test.each([
-    ['timeout', '60', 'git', 'commit'],
-    ['env', '-i', 'git', 'add', '.'],
-    ['xargs', '-n', '1', 'git', 'add'],
-  ])('a git write behind %s among the words', (...command) => {
-    expect(keptByWords(command)).not.toBeNull()
-  })
+  test.each(['timeout 60 git commit', 'env -i git add .', 'xargs -n 1 git add'])(
+    'a git write among the words: %s',
+    (words) => {
+      expect(keptByWords(words.split(' '))).not.toBeNull()
+    },
+  )
 
   test('a shell with options before -c', () => {
     expect(keptByWords(['/bin/zsh', '-o', 'pipefail', '-c', 'git commit -m x'])).toContain('git commit')
