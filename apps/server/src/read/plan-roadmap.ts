@@ -106,6 +106,8 @@ export interface PlanRoadmapFacts {
   closedAt: ReadonlyMap<string, Date>
   /** when each of those Issues was filed */
   filedAt?: ReadonlyMap<string, Date>
+  /** until when a lead's timer or a pause holds an Issue */
+  timers?: ReadonlyMap<string, Date>
   /** the open gates of each node */
   gates: ReadonlyMap<string, readonly GateFact[]>
 }
@@ -302,6 +304,7 @@ function endStepsOf(
     const ups = waits.get(node.id) ?? []
     const notBefore = [
       ...(gates.get(node.id) ?? []).flatMap((gate) => (gate.at ? [gate.at.getTime()] : [])),
+      facts.timers?.get(node.id)?.getTime() ?? 0,
       ...ups.flatMap((edge) => {
         const at = closedAt.get(edge.from)
         return edge.days !== null && at ? [at.getTime() + edge.days * DAY_MS] : []
@@ -405,7 +408,9 @@ function entryOf(
       if (!blocker) return false
       return blocker.closed ? edge.days !== null && !edge.held : dated(edge.from)
     })
-    const result = (node.gates.includes('date') || ups.length > 0) && only
+    // a timer still ahead is a date like any other
+    const timed = (facts.timers?.get(id)?.getTime() ?? 0) > now.getTime()
+    const result = (timed || node.gates.includes('date') || ups.length > 0) && only
     datedMemo.set(id, result)
     return result
   }
@@ -683,6 +688,7 @@ const GateRow = z.object({
   default_answer: z.string().nullable(),
   due: z.date().nullable(),
 })
+const TimerRow = z.object({ issue_id: z.string(), until: z.string() })
 const CloseRow = z.object({ issue_id: z.string(), at: z.date() })
 
 const dateOf = (value: string): Date | null => {
@@ -847,7 +853,7 @@ export async function readPlanRoadmap(
     ),
   ].filter((id) => id.startsWith('issue_'))
   const agentPaused = await readAgentPausedPlans(sql)
-  const [planRows, drains, gateRows, closeRows, filedRows] = await Promise.all([
+  const [planRows, drains, gateRows, closeRows, filedRows, timerRows] = await Promise.all([
     sql`SELECT id, title, name, about, outcome, not_looked_at FROM factory.plans` as Promise<unknown[]>,
     readDrains(sql, now),
     issueIds.length === 0
@@ -867,6 +873,16 @@ export async function readPlanRoadmap(
       : (sql`
           SELECT issue_id, min(at) AS at FROM factory.issue_events WHERE issue_id IN ${sql(issueIds)}
           GROUP BY issue_id` as Promise<unknown[]>),
+    issueIds.length === 0
+      ? []
+      : (sql`
+          SELECT i.id AS issue_id, e.wait->>'until' AS until FROM factory.issues i
+          JOIN LATERAL (
+            SELECT wait FROM factory.issue_events x
+            WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
+          ) e ON true
+          WHERE i.state = 'waiting' AND i.wait_reason IN ('timer', 'paused') AND e.wait->>'until' IS NOT NULL
+            AND i.id IN ${sql(issueIds)}` as Promise<unknown[]>),
   ])
   const projects = allProjects
   const planOf = new Map(planRows.map((raw) => PlanRow.parse(raw)).map((row) => [row.id, row] as const))
@@ -875,6 +891,14 @@ export async function readPlanRoadmap(
   const workOf = new Map(projects.map((project) => [project.name, project.work] as const))
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const filedAt = new Map(filedRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
+  const timers = new Map(
+    timerRows
+      .map((raw) => TimerRow.parse(raw))
+      .flatMap((row) => {
+        const until = dateOf(row.until)
+        return until ? [[row.issue_id, until] as const] : []
+      }),
+  )
   const stored = new Map<string, GateFact[]>()
   for (const row of gateRows.map((raw) => GateRow.parse(raw))) {
     const gate: GateFact =
@@ -985,6 +1009,7 @@ export async function readPlanRoadmap(
         graph,
         closedAt,
         filedAt,
+        timers,
         gates,
       }
     }),
