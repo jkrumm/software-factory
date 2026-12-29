@@ -1383,7 +1383,7 @@ export const productPlacesPlain = (data: unknown): string => {
     'product\trepo\tin use/places\tlent\tstopped\tset by\tuntil\theld h of 24',
     ...products.flatMap((product) =>
       product.repos.length === 0
-        ? [`work repos\t-\t${product.inUse}/-\t${product.lent}\t${product.stopped}\t-\t-\t-`]
+        ? [`work repos\t-\t${product.inUse}/-\t${product.lent}\t${product.stopped}\t-\t-\t${product.heldHours}`]
         : product.repos.map((repo) =>
             [
               product.product,

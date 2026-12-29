@@ -62,6 +62,14 @@ test('in use are the agents at work; a stopped one keeps its place and a watched
   expect(model.products[1]).toMatchObject({ places: null, repos: [] })
 })
 
+test('the row without names says how long its repos were held back', async () => {
+  for (const minutes of [10, 5])
+    await world.db.sql`
+      INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
+      VALUES (${ago(minutes)}, 'claim', 'somewhere-else', 1, 1)`
+  expect((await read()).products).toMatchObject([{ product: null, inUse: 0, heldHours: 0.2, repos: [] }])
+})
+
 test('a set figure says who and until when, and the hours are the looks that found a wait for a place', async () => {
   const until = new Date(NOW.getTime() + 3_600_000).toISOString()
   value(await setPlaces(world.deps, { project: 'idle', places: 1, until, why: null, by: 'orchestrator' }))

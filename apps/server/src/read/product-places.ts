@@ -130,8 +130,10 @@ export async function readProductPlaces(sql: SQL, now: Date, productsFile: strin
   })
   products.sort((a, b) => b.inUse - a.inUse || (a.product ?? '').localeCompare(b.product ?? ''))
   const unnamed = taken(null)
-  if (unnamed.inUse + unnamed.stopped > 0)
-    products.push({ product: null, places: null, ...unnamed, heldHours: 0, repos: [] })
+  const unnamedHeld = new Set([...held].flatMap(([key, looks]) => (named.has(key) ? [] : [...looks])))
+  const heldHours = hoursHeld(all, unnamedHeld, now.getTime())
+  if (unnamed.inUse + unnamed.stopped > 0 || heldHours > 0)
+    products.push({ product: null, places: null, ...unnamed, heldHours, repos: [] })
 
   return { at: now.toISOString(), inUse: products.reduce((sum, row) => sum + row.inUse, 0), products }
 }
