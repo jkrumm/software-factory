@@ -104,14 +104,13 @@ export function Overview() {
   )
   const factory = hours ? null : (
     <>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
-        <StuckLine reading={stuck} />
-        <Loads loads={loads} />
-      </div>
+      <StuckLine reading={stuck} />
       <div className="min-w-0">
-        <CureLine reading={cure} />
         <Belt reading={belt} />
+        {/* under the stations: over them these two pushed the belt off a small desk's first screen */}
+        <CureLine reading={cure} />
       </div>
+      <Loads loads={loads} />
     </>
   )
   // beside a chat its own box stands at the left: no second one. Writing is of any hour: the box stays

@@ -30,8 +30,9 @@ Top to bottom, at every width:
 | Tool row | the rooms from `lib/rooms.ts` (each sentence a tooltip), Window and Beside a chat |
 | Broken | a card for each thing that is broken now; nothing while none is |
 | Yours and Look at | side by side from 1200 px (two and three fifths), else Yours first |
-| The long change and the meters | the one change longest at its station, with its meter and "3 more"; "Nothing is long at its station." otherwise. Beside it the mini, the MacBook, the VPS and GitHub's reads of the hour |
-| Belt | what the factory does about the limit (while there is something), then the stations |
+| The long change | the one change longest at its station, with its meter and "3 more"; "Nothing is long at its station." otherwise |
+| Belt | the stations, then what the factory does about the limit (while there is something) |
+| Meters | the mini, the MacBook, the VPS and GitHub's reads of the hour |
 | The week | after three days away, and while the clock shows 7 days |
 | Clock and products | shipped per bucket, agents at work and what is queued, one row a product under them |
 | Went wrong and Ask | what was broken in the last day, then the writing box |
@@ -102,7 +103,7 @@ number, a mark a change that waits (those that can start first), and each cause 
 another change"), a link to Work filtered to it.
 
 - One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it takes longer than
-  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 120 queued, is the number and a bar. A mark opens its change.
+  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 48 queued, is the number and a bar. A mark opens its change.
 - The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
   the ramp at Queued.
 - Pointing at a square says title, product, since when and its state, and lights every mark and row of that change on the

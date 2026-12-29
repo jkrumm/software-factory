@@ -79,7 +79,7 @@ export interface Cause {
 }
 
 /** More queued marks than this are a number and a bar: the causes under it still say what they wait for. */
-export const QUEUED_MARKS_MOST = 120
+export const QUEUED_MARKS_MOST = 48
 
 export interface Square {
   issue: string
