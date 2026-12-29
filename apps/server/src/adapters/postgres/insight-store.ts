@@ -59,5 +59,18 @@ export function postgresInsightStore(tx: SQL): InsightStore {
       const was: unknown[] = await tx`SELECT 1 FROM factory.insights WHERE id = ${id} AND ended_how = 'not useful'`
       return was.length > 0 ? 'already' : null
     },
+
+    async useful(id) {
+      const reopened: unknown[] = await tx`
+        UPDATE factory.insights i SET ended_at = NULL, ended_how = NULL
+        WHERE i.id = ${id} AND i.ended_how = 'not useful' AND NOT EXISTS (
+          SELECT 1 FROM factory.insights o WHERE o.rule = i.rule AND o.product = i.product AND o.ended_at IS NULL)
+        RETURNING i.id`
+      if (reopened.length > 0) return 'reopened'
+      const [row] = await tx`SELECT ended_at, ended_how FROM factory.insights WHERE id = ${id}`
+      if (!row) return null
+      if (row.ended_at === null) return 'already'
+      return row.ended_how === 'not useful' ? 'newer' : null
+    },
   }
 }

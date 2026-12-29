@@ -80,6 +80,8 @@ export const ShippedLine = z
     pictureGone: z.boolean(),
     /** what there is now, in the ship's sentence; empty where it said none or only the title */
     line: z.string(),
+    /** he called it not useful; absent: he did not */
+    notUseful: z.boolean().optional(),
     /** where it runs, in the ship's words; null: not said */
     live: z.string().nullable(),
     /** whether its lead tried it in use; null: not said */

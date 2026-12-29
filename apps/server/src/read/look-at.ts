@@ -164,7 +164,7 @@ async function documents(sql: SQL, from: Date, to: Date): Promise<DocumentRow[]>
     LEFT JOIN factory.issues i ON i.id = a.issue_id
     LEFT JOIN factory.artifact_collections c ON c.id = a.collection_id
     LEFT JOIN factory.artifact_texts t ON t.artifact_id = a.id
-    LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
+    LEFT JOIN factory.artifact_standing s ON s.subject_id = a.id
     LEFT JOIN answered n ON n.artifact_id = a.id
     LEFT JOIN LATERAL (SELECT r.n, r.created_at FROM factory.artifact_revisions r
       WHERE r.artifact_id = a.id AND r.created_at <= ${to} ORDER BY r.n DESC LIMIT 1) r ON true
@@ -379,16 +379,26 @@ function documentCandidate(
   }
 }
 
-const LookedRow = z.object({ subject: z.string(), at: z.date() })
+const LookedRow = z.object({ subject: z.string(), at: z.date(), not_useful: z.boolean() })
 
 async function withLooks(sql: SQL, candidates: readonly Candidate[]): Promise<Candidate[]> {
   const subjects = candidates.map((one) => one.id)
   if (subjects.length === 0) return []
-  const rows: unknown[] = await sql`SELECT subject, at FROM factory.looked WHERE subject IN ${sql(subjects)}`
-  const looked = new Map(rows.map((row) => LookedRow.parse(row)).map((row) => [row.subject, row.at]))
-  // a document has its own time beside this one: the later of the two says when he opened it
-  const later = (a: Date | null, b: Date | undefined): Date | null => (b && (!a || b > a) ? b : a)
-  return candidates.map((one) => ({ ...one, openedAt: later(one.openedAt, looked.get(one.id)) }))
+  // "not useful" is a look too: it leaves the list and stands under `seen`, where it can be taken back
+  const rows: unknown[] = await sql`
+    SELECT subject, at, false AS not_useful FROM factory.looked WHERE subject IN ${sql(subjects)}
+    UNION ALL SELECT subject, at, true FROM factory.not_useful WHERE subject IN ${sql(subjects)}`
+  const marks = rows.map((row) => LookedRow.parse(row))
+  // a document has its own time beside this one: the latest says when he opened it
+  const later = (a: Date | null, b: Date): Date => (!a || b > a ? b : a)
+  return candidates.map((one) => {
+    const own = marks.filter((mark) => mark.subject === one.id)
+    return {
+      ...one,
+      openedAt: own.reduce((at, mark) => later(at, mark.at), one.openedAt),
+      ...(own.some((mark) => mark.not_useful) ? { notUseful: true } : {}),
+    }
+  })
 }
 
 /** Equal version bumps as one candidate: its newest with a picture stands for them, and a newer one makes it news again. */

@@ -217,6 +217,12 @@ export const POLICY: readonly Rule[] = [
   // what there is to check out; the read token gets a work repo's entries without words
   rule('GET', '/v1/look-at', READ),
   rule('POST', '/v1/looked', byConsole(PERSON)),
+  // "not useful" on a result and its Undo, a row of his own: one row, it starts nothing and one call takes it back
+  rule('POST', '/v1/not-useful', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/not-useful/undo', byConsole(OWNER_AND_DELEGATE)),
+  // a pin of a product in the rail is one row of his, the same on every device
+  rule('POST', '/v1/products/:key/pin', byConsole(PERSON)),
+  rule('POST', '/v1/products/:key/unpin', byConsole(PERSON)),
   // every agent at work: titles and plans, which the read token gets from the read models alone
   rule('GET', '/v1/at-work', SHARED),
   rule('GET', '/v1/flow-map', SHARED),
@@ -328,9 +334,13 @@ export const POLICY: readonly Rule[] = [
   rule('PUT', '/v1/queue/lend', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/machines/macbook/mode', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),
-  // a correction is a record beside the rule's verdict; nothing acts on it
-  rule('POST', '/v1/limits/:hour/correct', SHARED),
-  rule('POST', '/v1/insights/:id/not-useful', byConsole(['owner', 'orchestrator'])),
+  // a correction is a record beside the rule's verdict; nothing acts on it, and "judged wrong" from his page is his row.
+  // Taking one off is his and his delegate's: an agent must not remove what he said
+  rule('POST', '/v1/limits/:hour/correct', byConsole(SHARED)),
+  rule('DELETE', '/v1/limits/:hour/correct', byConsole(OWNER_AND_DELEGATE)),
+  // one flag on a finding of the rules, taken back with one call
+  rule('POST', '/v1/insights/:id/not-useful', byConsole(OWNER_AND_DELEGATE)),
+  rule('DELETE', '/v1/insights/:id/not-useful', byConsole(OWNER_AND_DELEGATE)),
   // the team record: a member logs and answers only as itself, writes a note, and pauses a member (the handler refuses `all`)
   rule('POST', '/v1/team/log', TEAM),
   rule('POST', '/v1/team/refer', TEAM),
@@ -362,6 +372,7 @@ export const POLICY: readonly Rule[] = [
   rule('PUT', '/v1/threads/:thread/seat', byConsole(THREAD)),
   // his read mark and his pins: one row each, taken back with one call
   rule('POST', '/v1/threads/:thread/read', byConsole(PERSON)),
+  rule('POST', '/v1/threads/:thread/unread', byConsole(PERSON)),
   rule('POST', '/v1/threads/:thread/pin', byConsole(PERSON)),
   rule('POST', '/v1/threads/:thread/unpin', byConsole(PERSON)),
   // the agent's receipt and what it says on its own: its handlers refuse another chat
@@ -399,8 +410,13 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's
   rule('POST', '/v1/artifacts/:id/read', byConsole(OWNER_AND_DELEGATE)),
+  // "mark as new" and its Undo: rows of his own beside his seen mark, on a document or a collection
+  rule('POST', '/v1/artifacts/:id/unread', byConsole(OWNER_AND_DELEGATE)),
+  rule('DELETE', '/v1/artifacts/:id/unread', byConsole(OWNER_AND_DELEGATE)),
   // a collection's read mark stays his own
   rule('POST', '/v1/artifact-collections/:id/read', byConsole(PERSON)),
+  rule('POST', '/v1/artifact-collections/:id/unread', byConsole(PERSON)),
+  rule('DELETE', '/v1/artifact-collections/:id/unread', byConsole(PERSON)),
   // his look at the Console: the visit marker moves by his mark alone, never by a read
   rule('POST', '/v1/since/visit', byConsole(PERSON)),
   rule('PATCH', '/v1/artifacts/:id/annotations/:annotationId', byConsole(PERSON)),

@@ -139,7 +139,9 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
 
 /**
  * The only writes the listener forwards: the policy rows that name `console` (`policy.ts`). The owner's answers, the session note, the pause (with its stop key) and the Issue's note (with its wake) of an agent's page, `matter later` (a matter waits until a time or a sign, and `--now` ends it; it starts nothing), his
- * read marks on an artifact and a collection, his visit mark, the pin and unpin of a collection and the set and clear of an
+ * read marks on an artifact and a collection and "mark as new" with its Undo (a chat's too), his rows of one call each
+ * ("not useful" on a result or an insight, "judged wrong" on an hour with his words, a pin of a product, each with the
+ * call that takes it back), his visit mark, the pin and unpin of a collection and the set and clear of an
  * account's mode. None cancels or reopens an Issue, and only the note with `wake` starts a session again (a lead he paused or one that sleeps); promote files one only from a quarantined signal,
  * dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when
  * cleared, and `claude-account mode` shows and clears it; the take-back of a standing word (`permissions/:id/withdraw`) ends a permission to skip him and starts nothing; `queue next` stores a place in the order, starts nothing and

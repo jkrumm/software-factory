@@ -473,3 +473,107 @@ describe('the library', () => {
     })
   })
 })
+
+describe('mark as new', () => {
+  const at = NOW
+  const mark = async (name: string) =>
+    (await read()).current.flatMap((group) => group.documents).find((one) => one.id === id(name))?.mark
+
+  test('a read document is new again, and Undo puts the mark he had back', async () => {
+    await file('one', { plans: [] })
+    const store = postgresCheckpointStore(sql)
+    await store.markArtifactSeen(id('one'), null, at, undefined, true)
+    expect(await mark('one')).toBeNull()
+    expect(await store.markArtifactUnread(id('one'), at)).toBe(true)
+    expect(await mark('one')).toBe('new')
+    expect((await store.seenMarks([id('one')])).size).toBe(0)
+    expect(await store.unmarkArtifactUnread(id('one'))).toBe(true)
+    expect(await mark('one')).toBeNull()
+    expect(await store.markArtifactUnread(id('none'), at)).toBe(false)
+  })
+
+  test('a page or a whole collection he read is new again, and Undo takes that back', async () => {
+    const shelfId = 'collection_shelf' as CollectionId
+    await postgresCollectionStore(sql).insertCollection({
+      id: shelfId,
+      key: 'k-shelf' as Key,
+      title: 'Shelf',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: at,
+    })
+    await file('one', { plans: [], collection: shelfId })
+    await file('two', { plans: [], collection: shelfId })
+    const collections = postgresCollectionStore(sql)
+    await collections.markCollectionSeen(shelfId, at)
+    const store = postgresCheckpointStore(sql)
+    await store.markArtifactUnread(id('one'), at)
+    expect([await mark('one'), await mark('two')]).toEqual(['new', null])
+    await store.unmarkArtifactUnread(id('one'))
+    expect(await mark('one')).toBeNull()
+    await collections.markCollectionUnread(shelfId, at)
+    expect([await mark('one'), await mark('two')]).toEqual(['new', 'new'])
+    await collections.unmarkCollectionUnread(shelfId)
+    expect([await mark('one'), await mark('two')]).toEqual([null, null])
+    // a page he marked on its own stays marked when the collection's mark is taken back
+    await store.markArtifactUnread(id('one'), at)
+    await collections.markCollectionUnread(shelfId, at)
+    await collections.unmarkCollectionUnread(shelfId)
+    expect([await mark('one'), await mark('two')]).toEqual(['new', null])
+  })
+
+  test('a page read through its collection alone can be marked new', async () => {
+    const shelfId = 'collection_shelf' as CollectionId
+    const collections = postgresCollectionStore(sql)
+    await collections.insertCollection({
+      id: shelfId,
+      key: 'k-shelf' as Key,
+      title: 'Shelf',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: at,
+    })
+    // it asks for comments and he never opened it: the collection's read gives it no row of its own
+    await file('asks', { plans: [], collection: shelfId, asks: true })
+    await collections.markCollectionSeen(shelfId, at)
+    const store = postgresCheckpointStore(sql)
+    expect(await mark('asks')).not.toBe('new')
+    await store.markArtifactUnread(id('asks'), at)
+    expect(await mark('asks')).toBe('new')
+    await store.unmarkArtifactUnread(id('asks'))
+    expect(await mark('asks')).not.toBe('new')
+  })
+
+  test('reading a lead page ends the mark it put on its collection', async () => {
+    const shelfId = 'collection_led' as CollectionId
+    const collections = postgresCollectionStore(sql)
+    await collections.insertCollection({
+      id: shelfId,
+      key: 'k-led' as Key,
+      title: 'Led',
+      repo: 'app',
+      leadArtifactId: null,
+      pinnedAt: null,
+      createdAt: at,
+    })
+    await file('lead', { plans: [], collection: shelfId })
+    await collections.updateCollection(shelfId, { leadArtifactId: id('lead') })
+    await collections.markCollectionSeen(shelfId, at)
+    const store = postgresCheckpointStore(sql)
+    await store.markArtifactUnread(id('lead'), at)
+    await store.markArtifactSeen(id('lead'), null, at, undefined, false)
+    const left = await sql`SELECT subject_id FROM factory.marked_new`
+    expect(left).toHaveLength(0)
+  })
+
+  test('reading it again takes the mark back too', async () => {
+    await file('one', { plans: [] })
+    const store = postgresCheckpointStore(sql)
+    await store.markArtifactSeen(id('one'), null, at, undefined, false)
+    await store.markArtifactUnread(id('one'), at)
+    await store.markArtifactSeen(id('one'), null, at, undefined, false)
+    expect(await mark('one')).toBeNull()
+  })
+})

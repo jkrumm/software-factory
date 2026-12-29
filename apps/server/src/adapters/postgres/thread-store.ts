@@ -35,6 +35,7 @@ import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
+import { shownMessage } from '../../read/chats.ts'
 import { shortOf } from '../../read/short-name.ts'
 
 const ThreadRow = z.object({
@@ -1082,6 +1083,19 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         await tx`
           UPDATE factory.threads t SET read_n = GREATEST(t.read_n, LEAST(${n}::bigint, COALESCE(
             (SELECT max(m.n) FROM factory.thread_messages m WHERE m.thread = t.thread), 0)))
+          WHERE t.thread = ${thread}
+          RETURNING t.thread, t.read_n, t.pinned_at IS NOT NULL AS pinned`,
+      )
+    },
+
+    async unread(thread) {
+      // the same messages the list calls new (`read/chats.ts`): a folded "nothing new" look is none of them
+      return marksOf(
+        await tx`
+          UPDATE factory.threads t SET read_n = LEAST(t.read_n, COALESCE((
+            SELECT max(m.n) - 1 FROM factory.thread_messages m
+            WHERE m.thread = t.thread AND m.kind IN ('answer', 'question', 'news') AND ${shownMessage(tx)}
+          ), t.read_n))
           WHERE t.thread = ${thread}
           RETURNING t.thread, t.read_n, t.pinned_at IS NOT NULL AS pinned`,
       )

@@ -96,6 +96,10 @@ export interface IssueApi {
     /** its page was opened */
     opened?: boolean | undefined
   }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
+  unreadArtifact(input: {
+    artifactId: ArtifactId
+    unread: boolean
+  }): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>>
   /** hide a Report from the artifact list, or bring it back */
   retireArtifact(input: {
     artifactId: ArtifactId
@@ -104,6 +108,10 @@ export interface IssueApi {
   /** the collections of artifacts, pinned first (`artifact collection`) */
   listCollections(): Promise<Result<{ collection: CollectionRecord; stats: CollectionStats }[], PortError>>
   readCollection(input: { id: CollectionId }): Promise<Result<Collection, StandaloneArtifactError | PortError>>
+  unreadCollection(input: {
+    id: CollectionId
+    unread: boolean
+  }): Promise<Result<Collection, StandaloneArtifactError | PortError>>
   showCollection(id: CollectionId): Promise<Result<Collection, StandaloneArtifactError | PortError>>
   newCollection(input: {
     title: string
@@ -187,6 +195,8 @@ const unwired: IssueApi = {
   retireArtifact: gone,
   readArtifact: gone,
   readCollection: gone,
+  unreadArtifact: gone,
+  unreadCollection: gone,
   listCollections: gone,
   showCollection: gone,
   newCollection: gone,
@@ -464,6 +474,40 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           operationId: 'artifact.read',
           summary:
             "the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since. The orchestrator marks it on his word (recorded as relayed by it)",
+        },
+      },
+    )
+    .post(
+      '/v1/artifacts/:id/unread',
+      async ({ params }) => {
+        const artifactId = idOf('artifact', params.id)
+        if (!artifactId) return Response.json(failure(`no artifact ${params.id}`, 'not_found'), { status: 404 })
+        return standaloneResponse(await api.unreadArtifact({ artifactId, unread: true }))
+      },
+      {
+        params: Params,
+        response: { 200: ArtifactReply, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'artifact.unread',
+          'x-cli': { hidden: true },
+          summary: 'the owner marks an artifact as new again; DELETE takes it back',
+        },
+      },
+    )
+    .delete(
+      '/v1/artifacts/:id/unread',
+      async ({ params }) => {
+        const artifactId = idOf('artifact', params.id)
+        if (!artifactId) return Response.json(failure(`no artifact ${params.id}`, 'not_found'), { status: 404 })
+        return standaloneResponse(await api.unreadArtifact({ artifactId, unread: false }))
+      },
+      {
+        params: Params,
+        response: { 200: ArtifactReply, ...errorResponses(400, 404, 422, 503) },
+        detail: {
+          operationId: 'artifact.unread-undo',
+          'x-cli': { hidden: true },
+          summary: 'Undo of "mark as new": the read mark he had stands again',
         },
       },
     )

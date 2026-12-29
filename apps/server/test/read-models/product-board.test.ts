@@ -82,3 +82,16 @@ test('an unknown key is a 404 with the nearest keys, and a name is no key', asyn
   expect((body as { details: { nearest: string[] } }).details.nearest[0]).toBe('pair')
   expect((await get('/v1/products/The%20Pair')).status).toBe(404)
 })
+
+test('a pin of a product is one row of his, and unpin takes it back', async () => {
+  const post = async (path: string) =>
+    (await app.handle(new Request(`http://factory${path}`, { method: 'POST' }))).status
+  const pinned = async () => ProductModel.parse((await get('/v1/products/pair')).body).pinned
+  expect(await pinned()).toBe(false)
+  expect(await post('/v1/products/pair/pin')).toBe(200)
+  expect(await post('/v1/products/pair/pin')).toBe(200)
+  expect(await pinned()).toBe(true)
+  expect(await post('/v1/products/pair/unpin')).toBe(200)
+  expect(await pinned()).toBe(false)
+  expect(await post('/v1/products/pairs/pin')).toBe(404)
+})

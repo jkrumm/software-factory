@@ -395,6 +395,10 @@ export interface CheckpointStore {
   ): Promise<boolean>
   /** what the owner had open on the document's page; null when he never opened it */
   openedMark(artifact: ArtifactId): Promise<OpenedMark | null>
+  /** "mark as new": his seen mark counts as absent until he reads it again; false when there is no such artifact */
+  markArtifactUnread(artifact: ArtifactId, at: Date): Promise<boolean>
+  /** its Undo: the mark he had stands again, unmoved */
+  unmarkArtifactUnread(artifact: ArtifactId): Promise<boolean>
   /** per artifact: its revisions, the newest one's time, and the owner's comments the lead has not answered */
   artifactStats(ids: readonly ArtifactId[]): Promise<Map<ArtifactId, ArtifactStats>>
   /** the owner's marks on these artifacts; one he has not looked at has none */
@@ -542,6 +546,9 @@ export interface CollectionStore {
   collectionStats(ids: readonly CollectionId[]): Promise<Map<CollectionId, CollectionStats>>
   /** the owner's look at a collection: it and every page in it are seen as they stand at `at` (each at its latest revision) */
   markCollectionSeen(id: CollectionId, at: Date): Promise<void>
+  /** the collection and its pages count as not seen; `unmarkCollectionUnread` takes that back */
+  markCollectionUnread(id: CollectionId, at: Date): Promise<void>
+  unmarkCollectionUnread(id: CollectionId): Promise<void>
 }
 
 /** Where artifact revisions live: files under the factory's data directory, never in git. A blob is named by its content. */

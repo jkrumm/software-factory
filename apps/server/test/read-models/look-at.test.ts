@@ -177,6 +177,16 @@ describe('look at', () => {
     expect(await look()).toEqual({ at: NOW.toISOString(), entries: [], more: 0, minutes: 0 })
   })
 
+  test('a result called not useful leaves the list, stands under seen, and Undo brings it back', async () => {
+    const id = await ship({ at: ago(1) })
+    const post = (path: string) => call(path, TOKEN, { method: 'POST', body: JSON.stringify({ subject: id }) })
+    expect((await post('/v1/not-useful')).status).toBe(200)
+    expect(ids(await look())).toEqual([])
+    expect((await look('?seen=true')).entries.map((entry) => [entry.id, entry.notUseful])).toEqual([[id, true]])
+    expect((await post('/v1/not-useful/undo')).status).toBe(200)
+    expect((await look()).entries.map((entry) => [entry.id, entry.notUseful])).toEqual([[id, undefined]])
+  })
+
   test('the order: what he can see, his marks first of the results, then documents to read', async () => {
     const local = await ship({ plan: 'app/five', look: 'http://127.0.0.1:7733/wiki', at: ago(0.05) })
     await building('app/five')

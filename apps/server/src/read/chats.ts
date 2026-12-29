@@ -524,6 +524,17 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
   return { roadmap, found, named }
 }
 
+/**
+ * Whether a message `m` counts as something of the chat's to read: not a folded "Nothing new" look, and no line or
+ * answer of the server's ask to close.
+ */
+export const shownMessage = (
+  sql: SQL,
+) => sql`NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
+    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${RHYTHM_IDS}::text)))
+    AND NOT starts_with(m.id, ${END_IDS}::text)
+    AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
+
 /** The facts of the chats given. `planStates` is asked only when one of them holds a plan. */
 export async function readChatFacts(
   sql: SQL,
@@ -535,10 +546,7 @@ export async function readChatFacts(
   if (chats.length === 0) return []
   const ids = chats.map((chat) => chat.thread)
   // an answer to a rhythm's look that says there is nothing new is folded: no dot, no line in the list
-  const shown = sql`NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
-    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${RHYTHM_IDS}::text)))
-    AND NOT starts_with(m.id, ${END_IDS}::text)
-    AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
+  const shown = shownMessage(sql)
   const [factRows, planRows] = (await Promise.all([
     sql`
       SELECT t.thread, t.end_why, t.end_words, t.pinned_at IS NOT NULL AS pinned,

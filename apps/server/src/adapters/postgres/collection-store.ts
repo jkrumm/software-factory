@@ -49,7 +49,7 @@ async function addSeen(
   ids: readonly CollectionId[],
 ): Promise<void> {
   const marks: { subject_id: string; seen_at: Date }[] = await tx`
-    SELECT subject_id, seen_at FROM factory.artifact_seen WHERE subject_id IN ${tx([...ids] as string[])}`
+    SELECT subject_id, seen_at FROM factory.artifact_standing WHERE subject_id IN ${tx([...ids] as string[])}`
   if (marks.length === 0) return
   const marked = tx(marks.map((m) => m.subject_id))
   for (const mark of marks) {
@@ -193,9 +193,25 @@ export function postgresCollectionStore(tx: SQL): CollectionStore {
       return stats
     },
 
+    async markCollectionUnread(id, at) {
+      await tx`
+        INSERT INTO factory.marked_new (subject_id, marked_by, at)
+        SELECT subject, ${id}, ${at} FROM (
+          SELECT ${id}::text AS subject
+          UNION SELECT a.id FROM factory.artifacts a WHERE a.collection_id = ${id}) marked
+        ON CONFLICT DO NOTHING`
+    },
+
+    async unmarkCollectionUnread(id) {
+      await tx`DELETE FROM factory.marked_new WHERE marked_by = ${id}`
+    },
+
     // A Report that asks for comments and he has never opened gets no mark here: a collection's page lists it without
     // showing it, and its mark is what ends the ask and lets its author take the defaults.
     async markCollectionSeen(id, at) {
+      await tx`
+        DELETE FROM factory.marked_new
+        WHERE subject_id = ${id} OR subject_id IN (SELECT a.id FROM factory.artifacts a WHERE a.collection_id = ${id})`
       await tx`
         INSERT INTO factory.artifact_seen (subject_id, kind, revision_seen, seen_at)
         VALUES (${id}, 'collection', NULL, ${at})

@@ -140,12 +140,12 @@ export async function readOpenForYou(sql: SQL, options: { now: Date; redact: boo
         (SELECT max(n.disposed_at) FROM factory.annotations n
           WHERE n.artifact_id = a.id AND n.author = 'owner' AND n.disposition IS NOT NULL) AS last_reply
       FROM factory.artifacts a
-      LEFT JOIN factory.artifact_seen s ON s.subject_id = a.id
+      LEFT JOIN factory.artifact_standing s ON s.subject_id = a.id
       WHERE a.issue_id IS NULL AND a.retired_at IS NULL` as Promise<unknown[]>,
     sql`
       SELECT c.id, c.title, c.repo, c.created_at, s.seen_at
       FROM factory.artifact_collections c
-      LEFT JOIN factory.artifact_seen s ON s.subject_id = c.id
+      LEFT JOIN factory.artifact_standing s ON s.subject_id = c.id
       WHERE c.lead_artifact_id IS NOT NULL` as Promise<unknown[]>,
     loadOpenProjects(sql),
   ])

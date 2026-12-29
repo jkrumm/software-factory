@@ -246,6 +246,22 @@ describe('the stored hours', () => {
     expect((await list(4)).map((row) => row.kind)).toEqual([null, 'unknown', 'unknown', 'accounts'])
   })
 
+  test('a correction is taken off again, and an hour only corrected is left for the rule', async () => {
+    await sample()
+    await correct('2026-12-25T10', 'processor')
+    const undo = () =>
+      app.handle(
+        new Request('http://localhost/v1/limits/2026-12-25T10/correct', {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${TOKENS.owner}` },
+        }),
+      )
+    expect(LimitReply.parse(await (await undo()).json()).limit).toMatchObject({ judged: false, corrected: null })
+    await limits.judgeDue()
+    await correct('2026-12-25T10', 'processor')
+    expect(LimitReply.parse(await (await undo()).json()).limit).toMatchObject({ kind: 'accounts', corrected: null })
+  })
+
   test('a correction stands beside the verdict, before the rule judged or after it', async () => {
     await sample()
     const early = await correct('2026-12-25T10', 'processor')

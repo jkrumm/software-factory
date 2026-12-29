@@ -55,6 +55,9 @@ export const InsightReply = z
   .meta({ id: 'InsightReply' })
 export type InsightReply = z.infer<typeof InsightReply>
 
+export const InsightUsefulReply = z.object({ id: z.number().int().min(1) }).meta({ id: 'InsightUsefulReply' })
+export type InsightUsefulReply = z.infer<typeof InsightUsefulReply>
+
 /** `read`: figures are stored; `due`: none yet; `never_read`: 14 days past its date; `waiting`: no date yet. */
 export const DECISION_READINGS = ['read', 'due', 'never_read', 'waiting'] as const
 export type DecisionReading = (typeof DECISION_READINGS)[number]

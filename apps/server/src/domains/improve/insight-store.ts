@@ -8,4 +8,9 @@ export interface InsightStore {
   apply(plan: InsightPlan, at: Date): Promise<void>
   /** ends an open insight as not useful; `ended`: it had ended so already; null: no such insight open */
   notUseful(id: number, at: Date): Promise<'ended' | 'already' | null>
+  /**
+   * takes "not useful" back: the insight is open again. 'already': it is open; 'newer': its rule opened another for that
+   * product since; null: no insight he called not useful
+   */
+  useful(id: number): Promise<'reopened' | 'already' | 'newer' | null>
 }

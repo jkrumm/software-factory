@@ -156,7 +156,14 @@ test('the daily pass opens what the record says, once, and not useful keeps it a
     uow.run(async (stores) => ({ ok: true, value: await stores.insights.notUseful(live, NOW) }) as const)
   expect(await verb()).toEqual({ ok: true, value: 'ended' })
   expect(await verb()).toEqual({ ok: true, value: 'already' })
+  const undo = (id: number) =>
+    uow.run(async (stores) => ({ ok: true, value: await stores.insights.useful(id) }) as const)
+  expect(await undo(live)).toEqual({ ok: true, value: 'reopened' })
+  expect(await undo(live)).toEqual({ ok: true, value: 'already' })
+  expect(await undo(999_999)).toEqual({ ok: true, value: null })
+  expect(await verb()).toEqual({ ok: true, value: 'ended' })
   expect(await pass()).toMatchObject({ ok: true, value: { opened: 0, standing: 2 } })
   await db.sql`UPDATE factory.product_live SET behind = 90`
   expect(await pass()).toMatchObject({ ok: true, value: { opened: 1 } })
+  expect(await undo(live)).toEqual({ ok: true, value: 'newer' })
 })

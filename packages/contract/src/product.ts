@@ -39,6 +39,8 @@ export const ProductHead = z
   .strictObject({
     key: z.string(),
     name: z.string(),
+    /** he pinned it in the rail */
+    pinned: z.boolean().default(false),
     /** how it stands, in one sentence */
     sentence: z.string(),
     /** a fault that still lasts hits one of its repos */
@@ -93,6 +95,8 @@ export const ProductShip = z.strictObject({
   look: z.string().nullable(),
 })
 export type ProductShip = z.infer<typeof ProductShip>
+
+export const ProductPinAnswer = z.strictObject({ key: z.string(), pinned: z.boolean() })
 
 export const ProductChat = z.strictObject({
   thread: z.number().int(),

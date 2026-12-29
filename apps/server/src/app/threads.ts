@@ -1699,6 +1699,9 @@ export function threads(deps: ThreadsDeps) {
     markRead: (number: number, n: number) =>
       inThread<ThreadMarks>(number, async (store) => ok(await store.read(number, n))),
 
+    /** "mark as new": the chat is unread again; reading it (`markRead`) takes that back */
+    markUnread: (number: number) => inThread<ThreadMarks>(number, async (store) => ok(await store.unread(number))),
+
     /** Try again: the chat's waiting messages get new starts */
     retry: async (number: number) =>
       kicked(

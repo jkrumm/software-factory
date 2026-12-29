@@ -721,7 +721,28 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
           relayed_by = CASE WHEN EXCLUDED.revision_seen >= factory.artifact_seen.revision_seen
             THEN EXCLUDED.relayed_by ELSE factory.artifact_seen.relayed_by END
         RETURNING subject_id`
+      await tx`DELETE FROM factory.marked_new WHERE subject_id = ${artifact} OR marked_by = ${artifact}`
       return rows.length === 1
+    },
+
+    async markArtifactUnread(artifact, at) {
+      const found: unknown[] = await tx`SELECT 1 FROM factory.artifacts WHERE id = ${artifact}`
+      if (found.length === 0) return false
+      // a lead page stands for its collection, so the collection's mark goes with it
+      await tx`
+        INSERT INTO factory.marked_new (subject_id, marked_by, at)
+        SELECT subject, ${artifact}, ${at} FROM (
+          SELECT ${artifact}::text AS subject
+          UNION SELECT id FROM factory.artifact_collections WHERE lead_artifact_id = ${artifact}) marked
+        ON CONFLICT DO NOTHING`
+      return true
+    },
+
+    async unmarkArtifactUnread(artifact) {
+      const found: unknown[] = await tx`SELECT 1 FROM factory.artifacts WHERE id = ${artifact}`
+      if (found.length === 0) return false
+      await tx`DELETE FROM factory.marked_new WHERE marked_by = ${artifact}`
+      return true
     },
 
     async openedMark(id) {
@@ -756,7 +777,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       const marks = new Map<ArtifactId, SeenMark>()
       if (ids.length === 0) return marks
       const rows: { subject_id: string; revision_seen: number | null; seen_at: Date }[] = await tx`
-        SELECT subject_id, revision_seen, seen_at FROM factory.artifact_seen
+        SELECT subject_id, revision_seen, seen_at FROM factory.artifact_standing
         WHERE subject_id IN ${tx([...ids] as string[])}`
       for (const row of rows) marks.set(row.subject_id as ArtifactId, { revision: row.revision_seen, at: row.seen_at })
       return marks
@@ -769,7 +790,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       const revised: { artifact_id: string; n: number; note: string | null; at: Date }[] = await tx`
         SELECT r.artifact_id, r.n, r.note, r.created_at AS at
         FROM factory.artifact_revisions r
-        JOIN factory.artifact_seen s ON s.subject_id = r.artifact_id
+        JOIN factory.artifact_standing s ON s.subject_id = r.artifact_id
         WHERE r.artifact_id IN ${list} AND r.n > COALESCE(s.revision_seen, 0)
         ORDER BY r.created_at, r.n`
       const replied: {
@@ -781,7 +802,7 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
       }[] = await tx`
         SELECT n.artifact_id, n.quote, n.disposition, n.disposition_note, n.disposed_at AS at
         FROM factory.annotations n
-        JOIN factory.artifact_seen s ON s.subject_id = n.artifact_id
+        JOIN factory.artifact_standing s ON s.subject_id = n.artifact_id
         WHERE n.artifact_id IN ${list} AND n.author = 'owner' AND n.disposition IS NOT NULL AND n.disposed_at > s.seen_at
         ORDER BY n.disposed_at, n.id`
       for (const row of revised) {

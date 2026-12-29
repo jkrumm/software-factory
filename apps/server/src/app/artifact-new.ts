@@ -206,6 +206,20 @@ export function readArtifact(
   })
 }
 
+/** "Mark as new" on a document and its Undo (`unread: false`). */
+export function unreadArtifact(
+  deps: Pick<StandaloneArtifactDeps, 'uow' | 'clock'>,
+  input: { artifactId: ArtifactId; unread: boolean },
+): Promise<Result<StandaloneArtifact, StandaloneArtifactError | PortError>> {
+  return deps.uow.run<StandaloneArtifact, StandaloneArtifactError>(async ({ checkpoints }) => {
+    const found = input.unread
+      ? await checkpoints.markArtifactUnread(input.artifactId, deps.clock.now())
+      : await checkpoints.unmarkArtifactUnread(input.artifactId)
+    if (!found) return err({ kind: 'not_found', what: 'artifact', id: input.artifactId })
+    return ok(await detailOf(checkpoints, input.artifactId, 'applied'))
+  })
+}
+
 /**
  * `factory artifact retire|restore`: a Report leaves the list (a copy a standalone Report superseded, a page of a cancelled
  * Issue) or comes back; its address, revisions and annotations work either way. Only a Report: a Concept or Spec is an

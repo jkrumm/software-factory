@@ -1,5 +1,7 @@
 title: "What he marks can be taken back, and his lists know what they hold"
 repo: "software-factory"
+issue: 12661
+outcome: done
 facts:
   why: |-
     Some marks have no way back, and some lists give a bare count where he should see rows.
