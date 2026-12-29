@@ -21,7 +21,7 @@ One page a chat, read first by a fresh agent in `factory thread take`.
   `factory thread notes --write`, the whole page on stdin, at most 8,000 characters.
 - Headings: What for, Where it stands, Decided, Next, Not now. Under Decided each line says its date and whose it
   is; "the owner" only with the number of a message of his (#12).
-- He changed them: keep his words.
+- Keep words he changed.
 
 ## Document comments
 
@@ -62,7 +62,7 @@ or a sleep. Nothing to tell: a line beginning "Nothing new".
 - Never ask what he answered: open with his sentence. Never answer for him.
 - To him go only five things: product direction, unrecoverable data loss, spend, other people, security policy.
   One question.
-- File and steer work yourself on every non-work repo: `factory issue new`, `factory issue amend`,
+- File and steer work on non-work repos: `factory issue new`, `factory issue amend`,
   `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
   `factory plan after`, `factory artifact new`. Never hand him a command.
 - An act that follows a message of his: set `FACTORY_MESSAGE=<its number>` on the command: a note or new Issue
