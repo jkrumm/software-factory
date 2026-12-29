@@ -380,6 +380,7 @@ describe('the project scorecard', () => {
         headMovedHoldMinutes: 0,
         ciRunsPerMerge: 1,
         refusedBy: {},
+        mergedBy: { unknown: 1 },
       },
       leadTime: {
         closed: 3,
@@ -435,6 +436,7 @@ describe('the project scorecard', () => {
       headMovedHoldMinutes: 0,
       ciRunsPerMerge: null,
       refusedBy: {},
+      mergedBy: {},
     })
     expect(lib?.localToCi).toEqual({ localMinutes: 4, ciMinutes: 0, localShare: 1 })
     expect(lib?.slot.minutesPerClosedIssue).toBe(4)
@@ -457,17 +459,17 @@ describe('the merge window', () => {
     got: string | null,
     left: string,
     exit: number,
-    extra: { step?: string; green?: boolean; noCi?: boolean; cwd?: string } = {},
+    extra: { step?: string; green?: boolean; noCi?: boolean; cwd?: string; ci?: string } = {},
   ) =>
-    sql`INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code, step, entered_green, no_ci)
+    sql`INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code, step, entered_green, no_ci, ci)
       VALUES ('win', ${extra.cwd ?? null}, ${t(asked)}, ${got === null ? null : t(got)}, ${t(left)}, ${exit},
-        ${extra.step ?? null}, ${extra.green ?? null}, ${extra.noCi ?? false})`
+        ${extra.step ?? null}, ${extra.green ?? null}, ${extra.noCi ?? false}, ${extra.ci ?? null})`
 
   test('counts merged, burned, green on entry, overtaken, given up, moved heads, refusals and runs per merge', async () => {
     // entered green and merged after 4 minutes, from the worktree of Issue 1's lead
     await call('06:00', '06:00', '06:04', 0, { green: true, cwd: '/w/factory-1-1' })
     // asked at 06:01, passed by the request of 06:02, merged on a moved head after 10 minutes
-    await call('06:01', '06:20', '06:30', 0, { green: false })
+    await call('06:01', '06:20', '06:30', 0, { green: false, ci: 'step-hosts' })
     // burned: held 6 minutes and refused by CI
     await call('06:02', '06:05', '06:11', 1, { green: false, step: 'ci' })
     // never got the window: a conflict ended the wait
@@ -489,6 +491,7 @@ describe('the merge window', () => {
       headMovedHoldMinutes: 16,
       ciRunsPerMerge: 2,
       refusedBy: { ci: 1, rebase: 1 },
+      mergedBy: { unknown: 1, 'step-hosts': 1 },
     })
   })
 })

@@ -2942,6 +2942,11 @@ export const ThroughputModel = z
           ciRunsPerMerge: nullableNumber,
           /** the calls a `factory land` step refused, by step */
           refusedBy: z.record(z.string(), z.number().int()),
+          /**
+           * The `merged` calls by the stored `MergeWindow.ci`; `unknown` stored none (a merge on its head's own CI says
+           * nothing)
+           */
+          mergedBy: z.record(z.string(), z.number().int()),
         }),
         /** the lead time of the project's Issues in `lead` */
         leadTime: z.strictObject({

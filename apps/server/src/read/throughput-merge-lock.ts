@@ -28,6 +28,7 @@ const Row = z.object({
   head_moved_minutes: num,
 })
 const StepRow = z.object({ repo: z.string(), step: z.string(), count: num })
+const ProofRow = z.object({ repo: z.string(), ci: z.string(), count: num })
 const RunsRow = z.object({ repo: z.string(), runs_per_merge: num })
 
 const round = (value: number) => Math.round(value * 100) / 100
@@ -50,6 +51,7 @@ export const NO_MERGE_LOCK: MergeLock = {
   headMovedHoldMinutes: 0,
   ciRunsPerMerge: null,
   refusedBy: {},
+  mergedBy: {},
 }
 
 /** Per project, what its `factory.merge_windows` rows released in `[from, to)` measured. Stored rows only. */
@@ -83,6 +85,11 @@ export async function readMergeLock(tx: SQL, from: Date, to: Date): Promise<Map<
     SELECT project AS repo, step, count(*) AS count FROM factory.merge_windows
     WHERE released_at >= ${from} AND released_at < ${to} AND step IS NOT NULL
     GROUP BY project, step ORDER BY project, step`
+  // over the same windows `merged` counts, so a project's counts add up to it
+  const proofRows: unknown[] = await tx`
+    SELECT project AS repo, coalesce(ci, 'unknown') AS ci, count(*) AS count FROM factory.merge_windows
+    WHERE released_at >= ${from} AND released_at < ${to} AND exit_code = 0 AND acquired_at IS NOT NULL
+    GROUP BY project, 2 ORDER BY project, 2`
   // a merged change is a merged window of a lead's worktree; its runs are every pull request run of that lead's branch
   const runRows: unknown[] = await tx`
     WITH merged AS (
@@ -101,6 +108,11 @@ export async function readMergeLock(tx: SQL, from: Date, to: Date): Promise<Map<
   for (const raw of stepRows) {
     const row = StepRow.parse(raw)
     steps.set(row.repo, { ...steps.get(row.repo), [row.step]: row.count })
+  }
+  const proofs = new Map<string, Record<string, number>>()
+  for (const raw of proofRows) {
+    const row = ProofRow.parse(raw)
+    proofs.set(row.repo, { ...proofs.get(row.repo), [row.ci]: row.count })
   }
   const runs = new Map(runRows.map((raw) => RunsRow.parse(raw)).map((r) => [r.repo, r.runs_per_merge]))
   return new Map(
@@ -125,6 +137,7 @@ export async function readMergeLock(tx: SQL, from: Date, to: Date): Promise<Map<
           headMovedHoldMinutes: round(r.head_moved_minutes),
           ciRunsPerMerge: roundOr(runs.get(r.repo) ?? null),
           refusedBy: steps.get(r.repo) ?? {},
+          mergedBy: proofs.get(r.repo) ?? {},
         },
       ]),
   )
