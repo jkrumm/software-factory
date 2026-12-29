@@ -1367,6 +1367,10 @@ describe('a later plan', () => {
     expect(await reasonOf()).toBe(
       'waits for app:page to be filed (row app:page has no Issue yet) (New UI is later: promote it)',
     )
+    // the sentence names the plan, the cause refers to it by its id
+    expect(value(await queueView(world.deps)).queue.find((entry) => entry.issue === waiting)?.reason).toMatchObject({
+      later: 'app/ui',
+    })
 
     world.source.set('app', files('c2'))
     expect(value(await planningPass(world.deps)).filed.map((f) => f.row)).toEqual(['page'])

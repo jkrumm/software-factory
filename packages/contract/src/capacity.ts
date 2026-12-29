@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { IssueRef } from './planning.ts'
-import { WaitCause } from './wait-cause.ts'
+import { WaitTime } from './wait-cause.ts'
 import { dayWords } from './when.ts'
 
 /** The docker platforms a step host builds and runs a step's image for. */
@@ -48,7 +48,7 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   line: "the repo's line is stopped by an incident that is still red: only its fix is admitted",
   finalizing: 'the previous attempt is still being finalized',
   spec: 'history: a Spec filed with the Issue waited for the owner; no admission answers it any more',
-  date: 'filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts',
+  date: 'filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts; with a question to the owner open beside it, only his answer does',
   gate: 'a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default',
   plan_paused: 'its plan is paused (`factory plan pause`): `plan resume` ends it',
   plan_shelved: 'history: its plan held the old status before later; such a hold is a pause now',
@@ -75,7 +75,7 @@ export const QueueReason = z.object({
   /** when a reading says the reason may end */
   opensAt: z.string().nullable(),
   /** what a wait for a time waits for, as fields, for the client's own sentence; absent: `message` is all there is */
-  cause: WaitCause.optional(),
+  cause: WaitTime.optional(),
 })
 
 /** One queued Issue in queue order. */

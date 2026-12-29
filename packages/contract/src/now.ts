@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { SHELVED_HISTORY_KIND, type StoredQueueKind } from './capacity.ts'
 import { isQueueKind } from './reasons.ts'
 import { IssueRef } from './planning.ts'
+import { WaitCount } from './wait-cause.ts'
 
 /**
  * The factory now (`GET /v1/now`, `factory read now`): the one read of the Factory card, the Overview and its rooms. Every
@@ -298,6 +299,8 @@ export const NowModel = z
     }),
     /** `cannotYet` by its first reason, the largest first: they add up to it */
     cannotYetReasons: z.array(NowReason),
+    /** the whole queue's causes by kind and by who ends them, counted as `read queue` counts them; empty: unread */
+    waits: z.array(WaitCount),
     /** the window to the time the clock was read, oldest first; empty: never read */
     buckets: z.array(
       z.strictObject({

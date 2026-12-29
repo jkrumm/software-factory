@@ -86,7 +86,19 @@ export {
 } from './issues.ts'
 export { NotBefore, notBeforeMs } from './not-before.ts'
 export { dayWords, WHEN_PATTERN, type WhenOptions, whenWords } from './when.ts'
-export { lowerFirst, WaitCause, waitCauseWords } from './wait-cause.ts'
+export {
+  countWaits,
+  lowerFirst,
+  WAIT_CAUSE_KINDS,
+  WAIT_CAUSE_WORDS,
+  WaitCause,
+  WaitCount,
+  type WaitCauseKind,
+  waitCauseSentence,
+  WaitRef,
+  WaitTime,
+  waitTimeWords,
+} from './wait-cause.ts'
 export * from './filer.ts'
 export * from './filing.ts'
 export * from './light-checklist.ts'

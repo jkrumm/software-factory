@@ -1,7 +1,7 @@
 // scans: apps/server/src apps/cli/src apps/console/src packages/contract/src
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { dayWords, type WaitCause, waitCauseWords, whenWords } from '@software-factory/contract'
+import { dayWords, type WaitTime, waitTimeWords, whenWords } from '@software-factory/contract'
 import { rhythmPlain } from '../../cli/src/plain-forms.ts'
 
 /**
@@ -128,7 +128,7 @@ test('a date without a time names the same day in every zone', () => {
 })
 
 const BERLIN = { now: new Date('2026-12-28T22:00:00Z'), timeZone: 'Europe/Berlin' }
-const hold: WaitCause = {
+const hold: WaitTime = {
   kind: 'hold',
   issue: 'issue_12406',
   title: "A test run's results cost a fifth",
@@ -139,12 +139,12 @@ const hold: WaitCause = {
 }
 
 test('a hold says when it starts, after what, in the reader own zone', () => {
-  expect(waitCauseWords(hold, BERLIN)).toBe(
+  expect(waitTimeWords(hold, BERLIN)).toBe(
     "Starts Wed 30 Dec, 00:51, two days after A test run's results cost a fifth is live",
   )
-  expect(waitCauseWords(hold, { ...BERLIN, timeZone: 'America/New_York' })).toStartWith('Starts Tue 29 Dec, 18:51,')
+  expect(waitTimeWords(hold, { ...BERLIN, timeZone: 'America/New_York' })).toStartWith('Starts Tue 29 Dec, 18:51,')
 })
 
 test('a hold with its title withheld names the blocker by number', () => {
-  expect(waitCauseWords({ ...hold, title: null, short: null }, BERLIN)).toContain('after Issue 12406 is live')
+  expect(waitTimeWords({ ...hold, title: null, short: null }, BERLIN)).toContain('after Issue 12406 is live')
 })

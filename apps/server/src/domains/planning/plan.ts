@@ -4,6 +4,9 @@ import {
   hasAgent,
   pulseStateOf,
   type RowStands,
+  type WaitCause,
+  type WaitCauseKind,
+  type WaitRef,
   whenWords,
   dayWords,
 } from '@software-factory/contract'
@@ -48,6 +51,33 @@ export function rowStandsOf(issueState: string, plan: PlanStatus): RowStands {
   return plan === 'later' || plan === 'paused' ? 'later' : 'waits'
 }
 
+const rowWait = (kind: WaitCauseKind, on: WaitRef[], by: WaitCause['by'] = 'machine', until?: Date): WaitCause => ({
+  kind,
+  on,
+  until: until?.toISOString() ?? null,
+  by,
+})
+
+/** A row another row waits for, named by its `project:key`. */
+const rowRef = (ref: string): WaitRef => {
+  const [project = '', key = ref] = ref.split(':')
+  return { kind: 'change', id: ref, short: key, title: key, product: project }
+}
+
+const productRef = (product: string): WaitRef => ({
+  kind: 'product',
+  id: product,
+  short: product,
+  title: product,
+  product,
+})
+
+/** A row nothing is filed for, with why. */
+export interface BlockedRow {
+  reason: string
+  waitCause: WaitCause
+}
+
 /** One row as the factory sees it now (derived at read, never stored). */
 export interface RowStatus {
   project: string
@@ -57,6 +87,8 @@ export interface RowStatus {
   issue: IssueId | null
   /** why a `waiting` row waits */
   reason: string | null
+  /** the same as data; absent for any other row */
+  waitCause?: WaitCause
   /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for any other row, or when the outcome was not read */
   outcome: string | null
   /** the project the row's Issue is filed in; null when the row names a project nobody knows */
@@ -94,7 +126,7 @@ export interface PlanFacts {
   /** what each closed Issue a filed row names was filed with */
   filedTexts: ReadonlyMap<IssueId, FiledText>
   /** rows nothing is filed for, by `project:key`, with why: a broken row file, a closed plan */
-  blocked?: ReadonlyMap<string, string>
+  blocked?: ReadonlyMap<string, BlockedRow>
   /** the folder rows of a project that files at merge (`plan: {filing: merge}`), by `project:key` */
   merged?: ReadonlySet<string>
   now: Date
@@ -197,7 +229,13 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
               : []
           })
         : []
-    const status = (state: RowState, reason: string | null = null, releaseAt?: Date): RowStatus => ({
+    const status = (
+      state: RowState,
+      reason: string | null = null,
+      releaseAt?: Date,
+      waitCause?: WaitCause,
+    ): RowStatus => ({
+      ...(waitCause ? { waitCause } : {}),
       project,
       key: row.key,
       state,
@@ -214,7 +252,11 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       continue
     }
     if (id) {
-      out.push(facts.states.has(id) ? status('open') : status('waiting', `Issue ${id} does not exist`))
+      out.push(
+        facts.states.has(id)
+          ? status('open')
+          : status('waiting', `Issue ${id} does not exist`, undefined, rowWait('your_word', [], 'you')),
+      )
       continue
     }
     const earlier = reused.get(ref)
@@ -224,30 +266,45 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
         status(
           'waiting',
           `key reused: ${row.key} was filed as ${earlier}, now closed, with another title and other facts; give this row a new key (or, if it is that Issue's row, adopt it: key and issue: ${n})`,
+          undefined,
+          rowWait('your_word', [], 'you'),
         ),
       )
       continue
     }
     const blocked = facts.blocked?.get(ref)
     if (blocked !== undefined) {
-      out.push(status('waiting', blocked))
+      out.push(status('waiting', blocked.reason, undefined, blocked.waitCause))
       continue
     }
     const ring = cycleOf.get(ref)
     if (ring !== undefined || inCycle.has(ref)) {
-      out.push(status('waiting', `cycle: ${ring ?? (cycle ?? []).join(' -> ')}`))
+      out.push(
+        status('waiting', `cycle: ${ring ?? (cycle ?? []).join(' -> ')}`, undefined, rowWait('your_word', [], 'you')),
+      )
       continue
     }
     if (facts.merged?.has(ref)) {
-      out.push(known ? status('filable') : status('waiting', `unknown project ${target}`))
+      out.push(
+        known
+          ? status('filable')
+          : status('waiting', `unknown project ${target}`, undefined, rowWait('stopped_product', [productRef(target)])),
+      )
       continue
     }
     const unmet = (row.after ?? []).map((on) => resolveRef(project, on)).filter((on) => !doneRows.has(on))
     let reason: string | null = null
     let releaseAt: Date | undefined
+    let waitCause: WaitCause | undefined
     if (heldBy.length > 0) {
+      waitCause = rowWait(
+        'your_word',
+        heldBy.map((h) => rowRef(h.row)),
+        'you',
+      )
       reason = `held: ${heldBy.map((h) => `${h.row} (${h.issue} closed ${h.outcome})`).join(', ')}; after_needs shipped, so the row waits for a plan change`
     } else if (unmet.length > 0) {
+      waitCause = rowWait('change', unmet.map(rowRef))
       reason = `after ${unmet.map((on) => (rows.has(on) ? on : `${on} (no such row)`)).join(', ')}`
     } else if (
       row.after_days !== undefined &&
@@ -261,8 +318,10 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       reason = `not before ${row.not_before.length === 10 ? dayWords(row.not_before) : whenWords(releaseAt)}`
     } else if (!known) {
       reason = `unknown project ${target}`
+      waitCause = rowWait('stopped_product', [productRef(target)])
     }
-    out.push(reason === null ? status('filable') : status('waiting', reason, releaseAt))
+    if (releaseAt) waitCause = rowWait('date', [], 'machine', releaseAt)
+    out.push(reason === null ? status('filable') : status('waiting', reason, releaseAt, waitCause))
   }
   return out
 }

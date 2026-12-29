@@ -14,7 +14,7 @@ import {
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { bumpKey, foldBumps, lineBeside } from './bump-fold.ts'
-import { readProductRows } from './now.ts'
+import { readProductRows } from './product-rows.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { seenOf, shippedSince } from './ship-split.ts'
 import { namedChange, shortOf } from './short-name.ts'

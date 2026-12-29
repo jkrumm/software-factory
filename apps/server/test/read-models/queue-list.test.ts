@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { NowModel, OTHER_WORK, QueueListModel } from '@software-factory/contract'
+import { NowModel, OTHER_WORK, ProjectPlanModel, QueueListModel } from '@software-factory/contract'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createApp } from '../../src/api/app.ts'
+import type { PlanningApi } from '../../src/api/planning.ts'
 import { queueReasonMap } from '../../src/api/read-models.ts'
 import { admissionPass, queueView } from '../../src/app/capacity-admit.ts'
 import { setQueueState } from '../../src/app/capacity-queue.ts'
@@ -11,6 +12,7 @@ import { addAfter } from '../../src/app/planning-chain.ts'
 import { queueLooks } from '../../src/app/queue-look.ts'
 import { queueNext } from '../../src/app/queue-next.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { nowReader } from '../../src/read/now.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
@@ -129,7 +131,34 @@ test('the counts are those of `read now` over the same look', async () => {
     }),
   )
   const { queued, canStart, cannotYet } = now.counts
-  expect((await list()).counts).toEqual({ queued: queued ?? -1, canStart: canStart ?? -1, cannotYet: cannotYet ?? -1 })
+  const listed = await list()
+  expect(listed.counts).toEqual({ queued: queued ?? -1, canStart: canStart ?? -1, cannotYet: cannotYet ?? -1 })
+  // by kind and by who ends it, the two reads count the same
+  expect(listed.waits).toEqual(now.waits)
+  expect(listed.waits?.map(({ kind, by, count }) => [kind, by, count])).toEqual([
+    ['room', 'machine', 3],
+    ['change', 'machine', 1],
+    ['date', 'machine', 1],
+  ])
+})
+
+test('every entry says why it waits, a wait for a thing names it, and a work repo keeps its words', async () => {
+  const ids = await seed()
+  value(await setQueueState(world.deps, { project: 'app', state: 'drain', by: 'owner', paused: true }))
+  await look()
+  const causes = new Map((await list()).entries?.map((entry) => [entry.issue, entry.waitCause]))
+  expect(causes.get(ids.first)).toEqual({
+    kind: 'stopped_product',
+    on: [{ kind: 'product', id: 'Suite', short: 'Suite', title: 'Suite', product: 'Suite' }],
+    until: null,
+    by: 'you',
+  })
+  expect(causes.get(ids.waits)).toMatchObject({
+    kind: 'change',
+    on: [{ kind: 'change', id: ids.second, title: 'The second change', product: 'Suite' }],
+    by: 'machine',
+  })
+  expect(causes.get(ids.later)).toMatchObject({ kind: 'date', until: '2027-03-01T00:00:00.000Z' })
 })
 
 test('filters narrow the entries and the groups, never the counts; a limit cuts in the look order', async () => {
@@ -154,6 +183,17 @@ test('a work repo keeps its words from everyone but the owner, his delegate and 
   const agent = (await list('agent')).entries?.find((entry) => entry.issue === ids.hidden)
   expect(agent).toMatchObject({ title: OTHER_WORK, product: OTHER_WORK, plan: null })
   expect(agent?.reasons.every((reason) => reason.message === '')).toBe(true)
+  expect(JSON.stringify(agent?.waitCause)).not.toContain('work title')
+})
+
+test('a ref to a work repo change carries none of its words for the agent', async () => {
+  const ids = await seed()
+  value(await addAfter(world.deps, { issue: ids.first, after: [ids.hidden] }))
+  await look()
+  const cause = async (token: 'owner' | 'agent') =>
+    (await list(token)).entries?.find((entry) => entry.issue === ids.first)?.waitCause
+  expect((await cause('owner'))?.on).toMatchObject([{ id: ids.hidden, title: 'The work title' }])
+  expect((await cause('agent'))?.on).toMatchObject([{ id: ids.hidden, title: OTHER_WORK, short: OTHER_WORK }])
 })
 
 test('a paused product says who paused it; a filed Issue joins the end; an old look says so', async () => {
@@ -167,4 +207,85 @@ test('a paused product says who paused it; a filed Issue joins the end; an old l
   const model = await list()
   expect(model.entries?.at(-1)).toMatchObject({ issue: late, canStart: true, reasons: [] })
   expect(model.look.state).toBe('old')
+})
+
+test('a date beside a question to the owner ends with their answer, not with the clock', async () => {
+  const ids = await seed()
+  const saved = await world.deps.uow.run(async ({ planning }) =>
+    ok(
+      await planning.saveGate({
+        issue: ids.later,
+        kind: 'owner',
+        ref: 'Ship it?',
+        defaultAnswer: null,
+        due: null,
+        source: 'test',
+        createdAt: world.clock.now(),
+      }),
+    ),
+  )
+  expect(value(saved)).toBe(true)
+  await look()
+
+  const entry = (await list()).entries?.find((found) => found.issue === ids.later)
+  expect(entry).toMatchObject({ waitCause: { kind: 'your_word', by: 'you', until: null }, ends: { by: 'you' } })
+  const group = (await list()).groups.find((found) => found.kind === entry?.reasons[0]?.kind)
+  expect(group?.ends).toMatchObject({ by: 'you', words: 'starts when you answer' })
+})
+
+test('a group with one wait of the owner and one of the clock says that only some are the owner’s', async () => {
+  const ids = await seed()
+  const asked = await world.queued({ repo: 'kit', title: 'ask first', notBefore: '2027-03-01T00:00:00Z' })
+  value(
+    await world.deps.uow.run(async ({ planning }) =>
+      ok(
+        await planning.saveGate({
+          issue: asked,
+          kind: 'owner',
+          ref: 'Ship it?',
+          defaultAnswer: null,
+          due: null,
+          source: 'test',
+          createdAt: world.clock.now(),
+        }),
+      ),
+    ),
+  )
+  await look()
+
+  const model = await list()
+  const endsOfIssue = (issue: string) => model.entries?.find((found) => found.issue === issue)?.ends?.by
+  expect([endsOfIssue(ids.later), endsOfIssue(asked)]).toEqual(['clock', 'you'])
+  expect(model.groups.find((group) => group.kind === 'date')).toMatchObject({
+    count: 2,
+    ends: { by: 'you', words: 'some start only when you act' },
+  })
+})
+
+test("a plan row's ref names the repo's product, as the queue does", async () => {
+  const waitCause = {
+    kind: 'stopped_product',
+    on: [{ kind: 'product', id: 'app', short: 'app', title: 'app', product: 'app' }],
+    until: null,
+    by: 'machine',
+  }
+  const row = { key: 'page', state: 'waiting', issue: null, outcome: null, closedAt: null, reason: null, target: null }
+  const state = {
+    project: { name: 'app', source: 'file', project: { work: false } },
+    plan: { sha: 'sha', error: null, warnings: [], pruned: 0, chunks: {}, written: [], rows: [{ ...row, waitCause }] },
+  }
+  const planned = createApp({
+    tokens: TOKENS,
+    health: { read: () => Promise.reject(new Error('unused')) },
+    planning: { projects: async () => ok([state]) } as unknown as PlanningApi,
+    readModels: { sql: world.db.sql, productsFile },
+    log: () => {},
+  })
+  const response = await planned.handle(
+    new Request('http://localhost/v1/projects/app/plan', { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+  )
+  const model = ProjectPlanModel.parse(await response.json())
+  expect(model.rows[0]?.waitCause?.on).toMatchObject([
+    { id: 'Suite', short: 'Suite', title: 'Suite', product: 'Suite' },
+  ])
 })

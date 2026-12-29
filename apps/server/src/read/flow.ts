@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { StoredWait } from './stored-wait.ts'
 import {
   addIssue,
   drainLapsed,
@@ -27,6 +28,14 @@ export type QueueReasons = ReadonlyMap<
   z.infer<typeof QueueReasonSchema> & {
     /** every admission rule that holds it, `kind` first; absent: none was asked */
     kinds?: string[]
+    /** what the chain's reason names (`wait-cause.ts`) */
+    waitsFor?: readonly string[]
+    ref?: string
+    gate?: string
+    line?: string
+    broken?: boolean
+    later?: string
+    target?: string
   }
 >
 
@@ -41,6 +50,7 @@ const Open = z.object({
   repo: z.string(),
   state: z.enum(OPEN_ISSUE_STATES),
   wait_reason: z.string().nullable(),
+  wait: StoredWait.nullable(),
   title: z.string(),
   name: z.string().nullable(),
   origin: z.enum(ISSUE_ORIGINS),
@@ -119,7 +129,7 @@ type OpenRow = z.infer<typeof Open>
 /** Every open Issue with its stored state, its wait, its filed words and since when it is in that state. The Flow and the Pulse read it. */
 export async function readOpenIssueRows(sql: SQL): Promise<OpenRow[]> {
   const rows: unknown[] = await sql`
-    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, i.name,
+    SELECT i.id, i.repo, i.state, i.wait_reason, i.wait, f.payload->>'title' AS title, i.name,
       f.payload->>'origin' AS origin,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since,
       ${sql.unsafe(RECOVERED_SQL)} AS recovered

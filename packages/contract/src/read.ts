@@ -155,7 +155,7 @@ export const ReadIssueCard = z
     lane: z.string().nullable(),
     /** the loop or team member that filed it (a finder loop's name, or the member's); null for the owner, a plan row, a lead or an alert */
     filedBy: z.string().nullable().default(null),
-    /** what a queued Issue's wait for a time waits for, so a client can write `summary` in its own zone; absent: no such wait */
+    /** why a queued or waiting Issue waits, as data; `time` lets a client write `summary` in its own zone. Absent: it waits for nothing, or the queue is unread */
     waitCause: WaitCause.optional(),
   })
   .meta({ id: 'ReadIssueCard' })

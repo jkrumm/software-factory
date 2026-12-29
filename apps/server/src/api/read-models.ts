@@ -104,7 +104,7 @@ import {
   ProjectPageModel,
   ProjectSetupModel,
   type QueueReason as QueueReasonSchema,
-  type WaitCause,
+  type WaitTime,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
@@ -169,7 +169,7 @@ import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.
 import type { TimedSetting } from '../kernel/until.ts'
 import { loadOpenProjects } from '../read/work.ts'
 import { readShipSplit } from '../read/ship-split.ts'
-import { readProductRows } from '../read/now.ts'
+import { readProductRows } from '../read/product-rows.ts'
 import { type LedgerReset, readWeekSpend } from '../read/week-spend.ts'
 import { readAgents } from '../read/agents.ts'
 import { readJudgments } from '../read/judgments.ts'
@@ -298,7 +298,7 @@ export const queueReasonMap = (
       kind: z.infer<typeof QueueReasonSchema>['kind']
       message: string
       opensAt: Date | null
-      cause?: WaitCause
+      cause?: WaitTime
     } | null
     reasons?: readonly { kind: string }[]
   }[],

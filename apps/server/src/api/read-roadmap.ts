@@ -1,15 +1,14 @@
 import { ErrorBody, RoadmapModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
-import { fileURLToPath } from 'node:url'
 import { type QueueReasons } from '../read/flow.ts'
+import { DEFAULT_PRODUCTS_FILE } from '../read/products.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProductsFile, readRoadmap, type RoadmapPlans } from '../read/roadmap.ts'
 import type { SeatTable } from '../read/seats.ts'
 import { errorResponses } from './errors.ts'
 
-/** The tracked file of this checkout or release: `config/products.json`. */
-export const DEFAULT_PRODUCTS_FILE = fileURLToPath(new URL('../../../../config/products.json', import.meta.url))
+export { DEFAULT_PRODUCTS_FILE }
 
 /** What the roadmap reads from: the database, the plans the planning use case derived, the owner's groups and the products file. */
 export interface RoadmapDeps {

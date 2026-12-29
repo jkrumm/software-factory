@@ -20,7 +20,7 @@ import {
 import type { SQL } from 'bun'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
-import { readProductRows } from './now.ts'
+import { readProductRows } from './product-rows.ts'
 import { readProductsFile } from './roadmap.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { shippedSince } from './ship-split.ts'

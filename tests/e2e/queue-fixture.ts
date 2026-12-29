@@ -1,4 +1,4 @@
-import type { QueueListEntry, QueueListModel, RunwayModel } from '@software-factory/contract'
+import { countWaits, type QueueListEntry, type QueueListModel, type RunwayModel } from '@software-factory/contract'
 import type { ShotAnswer } from './shot-answers.ts'
 
 // The line as `GET /v1/queue` answers it: the seeded world has no stored look, so the page's test and the design shots read
@@ -28,6 +28,14 @@ const ENDS = {
   drain: { words: 'A drain', ends: 'starts once the queue runs again', by: 'you' },
 } as const
 
+const CAUSES = {
+  load: { kind: 'room', by: 'machine' },
+  chain: { kind: 'change', by: 'machine' },
+  claim: { kind: 'agents_at_once', by: 'machine' },
+  date: { kind: 'date', by: 'machine' },
+  drain: { kind: 'stopped_product', by: 'you' },
+} as const
+
 export interface QueueFixture {
   /** how many can start, and how many of each reason cannot yet */
   canStart?: number
@@ -52,6 +60,7 @@ export function queueFixture({
       plan: n % 3 === 0 ? 'overview' : null,
       size: null,
       since: iso(now - n * 3_600_000),
+      waitCause: { kind: 'room', on: [], until: null, by: 'machine' },
       canStart: true,
       first: null,
       next: null,
@@ -66,6 +75,7 @@ export function queueFixture({
     const spec = ENDS[kind]
     const opensAt = kind === 'date' ? iso(now + 9 * DAY) : null
     return {
+      waitCause: { ...CAUSES[kind], on: [], until: opensAt },
       canStart: false,
       reasons: [{ kind, words: spec.words, message: '', opensAt }],
       ends: { by: spec.by, words: spec.ends },
@@ -102,6 +112,7 @@ export function queueFixture({
     at: iso(now),
     look: { state: 'ok', readAt: iso(now - 20_000) },
     counts: { queued: entries.length, canStart, cannotYet: stuck },
+    waits: countWaits(entries.map((entry) => entry.waitCause)),
     products: [...new Set(entries.map((entry) => entry.product))].sort((a, b) => a.localeCompare(b)),
     groups: groups.map(({ kind, count }) => ({
       kind,

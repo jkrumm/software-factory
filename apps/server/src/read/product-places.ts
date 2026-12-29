@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
 import { PlacesOverrideRow, placesFigure } from './bottleneck.ts'
 import { boundedRead } from './bounded.ts'
-import { readProductRows } from './now.ts'
+import { readProductRows } from './product-rows.ts'
 import { loadProjects } from './project-page.ts'
 
 const TIMEOUT_MS = 5_000

@@ -16,7 +16,9 @@ import {
   FAULT_VERDICTS,
   whenWords,
   dayWords,
+  waitCauseSentence,
 } from '@software-factory/contract'
+import type { Invocation } from './operation.ts'
 import type {
   AtWork,
   ProductPlacesModel,
@@ -39,6 +41,7 @@ import type {
   PlanContextRoot,
   PlanRowView,
   PulseModel,
+  QueueListModel,
   ReadyModel,
   ReadyRoot,
   PlanRoadmapMark,
@@ -405,6 +408,31 @@ const holdsOfRoot = (root: ReadyRoot): string => {
     ...(behind > 0 ? [`${behind} ${behind === 1 ? 'Issue' : 'Issues'}`] : []),
     ...(root.rows.length > 0 ? [`${root.rows.length} ${root.rows.length === 1 ? 'row' : 'rows'}`] : []),
   ].join(', ')
+}
+
+/**
+ * `read queue --format plain`: the counts, the causes counted, then one tab-separated line per entry with why it waits.
+ * With `--full` each entry is followed by what admission said, as it wrote it.
+ */
+export function queuePlain(data: unknown, flags: Invocation['flags']): string {
+  const model = data as QueueListModel
+  if (!model.counts || !model.entries) return 'queue unread: no look since the server started'
+  const { queued, canStart, cannotYet } = model.counts
+  const waits = (model.waits ?? []).map((wait) => `${wait.words}${wait.by === 'you' ? ' (you)' : ''} ${wait.count}`)
+  return [
+    `not started ${queued} · can start ${canStart} · cannot yet ${cannotYet}${model.look.state === 'old' ? ' · old look' : ''}`,
+    ...(waits.length > 0 ? [`waits: ${waits.join(', ')}`] : []),
+    ...model.entries.flatMap((entry) => [
+      [
+        entry.place,
+        numbered(entry.issue),
+        entry.product,
+        entry.short,
+        `${entry.canStart ? 'can start' : 'cannot yet'}: ${waitCauseSentence(entry.waitCause)}`,
+      ].join('\t'),
+      ...(flags.full ? entry.reasons.filter((r) => r.message).map((r) => `  ${r.kind}: ${r.message}`) : []),
+    ]),
+  ].join('\n')
 }
 
 const numbered = (id: string): string => (id.startsWith('issue_') ? `#${id.slice(6)}` : id.replace(/^row:/, ''))
