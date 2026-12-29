@@ -536,10 +536,22 @@ export const finishStory = (state: StoryState): Folded => folded(state, (fold) =
 export function presentStep(
   state: StoryState,
   now: Date,
-): { work: WorkKind; since: Date; count: number; name: string } | null {
+): { work: WorkKind; since: Date; to: Date; count: number; name: string } | null {
   const { aside, stretch, last } = quietStory(state, now).state
   const long = aside && now.getTime() - aside.from >= ASIDE_MS ? aside : null
   const step = long ?? stretch ?? last
   if (!step) return null
-  return { work: step.work, since: new Date(step.from), count: step.count, name: step.names.at(-1) ?? '' }
+  return {
+    work: step.work,
+    since: new Date(step.from),
+    to: new Date(step.to),
+    count: step.count,
+    name: step.names.at(-1) ?? '',
+  }
+}
+
+/** The open step of a session from its stored state; null for none, or a state of another shape. */
+export function storedStep(raw: unknown, now: Date): ReturnType<typeof presentStep> {
+  const state = StoryState.safeParse(typeof raw === 'string' ? JSON.parse(raw) : raw)
+  return state.success ? presentStep(state.data, now) : null
 }

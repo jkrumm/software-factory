@@ -24,7 +24,8 @@ export function cut(text: string, max = 140, floor = max / 2): string {
  */
 export function firstSentence(text: string, max = 160): string {
   const one = text.replace(/\s+/g, ' ').trim()
-  const end = /[.!?](\s|$)/.exec(one)
+  // "e.g. this" and "i.e. that" go on
+  const end = /(?<!\b(?:e\.g|i\.e|vs))[.!?](\s|$)/i.exec(one)
   const sentence = end ? one.slice(0, end.index + 1) : one
   if (sentence.length <= max) return sentence
   const window = sentence.slice(0, max)
@@ -34,6 +35,26 @@ export function firstSentence(text: string, max = 160): string {
   }
   if (at < 0) return cut(sentence, max)
   return `${window.slice(0, at).replace(/[\s,;:.-]+$/, '')}…`
+}
+
+/**
+ * The first sentence of a message written in Markdown: of its first line with words, without the marks. A code fence
+ * line is none.
+ */
+export function openingOf(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .filter((one) => !/^\s*(```|~~~)/.test(one))
+      .map((one) =>
+        one
+          .replace(/^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)*/, '')
+          .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+          .replace(/`|\*\*|__/g, '')
+          .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1$2'),
+      )
+      .find((one) => /[\p{L}\p{N}]/u.test(one)) ?? ''
+  return firstSentence(line, line.length)
 }
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'

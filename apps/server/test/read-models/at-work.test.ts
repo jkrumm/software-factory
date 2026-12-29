@@ -182,6 +182,36 @@ describe('at work', () => {
     expect(agents.find((a) => a.issue === 'issue_16')).toMatchObject({ station: 'landing', hereMinutes: 18 })
   })
 
+  test('says what each agent does: its sentence of this turn, else its open step, else the station', async () => {
+    const said = (number: number, minutes: number, text: string) =>
+      sql`INSERT INTO factory.session_story (session, issue_id, key, kind, from_at, to_at, text)
+        VALUES (${`lead-${number}-1`}, ${`issue_${number}`}, ${`said:${number}`}, 'sentence', ${ago(minutes)}, ${ago(minutes)}, ${text})`
+    await said(1, 5, '**Reading** `story.ts` now. Then the tests.')
+    await said(2, 30, 'A sentence of the turn before this one.')
+    await said(11, 1, 'Words of a work repository.')
+    await sql`INSERT INTO factory.session_story_cursors (session, file, read_to, state)
+      VALUES ('lead-6-1', 'f', 0, '{}'::text::jsonb)`
+    const opened: unknown[] = []
+    const openStep = (state: unknown) => {
+      opened.push(state)
+      return { work: 'changing' as const, name: 'src/app.ts', since: ago(3), to: ago(1) }
+    }
+    const stepped = AtWork.parse(await readAtWork(sql, { now: NOW, productsFile, mergeLine: line(), openStep }))
+    expect(stepped.agents.find((a) => a.issue === 'issue_6')?.say).toEqual({
+      words: 'Changing app.ts',
+      at: ago(3).toISOString(),
+    })
+    expect(opened).toHaveLength(1)
+    const { agents } = await read(jam)
+    const of = (id: string) => agents.find((a) => a.issue === id)?.say
+    expect(of('issue_1')).toEqual({ words: 'Reading story.ts now.', at: ago(5).toISOString() })
+    expect(of('issue_2')).toEqual({ words: 'Building', at: ago(4).toISOString() })
+    expect(of('issue_3')).toEqual({ words: 'Running check-fast', at: ago(2).toISOString() })
+    expect(of('issue_4')?.words).toBe('Waiting for a test slot: check-fast')
+    expect(of('issue_8')?.words).toBe('Going live')
+    expect(of('issue_11')?.words).toBe('Between steps')
+  })
+
   test('keeps watches and waits apart, with their end and reason', async () => {
     const model = await read(jam)
     expect(model.proving).toMatchObject([

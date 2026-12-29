@@ -1,6 +1,8 @@
 title: "Every agent at work says in one line what it does now"
 repo: "software-factory"
 prio: 50
+issue: 12665
+outcome: done
 facts:
   why: |-
     Work, a chat's side, plans and products show who is at work, but not what they do; the busiest list has an empty second column. The agent's page has these sentences already.

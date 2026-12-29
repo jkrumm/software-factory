@@ -24,7 +24,7 @@ import { readGroupCounts } from './plan-group.ts'
 import { readPlanGraphShared } from './plan-graph.ts'
 import { readPlanRoadmap } from './plan-roadmap.ts'
 import { readPlanRows } from './plan-rows.ts'
-import { cut, firstSentence } from './plain.ts'
+import { cut, openingOf } from './plain.ts'
 import { loadProjects } from './project-page.ts'
 import { storedPlanName } from './short-name.ts'
 
@@ -79,25 +79,6 @@ export interface ChatFacts {
   plans: ChatPlan[]
   /** what it ordered or holds, by where it stands */
   workCounts: ThreadWorkCounts
-}
-
-/**
- * The first sentence of a message written in Markdown: of its first line with words, without the marks. A code fence
- * line is none.
- */
-export function openingOf(text: string): string {
-  const line =
-    text
-      .split('\n')
-      .filter((one) => !/^\s*(```|~~~)/.test(one))
-      .map((one) =>
-        one
-          .replace(/^\s*(?:(?:#{1,6}|>|[-*+]|\d+\.)\s+)*/, '')
-          .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-          .replace(/`|\*\*|__/g, ''),
-      )
-      .find((one) => /[\p{L}\p{N}]/u.test(one)) ?? ''
-  return firstSentence(line, line.length)
 }
 
 /** A sentence of the list: one line, cut at a word wherever the last one ends. */

@@ -443,6 +443,7 @@ export function atWorkFixture({
         usualMinutes: unknown ? null : 6,
         stuck,
         on: 'a fixture',
+        say: { words: 'Changing now.ts', at: iso(since) },
         seat: null,
         agent: `lead-${n}-1`,
       }

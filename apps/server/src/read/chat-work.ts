@@ -281,6 +281,8 @@ export async function readWorkViews(
         group: entry.group,
         station,
         since: agent?.since ?? since?.toISOString() ?? null,
+        say: agent?.say ?? null,
+        usualMinutes: agent?.usualMinutes ?? null,
         cause:
           entry.group !== 'waits'
             ? null
