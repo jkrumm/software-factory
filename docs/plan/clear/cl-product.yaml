@@ -1,18 +1,18 @@
-title: "A product page says how it stands and holds its plans, work and documents"
+title: "A product page says how it stands and what came out"
 repo: "software-factory"
-after: ["cl-products","cl-results","cl-work","cl-plan-end"]
+after: ["cl-frame","cl-acts","cl-mark","cl-product-read","cl-plan-end"]
 facts:
   why: |-
-    A product needs 27 reads and 2.1 MB; its plan page has 11,984 words.
+    A product needs 27 reads and 2.1 MB.
   what: |-
-    apps/console/src/components/product/, project/, marks/marks-list.tsx, pulse/plan-detail.tsx, routes products.* and projects.*.
+    apps/console/src/components/product/, project/, routes products.* and projects.*.
   change: |-
-    Overview, Plans, Work, Documents, Setup as tabs; Work, Results and Documents are the global parts with the product as filter. Overview: state sentence, what came out in pictures, open plans one cell a step, its 24 hours; side: yours, at work, chats, documents, parts. Plans: one row a plan with what comes next and when it ends, built, later and paused ones.
+    The page of a product and its Overview tab: state sentence, what came out in pictures, open plans one cell a step, its 24 hours; side: yours, at work, chats, documents, parts, each part with what came out last and its age. The writing box at the foot, set to the product. No "Stop all work" button: it is in the menu.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     Argo, Factory and a quiet product tried live; one request for the head.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #product, #product-plans of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #product of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    Setup, a plan's page.
+    The other tabs (cl-product-tabs), Setup, a plan's page.

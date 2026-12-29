@@ -4,7 +4,7 @@ facts:
   why: |-
     Limits shall show places of all products beside what holds the factory back; today they come repo by repo.
   what: |-
-    apps/server/src/app/bottleneck, limit-cure, policy.ts 318, a new read with its verb.
+    apps/server/src/app/bottleneck, limit-cure, policy.ts 320 to 322, a new read with its verb.
   change: |-
     GET /v1/places/repos (verb 'factory read slots' or a better word): for every repo with work its product, places, in use, lent, set by whom and until when, hours it held work back in 24 hours. A product with several repos lists them.
   acceptance: |-

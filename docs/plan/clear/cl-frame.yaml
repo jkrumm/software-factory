@@ -1,19 +1,19 @@
-title: "Places in the rail, products with their chats, and a path on every page"
+title: "Places get new addresses, their views are tabs, old links lead on"
 repo: "software-factory"
-seat: {"role":"strong","why":"Moves every address and the whole navigation in one ship; seven later pages are built on it"}
-after: ["cl-ui-rail","cl-base","cl-overview","cl-chat-state","cl-product-read","cl-fields-his"]
+seat: {"role":"strong","why":"Moves every address of the Console in one ship; rail, links and every later page are built on it"}
+after: ["cl-base"]
 facts:
   why: |-
-    Eight tabs stand over the Overview, old pages under "Before", products nowhere; no page says where it stands or leads up. The owner asked for "clear Layout and seperation and clear flows and amazing navigation".
+    Eight tabs stand over the Overview, old pages under "Before", and addresses follow no places. The owner asked for "clear Layout and seperation and clear flows and amazing navigation".
   what: |-
-    apps/console/src/components/shell.tsx, talk/chat-rail.tsx, overview/card.tsx, header/, lib/nav.ts, screens.ts, rooms.ts, beside.ts, filters.ts, shortcuts.ts, peek.ts, palette.tsx, main.tsx, the route files; links of the server in domains/checkpoints/page.ts, domains/team/letter.ts, domains/threads/ending.ts, read/now-dates.ts, look-at.ts; integrations/herdr/jk-glance.
+    apps/console/src: the route files, lib/nav.ts, screens.ts, rooms.ts, filters.ts, shortcuts.ts, peek.ts, palette.tsx, main.tsx, in-app links and their tests.
   change: |-
-    The rail, the path, the views as tabs and the addresses of docs/design/clear.md, "The frame", in one ship over today's pages: Work holds Queued, At work, Flow and the old Work; Results holds Shipped, Look at, Delivery, Impact; Limits holds Bottleneck, Machines, Subscriptions; Documents holds Library and Reading. Old addresses lead on with their filters, for good (messages in the database hold them). "Before", the Factory card and the tabs of rooms go; Pulse and Figures stay reachable from Results until their parts have moved. The phone's bar stays; the other places are a grid on Chats and on an empty Find.
+    The addresses and views of docs/design/clear.md, "The frame", over today's pages: Work holds Queued, At work, Flow and the old Work; Results holds Shipped, Look at, Delivery, Impact; Limits holds Bottleneck, Machines, Subscriptions; Documents holds Library and Reading. Old addresses lead on with their filters, for good (messages in the database hold them). The tabs of rooms go; Pulse and Figures stay reachable from Results until their parts have moved. A change's page and panel keep their address.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
-    Every address of build/PAGES.md section 1 and 4 is opened and lands on the right thing (a test holds the list). Files for a follow-up in Argo and Iris, whose links lead on meanwhile.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #overview-busy (rail), #chats, #work-busy, #find of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    Every address of build/PAGES.md sections 1 and 4 is opened and lands on the right thing (a test holds the list). Files for a follow-up in Argo and Iris, whose links lead on meanwhile.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #work-busy, #results, #limits (tabs) of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    Joining pages inside.
+    The rail and the path (cl-frame-rail). Links the server sends (cl-frame-links). Joining pages inside.

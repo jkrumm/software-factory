@@ -1,0 +1,16 @@
+title: "Links the server and the clients send point at the new addresses"
+repo: "software-factory"
+after: ["cl-frame"]
+facts:
+  why: |-
+    Messages, letters and the terminal glance still name the old addresses and rely on a redirect.
+  what: |-
+    apps/server/src/domains/checkpoints/page.ts, domains/team/letter.ts, domains/threads/ending.ts, read/now-dates.ts, read/look-at.ts, integrations/herdr/jk-glance.
+  change: |-
+    Every link these build is the new address, with its filter.
+  acceptance: |-
+    A test per builder; a search finds no old address in them; one link of each tried live.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Redirects: they stay.

@@ -13,12 +13,16 @@ decided:
     words: "e.g. clear Layout and seperation and clear flows and amazing navigation and right click and clear behaviour without loosing capibility. Model selector. Great overview in Projects and global."
   - date: 2026-12-28
     words: "Again clean backend and CLI and apis are needed for this to build on top! LETS GO lens, plan, queue on your own LFG"
+  - date: 2026-12-29
+    words: "Amazing yes lets go with your own improement iterations and dont wait for my go lets go"
+  - date: 2026-12-29
+    words: "Nice but the console diagram and charting goes into a good direction already but still imrpveoemtns possible of course I like the effective overview of all data to be achieved"
 chunks:
   Texts: [name, result, cause]
   Ground: [truth, look, product, find, stream, stall, say, fields, places, setup, plan]
-  Chat as captain: [chat, ask]
+  Chat as captain: [chat, chats, ask]
   Acts: [acts]
-  Look: [colors, base, overview, frame]
+  Look: [colors, mark, base, overview, frame]
   Pages: [change, work, flow, results, fast, limits, products, yours, docs, walk, end]
   Library: [ui]
 ---
@@ -29,7 +33,7 @@ Only the quoted words are his; every other choice is this plan's.
 
 **Order.** First the ground: names, results, causes, one truth per figure, the work and the model of a chat, fewer and faster
 reads. None of it needs the drawing. Then the frame and the pages, each against its scene of the drawing. A page is
-replaced in one ship, never half; its old address leads on. The old reads go last.
+replaced in one ship or in a few, each changing one part of it everywhere; its old address leads on. The old reads go last.
 
 ## Not in this plan
 

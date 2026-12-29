@@ -1,13 +1,13 @@
 title: "Find goes to every place and thing and does its acts"
 repo: "software-factory"
-after: ["cl-find","cl-acts","cl-frame"]
+after: ["cl-frame","cl-find","cl-acts"]
 facts:
   why: |-
     Find loads every Issue in advance and lists commands before things.
   what: |-
     apps/console/src/components/palette.tsx.
   change: |-
-    Empty: open again, go to (all places), do. With a word: by kind, with a preview. With a thing in view: its acts, the likely one first. On touch a grid of places on top and a close button, no key hints.
+    With a thing in view its acts stand first, also while empty; then Open again, Go to (all places, each with one figure and its keys), Do. With a word: by kind, with a preview. On touch a grid of places on top and a close button, no key hints.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     First letters answer within 150 ms on live data.

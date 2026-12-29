@@ -7,6 +7,7 @@ facts:
     A new part beside Meter and Waffle; Meter layout 'inline' for a scale.
   change: |-
     Belt: one well cut into arrows; ends may be wider and carry a split bar with its parts named; a station has name, count and one square per item, one of them may be marked amber; press and menu per station and per square, one tab stop with arrow keys; under 900 px it becomes rows and tiles. Meter inline: name, track, tick at the limit, value on one line of 32 px.
+    Each square carries an id, so the app can light the same item elsewhere and move it between stations.
   acceptance: |-
     Stories: empty, 1, 14 and 60 items, a stuck one, at 1550, 800 and 358 px, light and dark. The part is drawn in ~/.local/state/factory-design/clear/index.html#overview-busy on the mini (kit.css and kit.js beside it, KIT.md names each part).
     Released to npm, so that the Console can take it the same day; one release may carry several of these rows.

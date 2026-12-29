@@ -4,12 +4,12 @@ facts:
   why: |-
     The drawn pages show facts no read gives; each is one field from records that exist.
   what: |-
-    packages/contract (read-models.ts 468, ship-split.ts 38, threads.ts 280, way.ts 11 to 92), apps/server/src/read (flow-map, ship-split, shipped, plan reads, way).
+    packages/contract (read-models.ts 468, ship-split.ts 38, way.ts 11 to 92), apps/server/src/read (flow-map, ship-split, shipped, way).
   change: |-
-    (1) flow-map moves: name, minutes it was there, why it went back. (2) who can see it, for each day. (3) shipped with outcome=dropped as a list. (4) a chat's work: when ordered, begun, live. (5) a plan: the chat that ordered it. (6) way: the minutes of every ship of the window without names, quartiles, and a window of 30 days as far as records reach, saying from when.
+    (1) flow-map moves: name, minutes it was there, why it went back. (2) who can see it, for each day. (3) shipped with outcome=dropped as a list. (6) way: the minutes of every ship of the window without names, quartiles, and a window of 30 days as far as records reach, saying from when. (9) the reads of the clock and shipped take a window of 14 days.
   acceptance: |-
     Each field has a test and stands in the command line's answer; sums agree with the counts beside them; no read gets slower than 200 ms at 30 days.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    Pages. New records.
+    Chat, plan and change fields (cl-fields-work-chat). Pages. New records.

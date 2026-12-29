@@ -1,6 +1,6 @@
-title: "Flow is a picture you read from two metres: where work comes from, stands and goes"
+title: "Flow reads from two metres: where work comes from, stands and goes"
 repo: "software-factory"
-after: ["cl-work","cl-fields-work"]
+after: ["cl-frame","cl-mark","cl-fields-work"]
 facts:
   why: |-
     He asked for this picture; today it is small, its agents are squares without place in time, and its head contradicts the Overview.
@@ -8,6 +8,7 @@ facts:
     apps/console/src/components/overview/flow.tsx, flow-sheets.tsx, flow-room.tsx.
   change: |-
     The drawing of ~/.local/state/factory-design/clear/charts/flow.js as a view of Work: one band as wide as its counts, a dot per agent placed by its time against the usual, the longest named, returns drawn, standing agents where they serve with their last act; below it what just moved and why it went back. A dot opens its change, a standing agent its panel (charter, last shifts, cost), a source or a part its list.
+    Sources at the left with their counts, returns drawn ('landings refused', 'came back'); a table 'Just moved' with from, to, why it went back and how long it was there. Ticks at 2, 4 and 8 times the usual, the usual line at 40 % of a station, minutes on a mark over 2 times; the band 128 px in one grey, marks 16; the standing agents one strip below the picture at every width, each under the part it serves.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     Quiet, busy and 40 agents drawn from fixtures; the sums equal the Overview's.

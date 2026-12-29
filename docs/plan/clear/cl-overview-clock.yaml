@@ -1,0 +1,19 @@
+title: "The Overview's clock and products stand on one time axis"
+repo: "software-factory"
+prio: 50
+after: ["cl-overview","cl-ui-lanes","cl-fields-work"]
+facts:
+  why: |-
+    The clock's 24 hours fill a third of their card, and products stand elsewhere. The owner on 29 December 2026: "the console diagram and charting goes into a good direction already but still imrpveoemtns possible of course I like the effective overview of all data to be achieved".
+  what: |-
+    apps/console/src/components/overview/ (overview, clock, band, products, points), docs/design/overview.md, tests/e2e.
+  change: |-
+    The lower half of #overview-busy: the clock at full width with factory changes, shipped, held back by, at work and queued on one axis, Day, 7 and 14 days; six products and "n more" on the same hours with shipped, at work, queued; the writing box at the foot. Every series of today stays.
+    The past takes at least three quarters; the next two dates are one line in the head ("Next: ..."), no drawn future. "Factory changed" stays as quiet marks with a figure. "Held back by" is 16 px: a tint with a solid foot, a word wherever it fits, the rest on hover; an hour with two causes is cut into two halves; an hour nobody judged is an empty track. Counts are steps. A thin line of the usual day (median of the same hour over 7 days) replaces "usually" beside the lane; the head keeps its words. A change that ships falls into this hour's bar once, 320 ms; with reduced motion it only appears. An hour opens its results, a drag sums a stretch.
+    The hour he points at stays when he goes to Limits, Results or a product: a thin rule there and words in the head, until Esc.
+  acceptance: |-
+    At 1800 by 1200 on a normal day no scrolling, at most 450 words and 60 controls besides the marks of changes (count by script, both numbers in the pull request beside the old ones). No figure stands twice. A table in the pull request says where each thing that left the page is now. At 1280 by 800 the top of the clock with its first lane whole. Shots at 1800, 1280, 800 and 390, light and dark, busy and quiet, beside the drawing. Pointer, press and keys tried on the live page. The page draws within a second.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The top of the page (cl-overview). Drawing the held hour on other pages beyond what the shared chart does.

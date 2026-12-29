@@ -5,7 +5,7 @@ facts:
   what: |-
     config/products.json, apps/server/src/read (now, products, project pages), api, packages/contract, apps/console/src/queries/products.ts and projects.ts.
   change: |-
-    The key of config/products.json is a product's one id in every read, write and address; its name is only for the eye. `GET /v1/products/:key` gives the state sentence, its 24 hours, counts by the words of NOW_WORDS, open plans with progress, what came out last with pictures, chats, new documents, its parts (repos) with what is live, faults and health counts, what is his, queued by hour, how long its work lasts, its next plan and how many findings are to tidy up. `GET /v1/products` gives the same head for all in one answer for the table of products and the rail. Reads that know only a repo say so.
+    The key of config/products.json is a product's one id in every read, write and address; its name is only for the eye. `GET /v1/products/:key` gives the state sentence, 24 hourly values of shipped and of agents at work and queued, counts by the words of NOW_WORDS, open plans with progress, what came out last with pictures, chats, new documents, its parts (repos) with what is live, faults and health counts, what is his, queued by hour, how long its work lasts, its next plan and how many findings are to tidy up. `GET /v1/products` gives the same head for all in one answer for the table of products and the rail. Reads that know only a repo say so.
   acceptance: |-
     Both answer under 100 ms on live data and under 60 KB; Argo's figures equal those of now and of its page; every product of the config answers; an unknown key is a 404 with the nearest keys.
   decided: |-

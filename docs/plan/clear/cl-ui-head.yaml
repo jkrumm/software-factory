@@ -7,6 +7,7 @@ facts:
     page/page-summary.tsx (203, 218), page/section, page/card-grid.tsx 26, page/page.tsx 205, shell/parts/grid.tsx 364, the text tokens.
   change: |-
     Text tokens 24/32 and 20/24. PageSummary size 'page': the sentence 24/32, facts 13. Section: an end slot for one link or a Read line, a count beside the title, the rule above instead of below. One prop 'roomy' on AppShell (or Page): 32 between sections and in the 8 to 4 split, 24 at the page's edge.
+    Acts at the head's right end at the same height on every page.
   acceptance: |-
     A playground page shows the head, three sections and the 8 to 4 split at 1800, 1280, 800 and 390 with the gaps measured. The part is drawn in ~/.local/state/factory-design/clear/index.html#kit on the mini (kit.css and kit.js beside it, KIT.md names each part).
     Released to npm, so that the Console can take it the same day; one release may carry several of these rows.

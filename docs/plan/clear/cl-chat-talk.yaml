@@ -1,0 +1,19 @@
+title: "A chat's talk shows its plan, what it waits for and what it does"
+repo: "software-factory"
+prio: 50
+after: ["cl-mark","cl-chat-state","cl-plan-end","cl-fields-work-chat"]
+facts:
+  why: |-
+    A plan waiting for his start, a chat waiting for builds and its own state do not show in the talk; errand, plan, question and box are four equal cards.
+  what: |-
+    apps/console/src/components/talk (conversation, plan-card and the head).
+  change: |-
+    The head says the state from facts. A turn: his words, the answer, one line of work, cards. Only what waits for him is a raised card: while the side shows Work the plan is one line of 40 px (name, bar, "5 of 14"); without a side (phone) it stays the card, with "Stop the plan", and before the start with its end, hours, agents at once, "Not looked at", "Start n steps" and "Change it in words". "Stop answering" at the line that says what it does now; a line over the box says what it waits for or when it looks next, with "Stop looking"; a tick beside the talk for each turn from the fourth on. Decided for him stands with Undo where a way back exists. A chat that measures something (Throughput) shows that one chart, 120 px, where a read gives the measure.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    A proposed plan started and a waiting chat watched live.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #chat-plan, #chat-proposed, #chat-throughput, #chat-console, #chat-retro of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The side, the box, the question card.

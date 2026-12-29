@@ -1,0 +1,15 @@
+title: "A chat and a change give their plan, order and his words"
+repo: "software-factory"
+facts:
+  why: |-
+    The drawn chat and change show facts no read gives; each is one field from records that exist.
+  what: |-
+    packages/contract (threads.ts), apps/server/src/read (plan reads, thread reads, issue reads), the plan.md schema.
+  change: |-
+    (4) a chat's work: when ordered, begun, live. (5) a plan: the chat that ordered it. (7) a plan in a chat's list and card: each step's kind (shipped, at work, stuck, can start, cannot yet), how many agents at once, and what the plan says was not looked at (a new plan.md field; left out where none). (8) a change: the chat that ordered it and his message, word for word.
+  acceptance: |-
+    Each field has a test and stands in the command line's answer; sums agree with the counts beside them; no read gets slower than 200 ms at 30 days.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Pages. New records.

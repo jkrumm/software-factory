@@ -7,6 +7,7 @@ facts:
     core/action.ts 12, the menus, the panel's foot, the palette groups, ui/menu.tsx 44.
   change: |-
     enabled may return a reason; every place that draws an action shows the line grey with the reason under it or in its tip, also for the keyboard and a screen reader. Menu width 224. One list of actions can be given to a row's menu, a panel's foot and the palette without being written twice; 'More' holds what is beyond seven.
+    An act may carry a second short line ('20 min of work') and a mark that it is sent as a sentence.
   acceptance: |-
     Stories in menu, panel and palette with one shared list, one act grey with its reason; tests for keys.
     Released to npm, so that the Console can take it the same day; one release may carry several of these rows.

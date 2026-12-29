@@ -2,9 +2,9 @@ title: "A chat may pause a product and let it work again on his word"
 repo: "software-factory"
 facts:
   why: |-
-    'Stop all work here' on a product sends a sentence to its chat, but by the policy the chat's agent may not carry it out (policy.ts 449), so the act probably leads nowhere.
+    'Stop all work here' on a product sends a sentence to its chat, but by the policy the chat's agent may not carry it out (policy.ts 453: PUT /queue is the owner's alone), so the act probably leads nowhere.
   what: |-
-    apps/server/src/api/policy.ts 449, app/threads, apps/console/src/lib/product.ts 177.
+    apps/server/src/api/policy.ts 453, app/threads, apps/console/src/lib/product.ts 177.
   change: |-
     A chat's agent may pause and start again the queue of one named repo or of a product's repos, with FACTORY_MESSAGE naming his message, as for cancel and plan rank. The pause carries his words and shows under 'What you told it to keep to' with Undo, which goes the same way. Running agents end their work.
   acceptance: |-

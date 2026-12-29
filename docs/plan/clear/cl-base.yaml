@@ -1,19 +1,19 @@
-title: "Every page has the same head, rows, empty line and loading state"
+title: "Every page has the same head and tool row"
 repo: "software-factory"
-seat: {"role":"strong","why":"Changes the shared head and rows of every page in one ship; every later page is built on their shape"}
-after: ["cl-ui-head","cl-ui-rows","cl-ui-small","cl-colors"]
+seat: {"role":"strong","why":"Changes the shared head of every page in one ship; every later page is built on its shape"}
+after: ["cl-ui-head","cl-ui-small"]
 facts:
   why: |-
-    20 page heads in 14 files, 7 hand-set headlines, 39 row functions, two kinds of empty and seven of loading make every page look like another product.
+    20 page heads in 14 files and 7 hand-set headlines make every page look like another product.
   what: |-
-    apps/console/src/components: page.tsx, overview/part.tsx, kit/*, skeletons.tsx, issue/skeleton, the named row twins in build/PAGES.md section 2; styles/index.css.
+    apps/console/src/components: page.tsx, overview/part.tsx, kit/*, styles/index.css.
   change: |-
-    One head (the answer, one line of facts, acts at its right end), one tool row, one section, one row in 32, 48 and 72, one empty line, one loading state with the last known sentence and time. All rooms of today use them in this one ship; contents stay.
+    One head (the answer, one line of facts, acts at its right end), one tool row, one section. The answer of a page is one sentence made by code from that page's read, never written by an agent. First section at 144, with a tool row at 192. All rooms of today use them in this one ship; contents stay.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
-    No page keeps a headline, row, empty or loading of its own (a search in the pull request proves it); the twins are deleted.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #kit, #states, #states-loading, #states-offline of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    No page keeps a headline or tool row of its own (a search in the pull request proves it); the twins are deleted.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #kit (head and tool row) of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    Moving or removing contents; the rail.
+    Rows (cl-base-rows), empty and loading (cl-base-states). Moving or removing contents; the rail.

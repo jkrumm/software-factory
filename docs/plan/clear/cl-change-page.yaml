@@ -1,0 +1,18 @@
+title: "A change's page shows what it brings before how it was made"
+repo: "software-factory"
+after: ["cl-change","cl-frame","cl-fields-work-chat"]
+facts:
+  why: |-
+    An Issue page is six tabs of record and none shows the result first.
+  what: |-
+    apps/console/src/components/issue/.
+  change: |-
+    The panel is this page's top. Queued: its wait drawn from what it builds on to its start, then the order. Done: what there is now, the picture, "Open the real page" (ShippedLine.look), "How it was built", Checked, History. Side: what he said, what it brings, why, decided for him with "Do it differently", what is left over with "Build it", about it (agent, time, cost, chat). Folds: Done when, How it was built, History, The whole order. The writing box at the foot of a change no agent works on.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    A queued and a done change tried live.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #change-queued, #change-done of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The running change (cl-change-run). New record.

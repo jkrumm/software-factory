@@ -3,12 +3,13 @@ facts:
   why: |-
     The list shows a cut answer as a chat's second line and calls a chat quiet while its plan waits for his yes.
   what: |-
-    apps/server/src/domains/threads, the read of the chat list and of a chat, packages/contract/src/threads.ts, config/thread/words.md (the prompt), apps/cli thread list and show.
+    apps/server/src/domains/threads, the read of the chat list and of a chat, packages/contract/src/threads.ts, config/thread/words.md (the prompt), apps/cli thread list and show. Also apps/server/src/read/chats.ts (sentenceOf), read/thread-state.ts.
   change: |-
-    State is computed and one of: asks you, working, waits (with cause), came back (something new he has not seen), quiet. One line of at most 60 characters is made by the server from facts, in this order: the open question; '3 at work, 2 wait'; '6 done, 1 for you'; what it waits for and until when; else when he last wrote. Never a cut answer, and no line that an agent has to keep up to date. The prompt changes in two points: a choice he must make is asked with the question verb (it exists, with answers), never as prose at the end of an answer; and a step that can be undone starts without a yes and is told.
+    State is computed, as CHAT_STATES has it today: asks you, stuck, working, waits (with cause), came back (something new he has not seen), quiet, ended. One line of at most 60 characters is made by the server from facts, in this order: the open question; '3 at work, 2 wait'; '6 done, 1 for you'; what it waits for and until when; else when he last wrote. Never a cut answer, and no line that an agent has to keep up to date. The prompt changes in two points: a choice he must make is asked with the question verb (it exists, with answers), never as prose at the end of an answer; and a step that can be undone starts without a yes and is told.
+    The chat's read also gives a head sentence and one line of facts under it, both made by code ('11 of 17 steps are live, one is stuck' / 'Working on your words of 15:16.'); the list, the rail and All chats print the same one line.
   acceptance: |-
     Chats 43 and 93 give a state and a line that are true on live data; the probe suite (factory thread doctor) gets a case where the agent needs a choice and one where the step can be undone: the first ends in a question with answers, the second in the act; the line changes when ordered work ends.
   decided: |-
     This plan's, from the design docs/design/clear.md; the owner's words of 28 December 2026 are quoted there.
   not: |-
-    The drawing of the list (cl-rail).
+    The drawing of the list (cl-frame-rail, cl-chats).

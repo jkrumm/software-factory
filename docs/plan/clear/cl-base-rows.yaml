@@ -1,0 +1,18 @@
+title: "Every page lists its things in one row of 32, 48 or 72"
+repo: "software-factory"
+after: ["cl-ui-rows"]
+facts:
+  why: |-
+    39 row functions of its own in a dozen heights; one time column means four things.
+  what: |-
+    apps/console/src/components: kit/*, the named row twins in build/PAGES.md section 2.
+  change: |-
+    One row in 32, 48 and 72 with 28 px free at the right for "...", at rest too. Only time at a station stands bare; his own says "takes 20 min", the queue "since 12:58", proving "until 13:29". All rooms of today in this one ship; contents stay.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    No page keeps a row of its own (a search in the pull request proves it); the twins are deleted; "..." covers no figure.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #kit (rows) of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Head (cl-base), empty and loading (cl-base-states). Moving or removing contents.

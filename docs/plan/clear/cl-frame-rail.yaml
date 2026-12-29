@@ -1,0 +1,18 @@
+title: "Places and products in the rail, and a path on every page"
+repo: "software-factory"
+after: ["cl-frame","cl-ui-rail","cl-chat-state","cl-product-read","cl-fields-his"]
+facts:
+  why: |-
+    Products stand nowhere in the rail and no page says where it stands or leads up. The owner asked for "clear Layout and seperation and clear flows and amazing navigation".
+  what: |-
+    apps/console/src/components/shell.tsx, talk/chat-rail.tsx, overview/card.tsx, header/, palette.tsx (the grid of places), lib/beside.ts.
+  change: |-
+    The rail and the path of docs/design/clear.md, "The frame". "Before" and the Factory card go. The rail lists a product with an agent at work, an open chat or a pin; no "Several products" row. "All 18" leads to today's project list until cl-products is live. The phone's bar stays; the other places are a grid on Chats (All chats among them) and on an empty Find.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Every page shows its path, and a path part leads up.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #overview-busy (rail), #limits-subscriptions (path "Limits / Subscriptions"), #change-done (path "Products / Factory / ..."), #find of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Addresses (cl-frame). Joining pages inside.

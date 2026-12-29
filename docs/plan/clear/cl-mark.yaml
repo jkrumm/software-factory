@@ -1,0 +1,17 @@
+title: "One change is one mark, the same everywhere"
+repo: "software-factory"
+after: ["cl-ui-belt","cl-colors"]
+facts:
+  why: |-
+    A change is a square on the belt, a cell in a plan's bar and a dot elsewhere; one plan is drawn three ways with three counts, and nothing links the same change across a page.
+  what: |-
+    apps/console/src/components/mark.tsx and lib/mark.ts (new); they replace the squares of overview/belt.tsx and the cells of the plan bars.
+  change: |-
+    A mark of 12 px with five kinds: shipped solid grey, at work solid ink, can start full outline, cannot yet dotted, stuck amber; the same in SVG; colours from the tokens. One function draws every plan bar: shipped, stuck, at work, can start, cannot yet, one count. Pointer or focus on a change lights it wherever it stands on the page and names it; press opens its panel; a move between stations glides in 200 ms.
+    A part basalt-ui lacks is filed there with a repro, never copied here.
+  acceptance: |-
+    The five kinds in light and dark; a change hovered in belt, bar and row lights all three; keys reach it; one plan gives the same bar and count on every page that draws it.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The pages around the mark.

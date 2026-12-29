@@ -8,6 +8,7 @@ facts:
     IntervalTrack, MiniBars, BandStrip, ChartEvent (charts/contract.ts 107).
   change: |-
     IntervalTrack and MiniBars take the shared cursor and gutter of a CartesianChart, so all stand on the same pixels. ChartEvent gets a tone, a count and a press, and events nearer than 20 px join into one mark with their number.
+    A lane shows presence, not height: full where it was the limit, a 6 px foot where it pressed. One hour may stand in full in two lanes. A lane takes a mark for now, 3 by 10 px at its own value.
   acceptance: |-
     A story: a clock, a band, three lanes and seven rows of small bars at 1550, 800 and 358 px, the pointer's line runs through all, and x positions agree to the pixel in a test. The part is drawn in ~/.local/state/factory-design/clear/index.html#overview-busy on the mini (kit.css and kit.js beside it, KIT.md names each part).
     Released to npm, so that the Console can take it the same day; one release may carry several of these rows.

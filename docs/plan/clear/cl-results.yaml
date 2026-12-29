@@ -1,13 +1,14 @@
 title: "Results shows what came out that you or others can see"
 repo: "software-factory"
-after: ["cl-frame","cl-result","cl-look-fold","cl-fields-work","cl-fields-his","cl-ui-dots"]
+after: ["cl-frame","cl-acts","cl-base-rows","cl-look-fold","cl-fields-work"]
 facts:
   why: |-
     Shipped lists 3,363 words, Look at and Impact show the same changes again.
   what: |-
-    apps/console/src/components/shipped/, yours/look-at.tsx, impact/, routes/look.tsx, shipped.tsx, impact.tsx.
+    apps/console/src/components/shipped/, yours/look-at.tsx, impact/, routes/look.tsx, shipped.tsx, impact.tsx. Also the dropped changes read (cl-fields-work 3).
   change: |-
     "What came out": one split bar of who can see it as picture, legend and filter; pictures, cropped to what changed; then rows by day of what he or others can see, the rest behind the filter; dropped changes as a filter; beside it worth an act and what came of his decisions; filters by product and period, an hour or stretch from the clock.
+    Periods Day, 7 days, 14 days. Beside the rows: worth an act, what came of your decisions, where it came from. A picture is a crop of the changed part at 60 % or more; the column of who can see it is headed 'seen by'.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     An hour clicked on the Overview and "9 you can see" on a product land here filtered.

@@ -1,0 +1,18 @@
+title: "All chats says where each one stands"
+repo: "software-factory"
+after: ["cl-base-rows","cl-mark","cl-chat-state","cl-fields-work-chat"]
+facts:
+  why: |-
+    The page of all chats holds ended ones beside a short list; no chat says where it stands, and no row of this plan builds the page.
+  what: |-
+    apps/console/src/routes/chats.index.tsx, components/talk/ended-chats.tsx, chat-rail.tsx (ChatList).
+  change: |-
+    Head sentence; tabs All, Open, Ended; search in chats; product filter; groups Asks you, At work, Waits, Quiet, Ended (the rest behind a number). A row is title, the same line as in the rail, plan cells and "n of m", product, model, time.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    A chat is found by a word he wrote; its line equals the rail's; cells and count equal the plan's page.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #chats of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    One chat's page (cl-chat-side, cl-chat-talk).

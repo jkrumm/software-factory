@@ -1,18 +1,20 @@
 title: "Limits says what holds the factory back and offers the one cure"
 repo: "software-factory"
-after: ["cl-frame","cl-places-all","cl-ui-lanes","cl-fields-his","cl-truth","cl-acts"]
+after: ["cl-frame","cl-acts","cl-places-all","cl-ui-lanes","cl-truth"]
 facts:
   why: |-
     Bottleneck and Machines are two pages about one question, and the machines' bars cannot be compared.
   what: |-
-    apps/console/src/components/overview/limit.tsx, machines-room.tsx, machines.tsx, place-page.tsx, load-meter.tsx.
+    apps/console/src/components/overview/limit.tsx, machines.tsx, load-meter.tsx, the Subscriptions view.
   change: |-
-    The sentence; the cure with Undo; "What held it" and "How full each place was" as lanes on one time axis with an honest scale; agents at once per repo with who set them and lending; the accounts in short; tried lately. Panels: a limit (who uses it, against the cure, other cures, tried before), a machine (24 hours, runs now, waits, why work stayed, MacBook mode, who calls GitHub), an hour (what it was, "judged wrong").
+    The sentence; the cure as the one button in the head, with Undo; "What held it" and "How full each place was" as lanes on one time axis; agents at once per repo with who set them and lending; the accounts in short; tried lately. Subscriptions stays whole in its content and gets the chart's title and hover.
+    What held it is presence, not height: full where it was the limit, a 6 px foot where it pressed. An hour with two causes stands in full in both lanes (no lane "Several at once"; "Starting again" has its own lane and hue), the right side says hours alone and hours with another, and no footnote names a thing that is also a lane. How full each place was keeps its height and gets a mark for now; beside it "92 % now, 37 % this hour", and the chart says its bars are the mean of the hour. A full place says by which rule it takes no new work, in the server's words from its own rule (domains/capacity/host.ts, remote.ts), never a number guessed by the page.
+    On Subscriptions the words stand on the marks, lanes 68 px, a double account says so in its name.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
-    The cure and its Undo tried live; the sentence equals the Overview's.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #limits of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    The cure and its Undo tried live; the sentence equals the Overview's; no figure differs from its lane.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #limits, #limits-subscriptions of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    Subscriptions, which stay whole as the second view.
+    Panels (cl-limits-panels). New figures on Subscriptions.

@@ -1,0 +1,18 @@
+title: "Every page has one empty line, one loading state and one stale sign"
+repo: "software-factory"
+after: ["cl-base","cl-base-rows"]
+facts:
+  why: |-
+    Two kinds of empty and seven of loading.
+  what: |-
+    apps/console/src/components: skeletons.tsx, issue/skeleton, kit/*.
+  change: |-
+    One empty line, one loading state with the last known sentence and its time, rows at their height, one look for stale and offline. All rooms of today in this one ship.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    No page keeps an empty or loading of its own (a search in the pull request proves it); no grey slab.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #states, #states-loading, #states-offline of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    Head and rows.

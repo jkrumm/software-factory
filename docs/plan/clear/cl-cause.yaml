@@ -1,4 +1,4 @@
-title: "Why something waits is data: a kind, the thing it waits for, until when, and who ends it"
+title: "Why something waits is data: what it waits for, until when, who ends it"
 after: ["cl-name"]
 facts:
   why: |-
@@ -6,7 +6,7 @@ facts:
   what: |-
     apps/server/src/read/queue-list.ts line 135, read/at-work.ts, read/describe.ts, domains/planning/queue.ts and plan.ts line 250, apps/console/src/lib/queue.ts line 124, packages/contract.
   change: |-
-    One shape everywhere a wait is reported (queue, Issue, plan step, at work, a chat's work): `cause { kind, on: [ref], until: instant or null, by: 'you' | 'machine' }` with `ref { kind, id, short, title, product }`. Kinds are a closed list with one plain word each, kept in one place with their sentences: another change, a date, your word, a stopped product, a later plan, room, a test, a person elsewhere. The log sentence stays behind the CLI's --full. Issue 12612 repairs zone and words first; this row builds on its fields.
+    One shape everywhere a wait is reported (queue, Issue, plan step, at work, a chat's work): `cause { kind, on: [ref], until: instant or null, by: 'you' | 'machine' }` with `ref { kind, id, short, title, product }`. Kinds are a closed list with one plain word each, kept in one place with their sentences: another change, a date, your word, a stopped product, a later plan, room, a test, a person elsewhere. The log sentence stays behind the CLI's --full. A change that lacks only a free agent of the host can start; every other wait is cannot yet, among them `agents at once` of a product whose agents are all at work (a kind of the list). `packages/contract/src/cause.ts` already holds the cause of a failed ship: name this field apart (`waitCause`). Issue 12612 repairs zone and words first; this row builds on its fields.
   acceptance: |-
     Every queued Issue of the live queue has a cause with a kind of the list and, where it waits for a thing, a ref with a short name; counts by kind and by `you` equal between the reads; a test walks all kinds.
   decided: |-

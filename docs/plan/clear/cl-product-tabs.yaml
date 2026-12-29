@@ -1,0 +1,18 @@
+title: "A product's plans, work and documents are tabs on its page"
+repo: "software-factory"
+after: ["cl-product","cl-work"]
+facts:
+  why: |-
+    The plan page of a product has 11,984 words.
+  what: |-
+    apps/console/src/components/product/, project/, marks/marks-list.tsx, pulse/plan-detail.tsx.
+  change: |-
+    Plans, Work, Documents, Setup as tabs; Work and Documents are the global parts with the product as filter. Plans: one row a plan with what comes next and when it ends (column "ends"), built, later and paused ones; a finished plan has no bar, only its count and targets met ("6 of 7").
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    Argo, Factory and a quiet product tried live.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #product-plans of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    The Overview tab (cl-product), Setup, a plan's page.

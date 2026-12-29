@@ -1,18 +1,18 @@
 title: "Yours is the one list of what waits for him"
 repo: "software-factory"
-after: ["cl-frame","cl-ask-card","cl-fields-his","cl-acts"]
+after: ["cl-acts","cl-ask-card","cl-base-rows","cl-fields-his-lists"]
 facts:
   why: |-
     Yours says nothing waits while a chat asks and a document waits for his word; Needs you is a second page for the same.
   what: |-
     apps/console/src/components/yours/, needs/, routes/yours.tsx, needs-you.
   change: |-
-    One list: errands, questions of chats and agents, words he was asked for, held signals, each with minutes and where. Its number, the blue signs and "Asks you" count this list. A matter in the panel: why, what if not, steps, one main act. Settled without him: what he may see differently first, Undo where it exists with what it costs, technical folded. What he told it to keep to, with Undo. The sitting stays. Needs you leads here.
+    One list: errands, questions of chats and agents, words he was asked for, held signals, each with minutes and where. Its number, the blue signs and "Asks you" count this list. A matter in the panel: why, what if not, steps, one main act. Needs you leads here.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     The number is the same in rail, phone bar, Overview and Yours (a test); a held signal let in and turned away live.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #yours, #yours-matter, #yours-sitting of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #yours, #yours-matter, #yours-question, #yours-report of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    New reasons to ask him.
+    Settled, keep-to and the sitting (cl-yours-settled). New reasons to ask him.

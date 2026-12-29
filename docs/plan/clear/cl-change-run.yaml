@@ -1,0 +1,18 @@
+title: "A running change shows its way, what its agent says and takes a word"
+repo: "software-factory"
+after: ["cl-change-page"]
+facts:
+  why: |-
+    A running change and its agent are two pages; the same work has other colours on a running and a finished change.
+  what: |-
+    apps/console/src/components/issue/, agent/.
+  change: |-
+    Running: Stop at the head; the six stations as words with their mark in the line under the title, not as a bar; the way as one drawing, the same part as on a finished change (lanes of 20 px, waiting hatched, the current stretch in ink); then Says, Files or Screen of its agent, and "Write to its agent" at the foot. There is no separate agent page: /agents/$id leads to its change; a chat's or a standing agent's session without a change keeps today's page.
+    Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
+  acceptance: |-
+    A running change followed live to done; a word written to its agent arrives.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #change-running, #agent, #agent-screen of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+  decided: |-
+    This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
+  not: |-
+    New record.

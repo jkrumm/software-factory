@@ -8,6 +8,7 @@ facts:
     apps/console/src/basalt.tokens.ts 31 to 58, .basalt/manifest.json, DESIGN.md (Series and surfaces), vite.config.ts 12 to 24 (the app's theme colour).
   change: |-
     Take the basalt-ui release with bright surfaces and set the flag. Bars are grey (light #909096, dark #828287); each limit has one colour, the same in light and dark and on every page, words on it in #1c1c1f; a green lamp and an amber mark as series. limitQuiet goes.
+    Marks and lines reach 3 to 1 against page and well, as tokens. Light: cannot yet #7d7d83, stuck #b97405, the mini #b9744a, agents at once #8b7bcb, the merge line #46938a, a change in How fast #7d7d83 solid with a 1 px ring of the page, "pressed" and a running change's checks #8a8a90, "Nobody" in a split bar with an inner 1 px #7d7d83; "starting again" gets a hue that is not grey (#5b86c4). Dark is measured the same way; its amber stays.
   acceptance: |-
     Shots of Overview, a chat, Limits and Work in light and dark before and after; frame, page and well differ by at least 1.10; one limit has one colour on Overview and Limits. Values: ~/.local/state/factory-design/clear/TOKENS.md.
   decided: |-

@@ -7,6 +7,7 @@ facts:
     charts/parts/bars*, charts/contract.ts, cartesian*. The Console's copy: software-factory apps/console/src/components/overview/clock.tsx 79 to 108.
   change: |-
     Bars on a time axis with slot ends, a part hour as wide as it is long; at the pointer's x each series can write its value on its own mark (labels never overlap); a press on a slot and a drag over a stretch give the slot or the two ends.
+    A count by the hour is drawn as steps, one level an hour with square corners, never a curve, and its title or axis says the unit.
   acceptance: |-
     A story with 24 hours, first and last hour partial, bars over an area over a band on one axis; hover, press, drag and keys work with mouse and touch. The part is drawn in ~/.local/state/factory-design/clear/index.html#overview-busy on the mini (kit.css and kit.js beside it, KIT.md names each part).
     Released to npm, so that the Console can take it the same day; one release may carry several of these rows.

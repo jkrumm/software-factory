@@ -1,17 +1,17 @@
-title: "The Overview says each fact once, its clock at full width"
+title: "The Overview's top says once what is well, what is his and what runs"
 repo: "software-factory"
 prio: 50
-after: ["cl-ui-head","cl-ui-lanes","cl-ui-belt","cl-colors","cl-truth","cl-look-fold"]
+after: ["cl-base","cl-mark","cl-truth","cl-look-fold"]
 facts:
   why: |-
     The Overview shows 901 words and 123 controls; '38 queued' stands five times, the clock's 24 hours fill a third of their card, and its sentence disagrees with Flow. The owner on 29 December 2026: "the console diagram and charting goes into a good direction already but still imrpveoemtns possible of course I like the effective overview of all data to be achieved".
   what: |-
-    apps/console/src/components/overview/ (overview, clock, band, products, points, faults, belt, counts, loads, cure-line, yours, look-at), docs/design/overview.md, tests/e2e.
+    apps/console/src/components/overview/ (overview, faults, belt, counts, loads, cure-line, yours, look-at), docs/design/overview.md, tests/e2e.
   change: |-
-    Build scene #overview-busy and #overview-quiet of ~/.local/state/factory-design/clear/index.html (shots in shots/overview-*; decisions in NOTES.md) with basalt-ui's parts. Order: the answer with one line of facts; faults only while open; Yours beside Look at; the belt; the one stuck thing and four meters; the clock with changes, shipped, held back by, at work and queued on one axis; products on the same hours; the writing box at the foot. Every series of today stays. An hour opens its results, a drag sums a stretch, a mark opens its change. The week shows after three days away.
+    The upper half of scene #overview-busy and #overview-quiet of ~/.local/state/factory-design/clear/index.html (shots in shots/overview-*; decisions in NOTES.md) with basalt-ui's parts. Order: the headline with one line of why; faults only while open; Yours (its head says "38 settled without you") beside Look at; the one stuck thing, large, with its meter, above the belt; the belt with one mark a change, queued by cause, each cause a link into Work with its filter; four meters. A picture is a crop of the changed part at 60 % or more, never half lines. The week shows after three days away. A mark opens its change.
   acceptance: |-
-    At 1800 by 1200 on a normal day no scrolling, at most 450 words and 60 controls (count by script, put both numbers in the pull request beside the old ones). No figure stands twice. A table in the pull request says for each thing that left the page where it is now. Shots at 1800, 1280, 800 and 390, light and dark, busy and quiet, beside the drawing. Pointer, press and keys tried on the live page. The page draws within a second.
+    Nothing the old top showed is lost: a table in the pull request says where each went. No figure stands twice; words and controls before and after. At 1280 by 800 the head, Yours and the belt show without scrolling, pictures 88 px high. Shots at 1800, 1280, 800 and 390, light and dark, busy and quiet, beside the drawing. Pointer, press and keys tried on the live page.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
-    The rail and the path (cl-frame). Other pages.
+    The clock and the products (cl-overview-clock). The rail and the path (cl-frame-rail). Other pages.

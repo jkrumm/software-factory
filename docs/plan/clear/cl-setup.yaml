@@ -1,6 +1,6 @@
 title: "A product's setup is one calm form with its health beside it"
 repo: "software-factory"
-after: ["cl-product","cl-setup-kinds"]
+after: ["cl-frame","cl-setup-kinds"]
 facts:
   why: |-
     Setup and health are two pages with 2,383 words of raw keys.
@@ -8,10 +8,11 @@ facts:
     apps/console/src/components/project/setup.tsx, health.tsx.
   change: |-
     One form of the settings that matter, the defaults folded, the file itself one click away; changed fields marked; one button says how many changes go to an agent, who lands them. Beside it findings with "Fix it now" as a sentence, alarms, checks of each day, marks on running pages, history.
+    At the foot: how many settings change, 'Undo both', one button that says it to the product's chat; a finding also has 'Leave it as it is'.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     One setting changed live on a small product, landed by an agent.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #product-setup, #form of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #product-setup of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-

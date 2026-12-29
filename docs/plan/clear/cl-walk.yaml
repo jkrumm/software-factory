@@ -1,6 +1,6 @@
 title: "Fresh eyes walk the finished Console with 24 everyday tasks"
 repo: "software-factory"
-after: ["cl-change","cl-work","cl-flow","cl-results","cl-fast","cl-limits","cl-setup","cl-plan","cl-yours","cl-docs","cl-find-page","cl-chat-side","cl-chat-box"]
+after: ["cl-base-states","cl-chat-box","cl-frame-rail","cl-overview-clock","cl-chat-side","cl-chat-talk","cl-chats","cl-change-run","cl-flow","cl-results","cl-fast","cl-limits-panels","cl-products","cl-product-tabs","cl-setup","cl-plan","cl-yours-settled","cl-docs","cl-docs-reader","cl-find-page"]
 facts:
   why: |-
     The drawing was tried by three fresh reviewers and five of 24 tasks failed; the built pages need the same test.

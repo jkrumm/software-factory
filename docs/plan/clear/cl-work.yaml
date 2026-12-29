@@ -1,13 +1,14 @@
 title: "Work is one list in the order of its stations, with what waits beside it"
 repo: "software-factory"
-after: ["cl-frame","cl-change","cl-cause","cl-say","cl-truth","cl-ui-table"]
+after: ["cl-frame","cl-acts","cl-base-rows","cl-mark","cl-cause","cl-truth"]
 facts:
   why: |-
     Queued, At work and the old Work are three pages with 1,834, 261 and 1,124 words over the same changes.
   what: |-
     apps/console/src/components/overview/queue.tsx, at-work.tsx, work/, chain/, lib/work-table.tsx, lib/filters.ts.
   change: |-
-    One list: Stuck, Asks you, Building to Proving, Can start in order, Set aside; Cannot yet beside it by cause, under the change it waits for, dates by time, Paused by you. Each row with the agent's sentence, product, seat, time against the usual. Search, filters by product, cause and agent, saved views, a filter from a link as a chip with an x. Build next moves the row at once.
+    One list: Stuck, Asks you, Building to Proving, Can start in order, Set aside. Beside it Cannot yet: the queue of the last day in steps under its figure ('Queued 40, 37 cannot start yet'), then by cause (a date; another change, under the change it waits for; paused by you). Each row with the agent's sentence, product, seat, time against the usual. Search, filters by product, cause and agent, saved views, a filter from a link as a chip with an x. Build next moves the row at once.
+    Tool row: List and Flow, search, Product, Waits for, Agent, Only, saved views. A row's sentence is cut from the same sentence as the panel's.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     Every link into Work of other pages carries its filter.

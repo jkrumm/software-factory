@@ -7,6 +7,7 @@ facts:
     apps/server/src/read (plan-roadmap, runway, project plan), packages/contract.
   change: |-
     endsAt, hoursLeft and 'by' (its pace, a date, the longest chain, nothing known yet) from the plan's own steps: usual minutes by size, the longest chain, dates it waits for, places of its repos; null with a reason when it cannot say. The same rule for every page. The steps that decide the end are marked.
+    Each open plan also says what comes next in one short line made by code ('6 at work, then the last three', 'Two weeks of use are read'), and agents at once. One end, one count of the plan's own steps and one word, shipped: the chat's card, the plan's page, the product and All chats print the same. An unknown end says what makes it unknown and marks no deciding chain.
   acceptance: |-
     For ten finished plans the end said halfway is compared with the true one and the error written into the pull request; a plan that waits for a date never ends before it.
   decided: |-

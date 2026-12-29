@@ -1,7 +1,7 @@
 title: "The writing box is one line and says for what and with which model"
 repo: "software-factory"
 prio: 50
-after: ["cl-ui-composer","cl-chat-model","cl-base"]
+after: ["cl-ui-composer","cl-chat-model"]
 facts:
   why: |-
     He asked for a model selector. The box is two rows high, says nothing about the model and takes one product or none.
@@ -9,10 +9,11 @@ facts:
     apps/console/src/components/talk (box, for-picker, new-chat, overview-box), queries for the model of a chat.
   change: |-
     One box everywhere: at rest one line of 48, "+", For, model with effort, Send. For takes one or several products with tick boxes and names them. The model menu lists the tiers with one line each, the effort, the factory's choice marked, and says when a fresh agent goes on with the notes. While the chat works the box says that words join the running turn. New chat: "What should happen?", the box, three chats to go on with.
+    The same box stands at the foot of Overview, a product, a plan, a change no agent works on, Documents and a document, with its own hint and the thing in view in 'about'; this row builds it as one part and mounts it at the foot of those pages as they are then; a page rebuilt later keeps it. The model picker of Issue 12684 is kept, not built twice.
     Parts come from basalt-ui; a gap is filed there with a repro, never copied here. The one mark of a change, the row, the head and the tool row are the shared parts of docs/design/clear.md, "The grammar".
   acceptance: |-
     Model changed in a running and a resting chat, seen in the next answer; a chat for two products made; a draft survives a reload.
-    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #chat-new, #chat-new-model, #chat-work of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
+    Shots at 1800, 1280, 800 and 390, light and dark, beside the scenes #chat-new, #chat-new-model, #chat-new-for, #chat-work of ~/.local/state/factory-design/clear/index.html (serve the folder over http; ready shots in shots/); every difference is named or fixed. Words and controls counted before and after stand in the pull request, at most half of today's where the design page asks it. A table in the pull request says for each thing that left the page where it is now (docs/design/clear.md, Homes; every capability of today's page is listed in ~/.local/state/factory-design/clear/build/PAGES.md). Right click, keys, touch and the way back tried on the live page. DESIGN.md and the page's plan in docs/design say the new state; what the old page alone used is deleted.
   decided: |-
     This plan's, from docs/design/clear.md in software-factory; the owner's words of 28 and 29 December 2026 are quoted there.
   not: |-
