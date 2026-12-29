@@ -1,3 +1,4 @@
+import { OTHER_WORK } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 
 /**
@@ -76,3 +77,15 @@ export const workAt = (station: string, product?: string, cause?: string) =>
     to: '/work',
     search: { station, ...(product === undefined ? {} : { product }), ...(cause ? { cause } : {}) } as never,
   })
+
+/**
+ * An old `project=a,b` as the product filter: each repo by its product, once. The chain filters by repo, so there a
+ * repo of no product keeps its own name.
+ */
+export function productFilterOfRepos(project: string, productOf: (repo: string) => string, chain: boolean): string {
+  const named = project
+    .split(',')
+    .filter(Boolean)
+    .map((repo) => (chain && productOf(repo) === OTHER_WORK ? repo : productOf(repo)))
+  return [...new Set(named)].join(',')
+}

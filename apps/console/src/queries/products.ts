@@ -52,6 +52,8 @@ export function useProductOf(): (repo: string) => string {
   return (repo) => rowProduct(live.data, repo)
 }
 
-export async function productOfAddress(repo: string): Promise<string> {
-  return rowProduct(await queryClient.query(productsLiveQuery).catch(() => null), repo)
+/** The same names outside a component, for an address that still names repos. */
+export async function productsNamed(): Promise<(repo: string) => string> {
+  const live = await queryClient.query(productsLiveQuery).catch(() => null)
+  return (repo) => rowProduct(live, repo)
 }

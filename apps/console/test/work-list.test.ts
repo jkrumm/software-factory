@@ -3,7 +3,7 @@ import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
 import { CAUSES, cannotGroups, closedItems, workItems, workSentence } from '../src/lib/work-list.ts'
 import type { WorkRow } from '../src/lib/work.ts'
-import { oldWorkSearch } from '../src/lib/work-url.ts'
+import { oldWorkSearch, productFilterOfRepos } from '../src/lib/work-url.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
 const work = atWorkFixture({ now: NOW, stations: { building: 2, landing: 1 }, proving: 1, aside: 1 })
@@ -81,6 +81,12 @@ describe('the one list of Work', () => {
     }
     const rows = workItems({ work: nameless, queue: undefined, matters: [], closed: [] }, NOW)
     expect([...new Set(rows.map((row) => row.product))]).toEqual(['Other work'])
+  })
+
+  test('carries every project of an old address over as its product', () => {
+    const productOf = (repo: string) => ({ 'argo-web': 'Argo', argo: 'Argo' })[repo] ?? 'Other work'
+    expect(productFilterOfRepos('argo,argo-web,secret', productOf, false)).toBe('Argo,Other work')
+    expect(productFilterOfRepos('argo,secret', productOf, true)).toBe('Argo,secret')
   })
 
   test('keeps the filters of the lists that are gone', () => {

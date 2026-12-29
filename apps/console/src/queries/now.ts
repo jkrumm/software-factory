@@ -726,6 +726,10 @@ export function useWorkList(productOf: (repo: string) => string) {
     /** admission has not looked since the server started: there is no line to show yet */
     unread: line?.look.state === 'unread',
     counts: line?.counts ?? null,
+    retry: () => {
+      void agents.query.refetch()
+      void queue.query.refetch()
+    },
     /** what a list can be drawn from has answered, so an empty one means nothing is there */
     settled:
       work !== undefined &&

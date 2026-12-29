@@ -200,7 +200,14 @@ function QueueSteps({ series }: { series: { at: Date; queued: number }[] }) {
  * The chain of the changes the filters keep. A plan row is no change and has a repo alone, so it stays only while the
  * product is all that narrows.
  */
-function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: boolean }) {
+/** How the reads a filter picks its changes from stand. */
+interface OwnReads {
+  answered: boolean
+  failed: string | null
+  retry: () => void
+}
+
+function Chain({ items, filtered, own }: { items: readonly WorkItem[]; filtered: boolean; own: OwnReads }) {
   const chain = useChain()
   const screen = useScreen(chain)
   const note = useScreenNote(screen, chain.error)
@@ -220,12 +227,19 @@ function Chain({ items, filtered }: { items: readonly WorkItem[]; filtered: bool
           node.kind === 'row' ? rowsToo && node.repo !== null && ofProducts(node.repo) : ids.has(node.id),
       }
     : {}
+  // a filter picks its changes from the list's two reads: until they answer, the drawing has nothing to say
+  const failed =
+    screen === 'failed'
+      ? { message: note ?? '', retry: () => void chain.refetch() }
+      : filtered && own.failed
+        ? { message: own.failed, retry: own.retry }
+        : undefined
   return (
     <WorkChain
-      data={chain.data}
+      data={filtered && !own.answered ? undefined : chain.data}
       filters={filters}
       states={states}
-      failed={screen === 'failed' ? { message: note ?? '', retry: () => void chain.refetch() } : undefined}
+      failed={failed}
     />
   )
 }
@@ -312,7 +326,20 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         {views.tabs?.render()}
         {views.chips}
         {view === 'chain' ? (
-          <Chain items={rows} filtered={filtered} />
+          <Chain
+            items={rows}
+            filtered={filtered}
+            own={{
+              answered: known.agents && known.queue,
+              failed:
+                read.agents.state === 'failed' || read.queue.state === 'failed'
+                  ? 'The changes of this filter were not read'
+                  : read.unread
+                    ? 'The queue is not read yet'
+                    : null,
+              retry: read.retry,
+            }}
+          />
         ) : (
           <>
             {filtered && read.settled && groups.length === 0 && cannot === 0 ? (
