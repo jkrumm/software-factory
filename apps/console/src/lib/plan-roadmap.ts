@@ -13,7 +13,6 @@ import {
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
-
 /** The project of a plan id (`<project>/<plan>`), where its Plan tab is. */
 export const projectOfPlan = (plan: string): string => plan.split('/')[0] ?? plan
 
