@@ -48,6 +48,9 @@ test('Moving lists the running, waiting and ready Issues, and the four counts co
   const open = await openOf(apiUrl)
   await page.goto('/work')
   await expect(tab(page, 'Moving')).toHaveAttribute('aria-selected', 'true')
+  // and it shows: the selected tab is filled, the others are not
+  await expect(tab(page, 'Moving')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(tab(page, 'Held')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
   for (const [state, word] of [
     ['running', 'Running'],

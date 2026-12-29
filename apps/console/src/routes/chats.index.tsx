@@ -35,7 +35,7 @@ function Chats() {
   const { for: from, new: writing } = Route.useSearch()
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (writing) box.current?.querySelector('textarea')?.focus()
+    if (writing) box.current?.querySelector<HTMLTextAreaElement>('textarea:not([aria-hidden])')?.focus()
   }, [writing])
   const threads = useThreads()
   const on = threads.data?.on ?? []

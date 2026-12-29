@@ -135,7 +135,7 @@ test('Contents is dense: 22 px entries that never wrap, a level-3 entry only und
   expect([...new Set(heights)]).toEqual([22])
   await expect(contents(page).locator('.toc-entry').first()).toHaveCSS('font-size', '13px')
   await entry('Proof').hover()
-  await expect(page.locator('[data-slot="tooltip"]')).toHaveText('Proof')
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('Proof')
   expect(Math.round(await widthOf(contents(page)))).toBeGreaterThanOrEqual(160)
   expect(Math.round(await widthOf(contents(page)))).toBeLessThanOrEqual(240)
 

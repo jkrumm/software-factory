@@ -12,13 +12,13 @@ function Fold({ words, children }: { words: string; children: React.ReactNode })
         className="group flex"
         onClick={(event) => {
           const line = event.currentTarget
-          if (line.hasAttribute('data-panel-open')) return
+          if (line.hasAttribute('data-open')) return
           // at its end the conversation follows what grows: bring the clicked line back, so the whole opens below it
           setTimeout(() => line.scrollIntoView({ block: 'nearest' }), 150)
         }}
       >
         <span className="flex items-center gap-2 text-sm text-muted-foreground pointer-coarse:min-h-11">
-          <CaretRightIcon aria-hidden="true" className="size-3 shrink-0 group-data-panel-open:rotate-90" />
+          <CaretRightIcon aria-hidden="true" className="size-3 shrink-0 group-data-open:rotate-90" />
           {words}
         </span>
       </CollapsibleTrigger>

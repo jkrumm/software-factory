@@ -49,7 +49,8 @@ async function onSuiteClock(page: Page, ahead = 0): Promise<void> {
 }
 
 // basalt's `Meter` marks its segments `data-part` too: they are no parts of a room
-const parts = (page: Page) => page.locator('[data-part]:not([data-slot="meter"] [data-part])')
+const parts = (page: Page) =>
+  page.locator('[data-part]:not([data-slot="meter"] [data-part], [data-name="meter"] [data-part])')
 // a part with nothing to say takes no room, so the first one that shows is the one to wait for
 const visibleParts = (page: Page) => parts(page).filter({ visible: true })
 const states = (page: Page) => parts(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-reading')))

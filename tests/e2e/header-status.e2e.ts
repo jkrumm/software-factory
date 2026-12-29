@@ -125,7 +125,7 @@ test.describe('a read that fails', () => {
     await page.route('**/v1/needs', (route) => route.fulfill({ status: 500, json: {} }))
     await page.getByTestId('live-status').click()
     await page.getByRole('menuitem', { name: 'Read again' }).click()
-    await expect(page.getByRole('heading', { name: /failed\. Still showing old data/ })).toBeVisible({
+    await expect(page.getByText(/failed\. Still showing old data/).first()).toBeVisible({
       timeout: 30_000,
     })
     await expect(page.locator('article').first()).toBeVisible()

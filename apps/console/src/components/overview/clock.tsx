@@ -43,7 +43,7 @@ import {
   scaleTicks,
 } from '@/lib/now'
 import { peekOf } from '@/lib/peek'
-import { OTHER_POPUP } from '@/lib/shortcuts'
+import { popupOpen } from '@/lib/shortcuts'
 import type { PlanLine, ProductsTable } from '@/lib/now-products'
 import { hhmm, type Reading, tickWords } from '@/lib/sealed'
 
@@ -198,7 +198,7 @@ export function ClockChart({
   useHotkey(
     'Escape',
     () => {
-      if (!document.querySelector(OTHER_POPUP)) setHours(null)
+      if (!popupOpen()) setHours(null)
     },
     {
       enabled: !compact && hours !== null && !peeking && changeOpen === '' && bandOpen === '',

@@ -85,7 +85,7 @@ test('an old hour says what it held and both words of a correction', async ({ pa
   await page.goto('/bottleneck?at=2026-12-20T03')
   await expect(title(page)).toHaveText("The mini's memory held it back")
   await expect(part(page, 'head')).toContainText("The rule said the mini's processor. Owner corrected it to")
-  await expect(main(page).getByRole('button', { name: 'Now' })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'Now' })).toBeVisible()
 })
 
 test('an hour nobody judged is not known, and offers nothing', async ({ page }) => {
@@ -125,7 +125,7 @@ test('the four sentences under the head, and Why opens the room', async ({ page 
     await page.goto('/')
     await expect(line).toContainText(words)
   }
-  await line.getByRole('button', { name: 'Why' }).click()
+  await line.getByRole('link', { name: 'Why' }).click()
   await expect(page).toHaveURL(/\/bottleneck$/)
   await expect(title(page)).toContainText('holds it back')
 })

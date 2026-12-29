@@ -145,7 +145,8 @@ export function useTakeBack(draft: Draft, within: RefObject<HTMLElement | null>,
       const { target } = event
       // the body has the focus also under Full size or a popup, once a press there fell on nothing
       const here =
-        (target === document.body && !document.querySelector('dialog[open], [role="dialog"]')) ||
+        (target === document.body &&
+          ![...document.querySelectorAll('dialog[open], [role="dialog"]')].some((el) => el.checkVisibility())) ||
         (target instanceof Node && within.current?.contains(target))
       if (!here || event.isComposing) return
       event.preventDefault()

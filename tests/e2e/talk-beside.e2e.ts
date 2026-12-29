@@ -74,11 +74,11 @@ test.describe('a room beside a chat', () => {
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/bottleneck\\?.*at=2026-12-20T03`))
     await page.reload()
     await expect(room(page)).toContainText('The hour from')
-    await expect(page.getByRole('button', { name: 'Open alone' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Open alone' })).toHaveAttribute(
       'href',
       /\/bottleneck\?at=2026-12-20T03/,
     )
-    await room(page).getByRole('button', { name: 'Now' }).click()
+    await room(page).getByRole('link', { name: 'Now' }).click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/bottleneck$`))
     await page.goBack()
     await expect(page).toHaveURL(/at=2026-12-20T03/)
@@ -92,12 +92,12 @@ test.describe('a room beside a chat', () => {
     await room(page).getByRole('heading').getByRole('link').first().click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/machines/[^/?]+`))
     await expect(box(page)).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Open alone' })).toHaveAttribute('href', /^\/machines\/[^/?]+/)
+    await expect(page.getByRole('link', { name: 'Open alone' })).toHaveAttribute('href', /^\/machines\/[^/?]+/)
     await page.goBack()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/machines$`))
     // from the place's own page it is that place that stands beside the chat
     await page.goForward()
-    await page.getByRole('button', { name: 'Open alone' }).click()
+    await page.getByRole('link', { name: 'Open alone' }).click()
     await page.getByRole('button', { name: 'Beside a chat' }).click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/machines/[^/?]+`))
   })

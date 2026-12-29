@@ -59,6 +59,8 @@ export default defineConfig({
               test: /node_modules[\\/](micromark[^\\/]*|mdast-[^\\/]+|hast-[^\\/]+|unist-[^\\/]+|unified|vfile[^\\/]*|remend|react-markdown|markdown-table|@ungap)[\\/]/,
             },
             { name: 'vendor', test: /node_modules[\\/](@tanstack|@base-ui|@floating-ui)[\\/]/ },
+            // basalt-ui's parts run on UI SDK: a chunk of its own, or it rides in the basalt chunk past the limit
+            { name: 'ui-sdk', test: /node_modules[\\/]@ui-sdk[\\/]/ },
             // the shipped parts every screen draws with: the entry and they together passed the limit
             // its scripts alone: its stylesheet stays where the app imports it, so the order of rules does not move
             // `content` (the Markdown renderer) stays out: only the artifacts route loads it, in its own chunk

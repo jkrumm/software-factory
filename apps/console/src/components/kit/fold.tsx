@@ -54,7 +54,7 @@ export function Fold({
           <CaretRightIcon
             weight="bold"
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-90 motion-reduce:transition-none"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-open:rotate-90 motion-reduce:transition-none"
           />
           {summary === undefined ? (
             <span className="min-w-0 flex-1 truncate">{title}</span>

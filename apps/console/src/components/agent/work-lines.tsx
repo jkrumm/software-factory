@@ -98,7 +98,7 @@ function Between({ line }: { line: Extract<WorkLine, { kind: 'between' }> }) {
       <Collapsible>
         <CollapsibleTrigger className="group flex w-full">
           <span className="flex w-full items-center gap-2 pointer-coarse:min-h-11">
-            <CaretRightIcon aria-hidden="true" className="size-3 shrink-0 group-data-panel-open:rotate-90" />
+            <CaretRightIcon aria-hidden="true" className="size-3 shrink-0 group-data-open:rotate-90" />
             {words}
           </span>
         </CollapsibleTrigger>

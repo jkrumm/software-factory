@@ -70,7 +70,6 @@ export function RoomActs({ room, onClose }: { room: Room; onClose: () => void })
           shape="icon"
           data-basalt-hit=""
           aria-label="Open alone"
-          nativeButton={false}
           render={<Link {...(aloneAddress(page) as { to: string })} search={search} />}
         >
           <ArrowSquareOutIcon />

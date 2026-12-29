@@ -11,7 +11,7 @@ import { YoursList } from '@/components/yours/list'
 import { MatterView } from '@/components/yours/matter'
 import { useOpenMatter } from '@/components/yours/open'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { isField, OTHER_POPUP, YOURS_DRAWER } from '@/lib/shortcuts'
+import { isField, popupOpen, YOURS_DRAWER } from '@/lib/shortcuts'
 import { YOURS_LIST, yoursOpen } from '@/lib/yours'
 
 /** `g y` goes to the page: its second key is not the drawer's. As long as a sequence waits for its next step. */
@@ -89,7 +89,7 @@ export function YoursDrawer() {
         // a field of the page under the drawer keeps its own Escape
         if (!within) return
         event.target.blur()
-      } else if (!within && document.querySelector(OTHER_POPUP)) return
+      } else if (!within && popupOpen()) return
       else if (open === YOURS_LIST) close()
       else show(YOURS_LIST, true)
       event.preventDefault()
