@@ -683,8 +683,8 @@ export const readModelRoutes = (
   const testFailuresRun = sharedRun(
     async (key: string, signal) => {
       if (!deps) return null
-      const { repo, hours } = JSON.parse(key) as { repo: string; hours: number }
-      return TestFailuresModel.parse(await readTestFailures(stoppingSql(deps.sql, signal), { now: now(), repo, hours }))
+      const asked = JSON.parse(key) as { repo: string; hours: number; test?: string }
+      return TestFailuresModel.parse(await readTestFailures(stoppingSql(deps.sql, signal), { now: now(), ...asked }))
     },
     { line },
   )
@@ -1179,7 +1179,9 @@ export const readModelRoutes = (
       async ({ request, query }) => {
         if (!deps) return unavailable
         const hours = query.hours === undefined ? DEFAULT_HOURS : Number(query.hours)
-        return Response.json(await testFailuresRun(JSON.stringify({ repo: query.repo, hours }), request.signal))
+        return Response.json(
+          await testFailuresRun(JSON.stringify({ repo: query.repo, hours, test: query.test }), request.signal),
+        )
       },
       {
         query: TestFailuresQuery,
@@ -1187,7 +1189,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.test-failures',
           summary:
-            "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file); the newest runs are listed, and counts by step and by host cover them all",
+            "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file); the newest runs are listed, and counts by step, by host and by test (with branches) cover them all; --test <words> keeps the runs and tests matching every word",
         },
       },
     )

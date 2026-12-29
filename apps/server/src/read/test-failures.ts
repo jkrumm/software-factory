@@ -34,6 +34,17 @@ export async function readRedSteps(
 
 const TotalRow = z.object({ step: z.string().nullable(), host: z.string().nullable(), runs: z.coerce.number().int() })
 
+const TestRow = z.object({
+  suite: z.string(),
+  name: z.string(),
+  file: z.string().nullable(),
+  runs: z.coerce.number().int(),
+  branches: z.coerce.number().int(),
+  failedRuns: z.coerce.number().int(),
+  failedBranches: z.coerce.number().int(),
+  tests: z.coerce.number().int(),
+})
+
 const Row = z.object({
   id: z.coerce.number(),
   at: z.date(),
@@ -54,21 +65,30 @@ const Row = z.object({
 
 /**
  * The red runs and the failed and flaky tests of one repo's slot steps: the newest runs and their tests in one statement,
- * so the two agree, then the counts by step and by host over every run of the window. `totalRuns` is their sum; the counts
- * are read last, so they hold a run recorded between the two statements and never miss a listed one.
+ * so the two agree, then the counts by step, host and test over every run of the window. `totalRuns` is the sum by step;
+ * the counts are read last, so they hold a run recorded between the statements and never miss a listed one.
  */
 export async function readTestFailures(
   sql: SQL,
-  options: { now: Date; repo: string; hours: number },
+  options: { now: Date; repo: string; hours: number; test?: string },
 ): Promise<TestFailuresModel> {
-  const { now, repo, hours } = options
+  const { now, repo, hours, test } = options
   const from = new Date(now.getTime() - hours * 3_600_000)
-  const [found, counted]: [unknown[], unknown[]] = await boundedRead(sql, TIMEOUT_MS, async (tx) => {
+  type Found = [unknown[], unknown[], unknown[]]
+  const [found, counted, tested]: Found = await boundedRead(sql, TIMEOUT_MS, async (tx): Promise<Found> => {
+    // a failed or flaky result of `t` with every word of `test`; no words match each one
+    const hit = tx`t.test_case_result_status IN ('fail', 'flaky') AND NOT EXISTS (
+      SELECT 1 FROM regexp_split_to_table(lower(${test ?? ''}), '\\s+') w
+      WHERE position(w IN lower(concat_ws(' ', t.test_suite_name, t.test_case_name, t.test_case_file))) = 0)`
+    const wanted =
+      test === undefined
+        ? tx.unsafe(BAD_RUN)
+        : tx`EXISTS (SELECT 1 FROM factory.test_results t WHERE t.step_cost_id = s.id AND ${hit})`
     // the project's name, not the directory's: a second directory of a name goes by <name>~<hash>
-    const matching = tx`
+    const steps = tx`
       FROM factory.step_costs s
-      JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${repo}
-      WHERE s.at >= ${from} AND ${tx.unsafe(BAD_RUN)}`
+      JOIN factory.planning_projects p ON p.repo = s.repo AND p.name = ${repo}`
+    const matching = tx`${steps} WHERE s.at >= ${from} AND ${wanted}`
     const listed: unknown[] = await tx`
       WITH runs AS (
         SELECT s.id, s.at, s.name, s.exit_code, s.vcs_ref_head_revision, s.dirty, s.branch, s.host
@@ -77,12 +97,12 @@ export async function readTestFailures(
       SELECT runs.*, n.results, n.bad, t.status, t.test_suite_name, t.test_case_name, t.test_case_file, t.attempts
       FROM runs
       CROSS JOIN LATERAL (
-        SELECT count(*) AS results, count(*) FILTER (WHERE test_case_result_status IN ('fail', 'flaky')) AS bad
-        FROM factory.test_results WHERE step_cost_id = runs.id) n
+        SELECT count(*) AS results, count(*) FILTER (WHERE ${hit}) AS bad
+        FROM factory.test_results t WHERE step_cost_id = runs.id) n
       LEFT JOIN LATERAL (
         SELECT id, test_case_result_status AS status, test_suite_name, test_case_name, test_case_file, attempts
-        FROM factory.test_results
-        WHERE step_cost_id = runs.id AND test_case_result_status IN ('fail', 'flaky')
+        FROM factory.test_results t
+        WHERE step_cost_id = runs.id AND ${hit}
         ORDER BY test_case_result_status, id LIMIT ${TEST_FAILURE_NAMED}) t ON true
       ORDER BY runs.at DESC, runs.id DESC, t.status, t.id`
     // a row of one grouping set leaves the other column null
@@ -91,7 +111,18 @@ export async function readTestFailures(
       ${matching}
       GROUP BY GROUPING SETS (1, 2)
       ORDER BY 3 DESC, 1, 2`
-    return [listed, totals]
+    const perTest: unknown[] = await tx`
+      SELECT t.test_suite_name AS suite, t.test_case_name AS name, t.test_case_file AS file,
+        count(DISTINCT s.id) AS runs, count(DISTINCT s.branch) AS branches,
+        count(DISTINCT s.id) FILTER (WHERE t.test_case_result_status = 'fail') AS "failedRuns",
+        count(DISTINCT s.branch) FILTER (WHERE t.test_case_result_status = 'fail') AS "failedBranches",
+        count(*) OVER () AS tests
+      ${steps}
+      JOIN factory.test_results t ON t.step_cost_id = s.id
+      WHERE s.at >= ${from} AND ${hit}
+      GROUP BY 1, 2, 3
+      ORDER BY branches DESC, runs DESC, 1, 2, 3 LIMIT ${TEST_FAILURE_NAMED}`
+    return [listed, totals, perTest]
   })
   const rows = z.array(Row).parse(found)
   const runs = new Map<number, TestFailuresModel['runs'][number]>()
@@ -122,5 +153,26 @@ export async function readTestFailures(
   const byStep = totals.flatMap(({ step, runs }) => (step === null ? [] : [{ step, runs }]))
   const byHost = totals.flatMap(({ host, runs }) => (host === null ? [] : [{ host, runs }]))
   const totalRuns = byStep.reduce((sum, row) => sum + row.runs, 0)
-  return { at: now.toISOString(), repo, hours, totalRuns, byStep, byHost, runs: [...runs.values()] }
+  const perTest = z.array(TestRow).parse(tested)
+  const byTest = perTest.map(({ suite, name, file, runs, branches, failedRuns, failedBranches }) => ({
+    suite,
+    name,
+    file,
+    runs,
+    branches,
+    failedRuns,
+    failedBranches,
+  }))
+  return {
+    at: now.toISOString(),
+    repo,
+    hours,
+    test: test ?? null,
+    totalRuns,
+    byStep,
+    byHost,
+    totalTests: perTest[0]?.tests ?? 0,
+    byTest,
+    runs: [...runs.values()],
+  }
 }

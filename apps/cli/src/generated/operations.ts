@@ -5267,12 +5267,15 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/test-failures',
     summary:
-      "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file); the newest runs are listed, and counts by step and by host cover them all",
+      "one repo's red or flaky `factory slot run` steps of the last hours (1 to 336, default 24), newest first: step, exit code, branch, commit, dirty, when, and the failed and flaky tests each recorded (suite, name, file); the newest runs are listed, and counts by step, by host and by test (with branches) cover them all; --test <words> keeps the runs and tests matching every word",
     pathParams: [],
-    queryParams: ['repo', 'hours'],
+    queryParams: ['repo', 'hours', 'test'],
     body: false,
     queryFlags: [],
-    queryBounds: [{ name: 'repo', minLength: 1, maxLength: 200 }],
+    queryBounds: [
+      { name: 'repo', minLength: 1, maxLength: 200 },
+      { name: 'test', minLength: 1, maxLength: 200 },
+    ],
     bodyFields: [],
     args: [],
     callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],

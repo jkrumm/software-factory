@@ -94,6 +94,41 @@ describe('readTestFailures', () => {
     ])
   })
 
+  test('counts each test by runs and branches, past the listed runs, and narrows to the words asked for', async () => {
+    const flood = TEST_FAILURE_RUNS + 2
+    await sql`
+      WITH runs AS (
+        INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, branch)
+        SELECT ${new Date('2026-11-07T11:50:00Z')}, 'app unit', '/src/flood', 1000, 0, 1, 'factory/' || (i % 3)
+        FROM generate_series(1, ${flood}::int) i
+        RETURNING id, at, repo)
+      INSERT INTO factory.test_results (step_cost_id, at, repo, test_suite_name, test_case_name, test_case_result_status,
+        duration_ms, test_case_file)
+      SELECT id, at, repo, 'Queue', 'drains in order', 'fail', 5, 'queue.test.ts' FROM runs`
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('flood', '/src/flood', 'defaults', '{}')`
+    // older than every run of the flood, so none of the newest
+    await run('2026-11-07T06:00:00Z', '/src/flood', 0, [
+      ['holds the lock', 'flaky'],
+      ['ok', 'pass'],
+    ])
+
+    const all = TestFailuresModel.parse(await readTestFailures(sql, { now: NOW, repo: 'flood', hours: 24 }))
+    expect(all).toMatchObject({ test: null, totalRuns: flood + 1, totalTests: 2 })
+    expect(all.byTest.map((t) => [t.name, t.runs, t.branches, t.failedRuns, t.failedBranches])).toEqual([
+      ['drains in order', flood, 3, flood, 3],
+      ['holds the lock', 1, 1, 0, 0],
+    ])
+
+    const one = TestFailuresModel.parse(
+      await readTestFailures(sql, { now: NOW, repo: 'flood', hours: 24, test: 'LOCK  a.test' }),
+    )
+    expect(one).toMatchObject({ test: 'LOCK  a.test', totalRuns: 1, totalTests: 1 })
+    expect(one.byStep).toEqual([{ step: 'app check', runs: 1 }])
+    expect(one.runs.map((r) => [r.results, r.omitted, r.tests.map((t) => t.name)])).toEqual([
+      [2, 0, ['holds the lock']],
+    ])
+  })
+
   test('a second directory of a name is read by its own project name', async () => {
     const model = await readTestFailures(sql, { now: NOW, repo: 'app~1a2b3c4d', hours: 24 })
     expect(model.runs.map((r) => r.tests.map((t) => t.name))).toEqual([['second']])
@@ -104,6 +139,8 @@ describe('readTestFailures', () => {
       totalRuns: 0,
       byStep: [],
       byHost: [],
+      totalTests: 0,
+      byTest: [],
       runs: [],
     })
   })

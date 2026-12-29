@@ -1187,8 +1187,8 @@ export const DEFAULT_HOURS = 24
 // -- test failures -------------------------------------------------------------------------------------------------------
 
 /**
- * The most runs one read lists, and the most tests it names per run; `totalRuns`, `byStep`, `byHost` and `omitted`
- * count the rest.
+ * The most runs one read lists, and the most tests it names per run and counts in `byTest`; `totalRuns`, `byStep`,
+ * `byHost`, `omitted` and `totalTests` count the rest.
  */
 export const TEST_FAILURE_RUNS = 50
 export const TEST_FAILURE_NAMED = 20
@@ -1197,23 +1197,42 @@ export const TestFailuresQuery = z.object({
   /** the project's name, as `factory project list` prints it */
   repo: z.string().min(1).max(200),
   hours: HoursQuery.shape.hours,
+  /** every word is in the suite, name or file of a failed or flaky test, in any case */
+  test: z.string().trim().min(1).max(200).optional(),
 })
 export type TestFailuresQuery = z.infer<typeof TestFailuresQuery>
 
 /**
  * The `factory slot run` steps of one repo that went red (an exit code other than 0) or recorded a failed or flaky test,
  * newest first, from `step_costs` and `test_results`. Dirty runs are included. `byStep` and `byHost` count every such
- * run of the window, most first, and each sums to `totalRuns`.
+ * run of the window, most first, and each sums to `totalRuns`; `byTest` counts them per test. With `test`, the runs
+ * are those where a matching test failed or was flaky, and only matching tests are named and counted.
  */
 export const TestFailuresModel = z
   .strictObject({
     at,
     repo: z.string(),
     hours: z.number().int(),
+    test: z.string().nullable(),
     /** matching runs in the window; `runs` holds the newest of them */
     totalRuns: z.number().int(),
     byStep: z.array(z.strictObject({ step: z.string(), runs: z.number().int() })),
     byHost: z.array(z.strictObject({ host: z.string(), runs: z.number().int() })),
+    /** failed and flaky tests of the window; `byTest` holds those on the most branches */
+    totalTests: z.number().int(),
+    byTest: z.array(
+      z.strictObject({
+        suite: z.string(),
+        name: z.string(),
+        file: z.string().nullable(),
+        /** runs where it failed or was flaky, and the branches of those runs; a run with no branch adds to none */
+        runs: z.number().int(),
+        branches: z.number().int(),
+        /** the same for the runs where it failed: flaky ones left out */
+        failedRuns: z.number().int(),
+        failedBranches: z.number().int(),
+      }),
+    ),
     runs: z.array(
       z.strictObject({
         /** when the run ended */
