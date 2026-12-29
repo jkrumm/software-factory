@@ -74,9 +74,11 @@ export function MatterView({
       onSeen={setPrinted}
     />
   )
+  // a question stands in its card, which says the matter and what happens without an answer
+  const asks = matter.question !== undefined
   const facts = [
     ...(matter.whyYou === null ? [] : [{ label: 'Why you', value: matter.whyYou }]),
-    ...(matter.ifYouLeave === null && matter.endsAt === null
+    ...(asks || (matter.ifYouLeave === null && matter.endsAt === null)
       ? []
       : [
           {
@@ -101,9 +103,11 @@ export function MatterView({
           {matter.product === null ? null : <span>{matter.product}</span>}
           <span>asked {when(matter.asked)}</span>
         </p>
-        <Heading level={2} size="headline" className="wrap-anywhere">
-          {matter.act}
-        </Heading>
+        {asks ? null : (
+          <Heading level={2} size="headline" className="wrap-anywhere">
+            {matter.act}
+          </Heading>
+        )}
         {effort.time === null && effort.rest === '' ? null : (
           <p className="flex flex-wrap gap-x-3 text-sm">
             {effort.time === null ? null : <span className="font-medium">{effort.time}</span>}

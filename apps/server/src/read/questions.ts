@@ -73,9 +73,18 @@ async function read(sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promi
 const openOf = async (sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promise<Question[]> =>
   (await read(sql, sql`${narrow} AND ${decisionAtOwner(sql)}`)).map((one) => one.question)
 
-/** The open questions of these Issues, the oldest first. */
-export const questionsOfIssues = async (sql: SQL, issues: readonly string[]): Promise<Question[]> =>
-  issues.length === 0 ? [] : openOf(sql, sql`d.issue_id IN ${sql([...issues])}`)
+/**
+ * The open questions of these Issues for the chat and the change, the oldest first. One he put off ("Not now") rests off
+ * both until its time; Yours keeps it, under its later list, with its answers (`questionsById`).
+ */
+export async function questionsOfIssues(sql: SQL, issues: readonly string[]): Promise<Question[]> {
+  if (issues.length === 0) return []
+  const notRested = sql`NOT EXISTS (
+    SELECT 1 FROM factory.matters_later l
+    WHERE l.matter_id = d.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now())
+  )`
+  return openOf(sql, sql`d.issue_id IN ${sql([...issues])} AND ${notRested}`)
+}
 
 /** The open questions of these Decisions, by id. */
 export async function questionsById(sql: SQL, ids: readonly string[]): Promise<Map<string, Question>> {

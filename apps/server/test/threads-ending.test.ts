@@ -10,7 +10,7 @@ import { type EndingFacts, holdsOf, mayEnd } from '../src/domains/threads/ending
 import type { PlanLook } from '../src/domains/threads/news.ts'
 import type { Result } from '../src/kernel/result.ts'
 import { readChatFacts, chatsOf as listOf } from '../src/read/chats.ts'
-import { questionsOfIssues, readChatQuestions } from '../src/read/questions.ts'
+import { questionsById, questionsOfIssues, readChatQuestions } from '../src/read/questions.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
 
 const T0 = new Date('2026-12-25T10:00:00Z')
@@ -539,6 +539,16 @@ describe('a question of an agent under a chat', () => {
       expect.stringContaining('Asked: Keep the old send page?\nHe answered: Drop'),
     ])
     expect((await questionsOfIssues(db.sql, ['issue_1', 'issue_2'])).map((one) => one.id)).toEqual(['decision_a'])
+
+    // "Not now" rests it: off the chat and the change until its time, as off Yours
+    const rest = async (until: Date) =>
+      db.sql`INSERT INTO factory.matters_later (matter_id, until, by, at) VALUES ('decision_a', ${until}, 'owner', now())
+        ON CONFLICT (matter_id) DO UPDATE SET until = EXCLUDED.until`
+    await rest(new Date(Date.now() + DAY))
+    expect(await questionsOfIssues(db.sql, ['issue_1'])).toEqual([])
+    expect([...(await questionsById(db.sql, ['decision_a'])).keys()]).toEqual(['decision_a'])
+    await rest(new Date(Date.now() - DAY))
+    expect((await questionsOfIssues(db.sql, ['issue_1'])).map((one) => one.id)).toEqual(['decision_a'])
 
     // a chat that takes the plan over later is asked what is open and told none of the old answers
     const later = await answered()

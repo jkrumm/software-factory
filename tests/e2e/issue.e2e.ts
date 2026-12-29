@@ -114,7 +114,10 @@ test('the header shows title, kind, state, project, regressions and the facts', 
   await noIds(page, idsOf(issue))
 })
 
-test('the strip says what waits on you and leads there; a closed Issue has none', async ({ page, apiUrl }) => {
+test('a question stands on its card under the head, anything else on the strip; a closed Issue has neither', async ({
+  page,
+  apiUrl,
+}) => {
   const { issues } = await api<{ issues: { ref: string; title: string }[] }>(apiUrl, '/v1/issues?state=open')
   const asking = issues.find((card) => card.title === 'Pick a database')
   if (!asking) throw new Error('the seeded Issue with the open Decision is gone')
@@ -122,12 +125,10 @@ test('the strip says what waits on you and leads there; a closed Issue has none'
   const ask = issue.asks.find((one) => one.status === 'open')
   if (!ask) throw new Error('its Decision is not open')
   await open(page, asking.ref)
-  const strip = section(page, 'Waits on you')
-  await expect(strip).toContainText(ask.question)
+  await expect(page.getByTestId('question-card')).toContainText(ask.question)
+  await expect(section(page, 'Waits on you')).toHaveCount(0)
   await expect(page.getByTestId('page-head')).toContainText(/on you for (under 1 min|\d+ (min|h|d))/)
   await expect(tabOf(page, 'checkpoints')).toHaveAccessibleName(/^Asks.*Open: 1/)
-  await strip.getByRole('link', { name: 'Answer on Needs you' }).click()
-  await expect(page).toHaveURL(new RegExp(`/needs-you\\?item=${ask.id}`))
 
   const waiting = await api<{ issues: { ref: string; title: string }[] }>(apiUrl, '/v1/issues?state=open')
   const spec = waiting.issues.find((card) => card.title === 'Write the cache spec')

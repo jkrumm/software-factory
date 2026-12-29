@@ -48,9 +48,12 @@ link to a document opens it here, and comments on one document are one line. The
 - Every other act stays a line under the message it follows; the agent's own acts stand under "Its own idea" at their time.
 - No Start and no Approve: the plan runs. The card shows what the record says after a click; the click answers in a toast.
 
-A question with answers is a card in the talk (the drawing's `ask` card): the question, the answers as rows with their
-number and what each means, a ring while it waits, the tapped answer ringed and the others dimmed once it is closed. The
-newest open one, scrolled out of sight, is one line over the box.
+A question is one card (basalt-ui's `QuestionCard`, `components/questions/card.tsx`), docked over the box until it is
+answered: who asks, the one matter, the answers with what each leads to, the proposed one marked, his own words, what
+happens without an answer, "Not now" (an agent's question only: it rests until tomorrow morning) and "Answer". Several
+are stepped through, "1 of 2"; 1 to 4 pick, Enter sends. The chat's own question and those of the agents under it are
+the same card. The talk keeps what was asked where it says more than the card, and one thin line once it is answered.
+The same card stands in the matter of Yours and under the head of the change.
 
 **The Result tab.** Question: what did this chat ship that I can look at, and what became of what I marked on it? Answer
 at rest: one result, its title, whether it was tried live, and its picture as wide as the pane; under it his marks, open

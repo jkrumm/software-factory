@@ -60,8 +60,6 @@ waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console'
 waiver basalt/tw-off-law apps/console/src/components/needs/desk.tsx -- what the last try said, in red as part of the errand; Alert would announce it as an alert at every load and Status takes one verdict word; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/pulse/list-card.tsx -- the dot beside a line's title, whose own words carry the state: a Status would add a second word; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/reading/table.tsx -- the unread dot beside a title, whose own bold and "Unread" words carry the state: a Status would add a second word; no basalt-ui gap
-waiver basalt/tw-off-law apps/console/src/components/talk/ask-card.tsx -- the answer he tapped wears the drawing's ring; no basalt-ui gap
-waiver basalt/tw-off-law apps/console/src/components/talk/ask-card.tsx -- the drawing's card with a ring while the question is open, which Card cannot wear; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- one mark on a product's name, whose words follow for a screen reader: a Status would add a verdict word to every outage; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- the dot inside the ring, whose words the row says to a screen reader: a Status would add a second glyph; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/talk/chat-rail.tsx -- the ring's arc takes the dot's hue, as drawn; no part draws a ring with a dot in it; no basalt-ui gap

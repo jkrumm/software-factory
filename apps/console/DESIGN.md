@@ -457,6 +457,11 @@ looks by itself (and says when it cannot). The sitting shows one matter at a tim
 800x1280 and 390** it is its own page, what a thumb can settle first, "At the MacBook, 8 min" one closed row. A question left
 unanswered takes the reversible step and says so.
 
+**A question** is one card (`QuestionCard` of basalt-ui, `components/questions/card.tsx`), the same docked over a chat's box,
+in the matter of Yours and under a change's head: who asks, one matter, the answers with the proposed one marked, his own
+words, what happens without an answer, "Not now" and "Answer". An answer goes straight to the agent; the talk keeps one
+thin line.
+
 ## Documents
 
 The Library, a place in the rail, the same Cmd K finds. **Order:** title; one search over text and comments; the product filter

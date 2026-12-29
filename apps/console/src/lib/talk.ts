@@ -350,6 +350,12 @@ export const plainLine = (text: string): string =>
     .replaceAll(/\s+/g, ' ')
     .trim()
 
+/** The one sentence a question's card asks: its last line when that is a question, else all of it, plain. */
+export const questionLine = (text: string): string => {
+  const last = text.trim().split('\n').at(-1) ?? ''
+  return plainLine(last.trim().endsWith('?') ? last : text)
+}
+
 /** Where a result of an ending opens. */
 export type EndingLink = { to: 'issue' | 'artifact' | 'plan'; id: string }
 /** A part of a line: words, or a link into the Console. */

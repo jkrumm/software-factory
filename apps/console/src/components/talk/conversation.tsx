@@ -12,7 +12,7 @@ import { AboutChips } from '@/components/talk/ask-about'
 import { OwnChat } from '@/components/talk/own-chat'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { format } from '@/lib/format'
-import { AskCard, type Asking } from '@/components/talk/ask-card'
+import { AnsweredLine } from '@/components/questions/card'
 import { MarksMessage } from '@/components/talk/marks-message'
 import { useSplit } from '@/components/talk/chat-menu'
 import { Ending, EndingLines } from '@/components/talk/ending'
@@ -29,6 +29,9 @@ import {
   type LookFor,
   type TalkItem,
   type Under,
+  questionLine,
+  plainLine,
+  type Asked,
 } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
 import { PictureRow } from './picture-strip.tsx'
@@ -158,12 +161,26 @@ function OwnChatMenu({ thread, n }: { thread: number; n: number }) {
   )
 }
 
+/** A question in the talk: its card stands over the box, so here stays what it said and, once answered, a thin line. */
+function AskedHere({ message, asked }: { message: ChatMessage; asked: Asked | undefined }) {
+  if (asked?.picked != null) return <AnsweredLine text={message.text} answer={asked.picked} />
+  // the card over the box says a question of one sentence: here stays one quiet line
+  if (asked?.open && questionLine(message.text) === plainLine(message.text))
+    return <p className="text-sm text-muted-foreground">Asked you</p>
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      <Badge tone="warn">Question</Badge>
+      <Words text={message.text} plain={false} />
+    </div>
+  )
+}
+
 function Turn({
   message,
   replies,
   rows,
   acted,
-  asking,
+  asked,
   work,
   onRetry,
   splits,
@@ -172,7 +189,7 @@ function Turn({
   replies: ChatMessage[]
   /** of closing lines: what is drawn of them */
   rows: EndingRowOf[] | null
-  asking: Asking
+  asked: ReadonlyMap<number, Asked>
   work: ReadonlyMap<number, TurnWork>
   acted: Acted
   onRetry: () => void
@@ -209,7 +226,7 @@ function Turn({
         (card ?? (
           <Message from={toAgent ? 'user' : 'assistant'}>
             {message.options ? (
-              <AskCard message={message} asking={asking} />
+              <AskedHere message={message} asked={asked.get(message.n)} />
             ) : message.kind === 'question' || message.kind === 'news' ? (
               <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
                 {message.kind === 'question' ? 'Question' : 'News'}
@@ -300,7 +317,7 @@ function Turn({
             message={reply}
             replies={[]}
             rows={null}
-            asking={asking}
+            asked={asked}
             acted={acted}
             work={work}
             onRetry={onRetry}
@@ -400,7 +417,7 @@ function Item({
   work,
   acted,
   refused,
-  asking,
+  asked,
   onRetry,
   onDrop,
   splits,
@@ -409,7 +426,7 @@ function Item({
   splits: Splits
   documents: ArtifactList['artifacts'] | undefined
   item: TalkItem
-  asking: Asking
+  asked: ReadonlyMap<number, Asked>
   work: ReadonlyMap<number, TurnWork>
   acted: Acted
   refused: ReadonlyMap<string, string>
@@ -424,7 +441,7 @@ function Item({
         message={item.message}
         replies={item.replies}
         rows={item.rows}
-        asking={asking}
+        asked={asked}
         acted={acted}
         work={work}
         onRetry={onRetry}
@@ -491,7 +508,7 @@ export function Talk({
   more,
   onPlace,
   refused,
-  asking,
+  asked,
   linked,
   onRetry,
   onDrop,
@@ -500,7 +517,7 @@ export function Talk({
 }: {
   /** the chat's documents, for the revision a comment's answer stands in */
   documents: ArtifactList['artifacts'] | undefined
-  asking: Asking
+  asked: ReadonlyMap<number, Asked>
   /** the item to go to, set anew for each go */
   linked: string | undefined
   /** the number of the standing chat; null for any other */
@@ -558,7 +575,7 @@ export function Talk({
               work={work}
               acted={acted}
               refused={refused}
-              asking={asking}
+              asked={asked}
               onRetry={onRetry}
               onDrop={onDrop}
               splits={splits}

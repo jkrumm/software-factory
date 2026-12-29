@@ -1,6 +1,8 @@
 title: "A question is the same card in the chat, in Yours and on the change"
 repo: "software-factory"
-after: ["cl-ui-ask","cl-ask-up"]
+after: [ "cl-ui-ask", "cl-ask-up" ]
+issue: 12801
+outcome: done
 facts:
   why: |-
     Questions are drawn in three ways and an agent's question does not reach the chat that ordered the work.

@@ -14,8 +14,9 @@ on the device at every width.
 
 The open matter stands beside the list, in one column in this order: product and when asked; the
 act; minutes, place, what it needs; Why you; If you leave it, with the time where one ends; the numbered steps with Open
-and Copy; who looks; what was said before; the reply (a Decision's or gate's answers, the field, It is done, Do it
-yourself, Not now). A field nobody filled is left out. A step is shown as written, and so is the command; elsewhere
+and Copy; who looks; what was said before; the reply (a gate's answers, the field, It is done, Do it yourself, Not now).
+A Decision is the question card instead (`talk.md`), which says the matter and what happens without an answer, so the
+heading and "If you leave it" give way to it. A field nobody filled is left out. A step is shown as written, and so is the command; elsewhere
 hashes, paths, flags and check output stand only in the closed "The whole text". A step in a web portal names it (the
 address's host, else the portal the words name). The reply holds its place while the matter's items are read. On a
 phone the sentence also counts what waits at the MacBook.
