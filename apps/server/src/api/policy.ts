@@ -40,10 +40,10 @@ import type { MemberName } from '../kernel/events.ts'
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
  * - chat model: `PUT /v1/threads/:thread/seat` passes the owner, the orchestrator, the Console and the chat's agent; `probe-seat` is a lead's, on a probe chat alone.
- * - chat moves: `POST /v1/threads/:thread/end|split|join|undo|move|pass` pass the owner, the orchestrator, the Console and
+ * - chat moves: `POST /v1/threads/:thread/end|reopen|split|join|undo|move|pass|name` pass the owner, the orchestrator, the Console and
  *   the chat's own agent (held to its chat in the handler). The Console also writes the page (`PUT .../notes`, as the
  *   owner's) and takes a rhythm away (`POST .../rhythm` with `off`; its handler refuses it a new one).
- * - thread: `POST /v1/threads/:thread/take|say|show|landed|rhythm|name` and `PUT .../notes`, the agent's receipt, its own words, a plan it
+ * - thread: `POST /v1/threads/:thread/take|say|show|landed|rhythm` and `PUT .../notes`, the agent's receipt, its own words, a plan it
  *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
  *   agent's (the page as its writer's); `landed` refuses them in its handler.
  * - public: `GET /health`, the only route without a token.
@@ -367,9 +367,10 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/:thread/rhythm', byConsole(THREAD)),
   // the chat's page and title: its handlers refuse another chat
   rule('PUT', '/v1/threads/:thread/notes', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/name', THREAD),
+  rule('POST', '/v1/threads/:thread/name', byConsole(THREAD)),
   // closing and moving a chat: his screen, his token and the chat's own agent
   rule('POST', '/v1/threads/:thread/end', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/reopen', byConsole(THREAD)),
   rule('POST', '/v1/threads/:thread/split', byConsole(THREAD)),
   rule('POST', '/v1/threads/:thread/join', byConsole(THREAD)),
   rule('POST', '/v1/threads/:thread/undo', byConsole(THREAD)),

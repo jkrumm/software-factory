@@ -223,6 +223,7 @@ const EndingRow = z.object({
   background: z.boolean(),
   rhythm: z.boolean(),
   since: z.date(),
+  taken_back: z.boolean(),
   answer: z.string().nullable(),
 })
 const AskRow = z.object({ n: z.coerce.number().int(), stored_at: z.date(), held_why: z.string().nullable() })
@@ -372,6 +373,12 @@ const WrongCountRow = z.object({ wrong: z.coerce.number().int() })
 const ThreadIdRow = ThreadRow.pick({ thread: true })
 const NewProductRow = z.object({ new_product: z.string() })
 const MessageNumberRow = Row.pick({ n: true })
+const OldTitleRow = z.object({ title: z.string().nullable() })
+const BegunRow = z.object({
+  copy: z.coerce.number().int(),
+  original: z.coerce.number().int(),
+  source: z.number().int(),
+})
 
 export function postgresThreadStore(tx: SQL): ThreadStore {
   const select = () => tx`
@@ -456,7 +463,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async reopen(thread, at) {
       await tx`
         UPDATE factory.threads SET ended_at = NULL, end_why = NULL, end_words = NULL, joined_into = NULL,
-          joined_at = NULL, joined_moved = NULL, reopened_at = ${at}
+          joined_at = NULL, joined_moved = NULL, ended_rhythm = NULL, reopened_at = ${at}
         WHERE thread = ${thread} AND ended_at IS NOT NULL`
     },
 
@@ -480,6 +487,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           EXISTS (SELECT 1 FROM factory.thread_rhythms r WHERE r.thread = t.thread) AS rhythm,
           GREATEST(t.reopened_at, t.made_at, (SELECT max(m.stored_at) FROM factory.thread_messages m
             WHERE m.thread = t.thread AND NOT starts_with(m.id, ${END_IDS}) AND NOT (${answerToAsk}) AND m.kind <> 'note')) AS since,
+          t.reopened_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM factory.thread_messages m
+            WHERE m.thread = t.thread AND NOT starts_with(m.id, ${END_IDS}) AND NOT (${answerToAsk}) AND m.kind <> 'note'
+              AND m.stored_at >= t.reopened_at) AS taken_back,
           (SELECT m.text FROM factory.thread_messages m
             WHERE m.thread = t.thread AND m.kind = 'answer' AND NOT (${answerToAsk})
             ORDER BY m.n DESC LIMIT 1) AS answer
@@ -529,6 +539,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           plans: plans.map((raw) => EndingPlanRow.parse(raw)),
           since: row.since,
           answer: row.answer,
+          takenBack: row.taken_back,
         },
         ask: asked && { n: asked.n, storedAt: asked.stored_at, heldWhy: asked.held_why },
       }
@@ -635,7 +646,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       })
     },
 
-    async moveHome(thread, product) {
+    async moveHome(thread, product, exact) {
+      if (exact) {
+        await tx`
+          UPDATE factory.threads SET new_product = ${exact.newProduct}, product = ${product},
+            products = ${tx.array([...exact.products], 'TEXT')}
+          WHERE thread = ${thread}`
+        return
+      }
       const first = product === null ? tx`ARRAY[]::text[]` : tx`ARRAY[${product}]::text[]`
       await tx`
         UPDATE factory.threads SET new_product = NULL, product = ${product}, products = ${first} || ARRAY(
@@ -665,6 +683,65 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async dropRhythm(thread) {
       await tx`DELETE FROM factory.thread_rhythms WHERE thread = ${thread}`
+    },
+
+    async shelveRhythm(thread) {
+      await tx`
+        UPDATE factory.threads t SET ended_rhythm =
+          (SELECT to_jsonb(r) FROM factory.thread_rhythms r WHERE r.thread = t.thread)
+        WHERE t.thread = ${thread}`
+      await tx`DELETE FROM factory.thread_rhythms WHERE thread = ${thread}`
+    },
+
+    async unshelveRhythm(thread, at) {
+      // the last look counts as made now: the next one is an interval away, so the way back starts no agent
+      await tx`
+        INSERT INTO factory.thread_rhythms
+        SELECT (jsonb_populate_record(NULL::factory.thread_rhythms,
+          ended_rhythm || jsonb_build_object('last_slot', ${at}::timestamptz))).*
+        FROM factory.threads WHERE thread = ${thread} AND ended_rhythm IS NOT NULL
+        ON CONFLICT (thread) DO NOTHING`
+    },
+
+    async begunFrom(thread) {
+      const rows: unknown[] = await tx`
+        SELECT c.n AS copy, o.n AS original, o.thread AS source
+        FROM factory.threads t
+        JOIN factory.thread_messages c ON c.thread = t.thread AND c.stored_at = t.made_at
+        JOIN factory.thread_messages o ON o.n = c.from_n
+        WHERE t.thread = ${thread}`
+      return rows[0] === undefined ? null : BegunRow.parse(rows[0])
+    },
+
+    async takeBack({ thread, into, copy, original, at }) {
+      // the message was open when it left: it stands again as its copy does, unseen by any agent
+      await tx`
+        UPDATE factory.thread_messages o SET answered_at = c.answered_at, typed_at = NULL, taken_at = NULL,
+          held_why = NULL, stopped_at = NULL, gone_on_at = NULL
+        FROM factory.thread_messages c, factory.threads t
+        WHERE o.n = ${original} AND c.n = ${copy} AND t.thread = ${thread} AND o.answered_at = t.made_at`
+      await tx`
+        UPDATE factory.thread_messages SET to_n = ${original}
+        WHERE to_n = ${copy} AND NOT (kind = 'answer' AND EXISTS (
+          SELECT 1 FROM factory.thread_messages a WHERE a.to_n = ${original} AND a.kind = 'answer'))`
+      await tx`UPDATE factory.thread_messages SET answers_n = ${original} WHERE answers_n = ${copy}`
+      await tx`UPDATE factory.thread_acts SET message = ${original} WHERE message = ${copy}`
+      await tx`UPDATE factory.marks SET thread = ${into}, thread_message = ${original} WHERE thread_message = ${copy}`
+      // the server's own asks to close belong to their chat
+      const rows: unknown[] = await tx`
+        UPDATE factory.thread_messages SET thread = ${into},
+          typed_at = CASE WHEN answered_at IS NULL THEN NULL ELSE typed_at END,
+          taken_at = CASE WHEN answered_at IS NULL THEN NULL ELSE taken_at END,
+          held_why = NULL, stopped_at = NULL, gone_on_at = NULL
+        WHERE thread = ${thread} AND n <> ${copy} AND NOT starts_with(id, ${END_IDS})
+        RETURNING n`
+      const moved = rows.map((raw) => NumberRow.parse(raw).n)
+      if (moved.length) await tx`UPDATE factory.marks SET thread = ${into} WHERE thread_message IN ${tx(moved)}`
+      // the copy stays behind as a trace, no longer the way the message went: it may be split off again
+      await tx`
+        UPDATE factory.thread_messages SET id = id || ':back:' || n, from_n = NULL, from_thread = NULL,
+          answered_at = COALESCE(answered_at, ${at})
+        WHERE n = ${copy}`
     },
 
     async looked(thread, { slot, n }) {
@@ -733,7 +810,12 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     },
 
     async name(thread, title) {
-      await tx`UPDATE factory.threads SET title = ${title} WHERE thread = ${thread}`
+      const rows: unknown[] = await tx`
+        UPDATE factory.threads t SET title = ${title}
+        FROM (SELECT thread, title FROM factory.threads WHERE thread = ${thread} FOR UPDATE) old
+        WHERE t.thread = old.thread
+        RETURNING old.title`
+      return rows[0] === undefined ? null : OldTitleRow.parse(rows[0]).title
     },
 
     async toldSession(thread) {

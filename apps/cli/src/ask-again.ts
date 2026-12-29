@@ -74,6 +74,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'thread.send',
   // an ended chat stays ended, the split's own id and a passed message's name the copy, and a chat moved twice is the same
   'thread.end',
+  // an open chat stays open
+  'thread.reopen',
   'thread.split',
   'thread.pass',
   'thread.move',
@@ -113,7 +115,7 @@ const NO_NAME = 'the body names no call or key, so a repeat is not known as one'
 /** Asked again only after a refused connection, whatever the body carries; each with why (`docs/operations.md`). */
 export const NEVER_ASKED_AGAIN: Readonly<Record<string, string>> = {
   'thread.join': 'a repeat of a join that happened is refused: the chat has ended',
-  'thread.undo': 'a repeat of an undo that happened is refused: the chat was not joined',
+  'thread.undo': 'a repeat of an undo that happened is refused: the chat was not joined or split off',
   'away.end': NO_NAME,
   'away.set': NO_NAME,
   'accounts.mode': NO_NAME,

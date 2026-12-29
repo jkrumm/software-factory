@@ -438,6 +438,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread probe-stop <thread>` | press Stop in a probe chat; no other chat |
 | `factory thread put <thread>` | put a picture, a document or a shipped Issue in a chat (what 'thread show &lt;thing>' sends) |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
+| `factory thread reopen <thread>` | take an end back; no agent is started |
 | `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |
 | `factory thread rhythm <thread>` | set a chat's clock: a look every interval until an end date; off takes it away |
 | `factory thread say <thread>` | say a question or news in a chat; a question with --to closes that message |
@@ -449,7 +450,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
 | `factory thread tell` | put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); the same --id again is one message |
 | `factory thread tiers` | the tiers and efforts a chat may be set to, the factory's own marked, and why one cannot be served now |
-| `factory thread undo <thread>` | put a joined chat back, within the hour |
+| `factory thread undo <thread>` | within the hour: put a joined chat back, or a split one back where it came from |
 | `factory thread unpin <thread>` | take a chat off the pinned ones |
 | `factory thread unsay` | take a told sentence back while the agent has not taken it |
 | `factory thread write-notes <thread>` | write a chat's page of notes: the whole page, at most 8000 characters |

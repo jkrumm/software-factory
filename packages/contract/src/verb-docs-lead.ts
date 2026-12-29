@@ -59,6 +59,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread end --out "Queue reads in 40 ms" --waits "nothing" --yours "nothing"',
     index: ['thread'],
   },
+  'thread reopen': {
+    task: 'steer',
+    line: 'take an end back; no agent is started',
+    example: 'factory thread reopen 12',
+    index: ['thread'],
+  },
   'thread pass': {
     task: 'steer',
     line: 'hand his message to another chat (--to) or a new one (--new)',
@@ -79,7 +85,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'thread undo': {
     task: 'steer',
-    line: 'put a joined chat back, within the hour',
+    line: 'put a joined or split chat back, within the hour',
     example: 'factory thread undo 12',
     index: ['owner'],
   },

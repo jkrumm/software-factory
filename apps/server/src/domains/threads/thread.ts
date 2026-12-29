@@ -553,7 +553,7 @@ export interface ThreadStore {
   /** ends the chat at `at`; `joined` for one that went on in another */
   end(
     thread: number,
-    input: { at: Date; why: string; words: string | null; joined?: { into: number; moved: JoinMoved } },
+    input: { at: Date; why: string; words: string | null; joined?: { into: number; moved: JoinMoved | null } },
   ): Promise<void>
   /** the plans the chat holds go to `into`, with what the pass saw of each; answers their refs */
   movePlans(from: number, into: number, at: Date, only?: readonly string[]): Promise<string[]>
@@ -575,7 +575,11 @@ export interface ThreadStore {
   settle(n: number, at: Date): Promise<void>
   travel(ns: readonly number[]): Promise<MessageTravel[]>
   /** another home, the products it touches kept; a new product's name is dropped */
-  moveHome(thread: number, product: string | null): Promise<void>
+  moveHome(
+    thread: number,
+    product: string | null,
+    exact?: { products: readonly string[]; newProduct: string | null },
+  ): Promise<void>
   /** every plan a chat holds now; `thread` narrows to one */
   holdings(thread?: number): Promise<PlanHolding[]>
   sawPlan(id: string, seen: string): Promise<void>
@@ -586,6 +590,14 @@ export interface ThreadStore {
   /** replaces the chat's rhythm */
   setRhythm(rhythm: Rhythm): Promise<void>
   dropRhythm(thread: number): Promise<void>
+  /** takes the rhythm off a chat and keeps it with the chat until it is open again */
+  shelveRhythm(thread: number): Promise<void>
+  /** puts the kept rhythm back, its next look an interval after `at`; call before `reopen`, which forgets it */
+  unshelveRhythm(thread: number, at: Date): Promise<void>
+  /** for a chat split off another: its first message, the one it is a copy of and that one's chat; else null */
+  begunFrom(thread: number): Promise<{ copy: number; original: number; source: number } | null>
+  /** every message of a split chat but its copy goes back to `into`; the original stands as the copy does */
+  takeBack(input: { thread: number; into: number; copy: number; original: number; at: Date }): Promise<void>
   /** the last look handled; `n` the message it stored */
   looked(thread: number, input: { slot: Date; n: number | null }): Promise<void>
   /**
@@ -608,7 +620,8 @@ export interface ThreadStore {
   addNotes(thread: number, notes: ThreadNotes & { session: number | null }): Promise<void>
   /** whether `author` wrote a version above `version` */
   wroteSince(thread: number, version: number, author: ThreadNoteAuthor): Promise<boolean>
-  name(thread: number, title: string): Promise<void>
+  /** sets the title, null: the one made from the first message; answers the title that was set before */
+  name(thread: number, title: string | null): Promise<string | null>
   toldSession(thread: number): Promise<ToldSession | null>
   /** records that the session was shown this version of the notes */
   saw(session: number, version: number): Promise<void>
