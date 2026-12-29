@@ -4,6 +4,7 @@ import {
   behindWords,
   cameOutShown,
   headFacts,
+  stoppedFacts,
   nearestProducts,
   productAt,
   productChats,
@@ -145,4 +146,14 @@ test("Undo of a repo's switch goes into its product's chat, and nowhere when non
   })
   expect(goOnFor('iris', on)).toBeNull()
   expect(goOnFor(null, on)).toBeNull()
+})
+
+describe('stoppedFacts', () => {
+  test('an index not read is never "nothing is stopped"', () => {
+    expect(stoppedFacts(['argo'], { projects: undefined, isError: false })).toEqual(['Reading whether work is stopped'])
+    expect(stoppedFacts(['argo'], { projects: undefined, isError: true })).toEqual([
+      'Stop state not read. Reload the page to try again.',
+    ])
+    expect(stoppedFacts(['argo'], { projects: [], isError: false })).toEqual([])
+  })
 })

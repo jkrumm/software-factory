@@ -26,9 +26,13 @@ export const PLANS_SHOWN = 8
 /** Each stopped repo of the product in words; the factory's own switch once, without a repo's name. */
 export function stoppedFacts(
   repos: readonly string[],
-  projects: readonly Pick<ProjectIndexRow, 'name' | 'queue'>[] | undefined,
+  index: { projects: readonly Pick<ProjectIndexRow, 'name' | 'queue'>[] | undefined; isError: boolean },
 ): string[] {
-  const facts = (projects ?? []).flatMap((project) => {
+  const { projects, isError } = index
+  // no projects is no answer yet, never "nothing is stopped"
+  if (projects === undefined)
+    return [isError ? 'Stop state not read. Reload the page to try again.' : 'Reading whether work is stopped']
+  const facts = projects.flatMap((project) => {
     const words = repos.includes(project.name) ? projectSwitchWords(project.queue) : null
     return words === null ? [] : [project.queue.whole ? words : `${project.name}: ${words}`]
   })
