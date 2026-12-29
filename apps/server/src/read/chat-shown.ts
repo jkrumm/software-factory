@@ -4,7 +4,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { cut, firstSentence } from './plain.ts'
 import { type KeptPicture, shipShown } from './ship-shown.ts'
-import { shortOf } from './short-name.ts'
+import { namedChange } from './short-name.ts'
 
 /**
  * The cards of a chat's messages (`card`), read as they are when the chat is: the title, a document's first line and
@@ -74,8 +74,7 @@ async function shipped(sql: SQL, ids: readonly string[], keptPicture: KeptPictur
       const shown = await shipShown(row.payload, keptPicture)
       return {
         ...gone(row.id),
-        title: row.title ?? row.id,
-        short: shortOf(row.name, row.title ?? row.id),
+        ...namedChange(row.name, row.title ?? row.id),
         tried: shown.tried,
         picture: shown.picture,
       }
