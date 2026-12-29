@@ -1,6 +1,6 @@
 -- Issue 12661 (plan row cl-fields-his): what the owner marks can be taken back. Expand only: the previous release ignores
 -- the tables and the view, and the triggers only observe (rollback: DROP VIEW factory.artifact_standing, DROP TABLE
--- factory.marked_new, factory.not_useful and factory.product_pins, DROP TRIGGER changes_threads_read).
+-- factory.marked_new, factory.not_useful and factory.product_pins).
 
 -- "Mark as new" of a document or collection: one row per subject and act, so a page with no seen row can be marked too,
 -- and an Undo takes back its own act alone. A seen mark under one counts as absent; reading the subject ends them all.
@@ -34,7 +34,3 @@ CREATE TABLE factory.product_pins (
 );
 CREATE TRIGGER changes_product_pins AFTER INSERT OR DELETE ON factory.product_pins
   FOR EACH ROW EXECUTE FUNCTION factory.changes_table('plan', 'pin');
-
--- A chat read, or marked as new again, says so to every open page: they trust the stream and no longer poll for it.
-CREATE TRIGGER changes_threads_read AFTER UPDATE OF read_n ON factory.threads
-  FOR EACH ROW WHEN (NEW.read_n IS DISTINCT FROM OLD.read_n) EXECUTE FUNCTION factory.changes_table('thread', 'chat');
