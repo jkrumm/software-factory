@@ -1,6 +1,8 @@
 title: "Find goes to every place and thing and does its acts"
 repo: "software-factory"
-after: ["cl-frame","cl-find","cl-acts"]
+after: [ "cl-frame", "cl-find", "cl-acts" ]
+issue: 12903
+outcome: done
 facts:
   why: |-
     Find loads every Issue in advance and lists commands before things.
