@@ -409,7 +409,7 @@ export const polled = {
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
 const READY_SUMMARY =
-  "the ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
+  "ready Issues in queue order; with --explain every other open Issue's root: the walk down its open waits to the nodes that wait on nothing in the graph, the most stuck of those and of the gates and holds on the way, classed work (running or ready), gate, owner, held (a broken edge, a stall, a cycle) or stranded (a drained project, a paused plan), grouped by root with what it holds, the cycles and the critical path; --plan, --repo and --product narrow it"
 
 /** Follow-ups read a month: the owner comes back to a ship in the two weeks after it. */
 const FOLLOW_UPS_DAYS = 30
@@ -1348,7 +1348,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.horizon',
           summary:
-            "the days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date. Work repos are never on it",
+            "days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date. Work repos are never on it",
         },
       },
     )
@@ -1508,7 +1508,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.chain',
           summary:
-            'the dependency chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo',
+            'the chain across projects: open Issues and plan rows not yet filed as nodes, after edges, and what blocks each queued Issue now; `issue` narrows it to what that Issue waits on and what waits on it, `repo` to one repo',
         },
       },
     )

@@ -120,7 +120,22 @@ export interface PlacesFacts {
   max: number
 }
 
-const Override = z.object({ places: Int, until: z.date(), by: z.string() })
+export const PlacesOverrideRow = z.object({ places: Int, until: z.date(), by: z.string() })
+
+/**
+ * The places in force in a project and who set the figure: the unexpired override, else the count, else `leads:`. Limits
+ * and the list of every product's places (`product-places.ts`) both say this one.
+ */
+export function placesFigure(
+  stored: Parameters<typeof placesOf>[0],
+  counted: number | undefined,
+  override: z.infer<typeof PlacesOverrideRow> | null,
+): Pick<PlacesFacts, 'places' | 'by'> {
+  const automatic = placesOf(stored, counted === undefined ? undefined : { count: counted })
+  const places = override?.places ?? automatic ?? stored.leads
+  if (override) return { places, by: override.by === 'orchestrator' ? 'the orchestrator' : 'you' }
+  return { places, by: places < stored.leads ? 'its merge window' : 'your project file' }
+}
 
 /** A project's places, who set the figure in force, and what waits for them; null: no such project or no places. */
 export async function readPlaces(sql: SQL, project: string, now: Date): Promise<PlacesFacts | null> {
@@ -133,21 +148,12 @@ export async function readPlaces(sql: SQL, project: string, now: Date): Promise<
     const samples: unknown[] = await tx`
       SELECT at, kind, project, first_count, any_count FROM factory.wait_samples
       WHERE at = (SELECT max(at) FROM factory.wait_samples WHERE at > ${new Date(now.getTime() - 30 * 60_000)})`
-    const override = raw ? Override.parse(raw) : null
+    const override = raw ? PlacesOverrideRow.parse(raw) : null
     const counted = count ? z.object({ places: Int }).parse(count).places : undefined
-    const automatic = placesOf(stored.stored, counted === undefined ? undefined : { count: counted })
-    const places = override?.places ?? automatic ?? stored.stored.leads
     const [set] = setsOf(samples, [])
     return {
-      places,
+      ...placesFigure(stored.stored, counted, override),
       ruled: stored.stored.leads,
-      by: override
-        ? override.by === 'orchestrator'
-          ? 'the orchestrator'
-          : 'you'
-        : places < stored.stored.leads
-          ? 'its merge window'
-          : 'your project file',
       override: override && { places: override.places, until: override.until.toISOString() },
       sample: set ?? null,
       max: MAX_LEADS,
