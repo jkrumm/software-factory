@@ -24,6 +24,8 @@ const chatOf = (title: string) => withSql((sql) => makeChat(sql, title, new Date
 
 test('a document, a shipped change and a picture the agent showed each open their thing', async ({ page }) => {
   const { shown, shipped } = seeded()
+  // another file of this worker may have opened the chat's document already, and the wait below needs it unread
+  await withSql((sql) => sql`DELETE FROM factory.artifact_seen`)
   await page.goto(`/chats/${shown}`)
   const cards = page.getByTestId('talk-card')
   await expect(cards).toHaveCount(2)
