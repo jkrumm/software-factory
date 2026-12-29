@@ -234,6 +234,55 @@ describe('a list of step hosts', () => {
     })
   })
 
+  describe('a step on both platforms: the arm64 host first, the amd64 one only while the mini makes it wait', () => {
+    const both = async (arm: RemoteProbeAnswer | null = answer(AT)) => {
+      probed.arm = arm
+      probed.vps = answer(AT)
+      await world.db.sql`
+        UPDATE factory.planning_projects SET project = ${JSON.stringify({
+          ...PROJECT,
+          steps: {
+            unit: {
+              make: 'test',
+              remote: true,
+              bun: '1.4.3',
+              dockerfile: 'Dockerfile',
+              platforms: ['linux/arm64', 'linux/amd64'],
+            },
+          },
+        })}::text::jsonb`
+      hosts = [
+        {
+          name: 'arm',
+          target: 'arm',
+          projects: ['p'],
+          platforms: ['linux/arm64'],
+          probe: { latest: () => probed.arm ?? null },
+        },
+        { name: 'vps', target: 'vps', projects: ['p'], probe: { latest: () => probed.vps ?? null } },
+      ]
+    }
+
+    test('the mini waiting and the arm64 host full: the amd64 host takes it', async () => {
+      await both(null)
+      await fillMini()
+      expect(value(await step()).host).toBe('vps')
+    })
+
+    test('the arm64 host with room takes it, never the amd64 one', async () => {
+      await both()
+      await fillMini()
+      expect(value(await step()).host).toBe('arm')
+    })
+
+    test('a free mini slot keeps it while the amd64 host measured slower', async () => {
+      await both(null)
+      await runs('mini', 100_000, 6)
+      await runs('vps', 125_000, 5)
+      expect(value(await step())).toMatchObject({ granted: true, host: 'mini', remote: null })
+    })
+  })
+
   test('a run no host admits is recorded with every host that was asked', async () => {
     hosts = hosts.map((host) => ({ ...host, projects: [] }))
     value(await step())
@@ -505,6 +554,21 @@ describe('the ranking', () => {
       { name: 'fast', worth: true },
       { name: 'unrun', worth: true },
       { name: 'slow', worth: false },
+    ])
+  })
+
+  test('a step on both platforms: the arm64 host ends it sooner, and the amd64 host is worth it only while the mini makes it wait', () => {
+    const hosts = [
+      { name: 'vps', runMs: 196_000, slowdown: 1.5, prefer: true, slower: true },
+      { name: 'arm', runMs: 105_000, slowdown: 1, prefer: true, slower: false },
+    ]
+    expect(rankHosts({ miniRunMs: 136_000, hosts, expectedWaitMs: 100_000, miniShort: false })).toEqual([
+      { name: 'arm', worth: true },
+      { name: 'vps', worth: true },
+    ])
+    expect(rankHosts({ miniRunMs: 136_000, hosts, expectedWaitMs: 30_000, miniShort: false })).toEqual([
+      { name: 'arm', worth: true },
+      { name: 'vps', worth: false },
     ])
   })
 })
