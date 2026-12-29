@@ -251,7 +251,6 @@ function RoomLink({ cell }: { cell: HourCell | undefined }) {
       size="sm"
       variant="secondary"
       className="w-fit"
-      nativeButton={false}
       render={<Link to="/bottleneck" {...bottleneckFilters.field.at.link(cell.hour)} />}
     >
       <ArrowRightIcon />

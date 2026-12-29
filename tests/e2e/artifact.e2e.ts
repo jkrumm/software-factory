@@ -491,10 +491,16 @@ test.describe('on a phone', () => {
     const passage = await page.evaluate<{ top: number; bottom: number; left: number }>(RECT)
     const composer = page.getByRole('form', { name: 'Comment on the selection' })
     await expect(composer).toBeVisible()
-    const box = await page.getByRole('dialog', { name: 'Comment on the selection' }).boundingBox()
+    const dialog = page.getByRole('dialog', { name: 'Comment on the selection' })
+    // under the passage, or over it where the screen has no room below; never across it (polled: the popup scales in)
+    await expect
+      .poll(async () => {
+        const at = await dialog.boundingBox()
+        return !!at && (at.y >= passage.bottom || at.y + at.height <= passage.top)
+      })
+      .toBe(true)
+    const box = await dialog.boundingBox()
     if (!box) throw new Error('no box')
-    // under the passage, or over it where the screen has no room below; never across it
-    expect(box.y >= passage.bottom || box.y + box.height <= passage.top).toBe(true)
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(390)
     await page.keyboard.press('Escape')

@@ -91,7 +91,7 @@ export function ChatRow({
       data-rail-row
       aria-current={current ? 'page' : undefined}
       className={cn(
-        'flex min-w-0 gap-2 rounded-ctrl px-2 py-1 outline-none hover:bg-accent focus-ring aria-[current=page]:bg-selected data-popup-open:bg-accent',
+        'flex min-w-0 gap-2 rounded-ctrl px-2 py-1 outline-none hover:bg-accent focus-ring aria-[current=page]:bg-selected data-open:bg-accent',
         large && 'min-h-11 py-2',
       )}
     />

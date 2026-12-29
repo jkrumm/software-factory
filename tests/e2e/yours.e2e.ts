@@ -226,7 +226,7 @@ test('his words are the answer, and they stay when the send fails', async ({ pag
 
   await page.unroute(`**/v1/errands/${id}/done`)
   await words(page).press('Enter')
-  await expect(page.getByText('Your answer is stored')).toBeVisible()
+  await expect(page.getByText('Your answer is stored').first()).toBeVisible()
   await expect(matterOf(page)).toHaveCount(0)
   expect(await errandOf(apiUrl, id)).toMatchObject({ doneNote: 'Which landlord?' })
 })
@@ -235,7 +235,7 @@ test('it is done, do it yourself and not now each end what is shown', async ({ p
   const done = await ask(apiUrl, 'Charge the button')
   await open(page, done.id)
   await press(page, 'It is done')
-  await expect(page.getByText('Stored as done')).toBeVisible()
+  await expect(page.getByText('Stored as done').first()).toBeVisible()
   expect((await errandOf(apiUrl, done.id)).closedKind).toBe('done')
 
   const self = await ask(apiUrl, 'Restart the hub')
@@ -297,7 +297,7 @@ test('an answer with the tick is kept to until he takes it back; without the tic
   await open(page, await askDirection(apiUrl, 'Keep the old import?'))
   await tick.click()
   await press(page, 'keep')
-  await expect(page.getByText('Stored: keep. It holds from now on')).toBeVisible()
+  await expect(page.getByText('Stored: keep. It holds from now on').first()).toBeVisible()
   try {
     await page.goto('/yours')
     await keptTo(page).click()
@@ -452,7 +452,7 @@ test('y opens Yours over a document, an answer leaves the half-written comment s
     .click()
   await expect(page).toHaveURL((url) => url.pathname === `/artifacts/${spec}` && openYours(url) === id)
   await drawer(page).getByRole('button', { name: 'It is done', exact: true }).click()
-  await expect(page.getByText('Stored as done')).toBeVisible()
+  await expect(page.getByText('Stored as done').first()).toBeVisible()
   await expect(drawer(page).getByTestId('yours-sentence')).toBeVisible()
   await expect(comment).toHaveValue('Half a thoughty')
 

@@ -546,8 +546,8 @@
                 "pattern": "^Pressable$",
                 "allow": [
                   "layout",
-                  "rounded-ctrl",
-                  "rounded-chip"
+                  "rounded-ctr*",
+                  "rounded-chi*"
                 ],
                 "deny": [
                   "h-*",
@@ -945,7 +945,7 @@
                   "size-*",
                   "display"
                 ],
-                "message": "Input owns its height and display: use size (md, sm), or eject it (basalt-ui eject input)."
+                "message": "Input owns its height and display: use size (md, sm, heading), or eject it (basalt-ui eject input)."
               },
               {
                 "pattern": "^Kbd$",

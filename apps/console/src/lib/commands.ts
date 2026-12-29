@@ -4,7 +4,7 @@ import type { AnyRouter } from '@tanstack/react-router'
 import { defineCommands } from 'basalt-ui/shell'
 import { SCREEN_LIST } from './nav.ts'
 import { peekOf } from './peek.ts'
-import { OTHER_POPUP, parentOf } from './shortcuts.ts'
+import { parentOf, popupOpen } from './shortcuts.ts'
 import { setThemePreference, type ThemePreference } from './theme.ts'
 
 const THEMES: ReadonlyArray<{ preference: ThemePreference; label: string; icon: Icon }> = [
@@ -90,7 +90,7 @@ export function consoleCommands({
       chord: 'Escape',
       group: 'Anywhere',
       listed: false,
-      enabled: () => leaves() !== null && !document.querySelector(OTHER_POPUP),
+      enabled: () => leaves() !== null && !popupOpen(),
       run: () => {
         const parent = leaves()
         if (parent === null) return

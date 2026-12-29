@@ -129,7 +129,7 @@ function Head({ model }: { model: BottleneckModel }) {
         </p>
       ) : null}
       {hour ? (
-        <Button size="sm" variant="ghost" className="w-fit" nativeButton={false} render={<Link to="/bottleneck" />}>
+        <Button size="sm" variant="ghost" className="w-fit" render={<Link to="/bottleneck" />}>
           <ClockCountdownIcon />
           Now
         </Button>

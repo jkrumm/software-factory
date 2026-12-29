@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { Peek as PeekPanel } from '@/components/kit/peek'
 import { Skeleton } from '@/components/kit/skeleton'
 import { isPlainClick, type Peek, peekOf, peekPage, peekSearch, peekTarget, setPeekOpener } from '@/lib/peek'
-import { isField, OTHER_POPUP } from '@/lib/shortcuts'
+import { isField, popupOpen } from '@/lib/shortcuts'
 
 // the Issue and artifact views (markdown, the annotation panel) are a chunk of their own, fetched when the first peek opens
 const PeekContent = lazy(() => import('./content'))
@@ -105,7 +105,7 @@ export function PeekHost() {
         event.target.blur()
         return
       }
-      if (document.querySelector(OTHER_POPUP)) return
+      if (popupOpen()) return
       close()
     }
     window.addEventListener('keydown', onKey)

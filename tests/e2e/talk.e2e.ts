@@ -875,7 +875,7 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await expect(queued.getByRole('button')).toHaveCount(0)
   await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()
   await running.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.getByRole('heading', { name: 'Not stopped' })).toBeVisible()
+  await expect(page.getByText('Not stopped').first()).toBeVisible()
   expect(asked).toEqual([JSON.stringify({ reason: 'stopped in the chat' })])
   // the listener forwards it: the API answers in its own words, never "read only"
   const answered = await page.request.post('/issues/99902/pause', {
@@ -1084,8 +1084,8 @@ test('keys alone find a product by a repo of it, and the draft stays', async ({ 
 
   await forButton(page).press('Enter')
   await expect(find(page)).toBeFocused()
-  await page.keyboard.press('Home')
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('tool-2')
+  await expect(page.getByRole('listbox').getByRole('option').first()).toContainText('tool-2')
   await page.keyboard.press('Enter')
   await expect(forButton(page)).toHaveAccessibleName('For: tool-2')
   await forButton(page).press('Enter')

@@ -340,7 +340,9 @@ function Chat({ thread }: { thread: number }) {
   const plans = useMemo(() => (data ? plansInOrder(data) : []), [data])
   // after whichever render draws the box: the tab or the fold that brings it back commits later than the click
   useEffect(() => {
-    const box = wantsBox.current ? boxRef.current?.querySelector('textarea') : null
+    const box = wantsBox.current
+      ? boxRef.current?.querySelector<HTMLTextAreaElement>('textarea:not([aria-hidden])')
+      : null
     if (!box) return
     wantsBox.current = false
     box.focus()

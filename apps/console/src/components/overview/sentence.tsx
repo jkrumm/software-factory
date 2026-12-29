@@ -61,11 +61,11 @@ function Under({ under: { words, needsHim, action } }: { under: NonNullable<NowH
 /** An address outside the Console opens beside it, a path of its own in place. */
 function Action({ words, target }: NonNullable<NonNullable<NowHead['under']>['action']>) {
   return target.startsWith('/') ? (
-    <Button size="sm" nativeButton={false} render={<Link to={target as never} />}>
+    <Button size="sm" render={<Link to={target as never} />}>
       {words}
     </Button>
   ) : (
-    <Button size="sm" nativeButton={false} render={<a href={externalHref(target)} target="_blank" rel="noreferrer" />}>
+    <Button size="sm" render={<a href={externalHref(target)} target="_blank" rel="noreferrer" />}>
       <ArrowSquareOutIcon aria-hidden />
       {words}
     </Button>

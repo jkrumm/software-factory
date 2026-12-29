@@ -3,7 +3,7 @@ import type { NowModel } from '@software-factory/contract'
 import { ControlHome } from 'basalt-ui/controls'
 import { Combobox } from 'basalt-ui/ui/combobox'
 import { Status } from 'basalt-ui/ui/status'
-import { useRef, useState } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { ProductIcon, productIcon } from '@/components/talk/product-icon'
 import { forGroups, forWords, newChoice, newNameOf, stateOf, type ForProduct } from '@/lib/for-picker'
 
@@ -49,7 +49,13 @@ export function ForPicker({
   startOpen?: boolean
   onDone?: () => void
 }) {
-  const [open, setOpen] = useState(startOpen)
+  const [open, setOpen] = useState(false)
+  // a combobox told to be open on its first render does not open: it is asked to once it stands
+  useEffect(() => {
+    if (!startOpen) return
+    const frame = requestAnimationFrame(() => setOpen(true))
+    return () => cancelAnimationFrame(frame)
+  }, [startOpen])
   const [query, setQuery] = useState('')
   // unset until he says so: the choice may still be on its way when the list opens
   const [asked, setSeveral] = useState<boolean | null>(null)
@@ -125,8 +131,6 @@ export function ForPicker({
     <ControlHome home="picker">
       <Combobox<string, boolean>
         trigger="button"
-        // the sheet a phone would get does not scroll and hides the footer, upstream:12379
-        present="popup"
         aria-label={`For: ${words}`}
         className="max-w-90"
         disabled={on.length === 0}

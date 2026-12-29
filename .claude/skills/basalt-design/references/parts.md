@@ -53,6 +53,8 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `RunButton` (`basalt-ui/page`): a press sends a command that takes seconds
 - `RunList` (`basalt-ui/page`): commands started with `RunButton` or a queue need their outcome on the page
 - `Section` (`basalt-ui/page`): a page has several parts that each need a heading, their own controls or an anchor
+- `SectionGrid` (`basalt-ui/page`): the sections of a page have a written sequence and width, above all one that is data (a saved layout, a config, a manifest)
+- `SectionGridItem` (`basalt-ui/page`): a cell of a `SectionGrid`
 - `SettingsLayout` (`basalt-ui/page`): a page is settings: sections of rows under one title, with rows a link can point at
 - `SplitPage` (`basalt-ui/page`): a page is a list of things plus the pane for the chosen one (settings sections, a record browser)
 - `ToastHost` (`basalt-ui/page`): the app calls `notify`
@@ -206,7 +208,7 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `basalt-ui/ui/remote-pad` (`RemotePad`): the page drives a device or a cursor key by key: a TV, a player, a camera mount
 - `basalt-ui/ui/resizable` (`ResizableHandle`, `ResizablePanel`): two or more regions share one box and the reader should choose how much room each gets (a list and its detail, an editor and its output)
 - `basalt-ui/ui/scroll-area` (`ScrollArea`): a bounded region (a log, a list in a panel) scrolls on its own and must stay keyboard-reachable
-- `basalt-ui/ui/segmented` (`Segmented`): a view or a range is one of two to five short options switched in place
+- `basalt-ui/ui/segmented` (`Segmented`): a view or a range is one of two to five short options switched in place, or (`variant="chips"`) rows are filtered by chips with a count each
 - `basalt-ui/ui/select` (`NativeSelect`, `Select`): a person picks one of fewer than 10 known values
 - `basalt-ui/ui/separator` (`Separator`): a hairline divides two groups that are not already apart by a gap or a surface
 - `basalt-ui/ui/sheet` (`Sheet`): a record is edited or inspected beside the page and the page behind stays in view (modal decision: `Dialog`)

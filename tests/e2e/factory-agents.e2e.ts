@@ -101,7 +101,7 @@ for (const viewport of [
     ] as const
     for (const [name, target, words] of hovered) {
       await target.hover()
-      await expect(page.getByRole('tooltip')).toContainText(words)
+      await expect(page.getByRole('tooltip').filter({ hasText: words })).toBeVisible()
       const box = await card.boundingBox()
       await page.screenshot({
         path: join(OUT, `factory-agents-1800-tooltip-${name}.png`),
