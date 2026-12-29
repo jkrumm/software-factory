@@ -42,7 +42,7 @@ describe("the owner's line", () => {
   test('the checkpoint link defaults to the Console listener on its port, which serves the page at its root', () => {
     const { consoleUrl } = loadOwnersLine({})
     expect(consoleUrl).toBe('http://127.0.0.1:7795')
-    expect(deepLink(consoleUrl, 'errand_1')).toBe('http://127.0.0.1:7795/checkpoints/errand_1')
+    expect(deepLink(consoleUrl, 'errand_1')).toBe('http://127.0.0.1:7795/yours?item=errand_1')
   })
 
   test('the default follows FACTORY_CONSOLE_PORT', () => {

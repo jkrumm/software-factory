@@ -13,7 +13,7 @@ export interface LetterDeps {
   clock: Clock
   /** the owner's line */
   notifier: Line
-  /** the Console's base address; a tap on the message goes to its Needs-you page with the day (`letterLink`) */
+  /** the Console's base address; a tap on the message goes to its Yours page with the day (`letterLink`) */
   link: string
   /** the Pulse's headline line (`read/pulse-headline.ts`) */
   headline(now: Date): Promise<string>

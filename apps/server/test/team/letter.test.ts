@@ -273,7 +273,7 @@ describe('letterPass', () => {
     expect(letter?.sentAt).not.toBeNull()
     expect(letter?.openedAt).toBeNull()
     // a tap goes to Needs-you with the day, so the first visit by it is the letter's open
-    expect(sent[0]?.link).toBe(`http://127.0.0.1:1/needs-you?letter=${WEEK}`)
+    expect(sent[0]?.link).toBe(`http://127.0.0.1:1/yours?letter=${WEEK}`)
   })
 
   test('a plan that ended yesterday is in the letter once and not the day after', async () => {

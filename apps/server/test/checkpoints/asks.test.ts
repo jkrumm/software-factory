@@ -232,7 +232,7 @@ describe('a Decision on the phone', () => {
       kind: 'decision',
       checkpoint: decision.id,
       text: 'optional',
-      url: `https://console.example.test/checkpoints/${decision.id}`,
+      url: `https://console.example.test/yours?item=${decision.id}`,
     })
     expect(ask.question.question).toBe('Which logging library should the server use?')
     expect(ask.question.question.length).toBeLessThanOrEqual(160)
@@ -896,7 +896,7 @@ describe('the Iris adapter', () => {
         ],
         text: 'none',
         fallback: { option: 'o1', at: new Date('2026-03-02T00:00:00Z') },
-        url: 'https://console.example.test/checkpoints/decision_1',
+        url: 'https://console.example.test/yours?item=decision_1',
         readings: { o1: 'a', o2: 'b' },
       }
       expect(value(await port.place(question))).toEqual({ id: 'ask_9' })

@@ -1240,7 +1240,7 @@ describe("the owner's line", () => {
       kind: 'errand',
       issueId: 'issue_3',
       title: 'One step for you',
-      link: 'https://console.example.test/checkpoints/errand_1',
+      link: 'https://console.example.test/yours?item=errand_1',
     })
     expect(page.body.split('\n')).toEqual([
       '“Release it”, 2 minutes.',

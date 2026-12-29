@@ -62,7 +62,7 @@ function accountDates(accounts: NonNullable<DateFacts['accounts']>): NowDate[] {
           kind: 'offer_end',
           words: cut(offer.words ?? 'an offer ends'),
           needsHim: false,
-          target: '/subscriptions',
+          target: '/limits/subscriptions',
         },
       ]
     const used = new Set(offer.used)
@@ -78,7 +78,7 @@ function accountDates(accounts: NonNullable<DateFacts['accounts']>): NowDate[] {
             kind: 'account_reset',
             words: `${account.id} starts a new week`,
             needsHim: false,
-            target: '/subscriptions',
+            target: '/limits/subscriptions',
           },
         ]
       : [],
@@ -116,7 +116,9 @@ export function datesOf({ now, aheadMs, zone, accounts, github, gates, dated }: 
               kind: wait.of === 'plan_start' || wait.of === 'measurement_end' ? wait.of : 'dated',
               words: cut(wait.title),
               needsHim: wait.his,
-              target: wait.ref.startsWith('issue_') ? `/issues/${wait.ref}` : `/projects/${wait.project}/plan`,
+              target: wait.ref.startsWith('issue_')
+                ? `/issues/${wait.ref.slice('issue_'.length)}`
+                : `/projects/${wait.project}/plan`,
             },
           ]
         : [],

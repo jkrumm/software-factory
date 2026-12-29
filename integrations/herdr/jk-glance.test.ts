@@ -333,7 +333,7 @@ test("issueLink: the Issue's newest Needs you item, else the flow, else nothing"
       { id: 'other', issue: 'issue_8', ageMs: 1 },
     ]),
   )
-  expect(lib.issueLink('https://c.example.com/', 7, n)).toBe('https://c.example.com/needs-you?item=new')
+  expect(lib.issueLink('https://c.example.com/', 7, n)).toBe('https://c.example.com/yours?item=new')
   expect(lib.issueLink('https://c.example.com/', 9, n)).toBe('https://c.example.com/issues/9')
   expect(lib.issueLink('https://c.example.com/', 7, null)).toBe('https://c.example.com/issues/7')
   expect(lib.issueLink('', 7, n)).toBeNull()
@@ -391,9 +391,9 @@ test('the needs popover: what is his, the intake as a count, then what he set hi
   expect(JSON.stringify(n)).not.toContain('Secret')
   const m = lib.glanceModel({ needs: n, overview: null, flow: null, machine: null, base, at: now, flowAt: now, now })
   expect(m.details.needs.title).toBe('Needs you · 1')
-  expect(m.details.needs.link).toBe(`${base}/needs-you?item=e`)
+  expect(m.details.needs.link).toBe(`${base}/yours?item=e`)
   expect(m.details.needs.rows).toEqual([
-    { text: 'errand · dotfiles', right: '30h', link: `${base}/needs-you?item=e` },
+    { text: 'errand · dotfiles', right: '30h', link: `${base}/yours?item=e` },
     { text: 'intake', right: '1', tone: 'dim', link: `${base}/needs-you` },
     { text: 'set by you · argo', note: 'drain', right: '2h', tone: 'dim', link: `${base}/yours` },
     { text: 'set by you · iris', note: 'paused', right: '2h', tone: 'dim', link: `${base}/issues/7` },
@@ -401,17 +401,23 @@ test('the needs popover: what is his, the intake as a count, then what he set hi
 })
 
 test('consoleLink', () => {
-  expect(lib.consoleLink('https://c.example.com///', 'needs', null)).toBe('https://c.example.com/needs-you')
-  expect(lib.consoleLink('http://c.example.com', 'needs', { id: 'a b/c?d' })).toBe(
-    'http://c.example.com/needs-you?item=a%20b%2Fc%3Fd',
+  expect(lib.consoleLink('https://c.example.com///', 'yours', null)).toBe('https://c.example.com/yours')
+  expect(lib.consoleLink('http://c.example.com', 'yours', { id: 'a b/c?d' })).toBe(
+    'http://c.example.com/yours?item=a%20b%2Fc%3Fd',
   )
-  expect(lib.consoleLink('https://c.example.com/', 'flow', { id: 'x' })).toBe('https://c.example.com/flow')
+  expect(lib.consoleLink('https://c.example.com/', 'flow', { id: 'x' })).toBe('https://c.example.com/work/flow')
+  expect(lib.consoleLink('https://c.example.com', 'chain', null)).toBe('https://c.example.com/work?as=chain')
+  expect(lib.consoleLink('https://c.example.com', 'project', 'argo')).toBe('https://c.example.com/work?project=argo')
+  expect(lib.consoleLink('https://c.example.com', 'shipped', 'argo')).toBe(
+    'https://c.example.com/work?project=argo&as=done',
+  )
+  expect(lib.consoleLink('https://c.example.com', 'issue', null)).toBe('https://c.example.com/work/flow')
   expect(lib.consoleLink('https://c.example.com', 'health', null)).toBeNull() // the Console has no health page yet
-  expect(lib.consoleLink('', 'needs', null)).toBeNull()
+  expect(lib.consoleLink('', 'yours', null)).toBeNull()
   expect(lib.consoleLink(null, 'flow', null)).toBeNull()
-  expect(lib.consoleLink('javascript:alert(1)', 'needs', null)).toBeNull()
+  expect(lib.consoleLink('javascript:alert(1)', 'yours', null)).toBeNull()
   expect(lib.consoleLink('file:///etc/passwd', 'flow', null)).toBeNull()
-  expect(lib.consoleLink('ftp://c.example.com', 'needs', null)).toBeNull()
+  expect(lib.consoleLink('ftp://c.example.com', 'yours', null)).toBeNull()
 })
 
 test('terminalsMap: a closed Issue has no entry', () => {
@@ -439,7 +445,7 @@ test('terminalsMap: the shared feed is byte-identical for a fixture', () => {
     { id: 'e', issue: 7, terminal: { id: 'bad addr' } },
   ]
   expect(JSON.stringify(lib.terminalsMap(issues, sessions, n, 'https://c.example.com'))).toBe(
-    '{"mini/t0z":{"title":"Loose","summary":"S","state":"idle","repo":"proj","link":null},"mini/t1":{"title":"Seven","summary":"Sum 7","state":"working","repo":"dotfiles","link":"https://c.example.com/needs-you?item=it1"},"mini/t2":{"title":"Eight","summary":null,"state":"queued","repo":"software-factory","link":"https://c.example.com/issues/8"}}',
+    '{"mini/t0z":{"title":"Loose","summary":"S","state":"idle","repo":"proj","link":null},"mini/t1":{"title":"Seven","summary":"Sum 7","state":"working","repo":"dotfiles","link":"https://c.example.com/yours?item=it1"},"mini/t2":{"title":"Eight","summary":null,"state":"queued","repo":"software-factory","link":"https://c.example.com/issues/8"}}',
   )
 })
 
@@ -800,11 +806,11 @@ test('the host for the mini: load as a percent of its ceiling, the tone of the w
 
 test('the popovers: the reasons under each count, then a row per project with its count, each a link to the Console', () => {
   const m = lib.glanceModel(essentials())
-  expect(m.details.needs).toMatchObject({ title: 'Needs you · 1', tone: 'bad', link: `${base}/needs-you?item=it1` })
-  expect(rowsOf(m, 'needs')).toEqual([{ text: 'item', right: '1m', link: `${base}/needs-you?item=it1` }])
+  expect(m.details.needs).toMatchObject({ title: 'Needs you · 1', tone: 'bad', link: `${base}/yours?item=it1` })
+  expect(rowsOf(m, 'needs')).toEqual([{ text: 'item', right: '1m', link: `${base}/yours?item=it1` }])
   // Queued: one row per reason, the largest first (the board's own split), then its projects, then the change against 7 days ago
   expect(m.details.notStarted.title).toBe('Queued · 7')
-  expect(m.details.notStarted.link).toBe(`${base}/flow`)
+  expect(m.details.notStarted.link).toBe(`${base}/work/flow`)
   expect(rowsOf(m, 'notStarted').map((r: any) => [r.text, r.right])).toEqual([
     ['on another Issue', '2'],
     ['red line', '2'],
@@ -818,16 +824,16 @@ test('the popovers: the reasons under each count, then a row per project with it
   // At work: the Issues that run are a row of their own, an Issue the owner paused reads "on you"
   expect(m.details.inWork.title).toBe('At work · 3')
   expect(rowsOf(m, 'inWork')).toEqual([
-    { text: 'running', right: '2', link: `${base}/flow` },
-    { text: 'dotfiles', right: '1', link: `${base}/projects/dotfiles` },
-    { text: 'iris', right: '1', link: `${base}/projects/iris` },
-    { text: 'weatherorb', right: '1', link: `${base}/projects/weatherorb` },
+    { text: 'running', right: '2', link: `${base}/work/flow` },
+    { text: 'dotfiles', right: '1', link: `${base}/work?project=dotfiles` },
+    { text: 'iris', right: '1', link: `${base}/work?project=iris` },
+    { text: 'weatherorb', right: '1', link: `${base}/work?project=weatherorb` },
     { text: 'Change in 7 days', right: '▲ +5', tone: 'good' },
   ])
   expect(m.details.checking.title).toBe('Proving · 1')
-  expect(m.details.checking.link).toBe(`${base}/flow`)
+  expect(m.details.checking.link).toBe(`${base}/work/flow`)
   expect(rowsOf(m, 'checking')).toEqual([
-    { text: 'argo', right: '1', link: `${base}/projects/argo` },
+    { text: 'argo', right: '1', link: `${base}/work?project=argo` },
     { text: 'Change in 7 days', right: '– 0', tone: 'neutral' },
   ])
   expect(m.details.production.title).toBe('Production · 3 red')
@@ -843,7 +849,7 @@ test('the Shipped popover: the last 24 hours and 7 days by the hour, 30 days by 
   const m = lib.glanceModel(essentials())
   const d = m.details.shipped
   expect(d.title).toBe('Shipped in the last day · 89')
-  expect(d.link).toBe(`${base}/flow`)
+  expect(d.link).toBe(`${base}/work/flow`)
   const [day, week, month] = d.chart
   expect(d.chart).toHaveLength(3)
   // no daily bars for the 7 days: both short windows are hourly
@@ -861,9 +867,9 @@ test('the Shipped popover: the last 24 hours and 7 days by the hour, 30 days by 
   expect(month.right).toBe('435')
   // the projects that shipped in the last day: done or healed only, the busiest first
   expect(rowsOf(m, 'shipped')).toEqual([
-    { text: 'dotfiles', right: '2', link: `${base}/projects/dotfiles` },
-    { text: 'basalt-ui', right: '1', link: `${base}/projects/basalt-ui` },
-    { text: 'weatherorb', right: '1', link: `${base}/projects/weatherorb` },
+    { text: 'dotfiles', right: '2', link: `${base}/work?project=dotfiles&as=done` },
+    { text: 'basalt-ui', right: '1', link: `${base}/work?project=basalt-ui&as=done` },
+    { text: 'weatherorb', right: '1', link: `${base}/work?project=weatherorb&as=done` },
   ])
   // the height holds the three charts
   expect(d.height).toBe(lib.popupHeight(3, lib.chartHeight(3)))
@@ -930,7 +936,7 @@ test('the sidebar block is one line: Needs you and the lead count', () => {
   expect(lib.glanceModel(essentials()).side).toMatchObject({
     text: 'Needs you · 1 · 2 leads',
     tone: 'bad',
-    link: `${base}/needs-you?item=it1`,
+    link: `${base}/yours?item=it1`,
   })
   const quiet = lib.glanceModel({
     ...essentials(),
@@ -1033,10 +1039,10 @@ test('needsRows: the newest first, kind and repo and age, each a link to its ite
     ]),
   )
   expect(lib.needsRows(n, base)).toEqual([
-    { text: 'review · shutterflow', right: '5m', link: `${base}/needs-you?item=new` },
-    { text: 'errand', right: '2h', link: `${base}/needs-you?item=mid` },
-    { text: 'errand · dotfiles', right: '3d', link: `${base}/needs-you?item=old` },
-    { text: 'decision · iris', right: '', link: `${base}/needs-you?item=noage` },
+    { text: 'review · shutterflow', right: '5m', link: `${base}/yours?item=new` },
+    { text: 'errand', right: '2h', link: `${base}/yours?item=mid` },
+    { text: 'errand · dotfiles', right: '3d', link: `${base}/yours?item=old` },
+    { text: 'decision · iris', right: '', link: `${base}/yours?item=noage` },
   ])
   expect(lib.needsRows(null, base)).toEqual([])
   expect(lib.needsRows(n, '').every((x: any) => x.link === null)).toBe(true)
@@ -1045,12 +1051,12 @@ test('needsRows: the newest first, kind and repo and age, each a link to its ite
 test('projectRows: by project, the busiest first, a count, a link to the project and nothing of an Issue', () => {
   const projects = [...[1, 2, 3].map(() => 'software-factory'), 'dotfiles', 'argo']
   expect(lib.projectRows(projects, base)).toEqual([
-    { text: 'software-factory', right: '3', link: `${base}/projects/software-factory` },
-    { text: 'argo', right: '1', link: `${base}/projects/argo` },
-    { text: 'dotfiles', right: '1', link: `${base}/projects/dotfiles` },
+    { text: 'software-factory', right: '3', link: `${base}/work?project=software-factory` },
+    { text: 'argo', right: '1', link: `${base}/work?project=argo` },
+    { text: 'dotfiles', right: '1', link: `${base}/work?project=dotfiles` },
   ])
   expect(lib.projectRows([], base)).toEqual([])
-  expect(lib.projectRows(['a b'], base)[0].link).toBe(`${base}/projects/a%20b`)
+  expect(lib.projectRows(['a b'], base)[0].link).toBe(`${base}/work?project=a%20b`)
   expect(lib.projectRows(['x'], '')[0].link).toBeNull()
 })
 
@@ -1102,7 +1108,7 @@ test('productionRows: each red project links to its incident', () => {
   expect(p.red).toBe(2)
   expect(p.rows).toEqual([
     { text: 'weatherorb', right: '#30', tone: 'bad', link: `${base}/issues/30` },
-    { text: 'argo', right: '', tone: 'bad', link: `${base}/flow` },
+    { text: 'argo', right: '', tone: 'bad', link: `${base}/work/flow` },
   ])
   expect(lib.productionRows([], base)).toEqual({ rows: [], red: 0 })
 })

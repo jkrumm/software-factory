@@ -9,8 +9,8 @@ import { ALL, openReferrals, pauseState, type TeamEvent } from './record.ts'
  * adding the facts it reads to `LetterFacts`, and `letterOf` stays as it is. Pure: the same facts give the same text.
  */
 
-/** Where a tap on the day's letter goes: the Console's Needs-you page, with the day so the first visit by it is logged as the letter's open. */
-export const letterLink = (base: string, day: string): string => `${base.replace(/\/+$/, '')}/needs-you?letter=${day}`
+/** Where a tap on the day's letter goes: the Console's Yours page, with the day so the first visit by it is logged as the letter's open. */
+export const letterLink = (base: string, day: string): string => `${base.replace(/\/+$/, '')}/yours?letter=${day}`
 
 /** The most lines a letter has; the last one counts what did not fit. */
 export const LETTER_MAX_LINES = 10
