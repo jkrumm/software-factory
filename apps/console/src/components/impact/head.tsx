@@ -1,16 +1,23 @@
 import { linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
+import { groupTokens } from 'basalt-ui/tokens'
 import { Meter, type MeterPart } from 'basalt-ui/ui/meter'
+import tokens from '@/basalt.tokens'
 import { impactFilters } from '@/lib/filters'
 import { type Head, type SeenPart, shareWords } from '@/lib/impact'
 
+const EDGE = groupTokens('console', tokens.series.console)
+
 /** Who sees it: what a person can see in color, the rest quiet, what was not said outlined. */
-const LOOKS: Readonly<Record<SeenPart, Pick<Extract<MeterPart, { series?: never }>, 'tone' | 'quiet' | 'outline'>>> = {
+const LOOKS: Readonly<
+  Record<SeenPart, Pick<Extract<MeterPart, { series?: never }>, 'tone' | 'quiet' | 'outline' | 'innerLine'>>
+> = {
   others: { tone: 'good' },
   him: { tone: 'accent' },
   library: { tone: 'warn' },
   agents: { tone: 'info', quiet: true },
-  nobody: { tone: 'neutral' },
+  // the palest fill of the bar, under 3 to 1 against the page: its edge is drawn
+  nobody: { tone: 'neutral', innerLine: EDGE.cannot },
   notSaid: { tone: 'neutral', outline: true },
 }
 
