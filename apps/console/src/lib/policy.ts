@@ -5,7 +5,6 @@ export const POLL_MS = 15_000
  * read, and a burst of changes costs one read.
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
-/** The list of chats is read at most this often after changes. */
 /**
  * The reads a change does not move by station: a change reads one at once, then no sooner than this again, so a busy factory
  * never has a page read it more often than the poll it replaced. `now` and the agents at work keep their own, faster pace.
@@ -24,6 +23,7 @@ export const PACE_MS: Readonly<Record<string, number>> = {
   changes: 60_000,
 }
 
+/** The list of chats is read at most this often after changes. */
 export const THREADS_GAP_MS = 5_000
 
 /**

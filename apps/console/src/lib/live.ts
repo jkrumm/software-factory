@@ -1,5 +1,5 @@
 import { ReadChange, StreamBeat } from '@software-factory/contract'
-import type { QueryClient } from '@tanstack/react-query'
+import { focusManager, type QueryClient } from '@tanstack/react-query'
 import type { Channel, Scheduler } from 'basalt-ui'
 import { bindInvalidation, createChannel, type Freshness, type Transport } from 'basalt-ui/data'
 import { z } from 'zod'
@@ -118,7 +118,9 @@ export function createNowPacer(
       return
     }
     lastRead = clock.now()
-    void client.invalidateQueries({ queryKey }, { cancelRefetch: false })
+    // a hidden tab only marks the read, as the binding does: it is read when the tab shows again
+    const refetchType = focusManager.isFocused() ? 'active' : 'none'
+    void client.invalidateQueries({ queryKey, refetchType }, { cancelRefetch: false })
   }
   return {
     changed() {
