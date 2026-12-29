@@ -273,12 +273,14 @@ export async function readChain(
   )
   const known = new Set(plans.map(({ project, row }) => `${project}:${row.key}`))
   const unfiledIds = new Set(unfiled.map(({ project, row }) => rowId(project, row.key)))
+  // by ref, the first row of a key: every edge of every row resolves here, too often to search the rows each time
+  const byRef = new Map(plans.toReversed().map((plan) => [`${plan.project}:${plan.row.key}`, plan]))
   const resolve = (project: string, ref: string): string | null => {
     const full = ref.includes(':') ? ref : `${project}:${ref}`
     if (!known.has(full)) return null
     const [owner, ...rest] = full.split(':')
     const key = rest.join(':')
-    const plan = plans.find((p) => p.project === owner && p.row.key === key)
+    const plan = byRef.get(full)
     if (plan?.row.issue !== undefined) return `issue_${plan.row.issue}`
     return filedIssue.get(full) ?? rowId(owner ?? project, key)
   }

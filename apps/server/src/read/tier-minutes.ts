@@ -63,6 +63,7 @@ export async function readProjectTierMinutes(
   return (project, tier) => (weights.get(project) ?? all)(tier)
 }
 
+/** Each median is worked out once: a graph asks once a node, and each asking would sort the whole window again. */
 function weightsOf(facts: readonly Fact[], leadTier: string | null): (tier: string | null) => number | null {
   const median = (list: readonly Fact[]): number | null => {
     const ms = percentile(
@@ -73,8 +74,13 @@ function weightsOf(facts: readonly Fact[], leadTier: string | null): (tier: stri
   }
   const overall = median(facts)
   const lead = median(facts.filter((fact) => fact.seat === 'lead'))
+  const tiers = new Map<string, number | null>()
+  const ofTier = (tier: string): number | null => {
+    if (!tiers.has(tier)) tiers.set(tier, median(facts.filter((fact) => fact.tier === tier)))
+    return tiers.get(tier) ?? null
+  }
   return (tier) => {
     const asked = tier ?? leadTier
-    return (asked === null ? lead : median(facts.filter((fact) => fact.tier === asked))) ?? overall
+    return (asked === null ? lead : ofTier(asked)) ?? overall
   }
 }

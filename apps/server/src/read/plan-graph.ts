@@ -101,6 +101,9 @@ export interface PlanGraphShared {
   folderRows: Awaited<ReturnType<typeof readFolderRows>>
   openProjects: Awaited<ReturnType<typeof loadOpenProjects>>
   minutesOf: (tier: string | null) => number
+  /** the repo of each node of the chain, and of its rows with no Issue alone: the chain's size, so built once */
+  repoOfNode: ReadonlyMap<string, string | null>
+  repoOfRow: ReadonlyMap<string, string | null>
 }
 
 export async function readPlanGraphShared(sql: SQL, options: Omit<PlanGraphOptions, 'id'>): Promise<PlanGraphShared> {
@@ -126,7 +129,10 @@ export async function readPlanGraphShared(sql: SQL, options: Omit<PlanGraphOptio
   ])
   const lead = options.seatTable ? await options.seatTable.lead().catch(() => null) : null
   const tierMinutes = await readTierMinutes(sql, now, lead?.tier ?? null)
-  return { roots, served, resolve, chain, folderRows, openProjects, minutesOf: (tier) => tierMinutes(tier) ?? 1 }
+  const repoOfNode = new Map(chain.nodes.map((node) => [node.id, node.repo] as const))
+  const repoOfRow = new Map(chain.nodes.flatMap((node) => (node.kind === 'row' ? [[node.id, node.repo] as const] : [])))
+  const minutesOf = (tier: string | null): number => tierMinutes(tier) ?? 1
+  return { roots, served, resolve, chain, folderRows, openProjects, minutesOf, repoOfNode, repoOfRow }
 }
 
 /** Null: no such plan, or one the caller may not see. `shared`: what `readPlanGraphShared` read, for a caller that reads many plans. */
@@ -137,7 +143,7 @@ export async function readPlanGraph(
   const { now, id } = options
   const redact = options.redact === true
   const [project = '', name = ''] = id.split('/')
-  const { roots, served, resolve, chain, folderRows, openProjects, minutesOf } =
+  const { roots, served, resolve, folderRows, openProjects, minutesOf, repoOfNode, repoOfRow } =
     options.shared ?? (await readPlanGraphShared(sql, options))
   const hidden = (repo: string): boolean => redact && isWorkRepo(repo, openProjects)
   if (hidden(project)) return null
@@ -149,7 +155,6 @@ export async function readPlanGraph(
   const filedInto: { id: string }[] = await sql`SELECT id FROM factory.issues WHERE plan = ${id} ORDER BY id`
   if (stored.length === 0 && filedInto.length === 0) return null
 
-  const unfiled = new Map(chain.nodes.flatMap((node) => (node.kind === 'row' ? [[node.id, node.repo] as const] : [])))
   const rows = stored.map((row) => {
     const node = resolve(project, row.key) ?? `row:${project}:${row.key}`
     return {
@@ -235,14 +240,13 @@ export async function readPlanGraph(
           SELECT i.id FROM factory.issues i WHERE i.id IN ${sql(issueIds)} AND ${sql.unsafe(SPEC_APPROVED_SQL)}`
   const specPassed = new Set(approved.map((row) => row.id))
 
-  const chainRepos = redact ? new Map(chain.nodes.map((node) => [node.id, node.repo] as const)) : new Map()
   // a root's ref names a node: one the reader may not see, or that nothing here places, goes unnamed
   const rootShown = (id: string): PlanGraphNode['root'] => {
     const root = roots.get(id) ?? null
     if (!root || !redact) return root
     const end = root.ref.replace(/^cycle:/, '')
     const repo =
-      issues.get(end)?.repo ?? chainRepos.get(end) ?? members.get(end)?.head.repo ?? (members.has(end) ? project : null)
+      issues.get(end)?.repo ?? repoOfNode.get(end) ?? members.get(end)?.head.repo ?? (members.has(end) ? project : null)
     return repo !== null && !hidden(repo) ? root : { ...root, ref: 'hidden' }
   }
 
@@ -335,7 +339,7 @@ export async function readPlanGraph(
   const shown = new Set(nodes.map((node) => node.id))
   const hiddenEnd = (node: string): boolean => {
     if (node.startsWith('row:')) {
-      const repo = members.get(node)?.head.repo ?? unfiled.get(node)
+      const repo = members.get(node)?.head.repo ?? repoOfRow.get(node)
       return hidden(node.split(':')[1] ?? '') || (repo != null && hidden(repo))
     }
     const repo = issues.get(node)?.repo

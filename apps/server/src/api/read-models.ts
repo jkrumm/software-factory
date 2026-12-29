@@ -122,7 +122,7 @@ import { type CapacityConstants, readCapacityLoop } from '../read/capacity-loop.
 import { readChain } from '../read/chain.ts'
 import { readPlanGraph } from '../read/plan-graph.ts'
 import { readPlanWords } from '../read/plan-words.ts'
-import { readPlanRoadmap } from '../read/plan-roadmap.ts'
+import { planStamp, readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
 import * as shelf from '../app/library-shelf.ts'
@@ -716,6 +716,23 @@ export const readModelRoutes = (
     ])
     return { now: now(), queue, productsFile, seatTable: deps?.seatTable }
   }
+  const readRoadmapModel = async (_key: string) => {
+    if (!deps) return null
+    const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
+    return PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options))
+  }
+  /** in the first paint of the Overview and of every chat, and a graph a plan to work out: a poll takes the kept one */
+  const roadmapPolled = stored({
+    name: 'plan-roadmap',
+    everyMs: READING_STORED_MS,
+    keys: ['all'],
+    parse: (value) => PlanRoadmapModel.parse(value),
+    freshAfterWrite: true,
+    behindAfterWrite: true,
+    // a plan or a row just synced is on the roadmap at the next ask: a chat's Plan tab reads its steps from it
+    stamp: async () => (deps ? planStamp(deps.sql) : ''),
+    read: readRoadmapModel,
+  })
   return new Elysia({ prefix: '/v1' })
     .get(
       '/yours',
@@ -1297,10 +1314,9 @@ export const readModelRoutes = (
     )
     .get(
       '/plan-roadmap',
-      async () => {
-        if (!deps) return unavailable
-        const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
-        return Response.json(PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options)))
+      async ({ request }) => {
+        const model = await (pollMode(request) === 'poll' ? roadmapPolled : readRoadmapModel)('all')
+        return model ? Response.json(model) : unavailable
       },
       {
         response: { 200: PlanRoadmapModel, ...errorResponses(503) },
