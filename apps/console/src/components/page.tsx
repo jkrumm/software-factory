@@ -2,7 +2,6 @@ import type { HeadAction, HeadActions } from 'basalt-ui/cards'
 import type { ControlsSlot } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { Page as BasaltPage, PageBar, type PageBarProps, PageSummary } from 'basalt-ui/page'
-import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { type ComponentProps, type ReactNode, use } from 'react'
 import { PaneContext } from '@/lib/pane'
 
@@ -60,41 +59,18 @@ export type Tools<K extends string = string> = Pick<
   'tabs' | 'search' | 'controls' | 'settings' | 'actions'
 >
 
-/** The tabs of a tool row that are addresses: `LINK_TAB` on each link; the open one carries `aria-current`. */
-export const linkTabs = (label: string, links: ReactNode, testId?: string): ControlsSlot => ({
-  kind: 'controls-slot',
-  count: 1,
-  render: () => (
-    <nav aria-label={label} data-testid={testId} className="flex min-w-0">
-      <ScrollArea orientation="horizontal" ref={showCurrent}>
-        <div className="flex gap-1">{links}</div>
-      </ScrollArea>
-    </nav>
-  ),
-})
-
 /** A tool row with no tabs is as high as one with them, so every first section starts at the same line. */
 const NO_TABS: ControlsSlot = {
   kind: 'controls-slot',
   // a slot that counts none is not drawn at all
   count: 1,
-  render: () => <span aria-hidden className="hidden h-8 @regular:block" />,
+  // as high as a link tab under a page head, which the band draws 16 px taller than a control
+  render: () => <span aria-hidden className="hidden h-11 @regular:block" />,
 }
-
-/** The open one stands in view when the page opens, also at the far end of a phone's row. */
-function showCurrent(row: HTMLElement | null) {
-  const current = row?.querySelector('[aria-current]')
-  if (!row || !current) return
-  const past = current.getBoundingClientRect().right - row.getBoundingClientRect().right
-  // the next name shows its start, so that the row reads as more
-  if (past > 0) row.scrollLeft += past + 40
-}
-
-export const LINK_TAB =
-  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-ctrl border border-transparent px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors focus-ring hover:bg-accent pointer-coarse:h-11 aria-[current]:border-border aria-[current]:bg-accent aria-[current]:text-foreground'
 
 /**
- * The one head of a page: its `Answer` 24 px under the header, then its tool row. The first section starts at 144 px, with a
+ * The one head of a page: its `Answer` 24 px under the header, then its tool row. Tabs that are addresses are PageBar's
+ * `{ label, links }`. The first section starts at 144 px, with a
  * tool row at 192. `title` is the name in the header and of the window. Beside a chat the header and the tabs are the
  * chat's, so the pane keeps the answer and the filters.
  */
@@ -126,10 +102,13 @@ export function PageHead<K extends string>({
     // oxlint-disable-next-line basalt/page-root -- a page's head, drawn inside Page, which holds the bar; no basalt-ui gap
     <>
       {children ? (
+        // `data-size="page"` tells PageBar it stands under a page head, also where the head's part is still loading or
+        // was not read and draws no `PageSummary` of its own beside the bar.
         <div
           data-testid="page-head"
-          // oxlint-disable-next-line basalt/viewport-keyed -- goes with the page's gutter, which changes at the window's width; upstream:issue_12788
-          className={cn('box-content min-h-14 min-w-0', tools ? 'pb-6 md:pb-8' : 'pb-2 md:pb-4')}
+          data-size="page"
+          // 4 px over a tool row puts the first section at 192; without one the 16 px put it at 144
+          className={cn('box-content min-h-14 min-w-0', tools ? 'pb-1' : 'pb-4')}
         >
           {children}
         </div>
@@ -147,9 +126,7 @@ export function Page({ children, fill }: { children: ReactNode; fill?: boolean }
     <BasaltPage>
       {/* `relative` makes this the containing block of an absolute descendant (a chart's sr-only table), so `main` clips it
           and the document never scrolls */}
-      {/* at the 16 px gutter the tool row keeps no room under its line, so the gap gives it; the head takes it back above */}
-      {/* oxlint-disable-next-line basalt/viewport-keyed -- goes with the page's gutter, which changes at the window's width; upstream:issue_12788 */}
-      <div className="relative flex w-full min-w-0 flex-col gap-2 md:block">{children}</div>
+      <div className="relative w-full min-w-0">{children}</div>
     </BasaltPage>
   )
 }

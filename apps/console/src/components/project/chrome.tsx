@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { navTarget } from 'basalt-ui/router'
-import { Answer, LINK_TAB, linkTabs, PageHead, type Tools } from '@/components/page'
+import { Answer, PageHead, type Tools } from '@/components/page'
 import { projectAnswer } from '@/lib/answers'
 import { openCount } from '@/lib/marks'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
@@ -17,7 +17,7 @@ import { useProjectMarks } from '@/queries/marks'
 import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 import { LINK } from './parts'
-import { type ProjectScreen, SCREEN_WORDS, ScreenLink } from './tab-link'
+import { type ProjectScreen, SCREEN_WORDS, ScreenLink, screenTarget } from './tab-link'
 import { readingFilters } from '@/lib/filters'
 import { projectWorkSearch } from '@/lib/work-url'
 
@@ -77,38 +77,29 @@ function ProjectSwitcher({ name }: { name: string }) {
  */
 function useProjectTabs(name: string): Tools['tabs'] {
   const index = useProjectIndex()
+  const { pathname } = useLocation()
   const row = index.data?.projects.find((project) => project.name === name)
   // a work repo has its Checks and its Setup, and no product
   const marks = useProjectMarks(name)
   const open = marks.data ? openCount(marks.data.marks) : 0
-  const all: { screen: ProjectScreen; count?: string | undefined; says?: string }[] = [
-    {
-      screen: 'plan',
-      count: row && row.plan.total > 0 ? `${row.plan.done} of ${row.plan.total}` : undefined,
-      says: 'Plan rows done',
-    },
-    {
-      screen: 'health',
-      count: row && row.hygiene.findings > 0 ? String(row.hygiene.findings) : undefined,
-      says: 'Hygiene findings',
-    },
-    { screen: 'marks', count: open > 0 ? String(open) : undefined, says: 'Open marks' },
-    { screen: 'setup' },
+  const done = row && row.plan.total > 0 ? ` ${row.plan.done} of ${row.plan.total}` : ''
+  const all: { screen: ProjectScreen; label: string; count?: number | undefined }[] = [
+    { screen: 'plan', label: `${SCREEN_WORDS.plan}${done}` },
+    { screen: 'health', label: SCREEN_WORDS.health, count: row?.hygiene.findings || undefined },
+    { screen: 'marks', label: SCREEN_WORDS.marks, count: open || undefined },
+    { screen: 'setup', label: SCREEN_WORDS.setup },
   ]
   const tabs = row?.work ? all.filter(({ screen }) => screen === 'health' || screen === 'setup') : all
-  return linkTabs(
-    'Project sections',
-    tabs.map(({ screen, count, says }) => (
-      <ScreenLink key={screen} name={name} screen={screen} className={LINK_TAB}>
-        {SCREEN_WORDS[screen]}
-        {count === undefined ? null : (
-          <span title={says} className="text-xs font-normal text-muted-foreground tabular-nums">
-            {count}
-          </span>
-        )}
-      </ScreenLink>
-    )),
-  )
+  const current = screenOf(pathname)
+  return {
+    label: 'Project sections',
+    links: tabs.map(({ screen, label, count }) => ({
+      label,
+      href: screenTarget(name, screen),
+      current: screen === current,
+      ...(count === undefined ? {} : { count }),
+    })),
+  }
 }
 
 /** A project's head: whether production is well, its product, a drain in force, the ways to the other screens, and its tabs. */

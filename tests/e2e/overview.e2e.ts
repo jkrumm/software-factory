@@ -41,7 +41,7 @@ test('a busy day: what shipped, what is at work, the three counts and the clock,
   // an empty slot is not drawn: what to look at, his list, what was settled without him and the writing box
   await expect(page.locator('[data-slot-id]')).toHaveCount(4)
   // a place with no views has no tabs
-  await expect(page.getByTestId('view-tabs')).toHaveCount(0)
+  await expect(page.locator('[data-slot="page-bar-tabs"] nav')).toHaveCount(0)
 })
 
 test('after a night at 08:30: what came out, the clock that needs him and what the chart shows coming', async ({
@@ -747,7 +747,7 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
   // the views of a place keep the stretch from one to the next
   const stretched = page.url()
   await page.goto(`/work/queued${new URL(stretched).search}`)
-  await page.getByTestId('view-tabs').getByRole('link', { name: 'Flow' }).click()
+  await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: 'Flow' }).click()
   await expect(page).toHaveURL(/\/work\/flow\?/)
   await expect(page).toHaveURL(marked)
   await page.goto(stretched)

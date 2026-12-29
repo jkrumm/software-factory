@@ -2,7 +2,7 @@ import { linkOptions } from '@tanstack/react-router'
 
 /**
  * The rooms of the factory, in the order of the top edge (`DESIGN.md` "The Overview and its rooms"): the one place of their
- * names. `sentence` is the tooltip of its name. A room joins with the row that builds it, and
+ * names. `sentence` says what it answers (Find reads it). A room joins with the row that builds it, and
  * `tests/e2e/old.e2e.ts` walks this list: a room is tested for old, failed and missing readings from its first day.
  */
 export const ROOMS = [

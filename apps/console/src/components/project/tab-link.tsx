@@ -1,4 +1,5 @@
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import type { ReactNode } from 'react'
 import { type ProjectTab, prefetchProjectTab } from '@/queries/projects'
 
@@ -9,6 +10,21 @@ export const SCREEN_WORDS: Record<ProjectScreen, string> = {
   health: 'Checks',
   marks: 'Marks',
   setup: 'Setup',
+}
+
+/** The address of one tab of a repo's page, for a prop that takes a link. */
+export function screenTarget(name: string, screen: ProjectScreen) {
+  const params = { name }
+  switch (screen) {
+    case 'plan':
+      return navTarget(linkOptions({ to: '/projects/$name/plan', params }))
+    case 'health':
+      return navTarget(linkOptions({ to: '/projects/$name/health', params }))
+    case 'marks':
+      return navTarget(linkOptions({ to: '/projects/$name/marks', params }))
+    case 'setup':
+      return navTarget(linkOptions({ to: '/projects/$name/setup', params }))
+  }
 }
 
 /** A link to one tab of a repo's page (`/projects/<name>/<tab>`); hover and focus warm its data. */

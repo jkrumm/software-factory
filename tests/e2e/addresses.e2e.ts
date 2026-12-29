@@ -75,15 +75,17 @@ const partsOf = (address: string) => {
   return { path: url.pathname, search: Object.fromEntries(url.searchParams), hash: url.hash }
 }
 
+/** The tabs of a place's views; a project's sections are link tabs of the same band. */
+const views = (page: Page) => page.locator('[data-slot="page-bar-tabs"] nav:not([aria-label="Project sections"])')
 /** The marked view of the place, by its name. */
-const marked = (page: Page) => page.getByTestId('view-tabs').locator('[aria-current="page"]')
+const marked = (page: Page) => views(page).locator('[aria-current="page"]')
 
 async function lands(page: Page, from: string, to: string, view: string | null): Promise<void> {
   await page.goto(from)
   await expect.poll(() => partsOf(page.url()), { message: from }).toEqual(partsOf(to))
   await expect(nav(page), from).toBeVisible()
   await expect(page.getByText('No screen has this address'), from).toHaveCount(0)
-  if (view === null) await expect(page.getByTestId('view-tabs'), from).toHaveCount(0)
+  if (view === null) await expect(views(page), from).toHaveCount(0)
   else await expect(marked(page), from).toHaveText([view])
 }
 

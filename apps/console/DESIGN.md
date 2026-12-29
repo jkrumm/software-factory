@@ -109,8 +109,9 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   tabs at the left, then search, filters, the period and a page act at the right. The tabs are the views of the place
   (`components/views.tsx`), and the row has no other: what narrows a list is a filter (the verdict of Changes, Reading's "Written for",
   the product of the Library), and Work's switch of lists stands over its list. The Overview is a place with no views and has none, its row as high
-  as the others. Tabs that are addresses (the views, a project's sections) are links (`linkTabs`): a right click, a new tab and Back work on them; on a
-  phone they scroll sideways and the open one stands in view. Filters are written to the address, so a filtered view is a
+  as the others. Tabs that are addresses (the views, a project's sections) are links (PageBar's `{ label, links }`): a right click, a new tab and Back work on them; on a
+  phone they scroll sideways and the open one stands in view. Under the head the band keeps to the content's width, its
+  tabs are underlined on its rule and 16 px stay under it. Filters are written to the address, so a filtered view is a
   link: Needs you's kind and project, Work's column filters (its table's "+ Filter"), Reading's kind, project and "Show
   all". The row folds them: several share a "Filters" button where the container is narrow. The Figures page's windows
   (machines and targets) stand in the section that owns each. An old address (`?days=30`, `?hours=168`) opens what it
