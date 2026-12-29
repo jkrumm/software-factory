@@ -6184,7 +6184,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/yours',
     summary:
-      'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number',
+      'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; the quarantined signals that wait stand beside the list as rows, outside its count',
     pathParams: [],
     queryParams: [],
     body: false,

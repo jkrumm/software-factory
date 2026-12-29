@@ -362,7 +362,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read throughput` | where the host memory and CPU went over the last hours (1 to 336, default 24): footprint, peak and CPU by process class, by repo and by tenant, the host signals (pressure, load, idle CPU, compressor, swap) and the notable processes |
 | `factory read way` | delivery: how long a change takes until it is live over 24h (default) or 7d, filed to live with what was waited, per product the mean minutes of each part of the way, and the minutes lost by cause with the repair filed; work repos are one row without names |
 | `factory read week-spend` | where the subscription week went: for the running week and the full ones before it (1 to 8, default 1), in percent of the week's Max windows, by product, by what it was (built, upkeep, reviews, his own sittings, helpers, not known), by model family, what expired unused, and per seat the median percent a finished change took |
-| `factory read yours` | what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; intake is only its number |
+| `factory read yours` | what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; the quarantined signals that wait stand beside the list as rows, outside its count |
 
 ## retro
 
