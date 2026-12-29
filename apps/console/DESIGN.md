@@ -379,16 +379,14 @@ Each screen answers one question. The question is the design's, and no screen pr
 | `/library` | `/documents` |
 | `/reading`, `/artifacts` | `/documents/reading` |
 | `/?show=`, `?state=`, `?project=`, `?origin=` | `/work` |
-| `/chain` | `/work?as=chain` |
-| `/work?as=board`, `?as=list` | `/work` (Moving) |
-| `/work?state=held`, `?state=closed` | `/work?as=held`, `/work?as=done` |
+| `/work?as=board`, `?as=list` | `/work` |
 | `/needs-you` | `/yours` |
 | `/checkpoints/<key>` | `/yours?item=<key>` |
 | `/throughput`, `/capacity` | `/factory` |
 | `/kit` | `/` |
 | `/projects` | `/factory#projects` |
-| `/projects/<name>/work` | `/work?project=<name>` |
-| `/projects/<name>/shipped` | `/work?as=done&project=<name>` |
+| `/projects/<name>/work` | `/work?product=<name>` |
+| `/projects/<name>/shipped` | `/work?station=closed&product=<name>` |
 | `/projects/<name>/health`, `/hygiene` | `/projects/<name>/setup`, and on to the product's Setup view |
 
 ## The Overview and its rooms

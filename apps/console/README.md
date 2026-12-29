@@ -71,7 +71,8 @@ Two folds of How fast (`/results/fast`, `components/fast/`; screen plan `docs/de
 
 `/work` (`routes/work.index.tsx`, `components/work/list.tsx`) is the one place that lists changes: one list in the order of the
 stations (`src/lib/work-list.ts`), beside it what cannot start yet by cause under the queue of the last day. Its reads are
-`GET /v1/at-work`, `/v1/queue`, `/v1/flow` (what closed in the last day) and Yours (what asks him). The address holds the
+`GET /v1/at-work`, `/v1/queue`, `/v1/flow` (what closed in the last day), `/v1/now` (the queue's last day and the
+shipped count) and Yours (what asks him). The address holds the
 filters (`?station=cannot&product=argo`, also `cause=`, `seat=`, `q=`; `src/lib/work-list-table.ts`); saved views stay on the
 device. The addresses of the retired tabs, of Queued and of At work redirect with their filters (`src/lib/old-addresses.ts`,
 `src/lib/work-url.ts`). [docs/design/work.md](../../docs/design/work.md) holds the design.
