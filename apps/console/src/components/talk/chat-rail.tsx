@@ -187,7 +187,7 @@ function ProductChats({
           </>
         ) : (
           <Link
-            to="/projects/$name"
+            to="/products/$name"
             params={{ name: group.product }}
             data-rail-row
             className={cn(
