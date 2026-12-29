@@ -396,8 +396,6 @@ function entryOf(
   // a dated read waits on a date alone: its own, or a days wait after a closed blocker, or only on dated reads
   const datedMemo = new Map<string, boolean>()
   const dated = (id: string): boolean => {
-    // held by a timer still ahead: it waits on that date alone
-    if ((facts.timers?.get(id)?.getTime() ?? 0) > now.getTime()) return true
     const known = datedMemo.get(id)
     if (known !== undefined) return known
     datedMemo.set(id, false)
@@ -410,7 +408,9 @@ function entryOf(
       if (!blocker) return false
       return blocker.closed ? edge.days !== null && !edge.held : dated(edge.from)
     })
-    const result = (node.gates.includes('date') || ups.length > 0) && only
+    // a timer still ahead is a date like any other
+    const timed = (facts.timers?.get(id)?.getTime() ?? 0) > now.getTime()
+    const result = (timed || node.gates.includes('date') || ups.length > 0) && only
     datedMemo.set(id, result)
     return result
   }
@@ -892,10 +892,12 @@ export async function readPlanRoadmap(
   const closedAt = new Map(closeRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const filedAt = new Map(filedRows.map((raw) => CloseRow.parse(raw)).map((row) => [row.issue_id, row.at] as const))
   const timers = new Map(
-    timerRows.map((raw) => TimerRow.parse(raw)).flatMap((row) => {
-      const until = dateOf(row.until)
-      return until ? [[row.issue_id, until] as const] : []
-    }),
+    timerRows
+      .map((raw) => TimerRow.parse(raw))
+      .flatMap((row) => {
+        const until = dateOf(row.until)
+        return until ? [[row.issue_id, until] as const] : []
+      }),
   )
   const stored = new Map<string, GateFact[]>()
   for (const row of gateRows.map((raw) => GateRow.parse(raw))) {
