@@ -517,7 +517,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'thread list': {
     task: 'read',
-    line: 'the chats by product, each with state and one sentence',
+    line: 'the chats by product, each with state and one line',
     example: 'factory thread list --format plain',
     index: ['owner', 'orchestrator', 'hermes'],
   },

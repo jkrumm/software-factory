@@ -1,6 +1,6 @@
 /**
- * The owner's chats as a list (`GET /v1/threads`): where each stands, one sentence made from the record, and whether it
- * belongs in the rail. `chatsOf` is pure over facts; `readChatFacts` reads them in a fixed number of queries, however
+ * The owner's chats as a list (`GET /v1/threads`): where each stands, one line made from facts (never a cut answer, and
+ * none an agent keeps up to date), and whether it belongs in the rail. `chatsOf` is pure over facts; `readChatFacts` reads them in a fixed number of queries, however
  * many chats there are. Which chats are on is `app/threads.ts`'s to say: a chat it leaves out is never read here.
  */
 import {
@@ -9,6 +9,7 @@ import {
   NOTHING_NEW,
   RHYTHM_IDS,
   type ChatState,
+  type PlanNow,
   type ThreadListItemView,
   type ThreadPlanCard,
   type ThreadsView,
@@ -18,7 +19,8 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
-import { readChatWork, workCounts } from './chat-work.ts'
+import { hostTimeZone } from '../domains/capacity/away.ts'
+import { readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
 import { readPlanGraphShared } from './plan-graph.ts'
@@ -40,7 +42,7 @@ export interface ChatPlan {
   built: number
   total: number
   /** null for a plan with no open row */
-  now: { state: string; sentence: string; since: string | null } | null
+  now: Pick<PlanNow, 'state' | 'sentence' | 'since' | 'holder' | 'until'> | null
 }
 
 type PlanFigures = Omit<ChatPlan, 'since' | 'ref'>
@@ -48,6 +50,53 @@ type PlanFigures = Omit<ChatPlan, 'since' | 'ref'>
 interface Said {
   text: string
   at: Date
+}
+
+/** Why what a chat ordered waits, the first of these that any of it does. */
+const WAIT_WORDS = {
+  timer: 'until',
+  external: 'for a review elsewhere',
+  wall: 'for the usage limit',
+  dependency: 'for other changes',
+  stalled: 'stalled',
+  queued: 'in the queue',
+  unfiled: 'to be filed',
+} as const
+type WaitCause = keyof typeof WAIT_WORDS
+const CAUSES = Object.keys(WAIT_WORDS) as WaitCause[]
+
+/** How much of the waiting work one cause holds, and for a timed one when the first of it ends. */
+export interface WorkWait {
+  cause: WaitCause
+  count: number
+  until: Date | null
+}
+
+function causeOf({ issue }: WorkEntry): WaitCause {
+  if (!issue) return 'unfiled'
+  if (issue.state !== 'waiting') return 'queued'
+  const reason = issue.wait_reason
+  if (reason === 'timer' || reason === 'paused') return issue.wait_until ? 'timer' : 'stalled'
+  return reason === 'external' || reason === 'wall' || reason === 'dependency' ? reason : 'stalled'
+}
+
+/** The oldest thing of its work that asks him. */
+export function workAskOf(entries: readonly WorkEntry[]): Said | null {
+  const asks = entries.flatMap((entry) =>
+    entry.group === 'asks' && entry.question !== null && entry.issue?.since
+      ? [{ text: entry.question, at: entry.issue.since }]
+      : [],
+  )
+  return asks.toSorted((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null
+}
+
+export function workWaitOf(entries: readonly WorkEntry[]): WorkWait | null {
+  const waiting = entries.filter((entry) => entry.group === 'waits').map((entry) => ({ entry, cause: causeOf(entry) }))
+  const cause = CAUSES.find((one) => waiting.some((each) => each.cause === one))
+  if (!cause) return null
+  const same = waiting.filter((each) => each.cause === cause)
+  const ends = same.flatMap((each) => each.entry.issue?.wait_until ?? [])
+  return { cause, count: same.length, until: ends.toSorted((a, b) => a.getTime() - b.getTime())[0] ?? null }
 }
 
 /** What the record holds about one chat. */
@@ -67,11 +116,10 @@ export interface ChatFacts {
   stopped?: boolean
   /** the live session, if any */
   session: { background: boolean; since: Date | null } | null
-  /** the newest answer or news he has not read */
-  unread: Said | null
+  /** when the newest answer or news he has not read was stored */
+  unread: Date | null
   /** an answer, question or news newer than he has read */
   new: boolean
-  lastAnswer: Said | null
   /** the newest message of any kind */
   lastAt: Date | null
   /** the newest message of his */
@@ -79,6 +127,10 @@ export interface ChatFacts {
   plans: ChatPlan[]
   /** what it ordered or holds, by where it stands */
   workCounts: ThreadWorkCounts
+  /** the question of what it ordered that asks him longest */
+  workAsk: Said | null
+  /** why what it ordered waits */
+  workWait: WorkWait | null
 }
 
 /** A sentence of the list: one line, cut at a word wherever the last one ends. */
@@ -101,42 +153,105 @@ const stoppedWithHelpers = (facts: ChatFacts): boolean =>
 const atWork = (facts: ChatFacts): boolean =>
   facts.session !== null && (facts.openSince !== null || facts.session.background) && !stoppedWithHelpers(facts)
 
-const BUSY_PLAN: readonly string[] = ['building', 'waiting']
+const BUSY_PLAN: readonly string[] = ['building', 'waiting', 'proving']
 
-/** The plan that speaks for the chat: one being built, else one that waits, else the one held last. */
+/** The plan that speaks for the chat: one that waits for him, one being built, one that waits, else the one held last. */
 function planOf(plans: readonly ChatPlan[]): ChatPlan | undefined {
   const newest = plans.filter((plan) => plan.now).toSorted((a, b) => b.since.getTime() - a.since.getTime())
-  return BUSY_PLAN.map((state) => newest.find((plan) => plan.now?.state === state)).find(Boolean) ?? newest[0]
+  return (
+    newest.find(planAsks) ??
+    BUSY_PLAN.map((state) => newest.find((plan) => plan.now?.state === state)).find(Boolean) ??
+    newest[0]
+  )
 }
 
+const planAsks = (plan: ChatPlan | undefined): boolean => plan?.now?.state === 'waiting' && plan.now.holder === 'you'
+
+/** An unsent text in the agent's terminal holds his message back until he clears it: his to act on. */
+const DRAFT = 'draft'
+
 function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
-  const { chat, question, held } = facts
+  const { chat, question, workAsk, held, workCounts: counts } = facts
   const quietSince = facts.lastAt ?? chat.madeAt
   if (chat.endedAt) return { state: 'ended', since: chat.endedAt }
   if (question) return { state: 'asks', since: question.at }
-  if (held) return { state: 'stuck', since: held.at }
+  if (workAsk) return { state: 'asks', since: workAsk.at }
+  if (held?.why === DRAFT) return { state: 'asks', since: held.at }
+  const plan = planOf(facts.plans)
+  const planSince = plan?.now?.since ? new Date(plan.now.since) : (plan?.since ?? quietSince)
+  if (counts.asks > 0) return { state: 'asks', since: quietSince }
+  if (planAsks(plan)) return { state: 'asks', since: planSince }
   if (atWork(facts)) return { state: 'works', since: facts.openSince ?? facts.session?.since ?? quietSince }
-  const busy = planOf(facts.plans)
-  if (busy?.now && BUSY_PLAN.includes(busy.now.state))
-    return { state: 'waits', since: busy.now.since ? new Date(busy.now.since) : busy.since }
+  if (counts.atWork > 0) return { state: 'works', since: quietSince }
+  if (held) return { state: 'waits', since: held.at }
+  if (plan?.now && BUSY_PLAN.includes(plan.now.state)) return { state: 'waits', since: planSince }
+  if (counts.waits > 0) return { state: 'waits', since: quietSince }
+  if (facts.new) return { state: 'back', since: facts.unread ?? quietSince }
   return { state: 'quiet', since: quietSince }
 }
 
-/** The first that fits: the question, why it is stuck, what he has not read, the work, the plan, the last answer. */
-function sentenceOf(facts: ChatFacts, { state, since }: { state: ChatState; since: Date }, now: Date): string {
-  if (state === 'asks' && facts.question) return short(openingOf(facts.question.text))
-  if (state === 'stuck' && facts.held) return short(heldWords(facts.held.why))
-  // an ended chat says what came out, read or not; a joined one has no lines and says where it went on
+/** A time as the line says it, in the host's zone: today `14:05`, else `29 Dec`. */
+function whenWords(at: Date, now: Date, zone: string): string {
+  const day = (of: Date) => of.toLocaleDateString('en-GB', { timeZone: zone, day: 'numeric', month: 'short' })
+  return day(at) === day(now)
+    ? at.toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
+    : day(at)
+}
+
+/** `7 wait in the queue`, `30 wait, 2 until 14:05`. */
+function waitWords(waits: number, wait: WorkWait | null, now: Date, zone: string): string {
+  const head = `${waits} ${waits === 1 ? 'waits' : 'wait'}`
+  if (!wait) return head
+  const words =
+    wait.cause === 'timer' && wait.until
+      ? `${WAIT_WORDS.timer} ${whenWords(wait.until, now, zone)}`
+      : WAIT_WORDS[wait.cause]
+  return wait.count === waits ? `${head} ${words}` : `${head}, ${wait.count} ${words}`
+}
+
+/**
+ * The line, made from facts, the first that fits: the open question; what is at work and waits; what is done and for
+ * him; what it waits for and until when; else when he last wrote. No answer of the agent is ever cut into it.
+ */
+function sentenceOf(
+  facts: ChatFacts,
+  { state, since }: { state: ChatState; since: Date },
+  now: Date,
+  zone: string,
+): string {
+  // an ended chat says what came out; a joined one has no lines and says where it went on
   const ended = state === 'ended' ? (/^Out: (.*)$/m.exec(facts.endWords ?? '')?.[1] ?? facts.endWhy) : null
   if (ended) return short(ended.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
-  if (facts.unread) return short(openingOf(facts.unread.text))
+  const { question, workAsk, held, workCounts: counts, workWait } = facts
+  const open = state === 'ended' ? null : (question ?? workAsk)
+  if (open) return short(openingOf(open.text))
+  if (held && state !== 'ended') return short(heldWords(held.why))
+  const plan = planOf(facts.plans)
+  const planLine = plan?.now?.sentence
+  if (state === 'asks' && planAsks(plan) && planLine) return short(planLine)
+  if (counts.atWork > 0 && state === 'works')
+    return counts.waits > 0 ? `${counts.atWork} at work, ${waitWords(counts.waits, null, now, zone)}` : `${counts.atWork} at work`
   if (state === 'works') return `Working for ${lasted(now.getTime() - since.getTime())}`
   if (stoppedWithHelpers(facts)) return 'Stopped. Its helpers finish.'
   if (facts.stopped) return 'You stopped this'
-  const plan = planOf(facts.plans)?.now?.sentence
-  if (plan) return short(plan)
-  if (facts.lastAnswer) return short(openingOf(facts.lastAnswer.text))
-  return facts.lastAt === null ? 'Nothing said yet' : 'No answer yet'
+  if (counts.done > 0 && (counts.asks > 0 || (state !== 'waits' && state !== 'ended')))
+    return counts.asks > 0 ? `${counts.done} done, ${counts.asks} for you` : `${counts.done} done`
+  if (counts.asks > 0) return `${counts.asks} for you`
+  // a date the plan waits for says more than the queue its other steps stand in
+  if (state === 'waits' && planLine && (plan?.now?.until || counts.waits === 0)) return short(planLine)
+  if (state === 'waits') return short(waitWords(counts.waits, workWait, now, zone))
+  if (facts.hisAt) return `You wrote ${whenWords(facts.hisAt, now, zone)}`
+  return facts.lastAt === null ? 'Nothing said yet' : 'You have not written here'
+}
+
+/** Where one chat stands: its state, its line, since when. */
+export function standingOf(
+  facts: ChatFacts,
+  now: Date,
+  zone: string = hostTimeZone(),
+): { state: ChatState; sentence: string; since: string } {
+  const stands = stateOfChat(facts)
+  return { state: stands.state, sentence: sentenceOf(facts, stands, now, zone), since: stands.since.toISOString() }
 }
 
 /** Products first, then new products by name, then those over several. */
@@ -169,10 +284,11 @@ function railOf(listed: readonly Listed[]): ReadonlySet<number> {
       .slice(0, RECENT_HIS)
       .map((one) => one.thread),
   )
-  const rankOf = ({ item }: Listed): number | null => {
+  const rankOf = ({ item, facts }: Listed): number | null => {
     if (item.standing) return -1
-    if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
+    if (item.new || item.state === 'asks') return 0
     if (item.state === 'ended') return null
+    if (facts.held) return 0
     if (item.state === 'works') return 1
     if (item.pinned) return 2
     return recent.has(item.thread) ? 3 : null
@@ -191,8 +307,10 @@ export function chatsOf(input: {
   now: Date
   chats: readonly ChatFacts[]
   ended?: number | undefined
+  /** the zone the times in a line are written in; the host's */
+  zone?: string | undefined
 }): Pick<ThreadsView, 'rest'> & { threads: Omit<ThreadListItemView, 'seat'>[] } {
-  const { now, ended } = input
+  const { now, ended, zone } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats
     .filter(
@@ -201,16 +319,13 @@ export function chatsOf(input: {
     )
     .toSorted((a, b) => inPlace(a.chat, b.chat))
     .map((facts): Listed => {
-      const stands = stateOfChat(facts)
       return {
         facts,
         item: {
           ...facts.chat,
           madeAt: facts.chat.madeAt.toISOString(),
           endedAt: facts.chat.endedAt?.toISOString() ?? null,
-          state: stands.state,
-          sentence: sentenceOf(facts, stands, now),
-          since: stands.since.toISOString(),
+          ...standingOf(facts, now, zone),
           built: facts.plans.reduce((sum, plan) => sum + plan.built, 0),
           total: facts.plans.reduce((sum, plan) => sum + plan.total, 0),
           workCounts: facts.workCounts,
@@ -243,11 +358,8 @@ const FactRow = z.object({
   live: z.boolean(),
   background: z.boolean().nullable(),
   session_since: At,
-  unread: z.string().nullable(),
   unread_at: At,
   is_new: z.boolean(),
-  answer: z.string().nullable(),
-  answer_at: At,
   last_at: At,
   his_at: At,
 })
@@ -360,14 +472,13 @@ export async function readChatFacts(
           WHERE m.thread = t.thread AND m.answered_at IS NULL AND m.stopped_at IS NOT NULL
             AND m.gone_on_at IS NULL) AS stopped,
         s.id IS NOT NULL AS live, s.background, COALESCE(s.last_hook_at, s.started_at) AS session_since,
-        u.text AS unread, u.stored_at AS unread_at,
+        u.stored_at AS unread_at,
         EXISTS (SELECT 1 FROM factory.thread_messages m
           WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'question', 'news') AND ${shown})
           -- a chat that ended by itself and he has not opened since: its ending is news, the lines of an open chat are not
           OR (t.ended_at IS NOT NULL AND t.end_why IS DISTINCT FROM ${ENDED_BY_HIM}::text AND EXISTS (
             SELECT 1 FROM factory.thread_messages m WHERE m.thread = t.thread AND m.n > t.read_n
               AND starts_with(m.id, ${END_IDS}::text || t.thread || ':lines:') AND m.stored_at >= t.ended_at)) AS is_new,
-        a.text AS answer, a.stored_at AS answer_at,
         (SELECT m.stored_at FROM factory.thread_messages m
           WHERE m.thread = t.thread AND m.kind <> 'note' ORDER BY m.n DESC LIMIT 1) AS last_at,
         (SELECT m.stored_at FROM factory.thread_messages m
@@ -389,14 +500,10 @@ export async function readChatFacts(
         ORDER BY m.n LIMIT 1
       ) h ON true
       LEFT JOIN LATERAL (
-        SELECT m.text, m.stored_at FROM factory.thread_messages m
+        SELECT m.stored_at FROM factory.thread_messages m
         WHERE m.thread = t.thread AND m.n > t.read_n AND m.kind IN ('answer', 'news') AND ${shown}
         ORDER BY m.n DESC LIMIT 1
       ) u ON true
-      LEFT JOIN LATERAL (
-        SELECT m.text, m.stored_at FROM factory.thread_messages m
-        WHERE m.thread = t.thread AND m.kind = 'answer' AND ${shown} ORDER BY m.n DESC LIMIT 1
-      ) a ON true
       WHERE t.thread IN ${sql(ids)}`,
     sql`
       SELECT thread, project, plan, since FROM factory.thread_plans
@@ -424,13 +531,14 @@ export async function readChatFacts(
         openSince: row.open_since,
         stopped: row.stopped,
         session: row.live ? { background: row.background ?? false, since: row.session_since } : null,
-        unread: said(row.unread, row.unread_at),
+        unread: row.unread_at,
         new: row.is_new,
-        lastAnswer: said(row.answer, row.answer_at),
         lastAt: row.last_at,
         hisAt: row.his_at,
         plans,
         workCounts: workCounts(work.get(chat.thread) ?? []),
+        workAsk: workAskOf(work.get(chat.thread) ?? []),
+        workWait: workWaitOf(work.get(chat.thread) ?? []),
       },
     ]
   })

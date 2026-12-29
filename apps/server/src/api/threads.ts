@@ -76,7 +76,7 @@ import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
-import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates } from '../read/chats.ts'
+import { chatsOf, readChatFacts, readChatPlanCards, readChatPlanStates, standingOf } from '../read/chats.ts'
 import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
 import { readShownCards } from '../read/chat-shown.ts'
@@ -173,6 +173,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
 const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat }: ThreadPage,
   work: Pick<ThreadView, 'work' | 'workCounts'>,
+  stands: Pick<ThreadView, 'state' | 'sentence' | 'since'>,
   factory: ChatSeat,
   cards: ReadonlyMap<string, ThreadPlanCard>,
   traces: ReadonlyMap<number, ThreadTraceView>,
@@ -187,6 +188,7 @@ const page = (
   return Response.json(
     ThreadView.parse({
       ...chat(thread),
+      ...stands,
       messages: messages.map((m) => ({
         ...view(m),
         told: toldLine(m),
@@ -314,6 +316,16 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     })
     return { work, workCounts: workCounts(entries) }
   }
+  /** The chat's state and line, from the same facts as the list's. */
+  const standingNow = async (thread: Thread): Promise<Pick<ThreadView, 'state' | 'sentence' | 'since'>> => {
+    if (!reads) return {}
+    const [facts] = await readChatFacts(
+      reads.sql,
+      [thread],
+      async (refs) => new Map(await planStates(JSON.stringify(refs.toSorted()))),
+    )
+    return facts ? standingOf(facts, now()) : {}
+  }
   /** What the lines of the factory on a page are about, read now: what became of an offer, the times of a fault. */
   const traceViews = async (messages: ThreadPage['messages']): Promise<ReadonlyMap<number, ThreadTraceView>> => {
     const traced = messages.flatMap((m) => (m.trace ? [{ n: m.n, ...m.trace }] : []))
@@ -350,7 +362,12 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         : new Map<string, ThreadShownView>()
     const factory = await threads?.factorySeat()
     if (!factory?.ok) return factory ? refused(factory.error) : unwired()
-    return page(done, await workOf(done.thread.thread), factory.value, cards, await traceViews(done.messages), shown)
+    const [work, stands, traces] = await Promise.all([
+      workOf(done.thread.thread),
+      standingNow(done.thread),
+      traceViews(done.messages),
+    ])
+    return page(done, work, stands, factory.value, cards, traces, shown)
   }
   /** Stores a choice and answers the seat as it now stands. */
   const seated = async (number: number, done: Result<ThreadPage['seat'], ThreadError | PortError>) => {
@@ -397,7 +414,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.list',
           summary:
-            'the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended <days> adds the ended ones',
+            'the chats by product, each with its state, one line, progress and whether the rail shows it; --ended <days> adds the ended ones',
         },
       },
     )

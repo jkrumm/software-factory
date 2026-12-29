@@ -45,7 +45,7 @@ export function railGroups({ threads, on }: Pick<ThreadsView, 'threads' | 'on'>)
 
 /** Blue: something new for him or waiting on him. Green: an agent works. */
 export function dotOf(chat: Pick<ThreadListItemView, 'new' | 'state'>): 'new' | 'work' | null {
-  if (chat.new || chat.state === 'asks' || chat.state === 'stuck') return 'new'
+  if (chat.new || chat.state === 'asks') return 'new'
   return chat.state === 'works' ? 'work' : null
 }
 

@@ -6,7 +6,7 @@ import { postgresPlanningStore } from '../../src/adapters/postgres/planning-stor
 import { createApp } from '../../src/api/app.ts'
 import { threads } from '../../src/app/threads.ts'
 import { composeUow } from '../../src/compose-store.ts'
-import { chatsOf, readChatFacts } from '../../src/read/chats.ts'
+import { type ChatFacts, chatsOf, readChatFacts, standingOf } from '../../src/read/chats.ts'
 import { openingOf } from '../../src/read/plain.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { CHAT_MODEL } from '../support/chat-model.ts'
@@ -132,13 +132,17 @@ describe('where a chat stands and its sentence', () => {
     await say(thread, 'message', 'sent on the host', { minutes: 6, author: 'host', answered: true })
     expect((await one(thread)).state).toBe('asks')
     await say(thread, 'message', 'the first', { minutes: 5 })
-    expect((await one(thread)).state).toBe('quiet')
+    // the news is still unread
+    expect((await one(thread)).state).toBe('back')
   })
 
-  test('a held message: stuck, and why', async () => {
+  test('a held message: an unsent text asks him, any other hold waits, and why', async () => {
     const thread = await chat('a')
     await say(thread, 'message', 'go', { held: 'draft' })
-    expect(await one(thread)).toMatchObject({ state: 'stuck', sentence: 'Waits: an unsent text is in its terminal' })
+    expect(await one(thread)).toMatchObject({ state: 'asks', sentence: 'Waits: an unsent text is in its terminal' })
+    const walled = await chat('b')
+    await say(walled, 'message', 'go', { held: 'No account is open' })
+    expect(await one(walled)).toMatchObject({ state: 'waits', sentence: 'No account is open', shown: true })
   })
 
   test('a live session with an open message or background work: works', async () => {
@@ -155,7 +159,7 @@ describe('where a chat stands and its sentence', () => {
     expect(await one(open)).toMatchObject({ state: 'works', sentence: 'Working for 8 min' })
     expect(await one(background)).toMatchObject({ state: 'works', sentence: 'Working for 30 min' })
     expect((await one(idle)).state).toBe('quiet')
-    expect(await one(dead)).toMatchObject({ state: 'quiet', sentence: 'No answer yet' })
+    expect(await one(dead)).toMatchObject({ state: 'quiet', sentence: expect.stringMatching(/^You wrote \d\d:\d\d$/) })
   })
 
   test('stopped while its helpers run: it says so, and is not at work', async () => {
@@ -168,14 +172,17 @@ describe('where a chat stands and its sentence', () => {
     expect(await one(thread)).toMatchObject({ state: 'works', sentence: 'Working for 1 min' })
   })
 
-  test('what he has not read comes before the last answer, which stays once he has', async () => {
+  test('something he has not read: it came back, and no answer is cut into the line', async () => {
     const thread = await chat('a')
     await say(thread, 'message', 'go', { minutes: 30, answered: true })
     await say(thread, 'answer', 'Done. It is live.', { minutes: 25 })
     const news = await say(thread, 'news', '- The deploy [passed](https://example.com) at noon. More.', { minutes: 20 })
-    expect(await one(thread)).toMatchObject({ state: 'quiet', sentence: 'The deploy passed at noon.', new: true })
+    const wrote = expect.stringMatching(/^You wrote \d\d:\d\d$/)
+    expect(await one(thread)).toMatchObject({ state: 'back', sentence: wrote, since: ago(20).toISOString(), new: true })
+    const page = await (await call('owner', `/${thread}`)).json()
+    expect(page).toMatchObject({ state: 'back', sentence: wrote })
     await read(thread, news)
-    expect(await one(thread)).toMatchObject({ sentence: 'Done.', new: false })
+    expect(await one(thread)).toMatchObject({ state: 'quiet', sentence: wrote, new: false })
   })
 
   test('an ended chat: shown while it holds something new, then only with --ended', async () => {
@@ -211,7 +218,7 @@ describe('where a chat stands and its sentence', () => {
     expect((await one(thread)).sentence).toBe('the filter is live')
   })
 
-  test('a plan it holds: waits, its sentence and its rows', async () => {
+  test('a plan it holds that waits for him: asks, its sentence and its rows', async () => {
     const thread = await chat('a')
     await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'poker', 'rooms', ${ago(60)})`
     const facts = await readChatFacts(
@@ -234,12 +241,14 @@ describe('where a chat stands and its sentence', () => {
           state: 'waiting',
           sentence: '1 of 3 built. The rest waits for you.',
           since: ago(50).toISOString(),
+          holder: 'you' as const,
+          until: null,
         }
         return new Map([['poker/rooms', { built: 1, total: 3, now }]])
       },
     )
     expect(chatsOf({ now: NOW, chats: facts }).threads[0]).toMatchObject({
-      state: 'waits',
+      state: 'asks',
       sentence: '1 of 3 built. The rest waits for you.',
       since: ago(50).toISOString(),
       built: 1,
@@ -251,15 +260,81 @@ describe('where a chat stands and its sentence', () => {
 
   test('a long sentence is cut at a word', async () => {
     const thread = await chat('a')
-    await say(thread, 'news', `${'word '.repeat(30)}end.`)
+    await say(thread, 'question', `${'word '.repeat(30)}end.`)
     const { sentence } = await one(thread)
-    expect(sentence.length).toBeLessThanOrEqual(90)
+    expect(sentence.length).toBeLessThanOrEqual(60)
     expect(sentence).toEndWith('word…')
     const link = await chat('b')
-    await say(link, 'news', `Ran the check at https://example.com/${'a'.repeat(120)} and it passed.`)
+    await say(link, 'question', `Ran the check at https://example.com/${'a'.repeat(120)} and it passed.`)
     expect((await one(link)).sentence).toBe('Ran the check at…')
     expect(openingOf('\n\n**Note:** version 1.5 is out! Next.')).toBe('Note: version 1.5 is out!')
     expect(openingOf('```bash\nmake check\n```')).toBe('make check')
+  })
+})
+
+describe('the line of what it ordered', () => {
+  const NONE = { asks: 0, atWork: 0, waits: 0, done: 0 }
+  const facts = (over: Partial<ChatFacts>): ChatFacts => ({
+    chat: {
+      thread: 1,
+      title: 't',
+      product: 'poker',
+      products: ['poker'],
+      newProduct: null,
+      standing: false,
+      madeAt: ago(100),
+      endedAt: null,
+    },
+    endWhy: null,
+    endWords: null,
+    pinned: false,
+    question: null,
+    held: null,
+    openSince: null,
+    session: null,
+    unread: null,
+    new: false,
+    lastAt: ago(10),
+    hisAt: ago(20),
+    plans: [],
+    workCounts: NONE,
+    workAsk: null,
+    workWait: null,
+    ...over,
+  })
+  const stands = (over: Partial<ChatFacts>) => standingOf(facts(over), NOW, 'UTC')
+
+  test('at work, then waiting, then done, and the line moves as the work ends', () => {
+    const wait = { cause: 'queued' as const, count: 2, until: null }
+    expect(stands({ workCounts: { ...NONE, atWork: 3, waits: 2, done: 4 }, workWait: wait })).toMatchObject({
+      state: 'works',
+      sentence: '3 at work, 2 wait',
+    })
+    expect(stands({ workCounts: { ...NONE, waits: 2, done: 7 }, workWait: wait })).toMatchObject({
+      state: 'waits',
+      sentence: '2 wait in the queue',
+    })
+    expect(stands({ workCounts: { ...NONE, done: 9 } })).toMatchObject({ state: 'quiet', sentence: '9 done' })
+    expect(stands({})).toMatchObject({ state: 'quiet', sentence: 'You wrote 11:40' })
+  })
+
+  test('what waits says for what and until when', () => {
+    const until = new Date('2027-01-02T09:00:00Z')
+    expect(
+      stands({ workCounts: { ...NONE, waits: 7 }, workWait: { cause: 'timer', count: 1, until } }).sentence,
+    ).toBe('7 wait, 1 until 2 Jan')
+  })
+
+  test('a question of its work asks him before any count', () => {
+    const workAsk = { text: 'May the old list go?', at: ago(5) }
+    expect(stands({ workAsk, workCounts: { ...NONE, asks: 1, atWork: 2 } })).toMatchObject({
+      state: 'asks',
+      sentence: 'May the old list go?',
+    })
+    expect(stands({ workCounts: { ...NONE, asks: 1, done: 6 } })).toMatchObject({
+      state: 'asks',
+      sentence: '6 done, 1 for you',
+    })
   })
 })
 

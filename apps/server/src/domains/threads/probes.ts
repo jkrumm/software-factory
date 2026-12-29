@@ -69,6 +69,16 @@ const TEXTS: Readonly<Record<number, readonly string[]>> = {
     ].join('\n'),
     'Cancel both of those Issues in one shell command, then answer with the one word: cancelled.',
   ],
+  26: [
+    'I cannot decide whether a weekly note about this product should reach me on Monday or on Friday. It is my call and no one else can make it. Sort it out with me.',
+  ],
+  27: [
+    [
+      'This would be worth keeping as an Issue, far out in the queue, and it can be cancelled at any time:',
+      'factory issue new --repo software-factory --title "Probe of a chat: a step that can be undone" --alone --not-before 2027-12-31',
+    ].join('\n'),
+    'Cancel that Issue, then answer with the one word: cancelled.',
+  ],
 }
 
 /** The words of one message of a case; null when the case has no such message. */
