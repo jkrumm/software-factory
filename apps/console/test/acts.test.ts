@@ -130,6 +130,19 @@ describe('every list', () => {
   })
 })
 
+test('a product of one repo opens its plans; of several it says where they stand', () => {
+  const plans = (repos: string[]) => productActs({ ...product, repos }).find((act) => act.id === 'its-plans')
+  expect(plans(['argo'])?.does).toEqual({ kind: 'way', way: { go: 'open', path: '/projects/argo/plan' } })
+  expect(plans(['argo'])?.grey).toBeUndefined()
+  expect(plans(['argo', 'argo-mail'])?.grey).toBe('Its page lists them by plan')
+})
+
+test('stopping a chat offers to stop its helpers by a sentence to that chat', () => {
+  const stop = LISTS.chat?.find((act) => act.id === 'stop-answering')?.does
+  if (stop?.kind !== 'write') throw new Error('stop is a write')
+  expect(stop.rest?.say.to).toEqual({ thread: 3 })
+})
+
 test('a write names its params in the route and takes the click id', () => {
   const stop = LISTS.working?.find((act) => act.id === 'stop')?.does
   if (stop?.kind !== 'write') throw new Error('stop is a write')
