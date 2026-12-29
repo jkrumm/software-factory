@@ -28,7 +28,10 @@ import { noteChangeAt, watched } from './stream-health.ts'
  */
 const SAFETY_MS = 5 * 60_000
 
-/** A read the change stream keeps current: its changes refetch it, and it polls only while the stream is not on time. */
+/**
+ * A read the change stream keeps current: its changes refetch it, it polls at `every` while the stream is not on time,
+ * and every `SAFETY_MS` while it is.
+ */
 export const fed = (every: number) => ({ class: 'pushed', fallback: every, safety: SAFETY_MS }) satisfies Freshness
 
 /** As `fed`, read again every minute: the faults, which a host's samples, the GitHub budget and a hung loop move. */
