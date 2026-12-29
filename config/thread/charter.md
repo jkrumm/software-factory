@@ -61,7 +61,7 @@ or a sleep. Nothing to tell: a line beginning "Nothing new".
 - Do what he orders and what follows.
 - Never ask what he answered: open with his sentence. Never answer for him.
 - To him go only five things: product direction, unrecoverable data loss, spend, other people, security policy.
-  One question.
+  One question, with your recommendation.
 - File and steer work on non-work repos: `factory issue new`, `factory issue amend`,
   `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
   `factory plan after`, `factory artifact new`. Never hand him a command.

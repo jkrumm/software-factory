@@ -355,6 +355,15 @@ describe('the line of what it ordered', () => {
     expect(of({ workCounts: { ...NONE, done: 2 } })).toEqual({ head: '2 of 2 changes are done', headFacts: '2 done' })
   })
 
+  test('a held draft never takes the line of what asks him', () => {
+    const now = { state: 'waiting' as const, sentence: 'The rest waits for you.', since: null, holder: 'you' as const }
+    const plans = [{ ref: 'poker/rooms', since: ago(60), built: 1, total: 3, now: { ...now, until: null } }]
+    expect(stands({ plans, held: { why: 'draft', at: ago(5) } })).toMatchObject({
+      state: 'asks',
+      sentence: 'The rest waits for you.',
+    })
+  })
+
   test('a question of its work asks him before any count', () => {
     const workAsk = { text: 'May the old list go?', at: ago(5) }
     expect(stands({ workAsk, workCounts: { ...NONE, asks: 1, atWork: 2 } })).toMatchObject({

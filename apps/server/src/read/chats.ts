@@ -225,7 +225,7 @@ function sentenceOf(
   const { question, workAsk, held, workCounts: counts, workWait } = facts
   const open = state === 'ended' ? null : (question ?? workAsk)
   if (open) return short(openingOf(open.text))
-  if (held && state !== 'ended') return short(heldWords(held.why))
+  if (held && state === 'stuck') return short(heldWords(held.why))
   const plan = planOf(facts.plans)
   const planLine = plan?.now?.sentence
   if (state === 'asks' && planAsks(plan) && planLine) return short(planLine)
