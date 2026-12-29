@@ -9,7 +9,7 @@ waiting, outline to come), the present step, its sentences newest first with one
 terminal one click deeper. Ended: closing sentence, what it left, the time bar by kind, the story in order. Beside it
 (under it on a narrow column): plan, account, machine, time, cost, helpers, a chat's agents before it.
 
-**Sources.** `GET /v1/sessions/:id/story` (read each second while at work, not while the tab is hidden), the Issue, its
+**Sources.** `GET /v1/sessions/:id/story` (while at work it is pushed on `.../story/stream`, and read each second only while that carries nothing and the tab is not hidden), the Issue, its
 spans for the waits, `GET /v1/sessions/:id/screen` on a click. A chat's agent: the chat's read for title and renewals.
 
 **Acting on it.** Beside the title: "Changes" and "Stop" ("Go on" while his word holds the Issue). Under the story: the

@@ -309,7 +309,7 @@ export function createApp(deps: ApiDeps) {
       ),
     )
     // one step for both, as above: the chain is at TypeScript's instantiation depth
-    .use(leadRoutes(deps.leads, deps.openProjects).use(sessionEventRoutes(deps.story)))
+    .use(leadRoutes(deps.leads, deps.openProjects).use(sessionEventRoutes(deps.story, deps.draining)))
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))

@@ -183,6 +183,8 @@ test('the agent of a resting chat is asleep, whatever it last did', async ({ pag
 })
 
 test('a silent agent says when it was last heard', async ({ page }) => {
+  // the pushed story would write the real one over the changed read
+  await page.route(/\/story\/stream/, (route) => route.abort())
   await change(page, /\/v1\/issues\/\d+\/spans$/, (body) => ({ ...body, station: null }))
   await change(page, /\/story(\?|$)/, (body) => ({
     ...body,

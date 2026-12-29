@@ -13,7 +13,9 @@ const failure = (status: number, error: string, code: string): Response =>
 function readUrl(read: string, origin: string): URL | null {
   if (!read.startsWith('/v1/')) return null
   const url = new URL(read, origin)
-  return url.origin === origin && url.pathname.startsWith('/v1/') && !/^\/v1\/(batch|stream)(\/|$)/.test(url.pathname)
+  return url.origin === origin &&
+    url.pathname.startsWith('/v1/') &&
+    !/^\/v1\/(batch|stream)(\/|$)|\/stream$/.test(url.pathname)
     ? url
     : null
 }
