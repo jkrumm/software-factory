@@ -89,4 +89,8 @@ test('an unfinished sweep is never "no findings"', () => {
 test('an unset red-check watch reads as on, not as off', () => {
   const { open } = splitSettings([field('signals.github.checks', { kind: 'yes_no' })])
   expect(open[0]?.settings[0]?.unset).toBe('Yes, by default')
+  // a work repo's checks are not watched
+  expect(splitSettings([field('signals.github.checks', { kind: 'yes_no' })], true).open[0]?.settings[0]?.unset).toBe(
+    undefined,
+  )
 })

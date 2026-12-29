@@ -57,13 +57,17 @@ export interface FormGroup {
 }
 
 /** The open groups with the fields the file has, and every other field in the schema's order: the set ones first. */
-export function splitSettings(fields: readonly ProjectSetupField[]): { open: FormGroup[]; rest: ProjectSetupField[] } {
+export function splitSettings(
+  fields: readonly ProjectSetupField[],
+  /** a work repo: the factory watches nothing of it unasked, so an unset key has no default to name */
+  work = false,
+): { open: FormGroup[]; rest: ProjectSetupField[] } {
   const byPath = new Map(fields.map((field) => [field.path, field]))
   const open = SHOWN_GROUPS.map((group) => ({
     title: group.title,
     settings: group.settings.flatMap(({ path, label, hint, unset }) => {
       const field = byPath.get(path)
-      return field ? [{ field, label: label ?? field.label, hint, unset }] : []
+      return field ? [{ field, label: label ?? field.label, hint, unset: work ? undefined : unset }] : []
     }),
   })).filter((group) => group.settings.length > 0)
   const shown = new Set(open.flatMap((group) => group.settings.map((one) => one.field.path)))

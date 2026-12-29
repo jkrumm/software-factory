@@ -117,7 +117,7 @@ export function SetupForm({
 }) {
   const [draft, setDraft] = useState<Draft>({})
   const say = useSayInChat()
-  const { open, rest } = splitSettings(model.fields)
+  const { open, rest } = splitSettings(model.fields, work)
   const changes = changesOf(model.fields, draft)
   const foot = changes.length > 0 ? footWords(changes.length, repo) : null
   const sentence = changeSentence(repo, changes)
