@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ArtifactDetail } from '@software-factory/contract'
 import { Ago } from '@/components/issue/ago'
 import { Lozenge } from '@/components/kit/lozenge'
@@ -71,11 +71,6 @@ export function Composer({
 }) {
   const [comment, setComment] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  // open from its first render, the popover looks for `initialFocus` before it is shown: the box takes the focus a frame on
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => box.current?.focus({ preventScroll: true }))
-    return () => cancelAnimationFrame(frame)
-  }, [])
   // a new selection of the same words elsewhere keeps the box (its key) but moves it to the new place
   const anchor = useMemo(() => anchorOf(selected), [selected])
   const label = selected.image ? 'Comment on the picture' : 'Comment on the selection'
@@ -185,14 +180,7 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
   )
 
   const verdictForm = (label: string) => (
-    <Popover
-      open={shown !== undefined}
-      onOpenChange={(open, details) => {
-        // a layout switch focuses the edit it builds anew, out of nowhere: he has not left the form
-        if (!open && details.reason === 'focus-out' && !(details.event as FocusEvent).relatedTarget) return
-        setShown(open ? '' : undefined)
-      }}
-    >
+    <Popover open={shown !== undefined} onOpenChange={(open) => setShown(open ? '' : undefined)}>
       <PopoverTrigger render={<Button type="button" variant="primary" size="sm" />}>{label}</PopoverTrigger>
       <PopoverContent aria-label={label} align="end" className="w-96">
         <div className="flex flex-col gap-3">

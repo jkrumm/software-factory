@@ -75,6 +75,7 @@ test('a comment shows at once while the write is held, and is kept when the writ
   })
   await page.evaluate(SELECT(REVIEW_QUOTE))
   const composer = page.getByRole('form', { name: 'Comment on the selection' })
+  await expect(composer.getByRole('textbox', { name: 'Comment' })).toBeFocused()
   await composer.getByRole('textbox', { name: 'Comment' }).fill('Ten minutes is long for a storm.')
   await composer.getByRole('button', { name: 'Add comment' }).click()
   const mine = card(page, 'Ten minutes is long for a storm.')
