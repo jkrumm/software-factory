@@ -540,6 +540,15 @@ describe('a question of an agent under a chat', () => {
     ])
     expect((await questionsOfIssues(db.sql, ['issue_1', 'issue_2'])).map((one) => one.id)).toEqual(['decision_a'])
 
+    // "Not now" rests it: off the chat and the change until its time, as off Yours
+    const rest = async (until: Date) =>
+      db.sql`INSERT INTO factory.matters_later (matter_id, until, by, at) VALUES ('decision_a', ${until}, 'owner', now())
+        ON CONFLICT (matter_id) DO UPDATE SET until = EXCLUDED.until`
+    await rest(new Date(Date.now() + DAY))
+    expect(await questionsOfIssues(db.sql, ['issue_1'])).toEqual([])
+    await rest(new Date(Date.now() - DAY))
+    expect((await questionsOfIssues(db.sql, ['issue_1'])).map((one) => one.id)).toEqual(['decision_a'])
+
     // a chat that takes the plan over later is asked what is open and told none of the old answers
     const later = await answered()
     await db.sql`UPDATE factory.thread_plans SET until = ${now} WHERE thread = ${thread}`
