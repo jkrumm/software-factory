@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { type Act, changeActs, chatActs, productActs } from '@/lib/acts'
-import { chatTargetOf, productAt, stoppedOf, switchActs } from '@/lib/product'
+import { chatTargetOf, keyOfProduct, productAt, stoppedOf, switchActs } from '@/lib/product'
 import type { ThingRef } from '@/lib/thing'
 import { useIssue } from '@/queries/detail'
 import { queueQuery } from '@/queries/now'
-import { useProductsLive } from '@/queries/products'
+import { useProduct, useProductsLive } from '@/queries/products'
 import { useProjectIndex } from '@/queries/projects'
 import { agentOver } from '@/lib/agent'
 import { useEndedThreads, useThreads } from '@/queries/threads'
@@ -80,6 +80,9 @@ function useProductActs(slug: string | null): ThingActs {
   const live = useProductsLive(slug !== null)
   const threads = useThreads()
   const index = useProjectIndex(slug !== null)
+  const listed = live.data && slug !== null ? productAt(live.data.products, slug) : undefined
+  // only for his pin; its page reads the same
+  const page = useProduct(listed ? keyOfProduct(listed) : '', listed !== undefined)
   if (slug === null) return READING
   if (!live.data || !threads.data || !index.data)
     return live.isError || threads.isError || index.isError ? FAILED : READING
@@ -89,6 +92,7 @@ function useProductActs(slug: string | null): ThingActs {
   const stopped = stoppedOf(repos, new Map(index.data.projects.map((one) => [one.name, one.queue] as const)))
   const target = chatTargetOf(threads.data.on, product.product)
   const texts = switchActs(product.product, stopped)
+  if (page.data === undefined && !page.isError) return READING
   return {
     name: product.product,
     failed: false,
@@ -98,6 +102,9 @@ function useProductActs(slug: string | null): ThingActs {
       hasChat: target.on,
       stop: texts.find((act) => act.label === 'Stop all work here')?.text ?? null,
       goOn: texts.find((act) => act.label === 'Go on')?.text ?? null,
+      stopCommand: texts.find((act) => act.label === 'Stop all work here')?.command ?? null,
+      goOnCommand: texts.find((act) => act.label === 'Go on')?.command ?? null,
+      pinned: page.data?.pinned ?? null,
       repos,
       installed: installed(),
     }),

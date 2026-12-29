@@ -21,7 +21,10 @@ const SEVERAL = 'Several products'
  * The products in the order of the read (those over several products last), each with its `shown` chats and the open
  * ones behind its number. A product with no open or shown chat has no group.
  */
-export function railGroups({ threads, on }: Pick<ThreadsView, 'threads' | 'on'>): RailGroup[] {
+export function railGroups(
+  { threads, on }: Pick<ThreadsView, 'threads' | 'on'>,
+  pinned: readonly { key: string; name: string }[] = [],
+): RailGroup[] {
   const groups = new Map<string, RailGroup & { shown: number[]; quiet: number[] }>()
   for (const chat of threads) {
     // the standing chat stands above the groups, in none of them
@@ -40,6 +43,9 @@ export function railGroups({ threads, on }: Pick<ThreadsView, 'threads' | 'on'>)
     }
     group[chat.shown ? 'shown' : 'quiet'].push(chat.thread)
   }
+  // a product he pinned has its name here also with no chat of its own
+  for (const { key, name } of pinned)
+    if (!groups.has(key)) groups.set(key, { key, product: key, name, fresh: false, shown: [], quiet: [] })
   return [...groups.values()]
 }
 

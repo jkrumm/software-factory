@@ -1,5 +1,4 @@
-import type { LibraryModel, NowModel, ProductsLiveModel } from '@software-factory/contract'
-import { wayFixture } from './delivery-fixture.ts'
+import type { LibraryModel, ProductModel } from '@software-factory/contract'
 import type { ShotAnswer, ShotRequest } from './shot-answers.ts'
 
 // Named to sort first: the shot proxy asks the fixtures in file-name order, and a product's page answers these routes
@@ -8,27 +7,44 @@ import type { ShotAnswer, ShotRequest } from './shot-answers.ts'
 // What the seeded world has none of on a product's page: a live change, documents and hours in which something shipped.
 // The shots and the pictures read it, so the page stands as it does on a day with work.
 
-/** The first repo of `product` with a change live since 18 days and others behind it. */
-export function liveFixture(body: ProductsLiveModel, product: string, now = Date.now()): ProductsLiveModel {
-  const [first] = body.products.find((one) => one.product === product)?.repos ?? []
+/**
+ * A day with work on the product's one read: the first repo's live change, changes with a picture, plans, a matter and
+ * ships in some of the hours.
+ */
+export function productFixture(body: ProductModel, now = Date.now()): ProductModel {
+  const at = (hours: number) => new Date(now - hours * 3_600_000).toISOString()
+  const [first] = body.parts
   if (first)
-    Object.assign(first, {
+    Object.assign(first.live, {
       known: true,
-      change: { issue: 'issue_9000', title: 'The room link shows who is still voting' },
-      since: new Date(now - 18 * 86_400_000).toISOString(),
+      change: { issue: 'issue_9000', title: 'The room link shows who is still voting', short: 'Votes are shown' },
+      since: at(18 * 24),
       behind: 406,
       bumps: 3,
       problem: null,
     })
-  return body
-}
-
-/** Ships in some of the product's hours, so its clock agrees with the list of what came out. */
-export function shippedNowFixture(body: NowModel, product: string): NowModel {
-  const row = body.products.find((one) => one.product === product)
-  if (!row) return body
-  row.shippedPerBucket = body.buckets.map((_, at) => (at % 5 === 2 ? 1 + (at % 3) : 0))
-  row.shipped24h = row.shippedPerBucket.reduce((sum, n) => sum + n, 0)
+  body.cameOut = [
+    'The export keeps the column order',
+    'A shared room keeps its name',
+    'The room link shows who is still voting',
+    'A closed room says when it closed',
+  ].map((title, n) => ({
+    issue: `issue_${9001 + n}`,
+    title,
+    short: title,
+    line: '',
+    at: at(n * 5 + 2),
+    repo: body.repos[0] ?? body.key,
+    picture: true,
+    look: null,
+  }))
+  body.counts = { ...body.counts, shippedWeek: 55, shipped: 14, atWork: body.counts.atWork ?? 0 }
+  body.hours = {
+    shipped: body.hours.shipped.map((_, i) => (i % 5 === 2 ? 1 + (i % 3) : 0)),
+    atWork: body.hours.atWork.map((_, i) => (i % 7) % 4),
+    queued: body.hours.queued.map((_, i) => 6 - (i % 5)),
+  }
+  body.matters = [{ id: 'errand_1', act: 'Ask for the passkey each time?', minutes: 2 }]
   return body
 }
 
@@ -86,21 +102,13 @@ const forProduct = (
   },
 })
 
-const read = async (request: ShotRequest) => (await request.forward()).json()
-
 export const shotAnswers: ShotAnswer[] = [
-  forProduct('/v1/now', async (product, request) =>
-    Response.json(shippedNowFixture((await read(request)) as NowModel, product)),
-  ),
-  forProduct('/v1/products/live', async (product, request) =>
-    Response.json(liveFixture((await read(request)) as ProductsLiveModel, product)),
-  ),
+  {
+    path: /^\/v1\/products\/(?!live$)[^/]+$/,
+    answer: async (request) => {
+      const answer = await request.forward()
+      return answer.ok ? Response.json(productFixture((await answer.json()) as ProductModel)) : answer
+    },
+  },
   forProduct('/v1/library', (product) => Response.json(libraryFixture(product))),
-  forProduct('/v1/way', (product, { url }) => {
-    const way = wayFixture(url.searchParams)
-    const [first] = way.products
-    const [lost] = way.lost.lines
-    if (first && lost) Object.assign(first, { product, topLost: { ...lost, product } })
-    return Response.json(way)
-  }),
 ]

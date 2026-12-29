@@ -22,6 +22,7 @@ import {
   TerminalWindowIcon,
   UserIcon,
   XIcon,
+  CopyIcon,
 } from '@phosphor-icons/react'
 import type { Action } from 'basalt-ui'
 import type { Act, ActId } from '@/lib/acts'
@@ -51,6 +52,8 @@ const ICONS: Record<ActId, Icon> = {
   'stop-work': PauseCircleIcon,
   'work-again': PlayIcon,
   'its-plans': ListIcon,
+  'copy-go-on': CopyIcon,
+  'copy-stop': CopyIcon,
   ask: ChatCircleIcon,
   open: ArrowRightIcon,
   'copy-link': LinkSimpleIcon,

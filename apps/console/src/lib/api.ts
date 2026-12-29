@@ -28,6 +28,8 @@ import {
   GateAnswer,
   MatterLaterReply,
   PermissionReply,
+  ProductModel,
+  ProductsModel,
   ErrorBody,
   FaultsModel,
   FlowListModel,
@@ -340,6 +342,9 @@ export const fetchDone = ({ from, to }: { from: string; to: string }, signal?: A
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)
 /** Which change each product's users have, per repo; no work repo is on it. */
+export const fetchProduct = (key: string, signal?: AbortSignal) =>
+  getJson(`/v1/products/${encodeURIComponent(key)}`, ProductModel, signal)
+export const fetchProductHeads = (signal?: AbortSignal) => getJson('/v1/products', ProductsModel, signal)
 export const fetchProductsLive = (signal?: AbortSignal) => getJson('/v1/products/live', ProductsLiveModel, signal)
 /** How long a change takes until it is live, and where the time goes. */
 export const fetchWay = (window: WayWindow, signal?: AbortSignal) =>

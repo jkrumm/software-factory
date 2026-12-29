@@ -1,9 +1,35 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import { fetchProductsLive, fetchShipped } from '@/lib/api'
+import { fetchProduct, fetchProductHeads, fetchProductsLive } from '@/lib/api'
 import { fed } from '@/lib/live'
-import { shippedSearch } from '@/lib/shipped'
-import { queueQuery, wayQuery } from './now.ts'
+import { retryUnlessMissing, warm } from './client.ts'
+
+/** One product's page as one read; the answer carries everything its head says. */
+const productQuery = (key: string) =>
+  liveQuery(
+    queryOptions({
+      queryKey: ['product', key],
+      queryFn: ({ signal }) => fetchProduct(key, signal),
+      retry: retryUnlessMissing,
+    }),
+    fed(60_000),
+  )
+
+/** Every product's head, for the pins in the rail. */
+const productHeadsQuery = liveQuery(
+  queryOptions({ queryKey: ['products'], queryFn: ({ signal }) => fetchProductHeads(signal) }),
+  fed(60_000),
+)
+
+export const prefetchProduct = (key: string): void => warm(productQuery(key))
+
+export function useProduct(key: string, enabled = true) {
+  return useQuery({ ...productQuery(key), enabled })
+}
+
+export function useProductHeads() {
+  return useQuery(productHeadsQuery)
+}
 
 /** Which change each product's users have: the loop checks by the minute. */
 export const productsLiveQuery = liveQuery(
@@ -13,32 +39,4 @@ export const productsLiveQuery = liveQuery(
 
 export function useProductsLive(enabled = true) {
   return useQuery({ ...productsLiveQuery, enabled })
-}
-
-/** The queue as the Queue room reads it, so "Build it next" reads both again. */
-export function useQueueList() {
-  return useQuery(queueQuery)
-}
-
-export function useWayWeek() {
-  return useQuery(wayQuery('7d'))
-}
-
-/** The server reaches back 31 days; a minute of the request's way stays inside them. */
-const shippedOfProduct = (product: string, days: 7 | 31) =>
-  liveQuery(
-    queryOptions({
-      queryKey: ['product-shipped', product, days],
-      queryFn: ({ signal }) => {
-        const now = Date.now()
-        const from = new Date(now - days * 86_400_000 + 60_000).toISOString()
-        return fetchShipped(shippedSearch({ window: '7d', from, to: '', product, seenBy: '' }, now, ''), signal)
-      },
-    }),
-    fed(60_000),
-  )
-
-/** The newest page of what a product shipped in the last `days`. */
-export function useProductShipped(product: string, days: 7 | 31, enabled = true) {
-  return useQuery({ ...shippedOfProduct(product, days), enabled })
 }

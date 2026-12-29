@@ -377,12 +377,6 @@ export function useDownProducts(): ReadonlySet<string> {
   return new Set(useQuery(nowQuery('24h', since)).data?.faults?.names ?? [])
 }
 
-/** The now read of the last day and who is at work: what a product's page counts from. */
-export function useProductNow() {
-  const since = useAwaySince()
-  return { now: useQuery(nowQuery('24h', since)), atWork: useQuery(atWorkQuery) }
-}
-
 /** The cards of the faults that hit one of a product's repos. */
 export function useProductFaults(repos: readonly string[]) {
   const now = useNow(CLOCK_MS)
@@ -390,12 +384,6 @@ export function useProductFaults(repos: readonly string[]) {
     at: model.at,
     value: faultCards(model, now).filter((card) => card.projects.some((project) => repos.includes(project))),
   }))
-}
-
-/** Whether a fault that still lasts hits one of a product's repos: the faults of the cards under its sentence. */
-export function useProductBroken(repos: readonly string[]): boolean {
-  const faults = useQuery(faultsQuery).data?.faults ?? []
-  return faults.some((fault) => fault.endedAt === null && fault.projects.some((project) => repos.includes(project)))
 }
 
 /** The cards of the faults that hit one project. */
@@ -685,7 +673,7 @@ export function useLastsReading() {
 const WAY_OLD_MS = 5 * 60_000
 
 /** Delivery's one read, once a minute. */
-export const wayQuery = (window: WayWindow) =>
+const wayQuery = (window: WayWindow) =>
   liveQuery(
     queryOptions({
       queryKey: ['way', window],

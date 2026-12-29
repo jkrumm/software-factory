@@ -172,7 +172,7 @@ test('a chat is pinned, ended and opened again from the list beside the page', a
  * The owner's way to stop a product and let it work again. The page says his sentence for real; the chat's agent is
  * played by the pause it would set on that message (its rule is proven in `apps/server/test/thread-rights.test.ts`).
  */
-test('Stop all work here pauses the repo with his sentence, and Undo on Yours lets it run again', async ({
+test('Stop its work pauses the repo with his sentence, and Undo on Yours lets it run again', async ({
   page,
   apiUrl,
 }) => {
@@ -182,7 +182,9 @@ test('Stop all work here pauses the repo with his sentence, and Undo on Yours le
         (await sql`SELECT text FROM factory.thread_messages WHERE author = 'owner' ORDER BY n DESC LIMIT 1`)[0]?.text,
     )
   await open(page, `/products/${PROJECT}`)
-  await page.getByRole('main').getByRole('button', { name: 'Stop all work here' }).click()
+  await page.getByRole('button', { name: 'Product actions' }).click()
+  await item(page, 'More').click()
+  await item(page, 'Stop its work').click()
   await expect(page.getByText(/^Said in /)).toBeVisible()
   await expect.poll(said).toContain(`Stop all work on ${PROJECT}`)
   const sentence = (await said()) as string

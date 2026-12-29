@@ -1,14 +1,15 @@
 import type {
   LibraryModel,
-  ProductHeadFacts,
+  ProductCounts,
+  ProductModel,
+  ProductShip,
   ProductsLiveModel,
   RepoLive,
-  ShippedLine,
   Stopped,
   ThreadListItemView,
   ThreadsView,
 } from '@software-factory/contract'
-import { distance, productSentence, productSlug, stoppedOf } from '@software-factory/contract'
+import { distance, productSlug, stoppedOf } from '@software-factory/contract'
 import { format } from './format.ts'
 
 /** The words and picks of a product's page (`routes/products.$name.tsx`); the reads are `queries/products.ts`. Pure. */
@@ -16,10 +17,10 @@ import { format } from './format.ts'
 /** The documents the page shows before "All N". */
 const DOCUMENTS_SHOWN = 8
 /** The seen changes the page shows before "All N". */
-export const SHIPS_SHOWN = 4
-/** The changes that can start, shown before the rest is a link to the queue. */
-export const CAN_START_SHOWN = 5
-export const PLANS_SHOWN = 5
+const SHIPS_SHOWN = 4
+/** The open plans the page draws before "All N". */
+export const PLANS_SHOWN = 8
+const HOUR_MS = 3_600_000
 
 /** A product's key: the lower-case form its chats and agents are stored under, and the one address the Console links to. */
 export const slugOfProduct = productSlug
@@ -57,33 +58,49 @@ export const productOfRepo = (model: ProductsLiveModel, repo: string): string | 
 
 const plural = (n: number, word: string): string => `${format.number(n)} ${word}${n === 1 ? '' : 's'}`
 
-/** A day as the head says it: a weekday within a week, else the date. */
-const sinceDay = (at: string, now: number): string =>
-  now - Date.parse(at) < 6 * 86_400_000
-    ? format.date(Date.parse(at), 'weekday', { weekday: 'long' })
-    : format.date(Date.parse(at), 'day')
-
 export { stoppedOf, type Stopped }
 
-export type HeadFacts = ProductHeadFacts
+/** The line under the sentence: what shipped in a day and what is queued. A part the server did not read says so. */
+export function headFacts({ shipped, queued, canStart, cannotYet }: ProductCounts): string[] {
+  const split = [canStart ? `${canStart} can start` : null, cannotYet ? `${cannotYet} cannot start yet` : null].filter(
+    (part) => part !== null,
+  )
+  return [
+    shipped === null ? 'What shipped was not read' : `${format.number(shipped)} shipped in 24 hours`,
+    queued === null
+      ? 'What is queued was not read'
+      : queued === 0
+        ? 'Nothing is queued'
+        : split.length > 0
+          ? `${format.number(queued)} queued: ${split.join(', ')}`
+          : `${format.number(queued)} queued`,
+  ]
+}
 
-/** The one sentence under the name, said by the server's rule; the day in this page's words. */
-export const headSentence = (facts: HeadFacts, now: number): string => productSentence(facts, (at) => sinceDay(at, now))
+/** The hours of the 24-hour series, one point each: the last one still runs and ends at `at`. */
+export function productPoints({ from, at, hours }: Pick<ProductModel, 'from' | 'at' | 'hours'>) {
+  const start = Date.parse(from)
+  return hours.shipped.map((shipped, i) => ({
+    from: new Date(start + i * HOUR_MS),
+    to: new Date(Math.min(start + (i + 1) * HOUR_MS, Math.max(Date.parse(at), start + i * HOUR_MS + 1))),
+    shipped,
+    atWork: hours.atWork[i] ?? 0,
+    queued: hours.queued[i] ?? 0,
+  }))
+}
 
-/** What stands behind the live change, in words; a read that does not know says why. */
+/** The changes drawn as pictures, newest first as the read orders them; without one picture, the newest as rows. */
+export function cameOutShown(lines: readonly ProductShip[]): { pictures: ProductShip[]; rows: ProductShip[] } {
+  const pictures = lines.filter((line) => line.picture).slice(0, SHIPS_SHOWN)
+  return { pictures, rows: pictures.length > 0 ? [] : lines.slice(0, SHIPS_SHOWN) }
+}
+
 export function behindWords({ known, behind, bumps, problem }: RepoLive): string {
   if (!known || behind === null) return `Not known: ${problem ?? 'not checked yet'}.`
   const libraries = bumps ? plural(bumps, 'library update') : ''
   if (behind === 0) return libraries ? `Only ${libraries} wait behind it.` : 'Nothing waits behind it.'
   const also = libraries ? `, and ${libraries}` : ''
   return `${plural(behind, 'change')} ${behind === 1 ? 'stands' : 'stand'} behind it${also}.`
-}
-
-/** The changes a person can see, those with a picture first, then the newest. */
-export function seenLines(lines: readonly ShippedLine[]): ShippedLine[] {
-  return lines
-    .filter((line) => line.seenBy === 'others' || line.seenBy === 'him' || line.seenBy === 'library')
-    .toSorted((a, b) => Number(b.picture) - Number(a.picture) || Date.parse(b.at) - Date.parse(a.at))
 }
 
 /** What Undo of a repo's switch says, into its product's chat; null where no chat takes it. */

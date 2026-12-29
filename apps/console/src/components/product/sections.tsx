@@ -1,53 +1,38 @@
+import { type AtWork, type ProductModel, type ProductShip, STATE_LABELS } from '@software-factory/contract'
+import { PlusIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
-import type { AtWork, NowModel, RepoLive } from '@software-factory/contract'
 import { useNow } from 'basalt-ui'
-import { MiniBars } from 'basalt-ui/charts'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
+import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { type ReactNode, useState } from 'react'
 import { Skeleton } from '@/components/kit/skeleton'
 import { DocumentRows, PlanName } from '@/components/library/row'
-import { BuildNext } from '@/components/overview/build-next'
-import { Bar, PartKey } from '@/components/overview/delivery'
-import { ShippedRows } from '@/components/shipped/rows'
+import { ChangeRow, Mark, MarkLegend, Marks } from '@/components/mark'
+import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
-import { Button, buttonVariants } from 'basalt-ui/ui/button'
-import { PlusIcon } from '@phosphor-icons/react'
 import { STATION_NAMES } from '@/lib/at-work'
-import { causeWords, minuteWords, piecesOf, shipWords } from '@/lib/delivery'
-import { deliveryFilters, libraryFilters, queueFilters } from '@/lib/filters'
-import { plansByProduct } from '@/lib/now-products'
-import {
-  behindWords,
-  CAN_START_SHOWN,
-  PLANS_SHOWN,
-  chatTargetOf,
-  productChats,
-  productDocuments,
-  seenLines,
-  SHIPS_SHOWN,
-} from '@/lib/product'
+import { libraryFilters, queueFilters, yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
-import { nextWords } from '@/lib/queue'
-import { hhmm } from '@/lib/sealed'
+import { changeId, planMarks, SQUARE_STATE } from '@/lib/mark'
+import { projectOfPlan } from '@/lib/plan-roadmap'
+import { behindWords, cameOutShown, chatTargetOf, PLANS_SHOWN, productChats, productDocuments } from '@/lib/product'
 import { listOf } from '@/lib/shipped'
-import { format } from '@/lib/format'
+import { planEnd, planFigures } from '@/lib/talk'
 import { useLibrary } from '@/queries/library'
-import { useProductShipped, useQueueList, useWayWeek } from '@/queries/products'
 import { usePlanRoadmap } from '@/queries/roadmap'
 import { useAllThreads } from '@/queries/threads'
-import { STATE_LABELS } from '@software-factory/contract'
 
-/** The parts of a product's page. A part that holds nothing is not drawn; one whose read failed says so. */
+/** The parts of a product's page. A part of its own read says so where that read failed. */
 
-// py: 24 px to hit on a line of text
-const LINK = 'rounded-sm py-0.5 underline-offset-4 focus-ring hover:underline'
 const QUIET = 'text-sm text-muted-foreground'
 type Row = NonNullable<RowListProps['items']>[number]
 
+const numberOf = (issue: string): number => Number(issue.replace('issue_', ''))
+
 /** A part whose read is out or failed, in its own frame; null: it has answered. */
-export function unread(title: string, query: { data: unknown; isError: boolean }, height = 64): ReactNode {
+function unread(title: string, query: { data: unknown; isError: boolean }, height = 64): ReactNode {
   if (query.data !== undefined) return null
   return (
     <Section title={title}>
@@ -56,255 +41,246 @@ export function unread(title: string, query: { data: unknown; isError: boolean }
   )
 }
 
-/** The live change of each repo, with what waits behind it. */
-export function UsersHave({ repos }: { repos: readonly RepoLive[] }) {
-  const now = useNow(60_000)
-  // several repos nothing is known of, for one reason, are one line
-  const [head] = repos
-  const unknown =
-    head &&
-    repos.length > 1 &&
-    repos.every((repo) => !repo.change && !repo.known && behindWords(repo) === behindWords(head))
-  const lines = unknown ? [{ ...head, repo: repos.map((repo) => repo.repo).join(', ') }] : repos
+function Picture({ line, now }: { line: ProductShip; now: number }) {
+  const [failed, setFailed] = useState(false)
+  const number = numberOf(line.issue)
   return (
-    <Section title="What its users have">
+    <li className="min-w-0">
+      <Link
+        to="/issues/$id"
+        params={{ id: String(number) }}
+        className="flex min-w-0 flex-col gap-1 rounded-md focus-ring"
+      >
+        {failed ? (
+          <span className="flex aspect-video items-center justify-center rounded-md border border-border text-sm text-muted-foreground">
+            No picture
+          </span>
+        ) : (
+          <img
+            src={`/v1/issues/${number}/picture`}
+            alt=""
+            loading="lazy"
+            onError={() => setFailed(true)}
+            className="aspect-video w-full rounded-md border border-border object-cover object-top"
+          />
+        )}
+        <span className="line-clamp-2 text-sm wrap-anywhere">{line.title}</span>
+        <span className="text-xs text-muted-foreground tabular-nums">{agoWords(line.at, now)}</span>
+      </Link>
+    </li>
+  )
+}
+
+/** What a person can see of what shipped: pictures first, else the newest as rows. */
+export function CameOut({ product }: { product: ProductModel }) {
+  const now = useNow(60_000)
+  const { pictures, rows } = cameOutShown(product.cameOut)
+  const total = product.counts.shippedWeek
+  return (
+    <Section
+      title="Came out"
+      end={
+        total > 0 ? (
+          <Link {...listOf({ window: '7d', product: product.name })} className={`${LINK} text-sm`}>
+            {total} shipped this week
+          </Link>
+        ) : undefined
+      }
+    >
+      {pictures.length > 0 ? (
+        <div className="@container min-w-0">
+          <ul aria-label="Came out" className="grid min-w-0 grid-cols-2 gap-4 @wide:grid-cols-4">
+            {pictures.map((line) => (
+              <Picture key={line.issue} line={line} now={now} />
+            ))}
+          </ul>
+        </div>
+      ) : rows.length > 0 ? (
+        <RowList
+          size={48}
+          label="Came out"
+          items={rows.map((line): Row => ({
+            key: line.issue,
+            label: line.title,
+            value: agoWords(line.at, now),
+            href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(numberOf(line.issue)) } })),
+          }))}
+        />
+      ) : (
+        <p className={QUIET}>Nothing you can see came out this month.</p>
+      )}
+    </Section>
+  )
+}
+
+/** The open plans: the name, one mark a step, how far, what comes next and when it ends. */
+export function OpenPlans({ product }: { product: ProductModel }) {
+  const roadmap = usePlanRoadmap()
+  const now = useNow(60_000)
+  const [every, setEvery] = useState(false)
+  const { plans } = product
+  if (plans.length === 0)
+    return (
+      <Section title="Open plans">
+        <p className={QUIET}>No plan is open.</p>
+      </Section>
+    )
+  const shown = every ? plans : plans.slice(0, PLANS_SHOWN)
+  // the key counts every open plan's steps, not only the rows shown
+  const steps = plans.flatMap((plan) => planFigures(roadmap.data, plan.plan).steps ?? [])
+  return (
+    <Section title="Open plans" count={plans.length} end={<MarkLegend steps={steps} />}>
+      <DividedList label="Open plans" padding="compact">
+        {shown.map((plan) => {
+          const figures = planFigures(roadmap.data, plan.plan)
+          const end = planEnd({ now: figures.now, end: plan.end }, now)
+          return (
+            <DividedItem key={plan.plan} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <Link
+                to="/projects/$name/plan"
+                params={{ name: projectOfPlan(plan.plan) }}
+                className={`${LINK} w-full min-w-0 truncate text-sm @regular:w-72`}
+              >
+                {plan.name}
+              </Link>
+              <div className="min-w-0 flex-1 basis-32">
+                <Marks name={plan.name} marks={planMarks(plan.plan, figures)} />
+              </div>
+              <span className="shrink-0 text-sm tabular-nums">
+                {plan.built} of {plan.total} built
+              </span>
+              <span className="min-w-0 flex-1 basis-32 truncate text-xs text-muted-foreground">{plan.next}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{end ?? 'end not known'}</span>
+            </DividedItem>
+          )
+        })}
+      </DividedList>
+      {plans.length > PLANS_SHOWN ? (
+        <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>
+          {every ? `The first ${PLANS_SHOWN}` : `All ${plans.length} open plans`}
+        </Button>
+      ) : null}
+    </Section>
+  )
+}
+
+/** What waits for him for this product. */
+export function Yours({ product }: { product: ProductModel }) {
+  if (product.matters.length === 0) return null
+  return (
+    <Section
+      title="Yours"
+      count={product.his}
+      end={
+        product.his > product.matters.length ? (
+          <Link to="/yours" className={`${LINK} text-sm`}>
+            All of Yours
+          </Link>
+        ) : undefined
+      }
+    >
       <RowList
         size={48}
-        label="What its users have"
-        items={lines.map((repo): Row => {
-          const since = repo.since
-            ? `Live since ${format.date(Date.parse(repo.since), 'day')} (${agoWords(repo.since, now)}). `
-            : ''
-          const words = `${since}${behindWords(repo) ?? ''}`
-          const row = {
-            key: repo.repo,
-            // a repo nothing is known of has only the words why
-            label: repo.change?.title ?? (repo.known ? 'None of the recorded changes is live.' : words),
-            ...(repo.change || repo.known ? { detail: words } : {}),
-            ...(repos.length > 1 ? { place: repo.repo } : {}),
-            data: { 'data-testid': 'live-repo' },
-          }
-          if (!repo.change) return row
-          const id = repo.change.issue.replace('issue_', '')
-          return { ...row, href: navTarget(linkOptions({ to: '/issues/$id', params: { id } })) }
-        })}
+        label="Yours"
+        items={product.matters.map((matter): Row => ({
+          key: matter.id,
+          label: matter.act,
+          ...(matter.minutes === null ? {} : { value: `takes ${matter.minutes} min` }),
+          href: navTarget(linkOptions({ to: '/yours', ...yoursControls.field.item.link(matter.id) })),
+        }))}
       />
     </Section>
   )
 }
 
-const CLOCK_ROWS = [
-  { key: 'shipped', label: 'Shipped', figure: 'shipped24h', series: 'shippedPerBucket' },
-  { key: 'atWork', label: STATE_LABELS.atWork, figure: 'atWork', series: 'atWorkPerBucket' },
-  { key: 'queued', label: STATE_LABELS.queued, figure: 'queued', series: 'queuedPerBucket' },
-] as const
-
-/** Shipped, at work and queued on the Overview's hours, one column an hour. */
-export function ProductClock({ model, product }: { model: NowModel; product: string }) {
-  const row = model.products.find((one) => one.product === product)
-  const moved = CLOCK_ROWS.some(({ series }) => row?.[series]?.some((value) => value > 0))
-  if (!row || !moved) return null
-  const [first] = model.buckets
-  return (
-    <Section title="The last 24 hours">
-      {/* the strips stop growing at this width: the hours under them have to stop there too */}
-      <div className="flex max-w-2xl min-w-0 flex-col gap-2" data-testid="product-clock">
-        {CLOCK_ROWS.map(({ key, label, figure, series }, at) => {
-          const values = row[series]
-          const now = row[figure]
-          return (
-            <div key={key} data-clock={key} className="flex min-w-0 items-start gap-3">
-              <span className="flex h-8 w-20 shrink-0 items-end text-xs text-muted-foreground">{label}</span>
-              <div className="min-w-0 flex-1">
-                {values ? (
-                  <MiniBars
-                    points={values.map((value, i) => ({
-                      value,
-                      label: model.buckets[i] ? hhmm(Date.parse(model.buckets[i].from)) : '',
-                    }))}
-                    height={first && at === CLOCK_ROWS.length - 1 ? 48 : 32}
-                    // the hours stand under the last strip, as wide as its bars
-                    {...(first && at === CLOCK_ROWS.length - 1
-                      ? { axisLabels: [hhmm(Date.parse(first.from)), '', 'now'] as const }
-                      : {})}
-                    highlight={-1}
-                    sentence={`${label} by the hour, ${now ?? 'unknown'} now`}
-                  />
-                ) : (
-                  <p className="text-xs text-muted-foreground">Not read</p>
-                )}
-              </div>
-              <span className="flex h-8 w-10 shrink-0 items-end justify-end font-semibold tabular-nums">
-                {now ?? '–'}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-    </Section>
-  )
-}
-
-/** The changes of the week a person can see, those with a picture first. */
-export function CameOut({ product }: { product: string }) {
-  const query = useProductShipped(product, 7)
-  const title = 'Came out this week'
-  if (!query.data) return unread(title, query)
-  const lines = seenLines(query.data.lines)
-  if (lines.length === 0) return null
-  return (
-    <Section title={title}>
-      <div className="@container flex min-w-0 flex-col gap-2">
-        <ShippedRows lines={lines.slice(0, SHIPS_SHOWN)} label={title} />
-        <Link {...listOf({ window: '7d', product })} className={`${LINK} self-start text-sm`}>
-          All {query.data.total} shipped this week
-        </Link>
-      </div>
-    </Section>
-  )
-}
-
-const GROUP = 'text-xs font-medium text-muted-foreground'
-
-/** The open plans, the changes at work with their station, and what can start. */
-export function Moves({
+/** The changes an agent works on, a stuck one first, then the longest at its station. */
+export function AtWorkRows({
   product,
   atWork,
 }: {
-  product: string
+  product: ProductModel
   atWork: { data: AtWork | undefined; isError: boolean }
 }) {
-  const now = useNow(30_000)
-  const plans = usePlanRoadmap()
-  const queue = useQueueList()
-  const [every, setEvery] = useState(false)
-  if (!plans.data || !atWork.data || !queue.data) {
-    const failed = plans.isError || atWork.isError || queue.isError
-    // about the height of a part with plans and work, so what follows stays where it is
-    return unread('Moves', { data: undefined, isError: failed }, 320)
-  }
-  const open = plansByProduct(plans.data)[product] ?? []
-  const agents = atWork.data.agents.filter((agent) => agent.product === product)
-  const canStart = (queue.data.entries ?? []).filter((entry) => entry.canStart)
-  const mine = canStart.filter((entry) => entry.product === product)
-  const unreadQueue = queue.data.entries === null
-  if (open.length === 0 && agents.length === 0 && mine.length === 0 && !unreadQueue) return null
+  if (!atWork.data) return unread(STATE_LABELS.atWork, atWork, 96)
+  const agents = atWork.data.agents
+    .filter((agent) => agent.product === product.name)
+    .toSorted((a, b) => Number(b.stuck) - Number(a.stuck) || (b.hereMinutes ?? 0) - (a.hereMinutes ?? 0))
+  const queued = product.counts.queued ?? 0
   return (
-    <Section title="Moves">
-      <div className="flex min-w-0 flex-col gap-4">
-        {open.length > 0 ? (
-          <div className="min-w-0">
-            <RowList
-              size={32}
-              title="Open plans"
-              items={(every ? open : open.slice(0, PLANS_SHOWN)).map((plan) => ({
-                key: plan.plan,
-                label: plan.name,
-                detail: plan.words,
-                href: navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: plan.project } })),
-              }))}
-            />
-            {open.length > PLANS_SHOWN ? (
-              <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>
-                {every ? `The first ${PLANS_SHOWN}` : `All ${open.length} open plans`}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {agents.length > 0 ? (
-          <div className="min-w-0">
-            <RowList
-              size={48}
-              title={STATE_LABELS.atWork}
-              items={agents.map((agent) => ({
-                key: agent.issue,
-                label: agent.title,
-                detail: agent.station === 'unknown' ? 'Station not known' : STATION_NAMES[agent.station],
-                ...(agent.since ? { value: agoWords(agent.since, now) } : {}),
-                href: navTarget(linkOptions({ to: '/issues/$id', params: { id: agent.issue.replace('issue_', '') } })),
-                ...(agent.agent
-                  ? {
-                      secondAct: {
-                        label: 'Agent',
-                        href: navTarget(linkOptions({ to: '/agents/$id', params: { id: agent.agent } })),
-                      },
-                    }
-                  : {}),
-              }))}
-            />
-          </div>
-        ) : null}
-        {unreadQueue ? <p className={QUIET}>What can start was not read.</p> : null}
-        {mine.length > 0 ? (
-          <div className="min-w-0">
-            <p className={GROUP}>{STATE_LABELS.canStart}</p>
-            <DividedList label={STATE_LABELS.canStart} padding="compact">
-              {mine.slice(0, CAN_START_SHOWN).map((entry) => (
-                <DividedItem key={entry.issue} className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+    <Section
+      title={STATE_LABELS.atWork}
+      count={agents.length}
+      end={
+        queued > 0 ? (
+          <Link to="/work/queued" {...queueFilters.field.product.link(product.name)} className={`${LINK} text-sm`}>
+            The queue
+          </Link>
+        ) : undefined
+      }
+    >
+      {agents.length === 0 ? (
+        <p className={QUIET}>Nothing is at work.</p>
+      ) : (
+        <DividedList label={STATE_LABELS.atWork} padding="compact">
+          {agents.map((agent) => {
+            const number = numberOf(agent.issue)
+            const station = agent.station === 'unknown' ? 'station not known' : STATION_NAMES[agent.station]
+            return (
+              <DividedItem key={agent.issue}>
+                <ChangeRow change={changeId(number)} className="flex min-w-0 items-center gap-2">
+                  <Mark
+                    change={changeId(number)}
+                    issue={number}
+                    label={`${agent.title}, ${station}`}
+                    state={SQUARE_STATE[agent.stuck ? 'stuck' : 'plain']}
+                  />
                   <Link
                     to="/issues/$id"
-                    params={{ id: entry.issue.replace('issue_', '') }}
-                    className={`${LINK} min-w-0 flex-1 basis-48 wrap-anywhere`}
+                    params={{ id: String(number) }}
+                    className={`${LINK} min-w-0 flex-1 truncate text-sm`}
                   >
-                    {entry.title}
+                    {agent.title}
                   </Link>
-                  <BuildNext
-                    issue={entry.issue}
-                    title={entry.title}
-                    next={entry.next !== null}
-                    words={entry.next ? nextWords(entry, canStart) : ''}
-                    old={queue.isError || queue.data.look.state !== 'ok'}
-                  />
-                </DividedItem>
-              ))}
-            </DividedList>
-            {mine.length > CAN_START_SHOWN ? (
-              <Link to="/work/queued" {...queueFilters.field.product.link(product)} className={`${LINK} text-sm`}>
-                All {mine.length} that can start
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {agent.stuck ? `${station} ` : ''}
+                    {agent.hereMinutes === null ? '' : `${Math.round(agent.hereMinutes)} min`}
+                  </span>
+                </ChangeRow>
+              </DividedItem>
+            )
+          })}
+        </DividedList>
+      )}
     </Section>
   )
 }
 
-/** Its bar of Delivery over the last 7 days, the median to live and its largest lost time. */
-export function ItsWay({ product }: { product: string }) {
-  const query = useWayWeek()
-  const title = 'Its way, last 7 days'
-  if (!query.data) return unread(title, query)
-  const row = query.data.products.find((one) => one.product === product)
-  if (!row || row.ships === 0) return null
-  const lost = row.topLost
-  const pieces = row.parts && row.sum ? piecesOf(row.parts, row.sum) : []
+/** Each repo of the product: what came out there last and how old it is. */
+export function Parts({ product }: { product: ProductModel }) {
+  const now = useNow(60_000)
+  if (product.parts.length === 0) return null
   return (
-    <Section title={title}>
-      <div className="flex min-w-0 flex-col gap-2" data-testid="product-way">
-        {row.parts && pieces.length > 0 ? (
-          <>
-            <Bar pieces={pieces} />
-            <PartKey parts={row.parts} />
-            <p className="text-xs text-muted-foreground">Average recorded time of one ship</p>
-          </>
-        ) : null}
-        <p className="text-sm tabular-nums">
-          {row.median === null ? shipWords(row.ships) : `Filed to live, median ${minuteWords(row.median)}`}
-        </p>
-        {lost ? (
-          <p className={`${QUIET} tabular-nums`}>
-            Largest lost time: {causeWords(lost)}, {minuteWords(lost.minutes)} in all
-          </p>
-        ) : null}
-        <Link
-          to="/results/delivery"
-          {...deliveryFilters.field.product.link(product)}
-          className={`${LINK} self-start text-sm`}
-        >
-          Delivery
-        </Link>
-      </div>
+    <Section title="Its parts">
+      <RowList
+        size={48}
+        label="Its parts"
+        items={product.parts.map(({ repo, live, health }): Row => {
+          const findings = health.findings > 0 ? ` ${health.findings} to tidy up.` : ''
+          const words = `${behindWords(live)}${findings}`
+          return {
+            key: repo,
+            label: repo,
+            detail: live.change ? `${live.change.title}. ${words}` : words,
+            ...(live.since ? { value: `live ${agoWords(live.since, now)}` } : {}),
+            href: navTarget(linkOptions({ to: '/projects/$name/health', params: { name: repo } })),
+            secondAct: {
+              label: 'Setup',
+              href: navTarget(linkOptions({ to: '/projects/$name/setup', params: { name: repo } })),
+            },
+            data: { 'data-testid': 'live-repo' },
+          }
+        })}
+      />
     </Section>
   )
 }
@@ -319,26 +295,31 @@ export function ProductChats({ product, large }: { product: string; large: boole
   const { open, ended } = productChats(query.data.threads, target.slug)
   if (!target.on && open.length === 0 && ended.length === 0) return null
   return (
-    <Section title="Chats">
-      <div className="flex min-w-0 flex-col gap-1" data-testid="product-chats">
-        {[...open, ...(all ? ended : [])].map((chat) => (
-          <ChatRow key={chat.thread} chat={chat} current={false} oneLine={false} large={large} now={now} />
-        ))}
-        {ended.length > 0 ? (
-          <Button variant="ghost" size="sm" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
-            {ended.length} ended
-          </Button>
-        ) : null}
-        {target.on ? (
+    <Section
+      title="Chats"
+      end={
+        target.on ? (
           <Link
             to="/chats"
             // oxlint-disable-next-line basalt/router-search -- `for` and `new` are that route's own validated params, no store field holds them; no basalt-ui gap
             search={{ for: target.slug, new: true }}
-            className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} self-start`}
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
           >
             <PlusIcon aria-hidden />
             New chat
           </Link>
+        ) : undefined
+      }
+    >
+      <div className="flex min-w-0 flex-col gap-1" data-testid="product-chats">
+        {[...open, ...(all ? ended : [])].map((chat) => (
+          <ChatRow key={chat.thread} chat={chat} current={false} oneLine={false} large={large} now={now} />
+        ))}
+        {open.length === 0 && !all ? <p className={QUIET}>No chat is open.</p> : null}
+        {ended.length > 0 ? (
+          <Button variant="ghost" size="sm" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+            {ended.length} ended
+          </Button>
         ) : null}
       </div>
     </Section>
@@ -353,7 +334,14 @@ export function ProductDocuments({ product }: { product: string }) {
   const { groups, total } = productDocuments(query.data)
   if (groups.length === 0) return null
   return (
-    <Section title="Documents">
+    <Section
+      title="Documents"
+      end={
+        <Link to="/documents" {...libraryFilters.field.product.link(product)} className={`${LINK} text-sm`}>
+          All {total}
+        </Link>
+      }
+    >
       <div className="@container flex min-w-0 flex-col gap-3" data-testid="product-documents">
         {groups.map(({ group, documents }) => (
           <div key={group.plan ?? ''} className="min-w-0">
@@ -369,9 +357,6 @@ export function ProductDocuments({ product }: { product: string }) {
             />
           </div>
         ))}
-        <Link to="/documents" {...libraryFilters.field.product.link(product)} className={`${LINK} self-start text-sm`}>
-          All {total}
-        </Link>
       </div>
     </Section>
   )

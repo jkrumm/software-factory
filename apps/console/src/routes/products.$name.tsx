@@ -1,34 +1,54 @@
 import { createFileRoute, Link, Navigate, useNavigate } from '@tanstack/react-router'
-import { ProductPage } from '@/components/product/product-page'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { ProductPage } from '@/components/product/product-page'
 import { LINK } from '@/components/project/parts'
 import { ProjectSkeleton } from '@/components/skeletons'
-import { failureNote } from '@/lib/api'
-import { keyOfProduct, nearestProducts, productAt } from '@/lib/product'
-import { warm } from '@/queries/client'
-import { productsLiveQuery, useProductsLive } from '@/queries/products'
+import { ApiError, failureNote } from '@/lib/api'
+import { keyOfProduct, nearestProducts, productAt, slugOfProduct } from '@/lib/product'
+import { prefetchProduct, useProduct, useProductsLive } from '@/queries/products'
 
 /**
- * A product's page: how it stands, what its users have, what moves and came out, its chats and documents. A product is
- * several repos (`config/products.json`); a work repo has no page here (`/v1/products/live` leaves it off). Its one address
- * is its key (`planning-poker`), which the chats and the agents write; its name in any case finds it too and is replaced by the key.
+ * A product's page (`components/product/product-page.tsx`). A product is several repos (`config/products.json`); a work
+ * repo has no page. Its one address is its key (`planning-poker`), which the chats and the agents write; its name in any
+ * case finds it too and is replaced by the key.
  */
 export const Route = createFileRoute('/products/$name')({
-  loader: () => warm(productsLiveQuery),
+  loader: ({ params }) => prefetchProduct(slugOfProduct(params.name)),
   component: Product,
 })
 
 function Product() {
   const { name } = Route.useParams()
+  const product = useProduct(slugOfProduct(name))
+  if (product.data) {
+    if (product.data.key !== name) return <Navigate to="/products/$name" params={{ name: product.data.key }} replace />
+    // every part is held for one product: another name starts them afresh
+    return <ProductPage key={product.data.key} product={product.data} />
+  }
+  if (product.error instanceof ApiError && product.error.status === 404) return <Unknown name={name} />
+  return (
+    <Page>
+      <PageHead title={name}>{product.isError ? null : <Answer loading />}</PageHead>
+      {product.isError ? (
+        <EmptyState
+          title="The product did not load"
+          cause={failureNote(product.error)}
+          action={{ label: 'Try again', onClick: () => void product.refetch() }}
+        />
+      ) : (
+        <ProjectSkeleton />
+      )}
+    </Page>
+  )
+}
+
+/** No product is at the slug of this address: a key that is not its name's slug is found in the list, else the nearest. */
+function Unknown({ name }: { name: string }) {
   const live = useProductsLive()
   const navigate = useNavigate()
   const found = live.data ? productAt(live.data.products, name) : undefined
-  if (found) {
-    const key = keyOfProduct(found)
-    if (key !== name) return <Navigate to="/products/$name" params={{ name: key }} replace />
-    // every part is held for one product: another name starts them afresh
-    return <ProductPage key={found.product} product={found.product} live={found} />
-  }
+  if (found && keyOfProduct(found) !== name)
+    return <Navigate to="/products/$name" params={{ name: keyOfProduct(found) }} replace />
   const near = live.data ? nearestProducts(live.data.products, name) : []
   return (
     <Page>

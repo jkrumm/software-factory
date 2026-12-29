@@ -1,30 +1,54 @@
-# A product's page (`/products/<name>`)
+# A product's page (`/products/<key>`)
+
+Target: `clear.md` "The pages" and the scene `#product` of the drawing. This is its Overview; the tabs Plans, Work,
+Documents and Setup are not built (row `cl-product-tabs`), so there is no tab row.
 
 ## The three lines
 
-- The owner, to see how one product stands: what its users have, what moves, what came out; then he stops it, goes on, writes to it or opens a change.
-- The answer is the sentence under the name: its fault, else the agents at work and what holds them, else since when it is quiet. Figures: the live change and what waits behind it, shipped, at work and queued by the hour.
-- DESIGN.md: working screen, full width, tabular figures; no card around a section.
+- The owner, to see how one product stands: the sentence, what came out in pictures, its open plans and its day.
+- The answer is the server's sentence under the path, with one line of facts: shipped in 24 hours, and how much is queued
+  and can start.
+- DESIGN.md: working screen, full width, tabular figures; no card around a section but the day's chart.
 
 ## Surface
 
-Wide (1800, 1280): the head over the full width; left: what its users have, the last 24 hours, what came out this week, what moves, its way; right: its chats, its documents; the repos' Checks and Setup at the foot.
-The page scrolls. Long lists open small: four shipped changes, five open plans and five that can start, each with a way to all of them.
-Narrow (800, 390), one column: head, users, moves, chats, documents, clock, shipped, way, repos.
+From 800 px of page: two columns. Left: came out, open plans, the last 24 hours. Right: yours, at work, chats,
+documents, its parts. Below 800 one column in that order. The writing box stands at the foot, set to the product. The
+page's acts are the "..." at the sentence: no button stops all work.
 
 ## Data
 
-- Row: one hour of one product; measures: shipped (adds), at work and queued (means, do not add); step: an hour; reference: now; relationship: change over time (`GET /v1/now`, three `MiniBars` on one axis).
-- Lists: `/v1/products/live`, `/v1/plan-roadmap`, `/v1/at-work`, `/v1/queue`, `/v1/shipped`, `/v1/way`, `/v1/threads`, `/v1/library`.
+- Head, came out, plans, hours, yours, parts: `GET /v1/products/:key`, one read.
+- Beside it: `/v1/at-work` (the changes and which is stuck), `/v1/plan-roadmap` (one mark a step), `/v1/threads`,
+  `/v1/library`, `/v1/faults` (the cards of an open fault).
+- The hours: one row an hour of one product; shipped adds, at work and queued are means; three charts on one axis, the
+  counts drawn as steps.
+
+## Where each thing of the older page stands
+
+| Was on the page | Stands now |
+|-|-|
+| What its users have | Its parts, per repo: the live change, its age, what waits behind it |
+| Came out this week (rows) | Came out (pictures); all of them behind "N shipped this week" |
+| Moves: open plans | Open plans |
+| Moves: at work | At work, at the side |
+| Moves: can start, with Build it next | "N queued" opens Work with the product; Build it next is on a change's menu |
+| Its way, last 7 days | "How fast it ships" under the hours (Results, How fast) |
+| Stop all work here, Go on | the product's menu |
+| Checks and Setup at the foot | Its parts: the row opens Checks, "Setup" beside it |
 
 ## Pass criteria
 
-1. The sentence under the name says what happens now in one line.
-2. A read that failed says "not read"; a part that holds nothing is not drawn.
-3. A quiet product of one repo fits one screen and draws no empty box.
-4. At 390 no text is cut and nothing reaches past the right edge.
-5. No work repo's name or title is on the page.
+1. The sentence says what happens now in one line.
+2. A read that failed says "not read"; an empty part is one line, a quiet day one line.
+3. At 390 no text is cut off the right edge.
+4. No work repo's name or title is on the page.
 
 ## Shot rounds
 
-- 2026-12-27 seeded, `/products/argo`: `shot detect` has one finding here, the chat rail's row hidden at 1024x768 (the rest of that run is other routes). Reviewer: three rounds, stopped at the round cap with two P1 (the clock's hours ran past its bars at 1800; a title took two lines on the phone). Both fixed after the round and checked on the pictures, not by another round.
+- 2026-12-27 seeded, the page before this one: see the history of this file.
+- 2026-12-29 seeded, `/products/argo`: looked at at 1800 and 390 beside the drawing. Differences kept: the chart of the
+  day sits in a card; the plan rows are not headed by column names; no tab row; the rail is the older one (`cl-frame-rail`).
+- 2026-12-29 seeded: detect -220 (P0 0, P1 32); reviewer findings (P1 11). Two rounds; the page passed as a whole. Left as they are: the cut sub-lines
+  and 20 px links of the shared row parts (`RowList`, the Library's document row), the 12 and 14 px marks of basalt-ui,
+  and the counts of the shared chat row and plan key, which read the same on every page.

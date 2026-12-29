@@ -15,6 +15,7 @@ seam custom-series apps/console/src/components/overview/clock.tsx
 seam frame-body apps/console/src/components/capacity/machine-work.tsx
 seam frame-body apps/console/src/components/capacity/time-chart.tsx
 seam frame-body apps/console/src/components/overview/clock.tsx
+seam frame-body apps/console/src/components/product/hours.tsx
 seam frame-body apps/console/src/components/throughput/host-chart.tsx
 seam frame-region apps/console/src/components/issue/agent.tsx
 seam frame-region apps/console/src/components/issue/agent.tsx
