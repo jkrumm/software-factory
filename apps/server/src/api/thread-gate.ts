@@ -63,6 +63,7 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /projects/sync': () => ({}),
   'POST /planning/pass': () => ({}),
   'POST /merge-windows': (_, body) => ({ repos: words(body.project) }),
+  'PUT /queue': (_, body) => ({ repos: words(body.project) }),
   'POST /v1/plans/rank': (_, body) => ({ plans: words(body.plan, body.above, body.below) }),
   'POST /v1/plans/pause': (_, body) => ({ plans: words(body.plan) }),
   'POST /v1/plans/resume': (_, body) => ({ plans: words(body.plan) }),

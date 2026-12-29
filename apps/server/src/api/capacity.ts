@@ -38,6 +38,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { CapacityLimits, HostInputs, PassResult, QueueEntry, QueueReasonKind } from '../app/capacity-admit.ts'
 import type { AwayRead } from '../app/away.ts'
+import type { HisWord } from '../app/capacity-queue.ts'
 import type { AwayLetterRead } from '../app/away-letter.ts'
 import { awayToRecord } from '../domains/capacity/away.ts'
 import type { AccountState, CapacityState } from '../app/capacity-view.ts'
@@ -45,7 +46,8 @@ import { type QueueState, type QueueStates, WHOLE_QUEUE } from '../domains/capac
 import type { OwnerActor } from '../kernel/events.ts'
 import type { SlotView } from '../domains/capacity/slots.ts'
 import type { PortError, Result } from '../kernel/result.ts'
-import { ownerActorOf } from './auth.ts'
+import { ownerActorOf, threadOf } from './auth.ts'
+import { threadCallOf } from './thread-gate.ts'
 import { errorResponses } from './errors.ts'
 import { QUIET_LEAD_IN_MS, quietOpening } from '../domains/capacity/quiet-window.ts'
 
@@ -108,6 +110,8 @@ export interface CapacityApi {
     reason: string | null
     until: string | null
     paused: boolean
+    /** set for a chat's agent: the message of his it follows, null when it names none */
+    onHisWord?: { his: HisWord | null }
   }): Promise<Result<{ states: QueueStates; notice: string | null }, PortError>>
   /** `project` is a name or a path inside a source root; the priority is -1000 to 1000, else `refused` */
   setProjectPrio(input: { project: string; prio: number }): Promise<Result<QueueStates, PortError | UnknownProject>>
@@ -574,13 +578,16 @@ export const capacityRoutes = (api?: CapacityApi) => {
       '/queue',
       async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
+        // a chat's agent switches only on a message of his, so the switch is his
+        const chat = threadOf(request)
         const states = await api.setQueueState({
           project: body.project,
           state: body.state,
-          by: ownerActorOf(request),
+          by: chat === null ? ownerActorOf(request) : 'owner',
           reason: body.reason,
           until: body.until,
           paused: body.paused,
+          ...(chat === null ? {} : { onHisWord: { his: threadCallOf(request)?.his ?? null } }),
         })
         if (states.ok) return status(200, statesView(states.value.states, states.value.notice))
         return states.error.kind === 'refused'

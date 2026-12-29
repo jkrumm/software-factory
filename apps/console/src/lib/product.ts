@@ -86,6 +86,12 @@ export function seenLines(lines: readonly ShippedLine[]): ShippedLine[] {
     .toSorted((a, b) => Number(b.picture) - Number(a.picture) || Date.parse(b.at) - Date.parse(a.at))
 }
 
+/** What Undo of a repo's switch says, into its product's chat; null where no chat takes it. */
+export function goOnFor(repo: string | null, on: ThreadsView['on']): { product: string; text: string } | null {
+  const listed = on.find((one) => repo !== null && one.repos.includes(repo))
+  return listed ? { product: listed.product, text: `Go on with ${listed.name}: run the queue of ${repo} again.` } : null
+}
+
 /** The slug a product's chats stand under, and whether a chat may be started for it now. */
 export function chatTargetOf(on: ThreadsView['on'], product: string): { slug: string; on: boolean } {
   const listed = on.find((one) => one.name === product)

@@ -102,6 +102,7 @@ const THREAD_WRITES = [
   'POST /v1/artifact-collections/:id/pin',
   'POST /v1/artifact-collections/:id/unpin',
   'PUT /slots/:id',
+  'PUT /queue',
   'DELETE /slots/:id',
   'POST /slots/:id/cost',
   'POST /slots/:id/start',
@@ -883,7 +884,7 @@ describe('the member caller', () => {
         const body = (await response.json()) as { error: string; code: string }
         expect(body.code).toBe('forbidden')
         expect(body.error).toBe(
-          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator${route.endsWith('/verdict') ? '' : ', hermes'}${route.endsWith('/pause') ? ', thread' : ''} tokens may use it`,
+          `the member token (${member}) may not use ${method} ${route}: only the owner, orchestrator${route.endsWith('/verdict') ? '' : ', hermes'}${route.endsWith('/pause') || route === '/queue' ? ', thread' : ''} tokens may use it`,
         )
       }
     }
