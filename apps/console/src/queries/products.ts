@@ -27,8 +27,8 @@ export function useProduct(key: string, enabled = true) {
   return useQuery({ ...productQuery(key), enabled })
 }
 
-export function useProductHeads() {
-  return useQuery(productHeadsQuery)
+export function useProductHeads(enabled = true) {
+  return useQuery({ ...productHeadsQuery, enabled })
 }
 
 /** Which change each product's users have: the loop checks by the minute. */
